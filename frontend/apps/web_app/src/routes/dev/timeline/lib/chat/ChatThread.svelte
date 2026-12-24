@@ -7,13 +7,14 @@
   knows them. Tapping the picture opens the result (prototype: chat -> vis).
 -->
 <script lang="ts">
+	import { tick } from 'svelte';
 	import { ReadOnlyMessage, text } from '@repo/ui';
 	import Glyph from '../core/Glyph.svelte';
 	import type { DonePoint } from '../core/types';
 	import { openChatOf } from '../core/nav.svelte';
 	import { setBarSmall } from '../input/inputState.svelte';
 	import { activityLine, appsUsed, helperChats, type HelperChat } from './activity';
-	import { thread } from './thread.svelte';
+	import { loadOlder, thread } from './thread.svelte';
 	import MessageActions from './MessageActions.svelte';
 	import { S } from './strings';
 
@@ -75,6 +76,37 @@
 		return () => (current = false);
 	});
 
+	/** Earlier messages go above the shown ones, which stay where they are. */
+	let firstShown: string | undefined;
+	$effect.pre(() => {
+		const first = thread.messages[0]?.id;
+		const grewAbove = !!firstShown && first !== firstShown && thread.messages.some((m) => m.id === firstShown);
+		firstShown = first;
+		if (!el || !grewAbove || stuckToEnd) return;
+		const box = el;
+		const fromEnd = box.scrollHeight - box.scrollTop;
+		// The browser's own correction would move the words a second time.
+		box.style.overflowAnchor = 'none';
+		void tick().then(() => {
+			box.scrollTop = box.scrollHeight - fromEnd;
+			requestAnimationFrame(() => (box.style.overflowAnchor = ''));
+		});
+	});
+
+	// A chat shorter than the screen cannot be scrolled, so its earlier messages come by themselves.
+	$effect(() => {
+		void thread.messages.length;
+		void fillScreen();
+	});
+
+	/** Goes on until the chat can be scrolled; a page that arrives cannot ask for the next one itself. */
+	async function fillScreen(): Promise<void> {
+		while (el && thread.hasOlder && el.scrollHeight <= el.clientHeight) {
+			if (!(await loadOlder())) return;
+			await tick();
+		}
+	}
+
 	function onScroll(): void {
 		if (!el) return;
 		const top = el.scrollTop;
@@ -88,6 +120,7 @@
 			el.scrollHeight < lastBox.content;
 		if (atEnd) stuckToEnd = true;
 		else if (top < lastTop && !reflowed) stuckToEnd = false;
+		if (top < lastTop && top < 200 && !reflowed) void loadOlder();
 		lastTop = top;
 		lastBox = { width: el.clientWidth, height: el.clientHeight, content: el.scrollHeight };
 	}
@@ -118,6 +151,8 @@
 <div class="th" bind:this={el} onscroll={onScroll} data-testid="tl-chat-thread">
 	{#if thread.error}
 		<p class="err" role="alert" data-testid="tl-chat-error">{S.loadFailed}: {thread.error}</p>
+	{:else if thread.fetching}
+		<p class="sk" role="status" data-testid="tl-chat-loading">{S.loading}</p>
 	{:else if thread.loaded && thread.messages.length === 0}
 		<p class="sk">{S.empty}</p>
 	{/if}
@@ -194,6 +229,8 @@
 
 <style>
 	.th {
+		/* The app sets its paragraphs heavier; here words have the normal weight. */
+		--font-weight-p: 400;
 		flex: 1;
 		overflow-y: auto;
 		padding: 8px 18px 18px;
@@ -225,6 +262,10 @@
 		border-radius: 20px 20px 6px 20px;
 		padding: 11px 16px;
 		max-width: 80%;
+	}
+	/* The app keeps two lines free in every text area; a question of one line needs one. */
+	.me :global(.ProseMirror) {
+		min-height: 0;
 	}
 	/* Embed previews have a fixed width of 300px, wider than 80% of a phone. */
 	.me:has(:global(.unified-embed-preview)) {

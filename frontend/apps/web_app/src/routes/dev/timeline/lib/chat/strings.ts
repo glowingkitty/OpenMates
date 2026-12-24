@@ -2,7 +2,8 @@
 export const S = {
 	showResult: 'Show the result',
 	loadFailed: 'Could not load this chat',
-	empty: 'No messages on this device yet',
+	empty: 'No messages in this chat yet',
+	loading: 'Loading the messages',
 	working: 'Working on it',
 	doneMeans: 'Done means',
 	helper: '1 helper chat',

@@ -39,16 +39,14 @@ export const input = $state({
 	dragging: false,
 	/** The camera with its shutter fills the screen, so the bar steps aside. */
 	cameraOpen: false,
-	sending: false
+	sending: false,
+	/** The last try did not go out: the reason, or '' when there is none to name. Stays until the next try or change. */
+	notSent: null as string | null
 });
 
-let toastTimer: ReturnType<typeof setTimeout> | undefined;
-
-/** Shows a short message on top; errors stay longer. */
+/** Shows a short message on top; Toast takes it away after its time. */
 export function showToast(text: string, error = false): void {
 	input.toast = { text, error };
-	clearTimeout(toastTimer);
-	toastTimer = setTimeout(() => (input.toast = null), error ? 5000 : 2600);
 }
 
 /** Scrollers call this with their scroll position so the three buttons shrink while reading. */

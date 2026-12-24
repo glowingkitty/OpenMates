@@ -24,7 +24,7 @@ export const S = {
 	slideToLock: 'Slide up to lock',
 	listening: 'Listening',
 	dropHere: 'Drop to add',
-	sendFailed: 'Could not send',
+	notSent: 'Not sent. Try again',
 	sentToChat: 'Sent to the chat',
 	drawingSent: 'Your drawing is in the chat',
 	dictationFailed: 'Dictation stopped'

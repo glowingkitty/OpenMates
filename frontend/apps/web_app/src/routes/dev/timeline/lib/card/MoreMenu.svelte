@@ -161,6 +161,7 @@
 		font: inherit;
 	}
 	.save {
+		justify-content: center;
 		height: 44px;
 		border-radius: 22px;
 		background: var(--ink);

@@ -8,7 +8,16 @@
  */
 import type { Editor as EditorType } from '@openmates/ui/node_modules/@tiptap/core/dist/index.js';
 import { get } from 'svelte/store';
-import { userProfile, type Message } from '@repo/ui';
+import { notificationStore, text, userProfile, type Message } from '@repo/ui';
+import { getActiveTeamContextSnapshot, isActiveTeamContext } from '@openmates/ui/src/stores/teamStore';
+
+/** The send path refused the message without a reason of its own to show. */
+export class NotSentError extends Error {
+	constructor() {
+		super('The message was not sent');
+		this.name = 'NotSentError';
+	}
+}
 
 /** Text and files in the order they sit in the field. */
 export type Part = string | File;
@@ -27,6 +36,8 @@ interface EmbedState {
 
 const UPLOAD_TIMEOUT_MS = 120_000;
 const ACCOUNT_TIMEOUT_MS = 20_000;
+/** A page load interrupts a check once or twice; more often is another problem. */
+const MAX_TRIES = 3;
 /** The upload helpers refocus the editor 50 ms after inserting; it must still exist then. */
 const DESTROY_DELAY_MS = 200;
 
@@ -86,6 +97,50 @@ function accountLoaded(): Promise<void> {
 	});
 }
 
+/** Steps of the send path's last run, as it recorded them itself; names only, no content. */
+function sendSteps(): string[] {
+	const debug = (window as Window & { __openmatesLastSendDebug?: { details?: { stepsBeforeRelease?: string[] } } })
+		.__openmatesLastSendDebug;
+	return debug?.details?.stepsBeforeRelease ?? [];
+}
+
+/** The app's own notices with this text; a repeated notice counts up instead of appearing twice. */
+function notices(textKey: string): { ids: string[]; shown: number } {
+	const message = get(text)(textKey);
+	const found = get(notificationStore).notifications.filter((n) => n.message === message && !n.isExiting);
+	return { ids: found.map((n) => n.id), shown: found.reduce((sum, n) => sum + (n.count ?? 1), 0) };
+}
+
+/** What the send path shows when its check did not finish: the settings changed, or the check failed. */
+const UNFINISHED_CHECK = ['common.try_again', 'enter_message.pii.enhanced_scan_failed'];
+
+/**
+ * The existing send path refuses a message whose personal-data check did not finish, and asks
+ * the person to try again. Mostly this is the first sync after a page load: it reloads the
+ * privacy settings, which outdates or aborts a running check. This runs that next try for them:
+ * the whole path again, with the complete check under the settings that apply then. All of this
+ * must hold, else the refusal stays: the path said that its check did not finish; the check has
+ * not completed, so nothing was handed over for sending and there is nothing for the person to
+ * decide; no message was saved; account and team are the same.
+ */
+async function sendWithFinishedCheck(send: () => Promise<boolean>, leftField: () => boolean): Promise<boolean> {
+	const user = get(userProfile).user_id;
+	const team = getActiveTeamContextSnapshot();
+	for (let tries = 1; ; tries++) {
+		const before = UNFINISHED_CHECK.map((key) => notices(key).shown);
+		const accepted = await send();
+		if (accepted || tries === MAX_TRIES) return accepted;
+		const steps = sendSteps();
+		const said = UNFINISHED_CHECK.map(notices).filter((n, i) => n.shown > before[i]);
+		const nothingSent =
+			!leftField() && steps[0] === 'send_guard_acquired' && !steps.includes('pii_detection_complete');
+		const sameSender = get(userProfile).user_id === user && isActiveTeamContext(team.teamId, team.epoch);
+		if (said.length === 0 || !nothingSent || !sameSender) return false;
+		console.info('[timeline/input] the privacy check did not finish; checking and sending again');
+		for (const id of said.flatMap((n) => n.ids)) notificationStore.removeNotification(id);
+	}
+}
+
 /** The last steps of the existing send path, for the log; step names only, no content. */
 function lastSendSteps(): string {
 	const debug = (
@@ -133,24 +188,30 @@ export async function sendParts(chatId: string, parts: Part[], hooks: SendHooks 
 		}
 		await uploadsDone(editor);
 		await accountLoaded();
-		const accepted = await handleSend(
-			editor,
-			(type, detail) => {
-				if (type === 'sendMessage') hooks.onLocalMessage?.(detail?.message as Message);
-				if (type === 'sendMessageRejected') hooks.onRejected?.(String(detail?.messageId));
-			},
-			() => {},
-			chatId,
-			new Set(),
-			false,
-			() => false,
-			undefined,
-			undefined,
-			{ preserveDraft: true }
-		);
-		if (accepted !== true) {
+		let leftField = false;
+		const send = async (): Promise<boolean> =>
+			(await handleSend(
+				editor,
+				(type, detail) => {
+					if (type === 'sendMessage') {
+						leftField = true;
+						hooks.onLocalMessage?.(detail?.message as Message);
+					}
+					if (type === 'sendMessageRejected') hooks.onRejected?.(String(detail?.messageId));
+				},
+				() => {},
+				chatId,
+				new Set(),
+				false,
+				() => false,
+				undefined,
+				undefined,
+				{ preserveDraft: true }
+			)) === true;
+		const accepted = await sendWithFinishedCheck(send, () => leftField);
+		if (!accepted) {
 			console.error(`[timeline/input] the send path stopped at: ${lastSendSteps()}`);
-			throw new Error('The message was not sent');
+			throw new NotSentError();
 		}
 	} finally {
 		setTimeout(() => editor.destroy(), DESTROY_DELAY_MS);

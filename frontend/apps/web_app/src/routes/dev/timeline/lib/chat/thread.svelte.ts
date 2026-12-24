@@ -4,6 +4,8 @@
  * (`chatDB.getMessagesForChat`, already decrypted) and the decrypted follow-up suggestions
  * (chat key from `chatKeyManager`). Live answers stream in through the existing
  * `chatSyncService` events; the stored message replaces the streamed text when it lands.
+ * The start-up sync does not bring the messages of every chat, so messages this device lacks
+ * are asked from the server with the app's own window loader, earlier ones on scrolling up.
  * One thread at a time: opening another card replaces it. Failures land in `thread.error`
  * and are shown, never swallowed.
  */
@@ -11,6 +13,7 @@ import { activeChatStore, chatDB, chatSyncService, type Chat, type Message } fro
 import { chatMetadataCache } from '@openmates/ui/src/services/chatMetadataCache';
 import { chatKeyManager } from '@openmates/ui/src/services/encryption/ChatKeyManager';
 import { decryptArrayWithChatKey } from '@openmates/ui/src/services/cryptoService';
+import { fetchAuthenticatedChatMessageWindow } from '@openmates/ui/src/services/authenticatedChatMessageWindow';
 import { runningChatIds } from '@openmates/ui/src/stores/chatActivityStore';
 
 export interface ThreadMessage {
@@ -34,6 +37,10 @@ export const thread = $state<{
 	/** The assistant is typing (task started, no chunk yet). */
 	typing: boolean;
 	loaded: boolean;
+	/** This device has no message of the chat yet and the server is being asked. */
+	fetching: boolean;
+	/** Earlier messages than the shown ones exist on the server. */
+	hasOlder: boolean;
 	error: string | null;
 	/** Bumped when an embed of this chat updates, so message content re-resolves it. */
 	embedTick: number;
@@ -47,11 +54,32 @@ export const thread = $state<{
 	followUps: [],
 	typing: false,
 	loaded: false,
+	fetching: false,
+	hasOlder: false,
 	error: null,
 	embedTick: 0
 });
 
+/** The newest messages the server returns in one window. */
+const WINDOW = 30;
+/** Events of the start-up sync that can bring this chat, its key or its messages. */
+const SYNC_EVENTS = [
+	'phase_1_last_chat_ready',
+	'phase_2_last_20_chats_ready',
+	'phase_3_last_100_chats_ready',
+	'load_more_chats_ready',
+	'phasedSyncComplete',
+	'syncComplete'
+];
+
 let generation = 0;
+/** The server was asked for the newest messages of this chat; a failed request may be repeated. */
+let asked = false;
+/** What the server said about earlier messages; unknown until it was asked. */
+let olderOnServer: boolean | null = null;
+let loadingOlder = false;
+/** Messages shown while paging back. The device keeps only some pages, the open chat keeps all. */
+const paged = new Map<string, ThreadMessage>();
 /** Answers received here whose stored row has not landed yet; they stay on screen meanwhile. */
 const unsaved = new Set<string>();
 let unlisten: (() => void) | null = null;
@@ -91,10 +119,10 @@ async function reload(chatId: string, gen: number): Promise<void> {
 		const chat = (await chatDB.getChat(chatId)) ?? null;
 		const rows = await chatDB.getMessagesForChat(chatId);
 		if (gen !== generation) return;
-		const stored = rows
-			.map(toThread)
-			.filter((m): m is ThreadMessage => m !== null)
-			.sort((a, b) => a.createdAt - b.createdAt);
+		const here = rows.map(toThread).filter((m): m is ThreadMessage => m !== null);
+		const stored = [...new Map([...paged, ...here.map((m) => [m.id, m] as const)]).values()].sort(
+			(a, b) => a.createdAt - b.createdAt
+		);
 		for (const m of stored) unsaved.delete(m.id);
 		// A received answer that is not stored yet stays at the end.
 		const pending = thread.messages.filter((m) => unsaved.has(m.id));
@@ -109,13 +137,74 @@ async function reload(chatId: string, gen: number): Promise<void> {
 			thread.category = meta?.category ?? null;
 			thread.followUps = followUps;
 		}
-		thread.loaded = true;
+		const onServer = chat?.messages_v ?? 0;
+		thread.hasOlder = olderOnServer ?? (chat?.message_window_has_more_before === true || rows.length < onServer);
 		thread.error = null;
+		if (!asked && (rows.length === 0 || rows.length < Math.min(onServer, WINDOW))) {
+			void askServer(chatId, gen, rows.length === 0);
+		}
+		if (!thread.fetching) thread.loaded = true;
 	} catch (error) {
 		if (gen !== generation) return;
 		console.error('[timeline/chat] loading the chat failed', error);
 		thread.error = error instanceof Error ? error.message : String(error);
 		thread.loaded = true;
+	}
+}
+
+/** Brings the newest messages to this device; with `empty` the chat says that it is loading. */
+async function askServer(chatId: string, gen: number, empty: boolean): Promise<void> {
+	asked = true;
+	thread.fetching = empty;
+	try {
+		const newest = await fetchAuthenticatedChatMessageWindow(chatId, { direction: 'latest', limit: WINDOW });
+		if (gen !== generation) return;
+		olderOnServer = newest.hasMoreBefore;
+		await reload(chatId, gen);
+	} catch (error) {
+		if (gen !== generation) return;
+		// The next event of this chat or of the sync asks again.
+		asked = false;
+		console.error('[timeline/chat] asking the server for messages failed', error);
+		if (thread.messages.length === 0) thread.error = error instanceof Error ? error.message : String(error);
+	} finally {
+		if (gen === generation) {
+			thread.fetching = false;
+			thread.loaded = true;
+		}
+	}
+}
+
+/** Adds the messages before the first shown one. True when the chat got longer. */
+export async function loadOlder(): Promise<boolean> {
+	const chatId = thread.chatId;
+	const first = thread.messages[0];
+	if (!chatId || !first || !thread.hasOlder || loadingOlder) return false;
+	const gen = generation;
+	const before = thread.messages.length;
+	loadingOlder = true;
+	try {
+		const page = await fetchAuthenticatedChatMessageWindow(chatId, {
+			direction: 'before',
+			limit: WINDOW,
+			beforeTimestamp: first.createdAt,
+			beforeMessageId: first.id
+		});
+		if (gen !== generation) return false;
+		olderOnServer = page.hasMoreBefore && page.messages.length > 0;
+		for (const m of thread.messages) if (!m.streaming && !unsaved.has(m.id)) paged.set(m.id, m);
+		for (const row of page.messages) {
+			const m = toThread(row);
+			if (m) paged.set(m.id, m);
+		}
+		await reload(chatId, gen);
+		return gen === generation && thread.messages.length > before;
+	} catch (error) {
+		// The shown messages stay; scrolling up again asks again.
+		console.error('[timeline/chat] loading earlier messages failed', error);
+		return false;
+	} finally {
+		if (gen === generation) loadingOlder = false;
 	}
 }
 
@@ -175,6 +264,11 @@ function listen(chatId: string, gen: number): () => void {
 		]
 	];
 	for (const [name, fn] of handlers) chatSyncService.addEventListener(name, fn);
+	// On a device that never held the chat, its row and key arrive with the sync.
+	const onSync = (): void => {
+		if (!thread.chat || thread.messages.length === 0) void reload(chatId, gen);
+	};
+	for (const name of SYNC_EVENTS) chatSyncService.addEventListener(name, onSync);
 	// The send path announces its own changes on the window.
 	const local = (e: Event): void => {
 		if (mine(detailOf(e))) void reload(chatId, gen);
@@ -194,6 +288,7 @@ function listen(chatId: string, gen: number): () => void {
 		offRunning();
 		window.removeEventListener('chatUpdated', local);
 		for (const [name, fn] of handlers) chatSyncService.removeEventListener(name, fn);
+		for (const name of SYNC_EVENTS) chatSyncService.removeEventListener(name, onSync);
 	};
 }
 
@@ -221,6 +316,10 @@ export function closeThread(): void {
 	activeBefore = null;
 	generation += 1;
 	unsaved.clear();
+	paged.clear();
+	asked = false;
+	olderOnServer = null;
+	loadingOlder = false;
 	Object.assign(thread, {
 		chatId: null,
 		chat: null,
@@ -231,6 +330,8 @@ export function closeThread(): void {
 		followUps: [],
 		typing: false,
 		loaded: false,
+		fetching: false,
+		hasOlder: false,
 		error: null
 	});
 }

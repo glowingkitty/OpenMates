@@ -18,6 +18,7 @@
 	let { chat }: { chat: Chat } = $props();
 
 	let busy = $state<string | null>(null);
+	let failed = $state(false);
 	const current = $derived.by(() => {
 		void projectIndex.version;
 		return projectOfChat(chat.chat_id)?.id;
@@ -26,6 +27,7 @@
 	async function move(project: ProjectRef): Promise<void> {
 		if (busy || project.id === current) return;
 		busy = project.id;
+		failed = false;
 		try {
 			await placeChatsInProject([chat], { projectId: project.id, folderId: null }, 'move');
 			await loadProjects(true);
@@ -33,7 +35,7 @@
 			showToast(S.moved(project.name));
 		} catch (error) {
 			console.error('[timeline/card] moving the chat failed', error);
-			showToast(S.moveFailed, true);
+			failed = true;
 		} finally {
 			busy = null;
 		}
@@ -47,6 +49,9 @@
 		<p>{S.loading}</p>
 	{:else if projectList.items.length === 0}
 		<p>{S.noProjects}</p>
+	{/if}
+	{#if failed}
+		<p role="alert" data-testid="tl-move-failed">{S.moveFailed}</p>
 	{/if}
 	{#each projectList.items as project (project.id)}
 		<button

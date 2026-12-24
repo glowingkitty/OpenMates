@@ -4,21 +4,29 @@
  * The opened card of the timeline interface with a real signed-in account and the real stack
  * (answers come from the committed reply fixtures): start a chat by typing, open its card,
  * read the chat, send a follow-up, send a picture, answer a question on the question screen,
- * step to the next card. Every state is also captured on phone and laptop, light and dark,
+ * step to the next card, and read the chats on a second device that never held them. Every state is also captured on phone and laptop, light and dark,
  * for the comparison with docs/design-concepts/timeline-2026-12/screens/.
  */
 export {};
-import type { Page, TestInfo } from '@playwright/test';
+import type { Browser, Page, Route, TestInfo } from '@playwright/test';
 
 const path = require('node:path');
 const { test, expect } = require('../helpers/cookie-audit');
 const { getTestAccount, withMockMarker } = require('../signup-flow-helpers');
 const { skipWithoutCredentials } = require('../helpers/env-guard');
-const { loginToTestAccount } = require('../helpers/chat-test-helpers');
+const { createIsolatedBrowserContext, declareTestState, loginToTestAccount } = require('../helpers/chat-test-helpers');
 
 const { email, password, otpKey } = getTestAccount();
 const PHONE = { width: 390, height: 844 };
 const LAPTOP = { width: 1280, height: 800 };
+const freshDevice = declareTestState({
+	auth: 'fresh login with the same test account',
+	browserStorage: 'fresh',
+	account: 'disposable isolated test account',
+	chat: 'chats of this test, saved on the server',
+	notifications: 'none',
+	securityReminders: 'none'
+});
 const PICTURE = path.resolve(__dirname, '../fixtures/golden_gate_bridge.jpg');
 
 /** One capture per device and theme; the theme follows the browser's setting like the app's. */
@@ -71,14 +79,32 @@ async function expectLastMessageWhole(page: Page): Promise<void> {
 		.toBe(true);
 }
 
-/** Starts a chat from the timeline and opens its card. */
-async function startChat(page: Page, words: string): Promise<string> {
+/**
+ * Waits until the server has the answer to the newest question of a chat. The sending browser hands a finished
+ * answer over about half a second after its last word; before that no other device can have it.
+ */
+async function expectAnswerStored(page: Page, chatId: string): Promise<void> {
+	const url = `${process.env.PLAYWRIGHT_TEST_API_URL}/v1/chats/${encodeURIComponent(chatId)}/messages/window?direction=latest&limit=1`;
+	await expect
+		.poll(
+			async () => {
+				const response = await page.request.get(url);
+				if (!response.ok()) return `status ${response.status()}`;
+				const row = (await response.json()).messages?.at(-1);
+				return (typeof row === 'string' ? JSON.parse(row) : row)?.role;
+			},
+			{ timeout: 30_000, message: 'the finished answer is stored on the server' }
+		)
+		.toBe('assistant');
+}
+
+/** Sends what is in the field as a new chat and opens its card. */
+async function sendAsNewChat(page: Page): Promise<string> {
 	const ids = (): Promise<(string | null)[]> =>
 		page
 			.getByTestId('tl-card')
 			.evaluateAll((els: Element[]) => els.map((el) => el.getAttribute('data-card-id')));
 	const before = await ids();
-	await type(page, words);
 	await page.getByTestId('tl-send').click();
 	await expect(page.getByTestId('tl-field')).toBeHidden({ timeout: 30_000 });
 	let id = '';
@@ -93,9 +119,36 @@ async function startChat(page: Page, words: string): Promise<string> {
 	return id;
 }
 
+/**
+ * Lets the settings sync that follows every page load land exactly while a message is checked
+ * for personal data, for the next `times` checks: the moment at which the send path refuses.
+ */
+async function syncSettingsDuringChecks(page: Page, times: number): Promise<void> {
+	await page.evaluate((count: number) => {
+		let last: { step?: string } | undefined;
+		let left = count;
+		Object.defineProperty(window, '__openmatesLastSendDebug', {
+			configurable: true,
+			get: () => last,
+			set: (value: { step?: string }) => {
+				last = value;
+				if (left === 0 || value.step !== 'pii_detection_started') return;
+				left -= 1;
+				window.dispatchEvent(new CustomEvent('appSettingsMemoriesSyncReady', { detail: {} }));
+			}
+		});
+	}, times);
+}
+
+/** Starts a chat from the timeline and opens its card. */
+async function startChat(page: Page, words: string): Promise<string> {
+	await type(page, words);
+	return sendAsNewChat(page);
+}
+
 // contract-test: tooling
 test('timeline card: open, read, follow up, attach, answer a question', async (
-	{ page }: { page: Page },
+	{ page, browser }: { page: Page; browser: Browser },
 	testInfo: TestInfo
 ) => {
 	test.setTimeout(12 * 60_000);
@@ -113,6 +166,7 @@ test('timeline card: open, read, follow up, attach, answer a question', async (
 	await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
 
 	let capital = '';
+	let weekend = '';
 	await test.step('typing starts a chat; its card opens with the answer', async () => {
 		capital = await startChat(page, withMockMarker('What is the capital of Germany?', 'chat_flow_capital'));
 		await expect(page.getByTestId('tl-result')).toContainText('Berlin', { timeout: 90_000 });
@@ -248,8 +302,20 @@ test('timeline card: open, read, follow up, attach, answer a question', async (
 		// Leaving the card and coming back: the start of the answer was announced before.
 		await page.goto('/dev/timeline');
 		await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
+		// Three refused checks are one try of the field; the fourth is checked again by itself.
+		await syncSettingsDuringChecks(page, 4);
 		// This prepared answer waits 15 seconds before its first word.
-		const id = await startChat(page, withMockMarker('Plan a quiet weekend by the sea', 'chat_interrupt_followup'));
+		await type(page, withMockMarker('Plan a quiet weekend by the sea', 'chat_interrupt_followup'));
+		await page.getByTestId('tl-send').click();
+		await expect(page.getByTestId('tl-not-sent'), 'a message that did not go out says so').toHaveText('Not sent. Try again', { timeout: 60_000 });
+		await expect(page.getByTestId('tl-field')).toContainText('Plan a quiet weekend by the sea');
+		await capture(page, testInfo, 'not-sent');
+		const checkedAgain = page.waitForEvent('console', {
+			predicate: (message: { text(): string }) => message.text().includes('checking and sending again'),
+			timeout: 60_000
+		});
+		const id = (weekend = await sendAsNewChat(page));
+		await checkedAgain;
 		await page.getByTestId('tl-open-chat').click();
 		const working = page.getByTestId('tl-chat-working');
 		await expect(working).toBeVisible({ timeout: 10_000 });
@@ -262,6 +328,7 @@ test('timeline card: open, read, follow up, attach, answer a question', async (
 		await expect(working).toBeVisible({ timeout: 5_000 });
 		await expect(page.getByTestId('tl-msg-assistant')).toHaveCount(1, { timeout: 90_000 });
 		await expect(working, 'the line goes when the answer is complete').toBeHidden({ timeout: 60_000 });
+		await expectAnswerStored(page, id);
 	});
 
 	await test.step('the opened address can show the menus', async () => {
@@ -272,6 +339,53 @@ test('timeline card: open, read, follow up, attach, answer a question', async (
 		await expect(page.getByTestId('tl-plus-menu')).toBeVisible({ timeout: 60_000 });
 		await page.goto('/dev/timeline?models=1');
 		await expect(page.getByTestId('tl-model-menu')).toBeVisible({ timeout: 60_000 });
+	});
+
+	await test.step('a device that never held a chat gets its messages, by tapping the card and by address', async () => {
+		const other = await createIsolatedBrowserContext(browser, freshDevice, { viewport: LAPTOP });
+		try {
+			const reader: Page = await other.newPage();
+			await loginToTestAccount(reader);
+			const asked: string[] = [];
+			// The real server answers, one message at a time, so these short chats have earlier messages to load.
+			await reader.route('**/messages/window?*', async (route: Route) => {
+				const url = new URL(route.request().url());
+				asked.push(url.searchParams.get('direction') ?? '');
+				url.searchParams.set('limit', '1');
+				await route.continue({ url: url.toString() });
+			});
+			// Reading back to the first message, as with the wheel, until nothing earlier is left.
+			const readBackTo = (questions: number): Promise<void> =>
+				expect
+					.poll(
+						async () => {
+							await reader.getByTestId('tl-chat-thread').hover();
+							await reader.mouse.wheel(0, 300);
+							await reader.mouse.wheel(0, -3000);
+							return reader.getByTestId('tl-msg-user').count();
+						},
+						{ timeout: 60_000, message: 'the earlier messages come on scrolling up' }
+					)
+					.toBe(questions);
+			await reader.goto('/dev/timeline');
+			await reader.locator(`[data-testid="tl-card"][data-card-id="${weekend}"]`).first().click({ timeout: 60_000 });
+			await reader.getByTestId('tl-open-chat').click();
+			await expect(reader.getByTestId('tl-msg-assistant'), 'by tapping the card').toHaveCount(1, { timeout: 60_000 });
+			// The answer is taller than the screen, so its question comes on scrolling up.
+			await readBackTo(1);
+			await expect(reader.getByTestId('tl-msg-user')).toContainText('Plan a quiet weekend by the sea');
+			console.log(`[timeline-card] asked after the tap: ${asked.join()}`);
+			await reader.goto(`/dev/timeline?card=${capital}&mode=chat`);
+			await expect(reader.getByTestId('tl-msg-assistant').last(), 'by address').toBeVisible({ timeout: 60_000 });
+			await readBackTo(3);
+			await expect(reader.getByTestId('tl-msg-user').first()).toContainText('capital of Germany');
+			console.log(`[timeline-card] asked in total: ${asked.join()}`);
+			expect(asked, 'the newest messages came from the server').toContain('latest');
+			expect(asked, 'earlier messages came from the server').toContain('before');
+			await capture(reader, testInfo, 'other-device');
+		} finally {
+			await other.close();
+		}
 	});
 
 	expect(pageErrors).toEqual([]);

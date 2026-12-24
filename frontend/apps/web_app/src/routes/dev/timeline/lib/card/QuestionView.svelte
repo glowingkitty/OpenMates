@@ -249,6 +249,7 @@
 		right: 34px;
 	}
 	.pill {
+		justify-content: center;
 		background: var(--ink);
 		color: var(--bg);
 		height: 52px;

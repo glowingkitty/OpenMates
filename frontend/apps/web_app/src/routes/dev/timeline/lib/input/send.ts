@@ -11,7 +11,7 @@ import { sendPartsToCard } from '../card/api';
 import { loadCall, loadConversation } from '../card/peers';
 import { drawingSent } from '../draw/handoff';
 import { ink } from '../draw/ink.svelte';
-import { sendParts, type Part } from './composerSend';
+import { NotSentError, sendParts, type Part } from './composerSend';
 import { clearAttachments, input, showToast } from './inputState.svelte';
 import { routeText } from './modelChoice';
 import { S } from './strings';
@@ -30,6 +30,7 @@ function routed(parts: Part[]): Part[] {
 export async function submit(content: Part[]): Promise<boolean> {
 	if (content.length === 0) return false;
 	input.sending = true;
+	input.notSent = null;
 	try {
 		const parts = routed(content);
 		const open = nav.open?.kind === 'card' ? nav.open : null;
@@ -52,7 +53,8 @@ export async function submit(content: Part[]): Promise<boolean> {
 		return true;
 	} catch (err) {
 		console.error('[timeline/input] sending failed', err);
-		showToast(`${S.sendFailed}: ${err instanceof Error ? err.message : String(err)}`, true);
+		// The words stay in the field, with a line above them that stays until the next try.
+		input.notSent = err instanceof NotSentError ? '' : err instanceof Error ? err.message : String(err);
 		return false;
 	} finally {
 		input.sending = false;

@@ -57,6 +57,8 @@
 	const touches = new Set<number>();
 
 	const url = $derived(card.picture?.url);
+	/** Only a picture can be drawn on; a pen in the address of another result changes nothing. */
+	const drawing = $derived(!!nav.pen && !!url);
 	/** Width the existing embed preview is drawn for; it is scaled to the picture box. */
 	const LEAF_WIDTH = 300;
 	let boxWidth = $state(0);
@@ -67,7 +69,7 @@
 
 	export function step(d: 1 | -1): void {
 		const id = d > 0 ? nextId : prevId;
-		if (!id || moving || nav.pen) return;
+		if (!id || moving || drawing) return;
 		if (reduced()) return onGo(id);
 		moving = 'out';
 		shift = -d * 105;
@@ -90,7 +92,7 @@
 	}
 
 	function down(e: PointerEvent): void {
-		if (nav.pen) return;
+		if (drawing) return;
 		touches.add(e.pointerId);
 		if (touches.size === 2) {
 			cancelHold();
@@ -132,7 +134,7 @@
 	}
 
 	function key(e: KeyboardEvent): void {
-		if (nav.typing || nav.pen || e.defaultPrevented) return;
+		if (nav.typing || drawing || e.defaultPrevented) return;
 		const t = e.target as HTMLElement | null;
 		if (t?.closest('input, textarea, [contenteditable="true"]')) return;
 		if (e.key === 'ArrowRight') step(1);
@@ -155,7 +157,7 @@
 		onpointercancel={up}
 		role="presentation"
 	>
-		<div class="ih" class:frozen={!!nav.pen} data-testid="tl-result-holder" data-card-id={card.id}>
+		<div class="ih" class:frozen={drawing} data-testid="tl-result-holder" data-card-id={card.id}>
 			{#if url}
 				<img
 					class="pic"
@@ -222,6 +224,8 @@
 
 <style>
 	.vf {
+		/* The app sets its paragraphs heavier; here words have the normal weight. */
+		--font-weight-p: 400;
 		flex: 1;
 		display: flex;
 		flex-direction: column;

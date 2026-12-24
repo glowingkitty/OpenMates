@@ -192,6 +192,8 @@
 		else back();
 	}
 
+	/** The opened card's own answer; a card held in the timeline has no words loaded. */
+	const heldWords = $derived(nav.hold && nav.hold === card?.id ? newestAnswer()?.content : undefined);
 	const held = $derived(
 		nav.hold ? (nav.hold === card?.id ? card : (cards?.cardById(nav.hold) ?? null)) : null
 	);
@@ -288,7 +290,7 @@
 {/if}
 
 {#if held}
-	<HoldView card={held} doneMeans={held.doneMeans} line={held.line} onRelease={() => (nav.hold = null)} />
+	<HoldView card={held} doneMeans={held.doneMeans} line={held.line} words={held.picture?.url ? undefined : heldWords} onRelease={() => (nav.hold = null)} />
 {/if}
 
 <style>

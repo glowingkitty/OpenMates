@@ -1,16 +1,27 @@
 <!--
   Toast: one short message on top of the screen (prototype `.toast`), e.g. "Sent to the
   chat" or "Calls: not built yet". Errors use the needs-you colour and stay longer.
+  While a sheet lies over an opened card the message waits and shows for its full time once the
+  sheet is closed; a sheet says its own errors itself.
 -->
 <script lang="ts">
 	import Glyph from '../core/Glyph.svelte';
+	import { sheet } from '../card/sheets.svelte';
 	import { input } from './inputState.svelte';
+
+	const shown = $derived(sheet.open ? null : input.toast);
+
+	$effect(() => {
+		if (!shown) return;
+		const timer = setTimeout(() => (input.toast = null), shown.error ? 5000 : 2600);
+		return () => clearTimeout(timer);
+	});
 </script>
 
-{#if input.toast}
-	<div class="toast" class:err={input.toast.error} role="status" data-testid="tl-toast">
-		<span class="tick"><Glyph name={input.toast.error ? 'x' : 'ck'} size={13} width={3.2} /></span>
-		{input.toast.text}
+{#if shown}
+	<div class="toast" class:err={shown.error} role="status" data-testid="tl-toast">
+		<span class="tick"><Glyph name={shown.error ? 'x' : 'ck'} size={13} width={3.2} /></span>
+		{shown.text}
 	</div>
 {/if}
 

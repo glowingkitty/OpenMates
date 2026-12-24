@@ -144,6 +144,7 @@
 	});
 
 	function onInput(): void {
+		input.notSent = null;
 		syncRemoved();
 	}
 
@@ -237,6 +238,11 @@
 	<div class="ats"><ModelMenu /></div>
 {/if}
 <div class="comp" data-testid="tl-composer">
+	{#if input.notSent !== null}
+		<p class="notsent" role="alert" data-testid="tl-not-sent">
+			{S.notSent}{input.notSent ? ` (${input.notSent})` : ''}
+		</p>
+	{/if}
 	<div
 		bind:this={ed}
 		class="ed"
@@ -320,6 +326,12 @@
 	:global(.lap) .comp {
 		width: 760px;
 		margin: 0 auto 24px;
+	}
+	.notsent {
+		margin: 0 8px 6px 0;
+		font-size: 14.5px;
+		font-weight: 600;
+		color: var(--askt);
 	}
 	.ed {
 		min-height: 28px;

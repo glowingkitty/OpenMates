@@ -4,6 +4,7 @@
   were really checked. Letting go (or a tap) closes it.
 -->
 <script lang="ts">
+	import { ReadOnlyMessage } from '@repo/ui';
 	import Glyph from '../core/Glyph.svelte';
 	import type { DonePoint, TimelineCard } from '../core/types';
 	import { S } from './strings';
@@ -12,11 +13,14 @@
 		card,
 		doneMeans,
 		line,
+		words,
 		onRelease
 	}: {
 		card: TimelineCard;
 		doneMeans: DonePoint[] | undefined;
 		line: string | undefined;
+		/** Beginning of the answer, for a card without a picture. */
+		words: string | undefined;
 		onRelease: () => void;
 	} = $props();
 </script>
@@ -32,6 +36,11 @@
 			<b>{card.title}</b>
 			{#if line}<span>{line}</span>{/if}
 		</div>
+		{#if words}
+			<div class="w" data-testid="tl-hold-words">
+				<ReadOnlyMessage content={words} role="assistant" chatId={card.chatId ?? ''} />
+			</div>
+		{/if}
 		{#if doneMeans && doneMeans.length > 0}
 			<div class="dm">
 				<b>{S.doneMeans}</b>
@@ -79,6 +88,13 @@
 		aspect-ratio: 1.6;
 		background-size: cover;
 		background-position: center;
+	}
+	.w {
+		--font-weight-p: 400;
+		max-height: 9em;
+		overflow: hidden;
+		padding: 0 16px;
+		line-height: 1.5;
 	}
 	.t {
 		display: grid;
