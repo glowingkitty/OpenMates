@@ -4,7 +4,7 @@
  */
 export const S = {
 	type: 'Type',
-	mic: 'Tap to call, hold to dictate',
+	mic: 'Dictate',
 	add: 'Add something',
 	close: 'Close',
 	send: 'Send',
@@ -19,7 +19,6 @@ export const S = {
 		choose: ['Choose a model', 'All models, with prices'],
 		listTitle: 'Choose a model'
 	},
-	callsNotBuilt: 'Calls: not built yet',
 	dictationLocked: 'Dictation locked. Tap the microphone to stop.',
 	slideToLock: 'Slide up to lock',
 	listening: 'Listening',

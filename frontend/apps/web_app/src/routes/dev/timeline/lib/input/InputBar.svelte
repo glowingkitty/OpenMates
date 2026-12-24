@@ -2,10 +2,11 @@
   InputBar: the bottom of the timeline interface when no call runs (prototype `foot()`).
   Three buttons (keyboard, big microphone, plus) that shrink while the content scrolls, the
   plus menu (only the choices; the field comes after
-  picking) and, while typing, the text field with model choice. Tap the big button: call
-  (chat D's module); hold it: dictate into the field (let go: the text waits, not sent;
-  slide up while holding: locked). On a laptop typing anywhere opens the field and files
-  can be dropped anywhere. Entry component: no props, reads nav and the input state.
+  picking) and, while typing, the text field with model choice. Tap the big button: dictate
+  hands-free until the microphone is tapped again; hold it: dictate while holding (let go: the
+  text waits, not sent; slide up while holding: hands-free). Moving up or down first
+  starts nothing: that swipe opens the conversation. Calls are not offered here yet. On a laptop
+  typing anywhere opens the field and files can be dropped anywhere. Entry component: no props, reads nav and the input state.
 -->
 <script module lang="ts">
 	/** The bar comes back after every call; the opened address counts only the first time. */
@@ -21,7 +22,6 @@
 	import Toast from './Toast.svelte';
 	import { input, showToast, addAttachment } from './inputState.svelte';
 	import { dictation } from './dictation.svelte';
-	import { prepareCall, startCall } from './send';
 	import { handDrawingToField } from '../draw/handoff';
 	import { loadQuery } from '../shell/urlState';
 	import { S } from './strings';
@@ -30,6 +30,8 @@
 	const HOLD_MS = 380;
 	/** Slide up this far while holding to lock dictation. */
 	const LOCK_PX = 60;
+	/** A finger that moved further than this was not tapping. */
+	const TAP_PX = 36;
 
 	onMount(() => {
 		// Dev states asked for by the opened address: `plus=1`, `models=1`.
@@ -41,15 +43,12 @@
 				input.modelOpen = true;
 			}
 		}
-		prepareCall().catch((err: unknown) => {
-			console.error('[timeline/input] the call module did not load', err);
-			showToast(err instanceof Error ? err.message : String(err), true);
-		});
 	});
 
 	let holdTimer: ReturnType<typeof setTimeout> | undefined;
 	let pressY = 0;
 	let held = false;
+	let swiped = false;
 
 	function openField(): void {
 		input.plusOpen = false;
@@ -64,17 +63,23 @@
 		input.plusOpen = !input.plusOpen;
 	}
 
+	/** 1 = while the button is held, 2 = hands-free (inputState). */
+	function dictate(how: 1 | 2): void {
+		input.dictation = how;
+		input.plusOpen = false;
+		nav.typing = true;
+		void dictation.start();
+	}
+
 	function onMicDown(e: PointerEvent): void {
 		if (e.button !== 0) return;
 		pressY = e.clientY;
 		held = false;
+		swiped = false;
 		clearTimeout(holdTimer);
 		holdTimer = setTimeout(() => {
 			held = true;
-			input.dictation = 1;
-			input.plusOpen = false;
-			nav.typing = true;
-			void dictation.start();
+			dictate(1);
 		}, HOLD_MS);
 		window.addEventListener('pointermove', onMicMove);
 		window.addEventListener('pointerup', onMicUp, { once: true });
@@ -82,17 +87,25 @@
 	}
 
 	function onMicMove(e: PointerEvent): void {
+		if (!held && Math.abs(pressY - e.clientY) > TAP_PX) {
+			// A swipe that opens the conversation: neither a tap nor a hold, however slow it is.
+			swiped = true;
+			clearTimeout(holdTimer);
+		}
 		if (held && input.dictation === 1 && pressY - e.clientY > LOCK_PX) {
 			input.dictation = 2;
 			showToast(S.dictationLocked);
 		}
 	}
 
-	function onMicUp(): void {
+	function onMicUp(e: PointerEvent): void {
 		clearTimeout(holdTimer);
 		window.removeEventListener('pointermove', onMicMove);
+		window.removeEventListener('pointerup', onMicUp);
+		window.removeEventListener('pointercancel', onMicUp);
 		if (!held) {
-			startCall();
+			// A swipe or a gesture of the system is no tap.
+			if (e.type === 'pointerup' && !swiped) dictate(2);
 			return;
 		}
 		// Let go: the text waits in the field, it is not sent. Locked dictation keeps listening.
@@ -102,7 +115,7 @@
 	function onMicKey(e: KeyboardEvent): void {
 		if (e.key === 'Enter' || e.key === ' ') {
 			e.preventDefault();
-			startCall();
+			dictate(2);
 		}
 	}
 

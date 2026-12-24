@@ -1,6 +1,6 @@
 <!--
   Toast: one short message on top of the screen (prototype `.toast`), e.g. "Sent to the
-  chat" or "Calls: not built yet". Errors use the needs-you colour and stay longer.
+  chat". Errors use the needs-you colour and stay longer.
   While a sheet lies over an opened card the message waits and shows for its full time once the
   sheet is closed; a sheet says its own errors itself.
 -->

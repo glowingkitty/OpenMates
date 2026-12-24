@@ -212,6 +212,42 @@ test('timeline input: hold the big button to dictate, the words wait in the fiel
 		expect(await cardIds(page)).toEqual(before);
 		await shot(page, testInfo, 'dictated');
 	});
+
+	await openTimelineFromStart(page);
+	const mic = page.getByTestId('tl-mic');
+	/** Longer than the time after which holding starts to listen. */
+	const longerThanAHold = (): Promise<void> => page.evaluate(() => new Promise<void>((done) => setTimeout(done, 700)));
+
+	await test.step('a swipe on the microphone, quick or slow, and a cancelled touch start nothing', async () => {
+		for (const [way, wait] of [[-60, false], [-60, true], [40, false], [40, true]] as const) {
+			await mic.hover();
+			await page.mouse.down();
+			const box = await mic.boundingBox();
+			if (!box) throw new Error('The microphone has no box');
+			await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + way, { steps: 4 });
+			if (wait) await longerThanAHold();
+			await page.mouse.up();
+			await longerThanAHold();
+			await expect(field, `moved by ${way}, ${wait ? 'slowly' : 'quickly'}`).toHaveCount(0);
+		}
+		await mic.dispatchEvent('pointerdown', { button: 0, clientY: 700, bubbles: true });
+		await mic.dispatchEvent('pointercancel', { button: 0, clientY: 700, bubbles: true });
+		await longerThanAHold();
+		await expect(field).toHaveCount(0);
+		await expect(page.getByTestId('tl-toast')).toHaveCount(0);
+	});
+
+	await test.step('a tap listens hands-free until the microphone is tapped again', async () => {
+		await mic.click();
+		await expect(page.getByTestId('tl-dictate')).toHaveAttribute('aria-pressed', 'true');
+		await expect(field).toContainText('buy milk and', { timeout: 30_000, ignoreCase: true });
+		await longerThanAHold();
+		await expect(page.getByTestId('tl-dictate'), 'still listening after letting go').toHaveAttribute('aria-pressed', 'true');
+		await shot(page, testInfo, 'dictating-after-tap');
+		await page.getByTestId('tl-dictate').click();
+		await expect(field).toContainText('Buy milk and bread', { timeout: 30_000 });
+		await expect(page.getByTestId('tl-dictate')).toHaveAttribute('aria-pressed', 'false');
+	});
 });
 
 // contract-test: tooling

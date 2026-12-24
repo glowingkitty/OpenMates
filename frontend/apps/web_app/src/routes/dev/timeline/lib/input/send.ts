@@ -3,12 +3,10 @@
  * `sendToCard`; otherwise -> `say()` of the one conversation (chat D). Until chat D's module
  * exists, words typed with no card open start a normal new chat through the existing send
  * path, and that card is large under Now for that moment (`nav.freshCardId`).
- * Tapping the big button starts a call through chat D's `startCall()`; until it exists a
- * visible toast says so. Nothing is faked.
  */
 import { nav } from '../core/nav.svelte';
 import { sendPartsToCard } from '../card/api';
-import { loadCall, loadConversation } from '../card/peers';
+import { loadConversation } from '../card/peers';
 import { drawingSent } from '../draw/handoff';
 import { ink } from '../draw/ink.svelte';
 import { NotSentError, sendParts, type Part } from './composerSend';
@@ -65,25 +63,4 @@ async function startNewChat(parts: Part[]): Promise<void> {
 	const chatId = crypto.randomUUID();
 	await sendParts(chatId, parts);
 	nav.freshCardId = chatId;
-}
-
-type CallModule = NonNullable<Awaited<ReturnType<typeof loadCall>>>;
-let callModule: CallModule | null = null;
-
-/** Loaded when the buttons appear: a phone allows sound only when the call starts inside the tap. */
-export async function prepareCall(): Promise<void> {
-	callModule = (await loadCall()) ?? null;
-}
-
-/** Starts the call in the same tap; nothing may be awaited before `startCall()`. */
-export function startCall(): void {
-	if (!callModule) {
-		showToast(S.callsNotBuilt);
-		return;
-	}
-	input.plusOpen = false;
-	Promise.resolve(callModule.startCall()).catch((err: unknown) => {
-		console.error('[timeline/input] the call did not start', err);
-		showToast(err instanceof Error ? err.message : String(err), true);
-	});
 }
