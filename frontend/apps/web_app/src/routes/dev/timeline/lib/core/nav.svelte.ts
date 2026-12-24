@@ -73,12 +73,14 @@ export const nav = $state<NavState>({
 	dayPart: 'day'
 });
 
-type Place = Pick<
+export type Place = Pick<
 	NavState,
 	'view' | 'project' | 'projectId' | 'folderId' | 'taskId' | 'workflowId' | 'workflowTab' | 'open'
 >;
 
 const history: Place[] = [];
+/** Counts history changes, so a label that names the back target follows them. */
+const historyChanges = $state({ count: 0 });
 
 function place(): Place {
 	return {
@@ -121,13 +123,17 @@ function reportSkippedGlide(reason: unknown): void {
 
 /** Moves to another place; the current one is remembered for `back()`. */
 export function go(patch: Partial<Place>, opts: { remember?: boolean } = {}): void {
-	if (opts.remember !== false) history.push(place());
+	if (opts.remember !== false) {
+		history.push(place());
+		historyChanges.count += 1;
+	}
 	glide(() => Object.assign(nav, patch));
 }
 
 /** Returns to where the user came from; without history it closes what is open, then the timeline. */
 export function back(): void {
 	const previous = history.pop();
+	if (previous) historyChanges.count += 1;
 	glide(() => {
 		if (previous) Object.assign(nav, previous);
 		else if (nav.open) nav.open = null;
@@ -142,3 +148,12 @@ export const openChatOf = (id: string): void => go({ open: { kind: 'card', id, m
 
 /** For tests and deep links: the history length, so a spec can assert "back returns here". */
 export const historyLength = (): number => history.length;
+
+/**
+ * The place `back()` returns to, for a label on the back button. Null when there
+ * is no history: back then closes what is open, or shows the timeline.
+ */
+export function backPlace(): Readonly<Place> | null {
+	void historyChanges.count;
+	return history.at(-1) ?? null;
+}
