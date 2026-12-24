@@ -16,7 +16,7 @@
  * other host are still dropped.
  */
 export {};
-import type { Browser, Page, TestInfo } from '@playwright/test';
+import type { APIResponse, Browser, Page, Route, TestInfo } from '@playwright/test';
 
 const { test, expect } = require('../helpers/cookie-audit');
 const { createIsolatedBrowserContext, declareTestState } = require('../helpers/chat-test-helpers');
@@ -76,11 +76,11 @@ async function openAs(browser: Browser, host: string, swapped?: string[]): Promi
 	// route() does not see WebSockets: close them here so none can leave the run.
 	await context.routeWebSocket(/.*/, (socket: { close: () => void }) => socket.close());
 	const limited = limiter(CONNECTIONS);
-	await context.route('**/*', async (route) => {
+	await context.route('**/*', async (route: Route) => {
 		const url = new URL(route.request().url());
 		if (url.hostname !== host) return route.abort();
 		const target = new URL(url.pathname + url.search, base).href;
-		const response = await limited(() => route.fetch({ url: target }));
+		const response: APIResponse = await limited(() => route.fetch({ url: target }));
 		if (swapped && url.pathname.endsWith('.js')) {
 			const script = await response.text();
 			if (script.includes(BUILT_API)) {
