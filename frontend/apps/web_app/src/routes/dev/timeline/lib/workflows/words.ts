@@ -77,6 +77,21 @@ export function whyOf(wf: WorkflowSummary, graph?: WorkflowGraph): string {
 	return label(s);
 }
 
+/** The question a check step asks, from its real condition: "Rain expected?", "Delay more than 10?". */
+function checkQuestion(cfg: Record<string, unknown>): string {
+	if (cfg.mode === 'ai') return str(cfg.question);
+	const { left, op, right } = rec(cfg.predicate);
+	const field = str(left).split('.').at(-1)?.replace(/_/g, ' ') ?? '';
+	if (!field) return '';
+	const name = field[0].toUpperCase() + field.slice(1);
+	if (op === 'exists') return `${name} ${S.exists}?`;
+	if (typeof right === 'boolean' && ['eq', 'ne', 'neq'].includes(str(op)))
+		return (op === 'eq') === right ? `${name}?` : `${name} ${S.isNo}?`;
+	const words = S.compare[str(op)];
+	const value = readableScalar(right);
+	return words && value ? `${name} ${words} ${value}?` : '';
+}
+
 /** Face of one step: coloured square glyph, kind label, main value, secondary line. */
 export function stepFace(node: WorkflowNode): StepFace {
 	const title = node.title?.trim() ?? '';
@@ -114,7 +129,9 @@ export function stepFace(node: WorkflowNode): StepFace {
 		};
 	}
 	if (isCheck(node)) {
-		return { kind: 'check', glyph: 'br', color: STEP_COLOR.check, small: S.check, main: title || S.check };
+		// "Check" as a title only repeats the kind above it.
+		const own = title.toLowerCase() === S.check.toLowerCase() ? '' : title;
+		return { kind: 'check', glyph: 'br', color: STEP_COLOR.check, small: S.check, main: own || checkQuestion(cfg) || S.check };
 	}
 	if (isMessage(node)) {
 		return {

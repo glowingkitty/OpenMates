@@ -4,6 +4,7 @@
   (user tasks have no such field). Workflow projections are read-only.
 -->
 <script lang="ts">
+	import { untrack } from 'svelte';
 	import {
 		getUserTask,
 		updateUserTask,
@@ -13,7 +14,8 @@
 	} from '@repo/ui';
 	import { nav, openCard } from '../core/nav.svelte';
 	import ProjectIcon from '../core/ProjectIcon.svelte';
-	import { tasksData, startTasks, reloadTasks, taskById, columnOf, projectOf, taskPicture, type TaskColumn } from '../data/tasks.svelte';
+	import { tasksData, startTasks, reloadTasks, taskById, columnOf, projectOf, taskPicture, titleOf, type TaskColumn } from '../data/tasks.svelte';
+	import { loadAll, wf } from '../data/workflows.svelte';
 	import { S, dueWords } from './strings';
 
 	let error = $state<string | null>(null);
@@ -21,6 +23,11 @@
 	let detailsEl = $state<HTMLElement>();
 
 	$effect(() => startTasks());
+	// A run takes its name from the workflow list.
+	$effect(() => {
+		void wf.generation;
+		void untrack(() => loadAll());
+	});
 
 	const task = $derived(taskById(nav.taskId));
 	const readOnly = $derived(task ? isWorkflowRunTaskProjectionViewModel(task) : true);
@@ -103,7 +110,7 @@
 						data-testid="tl-task-title"
 						onblur={saveTitle}
 						onkeydown={enterBlurs}
-					>{task.title}</div>
+					>{titleOf(task)}</div>
 				{/key}
 				<div class="seg2">
 					{#each segments as s (s.key)}
@@ -133,6 +140,7 @@
 						tabindex="0"
 						aria-multiline="true"
 						aria-label={S.details}
+						data-empty={S.noDetails}
 						data-testid="tl-task-details"
 						onblur={saveDetails}
 					>{task.description}</div>
@@ -169,6 +177,7 @@
 		font-size: 16px; font-weight: 400; line-height: 1.5; background: var(--card); border-radius: 18px;
 		padding: 14px 16px; box-shadow: inset 0 0 0 1px var(--line); min-height: 52px; white-space: pre-wrap;
 	}
+	.sm1:empty::before { content: attr(data-empty); color: var(--mut); }
 	.seg2 { display: flex; background: var(--btn); border-radius: 22px; padding: 4px; }
 	.seg2 button { flex: 1; height: 40px; border-radius: 19px; text-align: center; justify-content: center; font-weight: 600; font-size: 15px; color: var(--bi); }
 	.seg2 [aria-pressed='true'] { background: var(--card); color: var(--ink); box-shadow: 0 2px 6px rgba(38, 52, 110, 0.16); }

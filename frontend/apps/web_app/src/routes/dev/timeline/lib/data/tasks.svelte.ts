@@ -4,6 +4,7 @@
  * Failures are kept in `error` (shown by the views) and reported to the console.
  */
 import { timelineCard } from '../projects/chatCards';
+import { wf } from './workflows.svelte';
 import {
 	listTaskBoardItems,
 	peekTaskBoardItems,
@@ -13,7 +14,8 @@ import {
 	subscribeProjects,
 	isWorkflowRunTaskProjectionViewModel,
 	type TasksBoardItem,
-	type ProjectViewModel
+	type ProjectViewModel,
+	type WorkflowSummary
 } from '@repo/ui';
 
 export type TaskColumn = 'todo' | 'doing' | 'done';
@@ -36,6 +38,17 @@ export const isReadOnly = (item: TasksBoardItem): boolean => isWorkflowRunTaskPr
 export function projectOf(item: TasksBoardItem): ProjectViewModel | undefined {
 	const id = item.linkedProjectIds[0];
 	return id ? tasksData.projects.find((p) => p.project_id === id) : undefined;
+}
+
+/** The workflow behind a planned or finished run on the board. Needs the loaded workflow list. */
+export function workflowOf(item: TasksBoardItem): WorkflowSummary | undefined {
+	return isWorkflowRunTaskProjectionViewModel(item) ? wf.list.find((w) => w.id === item.workflowId) : undefined;
+}
+
+/** A run carries the server's raw "name - 2026-12-25 06:00 UTC"; show the workflow's own name. */
+export function titleOf(item: TasksBoardItem): string {
+	if (!isWorkflowRunTaskProjectionViewModel(item)) return item.title;
+	return workflowOf(item)?.title ?? item.title.replace(/ - \d{4}-\d\d-\d\d \d\d:\d\d UTC$/, '');
 }
 
 export function taskById(id: string | null): TasksBoardItem | undefined {

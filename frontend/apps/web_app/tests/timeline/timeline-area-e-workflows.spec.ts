@@ -29,13 +29,32 @@ test('timeline: workflows and permissions show and change real data', async ({ p
 		pageErrors.push(e.message.slice(0, 300));
 		console.log(`[page error] ${(e.stack ?? e.message).slice(0, 900)}`);
 	});
-	const workflowId = await seedWorkflow(page, { run: true });
+	const step = page.getByTestId('tl-workflow-step');
+	const workflowId = await seedWorkflow(page, {
+		run: true,
+		// ── A step edited from elsewhere while its workflow is open is marked, and only that step ──
+		whileOpen: async (id: string, setTime: (time: string) => Promise<void>) => {
+			await page.setViewportSize({ width: 390, height: 844 });
+			for (const [theme, time, words] of [['light', '08:30', 'Every day, 8:30'], ['dark', '07:00', 'Every day, 7:00']]) {
+				await openTimeline(page, `view=workflow&workflow=${id}&theme=${theme}`, 'tl-workflow');
+				await expect(step).toHaveCount(4, { timeout: 60_000 });
+				await expect(step.first()).not.toContainText(words);
+				await expect(page.locator('[data-testid="tl-workflow-step"][data-changed="true"]')).toHaveCount(0);
+				await setTime(time);
+				await expect(step.first()).toContainText(words, { timeout: 30_000 });
+				await expect(step.first()).toContainText('Changed');
+				await expect(page.locator('[data-testid="tl-workflow-step"][data-changed="true"]')).toHaveCount(1);
+				await attachShot(page, `wedit-${theme}`);
+			}
+		}
+	});
 
 	// ── Workflows ──
 	const steps = async () => {
 		// Trigger, forecast, check, and the message that follows the check on an unnamed edge.
 		await expect(page.getByTestId('tl-workflow-step')).toHaveCount(4, { timeout: 60_000 });
 		await expect(page.getByTestId('tl-workflow-step').last()).toBeVisible();
+		await expect(page.getByTestId('tl-workflow-step').filter({ hasText: 'Rain expected?' })).toHaveCount(1);
 	};
 	const flowCard = async () => {
 		await expect(page.locator(`[data-testid="tl-workflow-card"][data-workflow-id="${workflowId}"]`)).toBeVisible({ timeout: 60_000 });
@@ -51,6 +70,12 @@ test('timeline: workflows and permissions show and change real data', async ({ p
 	await shootState(page, 'L_wf', `view=workflow&workflow=${workflowId}`, 'tl-workflow', steps);
 	await shootState(page, 'wruns', `view=workflow&workflow=${workflowId}&tab=runs`, 'tl-workflow', async () => {
 		await expect(page.getByTestId('tl-workflow-run').first()).toBeVisible({ timeout: 60_000 });
+	});
+	// ── Its planned run stands on the task board under the workflow's own name ──
+	await shootState(page, 'tasks-run', 'view=tasks', 'tl-tasks', async () => {
+		const planned = page.getByTestId('tl-task-column-todo').getByTestId('tl-task-card').filter({ hasText: FLOW_TITLE });
+		await expect(planned).toHaveCount(1, { timeout: 60_000 });
+		await expect(page.getByTestId('tl-tasks')).not.toContainText('UTC');
 	});
 	await openTimeline(page, `view=workflow&workflow=${workflowId}`, 'tl-workflow');
 	await steps();

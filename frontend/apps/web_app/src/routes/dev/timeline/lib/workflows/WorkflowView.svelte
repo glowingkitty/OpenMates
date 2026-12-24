@@ -9,7 +9,7 @@
 	import { go, nav, openCard } from '../core/nav.svelte';
 	import Glyph from '../core/Glyph.svelte';
 	import ProjectIcon from '../core/ProjectIcon.svelte';
-	import { loadOne, runNow, setEnabled, wf } from '../data/workflows.svelte';
+	import { loadOne, refreshOne, runNow, setEnabled, wf } from '../data/workflows.svelte';
 	import Chain from './Chain.svelte';
 	import { FAILED_TEXT, RUN_NOW_END } from './palette';
 	import { S } from './strings';
@@ -22,10 +22,26 @@
 	let enabled = $state(true);
 	let running = $state<'idle' | 'running' | 'done' | 'failed'>('idle');
 	let line = $state<string | null>(null);
+	let saving = false;
+
+	/** No server signal names an edited workflow, so the open page looks again this often. */
+	const REFRESH_MS = 5000;
 
 	$effect(() => {
 		void wf.generation;
 		if (id) void untrack(() => loadOne(id));
+	});
+	$effect(() => {
+		const open = id;
+		if (!open) return;
+		let busy = false;
+		const timer = setInterval(async () => {
+			if (busy || saving || running === 'running' || document.visibilityState !== 'visible') return;
+			busy = true;
+			await refreshOne(open);
+			busy = false;
+		}, REFRESH_MS);
+		return () => clearInterval(timer);
 	});
 	$effect(() => {
 		if (detail) enabled = detail.enabled;
@@ -36,7 +52,10 @@
 		const next = (e.currentTarget as HTMLInputElement).checked;
 		enabled = next;
 		line = null;
-		if (!(await setEnabled(id, next))) {
+		saving = true;
+		const saved = await setEnabled(id, next);
+		saving = false;
+		if (!saved) {
 			enabled = !next;
 			line = wf.error;
 		}

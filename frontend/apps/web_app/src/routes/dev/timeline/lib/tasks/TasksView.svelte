@@ -4,15 +4,23 @@
   To do = backlog + todo + blocked, Doing = in progress, Done = done (today, or all).
 -->
 <script lang="ts">
+	import { untrack } from 'svelte';
+	import { workflowIcon } from '@openmates/ui/src/components/workflows/workflowBuilder';
 	import Glyph from '../core/Glyph.svelte';
 	import { go } from '../core/nav.svelte';
 	import ProjectIcon from '../core/ProjectIcon.svelte';
-	import { tasksData, startTasks, columnOf, projectOf, taskPicture, updatedOf, type TaskColumn } from '../data/tasks.svelte';
+	import { tasksData, startTasks, columnOf, projectOf, taskPicture, titleOf, workflowOf, updatedOf, type TaskColumn } from '../data/tasks.svelte';
+	import { loadAll, wf } from '../data/workflows.svelte';
 	import { S, dueWords, isToday } from './strings';
 
 	let showAll = $state(false);
 
 	$effect(() => startTasks());
+	// Runs on the board take their name and icon from the workflow list.
+	$effect(() => {
+		void wf.generation;
+		void untrack(() => loadAll());
+	});
 
 	const todo = $derived(tasksData.items.filter((t) => columnOf(t) === 'todo'));
 	const doing = $derived(tasksData.items.filter((t) => columnOf(t) === 'doing'));
@@ -38,6 +46,7 @@
 					{#each col.list as t (t.task_id)}
 						{@const pic = taskPicture(t)}
 						{@const proj = projectOf(t)}
+						{@const flow = workflowOf(t)}
 						{@const small = t.status === 'blocked' ? S.needsYou : dueWords(t.dueAt)}
 						<button
 							class="tk"
@@ -47,9 +56,10 @@
 						>
 							{#if pic}<span class="pic" style:background-image={`url(${pic})`}></span>{/if}
 							<span class="kt">
-								{#if proj}<ProjectIcon icon={proj.icon} category={proj.category} />{/if}
+								{#if proj}<ProjectIcon icon={proj.icon} category={proj.category} />
+								{:else if flow}<ProjectIcon icon={workflowIcon(flow.title, flow.icon)} category={flow.category} />{/if}
 								<span class="tx">
-									<b>{t.title}</b>
+									<b>{titleOf(t)}</b>
 									{#if small}
 										<small class:nu={t.status === 'blocked'}>{small}</small>
 									{/if}

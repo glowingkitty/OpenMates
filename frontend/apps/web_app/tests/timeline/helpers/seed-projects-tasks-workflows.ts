@@ -128,8 +128,14 @@ export async function seedProjectsAndTasks(page: Page): Promise<ProjectSeed> {
 		const projectId = idOf(await create(PROJECT_NAME), 'project');
 		await create('Garden plan');
 		const question = withMockMarker('What is the capital of Germany?', 'chat_flow_capital');
-		const chatId = idOf(await cli(['chats', 'new', question, '--project', projectId], 'chat', 180_000), 'chat');
-		addChatToProject(apiUrl, home, projectId, chatId);
+		const chat = async (): Promise<string> => {
+			const id = idOf(await cli(['chats', 'new', question, '--project', projectId], 'chat', 180_000), 'chat');
+			addChatToProject(apiUrl, home, projectId, id);
+			return id;
+		};
+		// A second chat beside it, so opening one shows what its neighbour does.
+		await chat();
+		const chatId = await chat();
 		const task = async (title: string, ...extra: string[]): Promise<string> =>
 			idOf(await cli(['tasks', 'create', '--title', title, '--assign', 'user', '--project', projectId, ...extra], title), 'task');
 		await task('Choose the worktop');
@@ -151,8 +157,12 @@ export async function seedProjectsAndTasks(page: Page): Promise<ProjectSeed> {
 	return seed;
 }
 
-/** One switched-on daily workflow; with `run` also one finished real run. Returns its id. */
-export async function seedWorkflow(page: Page, options: { run: boolean }): Promise<string> {
+/** One switched-on daily workflow; with `run` also one finished real run. Returns its id.
+ * `whileOpen` may show the workflow on `page` and move its daily time from the CLI meanwhile. */
+export async function seedWorkflow(
+	page: Page,
+	options: { run: boolean; whileOpen?: (workflowId: string, setTime: (time: string) => Promise<void>) => Promise<void> }
+): Promise<string> {
 	return withCli(page, 'timeline-workflow', async (cli, apiUrl, home) => {
 		const file = writeWorkflowYaml(home, 'rain.yml', WEEKDAY_FLOW);
 		const workflowId = idOf(await cli(['workflows', 'create', '--file', file], 'workflow'), 'workflow');
@@ -161,6 +171,61 @@ export async function seedWorkflow(page: Page, options: { run: boolean }): Promi
 			await waitForWorkflowRunStatus(apiUrl, home, workflowId, run.id, ['completed'], 'seed run');
 		}
 		await cli(['workflows', 'enable', workflowId], 'enable');
+		await options.whileOpen?.(workflowId, async (time) => {
+			const edited = writeWorkflowYaml(home, 'rain-edited.yml', WEEKDAY_FLOW.replace('"07:00"', `"${time}"`));
+			await cli(['workflows', 'update', workflowId, '--file', edited], `move to ${time}`);
+		});
 		return workflowId;
 	});
+}
+
+export interface NextSeed {
+	workflowId: string;
+	taskId: string;
+	chatId: string;
+	/** Reminder that comes back into `chatId`. */
+	chatReminderId: string;
+	/** Reminder that will open a new chat, so it has no chat yet. */
+	looseReminderId: string;
+}
+
+/** One of everything the "Next" section can show: a planned workflow run, a due task, two reminders. */
+export async function seedNext(page: Page): Promise<NextSeed> {
+	const apiUrl = workflowApiUrl();
+	const made = await withCli(page, 'timeline-next', async (cli, api, home) => {
+		const projectId = idOf(await cli(['projects', 'create', PROJECT_NAME, '--write-policy', 'always_ask', '--personal'], 'project'), 'project');
+		const question = withMockMarker('What is the capital of Germany?', 'chat_flow_capital');
+		const chatId = idOf(await cli(['chats', 'new', question, '--project', projectId], 'chat', 180_000), 'chat');
+		addChatToProject(api, home, projectId, chatId);
+		const due = new Date(Date.now() + 3 * 86_400_000).toISOString().slice(0, 10);
+		const taskId = idOf(
+			await cli(['tasks', 'create', '--title', 'Order the worktop', '--assign', 'user', '--project', projectId, '--due', due], 'due task'),
+			'task'
+		);
+		const file = writeWorkflowYaml(home, 'rain.yml', WEEKDAY_FLOW);
+		const workflowId = idOf(await cli(['workflows', 'create', '--file', file], 'workflow'), 'workflow');
+		await cli(['workflows', 'enable', workflowId], 'enable');
+		return { chatId, taskId, workflowId };
+	});
+	const remind = async (prompt: string, hours: number, target: Json): Promise<string> => {
+		const answer = await page.request.post(`${apiUrl}/v1/apps/reminder/skills/set-reminder`, {
+			data: {
+				prompt,
+				trigger_type: 'specific',
+				timezone: 'UTC',
+				trigger_datetime: new Date(Date.now() + hours * 3_600_000).toISOString(),
+				response_type: 'simple',
+				...target
+			}
+		});
+		expect(answer.ok(), await answer.text()).toBe(true);
+		const id = (((await answer.json()) as Json).data as Json | undefined)?.reminder_id;
+		if (typeof id !== 'string') throw new Error(`no reminder id for "${prompt}"`);
+		return id;
+	};
+	return {
+		...made,
+		chatReminderId: await remind('Call the plumber back', 30, { target_type: 'existing_chat', chat_id: made.chatId }),
+		looseReminderId: await remind('Water the plants', 50, { target_type: 'new_chat', new_chat_title: 'Plants' })
+	};
 }

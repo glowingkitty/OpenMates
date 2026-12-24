@@ -29,6 +29,20 @@ export const S = {
 	useApp: 'Use app: ',
 	askAi: 'Ask the AI',
 	check: 'Check',
+	/** Comparison words of a check step, by the operator the server stores. */
+	compare: {
+		gt: 'more than',
+		gte: 'at least',
+		lt: 'less than',
+		lte: 'at most',
+		eq: 'is',
+		ne: 'is not',
+		neq: 'is not',
+		contains: 'contains',
+		starts_with: 'starts with'
+	} as Record<string, string>,
+	exists: 'is there',
+	isNo: 'is no',
 	sendMessage: 'Send message',
 	otherStep: 'Step',
 	notDone: 'Did not finish',

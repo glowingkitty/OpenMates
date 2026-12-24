@@ -99,13 +99,14 @@
 			<div class="g">
 				{#each chats as chat (chat.project_item_id)}
 					{@const card = timelineCard(chat.target_id)}
+					<!-- Named only while nothing is open: a named card is painted over the opened chat. -->
 					<button
 						class="c"
 						class:qn={card?.state === 'needs_you'}
 						onclick={() => openCard(chat.target_id)}
 						data-testid="tl-project-chat"
 						data-chat-id={chat.target_id}
-						style:view-transition-name={card ? `c-${card.id}` : undefined}
+						style:view-transition-name={card && !nav.open ? `c-${card.id}` : undefined}
 					>
 						{#if card?.picture?.url}
 							<span class="pic" style:background-image="url({card.picture.url})"></span>

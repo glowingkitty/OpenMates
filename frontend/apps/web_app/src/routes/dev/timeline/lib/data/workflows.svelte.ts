@@ -1,7 +1,7 @@
 /**
  * Data module of the workflows area: the real workflow store of the app, seen as one `$state`
  * object (summaries, details, runs) plus the actions the screens need (run, switch, test step,
- * changed steps of the current version). Errors are kept in `wf.error`, shown and console-logged.
+ * steps edited while the page is open). Errors are kept in `wf.error`, shown and console-logged.
  */
 import {
 	workflowWorkspaceStore,
@@ -20,7 +20,7 @@ export const wf = $state<{
 	list: WorkflowSummary[];
 	details: Record<string, WorkflowDetail>;
 	runs: Record<string, WorkflowRun[]>;
-	/** Node ids named by the current version's change summary, per workflow. */
+	/** Ids of the steps edited since the workflow's page was opened, per workflow. */
 	changed: Record<string, string[]>;
 	error: string | null;
 	/** Changes when the app empties its workspace caches (sign-in, account or team change). */
@@ -59,31 +59,48 @@ export async function loadAll(): Promise<void> {
 	}
 }
 
-const idsOf = (v: unknown): string[] =>
-	Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+/** Each open workflow as it was when its page was opened; edits are marked against it. */
+const opened = new Map<string, WorkflowDetail>();
 
-async function loadChanged(id: string, versionId: string): Promise<void> {
+/** The node as text with sorted keys, so only a real difference counts as a change. */
+function fingerprint(value: unknown): string {
+	return JSON.stringify(value, (_key, v: unknown) =>
+		v && typeof v === 'object' && !Array.isArray(v)
+			? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+			: v
+	);
+}
+
+/** Ids of the steps in `now` that are new or differ from the same step in `before`. */
+function changedSteps(before: WorkflowDetail, now: WorkflowDetail): string[] {
+	if (before.current_version_id === now.current_version_id) return [];
+	const old = new Map(before.graph.nodes.map((n) => [n.id, fingerprint(n)]));
+	return now.graph.nodes.filter((n) => old.get(n.id) !== fingerprint(n)).map((n) => n.id);
+}
+
+/** Opens one workflow with its runs; nothing counts as changed yet. */
+export async function loadOne(id: string): Promise<void> {
+	subscribe();
+	opened.delete(id);
+	wf.changed[id] = [];
 	try {
-		const history = await workflowWorkspaceStore.getWorkflowVersions(id);
-		const current = history.versions.find((v) => v.version_id === versionId || v.current);
-		const s = current?.change_summary;
-		wf.changed[id] = s
-			? [...new Set([...idsOf(s.changed_node_ids), ...idsOf(s.edited_node_ids), ...idsOf(s.added_node_ids)])]
-			: [];
+		opened.set(id, await workflowWorkspaceStore.selectWorkflow(id, { force: true }));
+		wf.error = null;
 	} catch (e) {
-		fail('Could not load the change history', e);
+		fail('Could not load the workflow', e);
 	}
 }
 
-/** Loads one workflow with its runs and changed steps; call it like `loadAll`. */
-export async function loadOne(id: string): Promise<void> {
-	subscribe();
+/** Reads an open workflow again and marks the steps edited since `loadOne` (by voice, chat or CLI). */
+export async function refreshOne(id: string): Promise<void> {
+	const before = opened.get(id);
+	if (!before) return loadOne(id);
 	try {
-		const detail = await workflowWorkspaceStore.selectWorkflow(id);
+		const now = await workflowWorkspaceStore.selectWorkflow(id, { force: true });
+		if (opened.get(id) === before) wf.changed[id] = changedSteps(before, now);
 		wf.error = null;
-		void loadChanged(id, detail.current_version_id);
 	} catch (e) {
-		fail('Could not load the workflow', e);
+		fail('Could not refresh the workflow', e);
 	}
 }
 

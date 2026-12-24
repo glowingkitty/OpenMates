@@ -11,6 +11,7 @@ export const S = {
 	date: 'Date',
 	noDate: 'No date',
 	details: 'Details',
+	noDetails: 'No details yet',
 	chat: 'Chat',
 	title: 'Title',
 	today: 'Today',
