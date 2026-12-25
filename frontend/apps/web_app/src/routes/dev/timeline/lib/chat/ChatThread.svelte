@@ -28,6 +28,7 @@
 	import { loadOlder, retryThread, thread, type ThreadMessage } from './thread.svelte';
 	import MessageActions from './MessageActions.svelte';
 	import { openResultMenu } from './resultMenu.svelte';
+	import { sendAgain, wasRefused } from './refused.svelte';
 	import { S } from './strings';
 	import { S as INPUT } from '../input/strings';
 	import StepList from './StepList.svelte';
@@ -312,6 +313,7 @@
 		});
 	}
 
+	const newestQuestion = $derived(thread.messages.at(-1)?.role === 'user' ? thread.messages.at(-1) : undefined);
 	const newestAnswer = $derived(thread.messages.findLast((m) => m.role === 'assistant'));
 	const busy = $derived(thread.typing || thread.messages.some((m) => m.streaming));
 	/** A question was sent and nothing has come back yet: what belongs to the answer before it is over. */
@@ -636,6 +638,7 @@
 	$effect(() => {
 		void items.length;
 		void checking;
+		void thread.messages.some((m) => wasRefused(m.id));
 		void thread.messages.at(-1)?.content;
 		queueMicrotask(settle);
 	});
@@ -691,6 +694,9 @@
 				{@render messagePictures(m)}
 				{#if said}<ReadOnlyMessage content={said} role="user" chatId={chatOfWords(said, hidden, thread.chatId)} piiMappings={hidden} piiRevealed selectable on:message-embed-click={(e) => openResultMenu(e.detail, m.id)} />{/if}
 			</div>
+			{#if wasRefused(m.id)}
+				<p class="refused" role="alert"><button type="button" onclick={() => void sendAgain(m.id)} data-testid="tl-msg-refused">{S.refused}</button></p>
+			{/if}
 		{:else if isPlace || (m && speaks(m))}
 			<div class="bubble-answer" class:first={isPlace === 'first'} class:sizing={!!m && m.id === sizing} style:--w="{width}px" data-testid="tl-answer-bubble">
 				{#if isPlace}{@render answerPlace(id, m, isPlace === 'first')}{/if}
@@ -741,7 +747,7 @@
 	{/if}
 
 	{#if endBuilt}
-		{#if busy}
+		{#if busy && !(newestQuestion && wasRefused(newestQuestion.id))}
 			<p class="sk wk" data-testid="tl-chat-working">{S.working}<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></p>
 		{:else if checking}
 			<p class="sk wk" role="status" data-testid="tl-chat-checking">{INPUT.checking}<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></p>
@@ -1036,6 +1042,24 @@
 	.thought {
 		min-height: 20px;
 		min-height: 1lh;
+	}
+	/* The same line as above the field when a message could not be sent. */
+	.refused {
+		align-self: flex-end;
+		margin: 0;
+		font-size: 14.5px;
+		font-weight: 600;
+		color: var(--askt);
+	}
+	.refused button {
+		min-height: 44px;
+		margin: -8px 0;
+		padding: 0;
+		border: 0;
+		background: none;
+		font: inherit;
+		color: inherit;
+		text-align: right;
 	}
 	.wk {
 		display: flex;

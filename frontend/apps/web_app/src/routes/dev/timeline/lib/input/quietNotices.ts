@@ -13,7 +13,8 @@ const KEY = 'timeline-check-again';
 /** Longer than any check; a send that never settles must not keep later errors quiet. */
 export const LONGEST_MS = 60_000;
 
-const here = (): string => (typeof location === 'undefined' ? '' : location.pathname);
+/** The page that is open. */
+export const here = (): string => (typeof location === 'undefined' ? '' : location.pathname);
 
 export interface Quiet {
 	/** Texts that were kept off the screen, each as often as it came. */

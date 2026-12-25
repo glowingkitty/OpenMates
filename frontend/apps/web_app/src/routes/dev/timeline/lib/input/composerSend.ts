@@ -14,6 +14,7 @@ import { nav } from '../core/nav.svelte';
 import { getActiveTeamContextSnapshot, isActiveTeamContext } from '@openmates/ui/src/stores/teamStore';
 import { PATIENCE_MS, sendUntilChecked, type SendTry } from './checkAgain';
 import './finishedBefore';
+import '../chat/refused.svelte';
 import { sharedIds } from './privateDetails.svelte';
 import type { About } from './inputState.svelte';
 import { quietly } from './quietNotices';

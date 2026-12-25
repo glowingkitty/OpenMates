@@ -34,6 +34,7 @@ vi.mock('@openmates/ui/src/stores/teamStore', () => ({
 	isActiveTeamContext: () => true
 }));
 vi.mock('./finishedBefore', () => ({}));
+vi.mock('../chat/refused.svelte', () => ({}));
 vi.mock('./privateDetails.svelte', () => ({ sharedIds: async () => new Set<string>() }));
 vi.mock('./quietNotices', () => ({
 	quietly: async (_texts: string[], work: () => Promise<boolean>) => ({ result: await work(), said: [] })

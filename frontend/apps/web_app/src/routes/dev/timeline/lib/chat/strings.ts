@@ -8,6 +8,8 @@ export const S = {
 	empty: 'No messages in this chat yet',
 	loading: 'Loading the messages',
 	working: 'Working on it',
+	refused: 'Not sent yet. Tap to try again.',
+	refusedElsewhere: 'A question was not sent. Open its chat to try again.',
 	doneMeans: 'Done means',
 	helper: '1 helper chat',
 	helpers: (n: number): string => `${n} helper chats`,

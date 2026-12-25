@@ -8,13 +8,17 @@
  * engine, because each file has its own time limit.
  */
 export {};
-import type { ConsoleMessage, Page, TestInfo, WebSocketRoute } from '@playwright/test';
+import type { Browser, ConsoleMessage, Page, TestInfo, WebSocket, WebSocketRoute } from '@playwright/test';
 
+const { randomUUID } = require('node:crypto');
 const { test, expect } = require('../helpers/cookie-audit');
 const { getTestAccount, installE2EServerContentOverrideGate } = require('../signup-flow-helpers');
 const { skipWithoutCredentials } = require('../helpers/env-guard');
 const { loginToTestAccount } = require('../helpers/chat-test-helpers');
 const { CHECKED_MS, QUESTION, expectHidden, outcome, refused, watch, writeAndSend } = require('./helpers/early-send');
+const { settled } = require('./helpers/settled');
+const { storeFinishedChats } = require('./helpers/store-finished-chats');
+const { LAPTOP, signedInDevice } = require('./helpers/webkit-devices');
 
 const { email, password, otpKey } = getTestAccount();
 
@@ -134,4 +138,60 @@ test('timeline: a message behind one that is never confirmed is not held for goo
 	expect(await outcome(page), 'the tap sends it').toBe('sent');
 	await expect.poll(() => seen.sent).toBeGreaterThan(before);
 	expectHidden(seen);
+});
+
+// contract-test: tooling
+test('timeline: a pressed suggestion that cannot be checked leaves the chat again and can be pressed once more', async (
+	{ page: first, browser }: { page: Page; browser: Browser },
+	testInfo: TestInfo
+) => {
+	test.setTimeout(8 * 60_000);
+	skipWithoutCredentials(test, email, password, otpKey);
+	await loginToTestAccount(first);
+	const words = 'Say it in one sentence';
+	const chat = {
+		id: randomUUID(),
+		title: 'Capital of Germany',
+		question: 'What is the capital of Germany?',
+		answer: 'The capital of Germany is Berlin.',
+		icon: 'book-open',
+		category: 'general_knowledge',
+		at: Math.floor(Date.now() / 1000) - 600,
+		embeds: [],
+		followUps: [words, 'Give me an example']
+	};
+	await first.goto('/dev/timeline');
+	await expect(first.getByTestId('tl-ready')).toBeVisible({ timeout: 90_000 });
+	await storeFinishedChats(first, [chat]);
+	// Suggestions are stored after the chat itself; a new device gets both together.
+	const { context, page }: { context: { close(): Promise<void> }; page: Page } = await signedInDevice(browser, LAPTOP);
+	let sent = 0;
+	page.on('websocket', (socket: WebSocket) =>
+		socket.on('framesent', ({ payload }: { payload: string | Buffer }) => {
+			if (payload.toString().includes(words)) sent += 1;
+		})
+	);
+	await page.goto(`/dev/timeline?card=${chat.id}&mode=chat`);
+	const suggestions = page.getByTestId('tl-follow-up');
+	await expect(suggestions).toHaveCount(2, { timeout: 90_000 });
+	await settled(page);
+	const before = sent;
+
+	await interruptChecks(page, 100_000);
+	await suggestions.filter({ hasText: words }).click();
+	const pressed = page.getByTestId('tl-msg-pressed').filter({ hasText: words });
+	await expect(pressed, 'the press shows while it is checked').toBeVisible({ timeout: 1_000 });
+	await expect(page.getByTestId('tl-chat-checking')).toBeVisible();
+	await expect(page.getByTestId('tl-toast'), 'the person is told').toBeVisible({ timeout: CHECKED_MS });
+	await testInfo.attach('suggestion-not-sent.png', { body: await page.screenshot(), contentType: 'image/png' });
+	await expect(pressed, 'the words leave the chat').toHaveCount(0);
+	await expect(page.getByTestId('tl-msg-user'), 'no question stays behind').toHaveCount(1);
+	await expect(suggestions, 'the suggestions are back').toHaveCount(2);
+	expect(sent, 'nothing has left the device').toBe(before);
+
+	await interruptChecks(page, 0);
+	await suggestions.filter({ hasText: words }).click();
+	await expect(page.getByTestId('tl-msg-user').filter({ hasText: words }), 'the second press sends it').toHaveCount(1, { timeout: CHECKED_MS });
+	await expect.poll(() => sent, { timeout: 60_000 }).toBeGreaterThan(before);
+	await context.close();
 });

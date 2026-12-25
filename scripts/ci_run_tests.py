@@ -200,6 +200,7 @@ MARKER_CHAT_EPOCH_SPECS = frozenset(
         "timeline/timeline-send-visits-webkit.spec.ts",
         "timeline/timeline-send-wide.spec.ts",
         "timeline/timeline-hidden-names.spec.ts",
+        "timeline/timeline-refused-question.spec.ts",
         "timeline/timeline-result-question.spec.ts",
     }
 )
