@@ -118,7 +118,7 @@ async def test_push_action_falls_back_to_directus_and_queues_existing_push_task(
         "task_id": "push-task-1",
     }
     assert directus.calls == [
-        ("alice", ["push_notification_enabled", "push_notification_subscription"])
+        ("alice", ["push_notification_enabled", "push_notification_subscription", "push_notification_preferences", "timezone"])
     ]
     assert celery.calls == [
         {
@@ -292,3 +292,26 @@ async def test_push_dispatch_failure_is_a_typed_visible_execution_error() -> Non
         await adapter.send_notification({"title": "Rain", "body": "Umbrella"}, "send_notification", "alice")
 
     assert exc_info.value.code == "WORKFLOW_ACTION_DISPATCH_FAILED"
+
+
+# contract-test: supporting surface=rest_api assertions=notifications.quiet-hours.push-held
+@pytest.mark.anyio
+async def test_push_action_is_skipped_visibly_during_quiet_hours(monkeypatch) -> None:
+    async def hold(preferences, user_id, **_kwargs) -> bool:
+        return user_id == "alice" and "quietHours" in preferences
+
+    monkeypatch.setattr("backend.core.api.app.services.workflow_action_adapter.quiet_hours_hold_push", hold)
+    celery = _CeleryApp()
+    adapter = WorkflowActionAdapter(
+        cache_service_factory=lambda: _CacheService({
+            "push_notification_enabled": True,
+            "push_notification_subscription": '{"endpoint":"https://push.example/subscription"}',
+            "push_notification_preferences": {"quietHours": {"on": True}},
+        }),
+        directus_service_factory=lambda _: _DirectusService(None),
+        celery_app=celery,
+    )
+    result = await adapter.send_notification(
+        {"title": "Rain today", "body": "Take an umbrella."}, "send_notification", "alice")
+    assert result == {"type": "send_notification", "skipped": True, "skipped_reason": "quiet_hours"}
+    assert celery.calls == []

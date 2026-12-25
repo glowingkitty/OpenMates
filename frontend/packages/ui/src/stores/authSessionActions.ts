@@ -663,6 +663,13 @@ async function performAuthCheck(
             data.user.email_notifications_enabled ?? false,
           email_notification_preferences:
             data.user.email_notification_preferences ?? undefined,
+          // The session answers with these only for users who saved quiet hours.
+          ...(data.user.push_notification_preferences
+            ? {
+                push_notification_preferences:
+                  data.user.push_notification_preferences,
+              }
+            : {}),
           default_ai_model_simple:
             data.user.default_ai_model_simple ?? null,
           default_ai_model_complex:

@@ -366,3 +366,16 @@ async def test_workflow_push_without_readable_vault_output_stays_generic(monkeyp
     monkeypatch.setattr(service.push_notification_service, "send_push_notification", lambda **kwargs: attempts.append(kwargs) or True)
     assert await service._push(task, d.row) == "accepted"
     assert attempts and all(call["encrypted_title"] is None and call["body"] == "" for call in attempts)
+
+
+@pytest.mark.anyio
+# contract-test: supporting surface=rest_api assertions=notifications.quiet-hours.push-held
+async def test_quiet_hours_hold_the_push_of_a_workflow_message(monkeypatch):
+    d = Directus(run_status="completed")
+    hold = AsyncMock(return_value=True)
+    monkeypatch.setattr(service, "quiet_hours_hold_push", hold)
+    monkeypatch.setattr(service.push_notification_service, "initialize", AsyncMock())
+    task = SimpleNamespace(directus_service=d, cache_service=object(), secrets_manager=object())
+    assert await service._push(task, d.row) == "suppressed"
+    service.push_notification_service.initialize.assert_not_awaited()
+    assert hold.await_args.args == (d.user["push_notification_preferences"], "owner")

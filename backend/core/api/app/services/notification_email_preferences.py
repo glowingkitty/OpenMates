@@ -3,10 +3,15 @@
 from __future__ import annotations
 
 import json
+import logging
+from datetime import datetime, timedelta, timezone
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from backend.core.api.app.utils.newsletter_utils import hash_email
 
+
+logger = logging.getLogger(__name__)
 
 NOTIFICATION_USER_FIELDS = [
     "id", "status", "hashed_email", "vault_key_id", "encrypted_notification_email",
@@ -76,6 +81,64 @@ def push_preview_enabled(push_preferences: Any) -> bool:
     default-off `includePreview` key is deliberately not read: web settings stored
     its default `false`, which is indistinguishable from a real opt-out."""
     return _json_object(push_preferences).get("includeAnswerText", True) is not False
+
+
+def _minute_of_day(value: Any) -> int:
+    hours, minutes = str(value).split(":")
+    return int(hours) * 60 + int(minutes)
+
+
+def quiet_hours_now(quiet: dict[str, Any], local: datetime) -> bool:
+    """Whether the user's local time lies in their quiet hours. A night across
+    midnight belongs to the day it starts on; days count from 0 (Sunday)."""
+    if quiet.get("on") is not True:
+        return False
+    start, end = _minute_of_day(quiet["from"]), _minute_of_day(quiet["until"])
+    minute = local.hour * 60 + local.minute
+    if start <= end:
+        inside, began = start <= minute < end, local
+    else:
+        inside = minute >= start or minute < end
+        began = local if minute >= start else local - timedelta(days=1)
+    return inside and began.isoweekday() % 7 in quiet["days"]
+
+
+def saved_quiet_hours_preferences(push_preferences: Any) -> dict[str, Any] | None:
+    """The push preferences for the session answer, only for users with saved quiet hours."""
+    preferences = _json_object(push_preferences)
+    return preferences if isinstance(preferences.get("quietHours"), dict) else None
+
+
+def quiet_hours_reminder_key(task_id: str) -> str:
+    """Cache key that marks the answer of this AI task as one a timed reminder asked for."""
+    return f"quiet_hours_reminder:{task_id}"
+
+
+async def quiet_hours_hold_push(
+    push_preferences: Any, user_id: str, *, profile: dict[str, Any], directus: Any,
+    cache: Any = None, task_id: str | None = None, now: datetime | None = None,
+) -> bool:
+    """True when the user's saved quiet hours hold this push back; it is dropped, not
+    sent later. Without a saved entry nothing is looked up and nothing changes.
+    A reminder with a time still comes through when the user allows it.
+    """
+    quiet = _json_object(push_preferences).get("quietHours")
+    if not isinstance(quiet, dict):
+        return False
+    zone = profile.get("timezone")
+    if not zone and directus is not None:
+        row = await directus.get_user_fields_direct(user_id, ["timezone"])
+        zone = row.get("timezone") if isinstance(row, dict) else None
+    try:
+        local = (now or datetime.now(timezone.utc)).astimezone(ZoneInfo(zone))
+        held = quiet_hours_now(quiet, local)
+    except (KeyError, TypeError, ValueError, OSError) as exc:
+        # Unknown local time: a push too many is better than one silently lost.
+        logger.warning("Quiet hours not applied, time zone or entry unreadable (%s)", type(exc).__name__)
+        return False
+    if held and task_id and cache is not None and "reminders" in (quiet.get("allow") or []):
+        return not await cache.get(quiet_hours_reminder_key(task_id))
+    return held
 
 
 def notification_headline(sender: str, title: str | None) -> str:

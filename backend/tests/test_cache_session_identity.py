@@ -211,3 +211,68 @@ async def test_session_cache_miss_logging_failure_preserves_link_rejection(monke
 
     monkeypatch.setattr(cache_user_mixin.logger, "warning", fail)
     assert await MissingCache().get_user_by_token("credential") is None
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("before, written, after", [
+    ({"quietHours": {"on": True}}, {}, {"quietHours": {"on": True}}),
+    ({"quietHours": {"on": True}}, {"push_notification_preferences": {"quietHours": {"on": False}}},
+     {"quietHours": {"on": False}}),
+    ({"newMessages": True}, {}, None),
+])
+# contract-test: supporting surface=rest_api assertions=notifications.quiet-hours.push-held
+async def test_partial_cache_write_keeps_saved_quiet_hours(before, written, after):
+    """The AI worker replaces the cached account with a few fields after every question."""
+    class WriteCache(UserCacheMixin):
+        USER_KEY_PREFIX = "user:"
+        SESSION_KEY_PREFIX = "session:"
+        USER_TTL = 3600
+        SESSION_TTL = 3600
+
+        def __init__(self):
+            self.saved = {"user:owner": {"id": "owner", "push_notification_preferences": before}}
+
+        async def get(self, key):
+            return self.saved.get(key)
+
+        async def set(self, key, value, ttl=None):
+            self.saved[key] = value
+            return True
+
+    cache = WriteCache()
+    await cache.set_user({"credits": 5, **written}, user_id="owner")
+
+    assert cache.saved["user:owner"].get("push_notification_preferences") == after
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("push_preferences", [{}, {"push_notification_preferences": {"newMessages": True}}])
+# contract-test: supporting surface=rest_api assertions=notifications.quiet-hours.push-held
+async def test_cached_entry_without_quiet_hours_is_exactly_as_before(push_preferences):
+    """An account that never saved quiet hours gets the same whole entry, key by key."""
+    class WriteCache(UserCacheMixin):
+        USER_KEY_PREFIX = "user:"
+        SESSION_KEY_PREFIX = "session:"
+        USER_TTL = 3600
+        SESSION_TTL = 3600
+
+        def __init__(self):
+            self.saved = {"user:owner": {
+                "id": "owner", "username": "sample", "vault_key_id": "vault-1",
+                "credits": 9, "last_opened": "/chat/new", **push_preferences,
+            }}
+
+        async def get(self, key):
+            return self.saved.get(key)
+
+        async def set(self, key, value, ttl=None):
+            self.saved[key] = value
+            return True
+
+    cache = WriteCache()
+    await cache.set_user({"credits": 5, "last_opened": "/chat/new"}, user_id="owner")
+
+    assert cache.saved == {"user:owner": {
+        "id": "owner", "user_id": "owner", "username": "sample", "vault_key_id": "vault-1",
+        "credits": 5, "last_opened": "/chat/new",
+    }}

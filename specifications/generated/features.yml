@@ -8242,7 +8242,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 29
+  assertions: 30
   surfaces:
     web:
       status: failing
@@ -8252,8 +8252,8 @@ features:
         passing: 15
         failing: 9
         not_run: 1
-        missing: 4
-        counted: 29
+        missing: 5
+        counted: 30
       failing_tests:
       - frontend/apps/web_app/tests/chat-error-report-consent.spec.ts › shows notification and submits details only after
         user confirmation
@@ -8308,8 +8308,8 @@ features:
         passing: 8
         failing: 0
         not_run: 0
-        missing: 21
-        counted: 29
+        missing: 22
+        counted: 30
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/SettingsFullParityUITests.swift
@@ -8332,8 +8332,8 @@ features:
         passing: 0
         failing: 0
         not_run: 3
-        missing: 26
-        counted: 29
+        missing: 27
+        counted: 30
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -8363,9 +8363,9 @@ features:
       assertions:
         passing: 5
         failing: 0
-        not_run: 12
+        not_run: 13
         missing: 12
-        counted: 29
+        counted: 30
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/chat-response-email.spec.ts
@@ -8377,7 +8377,7 @@ features:
       - backend/tests/test_workflow_digest_email.py
       - backend/core/directus/extensions/workflow-runtime-transaction/test/delivery-history.test.js
       - backend/tests/test_email_delivery_guard_retry.py
-      unit_test_files: 31
+      unit_test_files: 37
     sdk_npm:
       status: implemented
       source: intent
@@ -8386,8 +8386,8 @@ features:
         passing: 0
         failing: 0
         not_run: 0
-        missing: 29
-        counted: 29
+        missing: 30
+        counted: 30
       key_tests: []
       evidence: OpenMatesNotifications in sdk.ts and sdk.py
       e2e_tests: []
@@ -8401,8 +8401,8 @@ features:
         passing: 0
         failing: 0
         not_run: 0
-        missing: 29
-        counted: 29
+        missing: 30
+        counted: 30
       key_tests: []
       evidence: OpenMatesNotifications in sdk.ts and sdk.py
       e2e_tests: []
@@ -9953,6 +9953,7 @@ features:
     name: Notification settings
     description: Notification preferences and sounds (other spec)
     assertion_ids:
+    - notifications.quiet-hours.push-held
     - notifications.settings.ack-persisted
     - notifications.sounds.first-cue-opt-out
     - notifications.sounds.important-events
@@ -9967,8 +9968,8 @@ features:
           passing: 4
           failing: 1
           not_run: 0
-          missing: 0
-          counted: 5
+          missing: 1
+          counted: 6
         failing_tests:
         - frontend/apps/web_app/tests/reminder-notification-setup.spec.ts › reminder setup respects saved email settings and
           its activation action opens the working settings page
@@ -9980,8 +9981,8 @@ features:
           passing: 3
           failing: 0
           not_run: 0
-          missing: 2
-          counted: 5
+          missing: 3
+          counted: 6
       watchos:
         status: unverified
         source: intent
@@ -10000,9 +10001,9 @@ features:
           passing: 0
           failing: 0
           not_run: 0
-          missing: 5
-          counted: 5
-        conflict: marked not_planned, but 5 required assertion(s) apply to cli
+          missing: 6
+          counted: 6
+        conflict: marked not_planned, but 6 required assertion(s) apply to cli
       tui:
         status: unverified
         source: intent
@@ -10020,9 +10021,9 @@ features:
         assertions:
           passing: 1
           failing: 0
-          not_run: 0
+          not_run: 1
           missing: 4
-          counted: 5
+          counted: 6
       sdk_npm:
         status: not_planned
         source: intent
@@ -10031,9 +10032,9 @@ features:
           passing: 0
           failing: 0
           not_run: 0
-          missing: 5
-          counted: 5
-        conflict: marked not_planned, but 5 required assertion(s) apply to sdk_npm
+          missing: 6
+          counted: 6
+        conflict: marked not_planned, but 6 required assertion(s) apply to sdk_npm
       sdk_pypi:
         status: not_planned
         source: intent
@@ -10042,9 +10043,9 @@ features:
           passing: 0
           failing: 0
           not_run: 0
-          missing: 5
-          counted: 5
-        conflict: marked not_planned, but 5 required assertion(s) apply to sdk_pypi
+          missing: 6
+          counted: 6
+        conflict: marked not_planned, but 6 required assertion(s) apply to sdk_pypi
   - id: language-settings
     name: Language settings
     description: Language preference choice (other spec)

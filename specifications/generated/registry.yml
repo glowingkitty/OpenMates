@@ -1019,10 +1019,10 @@ specifications:
     fingerprint: e1829d81b9caf6c1691b89903a6e1728123ec3f71f3f6b589fa6e477ea84cad2
     required_applies_to: []
   feature.notifications:
-    version: 3
+    version: 4
     status: draft
     path: features/notifications
-    fingerprint: a8cca16d586704e54fad7c1593de96fb99a61076465f0789f11983baa453254f
+    fingerprint: 0af8b2614bd19d814714a2134ea35f95af81bebfddddc9668c60638a436d7d26
     required_applies_to:
     - rest_api
     - cli
@@ -13658,7 +13658,7 @@ assertions:
     fingerprint: ffc557892d84ad38a7b8653e72c1790a3800b9a15f29cfb8f1a6745bacd50ea3
     required_applies_to: []
   notifications.settings.ack-persisted:
-    specification: feature.notifications@3
+    specification: feature.notifications@4
     specification_id: feature.notifications
     type: behavior
     fingerprint: ebc63f76dea00a2fbb5751d28d3cf2c38ec57409ca85d261b596885b64dfc758
@@ -13670,7 +13670,7 @@ assertions:
     - gui.web
     - gui.apple
   notifications.delivery.email-enabled:
-    specification: feature.notifications@3
+    specification: feature.notifications@4
     specification_id: feature.notifications
     type: behavior
     fingerprint: fb5a5f291373d11810ca35a9ec538f84b7ae7cefcfced087f0f860e6a1c60ac7
@@ -13682,7 +13682,7 @@ assertions:
     - gui.web
     - gui.apple
   notifications.reminder-email.identifiable-default:
-    specification: feature.notifications@3
+    specification: feature.notifications@4
     specification_id: feature.notifications
     type: behavior
     fingerprint: 56793ab80aea0c267817effd95b30c2e4b54a34afe9979c09c67d83a9ab73c68
@@ -13694,7 +13694,7 @@ assertions:
     - gui.web
     - gui.apple
   notifications.reminder-email.readable-without-images:
-    specification: feature.notifications@3
+    specification: feature.notifications@4
     specification_id: feature.notifications
     type: behavior
     fingerprint: 8c7b50317132857feff79632e88e10a11b8174ae644e93cfb47d3fca624bca70
@@ -13706,7 +13706,7 @@ assertions:
     - gui.web
     - gui.apple
   notifications.reminder-email.durable-limited-context:
-    specification: feature.notifications@3
+    specification: feature.notifications@4
     specification_id: feature.notifications
     type: privacy
     fingerprint: 91b0b3bfc5aae6d82b18c4acbd18d9671843b7e8493ad4606cb9b42a27b83ca7
@@ -13718,7 +13718,7 @@ assertions:
     - gui.web
     - gui.apple
   notifications.reminder-email.exact-web-target:
-    specification: feature.notifications@3
+    specification: feature.notifications@4
     specification_id: feature.notifications
     type: behavior
     fingerprint: d0612a63cb2989a298f7d6596179dd291ee9cba2210d1f924ac943d630fda33c
@@ -13730,7 +13730,7 @@ assertions:
     - gui.web
     - gui.apple
   notifications.reminder-email.preview-access:
-    specification: feature.notifications@3
+    specification: feature.notifications@4
     specification_id: feature.notifications
     type: privacy
     fingerprint: 904bc22595ac6298c4b185f8d624cabc55e493b35c62f6ede4d4b5371ad2ca33
@@ -13742,7 +13742,7 @@ assertions:
     - gui.web
     - gui.apple
   notifications.delivery.foreground-chat-suppression:
-    specification: feature.notifications@3
+    specification: feature.notifications@4
     specification_id: feature.notifications
     type: behavior
     fingerprint: 972945ed798f22e77185547d218640d33ec1eb2dde35f01c6ed7a2b7b9ad4c14
@@ -13754,7 +13754,7 @@ assertions:
     - gui.web
     - gui.apple
   notifications.delivery.push-enabled:
-    specification: feature.notifications@3
+    specification: feature.notifications@4
     specification_id: feature.notifications
     type: behavior
     fingerprint: cdeef624c95c758a9b87a82c875c61e06d6603403ca8e3abed0f7c84128cdd6a
@@ -13765,8 +13765,20 @@ assertions:
     - sdks.pip
     - gui.web
     - gui.apple
+  notifications.quiet-hours.push-held:
+    specification: feature.notifications@4
+    specification_id: feature.notifications
+    type: behavior
+    fingerprint: c82e1219b0c392238339c9431df640b6d4f94c1414129dc151bbd37bc3d4b9f3
+    required_applies_to:
+    - rest_api
+    - cli
+    - sdks.npm
+    - sdks.pip
+    - gui.web
+    - gui.apple
   notifications.body.embed-labels:
-    specification: feature.notifications@3
+    specification: feature.notifications@4
     specification_id: feature.notifications
     type: behavior
     fingerprint: 39f13b94325dadad763bdf4131dce57eacdcf67d33033d5f1a5cc9a498485c9e
@@ -13778,7 +13790,7 @@ assertions:
     - gui.web
     - gui.apple
   notifications.workflow-run.completed-delivery:
-    specification: feature.notifications@3
+    specification: feature.notifications@4
     specification_id: feature.notifications
     type: behavior
     fingerprint: d2fc7320b87c2df9111e38bff1122a77a3927d8f07f5ce2bfca12959332b7466
@@ -13790,7 +13802,7 @@ assertions:
     - gui.web
     - gui.apple
   notifications.workflow-run.chat-target:
-    specification: feature.notifications@3
+    specification: feature.notifications@4
     specification_id: feature.notifications
     type: behavior
     fingerprint: e254e2cbfffffd800b172a6b0318b0d32c8669f550bdc2c214101e0e818de2bf
@@ -13802,7 +13814,7 @@ assertions:
     - gui.web
     - gui.apple
   notifications.workflow-run.run-target:
-    specification: feature.notifications@3
+    specification: feature.notifications@4
     specification_id: feature.notifications
     type: behavior
     fingerprint: 27f2072b8a85da2ea6b332a007547ff326957a50e0e3bf2836d6c3ba55a6ff66
@@ -13814,7 +13826,7 @@ assertions:
     - gui.web
     - gui.apple
   notifications.workflow-digest.daily-activity:
-    specification: feature.notifications@3
+    specification: feature.notifications@4
     specification_id: feature.notifications
     type: behavior
     fingerprint: b1b865b71a8795282a017ebd700b2429c962caa3cb3ed0bb2f8f07910b128573
@@ -13826,7 +13838,7 @@ assertions:
     - gui.web
     - gui.apple
   notifications.workflow-digest.readable-identity:
-    specification: feature.notifications@3
+    specification: feature.notifications@4
     specification_id: feature.notifications
     type: behavior
     fingerprint: a33a6a55fa77b9f5a57d61731e0c1124aada3a51537f432aa4dbd46ef72cf1c0
@@ -13838,7 +13850,7 @@ assertions:
     - gui.web
     - gui.apple
   notifications.history.retained-listable:
-    specification: feature.notifications@3
+    specification: feature.notifications@4
     specification_id: feature.notifications
     type: behavior
     fingerprint: 1677cb0fa76553332355345e8fd138e21ca467510b0e56d53df0873280fc6b97
@@ -13850,7 +13862,7 @@ assertions:
     - gui.web
     - gui.apple
   notifications.content.privacy-boundary:
-    specification: feature.notifications@3
+    specification: feature.notifications@4
     specification_id: feature.notifications
     type: privacy
     fingerprint: 2a342b81fbdc8ee56d0d161eb6e6d96378a17d7c8118b0d237dc66150ff9fd79
@@ -13862,7 +13874,7 @@ assertions:
     - gui.web
     - gui.apple
   notifications.delivery.idempotent:
-    specification: feature.notifications@3
+    specification: feature.notifications@4
     specification_id: feature.notifications
     type: invariant
     fingerprint: c719c23ba5f3c45e7c457f59c1a2596a5387689033e8f762c6b0f0d75d5209a7
@@ -13874,10 +13886,10 @@ assertions:
     - gui.web
     - gui.apple
   notifications.surface.semantic-parity:
-    specification: feature.notifications@3
+    specification: feature.notifications@4
     specification_id: feature.notifications
     type: parity
-    fingerprint: 45b3737b1884cb7bc93dda9659631c10f75c69398a2041a8925a495bbe9d5eb9
+    fingerprint: 0706baf9e8f5ee2461b0e9a821e07b49523dd9bc48cd2f4a8bd881fdc3051e90
     required_applies_to:
     - rest_api
     - cli
@@ -13886,7 +13898,7 @@ assertions:
     - gui.web
     - gui.apple
   notifications.web.mobile-insets:
-    specification: feature.notifications@3
+    specification: feature.notifications@4
     specification_id: feature.notifications
     type: behavior
     fingerprint: 6e3c33692331981b97c1cc0045b3bc63d2f4dd23dcf4b69d28cc7050fb7d8caa
@@ -13898,7 +13910,7 @@ assertions:
     - gui.web
     - gui.apple
   notifications.web.timed-dismissal:
-    specification: feature.notifications@3
+    specification: feature.notifications@4
     specification_id: feature.notifications
     type: behavior
     fingerprint: 61cbeaedd06f11e5c6aabbcce7f4967125bd0256c44a1ca2ab8189b49517a165
@@ -13910,7 +13922,7 @@ assertions:
     - gui.web
     - gui.apple
   notifications.web.stacked-deck:
-    specification: feature.notifications@3
+    specification: feature.notifications@4
     specification_id: feature.notifications
     type: behavior
     fingerprint: b02269205ac5e42c3af4cca4515f09c3b16635533ad00b37d72c4976e4d3363f
@@ -13922,7 +13934,7 @@ assertions:
     - gui.web
     - gui.apple
   notifications.web.duplicate-grouping:
-    specification: feature.notifications@3
+    specification: feature.notifications@4
     specification_id: feature.notifications
     type: behavior
     fingerprint: 2fc6038985e32cbf7b87f5ed1faa36810ddde38d55a26c4d78ceea1b512bc815
@@ -13934,7 +13946,7 @@ assertions:
     - gui.web
     - gui.apple
   notifications.web.duplicate-lifecycle:
-    specification: feature.notifications@3
+    specification: feature.notifications@4
     specification_id: feature.notifications
     type: behavior
     fingerprint: 763f5fec9d157dd0de689831fc555b3e7463f64fc937a6e2db402701ec7a9c85
@@ -13946,7 +13958,7 @@ assertions:
     - gui.web
     - gui.apple
   notifications.project-authoring.result-route:
-    specification: feature.notifications@3
+    specification: feature.notifications@4
     specification_id: feature.notifications
     type: behavior
     fingerprint: 8534bce7bfd4c59a859e32eb9703047d948a91f9faccfbaca4905dd7ba6d2c50
@@ -13958,7 +13970,7 @@ assertions:
     - gui.web
     - gui.apple
   notifications.sounds.important-events:
-    specification: feature.notifications@3
+    specification: feature.notifications@4
     specification_id: feature.notifications
     type: behavior
     fingerprint: a6bbf426e06bcd7c8834eb21fd1ead594c5f217c5eb409613387ea96fa929d42
@@ -13970,7 +13982,7 @@ assertions:
     - gui.web
     - gui.apple
   notifications.sounds.quiet-window:
-    specification: feature.notifications@3
+    specification: feature.notifications@4
     specification_id: feature.notifications
     type: behavior
     fingerprint: 70d9ed8931e1af100209c9bb1d071297c6f3996c3ce2705554b3c69921333636
@@ -13982,7 +13994,7 @@ assertions:
     - gui.web
     - gui.apple
   notifications.sounds.first-cue-opt-out:
-    specification: feature.notifications@3
+    specification: feature.notifications@4
     specification_id: feature.notifications
     type: behavior
     fingerprint: f8df6cf8ac9822ab3f8111da745776fe5a9c31f49b6099bfd26fa5388f16fad9
@@ -13994,7 +14006,7 @@ assertions:
     - gui.web
     - gui.apple
   notifications.sounds.silent-mode:
-    specification: feature.notifications@3
+    specification: feature.notifications@4
     specification_id: feature.notifications
     type: behavior
     fingerprint: 9f802090a1726080d1dacb0958ab0f560df0765790198cbc18b84ad5f662c6ab

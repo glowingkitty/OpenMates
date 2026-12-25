@@ -31,6 +31,18 @@ export type NotificationPermission = "default" | "granted" | "denied";
 /**
  * User preferences for notification categories
  */
+/** When no push may come, in the user's own time zone; saved with the account. */
+export interface QuietHoursPreference {
+  on: boolean;
+  /** Local time, "HH:MM"; `until` before `from` runs across midnight. */
+  from: string;
+  until: string;
+  /** 0 (Sunday) to 6; a night belongs to the day it starts on. */
+  days: number[];
+  /** What may still come during quiet hours. */
+  allow: "reminders"[];
+}
+
 export interface PushNotificationPreferences {
   /** Notifications when an assistant completes a response */
   newMessages: boolean;
@@ -42,6 +54,8 @@ export interface PushNotificationPreferences {
   includeChatTitle: boolean;
   /** Add the first lines of the answer to the notification (sealed to the device); default off */
   includeAnswerText: boolean;
+  /** Only there once the user has saved quiet hours */
+  quietHours?: QuietHoursPreference;
 }
 
 /**
@@ -272,7 +286,7 @@ export const pushNotificationStore = {
   /**
    * Toggle a specific preference
    */
-  togglePreference: (key: keyof PushNotificationPreferences) => {
+  togglePreference: (key: Exclude<keyof PushNotificationPreferences, "quietHours">) => {
     update((state) => {
       const newPreferences = {
         ...state.preferences,

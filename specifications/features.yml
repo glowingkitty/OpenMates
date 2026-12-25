@@ -599,7 +599,7 @@ features:
       - id: notification-settings
         name: "Notification settings"
         description: "Notification preferences and sounds (other spec)"
-        assertions: ["notifications.settings.*", "notifications.sounds.*"]
+        assertions: ["notifications.settings.*", "notifications.sounds.*", "notifications.quiet-hours.*"]
       - id: language-settings
         name: "Language settings"
         description: "Language preference choice (other spec)"

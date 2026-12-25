@@ -1,6 +1,6 @@
 schema_version: 1
 id: feature.notifications
-version: 3
+version: 4
 status: draft
 title: Notifications
 summary: >
@@ -204,6 +204,20 @@ assertions:
     type: behavior
     must: Web and Apple push delivery is attempted only for granted, registered, non-revoked subscriptions whose user preferences allow the notification kind; unsupported or denied platforms degrade to retained history and any other enabled channels without fabricating push success.
     depends_on: [models.PushSubscription, models.NotificationEvent, examples.push_delivery]
+  - id: notifications.quiet-hours.push-held
+    type: behavior
+    must: >
+      A user can save quiet hours with the account: on or off, from and until as local
+      times, the days they apply to and what may still come. While they run, server-sent
+      chat, direct chat and Workflow pushes to that user are not sent and are not sent
+      later either. The user's saved time zone decides, and quiet hours across midnight
+      belong to the day they start on. The answer to a reminder with a time still comes
+      through when the user allows it. Email, history and in-app notifications stay as
+      they are. Without saved quiet hours, or with them switched off, every push is sent
+      as before, and an unknown time zone never holds a push back. The saved quiet hours
+      reach every signed-in first-party client with the session, and a save that the
+      server did not acknowledge leaves the old ones in place.
+    depends_on: [models.NotificationSettings.preferences, examples.quiet_hours]
   - id: notifications.body.embed-labels
     type: behavior
     must: >
@@ -435,4 +449,5 @@ examples:
   - web_duplicate_lifecycle
   - focus_authoring_route
   - event_sounds
+  - quiet_hours
   - notification_body_labels

@@ -1021,6 +1021,15 @@ async def _send_push_notification_if_enabled(
     if not push_prefs.get("aiResponses", True):
         logger.debug(f"{log_prefix} AI response push notifications disabled in preferences")
         return False
+    if "quietHours" in push_prefs:
+        from backend.core.api.app.services.notification_email_preferences import quiet_hours_hold_push
+
+        if await quiet_hours_hold_push(
+            push_prefs, user_id, profile=cached_user, directus=getattr(app.state, "directus_service", None),
+            cache=cache_service, task_id=task_id,
+        ):
+            logger.info(f"{log_prefix} Quiet hours of the user, push dropped")
+            return False
 
     # Chat metadata decides two things: hidden chats never get content in a
     # notification, and the reply workspace comes from durable chat authority

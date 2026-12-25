@@ -1,6 +1,7 @@
 # contract-test-file: infrastructure
 """A due reminder must not fire after its durable owner disappears."""
 
+import asyncio
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -202,3 +203,15 @@ async def test_missing_decrypted_user_retains_existing_failed_transition(monkeyp
         REMINDER_ID, {"status": "failed"},
     )
     _assert_no_delivery(task, email, ai)
+
+
+@pytest.mark.parametrize("user,marked", [
+    (None, True), ({}, False), ({"push_notification_preferences": {"aiResponses": True}}, False),
+    ({"push_notification_preferences": {"quietHours": {"on": True}}}, True),
+    ({"push_notification_preferences": '{"quietHours": {"on": true}}'}, True),
+])
+# contract-test: supporting surface=rest_api assertions=notifications.quiet-hours.push-held
+def test_reminder_answer_is_marked_only_for_users_with_quiet_hours(user, marked):
+    cache = SimpleNamespace(get_user_by_id=AsyncMock(return_value=user), set=AsyncMock())
+    asyncio.run(reminder_tasks._mark_reminder_for_quiet_hours(cache, "synthetic-user", "task"))
+    assert [call.args[0] for call in cache.set.await_args_list] == (["quiet_hours_reminder:task"] if marked else [])

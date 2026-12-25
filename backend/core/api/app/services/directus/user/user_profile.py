@@ -3,6 +3,8 @@ import json
 import httpx
 from typing import Dict, Any, Optional, Tuple, List # Added List import
 
+from backend.core.api.app.services.notification_email_preferences import saved_quiet_hours_preferences
+
 logger = logging.getLogger(__name__)
 
 async def get_user_profile(self, user_id: str) -> Tuple[bool, Optional[Dict[str, Any]], str]:
@@ -166,6 +168,11 @@ async def get_user_profile(self, user_id: str) -> Tuple[bool, Optional[Dict[str,
         # the column. A missing source column cannot certify cache completeness.
         if "encrypted_email_with_master_key" in user_data:
             profile["encrypted_email_with_master_key"] = user_data["encrypted_email_with_master_key"]
+
+        # Only for users who saved quiet hours, so nothing changes for everybody else.
+        quiet_hours_preferences = saved_quiet_hours_preferences(user_data.get("push_notification_preferences"))
+        if quiet_hours_preferences:
+            profile["push_notification_preferences"] = quiet_hours_preferences
 
         # Expose profile_image_s3_key in the profile dict so the internal
         # process_profile_image endpoint can read it for old-object cleanup.

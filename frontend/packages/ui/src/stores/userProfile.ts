@@ -1,6 +1,6 @@
 import { get, writable } from "svelte/store";
 import { userDB } from "../services/userDB";
-import { pushNotificationStore } from "./pushNotificationStore";
+import { pushNotificationStore, type QuietHoursPreference } from "./pushNotificationStore";
 import type { TopicPreferencesPayload } from "./topicPreferencesStore";
 
 export interface UserProfile {
@@ -47,6 +47,7 @@ export interface UserProfile {
     newMessages: boolean;
     serverEvents: boolean;
     softwareUpdates: boolean;
+    quietHours?: QuietHoursPreference;
   };
   push_notification_banner_shown?: boolean; // Whether the banner has been shown (persists across devices)
   // AI model preferences for the AI Ask skill

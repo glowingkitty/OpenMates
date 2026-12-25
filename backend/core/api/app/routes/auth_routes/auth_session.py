@@ -26,6 +26,7 @@ from backend.core.api.app.routes.auth_routes.auth_common import (
 from backend.core.api.app.routes.auth_routes.auth_utils import get_cookie_domain
 from backend.core.api.app.utils.directus_cookies import extract_directus_refresh_token, normalize_directus_cookie
 from backend.core.api.app.schemas.user import UserResponse
+from backend.core.api.app.services.notification_email_preferences import saved_quiet_hours_preferences
 from backend.core.api.app.services.cache_config import ACCESS_TOKEN_TTL_SECONDS, TOKEN_REFRESH_THRESHOLD_SECONDS
 from backend.core.api.app.utils.session_refresh import refresh_session_token, complete_refresh_rotation
 from backend.core.api.app.services.compliance import ComplianceService
@@ -678,6 +679,7 @@ async def get_session(
                 # Native apps derive their push registration from this flag; an
                 # omitted field read as "off" and turned every device preview off.
                 push_notification_enabled=bool(user_data.get("push_notification_enabled", False)),
+                push_notification_preferences=saved_quiet_hours_preferences(user_data.get("push_notification_preferences")),
                 **await read_ai_preferences_for_auth(directus_service, user_id, user_data),
                 invoice_counter=user_data.get("invoice_counter", 0),
                 credential_version=user_data.get("credential_version"),

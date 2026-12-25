@@ -1,5 +1,5 @@
 schema_version: 1
-specification: feature.notifications@3
+specification: feature.notifications@4
 
 settings_ack:
   - id: email-enable-awaits-ack
@@ -290,3 +290,24 @@ notification_body_labels:
     when: Its notification is shown.
     then: The table is "[Sheet]", the two images are one "[Image]", and the sentences around them stay readable.
 
+quiet_hours:
+  - id: night-across-midnight
+    assertion_ids: [notifications.quiet-hours.push-held]
+    given: Alice in Berlin saved quiet hours from 22:30 to 07:30 for every day.
+    when: Answers finish at 23:00 and at 07:29, and another one at 07:30 her time.
+    then: Only the last one reaches her phone as a push; the first two are in their chats and no push for them follows in the morning.
+  - id: day-the-night-starts-on
+    assertion_ids: [notifications.quiet-hours.push-held]
+    given: Alice's quiet hours from 22:30 to 07:30 apply to Friday only.
+    when: One answer finishes on Saturday at 02:00 and one on Friday at 02:00.
+    then: The Saturday one is held back, because that night began on Friday; the Friday one is pushed.
+  - id: reminder-still-comes
+    assertion_ids: [notifications.quiet-hours.push-held]
+    given: Alice allows reminders with a time during her quiet hours.
+    when: A reminder set for 23:00 fires and an ordinary answer finishes a minute later.
+    then: The reminder's answer is pushed and the ordinary answer is not.
+  - id: nothing-saved
+    assertion_ids: [notifications.quiet-hours.push-held]
+    given: Bob never saved quiet hours.
+    when: An answer finishes at 03:00.
+    then: The push is sent exactly as before.

@@ -17,8 +17,8 @@ See docs/architecture/notifications.md for the full notification flow.
 import json
 import logging
 from fastapi import APIRouter, Depends, HTTPException, Request, status
-from pydantic import BaseModel, StrictBool
-from typing import Optional
+from pydantic import BaseModel, ConfigDict, Field, StrictBool
+from typing import Annotated, Literal, Optional
 
 from backend.core.api.app.routes.auth_routes.auth_dependencies import get_current_user, get_directus_service, get_cache_service
 from backend.core.api.app.routes.auth_routes.auth_utils import verify_auth_client
@@ -63,8 +63,22 @@ class PushSubscribeResponse(BaseModel):
     message: str
 
 
+DayTime = Annotated[str, Field(pattern=r"^([01]\d|2[0-3]):[0-5]\d$")]
+
+
+class QuietHoursPreference(BaseModel):
+    """When no push may come, in the user's own time zone. Days are 0 (Sunday) to 6."""
+    model_config = ConfigDict(extra="forbid", populate_by_name=True)
+    on: StrictBool
+    from_: DayTime = Field(alias="from")
+    until: DayTime
+    days: list[Annotated[int, Field(strict=True, ge=0, le=6)]] = Field(max_length=7)
+    allow: list[Literal["reminders"]] = Field(max_length=1)
+
+
 class PushPreferencesRequest(BaseModel):
-    """Per-channel push content switches; send one or both. Nothing else is writable."""
+    """Push content switches and the quiet hours; send any of them. Nothing else is writable."""
+    quietHours: Optional[QuietHoursPreference] = None
     includeChatTitle: Optional[StrictBool] = None
     includeAnswerText: Optional[StrictBool] = None
 
@@ -281,12 +295,13 @@ async def update_push_preferences(
     """
     Save the push content switches: `includeChatTitle` (chat title as the notification
     title, default on) and `includeAnswerText` (answer excerpt, default on; replaces the old
-    default-off `includePreview` key, which is ignored so stale defaults do not opt out).
+    default-off `includePreview` key, which is ignored so stale defaults do not opt out),
+    and `quietHours`, replaced as a whole.
 
-    API surface: first-party client only (session auth); carries booleans and no
+    API surface: first-party client only (session auth); carries booleans, times and no
     chat content. Titles and summaries never reach this route or storage.
     """
-    changes = {key: value for key, value in body.model_dump().items() if value is not None}
+    changes = {key: value for key, value in body.model_dump(by_alias=True).items() if value is not None}
     if not changes:
         raise HTTPException(status_code=422, detail="No push preference supplied")
     user_id = str(current_user.id)

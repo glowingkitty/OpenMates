@@ -43,6 +43,9 @@ REMINDER_MESSAGE_TEMPLATE = """🔔 **Reminder**
 # Wraps the user's task prompt with clear context so the LLM knows it was scheduled
 # to execute a task — not that a user just typed a message.
 REMINDER_TASK_TEMPLATE = "[Scheduled Reminder — Task Triggered]\n\nTask: {prompt}\n\nCarry out this task now. Do not explain that a reminder fired unless the user explicitly asks."
+# Longer than any answer takes, so the push can still see that a reminder asked for it.
+QUIET_HOURS_MARK_SECONDS = 6 * 60 * 60
+
 REMINDER_NOTIFICATION_PROFILE_FIELDS = [
     "email_notifications_enabled",
     "email_notification_preferences",
@@ -652,6 +655,22 @@ async def _get_reminder_stats_async(task: BaseServiceTask):
 # HELPER: Dispatch AI request for full response reminders
 # =========================================================================
 
+async def _mark_reminder_for_quiet_hours(cache_service, user_id: str, ai_task_id: str) -> None:
+    """Lets the push of a timed reminder's answer through quiet hours that allow it.
+
+    Without a saved entry nothing is written. An uncached user is marked, so an allowed
+    reminder is not lost; the push itself reads what the user really allows.
+    """
+    from backend.core.api.app.services.notification_email_preferences import quiet_hours_reminder_key
+
+    user = await cache_service.get_user_by_id(user_id)
+    if isinstance(user, dict):
+        preferences = user.get("push_notification_preferences") or {}
+        if "quietHours" not in preferences:  # a dict or its JSON text
+            return
+    await cache_service.set(quiet_hours_reminder_key(ai_task_id), True, ttl=QUIET_HOURS_MARK_SECONDS)
+
+
 async def _dispatch_reminder_ai_request(
     user_id: str,
     chat_id: str,
@@ -760,6 +779,7 @@ async def _dispatch_reminder_ai_request(
 
     if ai_task_id:
         await cache_service.set_active_ai_task(chat_id, ai_task_id)
+        await _mark_reminder_for_quiet_hours(cache_service, user_id, ai_task_id)
         logger.info(f"Dispatched AI ask request for reminder in chat {chat_id}, task_id={ai_task_id}")
     else:
         logger.warning(f"ai.ask returned no task_id for reminder chat {chat_id}")

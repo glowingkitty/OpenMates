@@ -17,7 +17,9 @@ from urllib.parse import quote
 
 from backend.core.api.app.services.notification_event_service import NotificationEvent, NotificationEventService
 from backend.core.api.app.services.notification_presence import has_active_human, is_message_viewed
-from backend.core.api.app.services.notification_email_preferences import NOTIFICATION_USER_FIELDS, preview_enabled
+from backend.core.api.app.services.notification_email_preferences import (
+    NOTIFICATION_USER_FIELDS, preview_enabled, quiet_hours_hold_push,
+)
 from backend.core.api.app.services.push_notification_service import push_notification_service
 from backend.core.api.app.services.push_subscription_targets import normalize_push_subscription_targets, push_target_id
 from backend.shared.python_utils.frontend_url import get_frontend_base_url
@@ -154,6 +156,8 @@ async def _push(task: Any, row: dict[str, Any]) -> str:
         prefs = json.loads(prefs)
     if not isinstance(user, dict) or user.get("id") != user_id or user.get("status") != "active" or user.get("push_notification_enabled") is not True or not isinstance(prefs, dict) or prefs.get("aiResponses", True) is not True:
         return "disabled"
+    if await quiet_hours_hold_push(prefs, user_id, profile=user, directus=task.directus_service):
+        return "suppressed"
     targets = normalize_push_subscription_targets(user.get("push_notification_subscription"))
     if not targets:
         return "unavailable"

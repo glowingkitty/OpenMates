@@ -21,6 +21,7 @@ from backend.core.api.app.services.workflow_chat_delivery_service import (
     WorkflowChatDelivery,
     WorkflowChatDeliveryService,
 )
+from backend.core.api.app.services.notification_email_preferences import quiet_hours_hold_push
 from backend.core.api.app.services.workflow_service import WorkflowNotFoundError
 
 
@@ -664,6 +665,10 @@ class WorkflowActionAdapter:
         subscription_json = profile.get("push_notification_subscription")
         if not isinstance(subscription_json, str) or not subscription_json:
             return {"type": channel, "skipped": True, "skipped_reason": "push_subscription_not_configured"}
+        if await quiet_hours_hold_push(
+            profile.get("push_notification_preferences"), user_id, profile=profile, directus=None,
+        ):
+            return {"type": channel, "skipped": True, "skipped_reason": "quiet_hours"}
 
         try:
             task_result = self._get_celery_app().send_task(
@@ -717,7 +722,7 @@ class WorkflowActionAdapter:
 
             profile = await directus_service.get_user_fields_direct(
                 user_id,
-                ["push_notification_enabled", "push_notification_subscription"],
+                ["push_notification_enabled", "push_notification_subscription", "push_notification_preferences", "timezone"],
             )
             if not isinstance(profile, dict):
                 raise WorkflowActionExecutionError(
