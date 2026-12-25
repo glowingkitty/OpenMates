@@ -25,9 +25,9 @@ function faults(): string[] {
 				range.setStart(node, match.index);
 				range.setEnd(node, match.index + match[0].length);
 				const lines = [...range.getClientRects()].filter((r) => r.width > 0);
-				// A line may end after a hyphen that is part of the word.
+				// A line may end after a hyphen that is part of the word, or at a place where the drawing allows one.
 				const tops = new Set(lines.map((r) => Math.round(r.top)));
-				if (tops.size > 1 + (match[0].match(/[-–—/]/g)?.length ?? 0)) out.push(`${name}: "${match[0]}" is broken`);
+				if (tops.size > 1 + (match[0].match(/[-–—/\u00ad]/g)?.length ?? 0)) out.push(`${name}: "${match[0]}" is broken`);
 				for (const r of lines) {
 					if (size === 'card' && r.right > box.right - box.height * 0.2 && r.top < box.top + box.height * 0.16) out.push(`${name}: "${match[0]}" stands in the free corner`);
 					for (let around: HTMLElement | null = parent; around && root.contains(around); around = around.parentElement) {

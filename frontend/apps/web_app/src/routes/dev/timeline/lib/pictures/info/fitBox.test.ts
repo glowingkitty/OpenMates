@@ -1,0 +1,26 @@
+// contract-test-file: tooling
+import { describe, expect, it } from 'vitest';
+import { fitBox, readable } from './fitBox';
+
+const plain = (text: string) => text.replaceAll('­', '');
+
+describe('letters that stay easy to read', () => {
+	it('leaves words alone that have room', () => {
+		expect(readable('Heizungswasser', 19, 290, 15)).toEqual({ text: 'Heizungswasser', size: 19 });
+		expect(fitBox('Why the sky is blue', 88, 376, 330, 44).text).toBe('Why the sky is blue');
+	});
+	it.each(['Wärmepumpenheizung', 'Warmwasserbereitung', 'Verdichtungsprozess'])('puts a hyphen into %s instead of tiny letters', (word) => {
+		const { text, size } = readable(word, 13.5, 75, 11);
+		expect(size).toBeGreaterThanOrEqual(11);
+		expect(text).toContain('­');
+		expect(plain(text)).toBe(word);
+	});
+	it('sets a very long title on two lines, large in every size', () => {
+		const word = 'Wärmepumpenaußeneinheiten';
+		for (const [most, width, height, easy] of [[76, 316, 150, 32], [32, 158, 80, 16], [88, 376, 330, 40], [32, 150, 130, 16]]) {
+			const { text, size } = fitBox(word, most, width, height, easy);
+			expect(size).toBeGreaterThanOrEqual(easy);
+			expect(plain(text)).toBe(word);
+		}
+	});
+});
