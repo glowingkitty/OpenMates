@@ -8,7 +8,6 @@
 use std::{
     io::{Read, Write},
     net::TcpStream,
-    path::PathBuf,
     process::{Child, Command},
     thread,
     time::Duration,
@@ -52,6 +51,9 @@ const WRITERS: [(&str, &str, &str, &str); 4] = [
     ),
 ];
 
+mod scratch_database;
+use scratch_database::{base, execute, fresh_database};
+
 struct Service(Child);
 
 impl Drop for Service {
@@ -59,32 +61,6 @@ impl Drop for Service {
         let _ = self.0.kill();
         let _ = self.0.wait();
     }
-}
-
-fn shell(script: &str) {
-    let status = Command::new("bash")
-        .arg("-c")
-        .arg(script)
-        .status()
-        .expect("bash");
-    assert!(status.success(), "sandbox PostgreSQL setup failed");
-}
-
-fn base() -> String {
-    std::env::var("OPENMATES_TEST_POSTGRES_BASE").unwrap_or_else(|_| {
-        shell("command -v pg_lsclusters >/dev/null || (sudo apt-get update -qq && sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq postgresql >/dev/null)");
-        shell("sudo service postgresql start; for i in $(seq 30); do sudo -u postgres psql -Atc 'select 1' >/dev/null 2>&1 && break; sleep 1; done");
-        shell("sudo -u postgres psql -Atc \"DO \\$\\$ BEGIN IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='om_test') THEN CREATE ROLE om_test SUPERUSER LOGIN PASSWORD 'om_test'; END IF; END \\$\\$\"");
-        "postgres://om_test:om_test@127.0.0.1:5432".to_owned()
-    })
-}
-
-async fn execute(url: &str, sql: &str) {
-    let mut connection = PgConnection::connect(url).await.expect("connect");
-    sqlx::raw_sql(sql)
-        .execute(&mut connection)
-        .await
-        .expect("setup statement");
 }
 
 fn hash(value: &str) -> String {
@@ -172,33 +148,7 @@ async fn view(url: &str, owner: &str) -> (Vec<String>, Vec<(i64, Option<String>,
 
 async fn start_service() -> (Service, String) {
     let base = base();
-    execute(
-        &format!("{base}/postgres"),
-        &format!("DROP DATABASE IF EXISTS {DATABASE}"),
-    )
-    .await;
-    execute(
-        &format!("{base}/postgres"),
-        &format!("CREATE DATABASE {DATABASE}"),
-    )
-    .await;
-    let url = format!("{base}/{DATABASE}");
-    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
-    let output = Command::new(env!("CARGO_BIN_EXE_openmates-schema"))
-        .arg("migrate")
-        .args([
-            root.join("schema/catalog.json"),
-            root.join("schema/postgres-schema.sql"),
-            root.join("migrations"),
-        ])
-        .env("OPENMATES_SCHEMA_DATABASE_URL", &url)
-        .output()
-        .expect("schema tool");
-    assert!(
-        output.status.success(),
-        "{}",
-        String::from_utf8_lossy(&output.stderr)
-    );
+    let url = fresh_database(&base, DATABASE).await;
 
     let host = base.rsplit_once('@').expect("base url").1;
     let mut command = Command::new(env!("CARGO_BIN_EXE_openmates-data-layer"));

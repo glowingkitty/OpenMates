@@ -241,7 +241,9 @@ FOR EACH ROW EXECUTE FUNCTION chat_sync_hashed_chat_changed('4');
 CREATE OR REPLACE FUNCTION chat_sync_deletion_fence_changed()
 RETURNS trigger AS $$
 BEGIN
-    PERFORM chat_sync_record(chat_sync_scope(NEW.hashed_user_id, NEW.hashed_team_id), NEW.chat_id::text, NULL, 32);
+    -- A deleted message changes the messages (2); only a deleted chat is 32.
+    PERFORM chat_sync_record(chat_sync_scope(NEW.hashed_user_id, NEW.hashed_team_id), NEW.chat_id::text, NULL,
+        CASE WHEN NEW.scope = 'message' THEN 2 ELSE 32 END);
     RETURN NEW;
 END;
 $$ LANGUAGE plpgsql;

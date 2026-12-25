@@ -105,6 +105,10 @@ deletion:
   - id: explicit-delete-bypasses-generation-window
     given: {archive_generations: [3, 4], deletion_reason: user_requested}
     expect: {generation_3_retained_for_rollback: false, generation_4_retained_for_rollback: false, purge_all_regions: true}
+  - id: several-messages-then-chat-then-account
+    given: {chat_messages: 4, already_deleted_messages: 1}
+    when: {operation: delete_second_message_then_chat_then_account}
+    expect: {every_deletion_accepted: true, repeated_deletion_accepted: true, deleted_message_announced_as_deleted_chat: false, remaining_messages: 0, remaining_embeds: 0}
 
 account_export:
   - id: large-browser-export-is-bounded

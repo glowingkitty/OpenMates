@@ -705,7 +705,7 @@ AREAS = {
         "directus": {"OPENMATES_CHAT_RECOVERY_OUTPUTS_BACKEND": "directus"},
     },
     "chat-turn-admission": {
-        "migration_through": "0095_chat_turn_jobs.sql",
+        "migration_through": "0114_message_deletion_entries.sql",
         "workloads": (
             Workload("openmates_chat_turn_admission", "om_data_chat_turn_admission",
                      "OPENMATES_DATA_CHAT_TURN_ADMISSION_DATABASE_URL",

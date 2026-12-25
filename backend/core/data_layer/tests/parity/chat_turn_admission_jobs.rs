@@ -390,6 +390,25 @@ async fn invalidation_matches_the_extension() {
         200,
     )
     .await;
+    let after_a_message = format!(
+        "{setup}
+         INSERT INTO chat_recovery_chat_deletion_fences (id, hashed_user_id, chat_id, scope, hashed_message_id, fenced_at)
+         VALUES ('7a1c0000-0000-4000-8000-0000000f0009', '{OWNER}', '{CHAT}', 'message', '{HEX}', now());"
+    );
+    for (case, body) in [
+        ("delete second message", &message),
+        ("delete chat after a message", &scope("chat")),
+    ] {
+        twin(
+            &parity,
+            case,
+            &after_a_message,
+            "invalidate_deletion",
+            body,
+            200,
+        )
+        .await;
+    }
     twin(
         &parity,
         "delete message of missing chat",

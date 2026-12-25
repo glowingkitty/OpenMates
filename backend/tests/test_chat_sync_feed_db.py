@@ -126,6 +126,17 @@ def test_move_records_old_and_new_scope_and_delete_records_tombstone(database):
     assert [k for _, _, k in _changes(psql, f"team:{_h(team)}")] == [1 | 2 | 8 | 128, 32]
 
 
+# contract-test: supporting surface=rest_api assertions=sync.delta.cursor-gap-free
+def test_a_deleted_message_is_not_announced_as_a_deleted_chat(database):
+    psql = database["psql"]
+    owner, chat = _h(str(uuid.uuid4())), str(uuid.uuid4())
+    fence = "INSERT INTO chat_recovery_chat_deletion_fences (id, hashed_user_id, chat_id, scope, hashed_message_id) VALUES"
+    psql(f"{fence} ('{uuid.uuid4()}', '{owner}', '{chat}', 'message', '{_h('answer')}');")
+    assert [kinds for _, _, kinds in _changes(psql, f"personal:{owner}")] == [2]
+    psql(f"{fence} ('{chat}', '{owner}', '{chat}', 'chat', NULL);")
+    assert [kinds for _, _, kinds in _changes(psql, f"personal:{owner}")] == [2, 32]
+
+
 # contract-test: supporting surface=rest_api assertions=sync.overview.cross-device
 def test_user_lane_records_drafts_last_opened_and_due_soon_inputs(database):
     psql = database["psql"]

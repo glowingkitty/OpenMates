@@ -400,7 +400,7 @@ assertions:
     depends_on: [models.ColdArchiveManifest.child_graph, models.ReplicatedObject, examples.deletion]
   - id: storage.deletion.global-authoritative
     type: privacy
-    must: An authorized explicit deletion makes the resource inaccessible immediately and durably tombstones its hot rows, every cold generation, and every unshared file reference; purge retries until every configured region confirms deletion, and regional outage, versioning, replication, failover, or later reconciliation may never resurrect deleted content.
+    must: An authorized explicit deletion makes the resource inaccessible immediately and durably tombstones its hot rows, every cold generation, and every unshared file reference; purge retries until every configured region confirms deletion, and regional outage, versioning, replication, failover, or later reconciliation may never resurrect deleted content. Deletion records are unique per deleted message and per deleted chat separately, so an earlier deleted message never prevents deleting another message, its chat, or the account, and never announces the chat as deleted.
     depends_on: [models.DeletionTombstone, models.ReplicatedObject, examples.deletion]
   - id: storage.retention.system-generation-only
     type: privacy

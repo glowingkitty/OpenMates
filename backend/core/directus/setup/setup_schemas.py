@@ -61,6 +61,7 @@ CHAT_RECOVERY_INDEXES = (
     'chat_recovery_jobs_task_uq',
     'chat_recovery_jobs_assistant_message_uq',
     'chat_recovery_chat_deletion_owner_chat_uq',
+    'chat_recovery_message_deletion_owner_message_uq',
     'chat_recovery_output_producer_child_ordinal_uq',
     'chat_recovery_output_producer_child_subject_uq',
     'chat_recovery_output_producer_output_ordinal_uq',

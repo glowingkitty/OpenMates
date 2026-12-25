@@ -745,7 +745,7 @@
     },
     "chat-turn-admission": {
       "list_settings": {},
-      "migration_through": "0095_chat_turn_jobs.sql",
+      "migration_through": "0114_message_deletion_entries.sql",
       "requires": null,
       "routing": {
         "directus": {
@@ -2044,7 +2044,8 @@
     "0110_project_chat_links_reader.sql",
     "0111_reminder_sync_triggers.sql",
     "0112_account_bound_sync_writers.sql",
-    "0113_sync_guard_checks_login.sql"
+    "0113_sync_guard_checks_login.sql",
+    "0114_message_deletion_entries.sql"
   ],
   "migrations_dir_in_image": "/migrations",
   "recreate_services": {

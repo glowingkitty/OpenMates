@@ -140,7 +140,7 @@ specifications:
     version: 2
     status: draft
     path: architecture/storage-lifecycle
-    fingerprint: f41d054f477c4f0aff3d144169f1e8ec0139332059b1a1831fcf2b14e4ed92e2
+    fingerprint: 68ee6a30929faca66aae4e7dbae6422175c73fc8643fd1916ef7807fa652fb19
     required_applies_to:
     - rest_api
     - cli
@@ -3156,7 +3156,7 @@ assertions:
     specification: architecture.storage-lifecycle@2
     specification_id: architecture.storage-lifecycle
     type: invariant
-    fingerprint: ad7654f6520ff73d2555eb29ecb7dec23f7e303b1b89624c855a02405ab094ad
+    fingerprint: 33b7d15d038a33c9b81f154870544737572e7dbca16d398d0daf9d8b1f3eaf96
     required_applies_to:
     - rest_api
     - cli
@@ -3169,7 +3169,7 @@ assertions:
     specification: architecture.storage-lifecycle@2
     specification_id: architecture.storage-lifecycle
     type: privacy
-    fingerprint: 545dc6e2e74d94c9d4cdc4787f7ff98a831f1aa706abf224f03cf31da5feb9c6
+    fingerprint: 39e06f7081b622c28039dc6b8d863294ae43296aea64013875d72f1ce58840d6
     required_applies_to:
     - rest_api
     - cli
@@ -3182,7 +3182,7 @@ assertions:
     specification: architecture.storage-lifecycle@2
     specification_id: architecture.storage-lifecycle
     type: privacy
-    fingerprint: ed7d044251dd42c08cb5927e85dc9e5e313dcb07b8c62bdc5465d72702ab11d5
+    fingerprint: 17f36d7a92ae4af787e2c8f55f70816185dbcf0e1f34ddc7badb4e5faf076c1c
     required_applies_to:
     - rest_api
     - cli
@@ -3247,7 +3247,7 @@ assertions:
     specification: architecture.storage-lifecycle@2
     specification_id: architecture.storage-lifecycle
     type: parity
-    fingerprint: 7da0eb97496bb5616ace8c7b3bb1ca4f7d6034162b6af7324c386b603cfad296
+    fingerprint: fd1849ce4bf56422bcfc7975bb391a33ab9460bf148486f6db76157443a66d40
     required_applies_to:
     - rest_api
     - cli

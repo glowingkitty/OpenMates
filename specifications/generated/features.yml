@@ -25362,8 +25362,8 @@ features:
       assertions:
         passing: 9
         failing: 2
-        not_run: 3
-        missing: 15
+        not_run: 4
+        missing: 14
         counted: 29
       failing_tests:
       - frontend/apps/web_app/tests/legal-history-retention.spec.ts › logged-out privacy policy distinguishes deleted records
@@ -25378,6 +25378,7 @@ features:
         its wrappers in one write (failure=%s)
       key_tests: []
       e2e_tests:
+      - frontend/apps/web_app/tests/chat-deletion-leaves-nothing.spec.ts
       - frontend/apps/web_app/tests/components/embed-version-timeline.spec.ts
       - frontend/apps/web_app/tests/components/shared-auxiliary-load-button.spec.ts
       - frontend/apps/web_app/tests/diagram-html-editing.spec.ts

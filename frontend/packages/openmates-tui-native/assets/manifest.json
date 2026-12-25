@@ -14,7 +14,7 @@
     {
       "path": "assets/data-layer-areas.json",
       "source": "config/data-layer-areas.json",
-      "sha256": "3faf7a5bebecdba58ec30eaa75825f1ded046e7e98c03b5aa9d2a0c7a8c30fed"
+      "sha256": "e16fde6aa2941e9a0d9f77b0d88e78b0c3e7e03d0a8f725f9250c78d9981aa7e"
     },
     {
       "path": "assets/example-chat-index.json",

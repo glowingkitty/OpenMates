@@ -29,9 +29,26 @@ CREATE UNIQUE INDEX IF NOT EXISTS chat_recovery_jobs_assistant_message_uq
   ON chat_completion_recovery_jobs (assistant_message_id);
 
 -- The permanent deletion fence must be one row per owner/chat even if a
--- future writer uses a different primary-key derivation.
-CREATE UNIQUE INDEX IF NOT EXISTS chat_recovery_chat_deletion_owner_chat_uq
-  ON chat_recovery_chat_deletion_fences (hashed_user_id, chat_id);
+-- future writer uses a different primary-key derivation. Deleted messages are
+-- kept in the same table with one row per owner/chat/message, so they are
+-- counted by their own index. The first index keeps its name: the health check
+-- of an older release looks for it. It is only replaced while it still counts
+-- messages; every stored row already satisfies both rules.
+DO $openmates_deletion_entries$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM pg_catalog.pg_index
+                    WHERE indexrelid = to_regclass('public.chat_recovery_chat_deletion_owner_chat_uq')
+                      AND indisunique AND indpred IS NOT NULL) THEN
+        DROP INDEX IF EXISTS public.chat_recovery_chat_deletion_owner_chat_uq;
+        CREATE UNIQUE INDEX chat_recovery_chat_deletion_owner_chat_uq
+            ON public.chat_recovery_chat_deletion_fences (hashed_user_id, chat_id)
+            WHERE scope IS DISTINCT FROM 'message';
+    END IF;
+END;
+$openmates_deletion_entries$;
+CREATE UNIQUE INDEX IF NOT EXISTS chat_recovery_message_deletion_owner_message_uq
+    ON public.chat_recovery_chat_deletion_fences (hashed_user_id, chat_id, hashed_message_id)
+    WHERE scope = 'message';
 
 -- A registered Celery task owns at most one immutable output per ordinal.
 CREATE UNIQUE INDEX IF NOT EXISTS chat_recovery_output_producer_child_ordinal_uq

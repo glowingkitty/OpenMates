@@ -276,13 +276,14 @@ index_count="$(PGCONNECT_TIMEOUT=5 PGPASSWORD="$DB_PASSWORD" psql \
         'chat_recovery_jobs_task_uq',
         'chat_recovery_jobs_assistant_message_uq',
         'chat_recovery_chat_deletion_owner_chat_uq',
+        'chat_recovery_message_deletion_owner_message_uq',
         'chat_recovery_output_producer_child_ordinal_uq',
         'chat_recovery_output_producer_child_subject_uq',
         'chat_recovery_output_producer_output_ordinal_uq',
         'chat_recovery_legacy_batch_task_uq',
         'chat_recovery_legacy_broker_task_uq'
       );")"
-test "$index_count" = "17"
+test "$index_count" = "18"
 
 workflow_index_count="$(PGCONNECT_TIMEOUT=5 PGPASSWORD="$DB_PASSWORD" psql \
   --host "$DB_HOST" --port "$DB_PORT" --username "$DB_USER" --dbname "$DB_DATABASE" \
