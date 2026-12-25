@@ -71,8 +71,20 @@ test('timeline: workflows and permissions show and change real data', async ({ p
 	await shootState(page, 'wruns', `view=workflow&workflow=${workflowId}&tab=runs`, 'tl-workflow', async () => {
 		await expect(page.getByTestId('tl-workflow-run').first()).toBeVisible({ timeout: 60_000 });
 	});
-	// ── A run that has only just started has no time yet: it says so instead of a day in 1970 ──
+	// ── A finished run opens the chat its message arrived in ──
 	const runsAddress = new RegExp(`/v1/workflows/${workflowId}/runs(\\?.*)?$`);
+	await openTimeline(page, `view=workflow&workflow=${workflowId}&tab=runs`, 'tl-workflow');
+	const finished = page.getByTestId('tl-workflow-run').first();
+	await expect(finished).toBeEnabled({ timeout: 90_000 });
+	// The open page reads its runs again every few seconds.
+	const listed = await (await page.waitForResponse((r) => r.request().method() === 'GET' && runsAddress.test(r.url()) && r.ok(), { timeout: 30_000 })).json();
+	const chatId = Object.values(listed.runs[0].output_summary.deliveries as Record<string, { chat_id: string }>)[0].chat_id;
+	await finished.click();
+	const opened = page.locator(`[data-testid="tl-card-screen"][data-card-id="${chatId}"]`).first();
+	await expect(opened).toBeVisible({ timeout: 30_000 });
+	await expect(opened).toContainText(/Rain today|Berlin weather/, { timeout: 60_000 });
+	await attachShot(page, 'run-chat-light');
+	// ── A run that has only just started has no time yet: it says so instead of a day in 1970 ──
 	await page.route(runsAddress, async (route) => {
 		const answer = await route.fetch();
 		const body = await answer.json();

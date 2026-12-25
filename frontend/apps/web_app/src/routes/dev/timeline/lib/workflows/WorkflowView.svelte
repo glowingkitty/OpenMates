@@ -15,6 +15,7 @@
 	import Chain from './Chain.svelte';
 	import { FAILED_TEXT, RUN_NOW_END } from './palette';
 	import { S } from './strings';
+	import { chatOfRun } from './runChat';
 	import { runLabel, runState } from './words';
 
 	const id = $derived(nav.workflowId);
@@ -144,7 +145,7 @@
 					<div class="g">
 						{#each runs as r (r.id)}
 							{@const st = runState(r)}
-							{@const chat = r.completion_notification?.chat_id}
+							{@const chat = chatOfRun(r)}
 							<button
 								class="c"
 								onclick={() => chat && openCard(chat, screenOf(timelineCard(chat)))}
