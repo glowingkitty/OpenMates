@@ -224,3 +224,40 @@ def test_open_history_stays_ordered_after_cursor_journal_pruning(database):
             ORDER BY revision DESC, chat_id LIMIT 11;
     """)
     assert ranked.splitlines() == [ids[0], *reversed(ids[3:])]
+
+
+# contract-test: supporting surface=rest_api assertions=sync.overview.cross-device
+def test_reminder_writer_roles_can_save_through_the_sync_triggers(database):
+    """The data layer's reminder writers are not the table owner Directus writes as."""
+    psql = database["psql"]
+    migrations = ROOT / "backend/core/data_layer/migrations"
+    (grants,) = migrations.glob("*_reminder_sync_triggers.sql")
+    user, reminder = str(uuid.uuid4()), str(uuid.uuid4())
+    roles = ("om_data_reminders_create", "om_data_reminders_owner_write", "om_data_reminders_system_write")
+    psql("".join(f"CREATE ROLE {role} NOLOGIN NOINHERIT; GRANT USAGE ON SCHEMA public TO {role};" for role in roles) + """
+        GRANT INSERT (id, hashed_user_id, trigger_at, status) ON reminders TO om_data_reminders_create;
+        GRANT SELECT (id, hashed_user_id, status), UPDATE (trigger_at, status) ON reminders TO om_data_reminders_owner_write;
+        GRANT SELECT (id, status, trigger_at), UPDATE (trigger_at, status) ON reminders TO om_data_reminders_system_write;
+    """)
+    writes = {
+        roles[0]: f"INSERT INTO public.reminders (id, hashed_user_id, trigger_at, status) VALUES ('{reminder}', '{_h(user)}', 1, 'pending')",
+        roles[1]: f"UPDATE public.reminders SET trigger_at = 2 WHERE id = '{reminder}'",
+        roles[2]: f"UPDATE public.reminders SET status = 'fired' WHERE id = '{reminder}'",
+    }
+
+    def write(role: str, path: str) -> None:
+        psql(f"BEGIN; SET LOCAL ROLE {role}; SET LOCAL search_path TO {path}; {writes[role]}; COMMIT;")
+
+    with pytest.raises(AssertionError, match="function chat_sync_record.* does not exist"):
+        write(roles[0], "pg_catalog")
+    with pytest.raises(AssertionError, match="permission denied for table chat_sync_clocks"):
+        write(roles[0], "pg_catalog, public")
+    psql(f"BEGIN; {grants.read_text()} COMMIT;")
+    for role in roles:
+        write(role, "pg_catalog, public")
+
+    assert psql(f"SELECT trigger_at, status FROM reminders WHERE id = '{reminder}'") == "2|fired"
+    assert [kinds for _, _, kinds in _changes(psql, f"user:{_h(user)}")] == [512, 512, 512]
+    for role in roles:
+        for table, right in (("chat_sync_changes", "SELECT"), ("chat_sync_changes", "DELETE"), ("chat_sync_clocks", "DELETE")):
+            assert psql(f"SELECT has_table_privilege('{role}', '{table}', '{right}')") == "f"

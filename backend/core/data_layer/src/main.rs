@@ -386,7 +386,7 @@ async fn run() -> Result<(), StartupError> {
             "OPENMATES_DATA_REMINDERS_CREATE_TOKEN",
             &mut workload_tokens,
         )?;
-        let pool = postgres::connect_write_workload(&url).await?;
+        let pool = postgres::connect_reminder_writer(&url).await?;
         health_pool.get_or_insert_with(|| pool.clone());
         router = router.merge(reminder_create::router(pool, token));
     }
@@ -395,7 +395,7 @@ async fn run() -> Result<(), StartupError> {
             "OPENMATES_DATA_REMINDERS_OWNER_WRITE_TOKEN",
             &mut workload_tokens,
         )?;
-        let pool = postgres::connect_write_workload(&url).await?;
+        let pool = postgres::connect_reminder_writer(&url).await?;
         health_pool.get_or_insert_with(|| pool.clone());
         router = router.merge(reminder_owner_write::router(pool, token));
     }
@@ -404,7 +404,7 @@ async fn run() -> Result<(), StartupError> {
             "OPENMATES_DATA_REMINDERS_SYSTEM_WRITE_TOKEN",
             &mut workload_tokens,
         )?;
-        let pool = postgres::connect_write_workload(&url).await?;
+        let pool = postgres::connect_reminder_writer(&url).await?;
         health_pool.get_or_insert_with(|| pool.clone());
         router = router.merge(reminder_system_write::router(pool, token));
     }

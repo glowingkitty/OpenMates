@@ -828,7 +828,7 @@ AREAS = {
         "directus": {"OPENMATES_ANALYTICS_READ_BACKEND": "directus", "OPENMATES_ANALYTICS_WRITE_BACKEND": "directus", "OPENMATES_ANALYTICS_ROLLUP_BACKEND": "directus"},
     },
     "reminders": {
-        "migration_through": "0001_workload_roles.sql",
+        "migration_through": "0111_reminder_sync_triggers.sql",
         "workloads": (
             Workload("openmates_reminders_read", "om_data_reminders_read",
                      "OPENMATES_DATA_REMINDERS_READ_DATABASE_URL",
