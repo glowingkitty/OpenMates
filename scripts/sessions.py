@@ -26,6 +26,7 @@ import sys
 import tarfile
 import tempfile
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from functools import wraps
 import time
 import urllib.error
@@ -12042,29 +12043,34 @@ def _run_deploy_gates(
     session_id: str | None = None,
 ) -> None:
     """Run source-dependent deploy gates against one authoritative checkout."""
-    if session_id:
-        _run_specification_gate(files, session_id=session_id, checkout_root=checkout_root)
-
     _enforce_embed_registry_validation(files, checkout_root=checkout_root)
     _enforce_generated_sdk_app_skills(files, checkout_root=checkout_root)
     _enforce_rust_sdk_inventory(files, checkout_root=checkout_root)
 
-    lint_flags = _get_lint_flags(files)
-    if lint_flags and not no_verify:
-        print("Running linter...")
-        rc, stdout, stderr = _run_lint(files, checkout_root=checkout_root)
-        if rc != 0:
-            print("LINT FAILED — aborting deploy:", file=sys.stderr)
-            try:
-                from scripts.agent_output import diagnostic
-            except ModuleNotFoundError:
-                from agent_output import diagnostic
-            print(diagnostic("\n".join(part for part in (stdout, stderr) if part),
-                             CONTROL_PLANE_ROOT / ".git" / "agent-diagnostics"), file=sys.stderr)
-            raise RuntimeError("lint gate failed")
-        print("Lint: PASSED")
-    elif lint_flags:
-        print("Lint: SKIPPED (--no-verify)")
+    # Both only read the checkout: side by side they hold the landing queue 26 s shorter (25 Dec).
+    # Leaving the block waits for the Specification gate, so its refusal still stops the deploy.
+    with ThreadPoolExecutor(max_workers=1) as beside:
+        specification = beside.submit(
+            _run_specification_gate, files, session_id=session_id, checkout_root=checkout_root,
+        ) if session_id else None
+        lint_flags = _get_lint_flags(files)
+        if lint_flags and not no_verify:
+            print("Running linter...")
+            rc, stdout, stderr = _run_lint(files, checkout_root=checkout_root)
+            if rc != 0:
+                print("LINT FAILED — aborting deploy:", file=sys.stderr)
+                try:
+                    from scripts.agent_output import diagnostic
+                except ModuleNotFoundError:
+                    from agent_output import diagnostic
+                print(diagnostic("\n".join(part for part in (stdout, stderr) if part),
+                                 CONTROL_PLANE_ROOT / ".git" / "agent-diagnostics"), file=sys.stderr)
+                raise RuntimeError("lint gate failed")
+            print("Lint: PASSED")
+        elif lint_flags:
+            print("Lint: SKIPPED (--no-verify)")
+    if specification:
+        specification.result()
 
     if _has_frontend_files(files):
         print("Generating locale JSON (build:translations)...")

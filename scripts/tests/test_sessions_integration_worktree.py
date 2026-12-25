@@ -356,17 +356,29 @@ def test_gate_runner_generates_embed_registry_before_lint(monkeypatch, tmp_path)
         session_id="abcd",
     )
 
-    assert calls[:3] == ["specifications", "embed-registry", "lint"]
-    assert calls == [
-        "specifications",
-        "embed-registry",
-        "lint",
+    assert calls[0] == "embed-registry"
+    assert sorted(calls[1:3]) == ["lint", "specifications"]  # side by side, both done before the next gate
+    assert calls[3:] == [
         "translations",
         "locales",
         "tests",
         "sdk",
         "pytest",
     ]
+
+
+def test_specification_refusal_beside_a_passing_lint_still_stops_the_deploy(monkeypatch, tmp_path):
+    sessions = load_sessions_module()
+
+    def refuse(*_args, **_kwargs):
+        raise RuntimeError("SPECIFICATION GATE FAILED")
+
+    monkeypatch.setattr(sessions, "_run_specification_gate", refuse)
+    monkeypatch.setattr(sessions, "_enforce_embed_registry_validation", lambda *_args, **_kwargs: None)
+    monkeypatch.setattr(sessions, "_run_lint", lambda *_args, **_kwargs: (0, "", ""))
+    with pytest.raises(RuntimeError, match="SPECIFICATION GATE FAILED"):
+        sessions._run_deploy_gates(["scripts/sessions.py"], checkout_root=tmp_path, no_verify=False,
+                                   skip_tests_reason="unit fixture", require_parity=False, session_id="abcd")
 
 
 def test_failed_gate_cleans_integration_and_leaves_all_authoritative_state_unchanged(monkeypatch, tmp_path):
