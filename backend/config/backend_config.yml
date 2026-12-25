@@ -69,6 +69,9 @@ feature_flags:
   timeline_orchestrator: false
   # GET /v1/projects/chat-links (which chat belongs to which Project); same allowlist.
   timeline_project_chat_links: false
+  # A spoken turn above the length limit is closed and goes on in the next one; same allowlist.
+  # Only together with the orchestrator, which must not answer a turn that still goes on.
+  timeline_long_voice_turns: false
 
 # Customer pricing (cost-plus). Every customer credit price is derived from the
 # supplier cost (USD per billed unit) as cost x (1 + margin_percent / 100), at

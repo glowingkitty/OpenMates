@@ -42,7 +42,8 @@ from backend.core.api.app.models.user import User
 from backend.core.api.app.services.directus import DirectusService
 from backend.core.api.app.services.cache import CacheService
 from backend.shared.python_utils import turn_timeline
-from backend.shared.python_utils.voice_call_pasted import mark_pasted
+from backend.shared.python_utils.chat_orchestration_safety import timeline_switch_on
+from backend.shared.python_utils.voice_call_pasted import clear_continues, mark_continues, mark_pasted
 from backend.core.api.app.services.limiter import limiter
 from backend.core.api.app.routes.voice_call_support import (
     LOCK_RENEW_SECONDS, _acquire_lock, _authoritative_credits, _billing,
@@ -300,6 +301,19 @@ def _bounded_transcript(value: str) -> str:
     return value
 
 
+def _split_long_turn(text: str) -> tuple[str, str]:
+    """What fits one turn, cut after a sentence, else between words, and the rest."""
+    if len(text) <= MAX_TEXT_CHARS:
+        return text, ""
+    window = text[:MAX_TEXT_CHARS]
+    cut = max(window.rfind(end) for end in (". ", "! ", "? ")) + 1
+    if cut < MAX_TEXT_CHARS // 2:
+        cut = window.rfind(" ")
+    if cut <= 0:
+        cut = MAX_TEXT_CHARS
+    return text[:cut].rstrip(), text[cut:].lstrip()
+
+
 class SpeechUsageLedger:
     """Bill actual accepted PCM duration, cumulatively rounded once per call."""
     def __init__(self) -> None:
@@ -500,6 +514,8 @@ class _SpeechTurn:
     stall_endpointed: bool = False
     # The user asked to hold: never endpointed by the stall timer.
     held: bool = False
+    # The turn this one goes on from, closed at the length limit in the middle of speech.
+    continues_from: str | None = None
 
 
 async def _classify(text: str, assistant_text: str, websocket: WebSocket, language: str,
@@ -612,6 +628,8 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
     await websocket.accept()
     opening_model = fast_voice_model()
     fast_voice = bool(opening_model)
+    long_turns = timeline_switch_on(
+        getattr(websocket.app.state, "config_manager", None), user_id, "timeline_long_voice_turns")
     call_id = uuid.uuid4().hex
     user_hash = hashlib.sha256(user_id.encode()).hexdigest()
     chat_id = ""
@@ -754,6 +772,27 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                            assistant_speaking=bool(assistant["speaking"]), clip_text=clip_text or echo_reference())
         turns[message_id] = turn
         return turn
+
+    async def settle_continued(turn: _SpeechTurn) -> None:
+        """No words follow the turn before this one: it is complete as it stands."""
+        if turn.continues_from is not None:
+            closed, turn.continues_from = turn.continues_from, None
+            await clear_continues(websocket.app.state.cache_service, call_id, closed)
+
+    async def close_long_turn(turn: _SpeechTurn, kept: str, rest: str) -> _SpeechTurn:
+        """Publish a turn that reached the length limit and go on listening in the next one."""
+        turn.text = kept
+        invalidate_completion(turn)
+        if turn.classifier is not None:
+            turn.classifier.cancel()
+            turn.classifier = None
+        await mark_continues(websocket.app.state.cache_service, call_id, turn.message_id)
+        await interrupt(turn)
+        await transcript(turn, final=True)
+        turns.pop(turn.message_id)
+        following = await new_turn()
+        following.text, following.continues_from = rest, turn.message_id
+        return following
 
     async def interrupt(turn: _SpeechTurn, reason: str = "completed_turn") -> None:
         if turn.interrupted or not turn.assistant_active:
@@ -1160,6 +1199,7 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                             call_id, turn.message_id, reason)
                 await send({"type": "transcript.discarded", "call_id": call_id,
                             "message_id": turn.message_id, "reason": reason})
+                await settle_continued(turn)
             invalidate_completion(turn)
             turns.pop(turn.message_id)
             if current is turn:
@@ -1556,7 +1596,11 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                         separator = " " if (current.separate_next_delta and current.text
                             and not current.text[-1].isspace() and not delta[0].isspace()) else ""
                         current.separate_next_delta = False
-                        current.text = _bounded_transcript(current.text + separator + delta)
+                        spoken_text = current.text + separator + delta
+                        while long_turns and len(spoken_text) > MAX_TEXT_CHARS:
+                            kept, spoken_text = _split_long_turn(spoken_text)
+                            current = await close_long_turn(current, kept, spoken_text)
+                        current.text = _bounded_transcript(spoken_text)
                         current.last_text_at = time.monotonic()
                         current.stall_endpointed = False
                         current.held = False
@@ -1570,7 +1614,9 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                             await barge_in(current)
                             await classify_latest(current)
                 elif kind == "transcription.text.revision" and fast_voice:
-                    if current is not None:
+                    # A revision covers the whole utterance. After a split its start is already
+                    # published, so the words stay as they were heard.
+                    if current is not None and current.continues_from is None:
                         previous, revised = event.get("previous_text"), event.get("text")
                         if not isinstance(previous, str) or not previous or not isinstance(revised, str):
                             raise ValueError("Invalid final transcription revision")
@@ -1685,6 +1731,11 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
     finally:
         call_playback_sockets.pop(call_id, None)
         visuals.close()
+        for turn in turns.values():
+            try:
+                await settle_continued(turn)
+            except (RedisError, RuntimeError, OSError) as exc:
+                logger.warning("Voice continued turn not settled call_id=%s category=%s", call_id, type(exc).__name__)
         if audio is not None and drain_audio:
             # Frames the client sent before the end still reach the provider in order.
             try:

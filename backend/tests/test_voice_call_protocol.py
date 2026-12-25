@@ -21,6 +21,7 @@ from PIL import Image
 import pytest
 
 from backend.core.api.app.routes import voice_call as route
+from backend.shared.python_utils.voice_call_pasted import continues
 from backend.shared.python_utils.voice_call_admission import admit_voice_call_turn
 from backend.shared.python_utils import voice_call_registry
 from backend.shared.python_utils.voice_pause_decision import PauseDecision
@@ -59,6 +60,7 @@ class _SetRedis:
     async def sadd(self, key, value): self.sets.setdefault(key, set()).add(value)
     async def expire(self, key, ttl): return True
     async def sismember(self, key, value): return value in self.sets.get(key, ())
+    async def srem(self, key, value): self.sets.get(key, set()).discard(value)
 
 
 class Cache:
@@ -2106,3 +2108,78 @@ async def test_playback_only_pause_discards_control_and_accepts_next_question(ru
     await socket.until(lambda _: socket.finals())
     assert [event["text"] for event in socket.finals()] == ["Which tests have finished?"]
     assert len(runtime.issued) == 1
+
+
+def _allow_long_turns(monkeypatch):
+    monkeypatch.setattr(route, "timeline_switch_on", lambda _config, user, switch: (
+        user == "owner" and switch == "timeline_long_voice_turns"))
+
+
+async def _speak(provider, text, size=400):
+    provider.push("turn.start", time_s=0)
+    for start in range(0, len(text), size):
+        provider.push("transcription.text.delta", text=text[start:start + size])
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.audio.complete-turn-admission,video-call.chat.transcripts
+@pytest.mark.parametrize("sentences", [True, False])
+async def test_a_turn_above_the_limit_arrives_complete_in_order(runtime, monkeypatch, sentences):
+    _allow_long_turns(monkeypatch)
+    words = [f"word{number}" + ("." if sentences and number % 9 == 8 else "") for number in range(3_000)]
+    said = " ".join(words)
+    assert len(said) > 3 * route.MAX_TEXT_CHARS
+    socket, provider, task = await runtime.start()
+    await _speak(provider, said)
+    provider.push("turn.end", time_s=1, end_reason="threshold")
+    await socket.until(lambda _: socket.finals() and socket.finals()[-1]["text"].endswith(words[-1]), timeout=10)
+    finals = socket.finals()
+    assert " ".join(turn["text"] for turn in finals).split() == words
+    assert all(len(turn["text"]) <= route.MAX_TEXT_CHARS for turn in finals)
+    identities = [turn["message_id"] for turn in finals]
+    assert len(set(identities)) == len(identities) and [turn["message_id"] for turn in runtime.issued] == identities
+    # Only the last one is the end of the speech; the mark is never part of what is sent.
+    cache, call_id = socket.app.state.cache_service, finals[0]["call_id"]
+    assert [await continues(cache, call_id, identity) for identity in identities] == [True] * (len(finals) - 1) + [False]
+    assert not any("continues" in json.dumps(event) for event in socket.sent)
+    assert not task.done()
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.audio.complete-turn-admission
+async def test_nothing_after_the_limit_leaves_no_turn_open(runtime, monkeypatch):
+    _allow_long_turns(monkeypatch)
+    socket, provider, task = await runtime.start()
+    await _speak(provider, "word " * (route.MAX_TEXT_CHARS // 5) + " ")
+    await socket.until(lambda _: socket.finals(), timeout=5)
+    closed = socket.finals()[0]
+    cache = socket.app.state.cache_service
+    assert await continues(cache, closed["call_id"], closed["message_id"])
+    socket.push({"type": "hangup"})
+    await asyncio.wait_for(task, 2)
+    assert not await continues(cache, closed["call_id"], closed["message_id"])
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.audio.complete-turn-admission
+async def test_a_turn_above_the_limit_ends_the_call_without_the_switch(runtime):
+    socket, provider, task = await runtime.start()
+    await _speak(provider, "word " * (route.MAX_TEXT_CHARS // 5 + 100))
+    assert (await socket.event("error"))["code"] == "transcript_limit"
+    await asyncio.wait_for(task, 2)
+    assert not socket.finals() and not runtime.issued
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.lifecycle.recovery-and-billing,video-call.usage.provider-metering
+async def test_splitting_a_turn_costs_what_the_same_speech_costs_unsplit(runtime, monkeypatch):
+    _allow_long_turns(monkeypatch)
+    usages = []
+    for words, turns in ((20, 1), (route.MAX_TEXT_CHARS // 5 + 100, 2)):
+        socket, provider, _ = await runtime.start(startup_ms=3_000)
+        for _ in range(3):
+            socket.push({"type": "mic_audio", "data": base64.b64encode(bytes([3, 0]) * 16_000).decode()})
+        await _speak(provider, "word " * words)
+        provider.push("turn.end", time_s=1, end_reason="threshold")
+        await socket.until(lambda _: len(socket.finals()) == turns, timeout=5)
+        await socket.until(lambda events: [event for event in events if event["type"] == "usage"
+                                           and event["stt_duration_seconds"] == 3], timeout=5)
+        usage = [event for event in socket.sent if event["type"] == "usage"][-1]
+        usages.append((usage["stt_duration_seconds"], usage["credits_accrued"]))
+    assert usages[0] == usages[1] and usages[0][1] > 0

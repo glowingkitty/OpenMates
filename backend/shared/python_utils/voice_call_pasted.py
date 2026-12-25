@@ -48,3 +48,36 @@ async def is_pasted(cache: Any, call_id: str | None, message_id: str | None) -> 
 
 def pasted_text_context(pasted: bool) -> str:
     return PASTED_TEXT_INSTRUCTION if pasted else ""
+
+
+# A call turn that was closed at the length limit while the user went on speaking. The next turn
+# carries the rest. Same store and lifetime as the pasted marker; never part of the message text.
+def _continues_key(call_id: str) -> str:
+    return f"voice:call:{call_id}:continues"
+
+
+async def mark_continues(cache: Any, call_id: str, message_id: str) -> None:
+    """Remember, before the turn is published, that the user is still speaking."""
+    client = await cache.client
+    if client is None:
+        raise RuntimeError("Voice call authority unavailable")
+    await client.sadd(_continues_key(call_id), message_id)
+    await client.expire(_continues_key(call_id), PASTED_TTL_SECONDS)
+
+
+async def clear_continues(cache: Any, call_id: str, message_id: str) -> None:
+    """No further words followed: the turn is complete as it stands. Harmless when repeated."""
+    client = await cache.client
+    if client is None:
+        raise RuntimeError("Voice call authority unavailable")
+    await client.srem(_continues_key(call_id), message_id)
+
+
+async def continues(cache: Any, call_id: str | None, message_id: str | None) -> bool:
+    """True while the rest of this call turn is still being spoken."""
+    if not call_id or not message_id:
+        return False
+    client = await cache.client
+    if client is None:
+        raise RuntimeError("Voice call authority unavailable")
+    return bool(await client.sismember(_continues_key(call_id), message_id))
