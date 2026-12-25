@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ReadQueue } from './readQueue';
 
-const RULES = { atOnce: 3, gapMs: 250, restMs: 5000, maxRestMs: 20_000, needsRest: (e: unknown) => (e as Error).message !== 'refused' };
+const RULES = { atOnce: 3, gapMs: 250, early: 0, restMs: 5000, maxRestMs: 20_000, needsRest: (e: unknown) => (e as Error).message !== 'refused' };
 
 /** A job that notes when it started and ends when told. */
 function job(name: string, started: string[]) {
@@ -37,6 +37,57 @@ describe('ReadQueue', () => {
 		await vi.advanceTimersByTimeAsync(0);
 		expect(started).toEqual(['a', 'e', 'd', 'c']);
 		await expect(results[4]).resolves.toBe('e');
+	});
+
+	it('starts what cannot wait first, as it is at that moment', async () => {
+		const started: string[] = [];
+		const queue = new ReadQueue(RULES);
+		const onScreen = new Set(['b', 'c']);
+		const jobs = ['a', 'b', 'c', 'd', 'e', 'f'].map((n) => job(n, started));
+		for (const [i, n] of ['a', 'b', 'c', 'd', 'e', 'f'].entries()) {
+			void queue.add(jobs[i].run, undefined, n, () => !onScreen.has(n));
+			jobs[i].end();
+		}
+		await vi.advanceTimersByTimeAsync(250);
+		expect(started).toEqual(['a', 'c']);
+		// The person scrolled.
+		onScreen.clear();
+		onScreen.add('d');
+		await vi.advanceTimersByTimeAsync(2000);
+		expect(started).toEqual(['a', 'c', 'd', 'f', 'e', 'b']);
+	});
+
+	it('does not let a job wait that one of two cannot wait for', async () => {
+		const started: string[] = [];
+		const queue = new ReadQueue(RULES);
+		for (const n of ['first', 'shared', 'last']) void queue.add(job(n, started).run, undefined, n, () => true);
+		void queue.add(job('shared', started).run, undefined, 'shared');
+		void queue.add(job('later', started).run, undefined, 'later', () => true);
+		await vi.advanceTimersByTimeAsync(250);
+		expect(started).toEqual(['first', 'shared']);
+	});
+
+	it('starts a few of what cannot wait early, and the others make up for it', async () => {
+		const started: string[] = [];
+		const queue = new ReadQueue({ ...RULES, early: 2 });
+		const add = (n: string, waits: boolean): void => {
+			const one = job(n, started);
+			void queue.add(one.run, undefined, n, () => waits);
+			one.end();
+		};
+		for (const n of ['far1', 'far2']) add(n, true);
+		for (const n of ['a', 'b', 'c', 'd']) add(n, false);
+		await vi.advanceTimersByTimeAsync(0);
+		expect(started).toEqual(['far1', 'a', 'b']);
+		await vi.advanceTimersByTimeAsync(250);
+		expect(started).toEqual(['far1', 'a', 'b', 'd']);
+		await vi.advanceTimersByTimeAsync(250);
+		expect(started).toEqual(['far1', 'a', 'b', 'd', 'c']);
+		// Five starts belong to 1250 ms.
+		await vi.advanceTimersByTimeAsync(749);
+		expect(started).toHaveLength(5);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(started).toEqual(['far1', 'a', 'b', 'd', 'c', 'far2']);
 	});
 
 	it('shares one run between equal keys', async () => {

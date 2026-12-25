@@ -111,8 +111,11 @@ const FAST = 2.5;
 /** Calm for this long after fast scrolling, reading goes on. */
 const CALM_MS = 180;
 
-/** At most four starts a second: card reading must never load the server like a sync does. */
-const queue = new ReadQueue({ atOnce: 3, gapMs: 250, restMs: 5000, maxRestMs: 60_000, needsRest: serverIsUnwell });
+/**
+ * Four starts a second on average: card reading must never load the server like a sync does. What
+ * the cards of one screen need (a phone's eight take about 16 reads) may start early.
+ */
+const queue = new ReadQueue({ atOnce: 3, gapMs: 250, early: 16, restMs: 5000, maxRestMs: 60_000, needsRest: serverIsUnwell });
 
 let watching = false;
 /** Holds the queue while anything on the page scrolls fast. */
@@ -139,17 +142,18 @@ function watchScrolling(): void {
 /**
  * Any other read for cards (embeds), through the same queue. Undefined when aborted, rejects with
  * the job's own error. The job must not call `queued` or `latestMessages` and wait for it.
+ * `canWait`, here and below: true while nobody looks at what is read; other reads go first then.
  */
-export function queued<T>(job: () => Promise<T>, signal?: AbortSignal): Promise<T | undefined> {
+export function queued<T>(job: () => Promise<T>, signal?: AbortSignal, canWait?: () => boolean): Promise<T | undefined> {
 	watchScrolling();
-	return queue.add(job, signal);
+	return queue.add(job, signal, null, canWait);
 }
 
 /**
  * The last few messages of a chat: from this device when it has the newest ones, else asked from
  * the server. Undefined when aborted, refused or failed (said in the console).
  */
-export async function latestMessages(chatId: string, signal?: AbortSignal): Promise<LatestMessages | undefined> {
+export async function latestMessages(chatId: string, signal?: AbortSignal, canWait?: () => boolean): Promise<LatestMessages | undefined> {
 	if (signal?.aborted) return undefined;
 	watchScrolling();
 	try {
@@ -171,7 +175,8 @@ export async function latestMessages(chatId: string, signal?: AbortSignal): Prom
 				return { messages: readable(page.messages), version: Number(after?.messages_v ?? version) };
 			},
 			signal,
-			chatId
+			chatId,
+			canWait
 		);
 	} catch (error) {
 		console.warn('[timeline] the last messages of a chat could not be read for its card', error);
@@ -188,7 +193,7 @@ const FIRST_PAGE = 30;
  * Of a chat longer than that page, the oldest message of the page is the first one known. Names
  * hidden from the AI are put back: these words are only for this device.
  */
-export async function ownMessages(chatId: string, ask?: AbortSignal): Promise<{ messages: string[]; whole: boolean }> {
+export async function ownMessages(chatId: string, ask?: AbortSignal, canWait?: () => boolean): Promise<{ messages: string[]; whole: boolean }> {
 	const words = (rows: Message[]): string[] => {
 		const named = namesFrom(rows);
 		return [...rows]
@@ -199,7 +204,7 @@ export async function ownMessages(chatId: string, ask?: AbortSignal): Promise<{ 
 	const here = await chatDB.getMessageWindowForChat(chatId, { direction: 'latest', limit: FIRST_PAGE });
 	const whole = !here.hasMoreBefore && (isBeingCreated(chatId) || here.messages.length >= version);
 	if (whole || !ask || here.messages.length >= FIRST_PAGE) return { messages: words(here.messages), whole };
-	const page = await queued(() => newestMessages(chatId, FIRST_PAGE, false), ask);
+	const page = await queued(() => newestMessages(chatId, FIRST_PAGE, false), ask, canWait);
 	return page ? { messages: words(page.messages), whole: !page.hasOlder } : { messages: words(here.messages), whole };
 }
 

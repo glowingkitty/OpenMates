@@ -1,14 +1,16 @@
 /**
  * One queue for everything the timeline reads ahead of the user (last messages of a chat,
  * embeds), so a long scroll never turns into a burst of requests: few at a time, a small gap
- * between two starts, what was asked last goes first, nothing starts while the page flies past,
- * and after a failure the server gets a rest. No knowledge of chats: it only runs jobs.
+ * between two starts, what was asked last goes first unless it can wait, nothing starts while the
+ * page flies past, and after a failure the server gets a rest. No knowledge of chats: it only runs jobs.
  * A job must not wait for another job of the same queue, it would hold the place that one needs.
  */
 export interface QueueRules {
 	atOnce: number;
-	/** Shortest time between two starts. */
+	/** Time between two starts, on average also for what cannot wait. */
 	gapMs: number;
+	/** So many starts of what cannot wait may come early; the others wait until that is made up for. */
+	early: number;
 	/** Rest after a failed job; doubles with every further failure in a row. */
 	restMs: number;
 	maxRestMs: number;
@@ -19,6 +21,7 @@ export interface QueueRules {
 interface Waiter {
 	resolve: (value: unknown) => void;
 	reject: (reason: unknown) => void;
+	canWait: (() => boolean) | undefined;
 }
 
 interface Job {
@@ -29,11 +32,14 @@ interface Job {
 
 export class ReadQueue {
 	#rules: QueueRules;
-	/** The last one is started first. */
+	/** The last one that cannot wait is started first, else the last one. */
 	#waiting: Job[] = [];
 	#byKey = new Map<string, Job>();
 	#running = 0;
-	#notBefore = 0;
+	/** Nothing starts before: scrolling, or the server rests. */
+	#heldUntil = 0;
+	/** When all starts so far keep the time between two starts. */
+	#onPace = 0;
 	#failures = 0;
 	#timer: ReturnType<typeof setTimeout> | undefined;
 
@@ -44,9 +50,10 @@ export class ReadQueue {
 	/**
 	 * Runs `run` when its turn comes. Equal keys share one run. Undefined when `signal` was
 	 * aborted first: a waiting job nobody wants any more never starts, a started one finishes
-	 * unseen. Rejects with the job's own error.
+	 * unseen. Rejects with the job's own error. `canWait` is asked anew at every start: while it is
+	 * true for all who want the job, the others go first.
 	 */
-	add<T>(run: () => Promise<T>, signal?: AbortSignal, key: string | null = null): Promise<T | undefined> {
+	add<T>(run: () => Promise<T>, signal?: AbortSignal, key: string | null = null, canWait?: () => boolean): Promise<T | undefined> {
 		if (signal?.aborted) return Promise.resolve(undefined);
 		let job = key === null ? undefined : this.#byKey.get(key);
 		if (!job) {
@@ -65,7 +72,8 @@ export class ReadQueue {
 			};
 			const waiter: Waiter = {
 				resolve: (value) => (done(), resolve(value as T)),
-				reject: (reason) => (done(), reject(reason))
+				reject: (reason) => (done(), reject(reason)),
+				canWait
 			};
 			const stop = (): void => {
 				done();
@@ -83,7 +91,7 @@ export class ReadQueue {
 
 	/** Nothing new starts for `ms` from now. Started jobs finish. */
 	hold(ms: number): void {
-		this.#notBefore = Math.max(this.#notBefore, Date.now() + ms);
+		this.#heldUntil = Math.max(this.#heldUntil, Date.now() + ms);
 		this.#pump();
 	}
 
@@ -98,15 +106,20 @@ export class ReadQueue {
 	#pump(): void {
 		clearTimeout(this.#timer);
 		if (this.#waiting.length === 0 || this.#running >= this.#rules.atOnce) return;
-		const wait = this.#notBefore - Date.now();
+		const { gapMs, early } = this.#rules;
+		const now = Date.now();
+		const pressing = this.#heldUntil > now ? undefined : this.#waiting.findLast((j) => [...j.waiters].some((w) => !w.canWait?.()));
+		const wait = Math.max(this.#heldUntil, this.#onPace - (pressing ? early * gapMs : 0)) - now;
 		if (wait > 0) {
-			this.#timer = setTimeout(() => this.#pump(), wait);
+			// What can wait now may be looked at before its turn comes.
+			this.#timer = setTimeout(() => this.#pump(), Math.min(wait, gapMs));
 			return;
 		}
-		const job = this.#waiting.pop();
+		const job = pressing ?? this.#waiting.at(-1);
 		if (!job) return;
+		this.#remove(job);
 		this.#running += 1;
-		this.#notBefore = Date.now() + this.#rules.gapMs;
+		this.#onPace = Math.max(this.#onPace, now) + gapMs;
 		void this.#start(job);
 		this.#pump();
 	}

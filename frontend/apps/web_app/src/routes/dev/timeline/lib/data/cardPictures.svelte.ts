@@ -208,6 +208,15 @@ function lookAgain(): void {
 }
 onAccountChange(clearAll, lookAgain);
 
+/** False while one of the chat's cards is on the screen. */
+const outOfSight = (e: Entry): boolean =>
+	![...e.near].some((node) => {
+		const { top, bottom, left, right, width } = node.getBoundingClientRect();
+		if (width === 0 || bottom <= 0 || top >= innerHeight || right <= 0 || left >= innerWidth) return false;
+		// The closed list of the line lies over the timeline and is only transparent.
+		return node.checkVisibility?.({ opacityProperty: true, visibilityProperty: true }) ?? true;
+	});
+
 function ask(e: Entry): void {
 	if (e.near.size === 0 || (e.settled === e.state && !e.answered)) return;
 	if (e.busy) {
@@ -288,12 +297,14 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 	let missing = false;
 	let asked = 0;
 	const { answered } = e;
+	// The cards on the screen get their pictures first, also after scrolling.
+	const canWait = (): boolean => outOfSight(e);
 	e.answered = false;
 
 	const read: EmbedReader = async (id) => {
 		let embed = await resolveEmbed(id, { chatId, localOnly: true });
 		if (!embed && asked++ < ASK_EMBEDS) {
-			embed = (await queued(() => resolveEmbedForOpen(id, { chatId }), signal)) ?? null;
+			embed = (await queued(() => resolveEmbedForOpen(id, { chatId }), signal, canWait)) ?? null;
 			missing ||= !embed;
 		}
 		missing ||= embed?.status === 'processing';
@@ -316,7 +327,7 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 		};
 		let real: Real | undefined;
 		try {
-			real = await (madeHere(embed) ? run() : queued(run, signal));
+			real = await (madeHere(embed) ? run() : queued(run, signal, canWait));
 		} catch (error) {
 			missing = true;
 			console.warn(`[timeline] A card's picture did not load (${embed.kind})`, error);
@@ -448,7 +459,7 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 		if (gone()) return;
 		// A chat that has just begun has nothing else yet; its finished answer is another state of the card.
 		if (e.running && firstWords.has(chatId) && !(await localMessages(chatId, WINDOW)).some((m) => m.role === 'assistant' && !m.streaming)) return settle();
-		const latest = await latestMessages(chatId, signal);
+		const latest = await latestMessages(chatId, signal, canWait);
 		if (gone()) return;
 		if (!latest) {
 			missing = true;
@@ -549,7 +560,7 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 		} else if (had && 'real' in had && (await showAgain(had.real.embedId))) {
 			void keep({ real: had.real });
 		} else {
-			const words = firstOf((await ownMessages(chatId, signal)).messages);
+			const words = firstOf((await ownMessages(chatId, signal, canWait)).messages);
 			if (gone()) return;
 			if (words) {
 				showMessage(words);
