@@ -122,7 +122,7 @@ describe('routeSaid', () => {
 		expect(h.ask).toHaveBeenCalledTimes(1);
 	});
 
-	// contract-test: supporting surface=gui.web assertions=conversation-routing.target.open-card
+	// contract-test: supporting surface=gui.web assertions=conversation-routing.target.belongs
 	it('sends to the chosen card with the chosen model, closes the open one and tells once', async () => {
 		h.route.mockResolvedValue({ kind: 'send', parts: [part('Back to Einstein')] });
 		nav.open = { kind: 'card', id: 'moon', mode: 'chat' };

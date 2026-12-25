@@ -11,13 +11,14 @@ summary: 'In the timeline interface the user talks or types to one conversation 
   '
 scope:
   includes:
-  - Everything typed while no card is open, and typed words in an open card that name another card.
+  - Everything typed or dictated while no card is open.
   - One question per sentence to the decision model, with the card in Now, at most eight cards and project names.
   - Splitting one sentence into at most two requests, and corrections of the sentence before.
   - Doing nothing at all without the user's consent, or while the server part is switched off or does not answer.
   excludes:
   - Choosing the up to eight cards; feature.chat-awareness owns them and the consent for them.
   - Any choice, label or picker for the user.
+  - Words typed or dictated in an open card; its own chat receives them.
   - Speaking an answer from the target card in a call, and taking a wrongly placed sentence out of its card; later steps.
 relationships:
   related_specifications:
@@ -95,9 +96,8 @@ assertions:
   - examples.no_guess
 - id: conversation-routing.target.open-card
   type: behavior
-  must: With a card open its chat receives what is typed. Only words that hold every telling word of another card's
-    title, compared on the device, lead to a question, and only a clear answer naming that card sends the sentence there,
-    closes the open card and brings the named one to Now. In every other case the card stays open and receives it.
+  must: With a card open its chat receives exactly what is typed or dictated there, also when the words name another
+    card. No question is asked, the words are not changed, the card stays open and no other card changes.
   depends_on:
   - models.Route
   - examples.open_card

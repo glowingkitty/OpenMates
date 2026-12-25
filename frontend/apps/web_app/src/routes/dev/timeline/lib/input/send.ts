@@ -7,7 +7,6 @@
 import { nav } from '../core/nav.svelte';
 import { sendPartsToCard } from '../card/api';
 import { loadConversation } from '../card/peers';
-import { namesAnotherCard } from '../data/routing.svelte';
 import { drawingSent } from '../draw/handoff';
 import { ink } from '../draw/ink.svelte';
 import { NeedsAccountError, visitor } from '../shell/visitor.svelte';
@@ -46,11 +45,8 @@ export async function submit(content: Part[], taken: Taken): Promise<boolean> {
 		const drawn = ink.handedOff;
 		// The one conversation belongs to an account; a visitor's question is a chat of its own.
 		const conversation = visitor.here ? undefined : await loadConversation();
-		const [words, ...more] = parts;
-		// Words that name another card go the way of the conversation, which sends them there.
-		const elsewhere = open && conversation && !drawn && more.length === 0 && typeof words === 'string'
-			&& (await namesAnotherCard(words, open.id));
-		if (open && !elsewhere) {
+		// With a card open its chat gets exactly these words, whatever they name (owner, 25 Dec).
+		if (open) {
 			await sendPartsToCard(open.id, about ? [...parts, about] : parts);
 			// Only once: after that the chat itself knows what it is about.
 			if (about && input.about === about) input.about = null;

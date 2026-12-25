@@ -18,8 +18,8 @@ vi.mock('./inputState.svelte', () => ({ input, showToast }));
 vi.mock('../shell/visitor.svelte', () => ({ visitor: { here: false }, NeedsAccountError: class extends Error {} }));
 vi.mock('./dictation.svelte', () => ({ dictation: { active: false } }));
 vi.mock('../card/api', () => ({ sendPartsToCard }));
-vi.mock('../card/peers', () => ({ loadConversation: async () => undefined }));
-vi.mock('../data/routing.svelte', () => ({ namesAnotherCard: async () => false }));
+const say = vi.hoisted(() => vi.fn());
+vi.mock('../card/peers', () => ({ loadConversation: async () => ({ say }) }));
 vi.mock('../draw/handoff', () => ({ drawingSent: vi.fn() }));
 vi.mock('../draw/ink.svelte', () => ({ ink: { handedOff: false } }));
 vi.mock('./privateDetails.svelte', () => ({ sendingWords: () => () => {} }));
@@ -97,6 +97,24 @@ test('what was typed meanwhile stays, and only that', async () => {
 	first.left();
 	expect(await sent).toBe(false);
 	expect(html).toBe('And one more');
+});
+
+test('words in an open card go into its chat as they are, also when they name another card', async () => {
+	const { id } = nav.open!;
+	html = 'Back to Einstein, when was he born?';
+	expect(await send()).toBe(true);
+	expect(sendPartsToCard).toHaveBeenCalledExactlyOnceWith(id, ['Back to Einstein, when was he born?']);
+	expect(say).not.toHaveBeenCalled();
+});
+
+test('words on the timeline go to the conversation, which finds their card', async () => {
+	closeField();
+	nav.open = null;
+	openField();
+	html = 'Back to Einstein, when was he born?';
+	expect(await send()).toBe(true);
+	expect(say).toHaveBeenCalledExactlyOnceWith('Back to Einstein, when was he born?', []);
+	expect(sendPartsToCard).not.toHaveBeenCalled();
 });
 
 test('another card can send while the first is being checked, and keeps its own words', async () => {

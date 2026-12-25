@@ -818,7 +818,7 @@ specifications:
     version: 1
     status: draft
     path: features/conversation-routing
-    fingerprint: 0241ca5122cc3d88013165dfd4fd97a37c7af05818318eb245f2fb5bf23e6ed6
+    fingerprint: bb377a94ce81d908a8ecd4b22dba5663e9ad00ea4816a4b9fc5ab6f89902ef94
     required_applies_to:
     - rest_api
     - gui.web
@@ -11560,7 +11560,7 @@ assertions:
     specification: feature.conversation-routing@1
     specification_id: feature.conversation-routing
     type: behavior
-    fingerprint: f118d60176ac7c7f24c84b112ce4a929464d97751bb27ebbcff24c00fca02b23
+    fingerprint: 7da184a8a7e3b729c63076ef78a94b29d3d355d9b5b2583651884f6f19f8a0fe
     required_applies_to:
     - rest_api
     - gui.web

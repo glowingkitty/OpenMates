@@ -90,7 +90,7 @@ fn an_empty_or_endless_sentence_is_not_asked_about() {
     assert_eq!(request(&moment(&"a".repeat(2001))), None);
 }
 
-// contract-test: supporting surface=gui.web assertions=conversation-routing.target.open-card
+// contract-test: supporting surface=gui.web assertions=conversation-routing.target.no-guess-writes
 #[test]
 fn an_open_chat_is_left_only_for_a_clearly_named_card() {
     let mut said = moment("Back to Einstein");
@@ -108,7 +108,6 @@ fn an_open_chat_is_left_only_for_a_clearly_named_card() {
     );
 }
 
-// contract-test: supporting surface=gui.web assertions=conversation-routing.target.open-card
 #[test]
 fn only_all_telling_words_of_another_title_count_as_named() {
     let cards = moment("").cards;

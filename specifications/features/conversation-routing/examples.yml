@@ -26,13 +26,13 @@ open_card:
   - conversation-routing.target.open-card
   given: The chat of "Moon size" is open.
   when: Alice types "Back to Einstein, when was he born?".
-  then: The chat closes, "Einstein" comes to Now and has her sentence.
-- id: late-answer-keeps-the-chat-open
+  then: The chat stays open and has her sentence word for word. "Einstein" is unchanged.
+- id: dictated-in-an-open-chat
   assertion_ids:
   - conversation-routing.target.open-card
-  given: The chat of "Moon size" is open and the answer comes too late.
-  when: Alice types "Back to Einstein".
-  then: The chat stays open and receives the sentence.
+  given: The chat of "Moon size" is open.
+  when: Alice dictates "What about Einstein" and sends it.
+  then: The chat stays open and has her sentence. No question leaves her device.
 two_requests:
 - id: two-subjects
   assertion_ids:

@@ -16503,10 +16503,12 @@ features:
         missing: 1
         counted: 7
       key_tests: []
-      e2e_tests: []
+      e2e_tests:
+      - frontend/apps/web_app/tests/timeline/timeline-open-chat-direct.spec.ts
       key_unit_tests:
       - frontend/apps/web_app/src/routes/dev/timeline/lib/data/routing.svelte.test.ts
-      unit_test_files: 1
+      - frontend/apps/web_app/src/routes/dev/timeline/lib/conversation/openChatDirect.test.ts
+      unit_test_files: 2
     apple:
       status: not_planned
       source: intent
