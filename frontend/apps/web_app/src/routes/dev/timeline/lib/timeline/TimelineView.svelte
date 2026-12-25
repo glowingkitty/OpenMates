@@ -317,6 +317,7 @@
 
 <div
 	class="tlwrap"
+	class:peek={strip.length > 0}
 	style:margin-top={nav.open && !opening.ahead && barRoom ? `${barRoom}px` : undefined}
 	bind:this={wrap}
 	bind:clientHeight={high}

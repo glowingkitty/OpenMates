@@ -801,6 +801,12 @@
 	bottom: max(0px, calc(150px - var(--below, 0px)));
 	padding-top: 14px;
 }
+/* Up to this width the next plan above the input reaches to the line, which then ends above it. */
+@media (max-width: 944px) {
+	.tl-root.lap .tlwrap.peek .rail {
+		bottom: max(70px, calc(150px - var(--below, 0px)));
+	}
+}
 .tl-root .tlwrap .rail.end::before {
 	top: 12px;
 }

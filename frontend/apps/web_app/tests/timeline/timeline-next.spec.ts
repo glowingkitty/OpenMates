@@ -156,7 +156,7 @@ test('timeline: Next shows what is really planned and leads there', async ({ pag
 			el.scrollTo({ top: 0, behavior: 'instant' });
 		});
 	// This account has a single chat, so only a low screen leaves Next out of view.
-	const low = { iphone: { width: 390, height: 480 }, laptop: { width: 1280, height: 480 } };
+	const low = { iphone: { width: 390, height: 480 }, ipad: { width: 820, height: 480 }, laptop: { width: 1280, height: 480 } };
 	for (const [name, size] of Object.entries(low)) {
 		for (const theme of ['light', 'dark']) {
 			await page.setViewportSize(size);
@@ -187,7 +187,12 @@ test('timeline: Next shows what is really planned and leads there', async ({ pag
 			if (!list || !box) throw new Error('The list or the strip is not on the screen');
 			expect(box.y, 'the list ends where the strip begins').toBeGreaterThanOrEqual(list.y + list.height - 1);
 			expect(box.y + box.height, 'the strip is on the screen').toBeLessThanOrEqual(size.height);
-			await attachShot(page, `${name === 'laptop' ? 'L_' : ''}strip-${theme}`);
+			// The line on the left ends above it, or stands beside it on a wide screen.
+			const line = await page.getByTestId('tl-rail').boundingBox();
+			if (!line) throw new Error('The line on the left is not on the screen');
+			if (line.x + line.width > box.x) expect(line.y + line.height, 'the line on the left ends above the strip').toBeLessThanOrEqual(box.y);
+			else expect(name, 'only a wide screen has room beside the strip').toBe('laptop');
+			await attachShot(page, `${{ iphone: '', ipad: 'T_', laptop: 'L_' }[name]}strip-${theme}`);
 		}
 		// "+5" leads to Next in the list; there the strip is no longer needed.
 		await page.getByTestId('tl-next-strip-more').click();
