@@ -17,11 +17,12 @@ const h = vi.hoisted(() => ({
 	sendParts: vi.fn(),
 	sendPartsToCard: vi.fn(),
 	consent: vi.fn(),
+	projects: vi.fn(async (): Promise<{ project_id: string; name: string }[]> => []),
 	safe: vi.fn(async (words: string): Promise<string | null> => words),
 	question: vi.fn(async (moment: { safe_message: string }) => ({ sentence: moment.safe_message }))
 }));
 
-vi.mock('@openmates/ui/src/services/projectService', () => ({ listProjects: async () => [] }));
+vi.mock('@openmates/ui/src/services/projectService', () => ({ listProjects: h.projects }));
 vi.mock('@openmates/ui/src/components/enter_message/handlers/sendHandlers', () => ({
 	redactTextForRouting: h.safe
 }));
@@ -41,7 +42,7 @@ vi.mock('./nowCard.svelte.ts', () => ({ nowCard: () => null, pickedProject: () =
 vi.mock('./routeQuestion', () => ({ askWhere: h.ask }));
 
 import { nav } from '../core/nav.svelte';
-import { namesAnotherCard, onRouted, routeSaid, routing } from './routing.svelte';
+import { namesAnotherCard, onRouted, routeSaid, routing, safeMoment } from './routing.svelte';
 
 const part = (text: string, over: object = {}) => ({
 	text, target: 'card', card_id: 'einstein', project_id: null, change: 'moves', ...over
@@ -172,5 +173,63 @@ describe('routeSaid', () => {
 		});
 		await routeSaid('No, for the bakery', [], 'talk');
 		expect(h.sendParts.mock.calls[1].slice(0, 2)).toEqual(['bakery', ['Make the logo bigger']]);
+	});
+});
+
+describe('safeMoment', () => {
+	const PRIVATE = { 'Ann Miller': '[NAME_1]', '+49 30 1234567': '[PHONE_1]', '12 Mill Lane, Bath': '[ADDRESS_1]' };
+	const replaced = async (text: string) =>
+		Object.entries(PRIVATE).reduce((left, [detail, standIn]) => left.replaceAll(detail, standIn), text);
+	const card = (chat_id: string, title: string) => ({
+		chat_id, title, line: 'Ann Miller, +49 30 1234567, 12 Mill Lane, Bath', project_id: null
+	});
+	const moment = {
+		message: 'Move it to Friday\nand tell Ann Miller', safe_message: '', chat_open: false, picked_project: null,
+		open_card: card('open', 'Dinner with\nAnn Miller'),
+		cards: [card('call', 'Call +49 30 1234567'), card('moon', 'The moon')],
+		projects: [{ id: 'home', name: 'House 12 Mill Lane, Bath' }, { id: 'work', name: 'Work' }]
+	};
+
+	// contract-test: supporting surface=gui.web assertions=conversation-routing.privacy.question
+	it('lets no name, phone number or address of a title, line or project name leave the device', async () => {
+		h.safe.mockImplementationOnce(replaced);
+		const safe = await safeMoment(moment);
+		expect(h.safe).toHaveBeenCalledTimes(1);
+		expect(safe?.safe_message).toBe('Move it to Friday\nand tell [NAME_1]');
+		expect(safe?.open_card).toMatchObject({ chat_id: 'open', title: 'Dinner with [NAME_1]', line: null });
+		expect(safe?.cards.map(({ title, line }) => [title, line])).toEqual([['Call [PHONE_1]', null], ['The moon', null]]);
+		expect(safe?.projects.map(({ name }) => name)).toEqual(['House [ADDRESS_1]', 'Work']);
+		const leaves = JSON.stringify({ ...safe, message: '' });
+		for (const detail of Object.keys(PRIVATE)) expect(leaves).not.toContain(detail);
+	});
+
+	// contract-test: supporting surface=gui.web assertions=conversation-routing.privacy.question
+	it('keeps the other cards in their places when no card is open', async () => {
+		const safe = await safeMoment({ ...moment, open_card: null });
+		expect(safe?.open_card).toBeNull();
+		expect(safe?.cards.map(({ title }) => title)).toEqual(['Call +49 30 1234567', 'The moon']);
+		expect(safe?.projects.map(({ name }) => name)).toEqual(['House 12 Mill Lane, Bath', 'Work']);
+	});
+
+	// contract-test: supporting surface=gui.web assertions=conversation-routing.privacy.question
+	it('asks nothing when the check is not ready, fails, or no longer tells whose text is whose', async () => {
+		h.projects.mockResolvedValue([{ project_id: 'home', name: 'House 12 Mill Lane, Bath' }]);
+		h.safe.mockResolvedValueOnce(null);
+		expect(await routeSaid('Back to Einstein', [], 'talk')).toBe(false);
+		h.safe.mockRejectedValueOnce(new Error('detector stopped'));
+		expect(await routeSaid('Back to Einstein', [], 'talk')).toBe(false);
+		h.safe.mockImplementationOnce(async (text) => text.replace('\n', ' '));
+		expect(await routeSaid('Back to Einstein', [], 'talk')).toBe(false);
+		expect(h.safe).toHaveBeenCalledTimes(3);
+		expect(h.question).not.toHaveBeenCalled();
+		expect(h.ask).not.toHaveBeenCalled();
+
+		h.safe.mockImplementationOnce(replaced);
+		h.route.mockResolvedValue({ kind: 'send', parts: [part('Back to Einstein')] });
+		await routeSaid('Back to Einstein', [], 'talk');
+		expect(h.question).toHaveBeenCalledWith(
+			expect.objectContaining({ projects: [{ id: 'home', name: 'House [ADDRESS_1]' }] })
+		);
+		h.projects.mockResolvedValue([]);
 	});
 });

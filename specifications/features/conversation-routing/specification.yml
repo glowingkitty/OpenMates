@@ -45,13 +45,13 @@ models:
       type: object
       required: false
       constraints:
-        fields: title, line, project name
+        fields: title and project name, personal data replaced like in the sentence; the line stays empty
     cards:
       type: list
       required: true
       constraints:
         maximum: 8
-        fields: title, line, project name
+        fields: title and project name, personal data replaced like in the sentence; the line stays empty
     projects:
       type: list
       required: true
@@ -125,8 +125,10 @@ assertions:
   - examples.project
 - id: conversation-routing.privacy.question
   type: privacy
-  must: The question holds only the sentence with personal data replaced, title, line and project name of the card in
-    Now and of at most eight cards, and project names. It holds no ids and no message of any chat. Without the user's
+  must: The question holds only the sentence, title and project name of the card in Now and of at most eight cards, and
+    project names. Personal data is replaced on the device in every one of these texts, in one check together with the
+    sentence. When that check is not ready or fails, no question leaves the device. The cards' lines stay on the device.
+    It holds no ids and no message of any chat. Without the user's
     clear stored consent for this conversation no question leaves the device, and the words go into the conversation as
     without this feature. The server reads the stored consent for every question and refuses it when the consent is
     missing, withdrawn or cannot be read. A withdrawn consent counts at once. Nothing of it is stored or logged.

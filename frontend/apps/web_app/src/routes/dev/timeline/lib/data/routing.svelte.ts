@@ -100,9 +100,9 @@ function cardInNow(now: NowModule | null): MomentCard | null {
 }
 
 /** At most eight cards that fit the words, chosen on this device. */
-async function otherCards(conversationId: string, safeWords: string): Promise<MomentCard[]> {
+async function otherCards(conversationId: string, words: string): Promise<MomentCard[]> {
 	const records = await first(recordModules);
-	const found = await records?.orchestratorRoutingContext(conversationId, safeWords);
+	const found = await records?.orchestratorRoutingContext(conversationId, words);
 	return (found?.orchestrator_chat_records ?? []).map((record) => ({
 		chat_id: record.chat_id,
 		title: record.title,
@@ -111,10 +111,11 @@ async function otherCards(conversationId: string, safeWords: string): Promise<Mo
 	}));
 }
 
-async function momentOf(words: string, safeWords: string, conversationId: string): Promise<OrchestratorMoment> {
+/** What this device knows, in the person's real words: it stays here. Only `safeMoment` may be asked about. */
+async function momentOf(words: string, conversationId: string): Promise<OrchestratorMoment> {
 	const [now, cards, projects] = await Promise.all([
 		first(nowModules),
-		otherCards(conversationId, safeWords),
+		otherCards(conversationId, words),
 		listProjects().catch((error: unknown) => {
 			// Without names a sentence can still find its card; new work is then filed in no project.
 			console.error('[timeline/routing] reading the projects failed', error);
@@ -123,12 +124,36 @@ async function momentOf(words: string, safeWords: string, conversationId: string
 	]);
 	return {
 		message: words,
-		safe_message: safeWords,
+		safe_message: '',
 		open_card: cardInNow(now),
 		chat_open: nav.open?.kind === 'card',
 		cards,
 		projects: projects.map((project) => ({ id: project.project_id, name: project.name })),
 		picked_project: now?.pickedProject() ?? null
+	};
+}
+
+/**
+ * The same moment as it may leave the device: private details are replaced in the sentence, in every
+ * title and in every project name; the cards' lines stay here. All of it is checked in one pass, one
+ * text per line, so that two people never get the same stand-in. Null when that did not work, and
+ * then nothing may be asked.
+ */
+export async function safeMoment(moment: OrchestratorMoment): Promise<OrchestratorMoment | null> {
+	if (!moment.message) return moment;
+	const cards = [...(moment.open_card ? [moment.open_card] : []), ...moment.cards];
+	const names = [...cards.map((card) => card.title), ...moment.projects.map((project) => project.name)];
+	const said = [...names.map((name) => name.replace(/\s+/g, ' ')), moment.message].join('\n');
+	const lines = (await redactTextForRouting(said))?.split('\n');
+	// A detail found across two lines took the line break with it: nobody knows any more whose text is whose.
+	if (!lines || lines.length !== said.split('\n').length) return null;
+	const safeCards = cards.map((card, index) => ({ ...card, title: lines[index], line: null }));
+	return {
+		...moment,
+		safe_message: lines.slice(names.length).join('\n'),
+		open_card: moment.open_card ? safeCards[0] : null,
+		cards: moment.open_card ? safeCards.slice(1) : safeCards,
+		projects: moment.projects.map((project, index) => ({ ...project, name: lines[cards.length + index] }))
 	};
 }
 
@@ -144,14 +169,14 @@ async function decide(words: string, conversationId: string): Promise<Orchestrat
 }
 
 async function askForRoute(words: string, conversationId: string): Promise<OrchestratorRoute | null> {
-	const safeWords = words ? await redactTextForRouting(words) : '';
-	// The privacy settings are not loaded yet, so the words may not be sent for a decision.
-	if (safeWords === null) return null;
 	// Read again for every sentence: a consent withdrawn on another device while this one was
 	// offline has not been reported here.
-	const [stored, moment] = await Promise.all([readConsent(), momentOf(words, safeWords, conversationId)]);
+	const [stored, moment] = await Promise.all([readConsent(), momentOf(words, conversationId)]);
 	if (stored?.state !== 'granted' || stored.orchestratorChatId !== conversationId) return null;
-	const question = await orchestratorRouteQuestion(moment);
+	const safe = await safeMoment(moment);
+	// The privacy settings are not loaded yet, or the check failed: nothing may be sent for a decision.
+	if (!safe) return null;
+	const question = await orchestratorRouteQuestion(safe);
 	if (!question) return orchestratorRoute(moment, null);
 	// It may be withdrawn at any moment: checked last before anything leaves the device, and again
 	// before the answer is used.

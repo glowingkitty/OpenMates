@@ -63,6 +63,12 @@ privacy:
   given: Alice's privacy settings replace names.
   when: She types "Write to Ann Lee about the cake".
   then: The question holds a placeholder instead of the name and no chat id. The new card has her own words.
+- id: replaced-in-titles
+  assertion_ids:
+  - conversation-routing.privacy.question
+  given: One of Alice's cards is called "Call Ann Lee, 555 0100", and one of her projects "House at 12 Mill Lane, Bath".
+  when: She types "Move it to Friday".
+  then: The question holds placeholders for the name, the phone number and the address. No card's line is in it.
 - id: no-consent-no-question
   assertion_ids:
   - conversation-routing.privacy.question
