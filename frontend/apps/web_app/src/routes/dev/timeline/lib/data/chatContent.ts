@@ -21,6 +21,18 @@ export interface NewestMessages {
 	/** Decrypted, oldest first. Empty only when the chat really has no message. */
 	messages: Message[];
 	hasOlder: boolean;
+	/** Where the server's page begins. `messages` may hold older rows of this device that do not join it. */
+	from: PagePlace | null;
+}
+
+/** A place between two pages, in the server's order: time, then id. */
+export interface PagePlace {
+	createdAt: number;
+	id: string;
+}
+
+export function startOf(page: { startCursor: number | null; startCursorMessageId: string | null }): PagePlace | null {
+	return page.startCursor === null || page.startCursorMessageId === null ? null : { createdAt: page.startCursor, id: page.startCursorMessageId };
 }
 
 /** How long the content request may take to bring the messages (as in the current app). */
@@ -57,7 +69,7 @@ export async function newestMessages(chatId: string, limit: number, insist = tru
 		});
 		if (read) {
 			const page = read.reconcile ? await read.reconcile() : read.window;
-			return { messages: page.messages, hasOlder: page.hasMoreBefore };
+			return { messages: page.messages, hasOlder: page.hasMoreBefore, from: startOf(page) };
 		}
 	}
 
@@ -65,7 +77,7 @@ export async function newestMessages(chatId: string, limit: number, insist = tru
 	try {
 		const page = await fetchAuthenticatedChatMessageWindow(chatId, { direction: 'latest', limit });
 		if (page.messages.length > 0 || !(Number(chat?.messages_v ?? 0) > 0)) {
-			return { messages: page.messages, hasOlder: page.hasMoreBefore };
+			return { messages: page.messages, hasOlder: page.hasMoreBefore, from: startOf(page) };
 		}
 	} catch (error) {
 		if (!insist || !mayAskAgain(error)) throw error;
@@ -73,12 +85,12 @@ export async function newestMessages(chatId: string, limit: number, insist = tru
 		console.warn('[timeline/chat] the message window failed, asking for the chat content', error);
 	}
 
-	if (!insist) return { messages: [], hasOlder: false };
+	if (!insist) return { messages: [], hasOlder: false, from: null };
 	await chatSyncService.requestChatContentBatch_FOR_HANDLERS_ONLY([chatId]);
 	for (let look = 0; look < BATCH_LOOKS; look++) {
 		await new Promise((resolve) => setTimeout(resolve, BATCH_LOOK_MS));
 		const page = await chatDB.getMessageWindowForChat(chatId, { direction: 'latest', limit });
-		if (page.messages.length > 0) return { messages: page.messages, hasOlder: page.hasMoreBefore };
+		if (page.messages.length > 0) return { messages: page.messages, hasOlder: page.hasMoreBefore, from: startOf(page) };
 	}
 	throw failure ?? new Error('The server did not send the messages of this chat');
 }

@@ -111,17 +111,20 @@ const { readFileSync } = require('node:fs');
 		});
 		await receipt;
 		if (!chat.answer && (chat.embeds.length || events.length)) throw Error(chat.title + ': results or events without an answer');
-		const complete = (found) => found.includes('user') && (!chat.answer || found.includes('assistant'));
-		let roles = '';
-		for (let attempt = 0; attempt < 30 && !complete(roles); attempt++) {
+		// The server goes on writing the messages one by one after its receipt, the newest last: a page
+		// opened earlier would rightly show a chat with only its first ones.
+		const complete = (found, stored) => found.includes('user') && (!history.length || stored.some((m) => [m.id, m.clientMessageId].includes(assistantId)));
+		let roles = '', newest = [];
+		for (let attempt = 0; attempt < 90 && !complete(roles, newest); attempt++) {
 			if (attempt) await new Promise((resolve) => setTimeout(resolve, 1000));
 			await client.ensureSynced(true, [chat.id], { personal: true });
 			const window = await client.getChatMessagesWindow(chat.id, {
 				direction: 'latest', limit: 10 + events.length, respectCompressionBoundary: false
 			});
-			roles = window.messages.map((m) => m.role).join();
+			newest = window.messages;
+			roles = newest.map((m) => m.role).join();
 		}
-		if (!complete(roles)) throw Error(chat.title + ': stored roles are only ' + roles);
+		if (!complete(roles, newest)) throw Error(chat.title + ': stored roles are only ' + roles);
 		const keys = new Map(chat.embeds.filter((e) => !e.parentId).map((e) => [e.id, randomBytes(32)]));
 		for (const embed of chat.embeds) {
 			const key = keys.get(embed.parentId || embed.id);

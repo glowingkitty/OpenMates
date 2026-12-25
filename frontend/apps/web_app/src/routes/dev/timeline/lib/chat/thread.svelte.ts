@@ -16,7 +16,7 @@ import { chatKeyManager } from '@openmates/ui/src/services/encryption/ChatKeyMan
 import { decryptArrayWithChatKey } from '@openmates/ui/src/services/cryptoService';
 import { fetchAuthenticatedChatMessageWindow } from '@openmates/ui/src/services/authenticatedChatMessageWindow';
 import { runningChatIds } from '@openmates/ui/src/stores/chatActivityStore';
-import { isBeingCreated, newestMessages } from '../data/chatContent';
+import { isBeingCreated, newestMessages, startOf, type PagePlace } from '../data/chatContent';
 import { isReadable } from './readable';
 
 export interface ThreadMessage {
@@ -81,11 +81,16 @@ let generation = 0;
 /** The server was asked for the newest messages of this chat; a failed request may be repeated. */
 let asked = false;
 let asking = false;
+/** Ends when the newest messages are read or could not be; never rejects. */
+let newestRead: Promise<void> = Promise.resolve();
 /** What the server said about earlier messages; unknown until it was asked. */
 let olderOnServer: boolean | null = null;
 let loadingOlder = false;
-/** Where the page before the shown messages begins, as the server orders them: time, then id. */
-let oldest: { createdAt: number; id: string } | null = null;
+/**
+ * Where the messages read from the server so far begin: always the server's own place. The device may
+ * hold a loose older piece, and going on from that one would skip what lies between.
+ */
+let oldest: PagePlace | null = null;
 /** The messages are here, but their key is not; it comes with the sync. */
 let keyTimer: ReturnType<typeof setTimeout> | undefined;
 const KEY_WAIT_MS = 20_000;
@@ -132,9 +137,9 @@ async function reload(chatId: string, gen: number): Promise<void> {
 		const rows = await chatDB.getMessagesForChat(chatId);
 		if (gen !== generation) return;
 		const here = rows.map(toThread).filter((m): m is ThreadMessage => m !== null);
-		const stored = [...new Map([...paged, ...here.map((m) => [m.id, m] as const)]).values()].sort(
-			(a, b) => a.createdAt - b.createdAt
-		);
+		const stored = [...new Map([...paged, ...here.map((m) => [m.id, m] as const)]).values()]
+			.filter(joins)
+			.sort((a, b) => a.createdAt - b.createdAt);
 		for (const m of stored) unsaved.delete(m.id);
 		// A received answer that is not stored yet stays at the end.
 		const pending = thread.messages.filter((m) => unsaved.has(m.id));
@@ -150,13 +155,14 @@ async function reload(chatId: string, gen: number): Promise<void> {
 			thread.followUps = followUps;
 		}
 		const onServer = chat?.messages_v ?? 0;
-		const complete = onServer > 0 && rows.length >= onServer && chat?.message_window_has_more_before !== true;
 		thread.hasOlder = olderOnServer ?? (chat?.message_window_has_more_before === true || rows.length < onServer);
 		thread.error = null;
 		// A visitor's chat is on this device only.
 		if (chat?.is_anonymous) thread.hasOlder = false;
-		if (!chat?.is_anonymous && !asked && !complete && !(rows.length > 0 && isBeingCreated(chatId))) {
-			void askServer(chatId, gen);
+		// Also a chat that looks complete here is asked for once: its count on this device may be as old
+		// as its messages, and the ones in between would then be missing without a word.
+		if (!chat?.is_anonymous && !asked && !(rows.length > 0 && isBeingCreated(chatId))) {
+			newestRead = askServer(chatId, gen, new Set(rows.map((m) => m.message_id)));
 		} else if (!asking) {
 			waitForKey(chatId, gen, rows.length > 0 && thread.messages.length === 0);
 		}
@@ -183,24 +189,32 @@ function waitForKey(chatId: string, gen: number, unreadable: boolean): void {
 	}, KEY_WAIT_MS);
 }
 
+/** False for a loose older piece on this device: messages before it are missing until the pages reach it. */
+const joins = (m: ThreadMessage): boolean => olderOnServer !== true || !oldest || m.createdAt >= oldest.createdAt;
+
 /** The first of these rows in the server's order; rows without words count too, or they would be asked for again. */
-function firstOf(rows: Message[]): { createdAt: number; id: string } | null {
-	return rows.reduce<{ createdAt: number; id: string } | null>((first, m) => {
+function firstOf(rows: Message[]): PagePlace | null {
+	return rows.reduce<PagePlace | null>((first, m) => {
 		const at = m.created_at ?? 0;
 		return first && (first.createdAt < at || (first.createdAt === at && first.id <= m.message_id)) ? first : { createdAt: at, id: m.message_id };
 	}, null);
 }
 
 /** Brings the newest messages to this device. Until something can be shown, the chat says that it is loading. */
-async function askServer(chatId: string, gen: number): Promise<void> {
+async function askServer(chatId: string, gen: number, held: Set<string>): Promise<void> {
 	asked = true;
 	asking = true;
 	thread.fetching = thread.messages.length === 0;
 	try {
 		const newest = await newestMessages(chatId, WINDOW);
 		if (gen !== generation) return;
-		olderOnServer = newest.hasOlder;
-		oldest = firstOf(newest.messages);
+		// All of it is here when the page brought nothing new and the count is reached. A page that knows of
+		// nothing earlier while messages are missing is not believed: the next one settles it.
+		const count = thread.chat?.messages_v ?? 0;
+		const known = new Set([...held, ...newest.messages.map((m) => m.message_id)]);
+		const whole = count > 0 && held.size >= count && known.size === held.size;
+		olderOnServer = !whole && (newest.hasOlder || (newest.messages.length > 0 && known.size < count));
+		oldest = newest.from ?? firstOf(newest.messages);
 		// The Rust core may show rows this device does not store itself.
 		for (const row of newest.messages) {
 			const m = toThread(row);
@@ -232,26 +246,49 @@ export function retryThread(): void {
 	void reload(thread.chatId, generation);
 }
 
+/** At the top of the chat no further scrolling asks again, so a failed page is asked for again here. */
+const PAGE_WAITS_MS = [1_000, 3_000, 8_000];
+
+async function pageBefore(chatId: string, from: PagePlace, gen: number): Promise<Awaited<ReturnType<typeof fetchAuthenticatedChatMessageWindow>> | undefined> {
+	for (let round = 0; ; round++) {
+		try {
+			return await fetchAuthenticatedChatMessageWindow(chatId, {
+				direction: 'before',
+				limit: WINDOW,
+				beforeTimestamp: from.createdAt,
+				beforeMessageId: from.id
+			});
+		} catch (error) {
+			if (gen !== generation) return undefined;
+			// A refusal is an answer; only too many requests (429) may be asked again.
+			const refused = error instanceof Error && /failed: 4(?!29)\d\d$/.test(error.message);
+			if (refused || round >= PAGE_WAITS_MS.length) throw error;
+			console.warn('[timeline/chat] earlier messages did not come, asking again', error);
+			await new Promise((resolve) => setTimeout(resolve, PAGE_WAITS_MS[round]));
+			if (gen !== generation) return undefined;
+		}
+	}
+}
+
 /** Adds the messages before the first shown one. True when a page arrived. */
 export async function loadOlder(): Promise<boolean> {
 	const chatId = thread.chatId;
-	const shown = thread.messages[0];
-	const from = oldest ?? (shown && { createdAt: shown.createdAt, id: shown.id });
-	if (!chatId || !from || !thread.hasOlder || loadingOlder) return false;
+	if (!chatId || !thread.hasOlder || loadingOlder) return false;
 	const gen = generation;
 	loadingOlder = true;
-	// Reading a page may drop others from the device; what is shown stays.
-	for (const m of thread.messages) if (!m.streaming && !unsaved.has(m.id)) paged.set(m.id, m);
 	try {
-		const page = await fetchAuthenticatedChatMessageWindow(chatId, {
-			direction: 'before',
-			limit: WINDOW,
-			beforeTimestamp: from.createdAt,
-			beforeMessageId: from.id
-		});
-		if (gen !== generation) return false;
+		// Where the newest page begins must be known first, or its answer and this one overwrite each other.
+		if (asking) await newestRead;
+		if (gen !== generation || !thread.hasOlder) return false;
+		const shown = thread.messages[0];
+		const from = oldest ?? (shown && { createdAt: shown.createdAt, id: shown.id });
+		if (!from) return false;
+		// Reading a page may drop others from the device; what is shown stays.
+		for (const m of thread.messages) if (!m.streaming && !unsaved.has(m.id)) paged.set(m.id, m);
+		const page = await pageBefore(chatId, from, gen);
+		if (gen !== generation || !page) return false;
 		olderOnServer = page.hasMoreBefore && page.messages.length > 0;
-		oldest = firstOf(page.messages) ?? oldest;
+		oldest = startOf(page) ?? oldest;
 		for (const row of page.messages) {
 			const m = toThread(row);
 			if (m) paged.set(m.id, m);
