@@ -6,6 +6,7 @@
   soon as the real one is there; the microphone is left out, because it never starts by itself.
 -->
 <script lang="ts">
+	import { getLastAuthMethod } from '@openmates/ui/src/utils/lastAuthMethod';
 	import Glyph from '../core/Glyph.svelte';
 	import type { DayPart } from '../core/nav.svelte';
 	import { usualDayPart } from '../data/usualHours';
@@ -28,6 +29,9 @@
 	/** An opened card or summary brings its own header; a field or a call replaces the buttons. */
 	const header = !query.has('card') && !query.has('summary');
 	const buttons = query.get('typing') !== '1' && query.get('call') !== '1';
+
+	/** The handle opens the conversation, which needs an account. Who never signed in here never sees it. */
+	const handle = getLastAuthMethod() !== null;
 
 	let width = $state(window.innerWidth);
 	const lap = $derived(width >= 700);
@@ -84,7 +88,7 @@
 
 	<div class="bottom" bind:offsetHeight={below}>
 		{#if buttons}
-			<span class="pull"><i></i></span>
+			{#if handle}<span class="pull"><i></i></span>{/if}
 			<div class="foot">
 				<div class="bar" data-testid="tl-frame-bar">
 					<button class="b" aria-label={BAR.type} data-testid="tl-frame-type" onclick={() => onpress('tl-type')}>

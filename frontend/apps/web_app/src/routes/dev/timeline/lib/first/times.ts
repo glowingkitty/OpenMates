@@ -38,17 +38,75 @@ export interface Box {
 
 export const fullScale = (w: number, h: number): number => Math.max(h / SCENE.h, w / SCENE.wide);
 
-/** Where the moving things are `t` seconds after the start, on a screen `w` by `h`. */
-export function idleAt(t: number, w: number, h: number) {
+/** Half the width of the two question cards, and the free space between them and the balloon. */
+const CARDS = 225;
+const BESIDE = 30;
+/** Half the width of the balloon, and how far it sways to each side, in the scene. */
+const BALLOON = 42;
+const SWAY = 20;
+
+/**
+ * Where the balloon hovers. On a wide screen the question cards reach up to it, so it stands to the
+ * left of them (owner, 25 Dec); where that has no room it is where the file has it. On its way into
+ * the card (`e` from 0 to 1) it comes back there, because the card shows only the middle of the scene.
+ */
+function balloonAt(w: number, h: number, e: number): number {
+	const k = fullScale(w, h);
+	const beside = CARDS + BESIDE + (BALLOON + SWAY) * k;
+	const drawn = 96;
+	return w / 2 < beside + (BALLOON + SWAY) * k ? drawn : mix(SCENE.w / 2 - beside / k, drawn, e);
+}
+
+/** On a phone: where the words end from the top when each has its usual lines, and where the cards begin from the bottom. */
+const PHONE = { below: 700, words: 234, cards: 337 };
+/** The height of the balloon, the free space above and below it, and how far it floats up and down, in the scene. */
+const TALL = 114;
+const AIR = 4;
+const FLOAT = 24;
+const HOVER = 268;
+/** The highest point the birds and the clouds reach, in the scene. */
+const SKY = 243;
+
+/**
+ * How high the balloon hovers, how large it is and how much of its floating is left. As the file has
+ * it wherever that fits; on a short phone it stays between the words and the cards, a little smaller.
+ */
+function heightAt(w: number, h: number, e: number, words: number): { y: number; size: number; float: number } {
+	if (w >= PHONE.below) return { y: HOVER, size: 1, float: 1 };
+	const k = fullScale(w, h);
+	const top = words / k;
+	const room = (h - PHONE.cards) / k - top;
+	const size = Math.max(0.5, Math.min(1, (room - 6 * AIR) / TALL));
+	const float = clamp((room - 2 * AIR - size * TALL) / 2 / FLOAT);
+	const y = float < 1 ? top + AIR + float * FLOAT : Math.max(HOVER, top + FLOAT);
+	return { y: mix(y, HOVER, e), size: mix(size, 1, e), float: mix(float, 1, e) };
+}
+
+/** How much lower the birds and the clouds are on a short phone, so they too stay below the words. */
+function skyAt(w: number, h: number, e: number, words: number): number {
+	return w >= PHONE.below ? 0 : mix(Math.max(0, words / fullScale(w, h) - SKY), 0, e);
+}
+
+/**
+ * Where the moving things are `t` seconds after the start, on a screen `w` by `h`. `words` is where
+ * the words end from the top; in some languages they take a line more.
+ */
+export function idleAt(t: number, w: number, h: number, e = 0, words: number = PHONE.words) {
 	const right = w / fullScale(w, h) / 2 + SCENE.w / 2;
 	const length = right * 2 + 320;
+	const high = heightAt(w, h, e, words);
+	const lower = skyAt(w, h, e, words);
 	let train = -190 + t * 95;
 	if (train > right + 20) train -= length * Math.ceil((train - right - 20) / length);
 	return {
 		train: { x: train, y: 473 },
-		balloon: { x: 96 + Math.sin(t * 0.25) * 20, y: 268 - Math.sin(t * 1.1) * 9 - Math.sin(t * 0.2) * 15 },
-		clouds: { x: Math.sin(t * 0.1) * 40, y: 0 },
-		birds: { x: -Math.sin(t * 0.13) * 100, y: Math.sin(t * 2) * 4 - Math.sin(t * 0.2) * 10 },
+		balloon: {
+			x: balloonAt(w, h, e) + Math.sin(t * 0.25) * SWAY,
+			y: high.y - (Math.sin(t * 1.1) * 9 + Math.sin(t * 0.2) * 15) * high.float,
+			size: high.size
+		},
+		clouds: { x: Math.sin(t * 0.1) * 40, y: lower },
+		birds: { x: -Math.sin(t * 0.13) * 100, y: lower + Math.sin(t * 2) * 4 - Math.sin(t * 0.2) * 10 },
 		/** Size of the light around the sun, 1 = as drawn. */
 		glow: (66 + Math.sin(t * 1.6) * 7) / 66
 	};

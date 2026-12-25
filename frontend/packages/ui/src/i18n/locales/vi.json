@@ -22515,6 +22515,9 @@
     "line": {
       "text": "Chạm vào nút rồi nói, hoặc gõ chữ."
     },
+    "line_visitor": {
+      "text": "Gõ câu hỏi của bạn, hoặc chạm vào một câu bên dưới."
+    },
     "question_moon": {
       "text": "Mặt trăng lớn cỡ nào?"
     },
@@ -22532,6 +22535,12 @@
     },
     "question_umbrella": {
       "text": "Mình có cần mang ô không?"
+    },
+    "terms": {
+      "text": "Khi đặt câu hỏi, bạn chấp nhận [điều khoản]"
+    },
+    "privacy": {
+      "text": "và [chính sách quyền riêng tư]."
     }
   },
   "video": {

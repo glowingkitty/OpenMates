@@ -15,10 +15,15 @@ const starters: readonly Starter[] = [
 export const F = {
 	title: 'timeline_first_screen.title',
 	line: 'timeline_first_screen.line',
+	lineVisitor: 'timeline_first_screen.line_visitor',
 	ask: 'timeline_first_screen.ask',
 	questions: [
 		{ sign: '🌙', words: 'timeline_first_screen.question_moon' },
 		{ sign: '🍝', words: 'timeline_first_screen.question_cook' }
+	],
+	terms: [
+		{ words: 'timeline_first_screen.terms', page: 'terms' },
+		{ words: 'timeline_first_screen.privacy', page: 'privacy' }
 	],
 	starters
 } as const;

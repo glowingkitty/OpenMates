@@ -22542,6 +22542,9 @@
     "line": {
       "text": "Touche le bouton et parle, ou écris."
     },
+    "line_visitor": {
+      "text": "Écris ta question ou touche une de celles du bas."
+    },
     "question_moon": {
       "text": "Quelle est la taille de la Lune ?"
     },
@@ -22559,6 +22562,12 @@
     },
     "question_umbrella": {
       "text": "Ai-je besoin d'un parapluie ?"
+    },
+    "terms": {
+      "text": "En posant une question, tu acceptes les [conditions d'utilisation]"
+    },
+    "privacy": {
+      "text": "et la [politique de confidentialité]."
     }
   },
   "video": {

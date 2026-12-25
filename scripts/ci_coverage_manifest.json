@@ -802,6 +802,7 @@
         "timeline/timeline-first-screen-tap.spec.ts",
         "timeline/timeline-visitor-iphone.spec.ts",
         "timeline/timeline-visitor-laptop.spec.ts",
+        "timeline/timeline-first-look.spec.ts",
         "timeline/timeline-first-screen-tap-laptop.spec.ts",
         "timeline/timeline-first-screen-ipad.spec.ts",
         "timeline/timeline-first-screen-laptop.spec.ts",

@@ -13,14 +13,14 @@ const { test, expect } = require('../../helpers/cookie-audit');
 const ADDRESS = 'mila.sommer@example.org';
 const ANSWER = 'The moon is about 3,474 kilometres wide, a little more than a quarter of the Earth.';
 
-interface Server {
+export interface Server {
 	/** Free questions are left. */
 	free: boolean;
 	/** What was sent, as the server would read it. */
 	asked: string[];
 }
 
-async function playServer(page: Page, server: Server): Promise<void> {
+export async function playServer(page: Page, server: Server): Promise<void> {
 	const access = (): Record<string, unknown> => ({
 		active: server.free,
 		can_send_text: server.free,

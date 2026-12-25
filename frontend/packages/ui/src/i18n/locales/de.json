@@ -28589,6 +28589,9 @@
     "line": {
       "text": "Tippe auf den Knopf und sprich, oder schreib."
     },
+    "line_visitor": {
+      "text": "Tippe deine Frage ein oder tippe unten auf eine."
+    },
     "question_moon": {
       "text": "Wie groß ist der Mond?"
     },
@@ -28606,6 +28609,12 @@
     },
     "question_umbrella": {
       "text": "Brauche ich einen Regenschirm?"
+    },
+    "terms": {
+      "text": "Mit deiner Frage akzeptierst du die [Nutzungsbedingungen]"
+    },
+    "privacy": {
+      "text": "und die [Datenschutzerklärung]."
     }
   },
   "video": {

@@ -13,13 +13,13 @@
 	let balloon: SVGGElement | undefined = $state();
 	let birds: SVGGElement | undefined = $state();
 
-	/** Draws the moment `t` (seconds) for a screen `w` by `h`. */
-	export function move(t: number, w: number, h: number): void {
-		const at = idleAt(t, w, h);
+	/** Draws the moment `t` (seconds) for a screen `w` by `h`; `e` is how far it is on its way into the card, `words` where the words end. */
+	export function move(t: number, w: number, h: number, e: number, words?: number): void {
+		const at = idleAt(t, w, h, e, words);
 		const put = (el: SVGGElement | undefined, to: { x: number; y: number }) =>
 			el?.setAttribute('transform', `translate(${to.x} ${to.y})`);
 		put(train, at.train);
-		put(balloon, at.balloon);
+		balloon?.setAttribute('transform', `translate(${at.balloon.x} ${at.balloon.y}) scale(${at.balloon.size})`);
 		put(clouds, at.clouds);
 		put(birds, at.birds);
 		glow?.setAttribute('transform', `translate(222 420) scale(${at.glow}) translate(-222 -420)`);

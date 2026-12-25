@@ -63,6 +63,7 @@ test('timeline: the frame is the first drawing and nothing moves when the interf
 			await expect(page.getByTestId('tl-frame')).toBeVisible({ timeout: 60_000 });
 			await expect.poll(hits, { timeout: 60_000 }).toBeGreaterThan(0);
 			await page.evaluate(() => document.fonts.ready);
+			await expect(page.getByTestId('tl-frame').locator('.pull'), 'the handle is there from the start').toBeVisible();
 			const before = Object.fromEntries(await Promise.all(PARTS.map(async ([mine, real]) => [real, await place(page, mine)])));
 			await keep(`frame-${viewport.name}`);
 			await page.getByTestId('tl-frame-plus').click();

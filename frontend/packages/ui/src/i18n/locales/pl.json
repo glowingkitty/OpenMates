@@ -22515,6 +22515,9 @@
     "line": {
       "text": "Dotknij przycisku i mów albo napisz."
     },
+    "line_visitor": {
+      "text": "Wpisz swoje pytanie albo dotknij jednego poniżej."
+    },
     "question_moon": {
       "text": "Jak duży jest Księżyc?"
     },
@@ -22532,6 +22535,12 @@
     },
     "question_umbrella": {
       "text": "Czy potrzebuję parasola?"
+    },
+    "terms": {
+      "text": "Zadając pytanie, akceptujesz [regulamin]"
+    },
+    "privacy": {
+      "text": "i [politykę prywatności]."
     }
   },
   "video": {

@@ -39,6 +39,11 @@
 	background: var(--bg);
 }
 
+/* Links are bold or coloured, never underlined (owner, 25 Dec). Settings follow with their new design. */
+.tl-root a:not(:where([data-testid='tl-settings'] a)) {
+	text-decoration: none;
+}
+
 /* top bar */
 .tl-root .top {
 	flex: none;
@@ -317,7 +322,6 @@
 	padding: 0 12px;
 	color: inherit;
 	font-weight: 700;
-	text-decoration: underline;
 }
 
 /* signed out: the app's login in the same kind of box as in the current app, over the window */

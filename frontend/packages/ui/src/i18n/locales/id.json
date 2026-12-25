@@ -22515,6 +22515,9 @@
     "line": {
       "text": "Ketuk tombol lalu bicara, atau ketik."
     },
+    "line_visitor": {
+      "text": "Ketik pertanyaanmu, atau ketuk salah satu di bawah."
+    },
     "question_moon": {
       "text": "Seberapa besar bulan?"
     },
@@ -22532,6 +22535,12 @@
     },
     "question_umbrella": {
       "text": "Apakah aku perlu payung?"
+    },
+    "terms": {
+      "text": "Dengan bertanya, kamu menyetujui [ketentuan]"
+    },
+    "privacy": {
+      "text": "dan [kebijakan privasi]."
     }
   },
   "video": {

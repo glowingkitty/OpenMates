@@ -22542,6 +22542,9 @@
     "line": {
       "text": "Tocca il pulsante e parla, oppure scrivi."
     },
+    "line_visitor": {
+      "text": "Scrivi la tua domanda o toccane una qui sotto."
+    },
     "question_moon": {
       "text": "Quanto è grande la Luna?"
     },
@@ -22559,6 +22562,12 @@
     },
     "question_umbrella": {
       "text": "Mi serve l'ombrello?"
+    },
+    "terms": {
+      "text": "Facendo una domanda accetti i [termini]"
+    },
+    "privacy": {
+      "text": "e l'[informativa sulla privacy]."
     }
   },
   "video": {

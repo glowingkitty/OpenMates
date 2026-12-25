@@ -29616,6 +29616,9 @@
     "line": {
       "text": "Tap the button and talk, or type."
     },
+    "line_visitor": {
+      "text": "Type your question, or tap one below."
+    },
     "question_moon": {
       "text": "How big is the moon?"
     },
@@ -29633,6 +29636,12 @@
     },
     "question_umbrella": {
       "text": "Do I need an umbrella?"
+    },
+    "terms": {
+      "text": "By asking, you accept the [terms]"
+    },
+    "privacy": {
+      "text": "and the [privacy policy]."
     }
   },
   "video": {

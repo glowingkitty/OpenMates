@@ -22515,6 +22515,9 @@
     "line": {
       "text": "Klepni na tlačítko a mluv, nebo piš."
     },
+    "line_visitor": {
+      "text": "Napiš svou otázku, nebo klepni na některou níže."
+    },
     "question_moon": {
       "text": "Jak velký je Měsíc?"
     },
@@ -22532,6 +22535,12 @@
     },
     "question_umbrella": {
       "text": "Potřebuju deštník?"
+    },
+    "terms": {
+      "text": "Položením otázky přijímáš [podmínky]"
+    },
+    "privacy": {
+      "text": "a [zásady ochrany osobních údajů]."
     }
   },
   "video": {

@@ -3,7 +3,9 @@
   top bar and the buttons; asking (tap, voice or typing) sends the question the normal way, and as
   soon as its chat is saved on this device the picture shrinks into the picture of its card. If
   sending fails the picture stays and the words are in the field. Look, times and curves:
-  docs/design-concepts/timeline-2026-12/first-steps/index.html (times.ts, Scene.svelte).
+  docs/design-concepts/timeline-2026-12/first-steps/index.html (times.ts, Scene.svelte), with the
+  owner's corrections of 25 Dec: everything centred, the software's name top left, the balloon beside
+  the cards on a laptop, and the terms below the buttons for people without an account.
   Always mounted by the shell, no props; draws nothing once the account has a chat.
 -->
 <script lang="ts">
@@ -15,10 +17,12 @@
 	import { messageOf, pictureOf } from '../data/cardPictures.svelte';
 	import { summaryOf } from '../timeline/parts';
 	import { input } from '../input/inputState.svelte';
+	import { visitor } from '../shell/visitor.svelte';
 	import Scene from './Scene.svelte';
+	import Terms from './Terms.svelte';
 	import { NO_CARD, askStarter } from './starters.svelte';
 	import { F } from './strings';
-	import { TIME, answerAt, ideaAt, mix, pictureAt, span, wordsAt, type Box } from './times';
+	import { TIME, answerAt, ease, ideaAt, mix, pictureAt, span, wordsAt, type Box } from './times';
 
 	/** After a pause (hidden tab) the picture goes on where it stood. */
 	const LONGEST_STEP = 0.1;
@@ -33,12 +37,16 @@
 	let chosen = $state(-1);
 	let notSent = false;
 	const card = $derived(on ? timeline.sections.now : null);
+	/** Below the buttons; with the field open there are none. */
+	const terms = $derived(visitor.here && !leaving && !nav.typing);
 	const asking = $derived(input.onTheWay.includes(NO_CARD) || !!card);
 
 	let screen: HTMLDivElement | undefined = $state();
 	let picture: HTMLDivElement | undefined = $state();
 	let world: HTMLDivElement | undefined = $state();
 	let hello: HTMLDivElement | undefined = $state();
+	let name: HTMLDivElement | undefined = $state();
+	let small: HTMLParagraphElement | undefined = $state();
 	let choices: HTMLDivElement | undefined = $state();
 	let bubble: HTMLDivElement | undefined = $state();
 	let scene: ReturnType<typeof Scene> | undefined = $state();
@@ -104,7 +112,7 @@
 			if (card && card.state !== 'running') doneAt = Math.min(doneAt, s);
 			const answer = answerAt(s, Math.min(ready, doneAt + NO_PICTURE_AFTER));
 
-			scene?.move(t, area.width, area.height);
+			scene?.move(t, area.width, area.height, slot ? ease(span(s, TIME.shrink)) : 0, hello && hello.offsetTop + hello.offsetHeight);
 			const at = pictureAt(s, area.width, area.height, slot);
 			if (picture && world) {
 				picture.style.clipPath = at.clip;
@@ -165,6 +173,8 @@
 			hello.style.opacity = String(at.hello.opacity);
 			hello.style.transform = `translateY(${at.hello.y}px)`;
 		}
+		if (name) name.style.opacity = String(at.hello.opacity);
+		if (small) small.style.opacity = String(at.hello.opacity);
 		[...(choices?.children ?? [])].forEach((el, i) => {
 			const style = (el as HTMLElement).style;
 			style.opacity = String(i === chosen ? picked.opacity : at.other.opacity);
@@ -174,16 +184,20 @@
 </script>
 
 {#if on}
-	<div class="first" class:hello={!leaving} class:dark={nav.dark} bind:this={screen} data-testid="tl-first" out:fade={{ duration: prefersReducedMotion.current ? 300 : 0 }}>
+	<div class="first" class:hello={!leaving} class:guest={visitor.here} class:terms class:dark={nav.dark} bind:this={screen} data-testid="tl-first" out:fade={{ duration: prefersReducedMotion.current ? 300 : 0 }}>
 		<div class="picture" bind:this={picture} aria-hidden="true">
 			<div class="world" bind:this={world}><Scene bind:this={scene} dark={nav.dark} /></div>
 		</div>
 		{#if leaving && card}
 			<div class="bubble" bind:this={bubble} aria-hidden="true"><span>{messageOf(card) ?? ''}</span></div>
 		{/if}
+		<div class="name" bind:this={name} translate="no" data-testid="tl-first-name">
+			<img src="/icons/openmates.svg" alt="" width="34" height="34" />
+			<span><b>Open</b>Mates</span>
+		</div>
 		<div class="words" bind:this={hello}>
 			<h1>{$text(F.title)}</h1>
-			<p>{$text(F.line)}</p>
+			<p data-testid="tl-first-line">{$text(visitor.here ? F.lineVisitor : F.line)}</p>
 		</div>
 		{#if !leaving || chosen >= 0}
 			<div class="choices" class:off={asking} bind:this={choices}>
@@ -192,12 +206,17 @@
 				{/each}
 			</div>
 		{/if}
+		{#if terms}
+			<p class="small" class:off={asking} bind:this={small} data-testid="tl-first-terms"><Terms /></p>
+		{/if}
 	</div>
 {/if}
 
 <style>
 	.first {
 		--first-title: #1d2145;
+		/* Room for the line below the buttons. */
+		--first-room: 0px;
 		position: absolute;
 		inset: 0;
 		z-index: 4;
@@ -206,6 +225,45 @@
 	}
 	.first.dark {
 		--first-title: #fff;
+	}
+	.first.guest {
+		--first-room: 40px;
+	}
+	/* In one line with the profile button. */
+	.name {
+		position: absolute;
+		left: 20px;
+		top: max(16px, env(safe-area-inset-top));
+		height: 44px;
+		display: flex;
+		align-items: center;
+		gap: 9px;
+		color: var(--first-title);
+		font-size: 22px;
+		font-weight: 700;
+		letter-spacing: -0.2px;
+	}
+	.name img {
+		border-radius: 9px;
+	}
+	.name b {
+		font-weight: inherit;
+		color: #4867cd;
+	}
+	.small {
+		position: absolute;
+		left: 20px;
+		right: 20px;
+		bottom: calc(14px + env(safe-area-inset-bottom));
+		text-align: center;
+		font-size: 13px;
+		line-height: 19px;
+		font-weight: 500;
+		color: rgba(255, 255, 255, 0.86);
+		pointer-events: auto;
+	}
+	.small.off {
+		pointer-events: none;
 	}
 	.picture {
 		position: absolute;
@@ -224,9 +282,10 @@
 	}
 	.words {
 		position: absolute;
-		left: max(28px, calc(50% - 292px));
+		left: 28px;
 		right: 28px;
 		top: 104px;
+		text-align: center;
 		color: var(--first-title);
 	}
 	.words h1 {
@@ -235,18 +294,20 @@
 		font-weight: 700;
 		letter-spacing: -0.5px;
 		max-width: 334px;
+		margin-inline: auto;
 	}
 	.words p {
 		font-size: 18px;
 		line-height: 1.4;
 		font-weight: 500;
 		margin-top: 12px;
+		text-wrap: balance;
 	}
 	.choices {
 		position: absolute;
 		left: 20px;
 		right: 20px;
-		bottom: 184px;
+		bottom: calc(184px + var(--first-room));
 		display: flex;
 		gap: 10px;
 		justify-content: center;
@@ -313,6 +374,13 @@
 		background: #2b3a6b;
 	}
 	@media (min-width: 700px) {
+		.first.guest {
+			--first-room: 20px;
+		}
+		.name {
+			left: 26px;
+			top: 18px;
+		}
 		.words {
 			top: 15%;
 		}
@@ -325,6 +393,27 @@
 		}
 		.choices button {
 			flex-basis: 220px;
+		}
+	}
+	/* The buttons stand above the line for as long as it is there: at once when it comes, gliding when it goes. */
+	:global(.tl-root:has(> .first.terms) > .bottom) {
+		margin-bottom: 40px;
+	}
+	/* The empty edge of the buttons' bar reaches over the line; a tap there belongs to the links. */
+	:global(.tl-root:has(> .first.terms) > .bottom) {
+		pointer-events: none;
+	}
+	:global(.tl-root:has(> .first.terms) > .bottom :is(button, a, input, label)) {
+		pointer-events: auto;
+	}
+	@media (min-width: 700px) {
+		:global(.tl-root:has(> .first.terms) > .bottom) {
+			margin-bottom: 20px;
+		}
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		:global(.tl-root:has(> .first:not(.terms)) > .bottom) {
+			transition: margin-bottom 0.3s;
 		}
 	}
 	/* The picture runs on behind the top bar and the buttons; only the profile button stands there. */

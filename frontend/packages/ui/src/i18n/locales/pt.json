@@ -22542,6 +22542,9 @@
     "line": {
       "text": "Toca no botão e fala, ou escreve."
     },
+    "line_visitor": {
+      "text": "Escreve a tua pergunta ou toca numa das de baixo."
+    },
     "question_moon": {
       "text": "Qual é o tamanho da Lua?"
     },
@@ -22559,6 +22562,12 @@
     },
     "question_umbrella": {
       "text": "Preciso de guarda-chuva?"
+    },
+    "terms": {
+      "text": "Ao perguntar, aceitas os [termos]"
+    },
+    "privacy": {
+      "text": "e a [política de privacidade]."
     }
   },
   "video": {

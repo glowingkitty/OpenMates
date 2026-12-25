@@ -22515,6 +22515,9 @@
     "line": {
       "text": "Tryck på knappen och prata, eller skriv."
     },
+    "line_visitor": {
+      "text": "Skriv din fråga, eller tryck på en här nedanför."
+    },
     "question_moon": {
       "text": "Hur stor är månen?"
     },
@@ -22532,6 +22535,12 @@
     },
     "question_umbrella": {
       "text": "Behöver jag ett paraply?"
+    },
+    "terms": {
+      "text": "Genom att fråga godkänner du [villkoren]"
+    },
+    "privacy": {
+      "text": "och [integritetspolicyn]."
     }
   },
   "video": {

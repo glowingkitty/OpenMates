@@ -22515,6 +22515,9 @@
     "line": {
       "text": "Tik op de knop en praat, of typ."
     },
+    "line_visitor": {
+      "text": "Typ je vraag, of tik op een vraag hieronder."
+    },
     "question_moon": {
       "text": "Hoe groot is de maan?"
     },
@@ -22532,6 +22535,12 @@
     },
     "question_umbrella": {
       "text": "Heb ik een paraplu nodig?"
+    },
+    "terms": {
+      "text": "Door iets te vragen ga je akkoord met de [voorwaarden]"
+    },
+    "privacy": {
+      "text": "en het [privacybeleid]."
     }
   },
   "video": {

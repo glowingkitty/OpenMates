@@ -46,6 +46,30 @@ line:
   sv: Tryck på knappen och prata, eller skriv.
   he: אפשר להקיש על הכפתור ולדבר, או להקליד.
   verified_by_human: []
+line_visitor:
+  context: Takes the place of the line below the heading for people without an account, who cannot make calls; two example questions stand below
+  en: "Type your question, or tap one below."
+  de: "Tippe deine Frage ein oder tippe unten auf eine."
+  zh: "输入你的问题，或点按下面的一个问题。"
+  es: "Escribe tu pregunta o toca una de abajo."
+  fr: "Écris ta question ou touche une de celles du bas."
+  pt: "Escreve a tua pergunta ou toca numa das de baixo."
+  ru: "Напиши свой вопрос или нажми на один из вопросов ниже."
+  ja: "質問を入力するか、下の質問をタップしてください。"
+  ko: "질문을 입력하거나 아래 질문을 누르세요."
+  it: "Scrivi la tua domanda o toccane una qui sotto."
+  tr: "Sorunu yaz ya da aşağıdakilerden birine dokun."
+  vi: "Gõ câu hỏi của bạn, hoặc chạm vào một câu bên dưới."
+  id: "Ketik pertanyaanmu, atau ketuk salah satu di bawah."
+  pl: "Wpisz swoje pytanie albo dotknij jednego poniżej."
+  nl: "Typ je vraag, of tik op een vraag hieronder."
+  ar: "اكتب سؤالك، أو اضغط على أحد الأسئلة أدناه."
+  hi: "अपना सवाल लिखें, या नीचे दिया कोई सवाल दबाएँ।"
+  th: "พิมพ์คำถามของคุณ หรือแตะคำถามด้านล่าง"
+  cs: "Napiš svou otázku, nebo klepni na některou níže."
+  sv: "Skriv din fråga, eller tryck på en här nedanför."
+  he: "אפשר להקליד שאלה, או להקיש על אחת מהשאלות למטה."
+  verified_by_human: []
 question_moon:
   context: First of two example questions; a tap sends exactly these words as the first message
   en: How big is the moon?
@@ -189,4 +213,52 @@ question_umbrella:
   cs: Potřebuju deštník?
   sv: Behöver jag ett paraply?
   he: צריך מטרייה?
+  verified_by_human: []
+terms:
+  context: Quiet line below the buttons for people without an account; the second line follows directly. The part in [ ] opens the terms
+  en: "By asking, you accept the [terms]"
+  de: "Mit deiner Frage akzeptierst du die [Nutzungsbedingungen]"
+  zh: "提问即表示你接受[使用条款]"
+  es: "Al preguntar, aceptas los [términos]"
+  fr: "En posant une question, tu acceptes les [conditions d'utilisation]"
+  pt: "Ao perguntar, aceitas os [termos]"
+  ru: "Задавая вопрос, ты принимаешь [условия использования]"
+  ja: "質問すると、[利用規約]と"
+  ko: "질문하면 [이용약관]과"
+  it: "Facendo una domanda accetti i [termini]"
+  tr: "Soru sorarak [kullanım koşullarını]"
+  vi: "Khi đặt câu hỏi, bạn chấp nhận [điều khoản]"
+  id: "Dengan bertanya, kamu menyetujui [ketentuan]"
+  pl: "Zadając pytanie, akceptujesz [regulamin]"
+  nl: "Door iets te vragen ga je akkoord met de [voorwaarden]"
+  ar: "بطرح سؤالك فإنك توافق على [الشروط]"
+  hi: "सवाल पूछकर आप [शर्तें]"
+  th: "เมื่อถามคำถาม ถือว่าคุณยอมรับ[ข้อกำหนด]"
+  cs: "Položením otázky přijímáš [podmínky]"
+  sv: "Genom att fråga godkänner du [villkoren]"
+  he: "בשליחת שאלה, הסכמתך ניתנת [לתנאים]"
+  verified_by_human: []
+privacy:
+  context: Second line of the same sentence. The part in [ ] opens the privacy policy
+  en: "and the [privacy policy]."
+  de: "und die [Datenschutzerklärung]."
+  zh: "和[隐私政策]。"
+  es: "y la [política de privacidad]."
+  fr: "et la [politique de confidentialité]."
+  pt: "e a [política de privacidade]."
+  ru: "и [политику конфиденциальности]."
+  ja: "[プライバシーポリシー]に同意したことになります。"
+  ko: "[개인정보 처리방침]에 동의하게 됩니다."
+  it: "e l'[informativa sulla privacy]."
+  tr: "ve [gizlilik politikasını] kabul edersin."
+  vi: "và [chính sách quyền riêng tư]."
+  id: "dan [kebijakan privasi]."
+  pl: "i [politykę prywatności]."
+  nl: "en het [privacybeleid]."
+  ar: "و[سياسة الخصوصية]."
+  hi: "और [गोपनीयता नीति] स्वीकार करते हैं।"
+  th: "และ[นโยบายความเป็นส่วนตัว]"
+  cs: "a [zásady ochrany osobních údajů]."
+  sv: "och [integritetspolicyn]."
+  he: "[ולמדיניות הפרטיות]."
   verified_by_human: []

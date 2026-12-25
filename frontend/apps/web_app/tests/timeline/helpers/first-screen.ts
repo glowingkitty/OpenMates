@@ -12,6 +12,7 @@ const { test, expect } = require('../../helpers/cookie-audit');
 const { installE2EServerContentOverrideGate, withMockMarker } = require('../../signup-flow-helpers');
 const { loginToTestAccount } = require('../../helpers/chat-test-helpers');
 const { settled } = require('./settled');
+const { expectLook } = require('./first-look');
 
 const ANSWERED = 'What is the capital of Germany?';
 
@@ -120,6 +121,7 @@ export async function firstQuestion(page: Page, testInfo: TestInfo, screen: stri
 		await expect(page.getByTestId('tl-profile')).toBeVisible();
 		await expect(page.getByTestId('tl-menu')).toBeHidden();
 		await expect(page.getByTestId('tl-rail'), 'no line on the left').toHaveCSS('opacity', '0');
+		await expectLook(page, { guest: false });
 		await expect(page.locator('.safari-browser-tint-sampler.bottom'), 'the picture goes on to the edge').toHaveCSS('background-color', 'rgb(51, 73, 156)');
 		await shoot(page, testInfo, `first-${screen}-1-start`);
 	});

@@ -22515,6 +22515,9 @@
     "line": {
       "text": "Düğmeye dokunup konuş ya da yaz."
     },
+    "line_visitor": {
+      "text": "Sorunu yaz ya da aşağıdakilerden birine dokun."
+    },
     "question_moon": {
       "text": "Ay ne kadar büyük?"
     },
@@ -22532,6 +22535,12 @@
     },
     "question_umbrella": {
       "text": "Şemsiyeye ihtiyacım var mı?"
+    },
+    "terms": {
+      "text": "Soru sorarak [kullanım koşullarını]"
+    },
+    "privacy": {
+      "text": "ve [gizlilik politikasını] kabul edersin."
     }
   },
   "video": {

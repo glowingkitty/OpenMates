@@ -22515,6 +22515,9 @@
     "line": {
       "text": "点按按钮说话，或直接输入。"
     },
+    "line_visitor": {
+      "text": "输入你的问题，或点按下面的一个问题。"
+    },
     "question_moon": {
       "text": "月亮有多大？"
     },
@@ -22532,6 +22535,12 @@
     },
     "question_umbrella": {
       "text": "我需要带伞吗？"
+    },
+    "terms": {
+      "text": "提问即表示你接受[使用条款]"
+    },
+    "privacy": {
+      "text": "和[隐私政策]。"
     }
   },
   "video": {
