@@ -1,11 +1,13 @@
 <!--
   ProjectView: one project (prototype `project()`, screens project / L_project).
   Header with icon, name and description; "Latest files" (existing file previews) with
-  "All files"; all chats of the project as small cards (timeline card state and picture);
+  "All files"; all chats of the project as small cards (timeline card state and picture), newest first and
+  drawn, named and pictured only near the screen (CardRows, chatTitles);
   "Good to know": titles of the project's stored memories and rules, left out when there are none.
 -->
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
+	import type { ProjectItemViewModel } from '@openmates/ui/src/services/projectService';
 	import Glyph from '../core/Glyph.svelte';
 	import { cardName, go, nav, openCard } from '../core/nav.svelte';
 	import {
@@ -19,7 +21,9 @@
 		startProjects,
 		fileName
 	} from '../data/projectContents.svelte';
-	import { loadProjectChatPresentation } from '@openmates/ui/src/services/projectChatPreviewService';
+	import { near } from './calmReads';
+	import CardRows from './CardRows.svelte';
+	import { ChatTitles } from './chatTitles';
 	import EmbedLeaf from './EmbedLeaf.svelte';
 	import FileFullscreen from './FileFullscreen.svelte';
 	import ProjectIcon from '../core/ProjectIcon.svelte';
@@ -42,25 +46,18 @@
 		if (project) void loadContents(project);
 	});
 	$effect(() => {
-		if (project && contents) void loadGoodToKnow(project, contents);
+		if (nearRules && project && contents) void loadGoodToKnow(project, contents);
 	});
 
-	/** Titles of chats the timeline does not know yet, read with the existing preview service. */
-	let titles = $state<Record<string, string>>({});
+	/** Titles of the drawn chats the timeline does not know yet; nothing is asked for after leaving. */
+	const titles = new ChatTitles();
+	onDestroy(() => titles.stop());
+	let drawn = $state.raw<ProjectItemViewModel[]>([]);
 	$effect(() => {
-		for (const chat of chats) {
-			const id = chat.target_id;
-			if (timelineCard(id) || titles[id] !== undefined) continue;
-			titles[id] = '';
-			loadProjectChatPresentation(id).then(
-				(p) => (titles[id] = p?.title || chat.displayName || S.untitledChat),
-				(error: unknown) => {
-					console.error('[timeline/project] Chat title failed:', error);
-					titles[id] = chat.displayName || S.untitledChat;
-				}
-			);
-		}
+		titles.want(drawn.filter((c) => !timelineCard(c.target_id)).map((c) => ({ id: c.target_id, fallback: c.displayName || S.untitledChat })));
 	});
+	/** The stored rules stand below the chats and are read only when someone comes near them. */
+	let nearRules = $state(false);
 </script>
 
 <div class="tl-pj" data-testid="tl-project">
@@ -98,33 +95,39 @@
 
 			<h2>{S.chats}</h2>
 			{#if contents && chats.length === 0}<p class="none">{S.noChats}</p>{/if}
-			<div class="g">
-				{#each chats as chat (chat.project_item_id)}
-					{@const card = timelineCard(chat.target_id)}
+			<CardRows items={chats} onDrawn={(shown) => (drawn = shown)}>
+				{#snippet card(chat)}
+					{@const known = timelineCard(chat.target_id)}
 					<button
 						class="c"
-						class:qn={card?.state === 'needs_you'}
-						onclick={() => openCard(chat.target_id, screenOf(card))}
+						class:qn={known?.state === 'needs_you'}
+						onclick={() => openCard(chat.target_id, screenOf(known))}
 						data-testid="tl-project-chat"
 						data-chat-id={chat.target_id}
 					>
 						<span class="pw tl-glide" style:view-transition-name={cardName(chat.target_id)}>
-							<CardPic card={cardOfChat(chat.target_id, titles[chat.target_id] ?? '')} />
+							{#if known || titles.of(chat.target_id) !== undefined}
+								<CardPic card={cardOfChat(chat.target_id, titles.of(chat.target_id) ?? '')} />
+							{:else}
+								<!-- The chat and its key are on their way: its words cannot be read before. -->
+								<span class="pic"></span>
+							{/if}
 						</span>
 						<span class="t">
 							<ProjectIcon icon={project.icon} category={project.category} />
-							<div><h3>{card?.title ?? titles[chat.target_id] ?? ''}</h3></div>
-							{#if card?.state === 'needs_you'}
+							<div><h3>{known?.title ?? titles.of(chat.target_id) ?? ''}</h3></div>
+							{#if known?.state === 'needs_you'}
 								<span class="qm">?</span>
-							{:else if card?.state === 'running'}
+							{:else if known?.state === 'running'}
 								<span class="dots"><i></i><i></i><i></i></span>
-							{:else if card}
+							{:else if known}
 								<span class="tick"><Glyph name="ck" size={13} width={3.2} /></span>
 							{/if}
 						</span>
 					</button>
-				{/each}
-			</div>
+				{/snippet}
+			</CardRows>
+			{#if contents}<span use:near={() => (nearRules = true)}></span>{/if}
 
 			{#if rules?.status === 'error'}<p class="err" role="alert">{rules.message}</p>{/if}
 			{#if rules?.status === 'ready' && rules.value.length > 0}
