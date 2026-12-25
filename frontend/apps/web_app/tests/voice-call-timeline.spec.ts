@@ -119,13 +119,20 @@ for (const device of [...DEVICES, IPAD]) {
 			await handle.click();
 			await askCapital(page);
 			await expect(answers.last()).toContainText('Berlin', { timeout: 60_000 });
-			await page.getByTestId('tl-conversation-grab').click();
-			await expect(drawer).toHaveCount(0);
+			// The dark run calls from the opened conversation and goes on in it; the light run calls
+			// from the timeline and gets a conversation of its own.
+			const goesOn = theme === 'dark';
+			const closeDrawer = async (): Promise<void> => {
+				await page.getByTestId('tl-conversation-grab').click();
+				await expect(drawer).toHaveCount(0);
+			};
+			if (!goesOn) await closeDrawer();
 
 			await press(page.getByTestId('tl-mic'), device);
 			const bar = page.getByTestId('tl-call-bar');
 			const line = page.getByTestId('tl-call-line');
 			await expect(bar).toHaveAttribute('data-status', 'live', { timeout: 45_000 });
+			if (goesOn) await closeDrawer();
 			await expect(line).toContainText('Listening', { timeout: 20_000 });
 			await picture(page, testInfo, `call-listening-${suffix}`);
 			await expect(bar.getByRole('button').filter({ visible: true }), 'handle, words, camera, hang up: no file button while calls take no files').toHaveCount(4);
@@ -166,8 +173,8 @@ for (const device of [...DEVICES, IPAD]) {
 			await expect(drawer).toBeVisible();
 			await expect(bar).toBeVisible();
 			await expect(page.getByTestId('tl-conversation-user').filter({ hasText: 'ramen' })).toHaveCount(1, { timeout: 30_000 });
-			await expect(page.getByTestId('tl-conversation-user').filter({ hasText: 'capital of Germany' })).toHaveCount(1);
-			await expect(answers).toHaveCount(2, { timeout: 60_000 });
+			await expect(page.getByTestId('tl-conversation-user').filter({ hasText: 'capital of Germany' })).toHaveCount(goesOn ? 1 : 0);
+			await expect(answers).toHaveCount(goesOn ? 2 : 1, { timeout: 60_000 });
 			await picture(page, testInfo, `conversation-in-call-${suffix}`);
 			// The open conversation dims the page, never the call: hanging up stays one tap away.
 			expect
@@ -198,7 +205,7 @@ for (const device of [...DEVICES, IPAD]) {
 			await expect(drawer).toHaveCount(0);
 			await openTimeline(page, theme);
 			await handle.click();
-			await expect(answers).toHaveCount(2, { timeout: 45_000 });
+			await expect(answers).toHaveCount(goesOn ? 2 : 1, { timeout: 45_000 });
 			await expect(pastCall).toHaveCount(1);
 			await picture(page, testInfo, `conversation-after-reload-${suffix}`);
 		});

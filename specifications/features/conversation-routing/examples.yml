@@ -47,6 +47,15 @@ project:
   given: Alice picked the project "Corner shop".
   when: She types "Write a sign for the door", and then "How large is the moon?".
   then: The sign is filed in "Corner shop"; the question about the moon is filed in no project.
+call:
+- id: two-calls-two-cards
+  assertion_ids:
+  - conversation-routing.call.interim-card
+  given: Alice looks at her timeline and no card is open.
+  when: She calls and asks about herbs, hangs up, calls again and asks about eggs, then calls once more and hangs up
+    without a word.
+  then: Two new cards stand in the timeline, each with its own question and answer. Neither was there before its
+    question was said, and the third call left no card.
 privacy:
 - id: replaced-name
   assertion_ids:

@@ -818,7 +818,7 @@ specifications:
     version: 1
     status: draft
     path: features/conversation-routing
-    fingerprint: bb377a94ce81d908a8ecd4b22dba5663e9ad00ea4816a4b9fc5ab6f89902ef94
+    fingerprint: 18dd92a4dbe728f863b48be528118e9dd93f353d5c6612137e3ef8370fe6bf22
     required_applies_to:
     - rest_api
     - gui.web
@@ -11569,6 +11569,14 @@ assertions:
     specification_id: feature.conversation-routing
     type: behavior
     fingerprint: 81415256adcc5f1b4c7b654c4145e7a73dd89c064c11c560501795c1b4551d66
+    required_applies_to:
+    - rest_api
+    - gui.web
+  conversation-routing.call.interim-card:
+    specification: feature.conversation-routing@1
+    specification_id: feature.conversation-routing
+    type: behavior
+    fingerprint: 7e713c6cd1305b20962188298e7aea6fe0239e708806031abc7e9ef5ed27e0f2
     required_applies_to:
     - rest_api
     - gui.web

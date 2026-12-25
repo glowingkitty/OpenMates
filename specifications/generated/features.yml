@@ -16490,7 +16490,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 7
+  assertions: 8
   surfaces:
     web:
       status: not_run
@@ -16499,12 +16499,13 @@ features:
       assertions:
         passing: 0
         failing: 0
-        not_run: 6
+        not_run: 7
         missing: 1
-        counted: 7
+        counted: 8
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/timeline/timeline-open-chat-direct.spec.ts
+      - frontend/apps/web_app/tests/voice-call-timeline-again.spec.ts
       key_unit_tests:
       - frontend/apps/web_app/src/routes/dev/timeline/lib/data/routing.svelte.test.ts
       - frontend/apps/web_app/src/routes/dev/timeline/lib/conversation/openChatDirect.test.ts
@@ -16563,8 +16564,8 @@ features:
         passing: 0
         failing: 0
         not_run: 0
-        missing: 7
-        counted: 7
+        missing: 8
+        counted: 8
       key_tests: []
       e2e_tests: []
       key_unit_tests: []

@@ -108,6 +108,14 @@ assertions:
   depends_on:
   - models.Route
   - examples.two_requests
+- id: conversation-routing.call.interim-card
+  type: behavior
+  must: Interim, until what is said in a call is sorted onto the cards. A call started from the timeline gets a new
+    chat with a card of its own, and the card appears together with the first question. A call without a word leaves no
+    card. A call started from the opened conversation stays in that conversation. Neither the earlier conversation nor
+    the stored consent changes. One switch in the timeline's call code ends this once the sorting is live.
+  depends_on:
+  - examples.call
 - id: conversation-routing.project.default
   type: behavior
   must: New work is filed in the project the sentence names, else in the project the user picked. A question of general
@@ -166,5 +174,6 @@ examples:
   - open_card
   - two_requests
   - project
+  - call
   - privacy
   - switch

@@ -4,8 +4,9 @@
  * turns, speech, camera and billing; this module only maps its state to what the call bar
  * shows (what was said, who speaks, camera) and keeps `nav.inCall` in step with it.
  *
- * Calls run in the one conversation chat (see ../conversation/api.svelte.ts), so everything
- * said in a call is in the conversation afterwards. Nothing extra is shown after a call.
+ * Until the sorting is live a call from the timeline has a chat and a card of its own
+ * (`OWN_CHAT_PER_CALL`); a call from the opened conversation runs in that conversation. Either way
+ * the drawer shows what was said (see ../conversation/api.svelte.ts). Nothing extra is shown after a call.
  */
 import { get } from 'svelte/store';
 import { text } from '@openmates/ui/src/i18n/translations';
@@ -24,6 +25,7 @@ import {
 	conversationChatId,
 	rememberConversationChat,
 	scheduleReload,
+	showCallChat,
 	startConversation
 } from '../conversation/api.svelte';
 import { plainText } from '../conversation/plainText';
@@ -32,6 +34,20 @@ import { S } from './strings';
 import { answersOfThisCall, moodOf, spokenPart, withSaid, type Said } from './transcript';
 
 export type Speaker = 'user' | 'assistant' | 'none';
+
+/**
+ * Interim: two calls about different things are two cards. Once the orchestrator sorts what is said
+ * onto the cards, set this to false: calls then run in the one conversation again.
+ */
+export const OWN_CHAT_PER_CALL = true;
+
+/** The running call was started from the timeline and has its own chat. */
+let ownChat = false;
+
+function bind(chatId: string): void {
+	if (ownChat) showCallChat(chatId);
+	else rememberConversationChat(chatId);
+}
 
 /** Read by the shell: with this module there are calls. */
 export const tapCalls = true;
@@ -162,7 +178,7 @@ function take(state: VoiceCallState): void {
 	noteCameraError(state.cameraError);
 	call.error = state.error ? errorText(state.error) : cameraErrorText;
 
-	if (state.status === 'live' && state.chatId) rememberConversationChat(state.chatId);
+	if (state.status === 'live' && state.chatId) bind(state.chatId);
 
 	call.mood = moodOf(state);
 	if (!isRunning(state.status)) return;
@@ -280,7 +296,7 @@ function ensureSubscribed(): void {
 }
 
 /**
- * Starts a call in the one conversation. Call it directly from the tap: a phone allows sound
+ * Starts a call: in a chat of its own from the timeline, in the conversation while that is open. Call it directly from the tap: a phone allows sound
  * only there, so nothing may be awaited before the engine starts. A call that cannot start
  * says so in the call bar; this never rejects.
  */
@@ -310,9 +326,10 @@ function begin(): Promise<void> {
 	}
 	nav.inCall = true;
 	openCallCore();
-	const chatId = conversationChatId();
+	ownChat = OWN_CHAT_PER_CALL && !nav.drawer;
+	const chatId = ownChat ? null : conversationChatId();
 	return voiceCallController
-		.start(chatId ?? undefined, (bound) => rememberConversationChat(bound), whenConnected())
+		.start(chatId ?? undefined, bind, whenConnected())
 		.finally(() => {
 			if (!isRunning(get(voiceCallController).status)) closeCallCore();
 		});

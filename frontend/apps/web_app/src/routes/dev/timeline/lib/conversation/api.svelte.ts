@@ -2,8 +2,8 @@
  * The one conversation with the orchestrator (contract module of area D).
  *
  * "The conversation" is one real main chat of the user: what is typed or dictated while it is
- * open is sent into it through the input area's send path (personal data is replaced first), and
- * calls run in it. A question asked on the timeline is not part of it and gets a chat and a card
+ * open is sent into it through the input area's send path (personal data is replaced first). Until
+ * the sorting is live, a call from the timeline brings its own chat (`showCallChat`). A question asked on the timeline is not part of it and gets a chat and a card
  * of its own (`say`). The conversation may start and talk to other chats with today's orchestration
  * rules; its events become "In this answer". Its id is kept on this device only (per user)
  * until the back end gives a synced pointer. Nothing is invented: no answer, no card list,
@@ -75,6 +75,27 @@ export function conversationChatId(): string | null {
 	const stored = readStored();
 	if (stored) conversation.chatId = stored;
 	return stored;
+}
+
+/** The chat the stored consent belongs to: sentences are sorted only from there. */
+let orchestratorChatId: string | null = null;
+/** The chat of the newest call that got one of its own, while the drawer shows it. */
+let callChatId: string | null = null;
+
+/**
+ * A call with a chat of its own: the drawer shows this chat, from its first word on, and what is
+ * typed there goes into it. The chat shown before stays as it is, on its own card. The chat of the
+ * consent stays known, so neither the consent nor the sorting moves to the call.
+ */
+export function showCallChat(chatId: string): void {
+	if (callChatId === chatId) return;
+	callChatId = chatId;
+	if (conversation.chatId !== chatId) {
+		conversation.chatId = chatId;
+		conversation.items = [];
+	}
+	if (!orchestratorChatId) writeStored(chatId);
+	scheduleReload(0);
 }
 
 /** The call or the first message created the conversation chat: keep it. */
@@ -313,9 +334,12 @@ export async function say(text: string, attachments: File[] = []): Promise<void>
 			await startNewChat(parts);
 			return;
 		}
-		const chatId = await conversationOnDevice(conversationChatId, sameSender);
+		// On the timeline a sentence is sorted from the chat of the consent, not from the last call.
+		const from = () => (inConversation ? null : orchestratorChatId) ?? conversationChatId();
+		const chatId = await conversationOnDevice(from, sameSender);
+		const sorted = !orchestratorChatId || chatId === orchestratorChatId;
 		// The sentence may belong to a card; then the answer is written there.
-		if (chatId && (await routeSaid(words, attachments, chatId))) return;
+		if (chatId && sorted && (await routeSaid(words, attachments, chatId))) return;
 		// Choosing a card takes a moment as well.
 		stopIfChanged(sameSender);
 		if (!inConversation && !(chatId && orchestratorKeepsIt())) {
@@ -343,7 +367,11 @@ function applyConsent(record: ConsentRecord): void {
 	conversation.consent = record.state;
 	routing.consent = record.state === 'granted';
 	const chatId = record.orchestratorChatId;
-	if (chatId && chatId !== conversationChatId()) {
+	orchestratorChatId = chatId ?? null;
+	if (!chatId) return;
+	// The drawer keeps showing the call; the next visit starts from the chat of the consent.
+	if (callChatId) writeStored(chatId);
+	else if (chatId !== conversationChatId()) {
 		// The conversation was started on another device: it is the same one here.
 		conversation.chatId = chatId;
 		writeStored(chatId);

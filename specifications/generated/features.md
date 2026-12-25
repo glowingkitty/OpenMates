@@ -110,7 +110,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | [Webhooks](#webhooks) | impl | impl |  | impl | impl | impl | — | — | on (no flag) | on (no flag) | unverified |
 | [Website and Web App Language Preferences](#language-preferences) | **FAIL** 2/5 | impl |  | impl | impl | partial 1/5 | — | — | on (no flag) | on (no flag) | v0.5.0-alpha |
 | [Wellbeing Support In Chats](#wellbeing-support) | not run 0/9 | planned |  | planned | — | not run 0/9 | — | — | on (no flag) | on (no flag) | unverified |
-| [Which Card a Sentence Belongs To](#conversation-routing) | not run 0/7 | — |  | — | — | ? | — | — | on (no flag) | on (no flag) | unverified |
+| [Which Card a Sentence Belongs To](#conversation-routing) | not run 0/8 | — |  | — | — | ? | — | — | on (no flag) | on (no flag) | unverified |
 | [Wikipedia Mentions](#wikipedia-mentions) | **FAIL** 2/14 | wip |  | not run 0/14 | impl | not run 0/14 | not run 0/14 | not run 0/14 | on (no flag) | on (no flag) | v0.19.0 |
 | [Workspace Shell](#workspace-shell) | **FAIL** 6/15 | tested 2/2 |  | — | **FAIL** 0/1 | **live** 1/1 | — | — | on (no flag) | on (no flag) | v0.11.0-alpha |
 
@@ -3313,18 +3313,18 @@ Risk signals scored in the existing preprocessing call, a rolling level kept cli
 
 In the timeline interface each sentence typed to the one conversation goes to the card it belongs to: the one in Now, an earlier one it names, or a new one.
 
-- Specifications: [feature.conversation-routing](../../specifications/features/conversation-routing/specification.yml) (draft) · 7 assertion(s)
+- Specifications: [feature.conversation-routing](../../specifications/features/conversation-routing/specification.yml) (draft) · 8 assertion(s)
 - Flags: none · dev on (no flag) · prod on (no flag) · release unverified
 
 <details><summary>Tests per surface</summary>
 
 | Surface | Status | Assertions | Proof |
 |---|---|---|---|
-| Web | not run 0/7 | 0 pass · 0 fail · 6 not run · 1 no test | [timeline-open-chat-direct.spec.ts](../../frontend/apps/web_app/tests/timeline/timeline-open-chat-direct.spec.ts)<br>2 unit test file(s), e.g. [routing.svelte.test.ts](../../frontend/apps/web_app/src/routes/dev/timeline/lib/data/routing.svelte.test.ts), [openChatDirect.test.ts](../../frontend/apps/web_app/src/routes/dev/timeline/lib/conversation/openChatDirect.test.ts) |
+| Web | not run 0/8 | 0 pass · 0 fail · 7 not run · 1 no test | [timeline-open-chat-direct.spec.ts](../../frontend/apps/web_app/tests/timeline/timeline-open-chat-direct.spec.ts)<br>[voice-call-timeline-again.spec.ts](../../frontend/apps/web_app/tests/voice-call-timeline-again.spec.ts)<br>2 unit test file(s), e.g. [routing.svelte.test.ts](../../frontend/apps/web_app/src/routes/dev/timeline/lib/data/routing.svelte.test.ts), [openChatDirect.test.ts](../../frontend/apps/web_app/src/routes/dev/timeline/lib/conversation/openChatDirect.test.ts) |
 | Apple | — | — | — |
 | CLI | — | — | — |
 | TUI | — | — | — |
-| REST API | ? | 0 pass · 0 fail · 0 not run · 7 no test | — |
+| REST API | ? | 0 pass · 0 fail · 0 not run · 8 no test | — |
 | npm SDK | — | — | — |
 | PyPI SDK | — | — | — |
 
