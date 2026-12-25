@@ -10,7 +10,8 @@
  * "running" while the chat is processing (`runningChatIds`) or waits for its first answer, else
  * "needs you" when its stored card details hold a question that is still open
  * (`cardMetaState.ts`), else "done". Chats without card details show only what the chat itself
- * has. Nothing is invented.
+ * has. Nothing is invented. A visitor's chats are the ones the app keeps on this device for this
+ * tab (`anonymousChatStorage`); there is no server list behind them.
  */
 import { get } from 'svelte/store';
 import { chatDB, chatSyncService, userProfile, websocketStatus, phasedSyncState, type Chat } from '@repo/ui';
@@ -20,10 +21,12 @@ import { runningChatIds } from '@openmates/ui/src/stores/chatActivityStore';
 import { chatMetadataCache, CHAT_METADATA_KEY_READY_EVENT } from '@openmates/ui/src/services/chatMetadataCache';
 import { knownMentionProjectName, loadFirstMessageDisplayTitle } from '@openmates/ui/src/services/chatFirstMessageTitle';
 import { firstMessageDisplayTitle } from '@openmates/ui/src/utils/chatDisplayTitle';
+import { anonymousChatStorage } from '@openmates/ui/src/services/anonymousChatStorage';
 import { hiddenChatService } from '@openmates/ui/src/services/hiddenChatService';
 import { PROJECTS_CHANGED_EVENT } from '@openmates/ui/src/services/projectBrowserEvents';
 import { pickNow, type CardMeta, type TimelineCard, type TimelineSections } from '../core/types';
 import { landed, nav } from '../core/nav.svelte';
+import { visitor } from '../shell/visitor.svelte';
 import { projectOfChat, loadProjects } from './projectList.svelte';
 import { hashId } from './projectListLinks';
 import { dayKeyOf, dayLabel } from './days';
@@ -108,6 +111,8 @@ let scopeTotal: number | null = null;
 let olderBlockedUntil = 0;
 let firstSyncDone = false;
 let started = false;
+/** Counts starts and stops: what was read for a visitor is never shown to the account that signs in. */
+let run = 0;
 
 const ms = (t: number | undefined | null): number => (!t ? 0 : t < 1e12 ? t * 1000 : t);
 
@@ -332,6 +337,10 @@ function rebuild(): void {
 	timeline.total = scopeTotal ?? (typeof account === 'number' ? account : null);
 	// Only the server's own paging decides that nothing is left; card counts can include local drafts.
 	timeline.complete = !serverHasMore || (timeline.total !== null && timeline.total <= serverOffset);
+	if (visitor.here) {
+		timeline.total = rows.size;
+		timeline.complete = true;
+	}
 	timeline.ready ||= cards.length > 0 || firstSyncDone;
 
 	if (waitTimer) clearTimeout(waitTimer);
@@ -394,16 +403,22 @@ function readDb(): Promise<void> {
 		readAgain = true;
 		return reading;
 	}
+	let mine = run;
 	reading = (async () => {
 		try {
 			do {
 				readAgain = false;
+				mine = run;
 				const team = get(activeTeamId) ?? null;
-				const chats = await chatDB.getAllChats(undefined, { teamId: team, rootsOnly: true });
+				/** Another team, another person or no timeline by now: read again, if anybody is there. */
+				const stale = () => mine !== run || team !== (get(activeTeamId) ?? null);
+				const chats = visitor.here
+					? await anonymousChatStorage.getAllChats()
+					: await chatDB.getAllChats(undefined, { teamId: team, rootsOnly: true });
 				const kept = chats.filter(keep).sort((a, b) => timeOf(b) - timeOf(a));
 				if (fromDb.size === 0 && kept.length > FIRST_CARDS) {
 					const newest = await Promise.all(kept.slice(0, FIRST_CARDS).map(rowOf));
-					if (team === (get(activeTeamId) ?? null)) {
+					if (!stale()) {
 						for (const row of newest) fromDb.set(row.chat.chat_id, row);
 						rebuild();
 					}
@@ -412,14 +427,18 @@ function readDb(): Promise<void> {
 					const before = fromDb.get(chat.chat_id);
 					return before && stillGood(before, chat) ? Promise.resolve({ ...before, chat }) : rowOf(chat);
 				});
-				if (team !== (get(activeTeamId) ?? null)) {
-					readAgain = true;
+				if (stale()) {
+					readAgain = started;
 					continue;
 				}
 				fromDb.clear();
 				for (const row of rows) fromDb.set(row.chat.chat_id, row);
 				await openLocked();
 				await nameLate();
+				if (stale()) {
+					readAgain = started;
+					continue;
+				}
 				rebuild();
 				retryWords(rows);
 				const known = [...new Map([...fromServer, ...fromDb]).values()];
@@ -435,10 +454,13 @@ function readDb(): Promise<void> {
 			if (timeline.error === READ_FAILED) timeline.error = null;
 		} catch (error) {
 			console.error('[timeline] reading chats failed:', error);
+			if (mine !== run) return;
 			timeline.error = READ_FAILED;
 			timeline.ready = true;
 		} finally {
 			reading = null;
+			// It failed for whoever was here before; the one who is here now still has to be read.
+			if (started && mine !== run) void readDb();
 		}
 	})();
 	return reading;
@@ -527,7 +549,7 @@ const SYNC_EVENTS = [
 	'phasedSyncComplete',
 	'cachePrimed'
 ];
-const WINDOW_EVENTS = ['localChatListChanged', 'chatHidden', 'chatUnhidden', 'hiddenChatsLocked', CHAT_METADATA_KEY_READY_EVENT];
+const WINDOW_EVENTS = ['localChatListChanged', 'anonymousChatsUpdated', 'chatHidden', 'chatUnhidden', 'hiddenChatsLocked', CHAT_METADATA_KEY_READY_EVENT];
 
 let debounce: ReturnType<typeof setTimeout> | null = null;
 function soon(): void {
@@ -570,6 +592,7 @@ async function loadProjectsCalmly(force: boolean): Promise<void> {
 export function startTimeline(): () => void {
 	if (started) return () => {};
 	started = true;
+	const mine = ++run;
 	const offRunning = runningChatIds.subscribe((ids) => {
 		running = new Set(ids);
 		for (const id of ids) hasRun.add(id);
@@ -596,7 +619,14 @@ export function startTimeline(): () => void {
 		firstSyncDone = true;
 		void readDb();
 	};
-	const offSync = phasedSyncState.subscribe((s) => s.initialSyncCompleted && firstSync());
+	const guest = visitor.here;
+	/** Nothing is on its way from a server: what is on this device is everything. */
+	const firstRead = () => {
+		if (mine !== run) return;
+		firstSyncDone = true;
+		rebuild();
+	};
+	const offSync = phasedSyncState.subscribe((s) => !guest && s.initialSyncCompleted && firstSync());
 	const firstSyncTimer = setTimeout(firstSync, FIRST_SYNC_MAX_MS);
 	const onSync = () => {
 		keyTries = 0;
@@ -614,10 +644,14 @@ export function startTimeline(): () => void {
 	for (const e of SYNC_EVENTS) chatSyncService.addEventListener(e, onSync);
 	for (const e of WINDOW_EVENTS) window.addEventListener(e, soon);
 	window.addEventListener(PROJECTS_CHANGED_EVENT, onProjects);
-	void loadProjectsCalmly(false);
-	void readDb();
+	if (guest) void readDb().then(firstRead);
+	else {
+		void loadProjectsCalmly(false);
+		void readDb();
+	}
 	return () => {
 		started = false;
+		run++;
 		offRunning();
 		offMovingOn();
 		offTeam();
@@ -632,5 +666,10 @@ export function startTimeline(): () => void {
 		for (const e of SYNC_EVENTS) chatSyncService.removeEventListener(e, onSync);
 		for (const e of WINDOW_EVENTS) window.removeEventListener(e, soon);
 		window.removeEventListener(PROJECTS_CHANGED_EVENT, onProjects);
+		if (!guest) return;
+		// Whoever signs in now starts with their own chats.
+		fromDb.clear();
+		firstSyncDone = false;
+		Object.assign(timeline, { ready: false, all: [], sections: { past: [], running: [], next: [], forYou: [] }, total: null, complete: false, fresh: null });
 	};
 }

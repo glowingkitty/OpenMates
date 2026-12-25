@@ -13,6 +13,7 @@
 	import { nav } from '../core/nav.svelte';
 	import { timeline } from '../data/cards.svelte';
 	import { messageOf, pictureOf } from '../data/cardPictures.svelte';
+	import { summaryOf } from '../timeline/parts';
 	import { input } from '../input/inputState.svelte';
 	import Scene from './Scene.svelte';
 	import { NO_CARD, askStarter } from './starters.svelte';
@@ -45,7 +46,11 @@
 	$effect(() => {
 		if (over) return;
 		if (!on) {
-			if (isNew) on = true;
+			if (isNew) {
+				// An address can name a summary; without any chat there is nothing in it.
+				if (nav.open?.kind === 'summary') nav.open = null;
+				on = true;
+			}
 			else if (timeline.all.length > 0) over = true;
 		} else if (nav.open || nav.view !== 'timeline' || (timeline.all.length > 0 && !timeline.sections.now)) end();
 	});
@@ -87,6 +92,8 @@
 			const area = root!.getBoundingClientRect();
 			const slot = card ? slotIn(root!, area) : null;
 			if (slot && calm) return end();
+			// In the morning and evening the summary takes the place of the large card once an answer is finished.
+			if (!slot && (leaving || (card && summaryOf(nav.dayPart)))) return end();
 			// Until the chat is saved the picture waits full; after a failed try the words come back.
 			if (slot) s += step;
 			else s = asking ? Math.min(s + step, TIME.shrink[0]) : Math.max(0, s - step);
@@ -337,8 +344,12 @@
 	:global(.tl-root:has(> .first.hello) > .stage) {
 		visibility: hidden;
 	}
+	/* It goes at once: a slow fade would show the button over the picture just opened. */
+	:global(.tl-root:has(> .first) .stage .pill2) {
+		transition: none;
+	}
 	/* The strips at the window edges (shell.css) continue the picture while it fills the screen. */
-	:global(html body:has(.tl-root > .first) .safari-browser-tint-sampler) {
+	:global(html body:has(.tl-root > .first:not(.hello)) .safari-browser-tint-sampler) {
 		transition: background-color 0.25s;
 	}
 	:global(html body:has(.tl-root > .first.hello) .safari-browser-tint-sampler) {

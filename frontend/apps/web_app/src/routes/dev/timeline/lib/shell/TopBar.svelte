@@ -13,6 +13,8 @@
 	import ProfilePicture from '../settings/ProfilePicture.svelte';
 	import { projectList } from '../data/projectList.svelte';
 	import { VIEW_ITEMS } from './views';
+	import { askLogin } from './session.svelte';
+	import { visitor } from './visitor.svelte';
 	import { pathTo } from '../settings/pageList';
 	import { PAGES } from '../settings/pages/list';
 	import { closePage, openPage, openTitle, pageToClose, settingsPlace } from '../settings/place.svelte';
@@ -62,6 +64,7 @@
 	}
 
 	function openSettings(): void {
+		if (visitor.here) return askLogin();
 		if (nav.view === 'settings') return settingsPlace.page ? openPage('') : undefined;
 		settingsPlace.page = '';
 		go({ view: 'settings', open: null });

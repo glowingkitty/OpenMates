@@ -39,6 +39,8 @@ export const S = {
 	/** While the check for personal data runs, before anything is sent. */
 	checking: 'Checking your message',
 	notSent: 'Not sent yet. Tap to try again.',
+	/** In front of the reason, when only an account helps. */
+	notSentYet: 'Not sent yet.',
 	/** On top, about words that wait in the draft of the card that was left. */
 	notSentElsewhere: 'Not sent. Try again',
 	cannotAdd: (name: string): string => `${name} cannot be added`,

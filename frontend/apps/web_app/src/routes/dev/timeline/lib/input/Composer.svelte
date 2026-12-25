@@ -24,6 +24,8 @@
 	import type { Part } from './composerSend';
 	import { onDrawingBack } from '../draw/handoff';
 	import { S } from './strings';
+	import { askLogin } from '../shell/session.svelte';
+	import { visitor } from '../shell/visitor.svelte';
 
 	let { pendingKey = $bindable() }: { pendingKey: string | null } = $props();
 
@@ -292,7 +294,9 @@
 		</p>
 	{:else if input.notSent !== null}
 		<p class="notsent" role="alert">
-			{#if input.notSent}
+			{#if input.notSent && input.notSent === visitor.refused}
+				<button type="button" onclick={askLogin} data-testid="tl-needs-account">{S.notSentYet} {input.notSent}</button>
+			{:else if input.notSent}
 				<span data-testid="tl-cannot-add">{input.notSent}</span>
 			{:else}
 				<button type="button" onclick={() => void send()} data-testid="tl-not-sent">{S.notSent}</button>
@@ -439,7 +443,8 @@
 	.notsent button {
 		min-height: 44px;
 		margin: -12px 0;
-		padding: 0;
+		/* Several lines push the words down instead of lying over them. */
+		padding: 12px 0;
 		border: 0;
 		background: none;
 		font: inherit;

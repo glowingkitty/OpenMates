@@ -6,17 +6,18 @@
   `?theme=` and `?day=` in the URL); the place is mirrored in the URL for deep links.
 -->
 <script lang="ts">
-	import { onMount } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import { Login } from '@repo/ui';
 	import { theme } from '@openmates/ui/src/stores/theme';
 	import { nav, go, opening } from '../core/nav.svelte';
 	import Glyph from '../core/Glyph.svelte';
-	import { session, boot, loginSucceeded } from './session.svelte';
+	import { session, askLogin, boot, loginSucceeded } from './session.svelte';
 	import { leaveTimeline } from './deviceChoices';
 	import { readUrl, writeUrl, pending, type Overrides } from './urlState';
 	import { projectList } from '../data/projectList.svelte';
 	import { timeline } from '../data/cards.svelte';
 	import { startTimeline } from '../data/source';
+	import { startForYou } from '../data/forYou.svelte';
 	import { VIEW_ITEMS } from './views';
 	import TopBar from './TopBar.svelte';
 	import AppEvents from './AppEvents.svelte';
@@ -76,7 +77,28 @@
 		writeUrl(overrides);
 	});
 
+	/** The timeline is open: with an account, or for a visitor without one. */
+	const visiting = $derived(session.phase === 'visiting' && !needsAccount(nav.view));
+	const inside = $derived(session.phase === 'signedIn' || visiting);
+	/** Projects, tasks, workflows and settings belong to an account, whatever way leads there. */
+	function needsAccount(view: string): boolean {
+		return view !== 'timeline' && view !== 'months';
+	}
+	$effect(() => {
+		// An address or Back can name such a view; it opens after the login.
+		if (session.phase === 'visiting' && !visiting) untrack(askLogin);
+	});
+
 	let stopTimeline: (() => void) | null = null;
+	$effect(() => {
+		// What it reads while starting must not start it again.
+		if (!visiting) return;
+		return untrack(() => {
+			// The ideas are the app's general questions; what is next would read an account's plans.
+			const stops = [startTimeline(), startForYou()];
+			return () => stops.forEach((stop) => stop());
+		});
+	});
 	$effect(() => {
 		if (session.phase !== 'signedIn' || stopTimeline) return;
 		const stops = [startTimeline(), startParts()];
@@ -130,6 +152,7 @@
 
 	function pick(view: (typeof VIEW_ITEMS)[number]['view']): void {
 		menuOpen = false;
+		if (visiting && needsAccount(view)) return askLogin();
 		if (view !== nav.view) go({ view, open: null });
 	}
 
@@ -164,7 +187,7 @@
 	style:--tl-bar-room={opening.ahead && stage ? `${stage.offsetTop}px` : undefined}
 	class:tl={nav.view === 'timeline'}
 	data-theme={nav.dark ? 'dark' : undefined}
-	data-testid={session.phase === 'signedIn' && timeline.ready ? 'tl-ready' : 'tl-root'}
+	data-testid={inside && timeline.ready ? 'tl-ready' : 'tl-root'}
 	data-phase={session.phase}
 	data-view={nav.view}
 	role="presentation"
@@ -173,7 +196,7 @@
 >
 	{#if session.phase === 'checking'}
 		<div class="gate" data-testid="tl-checking"><p>Opening your timeline…</p></div>
-	{:else if session.phase === 'signedIn'}
+	{:else if inside}
 		<!-- An opened card or summary brings its own header with the back button. -->
 		{#if !nav.open || opening.ahead}<TopBar onMenu={() => (menuOpen = true)} />{/if}
 
@@ -224,11 +247,11 @@
 		</main>
 
 		<div class="bottom" data-testid="tl-bottom">
-			<Handle />
-			{#if nav.inCall && calls}<CallBar />{:else}<InputBar />{/if}
+			{#if !visiting}<Handle />{/if}
+			{#if nav.inCall && calls && !visiting}<CallBar />{:else}<InputBar />{/if}
 		</div>
 		<FirstScreen />
-		<ConversationDrawer />
+		{#if !visiting}<ConversationDrawer />{/if}
 	{/if}
 </div>
 
@@ -240,7 +263,7 @@
 	</div>
 {/if}
 
-{#if session.phase === 'signedIn'}<AppEvents />{/if}
+{#if inside}<AppEvents />{/if}
 
 <!-- Outside the root: its own overlay styles, as on the main page, but below the header. -->
 <Notices />

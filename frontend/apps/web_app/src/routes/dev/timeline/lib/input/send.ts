@@ -10,6 +10,7 @@ import { loadConversation } from '../card/peers';
 import { namesAnotherCard } from '../data/routing.svelte';
 import { drawingSent } from '../draw/handoff';
 import { ink } from '../draw/ink.svelte';
+import { NeedsAccountError, visitor } from '../shell/visitor.svelte';
 import { CannotAddError, sendParts, type Part } from './composerSend';
 import { draftPlace, inField, takeSent, type Taken } from './drafts';
 import { input, showToast } from './inputState.svelte';
@@ -43,7 +44,8 @@ export async function submit(content: Part[], taken: Taken): Promise<boolean> {
 		// Read at the press, as all of the above: the person may have moved on before it leaves.
 		const about = open && input.about?.cardId === open.id ? input.about : null;
 		const drawn = ink.handedOff;
-		const conversation = await loadConversation();
+		// The one conversation belongs to an account; a visitor's question is a chat of its own.
+		const conversation = visitor.here ? undefined : await loadConversation();
 		const [words, ...more] = parts;
 		// Words that name another card go the way of the conversation, which sends them there.
 		const elsewhere = open && conversation && !drawn && more.length === 0 && typeof words === 'string'
@@ -72,7 +74,7 @@ export async function submit(content: Part[], taken: Taken): Promise<boolean> {
 		console.error('[timeline/input] sending failed', err);
 		// The words stay in the field, with a line above them that stays until the next try.
 		// Technical reasons are in the log only.
-		const reason = err instanceof CannotAddError ? err.message : '';
+		const reason = err instanceof CannotAddError || err instanceof NeedsAccountError ? err.message : '';
 		if (inField(place)) input.notSent = reason;
 		// They wait in the draft of their place.
 		else showToast(reason || S.notSentElsewhere, true);
@@ -84,7 +86,8 @@ export async function submit(content: Part[], taken: Taken): Promise<boolean> {
 }
 
 export async function startNewChat(parts: Part[]): Promise<void> {
-	const chatId = crypto.randomUUID();
-	await sendParts(chatId, parts);
+	let chatId = crypto.randomUUID();
+	// The app gives a visitor's chat an id of its own.
+	await sendParts(chatId, parts, { onLocalMessage: (message) => (chatId = message.chat_id as typeof chatId) });
 	nav.freshCardId = chatId;
 }

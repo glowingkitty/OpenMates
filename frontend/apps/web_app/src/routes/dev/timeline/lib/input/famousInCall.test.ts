@@ -33,6 +33,7 @@ vi.mock('@openmates/ui/src/stores/teamStore', () => ({
 	getActiveTeamContextSnapshot: () => ({ teamId: null, epoch: 0 }),
 	isActiveTeamContext: () => true
 }));
+vi.mock('../shell/visitor.svelte', () => ({ visitor: { here: false }, NeedsAccountError: class extends Error {} }));
 vi.mock('./finishedBefore', () => ({}));
 vi.mock('../chat/refused.svelte', () => ({}));
 vi.mock('./privateDetails.svelte', () => ({ sharedIds: async () => new Set<string>() }));

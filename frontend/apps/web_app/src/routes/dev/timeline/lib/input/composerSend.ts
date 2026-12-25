@@ -9,6 +9,8 @@
  */
 import type { Editor as EditorType } from '@openmates/ui/node_modules/@tiptap/core/dist/index.js';
 import { get } from 'svelte/store';
+import { chatSyncService } from '@repo/ui';
+import { NeedsAccountError, visitor } from '../shell/visitor.svelte';
 import { notificationStore, text, userProfile, type Message } from '@repo/ui';
 import { nav } from '../core/nav.svelte';
 import { getActiveTeamContextSnapshot, isActiveTeamContext } from '@openmates/ui/src/stores/teamStore';
@@ -98,7 +100,7 @@ function uploadsDone(editor: EditorType): Promise<void> {
  * id before and after), so words sent right after opening the page wait for that id first.
  */
 function accountLoaded(): Promise<void> {
-	if (get(userProfile).user_id) return Promise.resolve();
+	if (visitor.here || get(userProfile).user_id) return Promise.resolve();
 	return new Promise((resolve, reject) => {
 		const timer = setTimeout(() => {
 			off();
@@ -205,7 +207,37 @@ function inTurn<T>(send: () => Promise<T>): Promise<T> {
 	return mine;
 }
 
+/** What the send path says to a visitor whose free questions are used up; here the field says it. */
+const USED_UP = 'chat.anonymous_free_usage.daily_credits_exhausted';
+
+/**
+ * For a visitor the send path returns only when the whole answer is there. The question is out as
+ * soon as its answer begins; a refusal comes before that, or as the end of `sending`.
+ */
+async function untilAnswered(chatId: () => string | null, sending: () => Promise<boolean>): Promise<boolean> {
+	let began = (): void => {};
+	const answering = new Promise<true>((resolve) => (began = () => resolve(true)));
+	const look = (e: Event): void => {
+		const detail = (e as CustomEvent<{ chat_id?: string }>).detail;
+		if (detail?.chat_id && detail.chat_id === chatId()) began();
+	};
+	const signs = ['aiTypingStarted', 'aiMessageChunk'];
+	for (const sign of signs) chatSyncService.addEventListener(sign, look);
+	const whole = quietly([get(text)(USED_UP)], sending)
+		.then(({ result, said }) => {
+			if (!result && said.length > 0) throw new NeedsAccountError(get(text)('enter_message.guest_access_usage_limit'));
+			return result;
+		})
+		.finally(() => {
+			for (const sign of signs) chatSyncService.removeEventListener(sign, look);
+		});
+	// After its answer began, the chat itself shows what became of it.
+	whole.catch((error: unknown) => console.info('[timeline/input] the question ended with', error instanceof Error ? error.name : 'unknown'));
+	return Promise.race([whole, answering]);
+}
+
 export async function sendParts(chatId: string, parts: Part[], hooks: SendHooks = {}): Promise<void> {
+	if (visitor.here && parts.some((part) => typeof part !== 'string')) throw new NeedsAccountError(get(text)('enter_message.guest_access_file_requires_account'));
 	const [{ Editor }, { getEditorExtensions }, { handleSend }, { processFiles }] = await Promise.all([
 		import('@openmates/ui/node_modules/@tiptap/core/dist/index.js'),
 		import('@openmates/ui/src/components/enter_message/editorConfig'),
@@ -216,6 +248,7 @@ export async function sendParts(chatId: string, parts: Part[], hooks: SendHooks 
 		extensions: getEditorExtensions(),
 		content: { type: 'doc', content: [{ type: 'paragraph' }] }
 	});
+	let over: Promise<unknown> = Promise.resolve();
 	try {
 		for (const part of parts) {
 			if (typeof part === 'string') {
@@ -233,7 +266,8 @@ export async function sendParts(chatId: string, parts: Part[], hooks: SendHooks 
 		await uploadsDone(editor);
 		await accountLoaded();
 		const sameSender = senderNow();
-		const accepted = await inTurn(() => {
+		let sentIn: string | null = null;
+		const go = (): Promise<boolean> => inTurn(() => {
 			// It was written by whoever was signed in when it was sent, not by who is after the wait.
 			if (!sameSender()) throw new NotSentError();
 			let leftField = false;
@@ -249,6 +283,7 @@ export async function sendParts(chatId: string, parts: Part[], hooks: SendHooks 
 							leftField = true;
 							checked();
 							const message = detail?.message as Message;
+							sentIn = message.chat_id;
 							settled = waitAtMost(until, chatId, message.message_id);
 							hooks.onLocalMessage?.(message);
 						}
@@ -272,11 +307,18 @@ export async function sendParts(chatId: string, parts: Part[], hooks: SendHooks 
 				settled();
 			});
 		});
+		const accepted = await (visitor.here
+			? untilAnswered(() => sentIn, () => {
+					const sending = go();
+					over = sending.catch(() => {});
+					return sending;
+				})
+			: go());
 		if (!accepted) {
 			console.error(`[timeline/input] the send path stopped at: ${lastSendSteps()}`);
 			throw new NotSentError();
 		}
 	} finally {
-		setTimeout(() => editor.destroy(), DESTROY_DELAY_MS);
+		void over.then(() => setTimeout(() => editor.destroy(), DESTROY_DELAY_MS));
 	}
 }

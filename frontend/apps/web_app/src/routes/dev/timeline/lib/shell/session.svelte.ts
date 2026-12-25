@@ -6,7 +6,8 @@
  *   otherwise `initialize()`; IndexedDB + chat keys (`cryptoReady`) in parallel.
  * The WebSocket connects by itself once `authStore.isAuthenticated` is true, and
  * `chatSyncService` starts the phased sync when it connects, so nothing here re-implements
- * transport or sync. Signed out: the existing login (`Login`) is shown unchanged.
+ * transport or sync. Signed out: a visitor who may ask without an account gets the timeline
+ * (mayVisit.ts), everyone else the existing login (`Login`), unchanged.
  */
 import { get } from 'svelte/store';
 import {
@@ -23,8 +24,9 @@ import {
 } from '@repo/ui';
 import { bindAccountCore } from './accountCore';
 import { CHOICES_UNREAD, enterTimeline, holdQuestions, readDeviceChoices } from './deviceChoices';
+import { visitor } from './visitor.svelte';
 
-export type Phase = 'checking' | 'signedOut' | 'signedIn';
+export type Phase = 'checking' | 'signedOut' | 'visiting' | 'signedIn';
 
 export const session = $state<{ phase: Phase; error: string | null }>({ phase: 'checking', error: null });
 
@@ -61,10 +63,17 @@ function bindCore(): void {
 	void bindAccountCore(() => session.phase === 'signedIn');
 }
 
+/** A visitor wants an account, or needs one for what they just did. */
+export function askLogin(): void {
+	if (session.phase === 'visiting') session.phase = 'signedOut';
+	visitor.here = false;
+}
+
 export async function boot(): Promise<void> {
 	enterTimeline();
 	session.phase = 'checking';
 	session.error = null;
+	visitor.here = false;
 	try {
 		if ((await getKeyFromStorage()) && !(await readDeviceChoices())) return refuse();
 		const local = await hasLocalAuth();
@@ -77,11 +86,13 @@ export async function boot(): Promise<void> {
 		// A session without the master key on this device cannot decrypt anything: sign in again.
 		const signedIn = ok && (await hasLocalAuth());
 		if (signedIn) await cryptoReady;
-		session.phase = signedIn ? 'signedIn' : 'signedOut';
+		visitor.here = !signedIn && !ok && (await (await import('./mayVisit')).mayVisit());
+		session.phase = signedIn ? 'signedIn' : visitor.here ? 'visiting' : 'signedOut';
 		if (signedIn) bindCore();
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
 		console.error('[timeline] sign-in check failed:', error);
+		visitor.here = false;
 		session.error = `Sign-in could not be checked: ${message}`;
 		session.phase = 'signedOut';
 	}
@@ -106,6 +117,7 @@ export async function loginSucceeded(detail: LoginSuccessDetail): Promise<void> 
 	if (get(isInSignupProcess)) isInSignupProcess.set(false);
 	if (!(await readDeviceChoices())) return refuse();
 	session.error = null;
+	visitor.here = false;
 	const id = detail.user?.id;
 	if (id) userProfile.update((p) => ({ ...p, user_id: id }));
 	setAuthenticatedState();

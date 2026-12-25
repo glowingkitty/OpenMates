@@ -153,7 +153,9 @@ async function reload(chatId: string, gen: number): Promise<void> {
 		const complete = onServer > 0 && rows.length >= onServer && chat?.message_window_has_more_before !== true;
 		thread.hasOlder = olderOnServer ?? (chat?.message_window_has_more_before === true || rows.length < onServer);
 		thread.error = null;
-		if (!asked && !complete && !(rows.length > 0 && isBeingCreated(chatId))) {
+		// A visitor's chat is on this device only.
+		if (chat?.is_anonymous) thread.hasOlder = false;
+		if (!chat?.is_anonymous && !asked && !complete && !(rows.length > 0 && isBeingCreated(chatId))) {
 			void askServer(chatId, gen);
 		} else if (!asking) {
 			waitForKey(chatId, gen, rows.length > 0 && thread.messages.length === 0);

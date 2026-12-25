@@ -5,7 +5,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const app = vi.hoisted(() => {
 	vi.stubGlobal('$state', <T>(value: T): T => value);
-	return { order: [] as string[], saved: null as unknown, key: true as boolean, wrote: 0 };
+	return { order: [] as string[], saved: null as unknown, key: true as boolean, guests: false as boolean, wrote: 0 };
 });
 const profile = writable<Record<string, unknown>>({});
 const auth = writable({ isInitialized: true, isAuthenticated: true });
@@ -30,6 +30,7 @@ vi.mock('@openmates/ui/src/services/userDB', () => ({
 	}
 }));
 vi.mock('@openmates/ui/src/stores/signupState', () => ({ isInSignupProcess: writable(false) }));
+vi.mock('./mayVisit', () => ({ mayVisit: async () => app.guests }));
 vi.mock('./accountCore', () => ({ bindAccountCore: vi.fn() }));
 vi.mock('@repo/ui', () => {
 	const signIn = async () => {
@@ -57,7 +58,8 @@ vi.mock('@repo/ui', () => {
 
 import { modelRoutingRestrictionsForTurn } from '../../../../../../../../packages/ui/src/services/modelRoutingRestrictions';
 import { CHOICES_UNREAD, enterTimeline, leaveTimeline, readDeviceChoices } from './deviceChoices';
-import { boot, loginSucceeded, session } from './session.svelte';
+import { askLogin, boot, loginSucceeded, session } from './session.svelte';
+import { visitor } from './visitor.svelte';
 
 const CHOICES = { disabled_ai_models: ['model-a'], disabled_ai_servers: { 'model-b': ['server-c'] }, server_region_preference: 'global' };
 
@@ -71,6 +73,7 @@ beforeEach(() => {
 	app.order = [];
 	app.saved = { ...CHOICES, username: 'old name', credits: 5 };
 	app.key = true;
+	app.guests = false;
 	profile.set({});
 	vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
@@ -120,6 +123,30 @@ it('without a key nothing is read, and a login reads them first', async () => {
 	expect(app.order).toEqual(['sign-in', 'read', 'known', 'signed in']);
 	expect(session.phase).toBe('signedIn');
 	expect(get(profile)).toMatchObject(CHOICES);
+});
+
+it('a visitor gets in without an account, nothing is read, and the login ends the visit', async () => {
+	app.key = false;
+	app.guests = true;
+	await boot();
+	expect(app.order).toEqual(['sign-in']);
+	expect(session).toMatchObject({ phase: 'visiting', error: null });
+	expect(visitor.here).toBe(true);
+	expect(rules, 'no question goes out as if it came from an account').toThrow();
+	askLogin();
+	expect(session.phase).toBe('signedOut');
+	expect(visitor.here).toBe(false);
+	app.key = true;
+	await loginSucceeded({ user: { id: 'u' } });
+	expect(session.phase).toBe('signedIn');
+	expect(get(profile)).toMatchObject(CHOICES);
+});
+
+it('with an account nobody is a visitor', async () => {
+	app.guests = true;
+	await boot();
+	expect(session.phase).toBe('signedIn');
+	expect(visitor.here).toBe(false);
 });
 
 it('holds every question from the start until the choices are read, and saves nothing of it', async () => {

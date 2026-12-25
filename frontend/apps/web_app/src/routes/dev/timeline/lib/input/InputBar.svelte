@@ -28,6 +28,7 @@
 	import { loadQuery } from '../shell/urlState';
 	import { loadCall, type CallModule } from '../card/peers';
 	import { S } from './strings';
+	import { visitor } from '../shell/visitor.svelte';
 
 	/** Hold time before dictation starts (prototype: 380 ms). */
 	const HOLD_MS = 380;
@@ -63,7 +64,8 @@
 	$effect.pre(() => moveFiles());
 
 	function tap(): void {
-		if (!callModule?.tapCalls) return dictate(2);
+		// A call belongs to an account.
+		if (visitor.here || !callModule?.tapCalls) return dictate(2);
 		input.plusOpen = false;
 		callModule.startCall().catch((err: unknown) => {
 			console.error('[timeline/input] the call did not start', err);
@@ -211,7 +213,7 @@
 			<button
 				class="b call"
 				data-testid="tl-mic"
-				aria-label={callModule?.tapCalls ? S.micCall : S.mic}
+				aria-label={callModule?.tapCalls && !visitor.here ? S.micCall : S.mic}
 				onpointerdown={onMicDown}
 				onkeydown={onMicKey}
 				oncontextmenu={(e) => e.preventDefault()}

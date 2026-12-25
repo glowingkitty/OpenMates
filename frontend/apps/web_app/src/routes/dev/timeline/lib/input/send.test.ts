@@ -15,6 +15,7 @@ const sendPartsToCard = vi.hoisted(() => vi.fn());
 const showToast = vi.hoisted(() => vi.fn());
 vi.mock('../core/nav.svelte', () => ({ nav }));
 vi.mock('./inputState.svelte', () => ({ input, showToast }));
+vi.mock('../shell/visitor.svelte', () => ({ visitor: { here: false }, NeedsAccountError: class extends Error {} }));
 vi.mock('./dictation.svelte', () => ({ dictation: { active: false } }));
 vi.mock('../card/api', () => ({ sendPartsToCard }));
 vi.mock('../card/peers', () => ({ loadConversation: async () => undefined }));
