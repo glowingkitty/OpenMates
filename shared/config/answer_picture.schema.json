@@ -171,13 +171,13 @@
 					"type": "string",
 					"minLength": 1,
 					"maxLength": 40,
-					"description": "What the number is, e.g. Distance to the Moon"
+					"description": "What the number is for, so that both read as one sentence, e.g. for 1 cup of white rice or Distance to the Moon"
 				},
 				"value": {
 					"type": "string",
 					"minLength": 1,
 					"maxLength": 16,
-					"description": "The number with its unit, and of what when that belongs to the answer, shown huge, e.g. 2 cups of water or 384,400 km"
+					"description": "The number with its unit as people say it, small words included, shown huge, e.g. 2 cups of water or 384,400 km; it may use the whole length"
 				},
 				"text": {
 					"type": "string",
