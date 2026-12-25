@@ -1,7 +1,7 @@
 <!-- Recipe: the dish, how long it takes, and what goes in. -->
 <script lang="ts">
 	import { paint, type Colours } from '../colours';
-	import { fit, shorten, words } from '../fitText';
+	import { fit, settled, shorten, words } from '../fitText';
 	import MoreBands from '../MoreBands.svelte';
 	import type { InfoSize } from '../types';
 	import type { RecipeInfo } from './recipe';
@@ -33,10 +33,11 @@
 		</div>
 	</section>
 {:else if size === 'watch'}
+	{@const title = settled(data.title, 95, [14.5, 2, 12.5], [15, data.time ? 3 : 5, 11])}
 	<section class="ip-hero" style={paint(colours.main)}>
 		<div class="side" style="{paint(colours.main, 'second')}left:0;width:calc(var(--u)*70)"><span class="emoji" style:--fs="46">{dish}</span></div>
 		<div class="watch-words">
-			<div class="ip-big title-in clip" style:--lines={data.time ? 2 : 4} style:--fs={fit(data.title, 14.5, 92, 2, 12.5)}>{shorten(data.title, fit(data.title, 14.5, 92, 2, 12.5), 92, data.time ? 2 : 4)}</div>
+			<div class="ip-big title-in clip" style:--lines={title.lines} style:--fs={title.size}>{title.text}</div>
 			{#if data.time}
 				<div class="time"><span class="ip-big loud" style:--fs={fit(data.time.value, 32, 46, 1, 18)}>{data.time.value}</span> <span class="ip-t half" style:--fs={words(data.time.unit, 12, 48)}>{data.time.unit}</span></div>
 			{/if}

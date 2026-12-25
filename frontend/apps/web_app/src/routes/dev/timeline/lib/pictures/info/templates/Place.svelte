@@ -1,7 +1,7 @@
 <!-- Place: one place and what is known about it. A check mark stands only for what was confirmed. -->
 <script lang="ts">
 	import { paint, type Colours } from '../colours';
-	import { fit, linesOf, shorten, words } from '../fitText';
+	import { fit, linesOf, settled, shorten, words } from '../fitText';
 	import MoreBands from '../MoreBands.svelte';
 	import type { InfoSize } from '../types';
 	import type { PlaceInfo } from './place';
@@ -46,10 +46,11 @@
 		</div>
 	</section>
 {:else if size === 'watch'}
+	{@const name = settled(data.name, 118, [16, 2, 13], [14, 3, 11])}
 	<section class="ip-hero" style={paint(colours.main)}>
 		<div class="side" style="{paint(colours.contrast)}left:0;width:calc(var(--u)*46)">{@render sign(32)}</div>
 		<div class="watch-words">
-			<div class="ip-big name clip" style:--lines="2" style:--fs={fit(data.name, 16, 116, 2, 13)}>{shorten(data.name, fit(data.name, 16, 116, 2, 13), 116, 2)}</div>
+			<div class="ip-big name clip" style:--lines={name.lines} style:--fs={name.size}>{name.text}</div>
 			{#each facts as fact, i (i)}
 				<div class="fact">{@render mark(fact.checked, 18)}<span class="ip-t half clip" style:--lines={short ? 1 : 2} style:--fs={words(fact.text, 13, fact.checked === undefined ? 116 : 90)}>{shorten(fact.text, words(fact.text, 13, fact.checked === undefined ? 116 : 90), fact.checked === undefined ? 116 : 90, short ? 1 : 2)}</span></div>
 			{/each}

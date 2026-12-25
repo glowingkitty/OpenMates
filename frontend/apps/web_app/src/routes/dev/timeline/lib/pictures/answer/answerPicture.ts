@@ -8,7 +8,7 @@
 import type { DrawnPicture } from '../../core/types';
 import { hasRoom } from '../fit';
 import { plain, readBlocks, type Block, type ListItem } from './blocks';
-import { contentSentences, isCut, isHollow, keyThought, sentences, shorten, thought, together, withoutOpening, wordCount } from './words';
+import { contentSentences, isCut, isHollow, keyThought, sentences, shorten, thought, together, withoutOpening, withoutRestated, wordCount } from './words';
 
 type Row = NonNullable<DrawnPicture['rows']>[number];
 type Part = Omit<DrawnPicture, 'tint'>;
@@ -306,7 +306,7 @@ function choose(blocks: Block[]): Part {
 
 /** The latest answer of a chat as a picture. `tint` is the seed of its calm colour. */
 export function answerPicture(markdown: string, tint: string): DrawnPicture {
-	return { ...choose(readBlocks(markdown)), tint };
+	return { ...choose(readBlocks(withoutRestated(markdown))), tint };
 }
 
 /** The title of a chat whose messages say nothing that could be shown. */

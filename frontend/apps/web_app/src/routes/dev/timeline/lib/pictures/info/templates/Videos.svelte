@@ -1,7 +1,7 @@
 <!-- Videos: the one to watch first with its length set large, then the others as tiles. -->
 <script lang="ts">
 	import { paint, type Colours } from '../colours';
-	import { fit, linesOf, shorten, words } from '../fitText';
+	import { fit, linesOf, settled, shorten, words } from '../fitText';
 	import MoreBands from '../MoreBands.svelte';
 	import type { InfoSize } from '../types';
 	import type { VideosInfo } from './videos';
@@ -38,6 +38,7 @@
 		</div>
 	</section>
 {:else if size === 'watch'}
+	{@const title = settled(first.title, 102, [23, 3, 14], [13, 5, 11])}
 	<section class="ip-hero" style={paint(colours.main)}>
 		<div class="side watch-side" style={paint(colours.contrast)}>
 			{#if first.length}<div class="ip-big" style:--fs={fit(first.length, 21, 52, 1, 11)}>{first.length}</div>
@@ -45,7 +46,7 @@
 		</div>
 		<div class="watch-words">
 			{#if data.label && linesOf(data.label, 12.5, 96) === 1}<div class="ip-t half loud" style:--fs={words(data.label, 12.5, 100)}>{data.label}</div>{/if}
-			<div class="ip-big clip" style:--lines="3" style:--fs={fit(first.title, 23, 100, 3, 14)}>{shorten(first.title, fit(first.title, 23, 100, 3, 14), 100, 3)}</div>
+			<div class="ip-big clip" style:--lines={title.lines} style:--fs={title.size}>{title.text}</div>
 		</div>
 	</section>
 {:else}

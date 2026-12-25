@@ -55,5 +55,19 @@ export function shorten(text: string, size: number, width: number, lines: number
 	return text;
 }
 
+/** How a text may stand: its largest size, its lines, and the smallest size for them. */
+export type Setting = [most: number, lines: number, least: number];
+
+/** The first setting that holds the whole text; only when none does, the last one with the text shortened. */
+export function settled(text: string, width: number, ...settings: [Setting, ...Setting[]]): { text: string; size: number; lines: number } {
+	let set = { text, size: 0, lines: 0 };
+	for (const [most, lines, least] of settings) {
+		const size = fit(text, most, width, lines, least);
+		set = { text: shorten(text, size, width, lines), size, lines };
+		if (set.text === text) break;
+	}
+	return set;
+}
+
 /** The size of a text that may take as many lines as it needs: only a word that is too long makes it smaller. */
 export const words = (text: string, size: number, width: number): number => fit(text, size, width, Infinity, size);

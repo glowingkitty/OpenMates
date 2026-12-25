@@ -37,3 +37,11 @@ export const hard: RecipeInfo = {
 	serves: 'Für 12 Personen',
 	parts: ['Festkochende Kartoffeln', 'Zucchini', 'Schafskäse', 'Semmelbrösel', 'Knoblauchzehen', 'Olivenöl', 'Schnittlauch', 'Muskatnuss'].map((name) => ({ name, amount: '1 Stück' }))
 };
+
+/** Words of the usual length that just fit: nothing of them is left out on a card. */
+export const tight: RecipeInfo = {
+	template: 'recipe',
+	lang: 'en',
+	title: 'Green Chopped Spinach Salad with Chickpeas',
+	time: { value: '10', unit: 'minutes', minutes: 10 }
+};

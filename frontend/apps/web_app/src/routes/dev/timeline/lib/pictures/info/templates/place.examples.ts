@@ -27,3 +27,11 @@ export const hard: PlaceInfo = {
 	address: 'Musterfrau-Beispielmann-Straße 128, 12345 Beispielhausen',
 	facts: [{ text: 'Geöffnet bis 20:00, donnerstags bis 22:00' }, { text: '★ 4,6 aus 1.204 Bewertungen' }]
 };
+
+/** Words of the usual length that just fit: nothing of them is left out on a card. */
+export const tight: PlaceInfo = {
+	template: 'place',
+	lang: 'en',
+	name: 'EXAMPLE COFFEE am Tempelhofer Feld',
+	facts: [{ text: '★ 4.7 from 69 reviews' }]
+};

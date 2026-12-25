@@ -1,6 +1,6 @@
 <!--
   Gallery of the answer pictures (/dev/timeline/pictures): every template in its four sizes and in
-  every colour style, with invented examples (`normal`, `hard`: long words). `?template=flight&style=soft&set=hard` shows a part,
+  every colour style, with invented examples (`normal`, `hard`: long words, `tight…`: words that just fit). `?template=flight&style=soft&set=hard` shows a part,
   `?family=berry&ground=dark` the colours of a project.
 -->
 <script lang="ts">
@@ -16,7 +16,7 @@
 	const all = Object.values(files).flatMap((file) => Object.entries(file).map(([set, picture]) => ({ set, picture })));
 	const only = $derived(query.get('template'));
 	const wanted = $derived(query.get('set'));
-	const examples = $derived(all.filter(({ set, picture }) => (!only || picture.template === only) && (!wanted || set === wanted)));
+	const examples = $derived(all.filter(({ set, picture }) => (!only || picture.template === only) && (!wanted || set.startsWith(wanted))));
 	const asked = $derived(COLOUR_STYLES.find((style) => style === query.get('style')));
 	let picked = $state<ColourStyle>();
 	const style = $derived(picked ?? asked ?? 'colourful');

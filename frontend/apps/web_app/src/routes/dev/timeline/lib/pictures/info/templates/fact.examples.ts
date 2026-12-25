@@ -24,3 +24,31 @@ export const hard: FactInfo = {
 
 /** Only the answer. */
 export const plain: FactInfo = { template: 'fact', lang: 'en', answer: '1969' };
+
+/** Words of the usual length that just fit: nothing of them is left out on a card. */
+export const tight: FactInfo = {
+	template: 'fact',
+	lang: 'en',
+	about: 'How many bones an adult has',
+	answer: '206 bones',
+	text: 'Babies are born with around 300; many of them fuse over the years.',
+	emoji: '🦴'
+};
+
+export const tightDate: FactInfo = {
+	template: 'fact',
+	lang: 'en',
+	about: 'First possible end date',
+	answer: '30 June 2027',
+	text: "Three months' written notice, to any month's end",
+	emoji: '📝'
+};
+
+export const tightDay: FactInfo = {
+	template: 'fact',
+	lang: 'en',
+	about: 'Zoo visit in Rome',
+	answer: 'Day three',
+	text: 'Opens at 09:30; the park around it is good for lunch',
+	emoji: '🦁'
+};

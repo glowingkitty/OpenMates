@@ -8,7 +8,7 @@ import type { DrawnPicture } from '../../core/types';
 import { lines } from '../fit';
 import { answerPicture, NUMBERED_HEADING } from './answerPicture';
 import { plain, readBlocks, type Block, type ListItem } from './blocks';
-import { contentSentences, isCut, isHollow, sentences, withoutLoneQuote, withoutOpening, wordCount } from './words';
+import { contentSentences, isCut, isHollow, sentences, withoutLoneQuote, withoutOpening, withoutRestated, wordCount } from './words';
 
 type Row = NonNullable<DrawnPicture['rows']>[number];
 type Points = Pick<DrawnPicture, 'layout' | 'total'> & { rows: Row[] };
@@ -148,7 +148,7 @@ function titleOf(blocks: Block[]): string | undefined {
 }
 
 function points(markdown: string): Omit<DrawnPicture, 'tint'> {
-	const blocks = readBlocks(markdown);
+	const blocks = readBlocks(withoutRestated(markdown));
 	const raws = blocks.flatMap((block) => (block.kind === 'text' || block.kind === 'quote' ? [block.raw] : []));
 	const sections = numbered(blocks);
 	const list = sections.rows.length ? undefined : listed(blocks);

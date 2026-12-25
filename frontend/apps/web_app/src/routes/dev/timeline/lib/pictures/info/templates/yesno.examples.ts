@@ -39,3 +39,28 @@ export const plain: YesNoInfo = {
 	emoji: '🫘',
 	more: [{ kind: 'number', title: 'Boil them for', value: '10 minutes', text: 'After a night in water', emoji: '🍲' }]
 };
+
+/** Words of the usual length that just fit: nothing of them is left out on a card. */
+export const tight: YesNoInfo = {
+	template: 'yesno',
+	lang: 'en',
+	answer: 'No visa needed',
+	reason: 'Up to 90 days as a tourist, with a German passport',
+	emoji: '🛂'
+};
+
+export const tightVisa: YesNoInfo = {
+	template: 'yesno',
+	lang: 'en',
+	answer: 'No visa',
+	reason: 'German passport: up to 90 days as a tourist',
+	emoji: '🛂'
+};
+
+export const tightRice: YesNoInfo = {
+	template: 'yesno',
+	lang: 'en',
+	answer: 'Yes',
+	reason: 'Cool within an hour, then freeze flat',
+	emoji: '🍚'
+};

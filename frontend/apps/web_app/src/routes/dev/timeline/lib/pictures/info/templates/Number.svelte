@@ -6,7 +6,7 @@
 	import MoreBands from '../MoreBands.svelte';
 	import Statement from '../Statement.svelte';
 	import type { InfoSize } from '../types';
-	import { lengths, type NumberInfo } from './number';
+	import { askedOf, lengths, type NumberInfo } from './number';
 
 	let { data, size, colours }: { data: NumberInfo; size: InfoSize; colours: Colours } = $props();
 
@@ -15,6 +15,7 @@
 	/** One thing alone compares nothing. */
 	const items = $derived((data.compared?.length ?? 0) > 1 ? (data.compared ?? []).slice(0, 4) : []);
 	const bars = $derived(lengths(items.map((item) => item.v)));
+	const asked = $derived(askedOf(data.value, items));
 	const more = $derived(still ? [] : (data.more ?? []));
 
 	/** Width for words in units of the drawing; `head` leaves the top right corner free. */
@@ -57,7 +58,7 @@
 						</div>
 					{/if}
 					<div class="track" style:--thick={size === 'watch' ? (items.length > 2 ? 5 : 8) : thick}>
-						<i class:asked={!i} style:width="{bars[i]}%"></i>
+						<i data-testid="tl-info-bar" data-asked={i === asked} class:asked={i === asked} style:width="{bars[i]}%"></i>
 					</div>
 				</div>
 			{/each}
@@ -150,7 +151,7 @@
 		border-radius: inherit;
 		background: color-mix(in srgb, var(--ink) 55%, var(--second));
 	}
-	/* What was asked about stands first and is the loud one. */
+	/* What was asked about is the loud one. */
 	.track i.asked {
 		background: var(--strong);
 	}

@@ -11,6 +11,11 @@ const EMPTY_REST =
 	/^(?:it|this|that|what(?: i| you|’s|'s)? .*|(?:the|your|a|an|my) (?:answer|result|response|overview|summary|list|table|version|code|translation|text)|die (?:antwort|übersicht|liste|tabelle|übersetzung)|das ergebnis|der (?:text|code)|deine (?:liste|übersicht)|(?:eine?|a|an) (?:kurze |quick |short |brief )?(?:übersicht|overview|summary|zusammenfassung|liste|list))$/i;
 const CLOSING =
 	/^(?:let me know|feel free|would you like|do you want|if you(?:(?:'|’)d)? (?:want|like|need|tell|share)|want me to|shall i|should i|i can also|i hope|hope (?:this|that)|enjoy|good luck|have (?:fun|a )|sag (?:mir )?(?:einfach )?bescheid|möchtest du|soll ich|wenn du (?:willst|magst|möchtest|mir)|falls du|ich kann dir auch|ich hoffe|viel (?:spaß|erfolg|glück)|guten appetit|melde dich)\b/i;
+/** What the answer of a call begins with: the question said again ("You want to know why the sky is blue."). */
+const RESTATED =
+	/^(?:you (?:want|asked|wonder)|you(?:'|’)d like|you would like|you(?:'|’)re (?:asking|wondering|looking)|you are (?:asking|wondering|looking)|du (?:möchtest|willst|fragst|suchst|hättest gern)|sie (?:möchten|wollen|fragen|suchen))(?=\s)/i;
+/** It is one short sentence; a longer one says something of its own. */
+const RESTATED_WORDS = 14;
 /** Points after which a sentence does not end. */
 const ABBREVIATION =
 	/(?:\b(?:e\.g|i\.e|etc|approx|vs|no|nr|dr|mr|mrs|ms|prof|st|ca|bzw|usw|ggf|inkl|zzgl|abs|art|str|tel|min|max|z\.\s?b|d\.\s?h|u\.\s?a|z|d|u|o)|\b\p{L}|\d)\.$/iu;
@@ -43,6 +48,16 @@ export function withoutOpening(sentence: string): string {
 	}
 	rest = rest.replace(/:$/, '').trim();
 	return /[\p{L}\p{N}]/u.test(rest) ? capital(rest) : '';
+}
+
+/** An answer without the sentence that only says the question again; that sentence stays when nothing follows. */
+export function withoutRestated(markdown: string): string {
+	const text = markdown.trimStart();
+	if (!RESTATED.test(text)) return markdown;
+	const [line] = text.split('\n', 1);
+	const [first] = sentences(line);
+	const rest = text.slice(first.length).trimStart();
+	return wordCount(first) <= RESTATED_WORDS && /[\p{L}\p{N}]/u.test(rest) ? rest : markdown;
 }
 
 /** The sentences that carry content, in their order. */

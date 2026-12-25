@@ -3,6 +3,7 @@
 	import { paint, type Colours } from '../colours';
 	import { fit, words } from '../fitText';
 	import MoreBands from '../MoreBands.svelte';
+	import { stacked } from '../stack';
 	import type { InfoSize } from '../types';
 	import type { FactInfo } from './fact';
 
@@ -11,29 +12,44 @@
 	const large = $derived(size === 'large');
 	/** On the card the symbol has a side of its own, so the words have the rest. */
 	const room = $derived(data.emoji ? 214 : 352);
-	const letters = $derived({
-		card: fit(data.answer, data.emoji ? 62 : 84, room, 2, 30),
-		watch: fit(data.answer, 32, data.emoji ? 108 : 156, 2, 17),
-		large: fit(data.answer, 92, 370, 2, 40),
-		watchLarge: fit(data.answer, 34, 150, 2, 18)
-	}[size]);
+	/** The words keep the margin of the card above and below them, too. */
+	const card = $derived(
+		stacked(
+			{ height: 204, gap: 10 },
+			{ text: data.answer, width: room, most: data.emoji ? 62 : 84, lines: 2, least: 42 },
+			{ text: data.about, width: data.emoji ? room : 290, settings: [[18, 1, 15], [18, 2, 14], [15, 2, 14]] },
+			{ text: data.text, width: room, settings: [[17, 2, 15], [17, 3, 14], [15, 3, 14]] }
+		)
+	);
+	const watch = $derived(
+		stacked(
+			{ height: 88, gap: 4 },
+			{ text: data.answer, width: data.emoji ? 108 : 156, most: 32, lines: 2, least: 17, beside: data.emoji ? 40 : 0 },
+			{ text: data.about, width: 156, settings: [[13, 1, 12], [13, 2, 11.5]] }
+		)
+	);
+	const letters = $derived(
+		size === 'card' ? card.size : size === 'watch' ? watch.size : size === 'large' ? fit(data.answer, 92, 370, 2, 40) : fit(data.answer, 34, 150, 2, 18)
+	);
 	/** The line above stays smaller than the answer, also when one very long word makes the answer small. */
 	const above = (own: number): number => Math.min(own, letters * 0.85);
 </script>
 
 {#if size === 'card'}
+	{@const [about, text] = card.small}
 	<section class="ip-hero" style={paint(colours.main)}>
 		{#if data.emoji}<div class="side ip-end" style="{paint(colours.contrast)}right:0;width:calc(var(--u)*140)"><span class="emoji" style:--fs="88">{data.emoji}</span></div>{/if}
 		<div class="card-words" style:--room={room}>
-			{#if data.about}<div class="ip-t half clip" class:corner={!data.emoji} style:--fs={above(fit(data.about, 18, data.emoji ? room : 290, 2, 14))}>{data.about}</div>{/if}
+			{#if about}<div class="ip-t half clip" class:corner={!data.emoji} style:--lines={about.lines} style:--fs={above(about.size)}>{about.text}</div>{/if}
 			<div class="ip-big loud" style:--fs={letters}>{data.answer}</div>
-			{#if data.text}<div class="ip-t clip" style:--lines="3" style:--fs={fit(data.text, 17, room, 3, 14)}>{data.text}</div>{/if}
+			{#if text}<div class="ip-t clip" style:--lines={text.lines} style:--fs={text.size}>{text.text}</div>{/if}
 		</div>
 	</section>
 {:else if size === 'watch'}
+	{@const [about] = watch.small}
 	<section class="ip-hero" style={paint(colours.main)}>
 		<div class="watch-words">
-			{#if data.about}<div class="ip-t half clip" style:--fs={above(fit(data.about, 13, data.emoji ? 112 : 156, 2, 11.5))}>{data.about}</div>{/if}
+			{#if about}<div class="ip-t half clip" style:--lines={about.lines} style:--fs={above(about.size)}>{about.text}</div>{/if}
 			<div class="row">
 				<div class="ip-big loud grow" style:--fs={letters}>{data.answer}</div>
 				{#if data.emoji}<span class="emoji" style:--fs="36">{data.emoji}</span>{/if}

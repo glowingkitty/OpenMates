@@ -3,6 +3,7 @@
 	import { paint, type Colours } from '../colours';
 	import { fit, wide, words } from '../fitText';
 	import MoreBands from '../MoreBands.svelte';
+	import { stacked } from '../stack';
 	import type { InfoSize } from '../types';
 	import { fewer, marked, type YesNoInfo } from './yesno';
 
@@ -16,6 +17,27 @@
 	const GAP = 5;
 	/** Smaller than this a number below or above a bar is not readable. */
 	const LEAST = 10;
+
+	/** Beside the symbol; it is larger when no hours stand below. */
+	const beside = $derived(!data.emoji ? 312 : hours.length ? 236 : 206);
+	/** A short answer stands on one line, a long one on two; the reason below it keeps its room. */
+	const short = $derived(fit(data.answer, 96, beside, 1, 12) >= 72);
+	const card = $derived(
+		hours.length
+			? stacked({ height: 116, gap: 5 }, { text: data.answer, width: beside, most: 70, lines: 1, least: 24 }, { text: data.reason, width: beside, settings: [[19, 2, 15], [16, 3, 14]] })
+			: stacked(
+					{ height: 208, gap: 12 },
+					{ text: data.answer, width: beside, most: short ? 96 : 72, lines: short ? 1 : 2, least: 40 },
+					{ text: data.reason, width: beside, settings: [[23, 2, 19], [19, 3, 16], [16, 3, 14]] }
+				)
+	);
+	const watch = $derived(
+		stacked(
+			{ height: 90, gap: 4 },
+			{ text: data.answer, width: data.emoji ? 104 : 156, most: 34, lines: 2, least: 18, beside: data.emoji ? 42 : 0 },
+			{ text: data.reason, width: 156, settings: [[14, 2, 12], [12, 3, 11], [11, 3, 10.5]] }
+		)
+	);
 
 	const chart = $derived.by(() => {
 		if (size === 'watch' || !hours.length) return undefined;
@@ -68,8 +90,8 @@
 	<section class="ip-hero" style={paint(colours.main)}>
 		<div class="card-in" class:alone={!chart}>
 			<div class="say">
-				<div class="ip-big loud" style:--fs={fit(data.answer, chart ? 70 : 96, data.emoji ? 236 : 312, chart ? 1 : 2, chart ? 24 : 44)}>{data.answer}</div>
-				{#if data.reason}<div class="ip-t half clip" style:--fs={fit(data.reason, chart ? 19 : 23, data.emoji ? 236 : 312, 2, 15)}>{data.reason}</div>{/if}
+				<div class="ip-big loud" style:--fs={card.size}>{data.answer}</div>
+				{#each card.small as reason, i (i)}{#if reason}<div class="ip-t half clip" style:--lines={reason.lines} style:--fs={reason.size}>{reason.text}</div>{/if}{/each}
 			</div>
 			{#if data.emoji}<span class="emoji" style:--fs={chart ? 74 : 104}>{data.emoji}</span>{/if}
 		</div>
@@ -79,10 +101,10 @@
 	<section class="ip-hero watch-hero" style={paint(colours.main)}>
 		<div class="watch-in">
 			<div class="row">
-				<div class="ip-big loud grow" style:--fs={fit(data.answer, 34, data.emoji ? 104 : 156, 1, 18)}>{data.answer}</div>
+				<div class="ip-big loud grow" style:--fs={watch.size}>{data.answer}</div>
 				{#if data.emoji}<span class="emoji" style:--fs="38">{data.emoji}</span>{/if}
 			</div>
-			{#if data.reason}<div class="ip-t half clip" style:--fs={fit(data.reason, 14, 156, 2, 12)}>{data.reason}</div>{/if}
+			{#each watch.small as reason, i (i)}{#if reason}<div class="ip-t half clip" style:--lines={reason.lines} style:--fs={reason.size}>{reason.text}</div>{/if}{/each}
 		</div>
 	</section>
 {:else}

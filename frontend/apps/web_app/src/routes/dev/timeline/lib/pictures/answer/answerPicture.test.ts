@@ -26,6 +26,23 @@ describe('a phrase of two sentences', () => {
 	});
 });
 
+describe('the answer of a call', () => {
+	// contract-test: tooling
+	it.each([
+		['You want to know why the sky is blue. Air scatters blue light more than red light.', 'Air scatters blue light'],
+		['You’d like an overview of your chats.\n\nMost of them are about travel.', 'Most of them'],
+		['Du möchtest wissen, warum der Himmel blau ist. Luft streut blaues Licht stärker als rotes.', 'Luft streut']
+	])('does not show the question said again: %s', (said, begins) => {
+		const picture = answerPicture(said, 'x');
+		expect(texts(picture)[0]).toContain(begins);
+		expect(texts(picture).join(' ')).not.toMatch(/You want|You’d like|Du möchtest/);
+	});
+	// contract-test: tooling
+	it('keeps the sentence when nothing follows it', () => {
+		expect(texts(answerPicture('You want to know why the sky is blue.', 'x'))[0]).toContain('You want');
+	});
+});
+
 describe('layout follows the content', () => {
 	// contract-test: tooling
 	it.each([

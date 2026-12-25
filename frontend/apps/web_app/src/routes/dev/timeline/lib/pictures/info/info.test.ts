@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { contrast } from './colourMath';
 import { COLOUR_STYLES, coloursFor, paint, type Colours } from './colours';
 import { FAMILIES, FAMILY_NAMES, FAMILY_ROLES, familyOf, familyRoleOf, variedRole } from './families';
-import { fit, linesOf, shorten, wide, words } from './fitText';
+import { fit, linesOf, settled, shorten, wide, words } from './fitText';
 import { TEMPLATES, templateOf } from './registry';
 import { lanesOf } from './timetableLanes';
 import type { InfoPicture } from './types';
@@ -141,6 +141,12 @@ describe('text sizes', () => {
 		expect(shorten(title, 14, 100, 2)).toBe('Kartoffel-Zucchini…');
 		expect(shorten(title, 14, 200, 2)).toBe('Kartoffel-Zucchini-Auflauf mit Schafskäse…');
 		expect(shorten('Soup', 14, 100, 2)).toBe('Soup');
+	});
+	it('takes the first setting that holds the whole text', () => {
+		const title = 'Green Chopped Spinach Salad with Chickpeas';
+		expect(settled('Soup', 95, [14.5, 2, 12.5], [15, 3, 11])).toEqual({ text: 'Soup', size: 14.5, lines: 2 });
+		expect(settled(title, 95, [14.5, 2, 12.5], [15, 4, 11])).toMatchObject({ text: title, lines: 4 });
+		expect(settled(title, 40, [14.5, 1, 12.5], [12, 2, 11]).text).toMatch(/…$/);
 	});
 	it('goes below it rather than break a word', () => {
 		const long = 'Donaudampfschifffahrtsgesellschaftskapitän';

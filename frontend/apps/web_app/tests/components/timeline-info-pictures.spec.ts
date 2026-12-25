@@ -13,7 +13,7 @@ function faults(): string[] {
 		const still = size === 'card' || size === 'watch';
 		const name = `${root.closest<HTMLElement>('[data-example]')?.dataset.example ?? root.dataset.template} ${size}`;
 		const box = root.getBoundingClientRect();
-		if (!root.querySelector('.band, .hero')) out.push(`${name}: nothing is drawn`);
+		if (!root.querySelector('.band, .ip-hero')) out.push(`${name}: nothing is drawn`);
 		if (size !== 'large' && root.querySelector('button, a, [role=button]')) out.push(`${name}: something looks operable`);
 		const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
 		for (let node = walker.nextNode(); node; node = walker.nextNode()) {
@@ -55,9 +55,9 @@ function faults(): string[] {
 		const last = rest?.lastElementChild?.getBoundingClientRect();
 		if (last && Math.abs(last.bottom - box.bottom) > 1.5) out.push(`${name}: a gap below the last part`);
 		// Black shows through where a colour is not known.
-		for (const part of root.querySelectorAll<HTMLElement>('.band, .hero > *, .hero .end')) {
+		for (const part of root.querySelectorAll<HTMLElement>('.band, .ip-hero > *, .ip-hero .ip-end')) {
 			const style = getComputedStyle(part);
-			if (part.matches('.band, .side, .end') && style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.backgroundImage === 'none') out.push(`${name}: a part without a colour`);
+			if (part.matches('.band, .side, .ip-end') && style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.backgroundImage === 'none') out.push(`${name}: a part without a colour`);
 		}
 	}
 	return [...new Set(out)];
@@ -81,6 +81,45 @@ for (const set of ['normal', 'hard'] as const) {
 }
 
 // contract-test: tooling
+test('words of the usual length stand whole on the small cards', async ({ page }, testInfo) => {
+	test.setTimeout(240_000);
+	await page.setViewportSize({ width: 1130, height: 900 });
+	await page.goto('/dev/timeline/pictures?set=tight');
+	const examples = page.locator('[data-example]');
+	await expect(examples.first()).toBeVisible({ timeout: 120_000 });
+	await page.evaluate(() => document.fonts.ready.then(() => undefined));
+	expect(await examples.count()).toBeGreaterThanOrEqual(5);
+	for (const example of await examples.all()) {
+		await testInfo.attach(`${await example.getAttribute('data-example')}`, { body: await example.screenshot(), contentType: 'image/png' });
+	}
+	expect(await page.evaluate(faults)).toEqual([]);
+	const cut = await page.evaluate(() =>
+		[...document.querySelectorAll<HTMLElement>('[data-size=card] .clip, [data-size=watch] .clip')]
+			.filter((el) => el.scrollHeight > el.clientHeight + 3 || el.textContent?.includes('…'))
+			.map((el) => `${el.closest<HTMLElement>('[data-testid=tl-info]')?.dataset.template} ${el.closest<HTMLElement>('[data-size]')?.dataset.size}: ${el.textContent}`)
+	);
+	expect(cut).toEqual([]);
+	// Nothing runs to the edge: the words of a fact and of a verdict keep a margin above and below, too.
+	const close = await page.evaluate(() =>
+		[...document.querySelectorAll<HTMLElement>('[data-template=fact][data-size=card], [data-template=yesno][data-size=card]')].flatMap((root) => {
+			const box = root.getBoundingClientRect();
+			const least = (box.height / 250) * 17;
+			return [...root.querySelectorAll<HTMLElement>('.ip-t, .ip-big')]
+				.map((el) => ({ el, at: el.getBoundingClientRect() }))
+				.filter(({ at }) => at.top - box.top < least || box.bottom - at.bottom < least)
+				.map(({ el }) => `${root.dataset.template}: "${el.textContent}" stands at the edge`);
+		})
+	);
+	expect(close).toEqual([]);
+	// The bar of the number that was asked for is the bright one, also when it is not the first.
+	// playwright-determinism: allow - the example is found by its own data attribute
+	const bars = page.locator('[data-example=number-tightMonths] [data-size=card]').getByTestId('tl-info-bar');
+	await expect(bars).toHaveCount(2);
+	await expect(bars.nth(0)).toHaveAttribute('data-asked', 'false');
+	await expect(bars.nth(1)).toHaveAttribute('data-asked', 'true');
+});
+
+// contract-test: tooling
 test('the large picture unfolds on iPad and laptop, and another colour style changes every picture at once', async ({ page }, testInfo) => {
 	test.setTimeout(240_000);
 	for (const [device, width, height] of [['phone', 390, 844], ['ipad', 820, 1180], ['laptop', 1280, 800]] as const) {
@@ -96,7 +135,7 @@ test('the large picture unfolds on iPad and laptop, and another colour style cha
 	await page.goto('/dev/timeline/pictures?set=normal');
 	const pictures = page.getByTestId('tl-info');
 	await expect(pictures.first()).toBeVisible({ timeout: 60_000 });
-	const ground = () => page.locator('[data-size=card] .hero').first().evaluate((el) => getComputedStyle(el.querySelector('.end') ?? el).backgroundImage + getComputedStyle(el).backgroundColor);
+	const ground = () => page.locator('[data-size=card] .ip-hero').first().evaluate((el) => getComputedStyle(el.querySelector('.ip-end') ?? el).backgroundImage + getComputedStyle(el).backgroundColor);
 	const seen = [await ground()];
 	for (const style of ['soft', 'one', 'simple']) {
 		await page.getByRole('button', { name: style, exact: true }).click();

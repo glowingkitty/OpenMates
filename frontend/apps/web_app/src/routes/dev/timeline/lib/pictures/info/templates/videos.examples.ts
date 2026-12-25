@@ -20,3 +20,10 @@ export const hard: VideosInfo = {
 	first: { title: 'Donaudampfschifffahrtsgesellschaft: die vollständige Geschichte in einem einzigen langen Vortrag', by: 'Beispielkanal für Verkehrsgeschichte', length: '10:10:01' },
 	others: [{ title: 'Kurz' }, { title: 'Die Entwicklung der Binnenschifffahrtsverwaltung seit dem neunzehnten Jahrhundert', length: '1:02:33', unit: 'Stunden' }]
 };
+
+/** Words of the usual length that just fit: nothing of them is left out on a card. */
+export const tight: VideosInfo = {
+	template: 'videos',
+	lang: 'en',
+	first: { title: 'What is Retrieval-Augmented Generation (RAG)?', length: '6:36', unit: 'minutes', by: 'Example Channel' }
+};

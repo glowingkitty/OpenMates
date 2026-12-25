@@ -27,3 +27,16 @@ export const hard: NumberInfo = {
 		{ name: 'Sonstiges', text: '412,3 kWh', v: 412.3 }
 	]
 };
+
+/** In the order of time: the number that was asked for is the last one. */
+export const tightMonths: NumberInfo = {
+	template: 'number',
+	lang: 'en',
+	title: 'Groceries in November',
+	value: '€412',
+	emoji: '🛒',
+	compared: [
+		{ name: 'October', text: '€368', v: 368 },
+		{ name: 'November', text: '€412', v: 412 }
+	]
+};

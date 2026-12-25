@@ -12,7 +12,7 @@ export interface NumberInfo extends InfoBase {
 	text?: string;
 	emoji?: string;
 	/**
-	 * The number itself and others of the same unit, 2 to 4. `name` at most 22 letters, `text` with
+	 * The number itself and others of the same unit, 2 to 4; what follows in time stands in that order. `name` at most 22 letters, `text` with
 	 * the unit and at most 12, `v` is the same value alone, for the length of the bar.
 	 */
 	compared?: { name: string; text: string; v: number }[];
@@ -22,6 +22,16 @@ export interface NumberInfo extends InfoBase {
 export function lengths(values: number[]): number[] {
 	const most = Math.max(...values, 0);
 	return values.map((v) => (most > 0 ? (Math.max(0, v) / most) * 100 : 0));
+}
+
+/** The digits of a number as it is written, without its unit and separators. */
+const digits = (text: string): string => text.replace(/\D/g, '');
+
+/** Which of the compared ones is the number itself, wherever it stands; -1 when none or several are. */
+export function askedOf(value: string, compared: { text: string; v: number }[]): number {
+	const own = digits(value);
+	const same = compared.flatMap(({ text, v }, i) => (own && [digits(text), digits(String(v))].includes(own) ? [i] : []));
+	return same.length === 1 ? same[0] : -1;
 }
 
 export default defineTemplate<NumberInfo>({
