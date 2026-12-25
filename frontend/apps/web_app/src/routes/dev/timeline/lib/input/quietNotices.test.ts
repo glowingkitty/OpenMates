@@ -108,3 +108,15 @@ test('after a send that ends with an error, the next notice is seen and heard', 
 	expect(messages()).toEqual([WORDS]);
 	expect(playEventCue).toHaveBeenCalledTimes(1);
 });
+
+test('sentences nobody should read on this page stay away for as long as it is open', () => {
+	vi.useFakeTimers();
+	const quiet = keepQuiet([WORDS], null);
+	vi.advanceTimersByTime(LONGEST_MS * 10);
+	notificationStore.error(WORDS);
+	expect(messages()).toEqual([]);
+	expect(playEventCue).not.toHaveBeenCalled();
+	quiet.end();
+	notificationStore.error(WORDS);
+	expect(messages()).toEqual([WORDS]);
+});

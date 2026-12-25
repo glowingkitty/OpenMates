@@ -3,7 +3,8 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
 	error: (_payload: unknown): void => {},
-	taken: (_e: Event): void => {},
+	on: {} as Record<string, (e: Event) => void>,
+	told: [] as string[],
 	status: vi.fn(),
 	reconnect: vi.fn(),
 	toast: vi.fn(),
@@ -13,7 +14,7 @@ const h = vi.hoisted(() => ({
 }));
 vi.mock('@repo/ui', () => ({
 	webSocketService: { on: (_type: string, fn: typeof h.error) => (h.error = fn), forceReconnect: h.reconnect },
-	chatSyncService: { addEventListener: (_type: string, fn: typeof h.taken) => (h.taken = fn) },
+	chatSyncService: { addEventListener: (type: string, fn: (e: Event) => void) => (h.on[type] = fn) },
 	chatDB: { updateMessageStatus: h.status }
 }));
 vi.mock('../input/inputState.svelte', () => ({ showToast: h.toast }));
@@ -21,16 +22,24 @@ vi.mock('../input/quietNotices', () => ({
 	here: () => h.page,
 	keepQuiet: (texts: string[]) => {
 		h.quiet(texts);
-		return { taken: () => [], end: () => {} };
+		return { taken: () => h.told, end: () => {} };
 	}
 }));
 vi.mock('./thread.svelte', () => ({ thread: h.thread }));
 
-import { NO_ANSWER_MS, sendAgain, wasRefused } from './refused.svelte';
+import { hideTechnical, NO_ANSWER_MS, sendAgain, wasRefused } from './refused.svelte';
 
 const refuse = (more: Record<string, unknown> = {}): void =>
 	h.error({ message: 'Failed to process message due to cache error.', chat_id: 'chat', message_id: 'question', ...more });
-const take = (): void => h.taken(new CustomEvent('aiTaskInitiated', { detail: { user_message_id: 'question' } }));
+const take = (): void => h.on.aiTaskInitiated(new CustomEvent('aiTaskInitiated', { detail: { user_message_id: 'question' } }));
+/** What the app does when the check before a question is refused: its own notice, the error, the question laid aside. */
+const REFUSED_CHECK = 'Encrypted chat preflight was rejected.';
+const refuseCheck = (shown = true): void => {
+	if (shown) h.told.push(`Server error: ${REFUSED_CHECK}`);
+	h.error({ code: 'version_conflict', message: REFUSED_CHECK, turn_id: 'turn' });
+};
+const layAside = (status = 'waiting_for_internet'): void =>
+	h.on.messageStatusChanged(new CustomEvent('messageStatusChanged', { detail: { chatId: 'chat', messageId: 'question', status } }));
 
 beforeEach(() => {
 	vi.useFakeTimers();
@@ -98,4 +107,29 @@ it('says it again at once when it cannot be sent', async () => {
 	await sendAgain('question');
 	expect(wasRefused('question')).toBe(true);
 	expect(h.reconnect).not.toHaveBeenCalled();
+});
+
+it('a question whose check was refused says so too, and the technical sentence is kept away', () => {
+	const stop = hideTechnical();
+	expect(h.quiet).toHaveBeenCalledWith(expect.arrayContaining([`Server error: ${REFUSED_CHECK}`]));
+	h.thread.chatId = null;
+	refuseCheck();
+	layAside('sending');
+	expect(wasRefused('question')).toBe(false);
+	layAside();
+	expect(wasRefused('question')).toBe(true);
+	expect(h.toast).toHaveBeenCalledOnce();
+	stop();
+});
+
+it('a question that only waits for the connection was not refused, nor one that a call tries again itself', () => {
+	const stop = hideTechnical();
+	layAside();
+	refuseCheck(false);
+	layAside();
+	refuseCheck();
+	vi.advanceTimersByTime(60_000);
+	layAside();
+	expect(wasRefused('question')).toBe(false);
+	stop();
 });

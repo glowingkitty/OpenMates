@@ -40,6 +40,8 @@ body.media-mode .tl-root.nst.nst {
 .nst .deck {
 	position: relative;
 	display: grid;
+	/* Never wider than the deck: a long line would push itself and its close button off a phone. */
+	grid-template-columns: minmax(0, 1fr);
 	width: 100%;
 	margin: 0 auto;
 	transition: transform 0.55s cubic-bezier(0.2, 0.8, 0.2, 1);
@@ -60,6 +62,7 @@ body.media-mode .tl-root.nst.nst {
 	position: relative;
 	z-index: calc(5 - var(--d));
 	display: grid;
+	grid-template-columns: minmax(0, 1fr);
 	justify-items: center;
 	transform-origin: 50% 0;
 	transform: translateY(calc(var(--d) * -10px)) scale(calc(1 - var(--d) * 0.055));

@@ -7,6 +7,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { notificationStore } from '@repo/ui';
+	import { hideTechnical } from '../chat/refused.svelte';
 	import { sheet } from '../card/sheets.svelte';
 	import { conversation } from '../conversation/api.svelte';
 	import { nav } from '../core/nav.svelte';
@@ -57,6 +58,8 @@
 			}
 		}
 	});
+
+	onMount(hideTechnical);
 
 	let box: HTMLDivElement;
 	// As in the app, a notice someone is using (writing a reply in it) stays until it is closed.

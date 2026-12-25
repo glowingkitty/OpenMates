@@ -23,7 +23,8 @@ export interface Quiet {
 	end: () => void;
 }
 
-export function keepQuiet(texts: readonly string[]): Quiet {
+/** `longest`: null for sentences that nobody should read on this page at all; the caller ends it with the page. */
+export function keepQuiet(texts: readonly string[], longest: number | null = LONGEST_MS): Quiet {
 	const taken: string[] = [];
 	let working = false;
 	let begun = false;
@@ -50,7 +51,7 @@ export function keepQuiet(texts: readonly string[]): Quiet {
 	};
 	// Before the first look: the store plays the sound only after its subscribers have run.
 	const sound = notificationStore.muteSoundFor(texts);
-	const limit = setTimeout(end, LONGEST_MS);
+	const limit = longest === null ? undefined : setTimeout(end, longest);
 	function end(): void {
 		ended = true;
 		clearTimeout(limit);

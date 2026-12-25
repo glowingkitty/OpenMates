@@ -18,6 +18,7 @@ import { fetchAuthenticatedChatMessageWindow } from '@openmates/ui/src/services/
 import { runningChatIds } from '@openmates/ui/src/stores/chatActivityStore';
 import { isBeingCreated, newestMessages, startOf, type PagePlace } from '../data/chatContent';
 import { notAsked } from './notAsked';
+import { inOrder } from './order';
 import { isReadable } from './readable';
 
 export interface ThreadMessage {
@@ -25,6 +26,8 @@ export interface ThreadMessage {
 	role: 'user' | 'assistant' | 'system';
 	content: string;
 	createdAt: number;
+	/** The question an answer belongs to, where it is known. */
+	answerTo?: string;
 	streaming: boolean;
 	/** The model thought before answering. */
 	thinking: boolean;
@@ -99,6 +102,8 @@ const KEY_WAIT_MS = 20_000;
 const paged = new Map<string, ThreadMessage>();
 /** Answers received here whose stored row has not landed yet; they stay on screen meanwhile. */
 const unsaved = new Set<string>();
+/** Answer -> its question, as the arriving answer named it: not every stored row keeps that. */
+const questionOf = new Map<string, string>();
 let unlisten: (() => void) | null = null;
 /** The chat the app had open before a card was opened; given back when the card closes. */
 let activeBefore: string | null = null;
@@ -111,6 +116,7 @@ function toThread(m: Message): ThreadMessage | null {
 		role,
 		content: m.content,
 		createdAt: m.created_at ?? 0,
+		answerTo: m.user_message_id ?? questionOf.get(m.message_id),
 		streaming: m.status === 'streaming',
 		thinking: m.has_thinking === true || !!m.thinking_content,
 		pii_mappings: m.pii_mappings
@@ -139,12 +145,11 @@ async function reload(chatId: string, gen: number): Promise<void> {
 		if (gen !== generation) return;
 		const here = rows.map(toThread).filter((m): m is ThreadMessage => m !== null);
 		const stored = [...new Map([...paged, ...here.map((m) => [m.id, m] as const)]).values()]
-			.filter(joins)
-			.sort((a, b) => a.createdAt - b.createdAt);
+			.filter(joins);
 		for (const m of stored) unsaved.delete(m.id);
 		// A received answer that is not stored yet stays at the end.
 		const pending = thread.messages.filter((m) => unsaved.has(m.id));
-		thread.messages = [...stored, ...pending];
+		thread.messages = [...inOrder(stored), ...pending];
 		thread.chat = chat;
 		if (chat) {
 			const meta = await chatMetadataCache.getDecryptedMetadata(chat);
@@ -326,12 +331,14 @@ function listen(chatId: string, gen: number): () => void {
 				const final = d.is_final_chunk === true;
 				thread.typing = false;
 				unsaved.add(d.message_id);
+				if (typeof d.user_message_id === 'string') questionOf.set(d.message_id, d.user_message_id);
 				const at = thread.messages.findIndex((m) => m.id === d.message_id);
 				const next: ThreadMessage = {
 					id: d.message_id,
 					role: 'assistant',
 					content,
 					createdAt: at >= 0 ? thread.messages[at].createdAt : Date.now() / 1000,
+					answerTo: questionOf.get(d.message_id),
 					streaming: !final,
 					thinking: at >= 0 && thread.messages[at].thinking
 				};

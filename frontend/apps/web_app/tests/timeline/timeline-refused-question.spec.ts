@@ -64,6 +64,39 @@ async function holdConfirmations(page: Page) {
 	return { seen, release };
 }
 
+type Watching = Window & { __technical?: string[] };
+/** Looks at every drawn frame: a technical sentence that stands there only for a moment is found as well. */
+const watchTechnical = (): void => {
+	const own = window as Watching;
+	own.__technical = [];
+	const look = (): void => {
+		for (const el of document.querySelectorAll('[data-testid="notification-message"]')) {
+			const words = el.textContent ?? '';
+			if (words.includes('Server error') && !own.__technical?.includes(words)) own.__technical?.push(words);
+		}
+		requestAnimationFrame(look);
+	};
+	requestAnimationFrame(look);
+};
+const nothingTechnical = async (page: Page): Promise<void> =>
+	expect(await page.evaluate(() => (window as Watching).__technical), 'no technical sentence was drawn in any frame').toEqual([]);
+
+/** The whole notice and its close button lie on the screen, and nothing of its words is cut. */
+async function noticeFits(page: Page): Promise<void> {
+	const width = page.viewportSize()?.width ?? 0;
+	for (const part of [page.getByTestId('tl-toast'), page.getByTestId('notification-dismiss')]) {
+		const box = await part.boundingBox();
+		expect(box && box.x >= 0 && box.x + box.width <= width, 'inside the screen').toBe(true);
+	}
+	const cut = await page.getByTestId('tl-toast').evaluate((el: Element) => el.scrollWidth - el.clientWidth);
+	expect(cut, 'no words run out of it').toBeLessThanOrEqual(1);
+}
+
+async function questionFirst(page: Page): Promise<void> {
+	const [question, answer] = [await page.getByTestId('tl-msg-user').boundingBox(), await page.getByTestId('tl-msg-assistant').boundingBox()];
+	expect(question && answer && question.y < answer.y, 'the question stands above its answer').toBe(true);
+}
+
 async function ask(page: Page, words: string): Promise<void> {
 	const field = page.getByTestId('tl-field');
 	if (!(await field.isVisible())) await page.getByTestId('tl-type').click({ timeout: 60_000 });
@@ -98,6 +131,7 @@ async function saysSo(page: Page, chatId: string, testInfo: TestInfo, when: stri
 /** Three answers wait for this device's confirmation, so the server refuses the fourth question; the card and the chat of that question say it. */
 async function refusedQuestion(page: Page, testInfo: TestInfo): Promise<Awaited<ReturnType<typeof holdConfirmations>>> {
 	const held = await holdConfirmations(page);
+	await page.addInitScript(watchTechnical);
 	const { seen } = held;
 	await loginToTestAccount(page);
 	await installE2EServerContentOverrideGate(page, 'timeline-refused-question');
@@ -114,7 +148,8 @@ async function refusedQuestion(page: Page, testInfo: TestInfo): Promise<Awaited<
 		await ask(page, withMockMarker(QUESTION, 'chat_flow_capital', 'instant'));
 		await expect.poll(() => seen.refused.length, { timeout: 60_000, message: 'the server refuses it' }).toBe(1);
 		await expect(page.getByTestId('tl-toast')).toContainText('A question was not sent');
-		await expect(page.getByText('Server error'), 'one notice, not two').toHaveCount(0);
+		await expect(() => noticeFits(page)).toPass({ timeout: 3_000 });
+		await nothingTechnical(page);
 		await testInfo.attach('refused-on-the-timeline.png', { body: await page.screenshot(), contentType: 'image/png' });
 	});
 
@@ -152,6 +187,8 @@ test('timeline: a question the server refuses says so and goes out with a second
 		await expect(page.getByTestId('tl-msg-user'), 'the question stands there once').toHaveCount(1);
 		await expect(page.getByTestId('tl-msg-assistant'), 'and has one answer').toHaveCount(1);
 		await settled(page);
+		await questionFirst(page);
+		await nothingTechnical(page);
 		await testInfo.attach('answered-after-all.png', { body: await page.screenshot(), contentType: 'image/png' });
 	});
 });
@@ -163,6 +200,7 @@ test('timeline: a refused question is still known after a reload and after signi
 	await test.step('both still say it after a reload', async () => {
 		await openTimeline(page);
 		await saysSo(page, seen.refused[0], testInfo, 'reloaded');
+		await nothingTechnical(page);
 	});
 
 	await test.step('and after signing out and in again', async () => {
