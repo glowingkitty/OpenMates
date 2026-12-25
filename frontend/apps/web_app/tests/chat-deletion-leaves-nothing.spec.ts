@@ -8,6 +8,7 @@
  * The rows are counted in the disposable database of the isolated run.
  */
 import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test, expect } from './helpers/cookie-audit';
 import { getTestAccount, withMockMarker } from './signup-flow-helpers';
@@ -19,6 +20,7 @@ import { sql } from './timeline/helpers/isolated-chat-dates';
 const log = (message: string, meta?: Record<string, unknown>) => console.log(`[DELETION] ${message}`, meta ?? '');
 /** A refused deletion is tried again after a minute; an accepted one takes seconds. */
 const SERVER_TIME = 75_000;
+const ROOT = process.env.OPENMATES_CI_SOURCE_ROOT || path.resolve(__dirname, '../../../..');
 
 type Left = { chats: number; messages: number; embeds: number; deletedMessages: number; deletedChats: number };
 
@@ -80,6 +82,31 @@ async function deleteMessage(page: any, id: string): Promise<void> {
 		await remove.click({ timeout: 2_000 });
 	}).toPass({ timeout: 45_000 });
 	await expect(message).toHaveCount(0, { timeout: 15_000 });
+}
+
+/** The confirmation dialog needs mail and a second factor; its route queues exactly this task. */
+function deleteAccount(userId: string): string {
+	return execFileSync('docker', ['compose', '-f', path.join(ROOT, 'test-results/ci-private/compose.json'), 'exec', '-T',
+		'-e', 'OPENMATES_CI_ISOLATED=1', 'api', 'python', '-c', `
+import os,sys
+assert os.environ['OPENMATES_CI_ISOLATED']=='1'
+from backend.core.api.app.tasks.celery_config import app
+result=app.send_task(name='delete_user_account',kwargs={'user_id':sys.stdin.read().strip(),'refund_invoices':True},queue='user_init')
+print('finished='+str(result.get(timeout=180)))
+`], { cwd: ROOT, input: userId, encoding: 'utf8', timeout: 200_000 }).trim().split('\n').at(-1) ?? '';
+}
+
+/** The table as the change on the server creates it; a stack without the Rust layer has not run it. */
+function createConsentTable(): void {
+	const change = readFileSync(path.join(ROOT, 'backend/core/data_layer/migrations/0116_orchestrator_consents.sql'), 'utf8');
+	const table = change.match(/CREATE TABLE IF NOT EXISTS public\.orchestrator_consents \([\s\S]*?\n\);/);
+	if (!table) throw new Error('The change no longer creates the consent table');
+	sql(table[0]);
+}
+
+function giveConsent(userId: string): void {
+	sql(`INSERT INTO orchestrator_consents (id, user_id, hashed_user_id, orchestrator_chat_id, state, decided_at)
+		VALUES (gen_random_uuid(), '${userId}', encode(sha256('${userId}'), 'hex'), gen_random_uuid(), 'granted', 1700000000000);`);
 }
 
 /** Notes a miss and goes on, so one run shows everything that stays behind. */
@@ -153,7 +180,7 @@ test('deleted messages and then their chat are gone from the server and every de
 });
 
 // contract-test: direct surface=gui.web assertions=storage.deletion.global-authoritative
-test('an account with a deleted message is deleted with everything in it', async ({ page }: any, testInfo: any) => {
+test('an account with a deleted message and a consent is deleted with everything in it', async ({ page }: any, testInfo: any) => {
 	const account = getTestAccount(2);
 	skipWithoutCredentials(test, account.email, account.password, account.otpKey);
 	test.setTimeout(420_000);
@@ -164,32 +191,52 @@ test('an account with a deleted message is deleted with everything in it', async
 		await deleteMessage(page, answers[0]);
 		await expect.poll(() => left(chatId).messages, { timeout: SERVER_TIME }).toBe(3);
 		const owner = sql(`SELECT hashed_user_id FROM chats WHERE id::text = '${chatId}';`)[0];
+		const userId = sql(`SELECT id FROM directus_users WHERE encode(sha256(id::text::bytea), 'hex') = '${owner}';`)[0];
+		createConsentTable();
+		giveConsent(userId);
 		const accountLeft = () => JSON.parse(sql(`SELECT json_build_object(
 			'account', (SELECT count(*) FROM directus_users WHERE encode(sha256(id::text::bytea), 'hex') = '${owner}'),
 			'canSignIn', (SELECT count(*) FROM directus_users WHERE encode(sha256(id::text::bytea), 'hex') = '${owner}' AND hashed_email IS NOT NULL),
+			'consents', (SELECT count(*) FROM orchestrator_consents WHERE hashed_user_id = '${owner}'),
 			'keys', (SELECT count(*) FROM encryption_keys WHERE hashed_user_id = '${owner}'),
 			'chats', (SELECT count(*) FROM chats WHERE hashed_user_id = '${owner}'),
 			'messages', (SELECT count(*) FROM messages WHERE hashed_user_id = '${owner}' OR chat_id::text = '${chatId}'),
 			'embeds', (SELECT count(*) FROM embeds WHERE hashed_user_id = '${owner}'));`)[0]);
 		watch.seen.push({ step: '1-before', account: accountLeft() });
+		expect(accountLeft()).toMatchObject({ account: 1, consents: 1 });
 
-		// The confirmation dialog needs mail and a second factor; its route queues exactly this task.
-		const root = process.env.OPENMATES_CI_SOURCE_ROOT || path.resolve(__dirname, '../../../..');
-		const userId = sql(`SELECT id FROM directus_users WHERE encode(sha256(id::text::bytea), 'hex') = '${owner}';`)[0];
-		const finished = execFileSync('docker', ['compose', '-f', path.join(root, 'test-results/ci-private/compose.json'), 'exec', '-T',
-			'-e', 'OPENMATES_CI_ISOLATED=1', 'api', 'python', '-c', `
-import os,sys
-assert os.environ['OPENMATES_CI_ISOLATED']=='1'
-from backend.core.api.app.tasks.celery_config import app
-result=app.send_task(name='delete_user_account',kwargs={'user_id':sys.stdin.read().strip(),'refund_invoices':True},queue='user_init')
-print('finished='+str(result.get(timeout=180)))
-`], { cwd: root, input: userId, encoding: 'utf8', timeout: 200_000 }).trim().split('\n').at(-1);
+		const finished = deleteAccount(userId);
 		watch.seen.push({ step: '2-after', finished, account: accountLeft(), chat: left(chatId) });
 		log('account', watch.seen.at(-1) as Record<string, unknown>);
 		await testInfo.attach('account-after', { body: await page.screenshot(), contentType: 'image/png' });
 		expect.soft(finished).toBe('finished=True');
-		expect(accountLeft()).toEqual({ account: 0, canSignIn: 0, keys: 0, chats: 0, messages: 0, embeds: 0 });
+		expect(accountLeft()).toEqual({ account: 0, canSignIn: 0, consents: 0, keys: 0, chats: 0, messages: 0, embeds: 0 });
 	} finally {
 		await watch.save();
+	}
+});
+
+// contract-test: direct surface=gui.web assertions=storage.deletion.global-authoritative
+test('an account without a consent is deleted, beside a consent of somebody else and while nobody has one', async ({}, testInfo: any) => { // eslint-disable-line no-empty-pattern -- Playwright passes testInfo second; no fixture is used
+	test.setTimeout(480_000);
+	createConsentTable();
+	sql('DELETE FROM orchestrator_consents;');
+	// Accounts that never did anything; only their deletion counts here.
+	const [first, second, keeper] = sql(`INSERT INTO directus_users (id, status)
+		SELECT gen_random_uuid(), 'active' FROM generate_series(1, 3) RETURNING id;`).filter((line: string) => /^[0-9a-f-]{36}$/.test(line));
+	const count = (from: string) => Number(sql(`SELECT count(*) FROM ${from};`)[0]);
+	const seen: unknown[] = [];
+	const remove = (step: string, id: string) => {
+		seen.push({ step, finished: deleteAccount(id), account: count(`directus_users WHERE id = '${id}'`), consents: count('orchestrator_consents') });
+		log(step, seen.at(-1) as Record<string, unknown>);
+		return seen.at(-1);
+	};
+	try {
+		giveConsent(keeper);
+		expect.soft(remove('beside-a-consent-of-somebody-else', first)).toEqual(expect.objectContaining({ finished: 'finished=True', account: 0, consents: 1 }));
+		sql(`DELETE FROM directus_users WHERE id = '${keeper}';`);
+		expect.soft(remove('while-nobody-has-one', second)).toEqual(expect.objectContaining({ finished: 'finished=True', account: 0, consents: 0 }));
+	} finally {
+		await testInfo.attach('accounts-deleted', { body: JSON.stringify(seen, null, 1), contentType: 'application/json' });
 	}
 });

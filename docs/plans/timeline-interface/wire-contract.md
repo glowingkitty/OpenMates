@@ -132,8 +132,12 @@ the user speaks with no card open.
 - Client module (chat B owns it): `routes/dev/timeline/lib/data/consent.svelte.ts` with `readConsent()`,
   `setConsent(decision, orchestratorChatId)` and `onConsentChanged(listener)`. `null` from the first two
   means the switch is off for this account and nothing was stored.
-- Stored server-side per user (hashed user id, orchestrator chat id, decision, time). No chat
+- Stored server-side per user (user id and its hash, orchestrator chat id, decision, time). No chat
   content. The consent is valid ONLY for turns in `orchestrator_chat_id`.
+- The table is `public.orchestrator_consents`. Its rules live in the data layer
+  (`src/orchestrator_conversation.rs`), read fresh for every use; anything unreadable counts as no consent.
+  The row is tied to the account by a foreign key, so it is removed in the transaction that deletes the
+  account, and a decision for a deleted account is refused.
 
 ### Sending what the user said
 

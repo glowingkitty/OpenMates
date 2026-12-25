@@ -711,7 +711,7 @@ specifications:
     version: 1
     status: draft
     path: features/chat-awareness
-    fingerprint: ec48efd44e0f63046c62634b8f2f083fcca50b3a7d814d56bb6936644dc5950f
+    fingerprint: 6d5421f4924a64b71adace2790ecb74aa7ef48491a6d0849e7f63a45085b63ef
     required_applies_to:
     - rest_api
     - gui.web
@@ -10211,7 +10211,7 @@ assertions:
     specification: feature.chat-awareness@1
     specification_id: feature.chat-awareness
     type: privacy
-    fingerprint: f58487d016919da37acc5772658fdaa6949d2533aa546fcae949dcdc643cd0d4
+    fingerprint: 6723e684988e12d8aa3ff319cd9a53d654565525bed95dbba748d5dedb030d93
     required_applies_to:
     - rest_api
     - gui.web

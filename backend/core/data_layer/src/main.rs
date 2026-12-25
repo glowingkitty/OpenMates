@@ -60,6 +60,7 @@ mod js_number;
 mod onboarding_usecases;
 #[cfg(test)]
 mod operation_route_tests;
+mod orchestrator_conversation;
 mod orchestrator_questions;
 mod permits;
 mod personal_charge_receipt;
@@ -864,6 +865,7 @@ async fn run() -> Result<(), StartupError> {
         router = router.merge(personal_chat_draft::router(pool, token));
     }
     let mut consents = None;
+    let mut consent_writer = None;
     let items_url = optional_secret("OPENMATES_DATA_ITEMS_DATABASE_URL")?;
     let billing_url = optional_secret("OPENMATES_DATA_BILLING_ITEMS_WRITE_DATABASE_URL")?;
     if billing_url.is_some() && items_url.is_none() {
@@ -890,6 +892,7 @@ async fn run() -> Result<(), StartupError> {
                 let write_pool =
                     postgres::connect_items_writer(&write_url, items_gateway::WRITE_CONNECTIONS)
                         .await?;
+                consent_writer = Some(write_pool.clone());
                 Some((write_pool, write_token))
             }
             None => None,
@@ -935,7 +938,9 @@ async fn run() -> Result<(), StartupError> {
         ));
     }
     if let Some(token) = questions_token {
-        router = router.merge(orchestrator_questions::router(token, consents));
+        router = router
+            .merge(orchestrator_questions::router(token.clone(), consents))
+            .merge(orchestrator_conversation::router(token, consent_writer));
     }
     router = router.merge(health::router(health_pool));
     sync_commit_hints::configure(&mut workload_tokens).await?;

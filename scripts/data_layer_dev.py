@@ -206,9 +206,10 @@ AREAS = {
     "writes": {
         # Writes of the remaining everyday tables (migrations 0016-0018 and 0097,
         # Projects and archive rollout markers included); billing records, server
-        # admins and /users stay with their own workloads.
+        # admins and /users stay with their own workloads. 0116: the timeline consent,
+        # reached only through its own route, never through the item collections.
         "requires": ("reads", "rust"),
-        "migration_through": "0097_items_gateway_remaining_writer.sql",
+        "migration_through": "0116_orchestrator_consents.sql",
         "workloads": (
             Workload("openmates_items_writer", "om_data_items_write",
                      "OPENMATES_DATA_ITEMS_WRITE_DATABASE_URL", "OPENMATES_DATA_ITEMS_WRITE_TOKEN"),

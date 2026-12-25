@@ -1934,7 +1934,7 @@
           "safety_audit_log"
         ]
       },
-      "migration_through": "0097_items_gateway_remaining_writer.sql",
+      "migration_through": "0116_orchestrator_consents.sql",
       "requires": {
         "area": "reads",
         "target": "rust"
@@ -2067,7 +2067,8 @@
     "0112_account_bound_sync_writers.sql",
     "0113_sync_guard_checks_login.sql",
     "0114_message_deletion_entries.sql",
-    "0115_timeline_card_budget.sql"
+    "0115_timeline_card_budget.sql",
+    "0116_orchestrator_consents.sql"
   ],
   "migrations_dir_in_image": "/migrations",
   "recreate_services": {

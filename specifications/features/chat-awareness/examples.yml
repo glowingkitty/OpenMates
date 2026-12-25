@@ -157,6 +157,12 @@ orchestrator_consent:
   given: Alice granted the orchestrator consent.
   when: She asks the same question inside her ordinary chat "Tax return 2025" without a mention.
   then: That chat receives no other chat's data; the consent applies only to the orchestrator conversation.
+- id: consent-leaves-with-the-account
+  assertion_ids:
+  - chat-awareness.consent.no-implicit-discovery
+  given: Alice and Bob each granted the orchestrator consent; Carol never answered.
+  when: Alice and Carol delete their accounts.
+  then: Both accounts are deleted, Alice's decision is gone with her account, and Bob's decision stays.
 - id: consent-revoked
   assertion_ids:
   - chat-awareness.consent.no-implicit-discovery

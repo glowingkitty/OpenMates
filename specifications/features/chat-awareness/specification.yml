@@ -188,6 +188,8 @@ assertions:
     each turn may carry at most eight chat records (id, title, line, state, Project id) that the user's device ranked
     locally over decrypted titles and summaries; never messages. The consent is per user, revocable at any time with
     immediate effect, and valid only for turns in that one conversation; every other chat keeps this rule unchanged.
+    The server keeps one row per user with ids, the decision and its time, never content. The row is removed in the
+    same step as the account, and a decision for a deleted account is refused.
   depends_on:
   - models.ChatAwarenessGrant
   - models.OrchestratorConsent
