@@ -26,8 +26,9 @@ import { childIds } from '../pictures/results/fields';
 import { resultPicture } from '../pictures/results/resultPicture';
 import { onAccountChange } from './accountScope';
 import { copyOf, photoThere } from './cardPhoto';
-import { chatLook } from './cards.svelte';
+import { chatLook, messageWith } from './cards.svelte';
 import { hiddenNames, latestMessages, ownMessages, queued } from './chatContent';
+import { firstMessage, firstOf } from './firstMessage';
 import { eachKept, keepPhoto, keepPicture, keepTint, keptPicture, onPhotoGone, type KeptPicture } from './pictureStore';
 
 /** Distance to the view from which on a card is looked at: two screens. */
@@ -50,8 +51,6 @@ const SLOW_MS = 1500;
 const COMES_MS = 8000;
 /** Failed looks at one state of a chat before it is left alone. */
 const TRIES = 3;
-/** Three lines of a bubble are far less; the rest of a long message is never kept for a card. */
-const MESSAGE_CHARS = 400;
 
 interface Entry {
 	chatId: string;
@@ -124,9 +123,9 @@ export function pictureOf(card: TimelineCard): ShownPicture | undefined {
 	return words && { kind: 'text', drawn: { ...words, tint: tints.get(card.chatId) ?? tintOf(card) } };
 }
 
-/** The person's first message, while the chat has no picture of its own. */
+/** The person's first message, while the chat has no picture of its own. A new chat brings it along. */
 export const messageOf = (card: TimelineCard): string | undefined =>
-	card.chatId && !pictureOf(card) ? firstWords.get(card.chatId) : undefined;
+	card.chatId && !pictureOf(card) ? (firstWords.get(card.chatId) ?? messageWith(card.chatId)) : undefined;
 
 /** True when a card's picture was not kept and is made on this visit. */
 export const isMadeNow = (chatId: string): boolean => unkept.has(chatId);
@@ -278,9 +277,6 @@ const FAILED = 'The AI service encountered an error while processing your reques
 /** What stands in place of an answer that failed is no answer: it never becomes a picture. */
 const failed = (content: string): boolean => isRawChatErrorMessage(content) || content.trimStart().startsWith(FAILED);
 
-/** The first of the person's messages that has words, short enough for a card. */
-const firstOf = (messages: string[]): string => (messages.map(wordsOf).find(Boolean) ?? '').slice(0, MESSAGE_CHARS);
-
 type Real = { embed: OpenedEmbed; loaded: LoadedPicture; owner: PictureOwner };
 
 /** One look at one state of a chat. */
@@ -376,8 +372,7 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 	};
 	/** Shows the first message as soon as this device has it; whatever picture comes takes its place. */
 	const showFirst = async (): Promise<void> => {
-		const { messages, whole } = await ownMessages(chatId);
-		const words = whole ? firstOf(messages) : '';
+		const words = await firstMessage(chatId);
 		if (words && !gone()) showMessage(words);
 	};
 	const settle = (): void => {

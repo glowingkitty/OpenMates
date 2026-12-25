@@ -30,6 +30,7 @@ import { dayKeyOf, dayLabel } from './days';
 import { inSteps, stillGood } from './cardsKept';
 import { isSilent } from './cardsSilent';
 import { hasStandIn, withHiddenWords } from './cardName';
+import { firstMessage } from './firstMessage';
 import { AWAY_MS, freshAfter, movedOn } from './fresh';
 import { T } from '../timeline/strings';
 import { readCardDetails } from './cardMetaState';
@@ -85,6 +86,8 @@ interface Row {
 	emptyName: boolean;
 	/** Without a name: the beginning of the user's first message, as everywhere in the app. */
 	firstWords: string | null;
+	/** The whole first message of a chat that has just begun: its card has the bubble from its first moment on. */
+	message?: string;
 	/** Nothing was said in this chat yet (a call that ended without a word): it gets no card. */
 	empty: boolean;
 	icon?: string;
@@ -179,6 +182,18 @@ async function shownName(chatId: string, name: string | null | undefined): Promi
 	return withHiddenWords(text, await chatDB.getMessagesForChat(chatId)) || null;
 }
 
+/** Only for a chat that has just begun; the messages of the others are read when their card is near the view. */
+async function bubbleOf(chat: Chat): Promise<string | undefined> {
+	if (Date.now() - ms(chat.created_at) >= FIRST_ANSWER_MS) return undefined;
+	try {
+		return (await firstMessage(chat.chat_id)) || undefined;
+	} catch (error) {
+		// The card's own look at the chat reads it again.
+		console.warn('[timeline] the first message of a new chat could not be read:', error);
+		return undefined;
+	}
+}
+
 async function rowOf(chat: Chat): Promise<Row> {
 	// The project of a chat is looked up by this hash (projectListLinks.ts).
 	await hashId(chat.chat_id);
@@ -193,6 +208,7 @@ async function rowOf(chat: Chat): Promise<Row> {
 		emptyName,
 		// A stored name that cannot be read stays marked as a fault (`unread`), also with these words.
 		firstWords,
+		message: firstWords ? await bubbleOf(chat) : undefined,
 		empty: !title && !firstWords && !meta?.category && (await isSilent(chat, (id) => chatDB.getMessagesForChat(id))),
 		icon: meta?.icon ?? undefined,
 		category: meta?.category ?? undefined,
@@ -205,6 +221,9 @@ export function chatLook(id: string): { icon?: string; category?: string } | und
 	const row = fromDb.get(id) ?? fromServer.get(id);
 	return row && (row.icon || row.category) ? { icon: row.icon, category: row.category } : undefined;
 }
+
+/** The first message of a chat that has just begun, as far as it was read together with the chat. */
+export const messageWith = (id: string): string | undefined => (fromDb.get(id) ?? fromServer.get(id))?.message;
 
 /** How long a chat sent just now may still wait for its first answer; 0 = it does not wait. */
 function waitsFor({ chat, title, category, empty }: Row): number {

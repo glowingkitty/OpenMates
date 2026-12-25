@@ -2,7 +2,7 @@
 // proof-audio: not_required reason=no_sound_in_this_flow
 /**
  * A brand new chat started from the timeline: the typed question is sent, and its card shows it as
- * the person's message in a bubble. The answer arrives, and the card carries the chat's title. An
+ * the person's message in a bubble, from the card's first frame on. The answer arrives, and the card carries the chat's title. An
  * answer of plain words is no picture, so the bubble stays, on the next visit too, where it is on
  * the card from the first look on. One place for the whole way of a new chat: checks of sending,
  * of the opened chat and of the card's place belong here too.
@@ -69,6 +69,27 @@ const cardIds = (page: Page, since = 0): Promise<(string | null)[]> =>
 		.getByTestId('tl-card')
 		.evaluateAll((cards: Element[], from: number) => cards.filter((card) => Number(card.getAttribute('data-time') ?? from) >= from).map((card) => card.getAttribute('data-card-id')), since);
 
+/** From now on: how long the card of a chat that is not in `before` stands there with an empty picture. */
+const noteEmpty = (page: Page, before: (string | null)[]): Promise<void> =>
+	page.evaluate((known: (string | null)[]) => {
+		const note = { frames: 0, emptyFrames: 0, words: '' };
+		(window as unknown as { newCard: typeof note }).newCard = note;
+		const look = (): void => {
+			const card = [...document.querySelectorAll('[data-testid="tl-card"]')].find((c) => !known.includes(c.getAttribute('data-card-id')) && !c.hasAttribute('data-time'));
+			const pic = card?.querySelector('[data-testid="tl-card-pic"]');
+			if (pic) {
+				note.frames += 1;
+				if (!pic.getAttribute('data-picture')) note.emptyFrames += 1;
+				else {
+					note.words = pic.textContent?.trim() ?? '';
+					return;
+				}
+			}
+			requestAnimationFrame(look);
+		};
+		requestAnimationFrame(look);
+	}, before);
+
 /** Types a question on the timeline and sends it; returns the id of the new card. */
 async function startChat(page: Page, words: string): Promise<string> {
 	await settled(page);
@@ -78,6 +99,7 @@ async function startChat(page: Page, words: string): Promise<string> {
 	await page.keyboard.insertText(words);
 	// The time on a card has whole seconds.
 	const sentAt = (await page.evaluate(() => Date.now())) - 1_000;
+	await noteEmpty(page, before);
 	await page.getByTestId('tl-send').click();
 	let started = '';
 	await expect
@@ -130,6 +152,10 @@ for (const [screen, size] of SCREENS) {
 
 		const waitingBox = await test.step('the message stands on the card while the answer is awaited', async () => {
 			await expectBubble('waiting');
+			const first = await page.evaluate(() => (window as unknown as { newCard: { frames: number; emptyFrames: number; words: string } }).newCard);
+			console.log(`[new-chat] ${screen}: the new card stood empty for ${first.emptyFrames} of ${first.frames} frames`);
+			expect(first.emptyFrames, 'the new card has the message from its first frame on').toBe(0);
+			expect(first.words, 'and it is the whole message').toContain(QUESTION);
 			await testInfo.attach(`new-chat-${screen}-waiting.png`, { body: await page.screenshot(), contentType: 'image/png' });
 			return picture.boundingBox();
 		});
