@@ -8,7 +8,7 @@ import type { DrawnPicture } from '../../core/types';
 import { lines } from '../fit';
 import { answerPicture, NUMBERED_HEADING } from './answerPicture';
 import { plain, readBlocks, type Block, type ListItem } from './blocks';
-import { contentSentences, isCut, isHollow, sentences, withoutOpening, wordCount } from './words';
+import { contentSentences, isCut, isHollow, sentences, withoutLoneQuote, withoutOpening, wordCount } from './words';
 
 type Row = NonNullable<DrawnPicture['rows']>[number];
 type Points = Pick<DrawnPicture, 'layout'> & { rows: Row[] };
@@ -37,7 +37,7 @@ const GENERIC =
 	/^(?:introduction|overview|summary|conclusion|background|notes?|details|examples?|decisions|open points|next steps?|next meeting|key (?:points|takeaways)|tl;?dr|sources|references|einleitung|überblick|übersicht|zusammenfassung|fazit|hintergrund|hinweise?|beispiele?|entscheidungen|offene punkte|nächste schritte|quellen)$/i;
 
 const fits = (text: string, most: number): boolean => lines(text, LETTERS, WIDTH) <= most;
-const bare = (text: string): string => plain(text).replace(/[\s.:;,–—-]+$/, '').replace(/^[\s:;,–—-]+/, '');
+const bare = (text: string): string => withoutLoneQuote(plain(text).replace(/[\s.:;,–—-]+$/, '').replace(/^[\s:;,–—-]+/, ''));
 
 /** A name without the note in brackets behind it, when both together are long: "Thyme (Thymus vulgaris)". */
 function named(text: string): string {

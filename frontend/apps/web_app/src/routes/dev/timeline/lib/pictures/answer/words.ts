@@ -55,6 +55,12 @@ export function contentSentences(text: string, keepLeads = false): string[] {
 		.filter(Boolean);
 }
 
+/** Without a quotation mark whose partner is missing: what it quotes goes on before or after these words. */
+export function withoutLoneQuote(text: string): string {
+	const marks = text.match(/["“”„«»]/g) ?? [];
+	return marks.length === 1 ? text.replace(/^["“„«]\s*|(?<!\d)[.,]*["”“»]$/, '') : text;
+}
+
 /** Words of a first sentence that only makes sense next to the question. */
 const HOLLOW = new Set(
 	(

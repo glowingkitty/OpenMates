@@ -27,6 +27,11 @@ describe('Which three herbs grow well on a sunny balcony?', () => {
 });
 
 describe('points stand alone', () => {
+	it('shows the words of links, stress and notes, never their signs', () => {
+		expect(points('- **[Basil](wiki:Basil)**\n- *The Little Book\n- Chives[1]')).toEqual(['Basil', 'The Little Book', 'Chives']);
+		expect(points('"Most of the plan is done. The rest follows in May."')?.[0], 'a quote that goes on').toBe('Most of the plan is done');
+		expect(points('"Most of the plan is done."')).toEqual(['"Most of the plan is done."']);
+	});
 	it('never shows parts of sentences', () => {
 		const answer =
 			'**From a botanical perspective**, thyme is a small shrub that stores its oils in the leaves, which is why it smells even when it is dry.\n\n' +

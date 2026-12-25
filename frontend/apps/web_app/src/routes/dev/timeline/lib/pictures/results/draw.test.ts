@@ -20,6 +20,31 @@ const make = (key: string, content: Content, children: Content[] = []) =>
 const cells = (key: string, content: Content, children: Content[] = []) =>
 	make(key, content, children)?.rows?.map((r) => r.cells);
 
+describe('written signs', () => {
+	const table = (body: string[][]) =>
+		draw({ key: 'sheets-sheet', content: {} }, [], 'p', { ...parse, sheet: () => ({ title: '**Herbs**', headers: ['Herb', '*Goes with*'], rows: body }) });
+	it('shows the words of links, stress and notes in a table, never their signs', () => {
+		const picture = table([
+			['[Basil](wiki:Basil)', '[Mint](wiki:Mint_(plant)), **sage**'],
+			['**[Thyme](wiki:Thyme)**', 'Rosemary[1], sage[^2]'],
+			['Chives*', 'https://example.org/chives']
+		]);
+		expect(picture?.heading).toBe('Herbs');
+		expect(picture?.rows?.map((row) => row.cells)).toEqual([
+			['Herb', 'Goes with'], ['Basil', 'Mint, sage'], ['Thyme', 'Rosemary, sage'], ['Chives', 'https://example.org/chives']
+		]);
+	});
+	it('shows a title in italics without stars, also one stored without its end', () => {
+		const found = cells('app:web:search', { query: 'books' }, [{ title: '*Herbs in Pots* by Ann Example' }, { title: '*The Little Book' }]);
+		expect(found).toEqual([['Herbs in Pots by Ann Example'], ['The Little Book']]);
+	});
+	it('leaves a sum and a file name as they are', () => {
+		expect(make('code-code', { code: 'x = 1', filename: '__init__.py' })?.heading).toBe('__init__.py');
+		expect(cells('sheets-sheet', {})?.[1]).toEqual(['Tent', '120 €', 'yes']);
+		expect(table([['2 * 3', '4*5*6 cm']])?.rows?.[1].cells).toEqual(['2 * 3', '4*5*6 cm']);
+	});
+});
+
 describe('searches', () => {
 	// contract-test: tooling
 	it('draws connections as times and prices under their journey', () => {

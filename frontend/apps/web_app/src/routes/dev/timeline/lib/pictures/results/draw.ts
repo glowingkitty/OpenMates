@@ -3,7 +3,8 @@
  * child results and the app's table and code parsers are handed in (resultPicture.ts does that).
  */
 import type { DrawnPicture } from '../../core/types';
-import { shorten } from '../answer/words';
+import { plain } from '../answer/blocks';
+import { shorten, withoutLoneQuote } from '../answer/words';
 import { isContent, journey, records, text, type Content } from './fields';
 import { DATED, lineOf } from './rows';
 import {
@@ -93,6 +94,12 @@ function searchDrawing(skill: string, c: Content, children: Content[], locale?: 
 	};
 }
 
+/** Stars, brackets and underscores of these belong to a sum or a file name, not to written text. */
+const VERBATIM = new Set(['app:math:calculate', 'code-code']);
+
+/** Results are often stored with links and stress as markdown; a card shows only the words. */
+const words = (raw: string): string => withoutLoneQuote(plain(raw)) || (/^https?:\/\/\S+$/.test(raw) ? raw : '');
+
 /** The drawing of a result, or undefined when it holds nothing that can be read. */
 export function draw(
 	result: { key: string; content: Content },
@@ -109,10 +116,11 @@ export function draw(
 			? searchDrawing(key.slice(4), content, children, locale)
 			: undefined;
 	if (!drawing) return undefined;
+	const said = VERBATIM.has(key) ? (raw: string) => raw : words;
 	return {
 		...drawing,
-		heading: drawing.heading ? shorten(drawing.heading, HEADING) : undefined,
-		rows: drawing.rows?.slice(0, MAX_ROWS).map((r) => ({ ...r, cells: r.cells.map((cell) => shorten(cell, CELL)) })),
+		heading: drawing.heading ? shorten(said(drawing.heading), HEADING) : undefined,
+		rows: drawing.rows?.slice(0, MAX_ROWS).map((r) => ({ ...r, cells: r.cells.map((cell) => shorten(said(cell), CELL)) })),
 		tint
 	};
 }
