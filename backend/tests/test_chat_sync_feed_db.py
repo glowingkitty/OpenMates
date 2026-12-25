@@ -269,6 +269,7 @@ def test_personal_draft_and_reminder_logins_only_write_sync_entries_for_the_save
     psql = database["psql"]
     migrations = ROOT / "backend/core/data_layer/migrations"
     (bound,) = migrations.glob("*_account_bound_sync_writers.sql")
+    (by_login,) = migrations.glob("*_sync_guard_checks_login.sql")
     draft = "om_data_personal_chat_draft"
     reminders = ("om_data_reminders_create", "om_data_reminders_owner_write", "om_data_reminders_system_write")
     alice, bob = _h(str(uuid.uuid4())), _h(str(uuid.uuid4()))
@@ -288,7 +289,8 @@ def test_personal_draft_and_reminder_logins_only_write_sync_entries_for_the_save
     psql(f"BEGIN; {reminder_grants.read_text()} COMMIT;")
 
     def as_login(login: str, sql: str, path: str = "pg_catalog, public") -> None:
-        psql(f"BEGIN; SET LOCAL ROLE {login}; SET LOCAL search_path TO {path}; {sql}; COMMIT;")
+        # The whole session becomes the login, as when the service connects.
+        psql(f"BEGIN; SET LOCAL SESSION AUTHORIZATION {login}; SET LOCAL search_path TO {path}; {sql}; COMMIT;")
 
     def chat(owner: str, chat_id: str) -> str:
         return (f"INSERT INTO public.chats (id, hashed_user_id, hashed_team_id, encrypted_chat_key) "
@@ -299,7 +301,21 @@ def test_personal_draft_and_reminder_logins_only_write_sync_entries_for_the_save
         as_login("draft_login", chat(alice, first), "pg_catalog")
     with pytest.raises(AssertionError, match="permission denied for table chat_sync_clocks"):
         as_login("draft_login", chat(alice, first))
+    # Most other writers save through a function that runs as the database owner.
+    owned, other = _h(str(uuid.uuid4())), str(uuid.uuid4())
+    psql(f"""
+        CREATE FUNCTION public.save_as_owner() RETURNS void LANGUAGE sql SECURITY DEFINER
+        SET search_path = pg_catalog, public
+        AS $$ {chat(owned, other)}; UPDATE public.chats SET title_v = 1 WHERE id = '{other}' $$;
+        CREATE ROLE other_login LOGIN;
+        GRANT USAGE ON SCHEMA public TO other_login;
+    """)
     psql(f"BEGIN; {bound.read_text()} COMMIT;")
+    with pytest.raises(AssertionError, match="does not belong to the account being saved"):
+        as_login("other_login", "SELECT public.save_as_owner()")
+    psql(f"BEGIN; {by_login.read_text()} COMMIT;")
+    as_login("other_login", "SELECT public.save_as_owner()")
+    assert _changes(psql, f"personal:{owned}")[0] == (1, other, 1)
     as_login("draft_login", chat(alice, first))
     as_login("draft_login", chat(bob, second))
     assert _changes(psql, f"personal:{alice}") == [(1, first, 1)]
@@ -345,7 +361,7 @@ def test_personal_draft_and_reminder_logins_only_write_sync_entries_for_the_save
     drop = "".join(f"DROP TRIGGER openmates_{kind}_account_guard ON chat_sync_{table};"
                    for kind in ("draft", "reminder") for table in ("clocks", "changes"))
     for login, sql in refused:
-        psql(f"BEGIN; {drop} SET LOCAL ROLE {login}; SET LOCAL search_path TO pg_catalog, public; {sql}; ROLLBACK;")
+        psql(f"BEGIN; {drop} SET LOCAL SESSION AUTHORIZATION {login}; SET LOCAL search_path TO pg_catalog, public; {sql}; ROLLBACK;")
     assert psql(f"SELECT count(*) FROM chats WHERE id = '{mine}'") == "0"
     assert len(_changes(psql, f"personal:{alice}")) == len(_changes(psql, f"personal:{bob}")) == 1
     assert _changes(psql, f"user:{bob}") == []

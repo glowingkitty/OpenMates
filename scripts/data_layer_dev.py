@@ -828,7 +828,7 @@ AREAS = {
         "directus": {"OPENMATES_ANALYTICS_READ_BACKEND": "directus", "OPENMATES_ANALYTICS_WRITE_BACKEND": "directus", "OPENMATES_ANALYTICS_ROLLUP_BACKEND": "directus"},
     },
     "reminders": {
-        "migration_through": "0112_account_bound_sync_writers.sql",
+        "migration_through": "0113_sync_guard_checks_login.sql",
         "workloads": (
             Workload("openmates_reminders_read", "om_data_reminders_read",
                      "OPENMATES_DATA_REMINDERS_READ_DATABASE_URL",
@@ -893,7 +893,7 @@ AREAS = {
         "directus": {"OPENMATES_CHAT_CLEANUP_BACKEND": "directus"},
     },
     "personal-chat-draft": {
-        "migration_through": "0112_account_bound_sync_writers.sql",
+        "migration_through": "0113_sync_guard_checks_login.sql",
         "workloads": (
             Workload("openmates_personal_chat_draft", "om_data_personal_chat_draft",
                      "OPENMATES_DATA_PERSONAL_CHAT_DRAFT_DATABASE_URL",

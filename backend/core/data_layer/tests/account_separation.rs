@@ -325,6 +325,34 @@ async fn each_account_only_gets_its_own_chats_and_sync_entries() {
     assert_eq!(view(&url, &bob).await, b);
 
     reminders_stay_with_their_account(&url, &alice, &bob).await;
+    other_writers_keep_saving(&url).await;
+}
+
+/// The last opened chat is saved by a function that runs as the database owner.
+/// Its login belongs to neither guarded role, so the guard must leave it alone.
+async fn other_writers_keep_saving(url: &str) {
+    let account = "dddddddd-0000-4000-8000-000000000001";
+    execute(
+        url,
+        &format!(
+            "INSERT INTO public.directus_users (id, status) VALUES ('{account}', 'active');
+             INSERT INTO public.openmates_data_audit_identity (singleton, actor) VALUES (true, '{account}')
+             ON CONFLICT (singleton) DO UPDATE SET actor = excluded.actor;
+             DO $$ BEGIN IF to_regrole('sep_settings') IS NULL THEN CREATE ROLE sep_settings; END IF; END $$;
+             ALTER ROLE sep_settings LOGIN INHERIT NOSUPERUSER PASSWORD 'test';
+             GRANT om_data_account_settings TO sep_settings;"
+        ),
+    )
+    .await;
+    let host = url.rsplit_once('@').expect("url").1;
+    execute(
+        &format!("postgres://sep_settings:test@{host}"),
+        &format!(
+            r#"SELECT public.openmates_patch_account_settings('{account}', '{{"last_opened": "/chats/example"}}')"#
+        ),
+    )
+    .await;
+    assert_eq!(view(url, &hash(account)).await.1.len(), 1);
 }
 
 async fn reminders_stay_with_their_account(url: &str, alice: &str, bob: &str) {
