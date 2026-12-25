@@ -52,6 +52,16 @@ export function writtenEmbeds(markdown: string): string[] {
 	return [...new Set(embeds.flatMap((e) => (e && !SKILL.test(e.type) && e.type !== PICTURE ? [e.id] : [])))];
 }
 
+/**
+ * Before the picture above an answer is made: which result in its words it will be drawn from, chosen as
+ * in `pictureOfAnswer`. `newest`: the embed that answer names last; a page, map, chart or image comes first.
+ */
+export function expectedDrawn(markdown: string, newest: string | undefined, look: (embedId: string) => string | undefined): string | undefined {
+	const written = writtenEmbeds(markdown);
+	if (!newest || !written.includes(newest) || look(newest) !== 'drawn') return undefined;
+	return picturesOf(markdown).length > 0 || written.some((id) => look(id) === 'visual') ? undefined : newest;
+}
+
 /** Before the picture above an answer is made: its last image or its page, map or chart, the later one, as it is then chosen. */
 export function expectedAbove(markdown: string, page: string | undefined): string | undefined {
 	const image = picturesOf(markdown).at(-1);

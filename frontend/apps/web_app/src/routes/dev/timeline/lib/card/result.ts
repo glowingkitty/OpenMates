@@ -65,7 +65,8 @@ export interface OpenedEmbed {
 /** Reads one embed; null when it is not readable on this device (yet). */
 export type EmbedReader = (embedId: string) => Promise<EmbedData | null>;
 
-function embedIdsOf(message: AnswerMessage): string[] {
+/** What a message names, in the order in which its result is looked for. */
+export function embedIdsOf(message: Pick<AnswerMessage, 'content'>): string[] {
 	const ids = extractEmbedReferences(message.content).map((r) => r.embed_id);
 	for (const m of message.content.matchAll(INLINE_REF)) {
 		const id = embedStore.resolveByRef(decodeURIComponent(m[1]));

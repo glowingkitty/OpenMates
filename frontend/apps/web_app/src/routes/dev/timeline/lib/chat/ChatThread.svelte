@@ -9,7 +9,7 @@
   place on the screen while the messages load, and opens large when tapped. Until the question, the
   answer and its source have their final places only that picture is seen; then they appear together
   and nothing moves any more. The page an answer names stands below its words. Results of app skills
-  are left out of the words, and so is a page, map or chart that is the picture above them.
+  are left out of the words, and so is whatever is the picture above them: a page, a mail, a table, code.
   Question and answer are bubbles with a tail (design version 13, additions 1.5 and 1.6); the picture,
   the steps, the words, the source and the actions of an answer all stand inside its bubble.
 -->
@@ -38,9 +38,9 @@
 	import type { MadePicture } from './answerPicture';
 	import { onlyWords, wordsShow } from './onlyWords';
 	import ChatPicture from './ChatPicture.svelte';
-	import { wordsOf, type CardResult } from '../card/result';
+	import { embedIdsOf, wordsOf, type CardResult } from '../card/result';
 	import { lookOf, type EmbedLook } from './embedLook';
-	import { askedWords, expectedAbove, namesEmbed, picturesOf, shownWords, writtenEmbeds } from './words';
+	import { askedWords, expectedAbove, expectedDrawn, namesEmbed, picturesOf, shownWords, writtenEmbeds } from './words';
 
 	let {
 		card,
@@ -229,6 +229,17 @@
 	const hiddenHere = $derived<ReturnType<typeof hiddenBy>>(JSON.parse(hiddenText));
 	$effect(() => showHiddenInResults(hiddenHere));
 
+	/** What the made picture of an answer stands for besides a page, map or chart; empty: nothing of its words. */
+	let standsFor = $state.raw<Record<string, string>>({});
+	/** The result that is only the picture of its answer. Until that is made, the one it will be made from. */
+	function inPicture(m: ThreadMessage): string | undefined {
+		if (pictured[m.id]) return undefined;
+		const newest = embedIdsOf(m)[0];
+		// While it is being written nobody can tell yet; it never stands in the words first to leave them again.
+		if (m.streaming) return newest;
+		return standsFor[m.id] ?? expectedDrawn(m.content, newest, (id) => looks[id]?.look);
+	}
+
 	/**
 	 * The answers' words by message id; read again when an embed of this chat arrives. They keep the
 	 * stand-ins: the message view writes what it gets into the browser's log, and puts the names back itself.
@@ -239,7 +250,8 @@
 		const shown: Record<string, string> = {};
 		for (const m of thread.messages) {
 			if (m.role !== 'assistant') continue;
-			const waits = (id: string): boolean => !looks[id] || (m.streaming && looks[id].look === 'visual');
+			const drawn = inPicture(m);
+			const waits = (id: string): boolean => id === drawn || !looks[id] || (m.streaming && looks[id].look === 'visual');
 			shown[m.id] = shownWords(m.content, { pictured: pictured[m.id], waits, isHere });
 		}
 		return shown;
@@ -258,8 +270,9 @@
 		return found;
 	});
 
-	function onMade(answer: string, from: string | undefined): void {
+	function onMade(answer: string, { from, leaves, missing }: MadePicture): void {
 		if (above[answer] !== (from ?? '')) above = { ...above, [answer]: from ?? '' };
+		if (!missing && standsFor[answer] !== (leaves ?? '')) standsFor = { ...standsFor, [answer]: leaves ?? '' };
 	}
 	const onBare = (answer: string): void => void (bare = { ...bare, [answer]: true });
 

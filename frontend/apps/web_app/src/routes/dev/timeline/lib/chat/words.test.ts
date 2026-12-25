@@ -1,6 +1,6 @@
 // contract-test-file: tooling
 import { describe, expect, it } from 'vitest';
-import { askedWords, expectedAbove, namesEmbed, picturesOf, shownWords, withoutPictures, writtenEmbeds } from './words';
+import { askedWords, expectedAbove, expectedDrawn, namesEmbed, picturesOf, shownWords, withoutPictures, writtenEmbeds } from './words';
 
 const block = (type: string, id: string): string => '```json\n' + JSON.stringify({ type, embed_id: id }) + '\n```';
 const here = { isHere: () => true };
@@ -91,5 +91,28 @@ describe('shownWords', () => {
 	});
 	it('is empty when the answer held only results', () => {
 		expect(shownWords(block('app_skill_use', 'a'), here)).toBe('');
+	});
+});
+
+describe('a result that will be the picture of its answer', () => {
+	const kinds = ['mail', 'docs-doc', 'sheet', 'code', 'calendar-event', 'recipe', 'mindmap', 'event'];
+	const drawn = (): string => 'drawn';
+	it('is the one named last, whatever its kind, and leaves the words', () => {
+		for (const type of kinds) {
+			const said = `Here it is.\n\n${block(type, 'first')}\n\n${block(type, 'last')}`;
+			const expected = expectedDrawn(said, 'last', drawn);
+			expect(expected, type).toBe('last');
+			const words = shownWords(said, { ...here, waits: (id) => id === expected });
+			expect(words, `${type}: the other one stays`).toContain('"first"');
+			expect(words, type).not.toContain('"last"');
+		}
+	});
+	it('is none when the picture is something else or cannot be drawn', () => {
+		const mail = block('mail', 'm');
+		expect(expectedDrawn(mail, 'm', () => 'plain')).toBeUndefined();
+		expect(expectedDrawn(mail, undefined, drawn)).toBeUndefined();
+		expect(expectedDrawn(`${mail}\n\n${block('app_skill_use', 's')}`, 's', drawn), 'the result of a skill came later').toBeUndefined();
+		expect(expectedDrawn(`${block('image', 'i')}\n\n${mail}`, 'm', drawn), 'an image wins').toBeUndefined();
+		expect(expectedDrawn(`${block('code', 'p')}\n\n${mail}`, 'm', (id) => (id === 'p' ? 'visual' : 'drawn')), 'a page wins').toBeUndefined();
 	});
 });

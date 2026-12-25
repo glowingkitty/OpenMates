@@ -16,6 +16,7 @@ import { loadPicture } from '../pictures/real/realPicture';
 import { childIds } from '../pictures/results/fields';
 import { resultPicture } from '../pictures/results/resultPicture';
 import type { ThreadMessage } from './thread.svelte';
+import { onlyWords } from './onlyWords';
 import { writtenEmbeds } from './words';
 
 /** Entries of a result that are searched for an image, as for the card. */
@@ -25,8 +26,10 @@ export interface MadePicture {
 	picture: CardPicture & { source?: string };
 	/** The embed it was made from; undefined for the answer's words. */
 	from?: string;
-	/** The page, map or chart of the answer that a tap opens; the picture may still be drawn. */
+	/** What a tap opens: the page, map or chart of the answer, or the result it was made from. The picture may still be drawn. */
 	opens?: string;
+	/** A result of the answer's words that this picture stands for: it is not shown there a second time. */
+	leaves?: string;
 	/** Something could not be read yet; another look may find a better one. */
 	missing: boolean;
 	release: () => void;
@@ -115,7 +118,14 @@ export async function pictureOfAnswer(
 		if (inWords.includes(embed.embedId)) continue;
 		const real = await load(embed, embed.embedId);
 		if (real) return embed.kind === 'image' ? real : { ...real, opens: embed.embedId };
+		// A document whose first page did not load can still be drawn from its words.
+		if (embed.kind === 'text') result ??= embed;
 	}
+	/** A mail, document, table, ... of the words is only this picture now, so a tap opens it. */
+	const standsFor = (made: MadePicture): MadePicture => {
+		const leaves = made.from && !onlyWords(made.picture) && writtenEmbeds(message.content).includes(made.from) ? made.from : undefined;
+		return leaves ? { ...made, leaves, opens: leaves } : made;
+	};
 	if (result) {
 		const entries = [result];
 		for (const id of childIds(result.content).slice(0, FOUND)) {
@@ -124,13 +134,13 @@ export async function pictureOfAnswer(
 		}
 		for (const embed of entries) {
 			const found = !signal.aborted && imageAddress(embed.content) ? await load(embed, result.embedId) : undefined;
-			if (found) return found;
+			if (found) return standsFor(found);
 		}
 	}
 	if (signal.aborted) return undefined;
 	const release = (): void => {};
 	const made = result && (await resultPicture(result, tint, read, names));
-	if (says(made)) return { picture: { kind: 'text', drawn: made }, from: result?.embedId, opens: pictured, missing, release };
+	if (says(made)) return standsFor({ picture: { kind: 'text', drawn: made }, from: result?.embedId, opens: pictured, missing, release });
 	const words = answerPicture(wordsOf(names(message.content)), tint);
 	// An answer of nothing but a file has no words; its place then has the name of the chat.
 	const drawn: DrawnPicture = says(words) ? words : { layout: 'text', heading: title, tint };

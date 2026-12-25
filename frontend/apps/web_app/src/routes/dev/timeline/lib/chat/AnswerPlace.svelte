@@ -55,8 +55,8 @@
 		glideName: string | undefined;
 		/** Undefined: the card's own result. */
 		onOpen: (made: MadePicture | undefined) => void;
-		/** What the picture was made from; undefined for the words of the answer. */
-		onMade: (answerId: string, from: string | undefined) => void;
+		/** What the picture was made from (nothing for the words of the answer), and what it stands for. */
+		onMade: (answerId: string, made: MadePicture) => void;
 		/** Nothing but sentences was found in the answer: it needs no place. */
 		onBare: (answerId: string) => void;
 		el?: HTMLElement;
@@ -90,14 +90,14 @@
 		void again;
 		const page = pictured;
 		const finished = near && !waiting && message && !message.streaming && message.content ? message : undefined;
-		if (!finished || untrack(() => made && !made.missing && (made.opens ?? page) === page)) return;
+		if (!finished || untrack(() => made && !made.missing && (made.leaves || (made.opens ?? page) === page))) return;
 		const looking = new AbortController();
 		const from = untrack(() => ({ chatId: card.chatId ?? card.id, tint, title: card.title, pictured: page, names }));
 		pictureOfAnswer(finished, from, looking.signal).then(
 			(found) => {
 				if (looking.signal.aborted) return found?.release();
 				if (!found) return;
-				onMade(finished.id, found.from);
+				onMade(finished.id, found);
 				if (!found.missing && !found.opens && onlyWords(found.picture)) {
 					found.release();
 					return onBare(finished.id);
@@ -105,7 +105,7 @@
 				const before = made;
 				if (before && sameLook(before.picture, found.picture)) {
 					found.release();
-					made = { ...before, missing: found.missing };
+					made = { ...found, picture: before.picture, release: before.release };
 					return;
 				}
 				made = found;
