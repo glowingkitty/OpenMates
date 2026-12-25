@@ -177,5 +177,29 @@ for (const [screen, size] of SCREENS) {
 				expect(Math.abs((box?.height ?? 0) - height), `the card keeps its height: ${seen}`).toBeLessThanOrEqual(1);
 			}
 		});
+		await test.step('one tap opens it, and a question typed there is sent and answered too', async () => {
+			await card.scrollIntoViewIfNeeded();
+			await settled(page);
+			await card.click();
+			await expect(page.getByTestId('tl-chat')).toBeVisible({ timeout: 30_000 });
+			const questions = page.getByTestId('tl-msg-user');
+			const answers = page.getByTestId('tl-msg-assistant');
+			await expect(questions, 'the first question').toContainText([QUESTION]);
+			await expect(answers, 'and its answer').toContainText(['Berlin']);
+			await page.getByTestId('tl-type').click();
+			await expect(page.getByTestId('tl-field')).toBeFocused();
+			await page.keyboard.insertText(withMockMarker('And of Japan?', 'follow_up_suggestions'));
+			await page.getByTestId('tl-send').click();
+			await expect(questions, 'it stands below the first one').toContainText([QUESTION, 'And of Japan?'], { timeout: 30_000 });
+			await expect(answers, 'each question has its answer').toHaveCount(2, { timeout: 90_000 });
+			await expect(answers.last()).toHaveAttribute('data-streaming', 'false', { timeout: 90_000 });
+			await expect(answers.last(), 'with words in it').toHaveText(/\p{L}{3}/u);
+			await expect(page.getByTestId('tl-not-sent')).toHaveCount(0);
+			await settled(page);
+			await testInfo.attach(`new-chat-${screen}-second-answer.png`, { body: await page.screenshot(), contentType: 'image/png' });
+			await page.getByTestId('tl-back').click();
+			await expect(page.getByTestId('tl-card-screen')).toBeHidden();
+			await expect(page.locator(`[data-testid="tl-card"][data-card-id="${id}"]`), 'still one card').toHaveCount(1);
+		});
 	});
 }
