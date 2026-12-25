@@ -63,19 +63,25 @@ const firstLook = async (page: Page): Promise<FirstLook> => {
 	return page.evaluate(() => (window as unknown as { firstLook: FirstLook }).firstLook);
 };
 
-const cardIds = (page: Page): Promise<(string | null)[]> =>
-	page.getByTestId('tl-card').evaluateAll((cards: Element[]) => cards.map((card) => card.getAttribute('data-card-id')));
+/** The chats of cards that are not older than `since`: an older one that loads late is not the new one. The card under Now carries no time. */
+const cardIds = (page: Page, since = 0): Promise<(string | null)[]> =>
+	page
+		.getByTestId('tl-card')
+		.evaluateAll((cards: Element[], from: number) => cards.filter((card) => Number(card.getAttribute('data-time') ?? from) >= from).map((card) => card.getAttribute('data-card-id')), since);
 
 /** Types a question on the timeline and sends it; returns the id of the new card. */
 async function startChat(page: Page, words: string): Promise<string> {
+	await settled(page);
 	const before = await cardIds(page);
 	await page.getByTestId('tl-type').click();
 	await expect(page.getByTestId('tl-field')).toBeFocused();
 	await page.keyboard.insertText(words);
+	// The time on a card has whole seconds.
+	const sentAt = (await page.evaluate(() => Date.now())) - 1_000;
 	await page.getByTestId('tl-send').click();
 	let started = '';
 	await expect
-		.poll(async () => (started = (await cardIds(page)).find((id) => id && !before.includes(id)) ?? ''), {
+		.poll(async () => (started = (await cardIds(page, sentAt)).find((id) => id && !before.includes(id)) ?? ''), {
 			timeout: 30_000,
 			message: 'the new chat is a card on the timeline'
 		})

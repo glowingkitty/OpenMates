@@ -9,7 +9,7 @@
  * Only cards within two screens of the view are looked at; what a card still waits for is dropped
  * when it leaves. Messages and embeds the device lacks are asked through the one slow queue of
  * chatContent.ts, never from here. A finished picture is kept encrypted (pictureStore.ts) for its
- * version of the chat, so it is made once.
+ * version of the chat, so it is made once; a photo or web page picture with a small copy.
  */
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { chatDB, chatSyncService } from '@repo/ui';
@@ -25,9 +25,10 @@ import { loadPicture, type LoadedPicture, type PictureOwner } from '../pictures/
 import { childIds } from '../pictures/results/fields';
 import { resultPicture } from '../pictures/results/resultPicture';
 import { onAccountChange } from './accountScope';
+import { copyOf, photoThere } from './cardPhoto';
 import { chatLook } from './cards.svelte';
 import { hiddenNames, latestMessages, ownMessages, queued } from './chatContent';
-import { eachKept, keepPicture, keepTint, keptPicture, type KeptPicture } from './pictureStore';
+import { eachKept, keepPhoto, keepPicture, keepTint, keptPicture, onPhotoGone, type KeptPicture } from './pictureStore';
 
 /** Distance to the view from which on a card is looked at: two screens. */
 const NEAR = '200% 0px';
@@ -145,11 +146,22 @@ function release(e: Entry): void {
 	e.owner = null;
 }
 
+/** The kept copy of a photo, until its chat has another picture. */
+function showCopy(chatId: string, { kind, embedId, source, copy }: Extract<KeptPicture, { real: unknown }>['real']): void {
+	shown.set(chatId, { kind, embedId, url: copy, ...(source ? { source } : {}) });
+}
+/** The copy a card shows of this photo, if it is one. */
+function copyShown(chatId: string, embedId: string): string | undefined {
+	const now = shown.get(chatId);
+	return now?.embedId === embedId && now.url?.startsWith('data:') ? now.url : undefined;
+}
+
 /** What was kept stands on a card from its first moment on; the look at the chat then checks it. */
 function showKept(chatId: string, kept: KeptPicture): void {
-	if ('real' in kept || shown.has(chatId) || drawn.has(chatId) || firstWords.has(chatId)) return;
+	if (shown.has(chatId) || drawn.has(chatId) || firstWords.has(chatId) || ('real' in kept && !kept.real.copy)) return;
 	if (kept.tint && !tints.has(chatId)) tints.set(chatId, kept.tint);
-	if ('drawn' in kept) drawn.set(chatId, kept.drawn);
+	if ('real' in kept) showCopy(chatId, kept.real);
+	else if ('drawn' in kept) drawn.set(chatId, kept.drawn);
 	else firstWords.set(chatId, kept.message);
 }
 const readKept = (): void => {
@@ -230,6 +242,21 @@ async function drawable(url: string): Promise<boolean | undefined> {
 	}
 }
 
+/**
+ * A web picture is fetched once, here, so that its copy needs no second request. Where the browser
+ * does not let it be read it is shown from its address.
+ */
+async function fetched(picture: LoadedPicture): Promise<LoadedPicture> {
+	if (/^(blob|data):/.test(picture.url)) return picture;
+	try {
+		const response = await fetch(picture.url, { signal: AbortSignal.timeout(COMES_MS) });
+		return { url: URL.createObjectURL(await response.blob()), own: true };
+	} catch (error) {
+		if (error instanceof DOMException && error.name === 'TimeoutError') throw error;
+		return picture;
+	}
+}
+
 /** A picture that came with its card: until it can be drawn, the card keeps its symbol. */
 async function check(url: string): Promise<void> {
 	if (ready.has(url)) return;
@@ -282,7 +309,8 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 		const run = async (): Promise<Real | undefined> => {
 			const address = imageAddress(embed.content);
 			const found = address && proxyImage(address, MAX_WIDTH_PREVIEW_THUMBNAIL);
-			const loaded = (await loadPicture(embed, owner)) ?? (found ? { url: found, own: false } : undefined);
+			const picture = (await loadPicture(embed, owner)) ?? (found ? { url: found, own: false } : undefined);
+			const loaded = picture && (await fetched(picture));
 			const draws = loaded && (await drawable(loaded.url));
 			if (loaded && draws) return { embed, loaded, owner };
 			missing ||= !!loaded && draws === undefined;
@@ -303,6 +331,8 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 
 	/** Shows a finished real visual; what was held before goes. */
 	const showReal = (real: Real): void => {
+		// The same photo stands there already.
+		if (copyShown(chatId, real.embed.embedId)) return drop(real);
 		release(e);
 		e.owner = real.owner;
 		e.loaded = real.loaded;
@@ -315,6 +345,24 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 		});
 		wordless.delete(chatId);
 		if (e.near.size === 0) left(e);
+	};
+	/** Keeps a small copy of the photo now on the card, once what is `saved` of the chat names it. */
+	const keepCopy = async ({ embed, loaded }: Real, saved: Promise<void>): Promise<void> => {
+		const { embedId, kind } = embed;
+		const areas = [...e.near];
+		// A diagram has the colours of the light or dark view it was drawn in.
+		if (kind === 'chart' || areas.length === 0) return;
+		const pixels = Math.min(devicePixelRatio, 2);
+		const size = (side: 'clientWidth' | 'clientHeight'): number => Math.max(...areas.map((area) => area[side])) * pixels;
+		const copy =
+			copyShown(chatId, embedId) ?? (await copyOf(loaded.url, size('clientWidth'), size('clientHeight'), kind === 'text' || kind === 'web_page'));
+		if (!copy || gone() || !(await photoThere(chatId, embedId))) return;
+		await saved;
+		const source = imageSource(embed.content);
+		if (!gone()) await keepPhoto(chatId, embedId, { copy, ...(source ? { source } : {}) });
+	};
+	const copyLater = (real: Real, saved: Promise<void>): void => {
+		keepCopy(real, saved).catch((error) => console.warn('[timeline] The copy of a photo could not be kept', error));
 	};
 	const showDrawn = (picture: Drawn): void => {
 		drawn.set(chatId, picture);
@@ -383,8 +431,17 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 				return false;
 			}
 			showReal(real);
+			if (before?.current) copyLater(real, Promise.resolve());
 			return true;
 		};
+		// A copy of exactly this version needs nothing loaded, only its photo still there.
+		if (kept && before?.current && kept.real.copy && (!e.pointer || e.pointer === kept.real.embedId)) {
+			if (!shown.has(chatId)) showCopy(chatId, kept.real);
+			const there = copyShown(chatId, kept.real.embedId) && (await openEmbed(kept.real.embedId, read));
+			if (gone()) return;
+			if (there) return settle();
+			shown.delete(chatId);
+		}
 		const pointers = [e.pointer, kept && 'real' in kept ? kept.real.embedId : undefined];
 		for (const id of new Set(pointers.filter((p): p is string => !!p))) {
 			if (await showAgain(id)) return settle();
@@ -408,12 +465,16 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 		const noAnswer = last?.role === 'assistant' && failed(last.content);
 		if (e.running || noAnswer) lastOwn.delete(chatId);
 		else if (last) lastOwn.set(chatId, unanswered);
-		const keep = (picture: KeptPicture): void => {
+		const keep = async (picture: KeptPicture): Promise<void> => {
 			if (missing || e.running || latest.version <= 0) return;
 			const tint = nextTint(e.card, chatId);
-			keepPicture(chatId, latest.version, { ...picture, tint, ...(unanswered ? { unanswered } : {}), ...(noAnswer ? { failed: noAnswer } : {}) }).catch((error) =>
+			await keepPicture(chatId, latest.version, { ...picture, tint, ...(unanswered ? { unanswered } : {}), ...(noAnswer ? { failed: noAnswer } : {}) }).catch((error) =>
 				console.warn('[timeline] A card picture could not be kept', error)
 			);
+		};
+
+		const keepReal = (real: Real): void => {
+			copyLater(real, keep({ real: { embedId: real.embed.embedId, kind: real.embed.kind } }));
 		};
 
 		/** Shows the first image the result or one of its entries brings along. */
@@ -433,7 +494,7 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 					return false;
 				}
 				showReal(real);
-				keep({ real: { embedId: embed.embedId, kind: embed.kind } });
+				keepReal(real);
 				return true;
 			}
 			return false;
@@ -461,7 +522,7 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 				if (!real) continue;
 				if (gone()) return drop(real);
 				showReal(real);
-				keep({ real: { embedId: real.embed.embedId, kind: real.embed.kind } });
+				keepReal(real);
 				return settle();
 			}
 		}
@@ -481,7 +542,7 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 		if (picture) {
 			// A visual that failed to load now keeps its place; it is tried again.
 			if (!(missing && shown.has(chatId))) showDrawn(picture);
-			keep({ drawn: picture });
+			void keep({ drawn: picture });
 			if (!missing) settle();
 			return;
 		}
@@ -489,15 +550,20 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 		const had = before?.picture;
 		if (had && 'drawn' in had) {
 			showDrawn(had.drawn);
-			keep({ drawn: had.drawn });
+			void keep({ drawn: had.drawn });
 		} else if (had && 'real' in had && (await showAgain(had.real.embedId))) {
-			keep({ real: had.real });
+			void keep({ real: had.real });
 		} else {
 			const words = firstOf((await ownMessages(chatId, signal)).messages);
 			if (gone()) return;
 			if (words) {
 				showMessage(words);
-				keep({ message: words });
+				if (!missing) {
+					// The picture it had was deleted.
+					shown.delete(chatId);
+					release(e);
+				}
+				void keep({ message: words });
 			} else wordless.add(chatId);
 		}
 		if (!missing) settle();
@@ -567,6 +633,15 @@ function arrived(event: Event): void {
 	if (detail?.newMessage?.role === 'assistant' && detail.newMessage.status !== 'streaming') e.answered = true;
 	ask(e);
 }
+
+/** A photo or a message was deleted: a copy goes from the card at once, and the chat is looked at again. */
+onPhotoGone((chatId) => {
+	if (shown.get(chatId)?.url?.startsWith('data:')) shown.delete(chatId);
+	const e = entries.get(chatId);
+	if (!e) return;
+	e.settled = null;
+	ask(e);
+});
 
 let listening = false;
 function listen(): void {

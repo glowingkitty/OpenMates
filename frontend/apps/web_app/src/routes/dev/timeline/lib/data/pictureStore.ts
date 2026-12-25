@@ -1,12 +1,14 @@
 /**
  * The finished small pictures of the cards, kept on this device so that each is made once. An
- * entry is a few words set as a picture, or which embed a real visual comes from; never the
- * visual itself. It is encrypted with the account's master key through the app's own helpers and
- * belongs to one version of its chat. At most `MAX_ENTRIES`; the ones not seen for longest go.
+ * entry is a few words set as a picture, or which embed a real visual comes from, for the last seen
+ * ones with a small redrawn copy (cardPhoto.ts), never the visual itself. It is encrypted with the
+ * account's master key through the app's own helpers and belongs to one version of its chat. At
+ * most `MAX_ENTRIES`, of them `MAX_PHOTOS` with a copy; the ones not seen for longest go.
  *
  * Everything is thrown away when the account signs out, the workspace changes or a page starts
  * without a key or with another account's. What cannot be decrypted is dropped and made again.
- * Only a person's own ordinary chats are kept (`mayKeep`); a chat's entry goes with the chat.
+ * Only a person's own ordinary chats are kept (`mayKeep`); a chat's entry goes with the chat, a
+ * copy also with its photo.
  */
 import type { Chat } from '@repo/ui';
 import { chatSyncService } from '@openmates/ui/src/services/chatSyncService';
@@ -16,11 +18,14 @@ import { getWorkspaceCacheEpoch } from '@openmates/ui/src/services/workspaceCach
 import { phasedSyncState } from '@openmates/ui/src/stores/phasedSyncStateStore';
 import type { DrawnPicture, ResultKind } from '../core/types';
 import { onAccountChange } from './accountScope';
+import { MAX_COPY, photoThere } from './cardPhoto';
 
 const DB_NAME = 'timeline_card_pictures';
 const STORE = 'pictures';
 export const MAX_ENTRIES = 400;
-/** A picture is a few words; anything larger is no picture of a card. */
+/** Entries with a copy of a photo: about what the first screen and its neighbours show. */
+export const MAX_PHOTOS = 24;
+/** A picture is a few words, its copy aside; anything larger is no picture of a card. */
 const MAX_CHARS = 6000;
 /** Raised when the way pictures are made changes; older entries are then made again. */
 const FORMAT = 4;
@@ -30,7 +35,7 @@ const AT_ONCE = 24;
 /** A drawn picture, a real visual's embed, or the person's first message while the chat has neither. */
 export type KeptPicture = (
 	| { drawn: Omit<DrawnPicture, 'tint'> }
-	| { real: { embedId: string; kind: ResultKind } }
+	| { real: { embedId: string; kind: ResultKind; source?: string; copy?: string } }
 	| { message: string }
 ) & {
 	/** The person's own message is the last one: this version of the chat has no answer. */
@@ -48,6 +53,8 @@ interface Row {
 	used: number;
 	/** The encrypted picture. */
 	data: string;
+	/** It holds a copy of a photo. */
+	photo?: true;
 }
 
 let opening: Promise<IDBDatabase> | null = null;
@@ -131,27 +138,49 @@ export async function eachKept(show: (chatId: string, picture: KeptPicture) => v
 	}
 }
 
-/** Gives a kept picture another colour, for the next visit. Its version of the chat stays. */
-export async function keepTint(chatId: string, tint: string): Promise<void> {
+/** Changes what is kept of a chat; its version stays. Nothing happens when it went or was made anew meanwhile. */
+async function change(chatId: string, alter: (picture: KeptPicture) => KeptPicture | undefined): Promise<void> {
+	const epoch = getWorkspaceCacheEpoch();
+	const before = removed.get(chatId);
 	const row = (await done((await store('readonly')).get(chatId))) as Row | undefined;
 	const plain = row && (await decryptWithMasterKey(row.data));
 	const version = Number(row?.version.split(':')[1]);
 	if (!plain || row?.version !== versionOf(version)) return;
-	await keepPicture(chatId, version, { ...(JSON.parse(plain) as KeptPicture), tint });
+	const next = alter(JSON.parse(plain) as KeptPicture);
+	if (!next || epoch !== getWorkspaceCacheEpoch() || before !== removed.get(chatId)) return;
+	await keepPicture(chatId, version, next, row.data);
 }
 
-/** Keeps the finished picture; nothing is written without the account's key or for a chat that may not be kept. */
-export async function keepPicture(chatId: string, version: number, picture: KeptPicture): Promise<void> {
+/** Gives a kept picture another colour, for the next visit. */
+export const keepTint = (chatId: string, tint: string): Promise<void> => change(chatId, (picture) => ({ ...picture, tint }));
+
+/** Adds the small copy of a photo to what is kept, when the chat still shows that photo. */
+export const keepPhoto = (chatId: string, embedId: string, photo: { copy: string; source?: string }): Promise<void> =>
+	change(chatId, (picture) => ('real' in picture && picture.real.embedId === embedId ? { ...picture, real: { ...picture.real, ...photo } } : undefined));
+
+/**
+ * Keeps the finished picture; nothing is written without the account's key or for a chat that may
+ * not be kept. With `instead` only while exactly that entry is still there.
+ */
+export async function keepPicture(chatId: string, version: number, picture: KeptPicture, instead?: string): Promise<void> {
 	const epoch = getWorkspaceCacheEpoch();
 	const before = removed.get(chatId);
 	const plain = JSON.stringify(picture);
-	if (plain.length > MAX_CHARS || !mayKeep(await chatDB.getChat(chatId))) return;
+	const copy = ('real' in picture && picture.real.copy) || '';
+	if (copy.length > MAX_COPY || plain.length - copy.length > MAX_CHARS || !mayKeep(await chatDB.getChat(chatId))) return;
 	const data = await encryptWithMasterKey(plain);
 	if (!data) return;
 	const rows = await store('readwrite');
 	// The account signed out or the chat was removed while this was encrypted: nothing of it may stay.
-	if (epoch !== getWorkspaceCacheEpoch() || before !== removed.get(chatId)) return;
-	rows.put({ id: chatId, version: versionOf(version), used: Date.now(), data } satisfies Row);
+	const gone = (): boolean => epoch !== getWorkspaceCacheEpoch() || before !== removed.get(chatId);
+	if (gone()) return;
+	if (instead && ((await done(rows.get(chatId))) as Row | undefined)?.data !== instead) return;
+	if (gone()) return;
+	rows.put({ id: chatId, version: versionOf(version), used: Date.now(), data, ...(copy ? { photo: true as const } : {}) } satisfies Row);
+	if (copy) {
+		const photos = ((await done(rows.index('used').getAll())) as Row[]).filter((row) => row.photo);
+		for (const { id } of photos.slice(0, Math.max(0, photos.length - MAX_PHOTOS))) rows.delete(id);
+	}
 	const surplus = (await done(rows.count())) - MAX_ENTRIES;
 	if (surplus <= 0) return;
 	for (const key of await done(rows.index('used').getAllKeys(null, surplus))) rows.delete(key);
@@ -172,6 +201,32 @@ export async function forgetGone(): Promise<void> {
 		const chat = await chatDB.getChat(id);
 		if (epoch !== getWorkspaceCacheEpoch()) return;
 		if (!mayKeep(chat)) await forgetPicture(id);
+	}
+}
+
+type PhotoGone = (chatId: string) => void;
+const photoGone = new Set<PhotoGone>();
+/** Calls back when a photo, or a message that may have held it, was deleted. */
+export const onPhotoGone = (run: PhotoGone): void => void photoGone.add(run);
+
+/** A photo was deleted: its copy goes with the whole entry, and the chat is looked at again. */
+async function forgetPhoto(chatId: string): Promise<void> {
+	await forgetPicture(chatId);
+	for (const run of photoGone) run(chatId);
+}
+
+/** Devices that were off are not told about a deleted photo, so every kept copy is asked for, one after the other. */
+export async function forgetGonePhotos(): Promise<void> {
+	const epoch = getWorkspaceCacheEpoch();
+	const photos = ((await done((await store('readonly')).index('used').getAll())) as Row[]).filter((row) => row.photo);
+	for (const row of photos.reverse()) {
+		const plain = await decryptWithMasterKey(row.data);
+		if (epoch !== getWorkspaceCacheEpoch()) return;
+		const picture = plain ? (JSON.parse(plain) as KeptPicture) : undefined;
+		if (!picture || !('real' in picture)) continue;
+		const there = await photoThere(row.id, picture.real.embedId);
+		if (epoch !== getWorkspaceCacheEpoch()) return;
+		if (there === false) await forgetPhoto(row.id);
 	}
 }
 
@@ -204,14 +259,21 @@ function chatLeft(event: Event): void {
 	if (id) forgetPicture(id).catch((error) => console.warn('[timeline] The kept picture of a chat could not be removed', error));
 }
 
+/** Any message may be the one that held the photo; if it was not, the photo is found again. */
+function messageLeft(event: Event): void {
+	const id = (event as CustomEvent<{ chatId?: string }>).detail?.chatId;
+	if (id) forgetPhoto(id).catch((error) => console.warn('[timeline] The kept picture of a chat could not be removed', error));
+}
+
 if (typeof indexedDB !== 'undefined') {
+	chatSyncService.addEventListener('messageDeleted', messageLeft);
 	chatSyncService.addEventListener('chatDeleted', chatLeft);
 	window.addEventListener('chatHidden', chatLeft);
 	// Once the first sync is through, this device knows which chats are left.
 	let synced = false;
 	phasedSyncState.subscribe((state) => {
 		if (state.initialSyncCompleted && !synced) {
-			forgetGone().catch((error) => console.warn('[timeline] The kept card pictures could not be checked', error));
+			forgetGone().then(forgetGonePhotos).catch((error) => console.warn('[timeline] The kept card pictures could not be checked', error));
 		}
 		synced = state.initialSyncCompleted;
 	});

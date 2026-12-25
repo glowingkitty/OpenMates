@@ -13,7 +13,9 @@ const world = vi.hoisted(() => ({
 	/** Runs while a picture is being encrypted. */
 	meanwhile: null as (() => void | Promise<void>) | null,
 	sync: new EventTarget(),
-	synced: [] as ((state: { initialSyncCompleted: boolean }) => void)[]
+	synced: [] as ((state: { initialSyncCompleted: boolean }) => void)[],
+	/** What the server says about a photo. */
+	there: new Map<string, boolean | undefined>()
 }));
 
 vi.mock('@openmates/ui/src/services/db', () => ({ chatDB: { getChat: async (id: string) => world.chats.get(id) ?? null } }));
@@ -21,6 +23,7 @@ vi.mock('@openmates/ui/src/services/chatSyncService', () => ({ chatSyncService: 
 vi.mock('@openmates/ui/src/stores/phasedSyncStateStore', () => ({
 	phasedSyncState: { subscribe: (run: (state: { initialSyncCompleted: boolean }) => void) => (world.synced.push(run), () => {}) }
 }));
+vi.mock('./cardPhoto', () => ({ MAX_COPY: 1000, photoThere: async (_: string, embedId: string) => world.there.get(embedId) }));
 vi.mock('./accountScope', () => ({ onAccountChange: () => () => {} }));
 vi.mock('@openmates/ui/src/services/workspaceCacheLifecycle', () => ({ getWorkspaceCacheEpoch: () => world.epoch }));
 vi.mock('@openmates/ui/src/services/cryptoService', () => ({
@@ -61,13 +64,14 @@ vi.stubGlobal('indexedDB', {
 	}
 });
 
-const { forgetGone, keepPicture, keptPicture } = await import('./pictureStore');
+const { MAX_PHOTOS, eachKept, forgetGone, keepPhoto, keepPicture, keepTint, keptPicture, onPhotoGone } = await import('./pictureStore');
 const words = { message: 'Which bridge is this?' };
 const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 5));
 
 beforeEach(() => {
 	world.rows.clear();
 	world.chats.clear();
+	world.there.clear();
 	world.key = true;
 	world.meanwhile = null;
 	world.chats.set('own', { chat_id: 'own' });
@@ -147,5 +151,92 @@ describe('kept card pictures', () => {
 		world.rows.set('gone long ago', { id: 'gone long ago', version: '2:7', used: 0, data: 'unreadable' });
 		await forgetGone();
 		expect([...world.rows.keys()]).toEqual(['own']);
+	});
+
+	const photo = (embedId: string) => ({ real: { embedId, kind: 'image' as const } });
+	const copy = 'data:image/webp;base64,c21hbGwgY29weQ==';
+	const keepOne = async (id: string): Promise<void> => {
+		world.chats.set(id, { chat_id: id });
+		await keepPicture(id, 1, photo(`photo of ${id}`));
+		await keepPhoto(id, `photo of ${id}`, { copy });
+	};
+
+	// contract-test: tooling
+	it('keeps the copy of a photo unreadable, hands it over at the next start, and not for another photo', async () => {
+		await keepOne('own');
+		const stored = JSON.stringify([...world.rows.values()]);
+		expect(stored).not.toContain('data:image');
+		expect(stored).not.toContain('photo of own');
+		const started = new Map<string, unknown>();
+		await eachKept((id, picture) => started.set(id, picture));
+		expect(started.get('own')).toEqual({ real: { embedId: 'photo of own', kind: 'image', copy } });
+
+		await keepPicture('own', 2, photo('newer photo'));
+		await keepPhoto('own', 'photo of own', { copy });
+		expect(await keptPicture('own', 2)).toEqual({ picture: photo('newer photo'), current: true });
+	});
+
+	// contract-test: tooling
+	it('keeps no copy of a hidden, locked, temporary, shared or team chat, and none that is too large', async () => {
+		await keepPicture('own', 1, photo('a'));
+		await keepPhoto('own', 'a', { copy: `data:${'x'.repeat(1000)}` });
+		for (const flags of [{ is_hidden: true }, { is_hidden_candidate: true }, { is_incognito: true }, { is_shared_by_others: true }, { team_id: 'team' }]) {
+			world.chats.set('own', { chat_id: 'own', ...flags });
+			await keepPhoto('own', 'a', { copy });
+		}
+		expect([...world.rows.values()].filter((row) => 'photo' in row)).toEqual([]);
+	});
+
+	// contract-test: tooling
+	it('removes the copy when a message is deleted, also while the copy is being saved, and says so', async () => {
+		const told: string[] = [];
+		onPhotoGone((id) => told.push(id));
+		const deleted = (): void => void world.sync.dispatchEvent(new CustomEvent('messageDeleted', { detail: { chatId: 'own', messageId: 'm' } }));
+		await keepOne('own');
+		deleted();
+		await settled();
+		expect(world.rows.size).toBe(0);
+		expect(told).toEqual(['own']);
+
+		await keepPicture('own', 1, photo('a'));
+		world.meanwhile = deleted;
+		await keepPhoto('own', 'a', { copy });
+		await settled();
+		expect(world.rows.size).toBe(0);
+	});
+
+	// contract-test: tooling
+	it('writes no copy when the account signs out while it is being saved', async () => {
+		await keepPicture('own', 1, photo('a'));
+		world.meanwhile = () => {
+			world.epoch += 1;
+			world.rows.clear();
+		};
+		await keepPhoto('own', 'a', { copy });
+		expect(world.rows.size).toBe(0);
+	});
+
+	// contract-test: tooling
+	it('asks after the first sync for every kept photo and removes what was deleted while this device was off', async () => {
+		for (const id of ['own', 'deleted', 'offline']) await keepOne(id);
+		world.there.set('photo of own', true).set('photo of deleted', false).set('photo of offline', undefined);
+		for (const run of world.synced) {
+			run({ initialSyncCompleted: false });
+			run({ initialSyncCompleted: true });
+		}
+		await vi.waitFor(() => expect([...world.rows.keys()].sort()).toEqual(['offline', 'own']));
+	});
+
+	// contract-test: tooling
+	it('keeps only the last seen copies, and a new colour leaves the copy in place', async () => {
+		for (let n = 0; n <= MAX_PHOTOS; n++) {
+			await keepOne(`chat ${n}`);
+			const row = world.rows.get(`chat ${n}`);
+			if (row) row.used = n;
+		}
+		expect(world.rows.size).toBe(MAX_PHOTOS);
+		expect(world.rows.has('chat 0')).toBe(false);
+		await keepTint('chat 5', 'project');
+		expect((await keptPicture('chat 5', 1))?.picture).toEqual({ real: { embedId: 'photo of chat 5', kind: 'image', copy }, tint: 'project' });
 	});
 });
