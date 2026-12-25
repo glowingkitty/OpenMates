@@ -1,7 +1,8 @@
 <!--
   InfoPicture: the picture of an answer, in four sizes from one data object. The watch card and the
   card are still pictures that fill their place; the large ones are as tall as their content and
-  scroll with the page around them. On a wide screen the large one unfolds into two columns.
+  scroll with the page around them. On a wide screen the large one unfolds into two columns, and takes
+  smaller steps on a low one: its first part fits into the height the screen names in `--ip-room`.
   All lengths count in units of the drawing (card 400 wide, large 430, watch 182), so a picture
   looks the same at every width without measuring anything.
   The top right corner of card and large picture stays free for the buttons of the screen around it.
@@ -113,12 +114,16 @@
 	.large :global(.band) {
 		padding: calc(var(--u) * 26) calc(var(--u) * 26) calc(var(--u) * 28);
 	}
+	/* A button of the screen that lies in the lower corner covers no words once the picture is at its end. */
+	.large :global(.rest > .band:last-child) {
+		padding-bottom: max(calc(var(--u) * 28), var(--ip-corner, 0px));
+	}
 	.watchLarge :global(.band) {
 		padding: calc(var(--u) * 14) calc(var(--u) * 15);
 	}
-	/* Room for the buttons above the first part, and for the clock on the watch. */
+	/* The buttons stand above the picture, not on it; on the watch there is room for the clock. */
 	.large :global(.band.first) {
-		padding-top: calc(var(--u) * 76);
+		padding-top: calc(var(--u) * 34);
 	}
 	.watchLarge :global(.band.first) {
 		padding-top: calc(var(--u) * 34);
@@ -199,7 +204,7 @@
 
 	@container (min-width: 700px) {
 		.large .sheet {
-			--u: clamp(0.8px, calc(100cqw / 860), 1.3px);
+			--u: clamp(0.8px, min(calc(100cqw / 860), calc(var(--ip-room, 100000px) / 620)), 1.3px);
 			display: grid;
 			grid-template-columns: 1fr 1fr;
 			align-items: stretch;
@@ -212,7 +217,7 @@
 		/* Beside long parts this one is much taller than the screen: its words stand at the top, where they are seen. */
 		.large :global(.band.first:not(.sole, :only-child)) {
 			align-content: start;
-			padding-top: calc(var(--u) * 96);
+			padding-top: calc(var(--u) * 48);
 		}
 		/* Both columns end together: the last part takes the room that is left. */
 		.large :global(.rest) {

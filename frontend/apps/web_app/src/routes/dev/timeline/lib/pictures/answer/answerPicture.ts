@@ -306,7 +306,10 @@ function choose(blocks: Block[]): Part {
 
 /** The latest answer of a chat as a picture. `tint` is the seed of its calm colour. */
 export function answerPicture(markdown: string, tint: string): DrawnPicture {
-	return { ...choose(readBlocks(withoutRestated(markdown))), tint };
+	const said = withoutRestated(markdown);
+	// It has only said the question again so far: the title of the chat stands alone.
+	if (!said && markdown.trim()) return { layout: 'text', titled: true, tint };
+	return { ...choose(readBlocks(said)), tint };
 }
 
 /** The title of a chat whose messages say nothing that could be shown. */

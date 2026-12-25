@@ -287,6 +287,14 @@
 	);
 	/** An embed that stands in the picture is not shown a second time in the words. */
 	const picturedEmbed = $derived(main && VISUAL_KINDS.includes(main.kind) ? main.embedId : undefined);
+	/** From the room's lower edge to the window's: a tall picture runs on there, behind the buttons. */
+	let room = $state<HTMLElement>();
+	let roomHeight = $state(0);
+	let below = $state(0);
+	$effect(() => {
+		// The room is laid out anew whenever what stands below it changes its height.
+		if (roomHeight && room) below = Math.max(0, window.innerHeight - room.getBoundingClientRect().bottom);
+	});
 	/** Only a picture can be handed over with the strokes on it, so only then there are pens. */
 	const drawable = $derived(!info && (ownOpen ? !!ownOpen.result : !!imageUrl) && mode === 'result');
 
@@ -463,6 +471,8 @@
 		prevId={split || ownOpen ? undefined : prevId}
 		nextId={split || ownOpen ? undefined : nextId}
 		onGo={stepTo}
+		below={info ? below : 0}
+		corner={info && !split && !nav.typing ? chatButton : undefined}
 	/>
 {/snippet}
 
@@ -496,7 +506,7 @@
 		{#if mode === 'question' && question}
 			{#key openId}<QuestionView cardId={card.id} open={question} {pictureUrl} {prevId} {nextId} {chatButton} onGo={stepTo} onAnswer={answer} />{/key}
 		{:else}
-			<div class="room">
+			<div class="room" bind:this={room} bind:clientHeight={roomHeight}>
 				{#if mode === 'chat' || chatBelow}
 					<div class="body" class:split class:under={mode !== 'chat'} inert={mode !== 'chat'} data-testid="tl-chat">
 						{#key openId}<ChatThread
@@ -521,9 +531,9 @@
 					</div>
 				{/if}
 				{#if mode === 'result'}
-					<div class="body">
+					<div class="body" class:deep={info} style:--below="{below}px">
 						{@render resultView(shownCard ?? card)}
-						{#if !nav.typing}
+						{#if !nav.typing && !info}
 							<div class="ga">
 								{#if drawable}<DrawTools />{/if}
 								{@render chatButton()}
@@ -630,6 +640,21 @@
 		inset: 0;
 		display: flex;
 		flex-direction: column;
+	}
+	/* The picture of a template runs down behind the buttons, which stay where they are and usable. */
+	.deep {
+		bottom: calc(-1 * var(--below));
+	}
+	/* Between the buttons the picture is touched and scrolled, not the empty bar. */
+	:global(.tl-root:has([data-testid='tl-card-screen'] .deep) > .bottom:has(> .foot > .bar)),
+	:global(.tl-root:has([data-testid='tl-card-screen'] .deep) > .bottom > .foot:has(> .bar)),
+	:global(.tl-root:has([data-testid='tl-card-screen'] .deep) > .bottom > .foot > .bar) {
+		pointer-events: none;
+	}
+	:global(.tl-root:has([data-testid='tl-card-screen'] .deep) > .bottom:has(> .foot > .bar) > :not(.foot)),
+	:global(.tl-root:has([data-testid='tl-card-screen'] .deep) > .bottom > .foot > :not(.bar)),
+	:global(.tl-root:has([data-testid='tl-card-screen'] .deep) > .bottom > .foot > .bar > *) {
+		pointer-events: auto;
 	}
 	/* Kept in its size, so that it stands where it was when the picture is closed. */
 	.under {

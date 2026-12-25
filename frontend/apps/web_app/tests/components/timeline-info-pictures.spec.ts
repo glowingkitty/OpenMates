@@ -120,6 +120,33 @@ test('words of the usual length stand whole on the small cards', async ({ page }
 });
 
 // contract-test: tooling
+test('the first words of every large picture are seen whole in the height of a usual laptop', async ({ page }, testInfo) => {
+	test.setTimeout(240_000);
+	// Between the title and the buttons, at 1440 by 900 and at 1280 by 800; the last 130 px of it fade.
+	for (const [room, width] of [[690, 1076], [590, 1076]] as const) {
+		await page.setViewportSize({ width: width + 40, height: 900 });
+		for (const set of ['normal', 'hard', 'tight'] as const) {
+			await page.goto(`/dev/timeline/pictures?size=large&set=${set}`);
+			await expect(page.getByTestId('tl-info').first()).toBeVisible({ timeout: 120_000 });
+			await page.evaluate((px) => document.documentElement.style.setProperty('--ip-room', `${px}px`), room);
+			await page.evaluate(() => document.fonts.ready.then(() => undefined));
+			const below = await page.getByTestId('tl-info').evaluateAll(
+				(all, px) =>
+					all.flatMap((el) => {
+						const words = el.querySelector('.first .ip-big')?.getBoundingClientRect();
+						const seen = words ? words.bottom - el.getBoundingClientRect().top : Infinity;
+						return seen > px ? [`${el.getAttribute('data-template')}: ${Math.round(seen)}`] : [];
+					}),
+				room - 130
+			);
+			expect.soft(below, `${set} at ${room}`).toEqual([]);
+			expect(await page.evaluate(faults)).toEqual([]);
+			await testInfo.attach(`room-${room}-${set}`, { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
+		}
+	}
+});
+
+// contract-test: tooling
 test('the large picture unfolds on iPad and laptop, and another colour style changes every picture at once', async ({ page }, testInfo) => {
 	test.setTimeout(240_000);
 	for (const [device, width, height] of [['phone', 390, 844], ['ipad', 820, 1180], ['laptop', 1280, 800]] as const) {

@@ -37,7 +37,7 @@ function videosOf(found: Content[]): Filled<VideosInfo> | undefined {
 		.map((c) => {
 			const length = lengthOf(text(c, 'duration'));
 			return {
-				id: text(c, 'url') || undefined,
+				id: text(c, 'embed_id') || undefined,
 				title: text(c, 'title'),
 				by: text(c, 'channelTitle', 'channel_title', 'channel') || undefined,
 				length: length || undefined,

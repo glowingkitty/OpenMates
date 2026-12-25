@@ -59,6 +59,7 @@ describe('pictures from stored results', () => {
 	it('says which results it shows, and when it shows only a part of the search', () => {
 		const video = (title: string) => ({ title, duration: 'PT1M' });
 		expect(search('videos:search', video('One'), video('Two'))?.shows).toEqual([{ id: 's' }, { id: 'r0' }, { id: 'r1' }]);
+		expect(search('videos:search', video('One'), video('Two')), 'a press opens the stored result').toMatchObject({ first: { id: 'r0' }, others: [{ id: 'r1' }] });
 		expect(search('videos:search', video('One'), { title: '' })?.shows).toEqual([{ id: 's', part: true }, { id: 'r0' }]);
 		const results = [{ id: 'r0', content: video('One') }];
 		expect(infoOf({ kind: 'videos:search', id: 's', total: 9, results })?.shows).toEqual([{ id: 's', part: true }, { id: 'r0' }]);

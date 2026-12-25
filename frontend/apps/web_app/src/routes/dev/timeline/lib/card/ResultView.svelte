@@ -14,6 +14,7 @@
 <script lang="ts">
 	import EmbedReferencePreview from '@openmates/ui/src/components/embeds/EmbedReferencePreview.svelte';
 	import InteractiveHtmlFrame from '@openmates/ui/src/components/embeds/code/InteractiveHtmlFrame.svelte';
+	import { untrack, type Snippet } from 'svelte';
 	import Glyph from '../core/Glyph.svelte';
 	import { cardName, nav } from '../core/nav.svelte';
 	import type { TimelineCard } from '../core/types';
@@ -34,7 +35,9 @@
 		onRetry,
 		prevId,
 		nextId,
-		onGo
+		onGo,
+		below = 0,
+		corner
 	}: {
 		card: TimelineCard;
 		result: CardResult | null;
@@ -47,6 +50,10 @@
 		prevId: string | undefined;
 		nextId: string | undefined;
 		onGo: (id: string) => void;
+		/** A tall picture runs on this far below the room, behind the buttons. */
+		below?: number;
+		/** The chat button of a tall picture lies on it, in its corner; it stays there while the picture is scrolled. */
+		corner?: Snippet;
 	} = $props();
 
 	const SWAP_MS = 190;
@@ -71,6 +78,50 @@
 	/** A written page is laid out as in the timeline (pictures/real/realPicture.ts) and scaled, so all of it is there on a phone too. */
 	const PAGE = { width: 1024, height: 640 };
 	let boxWidth = $state(0);
+
+	/** Between the end of a tall picture and the buttons below it. */
+	const GAP = 8;
+	/** Lengths of the fades and the line, from the approved drawing of the opened view (25 Dec). */
+	const FADE_UP = 56;
+	const FADE_DOWN = 140;
+	const LINE_TOP = 16;
+	const LINE_MS = 1100;
+	let holder = $state<HTMLElement>();
+	let viewHeight = $state(0);
+	let picHeight = $state(0);
+	let scrolled = $state(0);
+	/** What of a tall picture is seen at once, down to the buttons. */
+	const seen = $derived(Math.max(0, viewHeight - below - GAP));
+	const more = $derived(Math.max(0, picHeight - seen));
+	const left = $derived(Math.max(0, more - scrolled));
+	/** 1 while there is more below, 0 at the end, where the picture stands with its round edge. */
+	const fading = $derived(Math.min(1, left / FADE_DOWN));
+	const track = $derived(Math.max(0, seen - 2 * LINE_TOP));
+	const lineHeight = $derived(more > 1 ? Math.max(36, (track * seen) / picHeight) : 0);
+	const lineAt = $derived(more > 1 ? LINE_TOP + (track - lineHeight) * Math.min(1, scrolled / more) : 0);
+	let lineShown = $state(false);
+	let lineTimer: ReturnType<typeof setTimeout> | undefined;
+	function showLine(): void {
+		clearTimeout(lineTimer);
+		lineShown = true;
+		lineTimer = setTimeout(() => (lineShown = false), LINE_MS);
+	}
+	/** Shown when there turns out to be more, and on every scroll. */
+	$effect(() => {
+		if (more > 1) untrack(showLine);
+		return () => clearTimeout(lineTimer);
+	});
+	$effect(() => {
+		void card.id;
+		untrack(() => {
+			if (holder) holder.scrollTop = 0;
+			scrolled = 0;
+		});
+	});
+	function scroll(): void {
+		scrolled = Math.max(0, holder?.scrollTop ?? 0);
+		if (info) showLine();
+	}
 	const reduced = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 	export function step(d: 1 | -1): void {
@@ -156,9 +207,17 @@
 			data-testid="tl-result-holder"
 			data-card-id={card.id}
 			style:view-transition-name={cardName(card.id, 'open')}
+			bind:this={holder}
+			bind:clientHeight={viewHeight}
+			style:--up="{Math.min(FADE_UP, scrolled)}px"
+			style:--down-from="{below + FADE_DOWN * fading}px"
+			style:--down-to="{below - 15 * fading}px"
+			style:--ip-room="{seen}px"
+			style:--end="{below + GAP}px"
+			onscroll={scroll}
 		>
 			{#if info}
-				<InfoPicture picture={info} size="large" onOpen={openEntry} />
+				<div class="whole" bind:clientHeight={picHeight} style:--ip-corner={corner ? '74px' : undefined}><InfoPicture picture={info} size="large" onOpen={openEntry} /></div>
 			{:else if url}
 				<img
 					class="pic"
@@ -204,6 +263,10 @@
 			{/if}
 			{#if url}<InkLayer cardId={card.id} />{/if}
 		</div>
+		{#if info}
+			<i class="line" class:shown={lineShown && more > 1} style:height="{lineHeight}px" style:top="{lineAt}px" aria-hidden="true" data-testid="tl-result-line"></i>
+			{#if corner}<div class="corner" style:bottom="{viewHeight - Math.min(seen, picHeight - scrolled) + 10}px">{@render corner()}</div>{/if}
+		{/if}
 	</div>
 	{#if nav.device === 'laptop'}
 		{#if prevId}
@@ -246,8 +309,13 @@
 		min-height: 44px;
 		font-weight: 600;
 	}
-	/* The picture of a template is as tall as its content and scrolls in the whole room. */
+	/*
+	 * The picture of a template is as tall as its content and scrolls in the whole room, which reaches
+	 * down behind the buttons (CardScreen .deep). It fades out below while there is more, and above once
+	 * it is scrolled; at its end it stands clear above the buttons with its round edge.
+	 */
 	.qp.tall {
+		position: relative;
 		height: 100%;
 		width: min(1100px, 100%);
 	}
@@ -255,7 +323,39 @@
 		height: 100%;
 		overflow: hidden auto;
 		overscroll-behavior: contain;
-		border-radius: 22px;
+		scrollbar-width: none;
+		box-sizing: border-box;
+		padding-bottom: var(--end);
+		-webkit-mask: linear-gradient(transparent, black var(--up), black calc(100% - var(--down-from)), transparent calc(100% - var(--down-to)));
+		mask: linear-gradient(transparent, black var(--up), black calc(100% - var(--down-from)), transparent calc(100% - var(--down-to)));
+	}
+	/* The picture has the round corners, not the window it scrolls in: that would cut through words. */
+	.whole {
+		border-radius: 28px;
+	}
+	.line {
+		position: absolute;
+		right: 3px;
+		width: 5px;
+		border-radius: 9px;
+		background: color-mix(in srgb, var(--ink) 55%, transparent);
+		opacity: 0;
+		transition: opacity 0.4s;
+		pointer-events: none;
+	}
+	.line.shown {
+		opacity: 1;
+		transition-duration: 0.12s;
+	}
+	.corner {
+		position: absolute;
+		right: 22px;
+		z-index: 6;
+	}
+	.corner > :global(button) {
+		width: 58px;
+		height: 58px;
+		box-shadow: 0 5px 16px #26346e40;
 	}
 	.sw {
 		touch-action: pan-y;
@@ -338,6 +438,12 @@
 	.chv.r {
 		right: 34px;
 	}
+	/* Without a free edge beside it the arrows would lie on the words of a tall picture and on its chat button; a swipe and the arrow keys step there. */
+	@container (max-width: 1232px) {
+		.tall ~ .chv {
+			display: none;
+		}
+	}
 	:global(.lap) .vf .qp:not(.tall) {
 		width: min(800px, 100%, calc(100cqh * 1.6 + 24px));
 	}
@@ -347,7 +453,8 @@
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.out,
-		.in {
+		.in,
+		.line {
 			transition: none;
 		}
 	}

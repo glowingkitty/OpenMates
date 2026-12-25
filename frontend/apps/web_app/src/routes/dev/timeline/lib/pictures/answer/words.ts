@@ -50,14 +50,22 @@ export function withoutOpening(sentence: string): string {
 	return /[\p{L}\p{N}]/u.test(rest) ? capital(rest) : '';
 }
 
-/** An answer without the sentence that only says the question again; that sentence stays when nothing follows. */
+/**
+ * An answer without the opening that only says the question again, since the big words of a card are
+ * the answer itself. Empty when there is nothing else: such a card shows its title alone. A question
+ * as the only sentence is asked by the answer, and a number is always part of an answer.
+ */
 export function withoutRestated(markdown: string): string {
 	const text = markdown.trimStart();
-	if (!RESTATED.test(text)) return markdown;
-	const [line] = text.split('\n', 1);
-	const [first] = sentences(line);
+	const [first] = sentences(text.split('\n', 1)[0]);
+	if (!first) return markdown;
 	const rest = text.slice(first.length).trimStart();
-	return wordCount(first) <= RESTATED_WORDS && /[\p{L}\p{N}]/u.test(rest) ? rest : markdown;
+	const more = /[\p{L}\p{N}]/u.test(rest);
+	if (more && /^[^#>|*-].*[?？]$/.test(first)) return rest;
+	const said = withoutOpening(first).replace(/^(?:so|also|alright|all right)[\s,]+/i, '');
+	if (!RESTATED.test(said) || wordCount(first) > RESTATED_WORDS) return markdown;
+	if (more) return rest;
+	return /\d/.test(first) ? markdown : '';
 }
 
 /** The sentences that carry content, in their order. */

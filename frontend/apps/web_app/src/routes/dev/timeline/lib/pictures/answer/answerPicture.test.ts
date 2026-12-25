@@ -38,8 +38,18 @@ describe('the answer of a call', () => {
 		expect(texts(picture).join(' ')).not.toMatch(/You want|You’d like|Du möchtest/);
 	});
 	// contract-test: tooling
-	it('keeps the sentence when nothing follows it', () => {
-		expect(texts(answerPicture('You want to know why the sky is blue.', 'x'))[0]).toContain('You want');
+	it('is the title alone while nothing else has been said', () => {
+		for (const said of ['You want to know why the sky is blue.', 'Got it, you want to know why the sky is blue.', 'Du möchtest wissen, warum der Himmel blau ist.'])
+			expect(answerPicture(said, 'x')).toEqual({ layout: 'text', titled: true, tint: 'x' });
+	});
+	// contract-test: tooling
+	it('goes when it is a question that the answer then answers', () => {
+		expect(texts(answerPicture('Why is the sky blue? Air scatters blue light more than red light.', 'x')).join(' ')).not.toContain('Why');
+	});
+	// contract-test: tooling
+	it('stays when it is the question of the answer or says a number', () => {
+		expect(texts(answerPicture('Which city do you mean?', 'x'))[0]).toContain('Which city');
+		expect(texts(answerPicture('You want 200 g of flour.', 'x')).join(' ')).toContain('200 g');
 	});
 });
 
