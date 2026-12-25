@@ -1,6 +1,6 @@
 // contract-test-file: tooling
 import { describe, expect, it } from 'vitest';
-import { spokenPart, withSaid, type Said } from './transcript';
+import { moodOf, spokenPart, withSaid, type Said } from './transcript';
 
 describe('the words of a call', () => {
 	it('grows a turn in place and keeps the order of the turns', () => {
@@ -25,6 +25,16 @@ describe('the words of a call', () => {
 		let list: Said[] = [];
 		for (let i = 0; i < 9; i++) list = withSaid(list, `t${i}`, false, `turn ${i}`);
 		expect(list.map((s) => s.id)).toEqual(['t3', 't4', 't5', 't6', 't7', 't8']);
+	});
+
+	it('keeps the glow of the user while their words are heard, and gives it to the answer', () => {
+		const quiet = { userSpeaking: false, assistantSpeaking: false, liveTranscript: null };
+		const heard = { messageId: 'u1', text: 'Find me' };
+		expect(moodOf(quiet)).toBe('calm');
+		expect(moodOf({ ...quiet, userSpeaking: true })).toBe('mine');
+		expect(moodOf({ ...quiet, liveTranscript: heard })).toBe('mine');
+		expect(moodOf({ ...quiet, assistantSpeaking: true, liveTranscript: heard })).toBe('its');
+		expect(moodOf({ ...quiet, assistantSpeaking: true, userSpeaking: true })).toBe('mine');
 	});
 
 	it('shows an answer as far as it was spoken', () => {

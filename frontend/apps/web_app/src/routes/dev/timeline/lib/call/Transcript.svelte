@@ -2,7 +2,7 @@
   Transcript: the message being spoken, one at a time (owner's decision of 24 December): in front
   the user's own picture or the OpenMates icon. Always two lines high, so the bar never jumps; a
   longer message shows its newest whole sentences or, after "…", its newest words (twoLines.ts). When the other side starts, its message takes the
-  place of the old one with a soft change. Text and icon as in the prototype's `.ln1`.
+  place of the old one with a soft change: the old one is gone before the new one shows. Text and icon as in the prototype's `.ln1`.
 -->
 <script lang="ts">
 	import { fade } from 'svelte/transition';
@@ -53,7 +53,7 @@
 
 <div class="now">
 	{#key said?.id}
-		<div class="msg" in:fade={{ duration: ms() }} out:fade={{ duration: ms() }} data-testid={said ? 'tl-call-said' : undefined} data-ai={said?.ai}>
+		<div class="msg" in:fade={{ duration: ms() / 2, delay: ms() / 2 }} out:fade={{ duration: ms() / 2 }} data-testid={said ? 'tl-call-said' : undefined} data-ai={said?.ai}>
 			{#if said}
 				{#if said.ai}
 					<img src="/favicon.svg" alt={S.saidByOpenMates} />

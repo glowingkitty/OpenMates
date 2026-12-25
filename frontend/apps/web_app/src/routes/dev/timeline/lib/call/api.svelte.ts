@@ -29,7 +29,7 @@ import {
 import { plainText } from '../conversation/plainText';
 import { closeCallCore, openCallCore } from './core';
 import { S } from './strings';
-import { spokenPart, withSaid, type Said } from './transcript';
+import { moodOf, spokenPart, withSaid, type Said } from './transcript';
 
 export type Speaker = 'user' | 'assistant' | 'none';
 
@@ -164,7 +164,7 @@ function take(state: VoiceCallState): void {
 
 	if (state.status === 'live' && state.chatId) rememberConversationChat(state.chatId);
 
-	call.mood = state.userSpeaking ? 'mine' : state.assistantSpeaking ? 'its' : 'calm';
+	call.mood = moodOf(state);
 	if (!isRunning(state.status)) return;
 	const heard = state.liveTranscript;
 	if (heard) hear(heard.messageId, false, heard.text);

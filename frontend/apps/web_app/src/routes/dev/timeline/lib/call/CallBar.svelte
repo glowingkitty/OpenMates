@@ -19,6 +19,8 @@
 
 	let dragFrom: number | null = null;
 	let suppressClick = false;
+	/** A press that began on this bar. */
+	let pressedHere = false;
 
 	const clock = $derived(`${Math.floor(call.elapsed / 60)}:${String(call.elapsed % 60).padStart(2, '0')}`);
 
@@ -38,6 +40,7 @@
 
 	function onPointerDown(e: PointerEvent): void {
 		dragFrom = e.clientY;
+		pressedHere = true;
 	}
 
 	function onPointerUp(e: PointerEvent): void {
@@ -51,9 +54,16 @@
 		}
 	}
 
-	function guard(action: () => void): () => void {
-		return () => {
-			if (suppressClick) return;
+	/**
+	 * The bar takes the place of the big button while the finger that started the call is just
+	 * lifted, and the browser sends that tap's click to whatever lies there now: the red button.
+	 * Only a press that began here counts. Keyboard and assistive presses have no `detail`.
+	 */
+	function guard(action: () => void): (e: MouseEvent) => void {
+		return (e) => {
+			const own = pressedHere || e.detail === 0;
+			pressedHere = false;
+			if (suppressClick || !own) return;
 			action();
 		};
 	}

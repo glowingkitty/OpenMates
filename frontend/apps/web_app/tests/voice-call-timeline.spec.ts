@@ -20,6 +20,11 @@ const test = withProofAudio(auditedTest);
 test.use({ launchOptions: { args: proofAudioLaunchArgs({ voiceWav: null }) }, actionTimeout: 15_000 });
 test.describe.configure({ retries: 0 });
 
+// Phone and iPad are pressed with a real touch: a tap sends its click only after the finger has
+// left, when the call bar already lies where the big button was.
+test.use({ hasTouch: true });
+const press = (target: Locator, device: { name: string }): Promise<void> => (device.name === 'laptop' ? target.click() : target.tap());
+
 const heightOf = (line: Locator): Promise<number> => line.evaluate((el: HTMLElement) => el.getBoundingClientRect().height);
 
 /** The words shown fit into the two lines, and a part that does not begin the message says so. */
@@ -45,7 +50,7 @@ for (const device of DEVICES) {
 		await openTimeline(page, 'light');
 
 		const bar = page.getByTestId('tl-call-bar');
-		await page.getByTestId('tl-mic').click();
+		await press(page.getByTestId('tl-mic'), device);
 		await expect(page.getByTestId('tl-call-line')).toHaveText('The microphone is not allowed on this page yet', { timeout: 30_000 });
 		await expect(bar).toHaveAttribute('data-status', 'error');
 		await picture(page, testInfo, `call-not-allowed-${device.name}`);
@@ -75,12 +80,12 @@ test('a tap before the app is connected still starts the call', async ({ page }:
 
 	const bar = page.getByTestId('tl-call-bar');
 	const waiting = async (): Promise<void> => {
-		await page.getByTestId('tl-mic').click();
+		await page.getByTestId('tl-mic').tap();
 		await expect(bar, 'the tap shows at once').toHaveAttribute('data-status', 'connecting', { timeout: 1_000 });
 		await expect(page.getByTestId('tl-call-line')).toContainText('Connecting', { timeout: 1_000 });
 	};
 	await waiting();
-	await page.getByTestId('tl-call-end').click();
+	await page.getByTestId('tl-call-end').tap();
 	await expect(bar, 'hanging up works while it waits').toHaveCount(0);
 	await expect(page.getByTestId('tl-mic')).toBeVisible();
 
@@ -117,7 +122,7 @@ for (const device of [...DEVICES, IPAD]) {
 			await page.getByTestId('tl-conversation-grab').click();
 			await expect(drawer).toHaveCount(0);
 
-			await page.getByTestId('tl-mic').click();
+			await press(page.getByTestId('tl-mic'), device);
 			const bar = page.getByTestId('tl-call-bar');
 			const line = page.getByTestId('tl-call-line');
 			await expect(bar).toHaveAttribute('data-status', 'live', { timeout: 45_000 });
@@ -128,11 +133,11 @@ for (const device of [...DEVICES, IPAD]) {
 			expect(emptyHeight).toBeCloseTo(47, 0);
 
 			// Camera on and off again: it fills the page above the bar, the call goes on.
-			await page.getByTestId('tl-call-camera-toggle').click();
+			await press(page.getByTestId('tl-call-camera-toggle'), device);
 			await expect(page.getByTestId('tl-call-camera')).toBeVisible({ timeout: 15_000 });
 			await expect(bar).toHaveAttribute('data-status', 'live');
 			await picture(page, testInfo, `call-camera-${suffix}`);
-			await page.getByTestId('tl-call-camera-toggle').click();
+			await press(page.getByTestId('tl-call-camera-toggle'), device);
 			await expect(page.getByTestId('tl-call-camera')).toHaveCount(0);
 			// The call engine gives up after five seconds without the shared core: outlast that.
 			// playwright-determinism: allow (the time itself is tested: longer than the five seconds after which the engine gives up)
@@ -157,7 +162,7 @@ for (const device of [...DEVICES, IPAD]) {
 			expect(await heightOf(line), 'the same as before the first word').toBe(emptyHeight);
 			await picture(page, testInfo, `call-answer-${suffix}`);
 
-			await line.click();
+			await press(line, device);
 			await expect(drawer).toBeVisible();
 			await expect(bar).toBeVisible();
 			await expect(page.getByTestId('tl-conversation-user').filter({ hasText: 'ramen' })).toHaveCount(1, { timeout: 30_000 });
@@ -178,7 +183,7 @@ for (const device of [...DEVICES, IPAD]) {
 			await page.getByTestId('tl-conversation-grab').click();
 
 			// Nothing extra after the call.
-			await page.getByTestId('tl-call-end').click();
+			await press(page.getByTestId('tl-call-end'), device);
 			await expect(bar).toHaveCount(0);
 			await expect(page.getByTestId('tl-mic')).toBeVisible();
 			await expect(drawer).toHaveCount(0);

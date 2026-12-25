@@ -21,6 +21,13 @@ export function withSaid(list: Said[], id: string, ai: boolean, text: string): S
 	return list.map((s, i) => (i === at ? { ...s, text: words } : s));
 }
 
+/** What the glow shows. Between two words the user's turn goes on, so it stays theirs. */
+export function moodOf(state: { userSpeaking: boolean; assistantSpeaking: boolean; liveTranscript?: unknown }): 'mine' | 'its' | 'calm' {
+	if (state.userSpeaking) return 'mine';
+	if (state.assistantSpeaking) return 'its';
+	return state.liveTranscript ? 'mine' : 'calm';
+}
+
 /** The part of an answer that has been spoken; all of it when the engine counts no words. */
 export function spokenPart(text: string, words: number | null): string {
 	if (words === null) return text;
