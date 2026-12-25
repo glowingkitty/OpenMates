@@ -15,6 +15,7 @@ async fn status(token: &str, body: Value) -> StatusCode {
     let workload = Workload {
         token: Zeroizing::new("t".repeat(64)),
         consents: None,
+        count: Mutex::default(),
     };
     let body = serde_json::from_value(body)
         .map(Json)
@@ -135,4 +136,17 @@ fn refuses_requests_out_of_bounds() {
     ] {
         assert!(questions(request.clone()).is_none(), "{request}");
     }
+}
+
+#[test]
+fn stops_after_the_daily_limit_for_each_account_alone() {
+    let mut count = DayCount::default();
+    for _ in 1..MAX_QUESTIONS_PER_DAY {
+        assert!(count.admit("alice", 7));
+    }
+    assert!(count.admit("alice", 7), "the last allowed question");
+    assert!(!count.admit("alice", 7), "the first refused question");
+    assert!(count.admit("bob", 7), "accounts share no count");
+    assert!(count.admit("alice", 8), "a new day starts at zero");
+    assert_eq!(count.asked.len(), 1, "yesterday's counts are dropped");
 }

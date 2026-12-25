@@ -227,7 +227,8 @@ Specification: `feature.conversation-routing`. The device asks before it sends; 
   That address alone decides: it refuses while `enabled` is false, reads the stored consent (section 3) for exactly this
   `chat_id`, and writes the questions only for a clear stored yes. No consent, a withdrawn one or one that cannot be read
   is refused, and a `route` that carries a consent is refused too. The decision model answers, and the API passes the answers on unread.
-- `answers: null`: switched off, no consent, no answer in time, or an error. The server gives up after 2 seconds, the device after 2.5.
+- At most 500 questions per account and UTC day, counted by the data layer after the stored yes; a restart begins again at zero.
+- `answers: null`: switched off, no consent, the day's limit, no answer in time, or an error. The server gives up after 2 seconds, the device after 2.5.
 - Without the consent the device sends no `orchestrator_route_get` at all: no sentence, no card, no project name. The words
   go into the conversation as before. A withdrawn consent counts at once, also for a sentence on its way. A server that never answers is
   asked once per connection.

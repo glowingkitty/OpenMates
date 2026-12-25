@@ -132,6 +132,7 @@ from .handlers.websocket_handlers.workflow_chat_delivery_handlers import (
 from .handlers.websocket_handlers.chat_orchestration_job_handlers import (
     handle_chat_orchestration_job_claim,
     handle_chat_orchestration_job_result,
+    handle_orchestrator_route,
     offer_job_to_devices,
     send_pending_chat_orchestration_jobs,
 )
@@ -3749,6 +3750,7 @@ async def websocket_endpoint(
         session_watch_task = asyncio.create_task(watch_session_authority())
 
     phased_sync_tasks: set[asyncio.Task] = set()
+    route_tasks: set[asyncio.Task] = set()
     foreground_recovery_discovery_task: asyncio.Task | None = None
     foreground_lifecycle_seen = False
     initial_recovery_discovery_tasks: list[asyncio.Task] = []
@@ -5001,6 +5003,19 @@ async def websocket_endpoint(
                         }},
                         user_id=user_id, device_fingerprint_hash=device_fingerprint_hash,
                     )
+            elif message_type == "orchestrator_route_get":
+                # Beside the receive loop: the answer may take two seconds, the message sent next must not wait.
+                # Four at once are enough for one person; a fifth waits here until one has ended.
+                if len(route_tasks) >= 4:
+                    await asyncio.wait(route_tasks, return_when=asyncio.FIRST_COMPLETED)
+                route_task = asyncio.create_task(handle_orchestrator_route(
+                    user_otel_attrs=user_otel_attrs,
+                    manager=manager, config_manager=getattr(websocket.app.state, "config_manager", None),
+                    secrets_manager=getattr(websocket.app.state, "secrets_manager", None), user_id=user_id,
+                    device_fingerprint_hash=device_fingerprint_hash, payload=payload,
+                ))
+                route_tasks.add(route_task)
+                route_task.add_done_callback(route_tasks.discard)
             elif message_type == "team_notification_preview_capabilities":
                 await handle_team_notification_preview_capabilities(
                     user_otel_attrs=user_otel_attrs,
@@ -5938,7 +5953,7 @@ async def websocket_endpoint(
             websocket.app.state.live_items.disconnect(websocket)
         if hasattr(websocket.app.state, "chat_sync_feed"):
             websocket.app.state.chat_sync_feed.disconnect(websocket)
-        for task in list(phased_sync_tasks):
+        for task in [*phased_sync_tasks, *route_tasks]:
             if not task.done():
                 task.cancel()
 

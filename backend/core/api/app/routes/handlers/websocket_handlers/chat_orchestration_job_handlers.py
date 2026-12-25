@@ -9,19 +9,33 @@ Contract: backend/shared/python_utils/chat_orchestration_jobs.py.
 
 from __future__ import annotations
 
+import asyncio
+import logging
+import time
 from typing import Any
+from uuid import UUID
 
+import httpx
+
+from backend.core.api.app.services.sub_chat_orchestration_service import _orchestration_backend
 from backend.shared.python_utils.chat_orchestration_jobs import (
     build_offer,
     claim_job,
     list_pending_offers,
     record_job_result,
 )
+from backend.shared.python_utils.chat_orchestration_safety import timeline_switch_on
 from backend.shared.python_utils.tracing.ws_span_helper import end_ws_handler_span, start_ws_handler_span
+from backend.shared.providers.typesafe.client import DecisionProviderError, JevDecisionClient
 
 AVAILABLE_MESSAGE = "chat_orchestration_job_available"
 CLAIM_RESULT_MESSAGE = "chat_orchestration_job_claim_result"
 RESULT_ACK_MESSAGE = "chat_orchestration_job_result_ack"
+ROUTE_MESSAGE = "orchestrator_route"
+# Both calls together; the device waits half a second longer (wire contract, section 5).
+ROUTE_SECONDS = 2.0
+
+logger = logging.getLogger(__name__)
 
 
 def _job_id(payload: Any) -> Any:
@@ -60,6 +74,56 @@ async def handle_chat_orchestration_job_result(*, manager: Any, cache_service: A
             user_id, device_fingerprint_hash)
     finally:
         end_ws_handler_span(_otel_span, _otel_token)
+
+
+async def handle_orchestrator_route(*, manager: Any, config_manager: Any, secrets_manager: Any, user_id: str,
+                                    device_fingerprint_hash: str, payload: Any,
+                                    user_otel_attrs: dict | None = None) -> None:
+    """Carry one question "which card does this sentence belong to" to the decision model and back.
+
+    Stopgap until the Rust replacement: the socket and the decision client exist only here. The
+    Rust data layer owns every rule (stored consent, questions, daily limit); nothing of the
+    question or the answers is stored, logged or read here. ``answers: null`` is every other end.
+    """
+    data = payload if isinstance(payload, dict) else {}
+    request_id = data.get("request_id")
+    try:
+        UUID(request_id if isinstance(request_id, str) else "")
+    except ValueError:
+        return
+    _otel_span, _otel_token = start_ws_handler_span("orchestrator_route_get", user_id, payload, user_otel_attrs)
+    try:
+        answers = None
+        if timeline_switch_on(config_manager, user_id, "timeline_orchestrator"):
+            started = time.monotonic()
+            try:
+                async with asyncio.timeout(ROUTE_SECONDS):
+                    answers, outcome = await _route_answers(secrets_manager, user_id, data)
+            except (TimeoutError, httpx.HTTPError, DecisionProviderError, OSError, RuntimeError, ValueError) as exc:
+                outcome = type(exc).__name__
+            logger.info("[CHAT_ORCH] route question outcome=%s ms=%d", outcome, (time.monotonic() - started) * 1000)
+        await manager.send_personal_message(
+            {"type": ROUTE_MESSAGE, "payload": {"request_id": request_id, "answers": answers}},
+            user_id, device_fingerprint_hash)
+    finally:
+        end_ws_handler_span(_otel_span, _otel_token)
+
+
+async def _route_answers(secrets_manager: Any, user_id: str, data: dict) -> tuple[dict | None, str]:
+    """The decision model's raw answers, or None with the reason in one word."""
+    backend = _orchestration_backend()
+    if backend is None:
+        return None, "no_data_layer"
+    asked = await backend.post("/internal/v1/orchestrator-questions", json={
+        "enabled": True, "user_id": user_id, "chat_id": data.get("chat_id"), "route": data.get("route")})
+    if asked.status_code != 200:
+        return None, f"refused_{asked.status_code}"
+    question = asked.json()
+    # No second model and no retry: the questions were measured with this one, and time is short.
+    client = JevDecisionClient(secrets_manager=secrets_manager, timeout_seconds=ROUTE_SECONDS,
+                               max_retries=0, allow_gemini=False)
+    decision = await client.evaluate(state=question["state"], questions=question["questions"])
+    return decision.model_dump()["answers"], "answered"
 
 
 async def offer_job_to_devices(*, manager: Any, cache_service: Any, encryption_service: Any,

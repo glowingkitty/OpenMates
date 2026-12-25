@@ -82,3 +82,9 @@ switch:
   given: The server does not know the question.
   when: Alice types two sentences with no card open.
   then: Only the first one is asked about. Both arrive in the conversation, and no error is shown.
+- id: daily-limit
+  assertion_ids:
+  - conversation-routing.switch.calm
+  given: 500 sentences of Alice were asked about today.
+  when: Alice types one more sentence, and Bob types their first one.
+  then: Alice's sentence goes where it was going without a question. Bob's sentence is asked about.

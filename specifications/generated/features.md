@@ -23,7 +23,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | Watch | 0 | 7 | 3 | 1 | 2 | 0 | 0 | 0 | 0 | 2 |
 | CLI | 0 | 0 | 20 | 8 | 29 | 38 | 3 | 2 | 1 | 38 |
 | TUI | 2 | 0 | 0 | 13 | 3 | 57 | 9 | 0 | 0 | 55 |
-| REST API | 5 | 2 | 36 | 16 | 34 | 15 | 0 | 0 | 3 | 28 |
+| REST API | 5 | 2 | 37 | 16 | 34 | 15 | 0 | 0 | 2 | 28 |
 | npm SDK | 0 | 0 | 3 | 0 | 20 | 50 | 0 | 0 | 0 | 66 |
 | PyPI SDK | 0 | 0 | 3 | 0 | 18 | 42 | 9 | 0 | 0 | 67 |
 
@@ -111,7 +111,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | [Webhooks](#webhooks) | impl | impl |  | impl | impl | impl | — | — | on (no flag) | on (no flag) | unverified |
 | [Website and Web App Language Preferences](#language-preferences) | **FAIL** 2/5 | impl |  | impl | impl | partial 1/5 | — | — | on (no flag) | on (no flag) | v0.5.0-alpha |
 | [Wellbeing Support In Chats](#wellbeing-support) | not run 0/9 | planned |  | planned | — | not run 0/9 | — | — | on (no flag) | on (no flag) | unverified |
-| [Which Card a Sentence Belongs To](#conversation-routing) | not run 0/8 | — |  | — | — | ? | — | — | on (no flag) | on (no flag) | unverified |
+| [Which Card a Sentence Belongs To](#conversation-routing) | not run 0/8 | — |  | — | — | partial 2/8 | — | — | on (no flag) | on (no flag) | unverified |
 | [Wikipedia Mentions](#wikipedia-mentions) | **FAIL** 2/14 | wip |  | not run 0/14 | impl | not run 0/14 | not run 0/14 | not run 0/14 | on (no flag) | on (no flag) | v0.19.0 |
 | [Workspace Shell](#workspace-shell) | **FAIL** 6/15 | tested 2/2 |  | — | **FAIL** 0/1 | **live** 1/1 | — | — | on (no flag) | on (no flag) | v0.11.0-alpha |
 
@@ -3347,7 +3347,7 @@ In the timeline interface each sentence typed to the one conversation goes to th
 | Apple | — | — | — |
 | CLI | — | — | — |
 | TUI | — | — | — |
-| REST API | ? | 0 pass · 0 fail · 0 not run · 8 no test | — |
+| REST API | partial 2/8 | 2 pass · 0 fail · 0 not run · 6 no test | 1 unit test file(s), e.g. [test_chat_orchestration_main_chats_jobs.py](../../backend/tests/test_chat_orchestration_main_chats_jobs.py) |
 | npm SDK | — | — | — |
 | PyPI SDK | — | — | — |
 

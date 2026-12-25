@@ -6,9 +6,16 @@ Run: python3 -m pytest backend/tests/test_chat_orchestration_main_chats_jobs.py 
 
 import asyncio
 import json
+import logging
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
+import httpx
 import pytest
 
+from backend.core.api.app.routes.handlers.websocket_handlers import chat_orchestration_job_handlers as handlers
+from backend.shared.providers.typesafe.client import DecisionProviderUnavailable
+from backend.shared.providers.typesafe.models import DecisionResponse
 from backend.shared.python_utils import chat_orchestration_jobs as jobs
 
 USER = "user-1"
@@ -244,3 +251,75 @@ def test_event_message_id_is_deterministic_and_error_codes_validated():
     with pytest.raises(ValueError):
         jobs.OrchestrationError("not-a-code")
     assert jobs.OrchestrationError("device_offline").code == "device_offline"
+
+
+REQUEST_ID = "33333333-3333-4333-8333-333333333333"
+ROUTE = {"sentence": "Zebracorn, how large is the moon?", "open_card": None, "cards": [], "projects": [], "splits": []}
+QUESTION = {"state": {"open_card": None, "messages": []}, "questions": {"target": {"type": "choice"}}}
+ANSWERS = {"target": {"type": "choice", "choice": "new", "probabilities": {"new": 0.9, "unclear": 0.1}, "confidence": 0.8},
+           "correction": {"type": "noul", "noul": 0.1}}
+
+
+def ask_where(monkeypatch, *, on=True, status=200, body=None, error=None, decide=None, request_id=REQUEST_ID):
+    """One question through the real handler; only the data layer and the decision model are stand-ins."""
+    backend = SimpleNamespace(post=AsyncMock(side_effect=error, return_value=SimpleNamespace(
+        status_code=status, json=lambda: QUESTION if body is None else body)))
+    model = AsyncMock(side_effect=decide, return_value=DecisionResponse(model="decider", answers=ANSWERS))
+    monkeypatch.setattr(handlers, "_orchestration_backend", lambda: backend)
+    monkeypatch.setattr(handlers.JevDecisionClient, "evaluate", model)
+    monkeypatch.setattr(handlers, "ROUTE_SECONDS", 0.05)
+    flags = {"timeline_orchestrator": on, "timeline_card_details_allowlist": ["*"]}
+    manager = SimpleNamespace(send_personal_message=AsyncMock())
+    asyncio.run(handlers.handle_orchestrator_route(
+        manager=manager, config_manager=SimpleNamespace(get_backend_config=lambda: {"feature_flags": flags}),
+        secrets_manager=None, user_id=USER, device_fingerprint_hash="device-1",
+        payload={"request_id": request_id, "chat_id": CREATOR, "route": ROUTE}))
+    return backend.post, model, manager.send_personal_message
+
+
+# contract-test: direct surface=rest_api assertions=conversation-routing.switch.calm
+def test_switched_off_no_question_leaves_the_api(monkeypatch):
+    asked, model, sent = ask_where(monkeypatch, on=False)
+    asked.assert_not_awaited()
+    model.assert_not_awaited()
+    sent.assert_awaited_once_with(
+        {"type": "orchestrator_route", "payload": {"request_id": REQUEST_ID, "answers": None}}, USER, "device-1")
+
+
+# contract-test: direct surface=rest_api assertions=conversation-routing.privacy.question
+def test_answers_come_back_unread_and_nothing_of_the_question_is_logged(monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG)
+    asked, model, sent = ask_where(monkeypatch)
+    asked.assert_awaited_once_with("/internal/v1/orchestrator-questions", json={
+        "enabled": True, "user_id": USER, "chat_id": CREATOR, "route": ROUTE})
+    model.assert_awaited_once_with(state=QUESTION["state"], questions=QUESTION["questions"])
+    assert sent.await_args.args[0] == {
+        "type": "orchestrator_route", "payload": {"request_id": REQUEST_ID, "answers": ANSWERS}}
+    assert "outcome=answered" in caplog.text
+    assert "Zebracorn" not in caplog.text and "unclear" not in caplog.text and USER not in caplog.text
+
+
+async def _too_slow(**_):
+    await asyncio.sleep(5)
+
+
+# contract-test: direct surface=rest_api assertions=conversation-routing.privacy.question,conversation-routing.switch.calm
+@pytest.mark.parametrize(("options", "model_asked"), [
+    ({"status": 403, "body": {"error": {"code": "no_consent"}}}, False),
+    ({"status": 429, "body": {"error": {"code": "daily_limit"}}}, False),
+    ({"status": 503, "body": {"error": {"code": "consent_unreadable"}}}, False),
+    ({"error": httpx.ConnectError("down")}, False),
+    ({"decide": DecisionProviderUnavailable("down")}, True),
+    ({"decide": _too_slow}, True),
+])
+def test_every_refusal_error_and_late_answer_is_null(monkeypatch, options, model_asked):
+    _, model, sent = ask_where(monkeypatch, **options)
+    assert bool(model.await_count) is model_asked
+    assert sent.await_args.args[0]["payload"] == {"request_id": REQUEST_ID, "answers": None}
+
+
+# contract-test: supporting surface=rest_api assertions=conversation-routing.switch.calm
+@pytest.mark.parametrize("request_id", [None, 7, "", "not-a-uuid"])
+def test_a_question_without_a_proper_id_does_nothing(monkeypatch, request_id):
+    for call in ask_where(monkeypatch, request_id=request_id):
+        call.assert_not_awaited()

@@ -139,7 +139,9 @@ assertions:
   type: invariant
   must: While the server part is off for the account no question is sent and sending works as without this feature.
     When a server never answers such questions, the device asks once per connection, shows no error and sends the words
-    where they were going.
+    where they were going. The server puts at most 500 questions per account and UTC day to the decision model. After
+    that, and when an answer takes longer than two seconds, it answers with nothing, and the words go where they were
+    going.
   depends_on:
   - examples.switch
 applies_to:
