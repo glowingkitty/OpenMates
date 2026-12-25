@@ -32,6 +32,16 @@ describe('the order inside one answer', () => {
 		expect(madeFirst(embeds).map(({ key }) => key)).toEqual(['docs-doc', 'images-image', 'app:web:search', 'maps-place']);
 	});
 
+	it('puts an app before its files and the command that starts it', () => {
+		const embeds = [embed('code-code', 'list', { code: 'npm install' }), embed('code-application', 'app'), embed('code-code', 'web_page')];
+		expect(madeFirst(embeds).map(({ key }) => key)).toEqual(['code-application', 'code-code', 'code-code']);
+	});
+
+	it('leaves code without an app in its place', () => {
+		const embeds = [embed('code-code', 'list'), embed('docs-doc', 'text')];
+		expect(madeFirst(embeds).map(({ key }) => key)).toEqual(['code-code', 'docs-doc']);
+	});
+
 	it('an app without a picture says what the answer says first; nothing else gets words', () => {
 		const app: Pick<DrawnPicture, 'layout' | 'heading' | 'rows'> = { layout: 'app', heading: 'Focus timer' };
 		expect(withWords(app, 'It counts 25 minutes. Then it rings.').rows).toEqual([{ cells: [expect.stringContaining('25 minutes')] }]);
