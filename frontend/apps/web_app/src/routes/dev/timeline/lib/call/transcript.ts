@@ -33,3 +33,24 @@ export function spokenPart(text: string, words: number | null): string {
 	if (words === null) return text;
 	return text.split(/\s+/).filter(Boolean).slice(0, words).join(' ');
 }
+
+/**
+ * The answers given in the running call. The engine names the last answer of the chat as soon as
+ * a call is live, also one that was spoken in an earlier call. An answer belongs to this call
+ * once it is written or spoken while the call runs, and stays part of it after that.
+ */
+export function answersOfThisCall(): {
+	has(state: { assistantMessageId?: string | null; assistantSpeaking: boolean; assistantGenerating?: boolean }): boolean;
+	clear(): void;
+} {
+	const ids = new Set<string>();
+	return {
+		has(state) {
+			const id = state.assistantMessageId;
+			if (!id) return false;
+			if (state.assistantSpeaking || state.assistantGenerating) ids.add(id);
+			return ids.has(id);
+		},
+		clear: () => ids.clear()
+	};
+}

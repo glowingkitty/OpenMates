@@ -1,6 +1,6 @@
 // contract-test-file: tooling
 import { describe, expect, it } from 'vitest';
-import { moodOf, spokenPart, withSaid, type Said } from './transcript';
+import { answersOfThisCall, moodOf, spokenPart, withSaid, type Said } from './transcript';
 
 describe('the words of a call', () => {
 	it('grows a turn in place and keeps the order of the turns', () => {
@@ -41,5 +41,18 @@ describe('the words of a call', () => {
 		expect(spokenPart('Berlin is the\ncapital.', 3)).toBe('Berlin is the');
 		expect(spokenPart('Berlin is the capital.', 0)).toBe('');
 		expect(spokenPart('Berlin is the capital.', null)).toBe('Berlin is the capital.');
+	});
+
+	it('shows nothing of an earlier call: an answer counts once it is written or spoken in this one', () => {
+		const quiet = { assistantSpeaking: false, assistantGenerating: false };
+		const answers = answersOfThisCall();
+		expect(answers.has({ ...quiet, assistantMessageId: 'old' })).toBe(false);
+		expect(answers.has({ ...quiet, assistantGenerating: true, assistantMessageId: null })).toBe(false);
+		expect(answers.has({ ...quiet, assistantGenerating: true, assistantMessageId: 'a1' })).toBe(true);
+		expect(answers.has({ ...quiet, assistantMessageId: 'a1' }), 'spoken to the end').toBe(true);
+		expect(answers.has({ ...quiet, assistantSpeaking: true, assistantMessageId: 'a2' })).toBe(true);
+		expect(answers.has({ ...quiet, assistantMessageId: 'old' })).toBe(false);
+		answers.clear();
+		expect(answers.has({ ...quiet, assistantMessageId: 'a2' }), 'the next call').toBe(false);
 	});
 });

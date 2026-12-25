@@ -29,7 +29,7 @@ import {
 import { plainText } from '../conversation/plainText';
 import { closeCallCore, openCallCore } from './core';
 import { S } from './strings';
-import { moodOf, spokenPart, withSaid, type Said } from './transcript';
+import { answersOfThisCall, moodOf, spokenPart, withSaid, type Said } from './transcript';
 
 export type Speaker = 'user' | 'assistant' | 'none';
 
@@ -169,7 +169,7 @@ function take(state: VoiceCallState): void {
 	const heard = state.liveTranscript;
 	if (heard) hear(heard.messageId, false, heard.text);
 	const id = state.assistantMessageId;
-	if (!id) return;
+	if (!id || !answers.has(state)) return;
 	const spoken = get(voiceCallSpokenProgress);
 	if (spoken?.messageId === id) {
 		hear(id, true, spokenPart(answerText(state), spoken.words));
@@ -183,6 +183,7 @@ function take(state: VoiceCallState): void {
 }
 
 const interrupted = new Set<string>();
+const answers = answersOfThisCall();
 
 function hear(id: string, ai: boolean, text: string): void {
 	call.said = withSaid(call.said, id, ai, text);
@@ -193,6 +194,7 @@ function forgetSaid(): void {
 	call.line = '';
 	call.speaker = 'none';
 	interrupted.clear();
+	answers.clear();
 }
 
 /** A failed start keeps the bar a moment so the reason can be read. */
