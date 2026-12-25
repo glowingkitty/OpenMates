@@ -51,7 +51,7 @@
 	{#if node}
 		<Step {workflowId} {node} changed={changed.includes(node.id)} />
 		{#if row.branches.length}
-			<div class="brs" class:two={row.branches.length === 2}>
+			<div class="brs" data-testid="tl-workflow-ways" class:two={row.branches.length === 2}>
 				{#each row.branches as b (b.key)}
 					<div>
 						<small>{b.label}</small>
@@ -82,7 +82,7 @@
 		padding-top: 4px;
 	}
 	.brs.two {
-		grid-template-columns: 1.6fr 1fr;
+		grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr);
 	}
 	.brs > div {
 		display: grid;
@@ -96,6 +96,7 @@
 		font-weight: 600;
 		color: var(--bi);
 		padding: 7px 0;
+		overflow-wrap: anywhere;
 	}
 	.non {
 		display: grid;

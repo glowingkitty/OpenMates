@@ -6,37 +6,11 @@
 import type { WorkflowNode } from '@repo/ui';
 import { isAskAi, isMessage } from '@openmates/ui/src/components/workflows/workflowBuilder';
 import { valueEntries } from '@openmates/ui/src/components/workflows/workflowValuePresentation';
-
-/** Settings nobody would say aloud. */
-const TECHNICAL = /^(time_?zone|tz|lang(uage)?s?|locale|country(_code)?|units?|formats?|providers?|currency|sort(_by)?|order|mode)$/;
-/** A number, date or address of the machine ("2026-12-25T07:00", "best_match") instead of words. */
-const CODE = /^(\d[\d\W]*(T[\d:.]+Z?)?|[a-z0-9]+(_[a-z0-9]+)+)$/;
+import { spoken, words } from './plainText';
 
 const rec = (v: unknown): Record<string, unknown> =>
 	typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
-
-/** "rain summary" from "steps.forecast.rain_summary" or "$nodes.forecast.output.rain_summary". */
-const nameOf = (path: string): string => (path.trim().split('.').at(-1) ?? '').replace(/_/g, ' ');
-
-/** The text with every reference to an earlier step replaced by the name of what it brings. */
-export const spoken = (text: string): string =>
-	text
-		.replace(/\{\{([^}]*)\}\}/g, (_, path: string) => nameOf(path))
-		.replace(/\$nodes(\.\w+)+/g, nameOf)
-		.replace(/\s+/g, ' ')
-		.trim();
-
-/** Every text a person would have entered, in the order of the settings, each once. */
-function words(value: unknown, key = ''): string[] {
-	if (TECHNICAL.test(key)) return [];
-	if (typeof value === 'string') {
-		const text = spoken(value);
-		return text && !CODE.test(value.trim()) ? [text] : [];
-	}
-	if (Array.isArray(value)) return value.flatMap((entry) => words(entry, key));
-	return valueEntries(value).flatMap(([name, entry]) => words(entry, name));
-}
 
 /** The line of a step; empty when its settings say nothing in words. */
 export function stepText(node: WorkflowNode): string {
@@ -44,7 +18,7 @@ export function stepText(node: WorkflowNode): string {
 	const input = rec(config.input);
 	if (isAskAi(node)) return spoken(str(input.prompt) || str(input.question) || str(input.message));
 	if (isMessage(node)) return spoken(str(config.message));
-	if (node.type === 'app_skill_action') return [...new Set(words(input))].join(', ');
+	if (node.type === 'app_skill_action') return [...new Set(words(input, '', valueEntries))].join(', ');
 	return '';
 }
 

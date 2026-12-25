@@ -20,6 +20,7 @@ import { readableScalar } from '@openmates/ui/src/components/workflows/workflowV
 import { S } from './strings';
 import { STEP_COLOR } from './palette';
 import { scheduleOfNode, summaryWords } from './schedule';
+import { nameOf, spoken } from './plainText';
 import { stepText } from './stepText';
 
 export type StepKind = 'trigger' | 'app' | 'ai' | 'check' | 'message' | 'other';
@@ -49,22 +50,22 @@ export function whyOf(wf: WorkflowSummary, graph?: WorkflowGraph): string {
 
 /** The question a check step asks, from its real condition: "Rain expected?", "Delay more than 10?". */
 function checkQuestion(cfg: Record<string, unknown>): string {
-	if (cfg.mode === 'ai') return str(cfg.question);
+	if (cfg.mode === 'ai') return spoken(str(cfg.question));
 	const { left, op, right } = rec(cfg.predicate);
-	const field = str(left).split('.').at(-1)?.replace(/_/g, ' ') ?? '';
+	const field = nameOf(str(left).replace(/[{}]/g, ''));
 	if (!field) return '';
 	const name = field[0].toUpperCase() + field.slice(1);
 	if (op === 'exists') return `${name} ${S.exists}?`;
 	if (typeof right === 'boolean' && ['eq', 'ne', 'neq'].includes(str(op)))
 		return (op === 'eq') === right ? `${name}?` : `${name} ${S.isNo}?`;
 	const words = S.compare[str(op)];
-	const value = readableScalar(right);
+	const value = spoken(readableScalar(right) ?? '');
 	return words && value ? `${name} ${words} ${value}?` : '';
 }
 
 /** Face of one step: coloured square glyph, kind label, main value, secondary line. */
 export function stepFace(node: WorkflowNode): StepFace {
-	const title = node.title?.trim() ?? '';
+	const title = spoken(node.title ?? '');
 	const cfg = rec(node.config);
 	if (isTrigger(node)) {
 		const sched = scheduleOfNode(node);
@@ -110,7 +111,7 @@ export function stepFace(node: WorkflowNode): StepFace {
 			glyph: 'ch',
 			color: STEP_COLOR.message,
 			small: S.sendMessage,
-			main: title || str(cfg.title).trim() || S.sendMessage,
+			main: title || spoken(str(cfg.title)) || S.sendMessage,
 			extra: stepText(node) || undefined
 		};
 	}
@@ -127,7 +128,7 @@ export function branchesOf(
 	if (options.length) {
 		return options.map((o) => ({
 			key: o.id,
-			label: o.label,
+			label: spoken(o.label),
 			to: out.find((e) => e.branch === o.id)?.to ?? null
 		}));
 	}

@@ -10,6 +10,7 @@
 	import { canTest, testStep, type StepTestResult } from '../data/workflows.svelte';
 	import { CHANGED_OUTLINE } from './palette';
 	import { S } from './strings';
+	import { plain } from './plainText';
 	import { stepFace } from './words';
 
 	let {
@@ -26,6 +27,7 @@
 	let open = $state(false);
 	let testing = $state(false);
 	let result = $state<StepTestResult | null>(null);
+	const found = $derived(plain(result?.text ?? ''));
 
 	/** Watches whether the closed line fits; an open one always does. */
 	function fits(line: HTMLElement, _text: string): { update(): void; destroy(): void } {
@@ -72,7 +74,7 @@
 			{#if result}
 				<p class="res" class:bad={!result.ok} role="status">
 					<b>{result.ok ? S.testDone : S.testFailed}</b>
-					{#if result.text}<span>{result.text}</span>{/if}
+					{#if found}<span>{found}</span>{/if}
 				</p>
 			{/if}
 		</div>
@@ -107,6 +109,7 @@
 	.sp span {
 		flex: 1;
 		min-width: 0;
+		overflow-wrap: anywhere;
 	}
 	.sp small,
 	.sp em {
@@ -121,7 +124,6 @@
 		-webkit-line-clamp: 2;
 		line-clamp: 2;
 		overflow: hidden;
-		overflow-wrap: anywhere;
 	}
 	.sp em.whole {
 		-webkit-line-clamp: none;

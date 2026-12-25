@@ -117,3 +117,11 @@ describe('nextCards', () => {
 		expect(nextCards(from({ reminders: [reminder({ prompt_preview: '[Encrypted]' })] }), NOW)[0].title).toBe('Reminder');
 	});
 });
+
+// contract-test: tooling
+it('a planned workflow shows no program text, in its title, its line or its picture', () => {
+	const planned = workflow({ title: 'News for {city}', description: 'Sends {{ $nodes.search_news.output.articles }} to you' });
+	const [card] = nextCards(from({ workflows: [planned] }), NOW);
+	expect([card.title, card.line]).toEqual(['News for city', 'Sends articles to you']);
+	expect(JSON.stringify(card.picture?.drawn?.rows)).not.toMatch(/\{\{|\$nodes/);
+});

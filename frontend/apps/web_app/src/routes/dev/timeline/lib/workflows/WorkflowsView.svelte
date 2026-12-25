@@ -10,6 +10,7 @@
 	import ProjectIcon from '../core/ProjectIcon.svelte';
 	import { loadAll, wf } from '../data/workflows.svelte';
 	import { S } from './strings';
+	import { spoken } from './plainText';
 	import { whyOf } from './words';
 	import { workflowIcon } from '@openmates/ui/src/components/workflows/workflowBuilder';
 
@@ -40,7 +41,7 @@
 							><ProjectIcon icon={workflowIcon(w.title, w.icon, wf.details[w.id]?.graph)} category={w.category} /></span
 						>
 						<span class="t">
-							<div><h3>{w.title}</h3></div>
+							<div><h3>{spoken(w.title)}</h3></div>
 							{#if w.enabled}<i class="onl">{S.on}</i>{:else}<i class="onl off">{S.off}</i>{/if}
 						</span>
 						<span class="why"

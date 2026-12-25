@@ -78,6 +78,51 @@ test('timeline: workflows and permissions show and change real data', async ({ p
 	});
 	await shootState(page, 'wf1', `view=workflow&workflow=${workflowId}`, 'tl-workflow', steps);
 	await shootState(page, 'L_wf', `view=workflow&workflow=${workflowId}`, 'tl-workflow', steps);
+	// ── Values of earlier steps stand there by name in every text of a step, and no text leaves its box ──
+	const detailAddress = new RegExp(`/v1/workflows/${workflowId}(\\?.*)?$`);
+	const raw = '{{ $nodes.search_news.output.articles }}';
+	const long = '{{ $nodes.search_news.output.articles_about_the_weather_in_all_of_the_places_that_were_asked_for }}';
+	await page.route(detailAddress, async (route) => {
+		if (route.request().method() !== 'GET') return route.continue();
+		const answer = await route.fetch();
+		const body = await answer.json();
+		const { nodes, edges } = body.workflow.graph;
+		Object.assign(body.workflow, { title: `${FLOW_TITLE} in {city}`, description: `Sends {"text":"the weather"} for ${raw}` });
+		const named = (id: string) => nodes.find((n: { id: string }) => n.id === id);
+		Object.assign(named('forecast'), { title: raw });
+		named('forecast').config.input = { ...named('forecast').config.input, location: long };
+		Object.assign(named('rain_check'), { title: null, config: { mode: 'ai', question: `Is one of ${raw} new?` } });
+		Object.assign(named('report'), { title: `Report${'_about_everything'.repeat(5)} ${raw}` });
+		named('report').config = { ...named('report').config, message: `${long} {place} {"note":"take an umbrella","timezone":"Europe/Berlin"} {{ $nodes.search_news.outp` };
+		// The message stands in the narrow column under "Yes".
+		for (const edge of edges) if (edge.from === 'rain_check') edge.branch = 'true';
+		await route.fulfill({ response: answer, json: body });
+	});
+	const spokenSteps = async () => {
+		await expect(step).toHaveCount(4, { timeout: 60_000 });
+		await expect(step.nth(1).locator('b')).toHaveText('articles');
+		await expect(step.nth(2).locator('b')).toHaveText('Is one of articles new?');
+		await expect(page.getByTestId('tl-workflow-ways').getByTestId('tl-workflow-step')).toHaveCount(1);
+		await expect(step.nth(3).locator('em')).toContainText('place take an umbrella search news');
+		await expect(page.getByTestId('tl-workflow').locator('h1')).toHaveText(`${FLOW_TITLE} in city`);
+		await expect(page.getByTestId('tl-workflow')).toContainText('Sends the weather for articles');
+		for (const address of ['{', '}', '$nodes', 'Europe/', 'search_news', '.output']) await expect(page.getByTestId('tl-workflow')).not.toContainText(address);
+		const outside = await step.evaluateAll((boxes: HTMLElement[]) =>
+			boxes.flatMap((box) => {
+				const room = box.getBoundingClientRect();
+				return [...box.querySelectorAll('small, b, em')].flatMap((el) => {
+					const range = document.createRange();
+					range.selectNodeContents(el);
+					const wide = [...range.getClientRects()].some((line) => line.left < room.left || line.right > room.right);
+					return wide || room.right > innerWidth ? [el.textContent] : [];
+				});
+			})
+		);
+		expect(outside, 'texts that leave their box').toEqual([]);
+	};
+	await shootState(page, 'wf-values', `view=workflow&workflow=${workflowId}`, 'tl-workflow', spokenSteps);
+	await shootState(page, 'L_wf-values', `view=workflow&workflow=${workflowId}`, 'tl-workflow', spokenSteps);
+	await page.unroute(detailAddress);
 	await shootState(page, 'wruns', `view=workflow&workflow=${workflowId}&tab=runs`, 'tl-workflow', async () => {
 		// The run shows what the card of its chat shows. Nobody wrote a message there and its answer
 		// is plain sentences, so that is the title of the chat.

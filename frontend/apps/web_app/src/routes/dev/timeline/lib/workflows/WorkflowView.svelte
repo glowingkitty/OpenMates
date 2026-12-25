@@ -20,6 +20,7 @@
 	import { loadOne, refreshOne, runNow, setEnabled, wf } from '../data/workflows.svelte';
 	import Chain from './Chain.svelte';
 	import { RUN_NOW } from './palette';
+	import { plain, spoken } from './plainText';
 	import { S } from './strings';
 	import { chatOfRun } from './runChat';
 	import { runPlace } from './runPlace.svelte';
@@ -27,6 +28,7 @@
 
 	const id = $derived(nav.workflowId);
 	const detail = $derived(id ? wf.details[id] : undefined);
+	const about = $derived(plain(detail?.description ?? ''));
 	const runs = $derived(id ? (wf.runs[id] ?? []) : []);
 	const changed = $derived(id ? (wf.changed[id] ?? []) : []);
 	let enabled = $state(true);
@@ -131,8 +133,8 @@
 				<div class="wfh">
 					{@render symbol()}
 					<div>
-						<h1>{detail.title}</h1>
-						{#if detail.description}<p>{detail.description}</p>{/if}
+						<h1>{spoken(detail.title)}</h1>
+						{#if about}<p>{about}</p>{/if}
 					</div>
 				</div>
 				<div class="acts2">
@@ -259,6 +261,10 @@
 		flex: none;
 		--pi-size: 40px;
 		--pi-radius: 12px;
+	}
+	.wfh > div {
+		min-width: 0;
+		overflow-wrap: anywhere;
 	}
 	h1 {
 		color: var(--ink);
