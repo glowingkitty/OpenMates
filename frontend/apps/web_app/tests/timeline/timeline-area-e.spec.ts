@@ -8,6 +8,7 @@
  */
 export {};
 import type { Page } from '@playwright/test';
+import { cardNames, glideNames, watchGlides } from './helpers/glide-names';
 
 const { test, expect } = require('../helpers/cookie-audit');
 const { getTestAccount } = require('../signup-flow-helpers');
@@ -47,23 +48,30 @@ test('timeline: projects and tasks show and change real data', async ({ page }: 
 	};
 	await shootState(page, 'project', `view=project&project=${encodeURIComponent(PROJECT_NAME)}`, 'tl-project', projectReady);
 	await shootState(page, 'L_project', `view=project&project=${encodeURIComponent(PROJECT_NAME)}`, 'tl-project', projectReady);
-	// ── A chat opened from its project: neither it nor its neighbour is painted over the open chat ──
+	// ── A chat opened from its project: only its own picture glides, so no neighbour is painted over the open chat ──
+	await watchGlides(page);
+	const own = [`c-${chatId}`];
 	const cards = page.getByTestId('tl-project-chat');
-	const glideNames = () =>
-		cards.evaluateAll((els: HTMLElement[]) => els.map((el) => el.style.getPropertyValue('view-transition-name')).filter(Boolean).length);
 	for (const [name, width, height] of [['phone', 390, 844], ['laptop', 1280, 800]] as const) {
 		await page.setViewportSize({ width, height });
 		await openTimeline(page, `view=project&project=${encodeURIComponent(PROJECT_NAME)}&theme=light`, 'tl-project');
 		await projectReady();
 		await expect(cards).toHaveCount(2);
-		await expect.poll(glideNames, { timeout: 30_000 }).toBe(2);
+		expect(await cardNames(page), 'no card is named at rest').toEqual([]);
 		await page.locator(`[data-testid="tl-project-chat"][data-chat-id="${chatId}"]`).click();
 		await expect(page.getByTestId('tl-card-screen')).toBeVisible({ timeout: 30_000 });
-		await expect.poll(glideNames).toBe(0);
+		await expect.poll(() => cardNames(page), 'no name stays after opening').toEqual([]);
+		const opened = await glideNames(page);
+		expect(opened, 'opening is one glide').toHaveLength(1);
+		expect(opened[0].before, 'only the pressed card sets off').toEqual(own);
+		expect(opened[0].after.filter((n: string) => n !== own[0]), 'no neighbour is named on the open chat').toEqual([]);
 		await attachShot(page, `project-chat-open-${name}`);
 		await page.getByTestId('tl-back').click();
 		await expect(page.getByTestId('tl-card-screen')).toHaveCount(0);
-		await expect.poll(glideNames).toBe(2);
+		await expect.poll(() => cardNames(page), 'no name stays after closing').toEqual([]);
+		const closed = await glideNames(page);
+		expect(closed, 'closing is one more glide').toHaveLength(2);
+		expect(closed[1].after, 'it returns to its own card').toEqual(own);
 		await attachShot(page, `project-chat-closed-${name}`);
 	}
 	const inProject = `view=folder&project=${encodeURIComponent(PROJECT_NAME)}`;

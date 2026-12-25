@@ -821,6 +821,7 @@
         "timeline/timeline-dead-presses-ipad.spec.ts",
         "timeline/timeline-dead-presses-laptop.spec.ts",
         "timeline/timeline-tasks-empty.spec.ts",
+        "timeline/timeline-area-e.spec.ts",
         "timeline/timeline-account-core.spec.ts",
         "timeline/timeline-production-refused.spec.ts",
         "timeline/timeline-card.spec.ts",

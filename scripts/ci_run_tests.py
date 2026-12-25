@@ -196,6 +196,7 @@ MARKER_CHAT_EPOCH_SPECS = frozenset(
         "timeline/timeline-known-people.spec.ts",
         "timeline/timeline-settings.spec.ts",
         "timeline/timeline-projects-calm.spec.ts",
+        "timeline/timeline-area-e.spec.ts",
         "timeline/timeline-send-visits-chromium.spec.ts",
         "timeline/timeline-send-visits-webkit.spec.ts",
         "timeline/timeline-send-wide.spec.ts",
