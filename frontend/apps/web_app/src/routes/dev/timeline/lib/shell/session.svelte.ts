@@ -22,7 +22,7 @@ import {
 	chatSyncService
 } from '@repo/ui';
 import { bindAccountCore } from './accountCore';
-import { CHOICES_UNREAD, readDeviceChoices } from './deviceChoices';
+import { CHOICES_UNREAD, enterTimeline, holdQuestions, readDeviceChoices } from './deviceChoices';
 
 export type Phase = 'checking' | 'signedOut' | 'signedIn';
 
@@ -42,8 +42,10 @@ let unsubscribe: (() => void) | null = null;
 function watchAuth(): void {
 	unsubscribe?.();
 	unsubscribe = authStore.subscribe((auth) => {
-		if (!auth.isInitialized) return;
-		if (!auth.isAuthenticated && session.phase === 'signedIn') session.phase = 'signedOut';
+		if (!auth.isInitialized || auth.isAuthenticated) return;
+		if (session.phase === 'signedIn') session.phase = 'signedOut';
+		// The next person's choices are not known yet.
+		holdQuestions();
 	});
 }
 
@@ -60,6 +62,7 @@ function bindCore(): void {
 }
 
 export async function boot(): Promise<void> {
+	enterTimeline();
 	session.phase = 'checking';
 	session.error = null;
 	try {

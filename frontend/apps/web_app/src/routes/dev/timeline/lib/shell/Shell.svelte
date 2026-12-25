@@ -12,6 +12,7 @@
 	import { nav, go, opening } from '../core/nav.svelte';
 	import Glyph from '../core/Glyph.svelte';
 	import { session, boot, loginSucceeded } from './session.svelte';
+	import { leaveTimeline } from './deviceChoices';
 	import { readUrl, writeUrl, pending, type Overrides } from './urlState';
 	import { projectList } from '../data/projectList.svelte';
 	import { timeline } from '../data/cards.svelte';
@@ -120,6 +121,7 @@
 		return () => {
 			window.removeEventListener('resize', onResize);
 			clearInterval(ticking);
+			leaveTimeline();
 			stopTimeline?.();
 			stopTimeline = null;
 		};

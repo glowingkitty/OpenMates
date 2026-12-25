@@ -5,9 +5,10 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const app = vi.hoisted(() => {
 	vi.stubGlobal('$state', <T>(value: T): T => value);
-	return { order: [] as string[], saved: null as unknown, key: true as boolean };
+	return { order: [] as string[], saved: null as unknown, key: true as boolean, wrote: 0 };
 });
 const profile = writable<Record<string, unknown>>({});
+const auth = writable({ isInitialized: true, isAuthenticated: true });
 
 vi.mock('@openmates/ui/src/services/modelRoutingRestrictions', () => import('../../../../../../../../packages/ui/src/services/modelRoutingRestrictions'));
 vi.mock('@openmates/ui/src/stores/userProfile', () => ({
@@ -23,7 +24,9 @@ vi.mock('@openmates/ui/src/services/userDB', () => ({
 			if (app.saved instanceof Error) throw app.saved;
 			app.order.push('known');
 			return app.saved;
-		}
+		},
+		updateUserData: () => (app.wrote += 1),
+		saveUserData: () => (app.wrote += 1)
 	}
 }));
 vi.mock('@openmates/ui/src/stores/signupState', () => ({ isInSignupProcess: writable(false) }));
@@ -35,7 +38,9 @@ vi.mock('@repo/ui', () => {
 		return app.key;
 	};
 	return {
-		authStore: writable({ isInitialized: true, isAuthenticated: true }),
+		get authStore() {
+			return auth;
+		},
 		checkAuth: signIn,
 		initialize: signIn,
 		cryptoReady: Promise.resolve(),
@@ -50,12 +55,19 @@ vi.mock('@repo/ui', () => {
 	};
 });
 
-import { CHOICES_UNREAD, readDeviceChoices } from './deviceChoices';
+import { modelRoutingRestrictionsForTurn } from '../../../../../../../../packages/ui/src/services/modelRoutingRestrictions';
+import { CHOICES_UNREAD, enterTimeline, leaveTimeline, readDeviceChoices } from './deviceChoices';
 import { boot, loginSucceeded, session } from './session.svelte';
 
 const CHOICES = { disabled_ai_models: ['model-a'], disabled_ai_servers: { 'model-b': ['server-c'] }, server_region_preference: 'global' };
 
+/** What the send path does with the profile in memory: the rules that go out, or a refusal. */
+const rules = () => modelRoutingRestrictionsForTurn(get(profile));
+
 beforeEach(() => {
+	leaveTimeline();
+	auth.set({ isInitialized: true, isAuthenticated: true });
+	app.wrote = 0;
 	app.order = [];
 	app.saved = { ...CHOICES, username: 'old name', credits: 5 };
 	app.key = true;
@@ -108,4 +120,53 @@ it('without a key nothing is read, and a login reads them first', async () => {
 	expect(app.order).toEqual(['sign-in', 'read', 'known', 'signed in']);
 	expect(session.phase).toBe('signedIn');
 	expect(get(profile)).toMatchObject(CHOICES);
+});
+
+it('holds every question from the start until the choices are read, and saves nothing of it', async () => {
+	profile.set({ username: 'sam' });
+	const started = boot();
+	expect(rules).toThrow();
+	await started;
+	expect(rules()).toEqual(CHOICES);
+	expect(app.wrote).toBe(0);
+});
+
+it('keeps holding when the choices cannot be read after a login', async () => {
+	app.key = false;
+	await boot();
+	app.saved = new Error('blocked');
+	profile.update((now) => ({ ...now, username: 'sam' }));
+	await loginSucceeded({ user: { id: 'u' } });
+	expect(rules).toThrow();
+	expect(app.wrote).toBe(0);
+});
+
+it('holds again after a sign-out, also when the profile is reset', async () => {
+	await boot();
+	profile.set({});
+	auth.set({ isInitialized: true, isAuthenticated: false });
+	expect(session.phase).toBe('signedOut');
+	expect(rules).toThrow();
+	profile.set({ username: '' });
+	expect(rules).toThrow();
+	await loginSucceeded({ user: { id: 'u' } });
+	expect(rules()).toEqual(CHOICES);
+});
+
+it('the current app gets back what was there, and is never held later', async () => {
+	const before = { username: 'sam', disabled_ai_models: ['model-z'], server_region_preference: 'global' };
+	profile.set(before);
+	app.saved = new Error('blocked');
+	await boot();
+	expect(rules).toThrow();
+	leaveTimeline();
+	expect(get(profile)).toEqual(before);
+	auth.set({ isInitialized: true, isAuthenticated: false });
+	expect(get(profile)).toEqual(before);
+	profile.set({});
+	enterTimeline();
+	leaveTimeline();
+	expect(get(profile).disabled_ai_models).toBeUndefined();
+	expect(rules().disabled_ai_models).toEqual([]);
+	expect(app.wrote).toBe(0);
 });

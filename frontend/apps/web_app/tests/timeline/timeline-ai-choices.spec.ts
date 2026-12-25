@@ -3,15 +3,15 @@
 /**
  * Choices about where words go, kept on the device: servers in the EU first, a model switched off,
  * a server of a model switched off. After a reload of the timeline each one still holds, in what is
- * shown and in what is sent with a question. Unreadable choices let nobody in. Recorded answers.
+ * shown and in what is sent with a question. Unreadable choices let nobody in, also after a login,
+ * and a question that was waiting goes out once they can be read. Recorded answers.
  */
 export {};
 import type { ConsoleMessage, Page } from '@playwright/test';
 
 const { test, expect } = require('../helpers/cookie-audit');
-const { getTestAccount, installE2EServerContentOverrideGate, withMockMarker } = require('../signup-flow-helpers');
+const { generateTotp, getTestAccount, installE2EServerContentOverrideGate, withMockMarker } = require('../signup-flow-helpers');
 const { skipWithoutCredentials } = require('../helpers/env-guard');
-const { loginToTestAccount } = require('../helpers/chat-test-helpers');
 const { attachShot, openTimeline } = require('./helpers/shoot-state');
 
 const { email, password, otpKey } = getTestAccount();
@@ -23,12 +23,12 @@ type Rules = { disabled_ai_models: string[]; disabled_ai_servers: Record<string,
 test.describe.configure({ retries: 0 });
 
 /** The rules that went out with each question, by its words, and how many answers have ended. */
-function listen(page: Page): { rulesOf: (question: string) => Rules[]; answers: () => number } {
+function listen(page: Page): { rulesOf: (question: string) => Rules[]; times: (question: string) => number; answers: () => number } {
 	page.on('console', (message: ConsoleMessage) => {
 		if (message.type() === 'error' && message.text().includes('[timeline')) console.log(`[page error] ${message.text().slice(0, 600)}`);
 	});
 	const ended = new Set<string>();
-	const sent: { words: string; rules: Rules }[] = [];
+	const sent: { id: string; words: string; rules: Rules }[] = [];
 	page.on('websocket', (socket) => {
 		socket.on('framereceived', (frame) => {
 			const text = String(frame.payload);
@@ -40,7 +40,7 @@ function listen(page: Page): { rulesOf: (question: string) => Rules[]; answers: 
 			try {
 				const event = JSON.parse(String(frame.payload));
 				const request = event.payload?.inference_request;
-				if (request?.model_routing_restrictions) sent.push({ words: String(request.message?.content), rules: request.model_routing_restrictions });
+				if (request?.model_routing_restrictions) sent.push({ id: String(request.message?.message_id), words: String(request.message?.content), rules: request.model_routing_restrictions });
 			} catch {
 				// Binary frames and heartbeats are no messages of the app.
 			}
@@ -48,6 +48,7 @@ function listen(page: Page): { rulesOf: (question: string) => Rules[]; answers: 
 	});
 	return {
 		rulesOf: (question) => sent.filter((one) => one.words.includes(question)).map((one) => one.rules),
+		times: (question) => new Set(sent.filter((one) => one.words.includes(question)).map((one) => one.id)).size,
 		answers: () => ended.size
 	};
 }
@@ -63,6 +64,72 @@ async function ask(page: Page, question: string): Promise<void> {
 	await openField(page);
 	await page.keyboard.insertText(withMockMarker(question, 'chat_flow_capital', 'instant'));
 	await page.getByTestId('tl-send').click();
+}
+
+/** Faults the test switches on: no live connection, and saved choices that cannot be read. */
+function faults(): void {
+	const on = (name: string) => sessionStorage.getItem(`tl-test-${name}`) === '1';
+	const Real = window.WebSocket;
+	const open = new Set<WebSocket>();
+	window.WebSocket = class extends Real {
+		constructor(url: string | URL, protocols?: string | string[]) {
+			super(url, protocols);
+			open.add(this);
+			if (on('offline')) this.close();
+		}
+	};
+	(window as unknown as { tlDisconnect: () => void }).tlDisconnect = () => {
+		sessionStorage.setItem('tl-test-offline', '1');
+		open.forEach((socket) => socket.close());
+	};
+	const get = IDBObjectStore.prototype.get;
+	IDBObjectStore.prototype.get = function (key) {
+		if (key === 'server_region_preference' && on('unreadable')) throw new Error('unreadable for this test');
+		return get.call(this, key);
+	};
+}
+
+/** Questions kept on the device because they could not be sent. */
+function waiting(page: Page): Promise<number> {
+	return page.evaluate(async () => {
+		const done = <T,>(request: IDBRequest<T>): Promise<T> =>
+			new Promise((resolve, reject) => {
+				request.onsuccess = () => resolve(request.result);
+				request.onerror = () => reject(request.error);
+			});
+		let count = 0;
+		for (const { name } of await indexedDB.databases()) {
+			const db = await done(indexedDB.open(String(name)));
+			for (const store of [...db.objectStoreNames].filter((one) => one.toLowerCase().includes('messages'))) {
+				const rows: { status?: string }[] = await done(db.transaction(store).objectStore(store).getAll());
+				count += rows.filter((row) => row.status === 'waiting_for_internet').length;
+			}
+			db.close();
+		}
+		return count;
+	});
+}
+
+/** The app's own login, where the timeline shows it. */
+async function logIn(page: Page): Promise<void> {
+	await page.getByTestId('tab-login').click();
+	await page.getByTestId('login-email-input').fill(email);
+	const stay = page.locator('#stayLoggedIn');
+	if (!(await stay.isChecked())) await page.locator('label.toggle:has(#stayLoggedIn), label.toggle[for="stayLoggedIn"]').first().click(); // playwright-determinism: allow -- the switch has no test id
+	await expect(stay).toBeChecked();
+	await page.getByTestId('login-continue-button').click();
+	await page.getByTestId('login-password-input').fill(password, { timeout: 30_000 });
+	await page.getByTestId('login-submit-button').click();
+	const code = page.getByTestId('login-otp-input');
+	await expect(code).toBeVisible({ timeout: 30_000 });
+	const accepted = page.waitForResponse(
+		async (response) => new URL(response.url()).pathname.endsWith('/auth/login') && response.ok() && (await response.json()).success === true && !(await response.json()).tfa_required,
+		{ timeout: 60_000 }
+	);
+	await code.fill(generateTotp(otpKey));
+	// The sixth digit can send the form by itself, and then the button is gone.
+	await page.getByTestId('login-submit-button').click({ timeout: 5_000 }).catch(() => undefined);
+	await accepted;
 }
 
 /** Leaving the page in the middle of an answer is another subject: here each one ends first. */
@@ -95,9 +162,13 @@ test('timeline: choices about AI models and servers hold after a reload', async 
 	test.setTimeout(12 * 60_000);
 	skipWithoutCredentials(test, email, password, otpKey);
 	await page.setViewportSize({ width: 1280, height: 800 });
-	const { rulesOf, answers } = listen(page);
+	const { rulesOf, times, answers } = listen(page);
+	await page.addInitScript(faults);
 	await installE2EServerContentOverrideGate(page, 'timeline-ai-choices');
-	await loginToTestAccount(page);
+	// A new device: nothing is saved here yet, and that is no fault.
+	await openTimeline(page, 'view=timeline&day=day&theme=light', 'tl-signed-out');
+	await logIn(page);
+	await expect(page.getByTestId('tl-ready').first()).toBeVisible({ timeout: 60_000 });
 
 	await test.step('servers in the EU first, switched off', async () => {
 		await openTimeline(page, 'view=settings&set=ai', 'tl-settings');
@@ -135,26 +206,48 @@ test('timeline: choices about AI models and servers hold after a reload', async 
 		await ask(page, question);
 		await expect.poll(() => rulesOf(question).at(-1)?.disabled_ai_servers, { timeout: 90_000 }).toEqual({ [OTHER.id]: [OTHER.server] });
 		await answered(page, answers, 3);
-		// Still off in the current app too, and on again for the next test.
-		await switchInApp(page, OTHER.id, `ai-model-provider-option-${OTHER.server}`, true);
-		await switchInApp(page, MODEL.id, 'ai-model-enabled-toggle', true);
 	});
 
-	await test.step('choices that cannot be read let nobody in, and say so', async () => {
-		const broken = await page.context().newPage();
-		await broken.setViewportSize({ width: 390, height: 844 });
-		await broken.addInitScript(() => {
-			const real = IDBObjectStore.prototype.get;
-			IDBObjectStore.prototype.get = function (key) {
-				if (key === 'server_region_preference') throw new Error('unreadable for this test');
-				return real.call(this, key);
-			};
+	await test.step('choices that cannot be read let nobody in, also after a login, and a waiting question waits on', async () => {
+		const question = 'What is the capital of Germany, asked without a connection?';
+		await openField(page);
+		await page.evaluate(() => (window as unknown as { tlDisconnect: () => void }).tlDisconnect());
+		await page.keyboard.insertText(withMockMarker(question, 'chat_flow_capital', 'instant'));
+		await page.getByTestId('tl-send').click();
+		await expect.poll(() => waiting(page), { timeout: 90_000 }).toBe(1);
+		await page.evaluate(() => {
+			sessionStorage.removeItem('tl-test-offline');
+			sessionStorage.setItem('tl-test-unreadable', '1');
 		});
-		await openTimeline(broken, 'view=timeline&day=day&theme=light', 'tl-signed-out');
-		await expect(broken.getByTestId('tl-signed-out').getByRole('alert').first()).toContainText('could not be read, so nothing is sent');
-		await expect(broken.getByTestId('tl-bottom')).toHaveCount(0);
-		await attachShot(broken, 'choices-unread');
-		await broken.close();
+		await page.setViewportSize({ width: 390, height: 844 });
+		await openTimeline(page, 'view=timeline&day=day&theme=light', 'tl-signed-out');
+		const line = page.getByTestId('tl-signed-out').getByRole('alert').first();
+		await expect(line).toContainText('could not be read, so nothing is sent');
+		await expect(page.getByTestId('tl-bottom')).toHaveCount(0);
+		await attachShot(page, 'choices-unread');
+		await logIn(page);
+		await expect(line).toContainText('could not be read, so nothing is sent');
+		// playwright-determinism: allow -- nothing may happen here; the app's own retry comes within seconds of a login
+		await page.waitForTimeout(15_000);
+		await expect(page.getByTestId('tl-bottom')).toHaveCount(0);
+		expect(times(question), 'nothing is sent').toBe(0);
+		expect(await waiting(page), 'and nothing is dropped').toBe(1);
+
+		await page.evaluate(() => sessionStorage.removeItem('tl-test-unreadable'));
 		await openTimeline(page, 'view=timeline&day=day&theme=light', 'tl-ready');
+		await expect.poll(() => rulesOf(question).at(-1), { timeout: 120_000 }).toEqual({
+			disabled_ai_models: [MODEL.id],
+			disabled_ai_servers: { [OTHER.id]: [OTHER.server] },
+			server_region_preference: 'eu'
+		});
+		await answered(page, answers, 4);
+		expect(times(question), 'as one message').toBe(1);
+		await expect.poll(() => waiting(page), { timeout: 30_000 }).toBe(0);
+	});
+
+	await test.step('still off in the current app too, and on again', async () => {
+		await page.setViewportSize({ width: 1280, height: 800 });
+		await switchInApp(page, OTHER.id, `ai-model-provider-option-${OTHER.server}`, true);
+		await switchInApp(page, MODEL.id, 'ai-model-enabled-toggle', true);
 	});
 });
