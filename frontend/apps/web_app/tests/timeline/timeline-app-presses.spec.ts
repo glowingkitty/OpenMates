@@ -4,6 +4,7 @@
  * Presses on shared app parts inside an opened chat of the timeline, which the page around them has
  * to answer: "..." on a result, preventing a focus mode, a suggested follow-up pressed twice, links
  * to a chat, a project and a page of Settings, and the question about the output of a program.
+ * Also here: an answer raises no notice while its chat is in view.
  * Stored chats come from a client; only the focus mode asks, with a recorded answer.
  */
 export {};
@@ -385,4 +386,50 @@ test('timeline: a question about the output of a program puts the output into th
 	await expect(field).toContainText('run-output.txt');
 	await expect(page.getByTestId('tl-msg-user'), 'nothing is sent by itself').toHaveCount(1);
 	await picture(page, testInfo, 'run-output-in-field');
+});
+
+// contract-test: tooling
+test('timeline: an answer raises no notice while its chat is in view', async ({ page }: { page: Page }, testInfo: TestInfo) => {
+	test.setTimeout(8 * 60_000);
+	await signIn(page);
+	await installE2EServerContentOverrideGate(page, 'timeline-app-presses');
+	const chat = chatOf('Capital of Italy', 'What is the capital of Italy?', 'The capital of Italy is Rome.');
+	await store(page, [chat]);
+	const stack = page.getByTestId('notification-stack');
+	const notify = async (...notices: Record<string, unknown>[]): Promise<void> => {
+		await page.waitForFunction(() => sessionStorage.getItem('openmates_e2e_notification_stack_ready') === 'true');
+		await page.evaluate((notifications) => window.dispatchEvent(new CustomEvent('openmates:e2e:add-notifications', { detail: { notifications } })), notices);
+	};
+	const answer = (chatId: string, message: string): Record<string, unknown> => ({ type: 'chat_message', chatId, chatTitle: 'New message', title: 'New message', message });
+	/** Of three notices only the one about the chat in view is missing. */
+	const onlyOthers = async (place: string): Promise<void> => {
+		await notify(answer(chat.id, `Rome, ${place}`), answer(randomUUID(), `Madrid, ${place}`), { type: 'error', chatId: chat.id, message: `Not saved, ${place}` });
+		await expect(stack.getByText(`Madrid, ${place}`)).toBeVisible();
+		await expect(stack.getByText(`Not saved, ${place}`)).toBeVisible();
+		await expect(stack.getByText(`Rome, ${place}`)).toHaveCount(0);
+		await picture(page, testInfo, `notices-${place}`);
+	};
+	const card = page.getByTestId('tl-card').and(page.locator(`[data-card-id="${chat.id}"]`));
+
+	for (const [device, width, height] of [['phone', 390, 844], ['tablet', 820, 1180], ['laptop', 1280, 800]] as const) {
+		await test.step(`only the notice about the chat in view is missing: ${device}`, async () => {
+			await page.setViewportSize({ width, height });
+			await page.goto('/dev/timeline');
+			await expect(card).toBeInViewport({ ratio: 0.6, timeout: 90_000 });
+			await onlyOthers(`timeline-${device}`);
+			await openChat(page, chat.id);
+			await onlyOthers(`chat-${device}`);
+		});
+	}
+
+	await test.step('a notice goes when its chat comes into view', async () => {
+		await page.goto('/dev/timeline?view=tasks');
+		await expect(page.getByTestId('tl-tasks')).toBeVisible({ timeout: 90_000 });
+		await notify(answer(chat.id, 'Rome, from the tasks'));
+		await expect(stack.getByText('Rome, from the tasks')).toBeVisible();
+		await page.getByTestId('tl-menu').click();
+		await page.getByTestId('tl-view-timeline').click();
+		await expect(card).toBeInViewport({ ratio: 0.6 });
+		await expect(stack.getByText('Rome, from the tasks')).toHaveCount(0);
+	});
 });
