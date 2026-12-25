@@ -350,7 +350,9 @@ assertions:
     message persistence, and AI task lifecycle. On an eligible web Send, the submitted snapshot immediately becomes
     one sending row and is removed from the composer before asynchronous preparation, persistence or server acceptance.
     Existing privacy, signup and attachment gates remain authoritative. Pending offline submissions use the existing
-    reconnect path, and completion or rejection never overwrites text entered after submission.
+    reconnect path, and completion or rejection never overwrites text entered after submission. Sending an edited
+    earlier message removes that message and everything after it, and never the edited message being sent. An edited first
+    message starts the chat over and is sent without earlier messages.
   depends_on:
   - models.ComposerState
   - models.DraftState.persistence_target

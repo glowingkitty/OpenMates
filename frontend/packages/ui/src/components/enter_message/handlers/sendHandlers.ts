@@ -2182,7 +2182,13 @@ export async function handleSend(
       if ((isNewChatCreation || isUsingDraftChat) && !sendContext.teamId && !incognitoMode.get()) {
         initialChatHistoryGate.register(chatIdToUse, messagePayload.message_id);
       }
-      dispatch("sendMessage", { message: messagePayload, newChat: provisionalChat });
+      const edited = options.preserveDraft ? null : get(editMessageStore);
+      const isEditSend = !!edited && edited.chatId === chatIdToUse;
+      dispatch("sendMessage", {
+        message: messagePayload, newChat: provisionalChat,
+        // The view removes the old question and what follows it with the same event.
+        ...(isEditSend ? { isEditSend, editCreatedAt: edited.createdAt } : {}),
+      });
       dispatchedMessage = messagePayload;
       optimisticMessageDispatched = true;
       clearSubmittedEditor();
@@ -2575,13 +2581,19 @@ export async function handleSend(
         const editIdx = allMessages.findIndex(m => m.message_id === editState.messageId);
         const startIdx = editIdx >= 0 ? editIdx : allMessages.findIndex(m => (m.created_at ?? 0) >= editState.createdAt);
         if (startIdx >= 0) {
-          const messagesToDelete = allMessages.slice(startIdx);
+          // The new question is already saved here and must stay.
+          const messagesToDelete = allMessages.slice(startIdx).filter((m) => m.message_id !== messagePayload.message_id);
           console.debug(`[handleSend] Edit mode: deleting ${messagesToDelete.length} messages from index ${startIdx}`);
           for (const msg of messagesToDelete) {
             await chatDB.deleteMessage(msg.message_id);
             chatSyncService.sendDeleteMessage(chatIdToUse, msg.message_id).catch(err => {
               console.warn('[handleSend] Edit mode: failed to delete message from server:', msg.message_id, err);
             });
+          }
+          // Without older messages on the server either, the chat starts over with this question.
+          if (startIdx === 0 && !(await chatDB.getChat(chatIdToUse))?.message_window_has_more_before) {
+            messagePayload.starts_chat_over = true;
+            await chatDB.saveMessage(messagePayload);
           }
         }
       } catch (err) {

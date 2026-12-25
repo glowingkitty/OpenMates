@@ -89,6 +89,8 @@ export interface Message {
   auto_speak?: boolean;
   /** Separate submission, such as a wiki question, that retains the encrypted composer draft. */
   preserve_draft?: boolean;
+  /** The person edited the chat's first message: nothing comes before this one, on purpose. Kept for a retry. */
+  starts_chat_over?: boolean;
   /** Transient: marks a message sent by another chat (orchestration); sent on chat_message_added only. */
   orchestration_job_id?: string;
   message_id: string; // Unique message identifier (Format: {last_10_chars_of_chat_id}-{uuid_v4})

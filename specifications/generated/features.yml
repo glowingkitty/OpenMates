@@ -6876,6 +6876,7 @@ features:
       - frontend/apps/web_app/tests/audio-recording-deferred-send.spec.ts
       - frontend/apps/web_app/tests/audio-recording-live-provider.spec.ts
       - frontend/apps/web_app/tests/audio-recording.spec.ts
+      - frontend/apps/web_app/tests/chat-edit-question.spec.ts
       - frontend/apps/web_app/tests/chat-first-send-title-and-composer.spec.ts
       - frontend/apps/web_app/tests/chat-focused-scroll.spec.ts
       - frontend/apps/web_app/tests/chat-header-navigation-order.spec.ts

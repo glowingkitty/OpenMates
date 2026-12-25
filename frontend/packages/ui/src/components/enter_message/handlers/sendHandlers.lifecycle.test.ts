@@ -28,8 +28,10 @@ const mocks = vi.hoisted(() => {
     getMessage: vi.fn(async () => null),
     saveMessage: vi.fn(async () => undefined),
     updateChat: vi.fn(async () => undefined),
-    deleteMessage: vi.fn(async () => undefined),
+    deleteMessage: vi.fn(async (_id: string) => undefined),
+    getMessagesForChat: vi.fn(async (): Promise<Array<{ message_id: string; created_at: number }>> => []),
   };
+  const editState = { current: null as { chatId: string; messageId: string; createdAt: number } | null };
   const chatSyncService = {
     dispatchEvent: vi.fn(),
     getActiveAITaskIdForChat: vi.fn(() => null),
@@ -41,6 +43,7 @@ const mocks = vi.hoisted(() => {
   };
   return {
     store,
+    editState,
     authState,
     profileState: { username: 'Alice', user_id: 'alice-id' },
     wsStatus,
@@ -118,7 +121,7 @@ vi.mock('../../../stores/authStore', () => ({ authStore: { subscribe(run: (state
 vi.mock('../../../stores/userProfile', () => ({ userProfile: mocks.store(mocks.profileState) }));
 vi.mock('../../../stores/signupState', () => ({ forcedLogoutInProgress: mocks.store(false) }));
 vi.mock('../../../stores/appSettingsMemoriesPermissionStore', () => ({ appSettingsMemoriesPermissionStore: { getCurrentRequestId: vi.fn(() => null), getCurrentChatId: vi.fn(() => null) } }));
-vi.mock('../../../stores/editMessageStore', () => ({ editMessageStore: mocks.store(null), cancelEdit: vi.fn() }));
+vi.mock('../../../stores/editMessageStore', () => ({ editMessageStore: { subscribe(run: (state: unknown) => void) { run(mocks.editState.current); return () => undefined; } }, cancelEdit: vi.fn() }));
 vi.mock('../../../stores/incognitoModeStore', () => ({ incognitoMode: { get: vi.fn(() => false) } }));
 vi.mock('../../../stores/notificationStore', () => ({ notificationStore: { error: mocks.notifyError, addNotificationWithOptions: mocks.notify, updateNotification: mocks.updateNotification, cancelAutoDismiss: mocks.cancelNotificationAutoDismiss, removeNotification: mocks.removeNotification } }));
 vi.mock('../../../stores/personalDataStore', () => ({ personalDataStore: { settings: mocks.store(mocks.privacySettings), enhancementReady: { subscribe(run: (ready: boolean) => void) { run(mocks.enhancement.ready); return () => undefined; } }, waitForEnhancementReady: mocks.waitForEnhancementReady, waitForPrivacyMutations: mocks.waitForPrivacyMutations, hasPendingPrivacyMutations: mocks.hasPendingPrivacyMutations, enabledEntries: mocks.store([]) } }));
@@ -661,6 +664,48 @@ describe('handleSend authenticated acceptance lifecycle', () => {
     expect(mocks.chatDB.updateChat).not.toHaveBeenCalled();
     release();
     await sending;
+  });
+
+  // contract-test: supporting surface=gui.web assertions=message-input.send.ownership
+  it('an edited question replaces the old one and its answer and is itself kept', async () => {
+    mocks.chatSyncService.sendNewMessage.mockResolvedValue(undefined);
+    const stored = [
+      { message_id: 'earlier', created_at: 1 }, { message_id: 'edited', created_at: 2 }, { message_id: 'its-answer', created_at: 3 },
+    ];
+    mocks.chatDB.saveMessage.mockImplementationOnce(async (...saved: unknown[]) => { stored.push(saved[0] as (typeof stored)[number]); });
+    mocks.chatDB.getMessagesForChat.mockResolvedValueOnce(stored);
+    mocks.editState.current = { chatId: 'chat-auth', messageId: 'edited', createdAt: 2 };
+    const { editor } = makeEditor(false);
+    const dispatch = vi.fn();
+    try {
+      expect(await handleSend(editor, dispatch, vi.fn(), 'chat-auth')).toBe(true);
+    } finally {
+      mocks.editState.current = null;
+    }
+    expect(stored).toHaveLength(4);
+    const shown = dispatch.mock.calls.filter(([name]) => name === 'sendMessage');
+    expect(shown).toHaveLength(1);
+    expect(shown[0][1]).toMatchObject({ isEditSend: true, editCreatedAt: 2 });
+    expect(shown[0][1].message.starts_chat_over).toBeUndefined();
+    expect(mocks.chatDB.deleteMessage.mock.calls.map(([id]) => id)).toEqual(['edited', 'its-answer']);
+  });
+
+  // contract-test: supporting surface=gui.web assertions=message-input.send.ownership
+  it.each([[false, true], [true, undefined]])('the edited first question starts the chat over unless older messages exist (%s)', async (older, startsOver) => {
+    mocks.chatSyncService.sendNewMessage.mockResolvedValue(undefined);
+    const chat = await mocks.chatDB.getChat();
+    mocks.chatDB.getChat.mockResolvedValue({ ...chat, message_window_has_more_before: older } as never);
+    mocks.chatDB.getMessagesForChat.mockResolvedValueOnce([{ message_id: 'edited', created_at: 1 }, { message_id: 'its-answer', created_at: 2 }]);
+    mocks.editState.current = { chatId: 'chat-auth', messageId: 'edited', createdAt: 1 };
+    const { editor } = makeEditor(false);
+    try {
+      expect(await handleSend(editor, vi.fn(), vi.fn(), 'chat-auth')).toBe(true);
+    } finally {
+      mocks.editState.current = null;
+      mocks.chatDB.getChat.mockResolvedValue(chat as never);
+    }
+    const sent = mocks.chatSyncService.sendNewMessage.mock.calls.at(-1) as unknown[];
+    expect((sent[0] as { starts_chat_over?: boolean }).starts_chat_over).toBe(startsOver);
   });
 
   // contract-test: direct surface=gui.web assertions=message-input.send.ownership

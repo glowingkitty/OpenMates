@@ -179,6 +179,7 @@ MARKER_CHAT_EPOCH_SPECS = frozenset(
         "chat-interrupted-followup.spec.ts",
         "workflow-metadata-warmup.spec.ts",
         "connection-resilience.spec.ts",
+        "chat-edit-question.spec.ts",
         "chat-saved-followup-admission.spec.ts",
         "chat-reload-followup-send.spec.ts",
         "chat-finished-turn-resend.spec.ts",

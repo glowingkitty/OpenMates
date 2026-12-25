@@ -1448,6 +1448,7 @@ async function dispatchFastPersonalTurn(input: {
 		recordSendPreparationPhase('saved_admission_history_begin');
 		inferenceRequest.message_history = await prepareSavedPersonalAdmissionHistory({
 			chatId: message.chat_id, messageId: message.message_id, currentContent: message.content ?? '',
+			startsChatOver: message.starts_chat_over === true,
 			read: () => chatDB.getMessagesForChat(message.chat_id).then(withoutPresentationOnlyEvents),
 			category: (row) => resolveHistoryCategoryForInference(row, false,
 				(encrypted) => decryptWithChatKey(encrypted, chatKey)),
