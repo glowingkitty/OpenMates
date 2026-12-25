@@ -16,6 +16,7 @@ import {
 } from '@openmates/ui/src/components/interactive_questions/utils/questionState';
 import type { CardQuestion, QuestionChoice } from '../core/types';
 import type { ThreadMessage } from '../chat/thread.svelte';
+import { whyOf } from './questionWhy';
 
 export interface OpenQuestion {
 	question: CardQuestion;
@@ -62,7 +63,7 @@ export function interactiveQuestionOf(messages: ThreadMessage[]): OpenQuestion |
 			interactive: payload,
 			question: {
 				heading: payload.question,
-				text: before.split(/\n{2,}/).at(-1)?.replace(/[*_#>`]/g, '').trim() ?? '',
+				text: whyOf(before),
 				multiple: payload.multiple,
 				choices: payload.options.map((o) => ({ id: o.id, label: o.text, action: actionOf(o.text) }))
 			}

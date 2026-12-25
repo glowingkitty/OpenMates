@@ -426,6 +426,14 @@
 	.view :global(.code-fullscreen-container.with-header-cta) {
 		margin-top: 12px;
 	}
+	/* The hours of an opened event need room for "10:00"; the small week view gives them 18 px and cuts them. */
+	.view :global(.event-calendar .compact .calendar-week:not(.date-only)) {
+		grid-template-columns: 36px repeat(7, minmax(0, 1fr));
+	}
+	.view :global(.embed-header-cta) {
+		gap: 8px;
+		font-family: inherit;
+	}
 	@media (prefers-reduced-motion: reduce) {
 		.full {
 			will-change: auto;

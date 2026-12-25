@@ -121,6 +121,12 @@ test('a result that is the picture of its answer stands there once', async ({ pa
 				await expect(open).toBeVisible({ timeout: 30_000 });
 				await expect(open).toContainText(kind.seen);
 				await attach(page, testInfo, `open-${kind.name}-${device}`);
+				if (kind.name !== 'event') return;
+				const column = await open.getByTestId('embeds-results-view-calendar-time-column').boundingBox();
+				const hour = open.getByTestId('embeds-results-view-calendar-hour').first();
+				await expect(hour).toHaveText('10:00');
+				const words = await hour.boundingBox();
+				expect(words && column && words.x >= column.x, 'the hours are not cut at the left').toBe(true);
 			});
 		}
 		await test.step(`two results, ${device}: the last one is the picture, the other stays in the words`, async () => {
