@@ -105,6 +105,19 @@ async function sendAtOnce(page: Page): Promise<void> {
 	await expect(page.getByTestId('tl-not-sent')).toHaveCount(0);
 }
 
+const cardIds = (page: Page): Promise<(string | null)[]> =>
+	page.getByTestId('tl-card').evaluateAll((cards: Element[]) => cards.map((card) => card.getAttribute('data-card-id')));
+
+/** The card that was not there before the message was sent. */
+async function openNewCard(page: Page, before: (string | null)[]): Promise<void> {
+	let id = '';
+	await expect
+		.poll(async () => (id = (await cardIds(page)).find((x) => x && !before.includes(x)) ?? ''), { timeout: 30_000 })
+		.not.toBe('');
+	await page.locator(`[data-testid="tl-card"][data-card-id="${id}"]`).first().click();
+	await expect(page.getByTestId('tl-chat')).toBeVisible();
+}
+
 // contract-test: supporting surface=gui.web assertions=pii.composer.timeline-quiet-marks
 test('timeline: private details are marked while typing, and one tap sends without them', async (
 	{ page }: { page: Page },
@@ -114,15 +127,38 @@ test('timeline: private details are marked while typing, and one tap sends witho
 	skipWithoutCredentials(test, email, password, otpKey);
 	await page.setViewportSize(PHONE);
 	const sent = recordSent(page);
+	let before: (string | null)[] = [];
 	await loginToTestAccount(page);
 	await installE2EServerContentOverrideGate(page, 'timeline-private-details');
 
 	await test.step('sent before the marks could be there: hidden all the same, with one tap', async () => {
 		await page.goto('/dev/timeline?day=day');
 		await write(page, withMockMarker(WORDS, 'chat_flow_capital', 'instant'));
+		before = await cardIds(page);
 		await sendAtOnce(page);
 		await expect.poll(() => withWords(sent, START).length, { timeout: 60_000 }).toBeGreaterThan(0);
 		for (const part of ['Jana', 'Wolff', MAIL, NUMBER]) expect(withWords(sent, part), 'has not left the device').toEqual([]);
+	});
+
+	await test.step('the sent bubble keeps the marks, and they only tell', async () => {
+		await openNewCard(page, before);
+		const bubble = page.getByTestId('tl-msg-user').filter({ hasText: START });
+		const marks = bubble.locator('[data-pii-type]');
+		const kept = [NAME, MAIL, NUMBER];
+		await expect(marks, 'the words themselves, not what the AI got instead').toHaveText(kept);
+		await expect(bubble).not.toContainText('_1');
+		await expect(bubble.getByRole('button'), 'nothing to press').toHaveCount(0);
+		const look = await marks.first().evaluate((el: Element) => {
+			const { backgroundColor, cursor } = getComputedStyle(el);
+			return { backgroundColor, cursor };
+		});
+		expect(look.backgroundColor, 'the ground as drawn').toBe('rgb(255, 233, 166)');
+		expect(look.cursor).not.toBe('pointer');
+		await marks.first().click();
+		await expect(marks, 'a press changes nothing').toHaveText(kept);
+		await expect(menu(page)).toHaveCount(0);
+		await pictures(page, testInfo, 'sent-bubble', () => expect(marks.first()).toBeVisible());
+		await page.goto('/dev/timeline?day=day');
 	});
 
 	await test.step('nothing found: no line; found: marks and one line', async () => {

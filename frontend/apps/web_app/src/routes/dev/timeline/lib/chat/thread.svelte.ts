@@ -27,6 +27,8 @@ export interface ThreadMessage {
 	streaming: boolean;
 	/** The model thought before answering. */
 	thinking: boolean;
+	/** What the check hid in a question, and the stand-ins the AI got instead. Only for drawing: `content` keeps the stand-ins. */
+	pii_mappings?: Message['pii_mappings'];
 }
 
 export const thread = $state<{
@@ -104,7 +106,8 @@ function toThread(m: Message): ThreadMessage | null {
 		content: m.content,
 		createdAt: m.created_at ?? 0,
 		streaming: m.status === 'streaming',
-		thinking: m.has_thinking === true || !!m.thinking_content
+		thinking: m.has_thinking === true || !!m.thinking_content,
+		pii_mappings: m.pii_mappings
 	};
 }
 

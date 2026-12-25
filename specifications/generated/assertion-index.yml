@@ -168040,18 +168040,18 @@ assertions:
     current_direct_proof: false
   pii.composer.timeline-quiet-marks:
     specification: feature.pii-protection@6
-    fingerprint: b1de1e15f270170e2c815101c904ad6253b6d30c8fb7266309441a527061c248
+    fingerprint: 90c48e67cac29d63962a013ff7b5f6f6479512bcb477a45d1cf146ba2d632e21
     direct_tests: []
     supporting_tests:
     - &id21147
       path: frontend/apps/web_app/tests/timeline/timeline-private-details.spec.ts
-      line: 109
+      line: 122
       name: 'timeline: private details are marked while typing, and one tap sends
         without them'
       surface: gui.web
     - &id21148
       path: frontend/apps/web_app/tests/timeline/timeline-private-details.spec.ts
-      line: 197
+      line: 233
       name: 'timeline: the same marks and menu in Safari'
       surface: gui.web
     tests:

@@ -241,6 +241,11 @@ timeline_quiet_marks:
     given: The person presses send before a phone number in the text was marked.
     when: The check finds the number while the message is being sent.
     then: The number is replaced by a placeholder and the message goes out without a second press.
+  - id: timeline-sent-bubble
+    assertion_ids: [pii.composer.timeline-quiet-marks]
+    given: A question with a name, an email address and a phone number was sent from the timeline, all three hidden.
+    when: The person opens its chat.
+    then: The question shows the three as they were typed, softly marked; pressing a mark does nothing.
   - id: timeline-share-this-time
     assertion_ids: [pii.composer.timeline-quiet-marks]
     given: The name Jana Wolff is marked in the timeline's text field.

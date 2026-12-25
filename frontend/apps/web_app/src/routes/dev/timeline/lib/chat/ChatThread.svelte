@@ -20,6 +20,8 @@
 	import type { CardPicture, DonePoint, TimelineCard } from '../core/types';
 	import { cardName, holdGlide, landed, openChatOf } from '../core/nav.svelte';
 	import type { AnswerSource } from '../card/answered';
+	import { namesFrom } from '../data/hiddenNames';
+	import { hiddenIn, onlyTells } from './hiddenMarks';
 	import { setBarSmall } from '../input/inputState.svelte';
 	import { activityLine, appName, helperChats, tellsSteps, type HelperChat } from './activity';
 	import { loadOlder, retryThread, thread, type ThreadMessage } from './thread.svelte';
@@ -218,11 +220,12 @@
 	const answers = $derived.by(() => {
 		void thread.embedTick;
 		const isHere = (ref: string): boolean => !!embedStore.resolveByRef(decodeURIComponent(ref));
+		const names = namesFrom(thread.messages);
 		const shown: Record<string, string> = {};
 		for (const m of thread.messages) {
 			if (m.role !== 'assistant') continue;
 			const waits = (id: string): boolean => !looks[id] || (m.streaming && looks[id].look === 'visual');
-			shown[m.id] = shownWords(m.content, { pictured: pictured[m.id], waits, isHere });
+			shown[m.id] = shownWords(names(m.content), { pictured: pictured[m.id], waits, isHere });
 		}
 		return shown;
 	});
@@ -658,10 +661,11 @@
 
 	{#snippet row({ id, message: m, place: isPlace }: Item)}
 		{#if m?.role === 'user'}
-			{@const said = withoutPictures(m.content)}
-			<div class="bubble-me" class:sizing={m.id === sizing} style:--w="{width}px" class:shows={pictures[m.id]?.length > 0} data-testid="tl-msg-user">
+			{@const said = withoutPictures(namesFrom([m])(m.content))}
+			{@const hidden = hiddenIn(m, said)}
+			<div class="bubble-me" class:sizing={m.id === sizing} style:--w="{width}px" class:shows={pictures[m.id]?.length > 0} data-testid="tl-msg-user" use:onlyTells>
 				{@render messagePictures(m)}
-				{#if said}<ReadOnlyMessage content={said} role="user" chatId={thread.chatId ?? ''} selectable on:message-embed-click={(e) => openResultMenu(e.detail, m.id)} />{/if}
+				{#if said}<ReadOnlyMessage content={said} role="user" chatId={hidden.length > 0 && !namesEmbed(said) ? '' : (thread.chatId ?? '')} piiMappings={hidden} piiRevealed selectable on:message-embed-click={(e) => openResultMenu(e.detail, m.id)} />{/if}
 			</div>
 		{:else if isPlace || (m && speaks(m))}
 			<div class="bubble-answer" class:first={isPlace === 'first'} class:sizing={!!m && m.id === sizing} style:--w="{width}px" data-testid="tl-answer-bubble">
@@ -880,6 +884,17 @@
 		line-height: 1.5;
 		text-align: left;
 		font-weight: 400;
+	}
+	/* A private detail the AI did not get: marked as in the text field (values as drawn), nothing to press. */
+	.bubble-me :global(.read-only-message .pii-restored.pii-revealed) {
+		background: #ffe9a6;
+		color: #2b2410;
+		font-weight: inherit;
+		border-radius: 7px;
+		padding: 1px 6px 2px;
+		-webkit-box-decoration-break: clone;
+		box-decoration-break: clone;
+		cursor: inherit;
 	}
 	.bubble-me :global(p) {
 		font-size: inherit;

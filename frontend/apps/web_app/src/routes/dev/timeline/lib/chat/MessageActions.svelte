@@ -15,6 +15,7 @@
 	} from '@openmates/ui/src/services/messageBookmarks';
 	import { mayShare, openReport, openSheet } from '../card/sheets.svelte';
 	import Glyph from '../core/Glyph.svelte';
+	import { namesFrom } from '../data/hiddenNames';
 	import { showToast } from '../input/inputState.svelte';
 	import { thread, type ThreadMessage } from './thread.svelte';
 	import { S } from './strings';
@@ -36,7 +37,7 @@
 	});
 
 	async function copy(): Promise<void> {
-		const r = await copyToClipboard(message.content);
+		const r = await copyToClipboard(namesFrom(thread.messages)(message.content));
 		showToast(r.success ? S.copied : S.copyFailed, !r.success);
 	}
 
