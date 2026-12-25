@@ -8,7 +8,7 @@
 	import { onDestroy } from 'svelte';
 	import EmbedOverlay from '../card/EmbedOverlay.svelte';
 	import { glide, nav } from '../core/nav.svelte';
-	import { startConversation } from './api.svelte';
+	import { conversation, startConversation } from './api.svelte';
 	import { closeCall } from './callLink';
 	import DrawerPanel from './DrawerPanel.svelte';
 	import { S } from './strings';
@@ -31,5 +31,5 @@
 
 {#if nav.drawer}
 	<DrawerPanel />
-	{#if nav.open?.kind !== 'card'}<EmbedOverlay bind:this={result} title={S.region} icon={null} />{/if}
+	{#if nav.open?.kind !== 'card'}<EmbedOverlay bind:this={result} title={S.region} icon={null} chatId={conversation.chatId} />{/if}
 {/if}

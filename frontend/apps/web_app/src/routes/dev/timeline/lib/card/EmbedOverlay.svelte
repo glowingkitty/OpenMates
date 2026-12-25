@@ -14,6 +14,7 @@
 		resolveRegistryKey
 	} from '@openmates/ui/src/services/embedFullscreenResolver';
 	import { decodeToonContent, resolveEmbed, resolveEmbedForOpen } from '@openmates/ui/src/services/embedResolver';
+	import { thread } from '../chat/thread.svelte';
 	import { nav, openChatOf } from '../core/nav.svelte';
 	import FullFrame from '../full/FullFrame.svelte';
 	import TalkPin from '../full/TalkPin.svelte';
@@ -28,16 +29,22 @@
 	let {
 		title,
 		icon,
+		chatId,
 		listening = true,
 		onReport
 	}: {
 		/** The card's title, until the view names itself. */
 		title: string;
 		icon: { icon?: string | null; category?: string | null } | null;
+		/** The chat the results belong to; the opened card's own when none is given. */
+		chatId?: string | null;
 		/** Whether taps on results open here; what is open already stays open. */
 		listening?: boolean;
 		onReport?: () => void;
 	} = $props();
+
+	/** Registry name of an app: its preview is started for the chat it was made in, so its view has to know that chat. */
+	const APP = 'code-application';
 
 	let shown = $state.raw<OpenView | null>(null);
 	let frame = $state<FullFrame>();
@@ -78,7 +85,7 @@
 				type,
 				page: resultPage(key, content, detail.highlightQuoteText ?? ''),
 				load: () => loadFullscreenComponent(key),
-				props: { data: { decodedContent: content, attrs: detail.attrs, embedData: detail.embedData ?? embed ?? undefined } }
+				props: { data: { decodedContent: content, attrs: detail.attrs, embedData: detail.embedData ?? embed ?? undefined }, ...(key === APP ? { chatId: detail.sourceChatId ?? chatId ?? thread.chat?.chat_id ?? undefined } : {}) }
 			};
 		} catch (error) {
 			console.error('[timeline/card] opening the embed failed', error);
