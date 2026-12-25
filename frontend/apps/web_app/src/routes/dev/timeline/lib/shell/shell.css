@@ -320,18 +320,6 @@
 	text-decoration: underline;
 }
 
-/* checking the login */
-.tl-root .gate {
-	flex: 1;
-	display: grid;
-	place-items: center;
-	overflow-y: auto;
-	padding: 16px;
-}
-.tl-root .gate p {
-	color: var(--mut);
-}
-
 /* signed out: the app's login in the same kind of box as in the current app, over the window */
 .tl-login {
 	position: fixed;

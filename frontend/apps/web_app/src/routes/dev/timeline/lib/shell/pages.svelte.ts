@@ -6,6 +6,7 @@
 import { nav } from '../core/nav.svelte';
 import { projectList } from '../data/projectList.svelte';
 import type { ProjectRef } from '../core/types';
+import { ALL_PROJECTS } from './views';
 
 export interface Page {
 	/** null = All projects. */
@@ -18,7 +19,7 @@ export const swipe = $state({ k: 0, dragging: false, animating: false });
 
 export function pages(): Page[] {
 	return [
-		{ id: null, name: 'All projects' },
+		{ id: null, name: ALL_PROJECTS },
 		...projectList.items.map((p) => ({ id: p.id, name: p.name, project: p }))
 	];
 }

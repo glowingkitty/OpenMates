@@ -7,3 +7,6 @@ export const VIEW_ITEMS: readonly { view: View; label: string; glyph: string }[]
 	{ view: 'workflows', label: 'Workflows', glyph: 'wf' },
 	{ view: 'tasks', label: 'Tasks', glyph: 'ta' }
 ];
+
+/** The first name of the projects strip. */
+export const ALL_PROJECTS = 'All projects';

@@ -10,6 +10,7 @@
 	import { input } from '../input/inputState.svelte';
 	import { watchPull } from './pull';
 	import { S } from './strings';
+	import '../input/bar.css';
 
 	function show(open: boolean): void {
 		if (nav.drawer === open) return;
@@ -36,26 +37,3 @@
 	data-testid="tl-conversation-handle"
 ><i></i></button>
 {/if}
-
-<style>
-	/* Not `.grab`: the shell styles that name in the bottom area and would lower it again. */
-	.pull {
-		display: grid;
-		place-items: center;
-		width: 90px;
-		height: 18px;
-		margin: 0 auto -14px;
-		flex: none;
-		position: relative;
-		/* Lies over the top edge of the input bar (22), which would otherwise take the tap. */
-		z-index: 23;
-		touch-action: none;
-	}
-	.pull i {
-		width: 40px;
-		height: 5px;
-		border-radius: 3px;
-		background: var(--mut);
-		opacity: 0.45;
-	}
-</style>

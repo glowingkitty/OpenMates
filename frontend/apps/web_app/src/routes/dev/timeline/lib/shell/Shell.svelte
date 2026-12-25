@@ -43,6 +43,10 @@
 	import Handle from '../conversation/Handle.svelte';
 	import './shell.css';
 
+	/** Told while the sign-in is checked: the page keeps its frame for that time (shell/Frame.svelte). */
+	let { onChecking }: { onChecking: (checking: boolean) => void } = $props();
+	$effect(() => onChecking(session.phase === 'checking'));
+
 	/** Calls come with their own part (`tapCalls`); until it is here, no way leads to an empty call bar. */
 	const callParts = import.meta.glob<{ tapCalls?: boolean }>('../call/api.svelte.ts', { eager: true });
 	const calls = Object.values(callParts).some((part) => part.tapCalls);
@@ -194,9 +198,7 @@
 	ontouchstart={touchStart}
 	ontouchmove={touchMove}
 >
-	{#if session.phase === 'checking'}
-		<div class="gate" data-testid="tl-checking"><p>Opening your timeline…</p></div>
-	{:else if inside}
+	{#if inside}
 		<!-- An opened card or summary brings its own header with the back button. -->
 		{#if !nav.open || opening.ahead}<TopBar onMenu={() => (menuOpen = true)} />{/if}
 

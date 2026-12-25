@@ -356,7 +356,7 @@
 							</p>
 						{/if}
 						{#if !timeline.ready}
-							<p class="empty" data-testid="tl-loading">Loading your chats…</p>
+							<span role="status" aria-label="Loading your chats" data-testid="tl-loading"></span>
 						{:else}
 							<TimelineList sections={current} all={p.id === null} current={true} {lap} {reading} />
 						{/if}

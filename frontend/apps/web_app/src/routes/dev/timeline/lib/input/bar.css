@@ -1,0 +1,87 @@
+/*
+ * The three buttons and the handle above them. A plain file and not styles of their components,
+ * because the first drawing (shell/Frame.svelte) shows them before those components are loaded.
+ */
+.tl-root .foot {
+	flex: none;
+	display: flex;
+	flex-direction: column;
+	position: relative;
+	z-index: 22;
+}
+.tl-root .foot.away {
+	display: none;
+}
+.foot > .bar {
+	view-transition-name: bar;
+	flex: none;
+	display: flex;
+	justify-content: center;
+	align-items: center;
+	gap: 36px;
+	padding: 14px 0 26px;
+	z-index: 4;
+	transition: padding 0.3s;
+}
+/* Phone: the open conversation ends at the bar, so the bar continues its surface. */
+.foot > .bar.under {
+	background: var(--card);
+}
+.foot > .bar .b {
+	width: 56px;
+	height: 56px;
+	border-radius: 50%;
+	background: var(--btn);
+	color: var(--bi);
+	display: grid;
+	place-items: center;
+	transition:
+		width 0.3s,
+		height 0.3s;
+}
+.foot > .bar .call {
+	width: 84px;
+	height: 84px;
+	color: white;
+	background: linear-gradient(135deg, var(--main-a) 9%, var(--main-b) 90%);
+	box-shadow: 0 8px 20px rgba(72, 103, 205, 0.38);
+	touch-action: none;
+	-webkit-user-select: none;
+	user-select: none;
+	-webkit-touch-callout: none;
+}
+.foot > .bar.s {
+	padding: 9px 0 20px;
+}
+.foot > .bar.s .b {
+	width: 46px;
+	height: 46px;
+}
+.foot > .bar.s .call {
+	width: 58px;
+	height: 58px;
+}
+.foot > .bar svg {
+	pointer-events: none;
+}
+
+/* Not `.grab`: the shell styles that name in the bottom area and would lower it again. */
+.tl-root .pull {
+	display: grid;
+	place-items: center;
+	width: 90px;
+	height: 18px;
+	margin: 0 auto -14px;
+	flex: none;
+	position: relative;
+	/* Lies over the top edge of the input bar (22), which would otherwise take the tap. */
+	z-index: 23;
+	touch-action: none;
+}
+.tl-root .pull i {
+	width: 40px;
+	height: 5px;
+	border-radius: 3px;
+	background: var(--mut);
+	opacity: 0.45;
+}

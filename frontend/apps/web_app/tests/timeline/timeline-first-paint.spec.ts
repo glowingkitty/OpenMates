@@ -1,8 +1,8 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Playwright specs share CommonJS helpers. */
 // proof-audio: not_required reason=silent screens
 /**
- * /dev/timeline is never a white page: signed out it ends at the existing login, while its
- * interface loads it says so, and a failed load shows a visible line.
+ * /dev/timeline is never a white page: the top bar, the line and the three buttons are its first
+ * drawing, signed out it ends at the existing login, and a failed load shows a visible line.
  *
  * Needs no account and no API, only the built web app. The module with the interface is found by
  * a test id in its code, so the test does not depend on hashed file names.
@@ -11,8 +11,8 @@ export {};
 import type { Page, Route, TestInfo } from '@playwright/test';
 
 const { test, expect } = require('../helpers/cookie-audit');
+const { interceptShell } = require('./helpers/held-interface');
 
-const SHELL_MARK = 'tl-signed-out';
 const VIEWPORTS = [
 	{ name: 'phone', width: 390, height: 844 },
 	{ name: 'laptop', width: 1280, height: 800 }
@@ -20,19 +20,6 @@ const VIEWPORTS = [
 
 const open = (page: Page) =>
 	page.goto(`${process.env.PLAYWRIGHT_TEST_BASE_URL || ''}/dev/timeline?day=day`, { waitUntil: 'commit' });
-
-/** Lets every script through except the one that holds the interface, which goes to `onShell`. */
-async function interceptShell(page: Page, onShell: (route: Route) => Promise<void>): Promise<() => number> {
-	let hits = 0;
-	await page.route('**/*.js', async (route: Route) => {
-		const response = await route.fetch();
-		const body = await response.text();
-		if (!body.includes(SHELL_MARK)) return route.fulfill({ response, body });
-		hits++;
-		return onShell(route);
-	});
-	return () => hits;
-}
 
 // The page still asks for other scripts after a test has checked everything it is about. Those
 // requests no longer matter, so an answer that comes too late for the closing page is dropped.
@@ -76,28 +63,35 @@ for (const viewport of VIEWPORTS) {
 	});
 }
 
-// contract-test: tooling
-test('timeline first paint: a slow interface shows a loading line, then opens', async (
-	{ page }: { page: Page },
-	testInfo: TestInfo
-) => {
-	test.setTimeout(120_000);
-	let release: () => void = () => undefined;
-	const held = new Promise<void>((resolve) => (release = resolve));
-	const hits = await interceptShell(page, async (route) => {
-		await held;
-		await route.continue();
+for (const viewport of VIEWPORTS) {
+	// contract-test: tooling
+	test(`timeline first paint: the frame stands before the interface is loaded (${viewport.name})`, async (
+		{ page }: { page: Page },
+		testInfo: TestInfo
+	) => {
+		test.setTimeout(120_000);
+		await page.setViewportSize(viewport);
+		let release: () => void = () => undefined;
+		const held = new Promise<void>((resolve) => (release = resolve));
+		const hits = await interceptShell(page, async (route: Route) => {
+			await held;
+			await route.continue();
+		});
+		await open(page);
+		const frame = page.getByTestId('tl-frame');
+		await expect(frame).toBeVisible({ timeout: 60_000 });
+		// The frame is there before the interface is even requested, so wait for the request to be held.
+		await expect.poll(hits, { message: 'the interface must be requested and held', timeout: 60_000 }).toBeGreaterThan(0);
+		for (const part of ['menu', 'name', 'profile', 'line', 'type', 'mic', 'plus'])
+			await expect(page.getByTestId(`tl-frame-${part}`), part).toBeVisible();
+		const words = viewport.name === 'laptop' ? ['Timeline', 'All projects'] : ['All projects'];
+		expect((await frame.innerText()).split(/\s*\n\s*/).filter(Boolean), 'no line about loading').toEqual(words);
+		await keep(page, testInfo, `frame-${viewport.name}`);
+		release();
+		await expect(page.getByTestId('tl-signed-out')).toBeVisible({ timeout: 60_000 });
+		await expect(frame).toHaveCount(0);
 	});
-	await open(page);
-	await expect(page.getByTestId('tl-loading-page')).toBeVisible({ timeout: 60_000 });
-	// The line is there before the interface is even requested, so wait for the request to be held.
-	await expect.poll(hits, { message: 'the interface must be requested and held', timeout: 60_000 }).toBeGreaterThan(0);
-	await expect(page.getByTestId('tl-loading-page')).toBeVisible();
-	await keep(page, testInfo, 'loading');
-	release();
-	await expect(page.getByTestId('tl-signed-out')).toBeVisible({ timeout: 60_000 });
-	await expect(page.getByTestId('tl-loading-page')).toHaveCount(0);
-});
+}
 
 // contract-test: tooling
 test('timeline first paint: an interface that cannot be loaded shows a visible line', async (
@@ -105,7 +99,7 @@ test('timeline first paint: an interface that cannot be loaded shows a visible l
 	testInfo: TestInfo
 ) => {
 	test.setTimeout(120_000);
-	const hits = await interceptShell(page, (route) => route.abort());
+	const hits = await interceptShell(page, (route: Route) => route.abort());
 	await open(page);
 	await expect(page.getByTestId('tl-load-error')).toBeVisible({ timeout: 60_000 });
 	await expect(page.getByTestId('tl-load-error')).toContainText('The timeline could not be loaded');

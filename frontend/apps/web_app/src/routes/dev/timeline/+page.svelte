@@ -2,19 +2,34 @@
   /dev/timeline: the new timeline interface, development server only (the /dev layout
   refuses production hosts). Against the production API it shows one line and does not even
   load the interface. Everything lives in ./lib; the current app is not touched.
-  The page is never blank: loading, a failed load and an error in the first drawing each show
-  a line. The interface is mounted by hand (as on /dev/preview) so that error can be caught.
+  The page is never blank and never just a line of text: the frame (top bar, line, three buttons)
+  is the first drawing and stays until the interface knows who is here. Only a failed load and an
+  error in the first drawing show a line. The interface is mounted by hand (as on /dev/preview) so
+  that error can be caught.
 -->
 <script lang="ts">
-	import { flushSync, getAllContexts, mount, onMount, unmount } from 'svelte';
+	import { flushSync, getAllContexts, mount, onMount, tick, unmount } from 'svelte';
 	import './lib/core/tokens.css';
 	import { usesProductionApi } from './lib/shell/environment';
+	import Frame from './lib/shell/Frame.svelte';
 
 	const refused = usesProductionApi();
 	const context = getAllContexts();
 	let phase = $state<'loading' | 'shown' | 'loadError' | 'drawError'>('loading');
 	let reason = $state('');
 	let target = $state<HTMLDivElement>();
+	/** The frame stands while the code loads and while the interface still checks the sign-in. */
+	let checking = $state(true);
+	/** The button pressed on the frame; the real one is pressed as soon as it is there. */
+	let pressed: string | null = null;
+
+	function onChecking(now: boolean): void {
+		checking = now;
+		const wanted = pressed;
+		if (now || !wanted) return;
+		pressed = null;
+		void tick().then(() => target?.querySelector<HTMLElement>(`[data-testid="${wanted}"]`)?.click());
+	}
 
 	function fail(kind: 'loadError' | 'drawError', error: unknown): void {
 		console.error(`[timeline] ${kind}:`, error);
@@ -30,7 +45,7 @@
 			({ default: Shell }) => {
 				if (left || !target) return;
 				try {
-					shell = mount(Shell, { target, context });
+					shell = mount(Shell, { target, context, props: { onChecking } });
 					flushSync();
 					phase = 'shown';
 				} catch (error) {
@@ -53,8 +68,8 @@
 	<p data-testid="tl-development-only">The timeline is development only.</p>
 {:else}
 	<div bind:this={target}></div>
-	{#if phase === 'loading'}
-		<p class="line" data-testid="tl-loading-page">Loading the timeline…</p>
+	{#if phase === 'loading' || (phase === 'shown' && checking)}
+		<Frame onpress={(testid) => (pressed = testid)} />
 	{:else if phase === 'loadError'}
 		<p class="line" role="alert" data-testid="tl-load-error">The timeline could not be loaded: {reason}</p>
 	{:else if phase === 'drawError'}

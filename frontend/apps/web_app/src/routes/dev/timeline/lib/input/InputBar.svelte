@@ -28,6 +28,7 @@
 	import { loadQuery } from '../shell/urlState';
 	import { loadCall, type CallModule } from '../card/peers';
 	import { S } from './strings';
+	import './bar.css';
 	import { visitor } from '../shell/visitor.svelte';
 
 	/** Hold time before dictation starts (prototype: 380 ms). */
@@ -238,68 +239,6 @@
 </div>
 
 <style>
-	.foot {
-		flex: none;
-		display: flex;
-		flex-direction: column;
-		position: relative;
-		z-index: 22;
-	}
-	.away {
-		display: none;
-	}
-	.bar {
-		view-transition-name: bar;
-		flex: none;
-		display: flex;
-		justify-content: center;
-		align-items: center;
-		gap: 36px;
-		padding: 14px 0 26px;
-		z-index: 4;
-		transition: padding 0.3s;
-	}
-	/* Phone: the open conversation ends at the bar, so the bar continues its surface. */
-	.bar.under {
-		background: var(--card);
-	}
-	.bar .b {
-		width: 56px;
-		height: 56px;
-		border-radius: 50%;
-		background: var(--btn);
-		color: var(--bi);
-		display: grid;
-		place-items: center;
-		transition:
-			width 0.3s,
-			height 0.3s;
-	}
-	.bar .call {
-		width: 84px;
-		height: 84px;
-		color: white;
-		background: linear-gradient(135deg, var(--main-a) 9%, var(--main-b) 90%);
-		box-shadow: 0 8px 20px rgba(72, 103, 205, 0.38);
-		touch-action: none;
-		-webkit-user-select: none;
-		user-select: none;
-		-webkit-touch-callout: none;
-	}
-	.bar.s {
-		padding: 9px 0 20px;
-	}
-	.bar.s .b {
-		width: 46px;
-		height: 46px;
-	}
-	.bar.s .call {
-		width: 58px;
-		height: 58px;
-	}
-	.bar :global(svg) {
-		pointer-events: none;
-	}
 	.ats {
 		flex: none;
 	}
