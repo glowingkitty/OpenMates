@@ -50,6 +50,9 @@ const forwarder = (await import('@openmates/ui/src/services/rustCore/socketFrame
 	currentSink(): Sink | null;
 	registerSocketFrameSink(next: unknown): () => void;
 };
+const { userProfile: profile } = (await import('@openmates/ui/src/stores/userProfile')) as unknown as {
+	userProfile: { set(value: { user_id: string }): void };
+};
 const { openCallCore, closeCallCore } = await import('./core');
 
 describe('call core', () => {
@@ -91,6 +94,39 @@ describe('call core', () => {
 		arrive();
 		await expect(opening).rejects.toThrow('cancelled');
 		expect(session.close).toHaveBeenCalledTimes(1);
+	});
+
+	it('starts over while the page is still confirming the sign-in', async () => {
+		create.mockRejectedValueOnce(new Error('unavailable')).mockRejectedValueOnce(new Error('invalidated_snapshot'));
+		openCallCore();
+		await forwarder.currentSink()!.ensureServerSession();
+		expect(create).toHaveBeenCalledTimes(3);
+		expect(order).toEqual(['bind:account-1', 'bind:account-1', 'bind:account-1', 'open']);
+	});
+
+	it('never tries again what the server rejected', async () => {
+		create.mockRejectedValueOnce(new Error('session_expired'));
+		openCallCore();
+		await expect(forwarder.currentSink()!.ensureServerSession()).rejects.toThrow('session_expired');
+		expect(create).toHaveBeenCalledTimes(1);
+	});
+
+	it('stops trying when the call ends or another account signs in', async () => {
+		create.mockRejectedValueOnce(new Error('unavailable'));
+		openCallCore();
+		const ended = forwarder.currentSink()!.ensureServerSession();
+		await vi.waitFor(() => expect(create).toHaveBeenCalledTimes(1));
+		closeCallCore();
+		await expect(ended).rejects.toThrow();
+
+		create.mockRejectedValueOnce(new Error('unavailable'));
+		openCallCore();
+		const changed = forwarder.currentSink()!.ensureServerSession();
+		await vi.waitFor(() => expect(create).toHaveBeenCalledTimes(2));
+		profile.set({ user_id: 'account-2' });
+		await expect(changed).rejects.toThrow('account_changed');
+		expect(create).toHaveBeenCalledTimes(2);
+		profile.set({ user_id: 'account-1' });
 	});
 
 	it('uses the session the page already offers and leaves it registered', () => {

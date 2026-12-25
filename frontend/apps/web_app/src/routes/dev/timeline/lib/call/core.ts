@@ -6,6 +6,10 @@
  * Registered at the tap, opened only when the engine asks (so a call without a microphone opens
  * nothing), closed with the call. A session the page already offers is used and left alone. The
  * chat history source, the local session and the app's start-up work are not touched.
+ *
+ * Right after the page has loaded, it still confirms the sign-in. A session that opens meanwhile
+ * is refused because the sign-in state changed under it. A tap in that second must not end the
+ * call, so opening starts over with all its checks. What the server rejects is never tried again.
  */
 import { get } from 'svelte/store';
 import { userProfile } from '@openmates/ui/src/stores/userProfile';
@@ -18,6 +22,11 @@ import {
 } from '@openmates/ui/src/services/rustCore/host/serverSessionRegistry';
 import type { ProductionSavedChatSession } from '@openmates/ui/src/services/rustCore/secondDeviceSavedChatSession';
 
+/** The page's own state was not settled; none of these comes from the server saying no. */
+const UNSETTLED = new Set(['unavailable', 'invalidated_snapshot', 'cancelled']);
+/** Waits between the attempts. The engine itself gives up after ten seconds. */
+const RETRY_DELAYS_MS = [100, 200, 400, 800, 1_500, 2_500];
+
 /** Closes what this call opened; null while no call has registered anything. */
 let closeOwn: (() => void) | null = null;
 
@@ -28,7 +37,7 @@ function pageOffersSession(): boolean {
 	return offered;
 }
 
-function mark(stage: 'opened' | 'closed' | 'reused'): void {
+function mark(stage: 'opened' | 'closed' | 'reused' | 'retried'): void {
 	performance.mark(`openmates:timeline:call-core-${stage}`);
 }
 
@@ -47,12 +56,11 @@ export function openCallCore(): void {
 
 	const live = () => (session && !session.signal.aborted ? session : null);
 
-	async function open(): Promise<void> {
+	async function open(account: string): Promise<void> {
 		// The loader registers the account binder; binding the bound account again changes nothing.
 		const { createRustSecondDeviceSession } = await import('$lib/rustCore/rustCoreLoader');
-		const account = get(userProfile).user_id;
 		const bind = currentPrincipalBinder();
-		if (!account || !bind) throw new Error('unavailable');
+		if (!bind) throw new Error('unavailable');
 		await bind(account);
 		if (lifetime.signal.aborted) throw new Error('cancelled');
 		const created = await createRustSecondDeviceSession({
@@ -68,10 +76,29 @@ export function openCallCore(): void {
 		notifyServerCheckedSession();
 	}
 
+	/** The tap belongs to one account, so another sign-in meanwhile ends the attempts. */
+	async function openWhenSettled(): Promise<void> {
+		let caller = '';
+		for (let attempt = 0; ; attempt++) {
+			const account = get(userProfile).user_id ?? '';
+			caller ||= account;
+			try {
+				if (!account || account !== caller) throw new Error(caller ? 'account_changed' : 'unavailable');
+				return await open(account);
+			} catch (error) {
+				const settled = !(error instanceof Error) || !UNSETTLED.has(error.message);
+				if (settled || lifetime.signal.aborted || attempt >= RETRY_DELAYS_MS.length) throw error;
+				mark('retried');
+				await new Promise((resolve) => setTimeout(resolve, RETRY_DELAYS_MS[attempt]));
+				if (lifetime.signal.aborted) throw new Error('cancelled');
+			}
+		}
+	}
+
 	const ensure = (): Promise<void> => {
 		if (lifetime.signal.aborted) return Promise.reject(new Error('cancelled'));
 		if (live()) return Promise.resolve();
-		opening ??= open().finally(() => (opening = null));
+		opening ??= openWhenSettled().finally(() => (opening = null));
 		return opening;
 	};
 
