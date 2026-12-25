@@ -22500,6 +22500,14 @@
       "text": "חברי צוות"
     }
   },
+  "timeline_cards": {
+    "more_rows": {
+      "text": "+ {count} {count, plural, one {שורה} other {שורות}}"
+    },
+    "more_steps": {
+      "text": "+ {count} {count, plural, one {שלב} other {שלבים}}"
+    }
+  },
   "timeline_first_screen": {
     "title": {
       "text": "אפשר לשאול אותי הכול"

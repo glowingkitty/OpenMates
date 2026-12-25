@@ -6,7 +6,7 @@
  * `questionPicture` does the same with the user's own words while there is no answer yet.
  */
 import type { DrawnPicture } from '../../core/types';
-import { wholeRows } from '../fit';
+import { hasRoom } from '../fit';
 import { plain, readBlocks, type Block, type ListItem } from './blocks';
 import { contentSentences, isCut, isHollow, keyThought, sentences, shorten, thought, together, withoutOpening, wordCount } from './words';
 
@@ -26,8 +26,8 @@ const TERM_LIMIT = 26;
 /** A point of a list, written in full over two or three lines. */
 const POINT_LIMIT = 44;
 const MAX_ROWS = 5;
-/** A table: as many rows as the design's "Trip budget", and its column names. */
-const TABLE_ROWS = MAX_ROWS + 1;
+/** A cell ends with dots after two lines on the card; no more of it than that is taken along. */
+const CELL_LIMIT = 60;
 /** Few points in full say more than many cut ones: no further point after this many words. */
 const PAGE_WORDS = 24;
 /** Words that stand alone: the key sentence, and at most one more below it. */
@@ -86,50 +86,27 @@ function below(text: string | undefined): Pick<Part, 'rows'> {
 	return said && !isCut(said) ? { rows: [{ cells: [said] }] } : {};
 }
 
-/** Longest cell beside one other thing, over two lines of its column. */
-const PAIR_LIMIT = 18;
-
-/** First column and what is compared, with the real column names: three things when they fit, else the two with the shortest cells. */
-function tableRows(table: Table): Row[] {
+/**
+ * First column and what is compared, with the real column names: three things when they fit, else
+ * the two with the shortest cells. The rows are the first ones in their order, as many as the
+ * design's "Trip budget" has; `total` says how many there are.
+ */
+function tableOf(table: Table): Pick<Part, 'layout' | 'rows' | 'total'> {
 	const width = table.header.length;
-	const body = table.rows.map((row) => row.map(plain)).filter((row) => row.some(Boolean));
-	const longest = (col: number) => Math.max(...body.map((row) => (row[col] ?? '').length));
-	const others = Array.from({ length: width - 1 }, (_, k) => k + 1).filter((col) => body.some((row) => row[col]));
-	const bold = table.rows.map((row) => row.some((cell) => /\*\*.+\*\*/.test(cell)));
-	const marks = bold.some(Boolean) && !bold.every(Boolean);
-	const rowsOf = (pick: (row: string[]) => string[]): Row[] =>
-		body.map((row, k) => ({ cells: pick(row), ...(marks && bold[k] ? { strong: true } : {}) }));
-	if (others.length === 3) {
-		const all = (row: string[]): string[] => [0, ...others].map((col) => row[col] ?? '');
-		const names = all(table.header.map(plain));
-		const three = wholeRows(names, rowsOf(all));
-		if (three) return [{ cells: names }, ...three].slice(0, TABLE_ROWS);
-	}
+	const filled = table.rows.map((row) => ({ cells: row.map(plain), strong: row.some((cell) => /\*\*.+\*\*/.test(cell)) })).filter((row) => row.cells.some(Boolean));
+	const total = filled.length;
+	const longest = (col: number) => Math.max(...filled.map((row) => (row.cells[col] ?? '').length));
+	const others = Array.from({ length: width - 1 }, (_, k) => k + 1).filter((col) => filled.some((row) => row.cells[col]));
+	const marks = filled.some((row) => row.strong) && !filled.every((row) => row.strong);
+	const pick = (cols: number[], row: string[]): string[] => [0, ...cols].map((col) => shorten(row[col] ?? '', CELL_LIMIT));
+	const rowsOf = (cols: number[]): Row[] =>
+		filled.slice(0, MAX_ROWS).map((row) => ({ cells: pick(cols, row.cells), ...(marks && row.strong ? { strong: true } : {}) }));
+	const drawn = (cols: number[]) => ({ names: pick(cols, table.header.map(plain)), rows: rowsOf(cols) });
+	const all = drawn(others);
 	const compact = others.filter((col) => longest(col) <= 9);
-	const cols =
-		compact.length >= 2 ? compact.slice(0, 2) : [...others].sort((a, b) => longest(a) - longest(b)).slice(0, 2).sort((a, b) => a - b);
-	const limits = cols.length > 1 ? [PAIR_LIMIT, PAIR_LIMIT] : [16, 16];
-	const pick = (row: string[]): string[] => [
-		shorten(row[0] ?? '', limits[0]),
-		...cols.map((col) => shorten(row[col] ?? '', limits[1]))
-	];
-	const rows = rowsOf(pick);
-	// two things side by side: a row that does not fit is left out rather than one of the two
-	const whole = rows.filter((row) => !row.cells.some(isCut));
-	const kept = cols.length > 1 && whole.length >= 2 ? whole : rows;
-	return [{ cells: pick(table.header.map(plain)) }, ...kept].slice(0, TABLE_ROWS);
-}
-
-/** A table of sentences has no room for columns: each row is its first cell and what stands beside it. */
-function tableOf(table: Table): Pick<Part, 'layout' | 'rows'> {
-	const rows = tableRows(table);
-	const cut = rows.slice(1).filter((row) => row.cells.some(isCut)).length;
-	if (cut < 2) return { layout: 'table', rows };
-	const lines = table.rows
-		.map((row) => row.map(plain).filter(Boolean))
-		.filter((row) => row.length > 1)
-		.map((row) => ({ cells: [shorten(row[0], TERM_LIMIT), thought(row[1], POINT_LIMIT)] }));
-	return lines.length ? { layout: 'events', rows: pointsOf(lines, true) } : { layout: 'table', rows };
+	const two = compact.length >= 2 ? compact.slice(0, 2) : [...others].sort((a, b) => longest(a) - longest(b)).slice(0, 2).sort((a, b) => a - b);
+	const { names, rows } = others.length === 3 && hasRoom(all.names, all.rows, total) ? all : drawn(two);
+	return { layout: 'table', rows: [{ cells: names }, ...rows], ...(total > rows.length ? { total } : {}) };
 }
 
 /** The first lines that do something: imports and comments step back when enough follows. */

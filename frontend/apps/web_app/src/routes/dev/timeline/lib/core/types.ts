@@ -50,6 +50,8 @@ export interface DrawnPicture {
 	heading?: string;
 	/** Points, steps, results or table rows, already shortened; at most six are drawn. */
 	rows?: { cells: string[]; strong?: boolean; done?: boolean }[];
+	/** How many rows (without the column names) or steps there really are, when `rows` holds fewer. */
+	total?: number;
 	/** `number`: the figure set very large, with `heading` as what it means. */
 	figure?: string;
 	/** `code`: the first real lines. */

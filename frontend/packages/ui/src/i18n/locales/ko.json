@@ -22500,6 +22500,14 @@
       "text": "팀원"
     }
   },
+  "timeline_cards": {
+    "more_rows": {
+      "text": "+ {count}행"
+    },
+    "more_steps": {
+      "text": "+ {count}단계"
+    }
+  },
   "timeline_first_screen": {
     "title": {
       "text": "무엇이든 물어보세요"

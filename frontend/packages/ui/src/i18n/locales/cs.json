@@ -22500,6 +22500,14 @@
       "text": "Kolegové"
     }
   },
+  "timeline_cards": {
+    "more_rows": {
+      "text": "+ {count} {count, plural, one {řádek} few {řádky} many {řádku} other {řádků}}"
+    },
+    "more_steps": {
+      "text": "+ {count} {count, plural, one {krok} few {kroky} many {kroku} other {kroků}}"
+    }
+  },
   "timeline_first_screen": {
     "title": {
       "text": "Zeptej se mě na cokoli"

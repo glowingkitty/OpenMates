@@ -22500,6 +22500,14 @@
       "text": "Rekan Tim"
     }
   },
+  "timeline_cards": {
+    "more_rows": {
+      "text": "+ {count} baris"
+    },
+    "more_steps": {
+      "text": "+ {count} langkah"
+    }
+  },
   "timeline_first_screen": {
     "title": {
       "text": "Tanyakan apa saja"

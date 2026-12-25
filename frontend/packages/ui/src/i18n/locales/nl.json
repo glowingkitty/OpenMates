@@ -22500,6 +22500,14 @@
       "text": "Teamgenoten"
     }
   },
+  "timeline_cards": {
+    "more_rows": {
+      "text": "+ {count} {count, plural, one {rij} other {rijen}}"
+    },
+    "more_steps": {
+      "text": "+ {count} {count, plural, one {stap} other {stappen}}"
+    }
+  },
   "timeline_first_screen": {
     "title": {
       "text": "Vraag me wat je wilt"

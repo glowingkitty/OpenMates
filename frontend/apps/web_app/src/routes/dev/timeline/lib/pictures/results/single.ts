@@ -13,12 +13,20 @@ type Rows = NonNullable<DrawnPicture['rows']>;
 
 const rows = (list: string[][]): Rows => list.map((cells) => ({ cells }));
 
+/** Rows a card can show; a larger table says how many more it has. */
+const TABLE_ROWS = 5;
+
 /** A table: column names, then the first rows, at most three columns wide. */
 export function tableDrawing(title: string, headers: string[], body: string[][]): Drawing | undefined {
 	const kept = headers.map((_, i) => i).filter((i) => headers[i] || body.some((r) => r[i])).slice(0, 3);
 	const filled = body.map((r) => kept.map((i) => r[i] ?? '')).filter((r) => r.some(Boolean));
 	if (kept.length === 0 || filled.length === 0) return undefined;
-	return { layout: 'table', heading: title || undefined, rows: rows([kept.map((i) => headers[i]), ...filled]) };
+	return {
+		layout: 'table',
+		heading: title || undefined,
+		rows: rows([kept.map((i) => headers[i]), ...filled.slice(0, TABLE_ROWS)]),
+		...(filled.length > TABLE_ROWS ? { total: filled.length } : {})
+	};
 }
 
 const IMPORT = /^\s*(?:import\b|from\s+\S+\s+import\b|#!|#include\b|using\b|package\b|["']use |\/\/|#(?!\w+\s*\{)|\/?\*)/;

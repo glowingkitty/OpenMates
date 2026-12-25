@@ -28574,6 +28574,14 @@
       "text": "Kollegen"
     }
   },
+  "timeline_cards": {
+    "more_rows": {
+      "text": "+ {count} {count, plural, one {Zeile} other {Zeilen}}"
+    },
+    "more_steps": {
+      "text": "+ {count} {count, plural, one {Schritt} other {Schritte}}"
+    }
+  },
   "timeline_first_screen": {
     "title": {
       "text": "Frag mich alles"

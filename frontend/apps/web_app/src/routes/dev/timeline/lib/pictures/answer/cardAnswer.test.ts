@@ -26,6 +26,18 @@ describe('Which three herbs grow well on a sunny balcony?', () => {
 	});
 });
 
+describe('how many more there are', () => {
+	const table = (rows: number) => `| Name | Cost |\n|---|---|\n${Array.from({ length: rows }, (_, i) => `| Item ${i} | ${i} € |`).join('\n')}`;
+	it('is the real number of rows and steps', () => {
+		expect(cardAnswer([table(12)], 't')?.total).toBe(12);
+		expect(cardAnswer([table(5)], 't')?.total).toBeUndefined();
+		expect(cardAnswer(['1. Open it\n2. Wait\n3. Close it\n4. Go home\n5. Rest'], 't')).toMatchObject({ layout: 'steps', total: 5 });
+		expect(cardAnswer(['### 1. Rosemary\nSun.\n\n### 2. Thyme\nSmall.\n\n### 3. Sage\nDeep.\n\n### 4. Mint\nWet.'], 't')?.total).toBe(4);
+		expect(cardAnswer(['1. Open it\n2. Wait\n3. Close it'], 't')?.total).toBeUndefined();
+		expect(cardAnswer(['- Red apples\n- Ripe plums\n- Pears\n- Figs'], 't')?.total, 'only steps are counted').toBeUndefined();
+	});
+});
+
 describe('points stand alone', () => {
 	it('shows the words of links, stress and notes, never their signs', () => {
 		expect(points('- **[Basil](wiki:Basil)**\n- *The Little Book\n- Chives[1]')).toEqual(['Basil', 'The Little Book', 'Chives']);
@@ -38,13 +50,19 @@ describe('points stand alone', () => {
 			'**If you** water it too often, the roots start to rot and the plant loses its leaves within a few weeks, also in summer.';
 		expect(cardAnswer([answer], 't')).toEqual({ layout: 'text', titled: true, tint: 't' });
 	});
-	it('takes complete short sentences that need none before them', () => {
-		expect(points('Rent takes almost half of the budget. It has grown since May. Food comes second.')).toEqual(['Rent takes almost half of the budget', 'Food comes second']);
+	it('takes the short complete sentence an answer opens with, and no later one', () => {
 		expect(points('The capital of Germany is Berlin.')).toEqual(['The capital of Germany is Berlin']);
+		expect(points('Rent takes almost half of the budget. It has grown since May. Food comes second.')).toEqual(['Rent takes almost half of the budget']);
+	});
+	it('is the title alone when the opening cannot stand there, also when a later sentence could', () => {
+		const opening = '**From a botanical perspective**, thyme is a small shrub that stores its oils in the leaves, which is why it smells even when it is dry.';
+		expect(points(`${opening}\n\nIf you water it too often, the roots rot.`)).toBeUndefined();
+		expect(points('It depends on the soil. Sandy soil dries fast.')).toBeUndefined();
 	});
 	it('has fewer points when others would have to be cut', () => {
 		const long = 'A very long point without any clause that just keeps going on and on for ever and never ends';
 		expect(points(`- Red apples\n- ${long}\n- Ripe plums`)).toEqual(['Red apples', 'Ripe plums']);
+		expect(points('1. Open it\n2. Plug it back in and wait for the green light\n3. Close it'), 'a card with room for it shows it whole').toEqual(['Open it', 'Plug it back in and wait for the green light', 'Close it']);
 		expect(points(`1. Open it\n2. ${long}\n3. Close it`), 'no step is left out in between').toEqual(['Open it']);
 	});
 	it('shows a short fact beside every name or beside none', () => {

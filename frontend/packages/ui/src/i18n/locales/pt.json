@@ -22527,6 +22527,14 @@
       "text": "Colegas"
     }
   },
+  "timeline_cards": {
+    "more_rows": {
+      "text": "+ {count} {count, plural, one {linha} other {linhas}}"
+    },
+    "more_steps": {
+      "text": "+ {count} {count, plural, one {passo} other {passos}}"
+    }
+  },
   "timeline_first_screen": {
     "title": {
       "text": "Pergunta-me o que quiseres"

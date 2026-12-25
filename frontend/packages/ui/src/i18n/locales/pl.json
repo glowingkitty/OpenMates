@@ -22500,6 +22500,14 @@
       "text": "Koledzy"
     }
   },
+  "timeline_cards": {
+    "more_rows": {
+      "text": "+ {count} {count, plural, one {wiersz} few {wiersze} many {wierszy} other {wiersza}}"
+    },
+    "more_steps": {
+      "text": "+ {count} {count, plural, one {krok} few {kroki} many {kroków} other {kroku}}"
+    }
+  },
   "timeline_first_screen": {
     "title": {
       "text": "Zapytaj mnie o cokolwiek"

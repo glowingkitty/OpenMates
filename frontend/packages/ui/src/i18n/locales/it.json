@@ -22527,6 +22527,14 @@
       "text": "Compagni"
     }
   },
+  "timeline_cards": {
+    "more_rows": {
+      "text": "+ {count} {count, plural, one {riga} other {righe}}"
+    },
+    "more_steps": {
+      "text": "+ {count} {count, plural, one {passaggio} other {passaggi}}"
+    }
+  },
   "timeline_first_screen": {
     "title": {
       "text": "Chiedimi quello che vuoi"

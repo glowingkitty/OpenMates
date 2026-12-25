@@ -29601,6 +29601,14 @@
       "text": "Team Mates"
     }
   },
+  "timeline_cards": {
+    "more_rows": {
+      "text": "+ {count} {count, plural, one {row} other {rows}}"
+    },
+    "more_steps": {
+      "text": "+ {count} {count, plural, one {step} other {steps}}"
+    }
+  },
   "timeline_first_screen": {
     "title": {
       "text": "Ask me anything"

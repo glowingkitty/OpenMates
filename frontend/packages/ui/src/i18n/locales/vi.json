@@ -22500,6 +22500,14 @@
       "text": "Đồng Đội"
     }
   },
+  "timeline_cards": {
+    "more_rows": {
+      "text": "+ {count} hàng"
+    },
+    "more_steps": {
+      "text": "+ {count} bước"
+    }
+  },
   "timeline_first_screen": {
     "title": {
       "text": "Hỏi mình bất cứ điều gì"

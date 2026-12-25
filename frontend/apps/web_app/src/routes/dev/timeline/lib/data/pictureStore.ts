@@ -28,7 +28,7 @@ export const MAX_PHOTOS = 24;
 /** A picture is a few words, its copy aside; anything larger is no picture of a card. */
 const MAX_CHARS = 6000;
 /** Raised when the way pictures are made changes; older entries are then made again. */
-const FORMAT = 7;
+const FORMAT = 8;
 /** Entries decrypted at once when a page starts: about what one screen and its neighbours show. */
 const AT_ONCE = 24;
 

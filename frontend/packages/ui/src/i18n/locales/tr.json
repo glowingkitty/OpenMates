@@ -22500,6 +22500,14 @@
       "text": "Takım Arkadaşları"
     }
   },
+  "timeline_cards": {
+    "more_rows": {
+      "text": "+ {count} satır"
+    },
+    "more_steps": {
+      "text": "+ {count} adım"
+    }
+  },
   "timeline_first_screen": {
     "title": {
       "text": "Bana her şeyi sorabilirsin"

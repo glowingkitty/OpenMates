@@ -22527,6 +22527,14 @@
       "text": "Collègues"
     }
   },
+  "timeline_cards": {
+    "more_rows": {
+      "text": "+ {count} {count, plural, one {ligne} other {lignes}}"
+    },
+    "more_steps": {
+      "text": "+ {count} {count, plural, one {étape} other {étapes}}"
+    }
+  },
   "timeline_first_screen": {
     "title": {
       "text": "Demande-moi tout ce que tu veux"

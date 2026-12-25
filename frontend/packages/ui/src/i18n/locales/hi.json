@@ -22500,6 +22500,14 @@
       "text": "टीम साथी"
     }
   },
+  "timeline_cards": {
+    "more_rows": {
+      "text": "+ {count} {count, plural, one {पंक्ति} other {पंक्तियाँ}}"
+    },
+    "more_steps": {
+      "text": "+ {count} चरण"
+    }
+  },
   "timeline_first_screen": {
     "title": {
       "text": "मुझसे कुछ भी पूछें"

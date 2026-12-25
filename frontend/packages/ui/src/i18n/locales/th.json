@@ -22500,6 +22500,14 @@
       "text": "เพื่อนร่วมทีม"
     }
   },
+  "timeline_cards": {
+    "more_rows": {
+      "text": "+ {count} แถว"
+    },
+    "more_steps": {
+      "text": "+ {count} ขั้นตอน"
+    }
+  },
   "timeline_first_screen": {
     "title": {
       "text": "ถามฉันได้ทุกเรื่อง"

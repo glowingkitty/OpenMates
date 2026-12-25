@@ -72,19 +72,21 @@ describe('content', () => {
 		expect(of('Monthly budget').rows!.map((row) => Boolean(row.strong))).toEqual([false, false, false, false, false, true]);
 	});
 	// contract-test: tooling
-	it('takes up to five rows of a table along', () => {
+	it('takes up to five rows of a table along and says how many there are', () => {
 		const rows = ['Red lentils', 'Carrots', 'Onions', 'Lemons', 'Rice', 'Salt'].map((name) => `| ${name} | 4 |`);
-		const table = (count: number) => answerPicture(`| What | How much |\n|---|---|\n${rows.slice(0, count).join('\n')}`, 't').rows;
-		expect([table(4)?.length, table(5)?.length, table(6)?.length]).toEqual([5, 6, 6]);
+		const table = (count: number) => answerPicture(`| What | How much |\n|---|---|\n${rows.slice(0, count).join('\n')}`, 't');
+		expect([4, 5, 6].map((count) => table(count).rows?.length)).toEqual([5, 6, 6]);
+		expect([4, 5, 6].map((count) => table(count).total)).toEqual([undefined, undefined, 6]);
 	});
 	// contract-test: tooling
-	it('compares two things and leaves out rows that do not fit, never the second thing', () => {
+	it('compares two things and leaves out no row in between, however long its cells are', () => {
 		const head = '| | Oak | Laminate | Stone |\n|---|---|---|---|\n';
 		const picture = answerPicture(
 			`${head}| Price | about average | rather low | rather high |\n| Look | warm, a little different on every board | even, always the same pattern | cool, with grey or brown veins |\n| Maintenance | regularly oiled | nothing needed | sealed sometimes |`, 't'
 		);
 		expect(picture.layout).toBe('table');
-		expect(cells(picture)).toEqual([['', 'Laminate', 'Stone'], ['Price', 'rather low', 'rather high'], ['Maintenance', 'nothing needed', 'sealed sometimes']]);
+		expect(cells(picture).map((row) => row[0])).toEqual(['', 'Price', 'Look', 'Maintenance']);
+		expect(cells(picture).every((row) => row.length === 3)).toBe(true);
 	});
 	// contract-test: tooling
 	it('compares all three things when they fit, with fewer rows', () => {
@@ -186,12 +188,12 @@ describe('points and sentences are written in full', () => {
 		expect(steps.rows![1].cells[0]).toMatch(/^A very long point/);
 	});
 	// contract-test: tooling
-	it('writes a table of sentences as lines', () => {
+	it('keeps a table of sentences a table', () => {
 		const picture = answerPicture(
 			'| Day | What |\n|---|---|\n| Monday | ten new words from the kitchen |\n| Tuesday | listen to a short podcast |', 't'
 		);
-		expect(picture.layout).toBe('events');
-		expect(cells(picture)).toEqual([['Monday', 'ten new words from the kitchen'], ['Tuesday', 'listen to a short podcast']]);
+		expect(picture.layout).toBe('table');
+		expect(cells(picture)).toEqual([['Day', 'What'], ['Monday', 'ten new words from the kitchen'], ['Tuesday', 'listen to a short podcast']]);
 	});
 });
 

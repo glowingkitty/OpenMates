@@ -7,8 +7,9 @@
   Colours are computed from the tint seed (--h, --s); there are no fixed colours per chat.
 -->
 <script lang="ts">
+	import { text } from '@repo/ui';
 	import type { DrawnPicture } from '../core/types';
-	import { breakable, cutText, fitted, isLabel, layPoints, layTable, lines, TABLE_BREAK, TABLE_GAP } from './fit';
+	import { breakable, countSteps, cutText, fitted, isLabel, layPoints, layTable, lines, TABLE_BREAK, TABLE_GAP } from './fit';
 	import { lookOf } from './tint';
 
 	/** `chat`: id of the chat, so that all its pictures keep one colour. `late`: a title that waits for the picture; it has no colour yet and is seen only once `read` is set. `labelled`: a label lies over the lower left (the time of a card under Next), so words that stand alone end above it. */
@@ -22,9 +23,9 @@
 	const rows = $derived(
 		(picture.rows ?? []).slice(0, 6).map((row) => (table ? { ...row, cells: row.cells.slice(0, 4) } : row))
 	);
-	const set = $derived(table && rows.length ? layTable(rows.map((row) => row.cells)) : undefined);
+	const set = $derived(table && rows.length ? layTable(rows.map((row) => row.cells), picture.total) : undefined);
 	/** A single point is no list: its words stand alone and large. */
-	const lone = $derived(!table && !picture.code && rows.length === 1 && rows[0].cells[0].length <= 95);
+	const lone = $derived(!table && !picture.code && !picture.total && rows.length === 1 && rows[0].cells[0].length <= 95);
 	/** What was searched for says nothing the title below does not say; the results stand for themselves. Under a label there is room for the points alone. */
 	const spoken = $derived((picture.layout === 'results' || (labelled && !table)) && rows.length > 1 ? undefined : picture.heading);
 	/** Words that stand alone on the tint; everything else is written on a page. */
@@ -66,7 +67,7 @@
 	/** Width that is left for the words beside the mark, the label or the value of a row (cqi). */
 	const widthOf = (cells: string[]): number => {
 		if (isLabel(picture.layout, cells)) return 80 - (cells[0].length + 1) * 3.9;
-		const mark = { steps: 11.6, route: 7, list: 4.8, recipe: 4.8 }[picture.layout as string] ?? 0;
+		const mark = { steps: 11.5, route: 7, list: 4.8, recipe: 4.8 }[picture.layout as string] ?? 0;
 		return 80 - mark - (isValue(cells) ? 3 + cells[cells.length - 1].length * 4.2 : 0);
 	};
 	/** The points a small card shows, and how; rows of a table are counted by their height instead. */
@@ -77,7 +78,25 @@
 			extra: picture.layout === 'events' && i ? 2 : 0
 		}))
 	);
-	const atFull = $derived(table || picture.code ? undefined : layPoints(wanted, headTop(headLines), picture.titled));
+	/** Steps of which not all fit: how many a small and a large card show above the last line. */
+	const counted = $derived(
+		picture.layout === 'steps' && picture.titled
+			? countSteps(wanted, picture.total ?? rows.length, {
+					small: headTop(headLines),
+					large: headLines && lines(heading, headingSize * 0.8, 70) * headingSize * 0.94 + 2.6
+				})
+			: undefined
+	);
+	const atFull = $derived(
+		table || picture.code ? undefined : layPoints(counted ? wanted.slice(0, counted.small) : wanted, headTop(headLines), picture.titled)
+	);
+	/** How many rows or steps are not on a small and on a large card. */
+	const missing = $derived.by(() => {
+		const shown = set ? { small: set.small - 1, large: set.large - 1 } : counted;
+		const total = picture.total ?? rows.length - (table ? 1 : 0);
+		return { small: shown ? total - shown.small : 0, large: shown ? total - shown.large : 0 };
+	});
+	const more = (count: number) => $text(table ? 'timeline_cards.more_rows' : 'timeline_cards.more_steps', { values: { count } });
 	/** A heading of two lines ends after one when the points below it need the room to be read. */
 	const briefHead = $derived.by(() => {
 		if (picture.titled || headLines < 2 || !atFull || !rows.length) return undefined;
@@ -89,7 +108,7 @@
 	});
 	const points = $derived(briefHead?.points ?? atFull);
 	const brief = (cells: string[], i: number, c: number): string =>
-		set && !i ? set.names[c] : points?.[i] && c === wordsAt(cells) ? points[i].text : cells[c];
+		points?.[i] && c === wordsAt(cells) ? points[i].text : cells[c];
 	/** The narrow list has room for one thing only. */
 	const one = $derived(
 		picture.figure ?? spoken ?? (command || (picture.code?.split('\n')[0] ?? rows[0]?.cells.filter(Boolean).join(' ') ?? ''))
@@ -122,6 +141,7 @@
 	style:--pad-large={set && `${set.padLarge.toFixed(2)}cqi`}
 	class:dp-command={command}
 	class:dp-late={late}
+	class:dp-brief={counted?.short}
 	class:dp-labelled={labelled}
 	class:dp-read={late && read}
 	data-testid="tl-drawn"
@@ -147,7 +167,7 @@
 					class:dp-strong={row.strong}
 					class:dp-names={table && i === 0}
 					class:dp-over={i >= (points?.length ?? set?.small ?? 6)}
-					class:dp-overlarge={i >= (set?.large ?? 6)}
+					class:dp-overlarge={i >= (set?.large ?? counted?.large ?? 6)}
 					class:dp-todo={row.done === false}
 					style:--clamp={points?.[i]?.count}
 					class:dp-value={table || (picture.layout !== 'events' && isValue(row.cells))}
@@ -166,12 +186,15 @@
 					{/if}
 					<span class="dp-cells">
 						{#each row.cells as cell, c (c)}
-							{@const short = brief(row.cells, i, c)}
-							<span class="dp-cell">{#if table}{breakable(short, TABLE_BREAK)}{:else if short === cell}{breakable(cell)}{:else}<span class="dp-full">{breakable(cell)}</span><span class="dp-short">{breakable(short)}</span>{/if}</span>{' '}
+							{@const short = set?.cells.small[i][c] ?? brief(row.cells, i, c)}
+							{@const long = set?.cells.large[i][c] ?? cell}
+							<span class="dp-cell">{#if short === long}{breakable(long, table ? TABLE_BREAK : undefined)}{:else}<span class="dp-full">{breakable(long, table ? TABLE_BREAK : undefined)}</span><span class="dp-short">{breakable(short, table ? TABLE_BREAK : undefined)}</span>{/if}</span>{' '}
 						{/each}
 					</span>
 				</span>
 			{/each}
+			{#if missing.large > 0}<span class="dp-more dp-full" data-testid="tl-card-more">{more(missing.large)}</span>{/if}
+			{#if missing.small > 0}<span class="dp-more dp-short" data-testid="tl-card-more">{more(missing.small)}</span>{/if}
 		</span>
 	{/if}
 </span>
@@ -415,6 +438,20 @@
 		font-weight: 500;
 	}
 
+	/* the quiet last line: how many rows or steps the card has no room for */
+	.dp-page > .dp-more {
+		color: var(--soft);
+		font-size: 6.2cqi;
+		line-height: 1.24;
+	}
+	.dp-steps .dp-more {
+		padding-left: 11.6cqi;
+	}
+	.dp-table .dp-page > .dp-more {
+		padding-top: 1.4cqi;
+		font-size: calc(var(--cell) * 0.86cqi);
+	}
+
 	/* results: the best one's price is marked */
 	.dp-results .dp-strong.dp-value .dp-cell:last-child {
 		color: var(--good);
@@ -556,6 +593,14 @@
 		.dp-row.dp-overlarge {
 			display: none;
 		}
+		/* a long step ends with dots after two lines when another one is seen for it */
+		.dp-brief .dp-cells {
+			display: -webkit-box;
+			-webkit-box-orient: vertical;
+			-webkit-line-clamp: 2;
+			line-clamp: 2;
+			overflow: hidden;
+		}
 		.dp-page {
 			top: 7cqi;
 			padding: 5cqi 5.4cqi 5.4cqi;
@@ -608,6 +653,15 @@
 			font-size: calc(var(--cell) * 0.78cqi);
 		}
 		.dp-table .dp-row.dp-names {
+			font-size: calc(var(--cell) * 0.68cqi);
+		}
+		.dp-page > .dp-more {
+			font-size: 4.6cqi;
+		}
+		.dp-steps .dp-more {
+			padding-left: 9cqi;
+		}
+		.dp-table .dp-page > .dp-more {
 			font-size: calc(var(--cell) * 0.68cqi);
 		}
 		.dp-page .dp-code {

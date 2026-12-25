@@ -22500,6 +22500,14 @@
       "text": "Коллеги"
     }
   },
+  "timeline_cards": {
+    "more_rows": {
+      "text": "+ {count} {count, plural, one {строка} few {строки} many {строк} other {строки}}"
+    },
+    "more_steps": {
+      "text": "+ {count} {count, plural, one {шаг} few {шага} many {шагов} other {шага}}"
+    }
+  },
   "timeline_first_screen": {
     "title": {
       "text": "Спроси меня о чём угодно"

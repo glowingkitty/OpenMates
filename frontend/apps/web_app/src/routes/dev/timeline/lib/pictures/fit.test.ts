@@ -1,7 +1,7 @@
 // contract-test-file: tooling
 /** A list on a small card shows whole points where they fit, and at least two. */
 import { describe, expect, it } from 'vitest';
-import { cutText, isLabel, layPoints, layTable } from './fit';
+import { countSteps, cutText, isLabel, layPoints, layTable } from './fit';
 
 const list = (...texts: string[]) => texts.map((text) => ({ text, width: 75 }));
 const LONG = 'A nice long afternoon in which you all look at old pictures together';
@@ -107,6 +107,37 @@ describe('layTable', () => {
 		expect(long.widths).toHaveLength(3);
 		expect(long.small).toBeGreaterThanOrEqual(2);
 		expect(long.small).toBeLessThan(5);
+	});
+	it.each([6, 12, 40])('shows four rows of %i and leaves room for the line that counts the others', (total) => {
+		const items = Array.from({ length: 5 }, (_, i) => [`Person ${i}`, 'Berlin', '12 €']);
+		const table = layTable([['Name', 'Place', 'Paid'], ...items], total);
+		expect([table.small, table.large]).toEqual([5, 5]);
+		expect(table.cuts).toBe(0);
+	});
+	it('never lets a cell take more than two lines', () => {
+		const words = 'only with a door that can be closed from the inside and from the outside';
+		const table = layTable([['Way', 'Rule', 'Per year'], ...Array.from({ length: 5 }, () => ['Flat', words, '1.260 €'])], 9);
+		expect(table.cuts).toBeGreaterThan(0);
+		expect(table.large).toBe(5);
+		expect(table.small).toBeGreaterThanOrEqual(4);
+		expect(table.cells.small[1][1]).toMatch(/^only with .*\p{L}…$/u);
+		expect(table.cells.large[1][1].length).toBeGreaterThanOrEqual(table.cells.small[1][1].length);
+		expect(table.cells.small[1][2]).toBe('1.260 €');
+	});
+});
+
+describe('countSteps', () => {
+	const step = (text: string) => ({ text, width: 68 });
+	it('shows all steps when they fit, and gives up one for the last line only when it must', () => {
+		const short = [step('Open it'), step('Wait'), step('Close it')];
+		expect(countSteps(short, 3, { small: 12, large: 9 })).toEqual({ small: 3, large: 3, short: false });
+		expect(countSteps(short, 6, { small: 12, large: 9 }).large).toBe(3);
+		const long = Array.from({ length: 3 }, () => step('Plug it back in and wait a moment'));
+		const { small, large } = countSteps(long, 6, { small: 19, large: 14 });
+		expect(small).toBe(1);
+		expect(large).toBeGreaterThan(small);
+		const router = ['Unplug the power cable', 'Wait 30 seconds', 'Plug it back in and wait for the green light'].map((text) => ({ text, width: 68.5 }));
+		expect(countSteps(router, 6, { small: 12, large: 9.6 }), 'a third step has room on two lines').toMatchObject({ large: 3, short: true });
 	});
 });
 

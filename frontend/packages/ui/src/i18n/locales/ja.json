@@ -22500,6 +22500,14 @@
       "text": "チームメイト"
     }
   },
+  "timeline_cards": {
+    "more_rows": {
+      "text": "+ {count} 行"
+    },
+    "more_steps": {
+      "text": "+ {count} ステップ"
+    }
+  },
   "timeline_first_screen": {
     "title": {
       "text": "何でも聞いてください"

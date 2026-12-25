@@ -22500,6 +22500,14 @@
       "text": "Lagkamrater"
     }
   },
+  "timeline_cards": {
+    "more_rows": {
+      "text": "+ {count} {count, plural, one {rad} other {rader}}"
+    },
+    "more_steps": {
+      "text": "+ {count} {count, plural, one {steg} other {steg}}"
+    }
+  },
   "timeline_first_screen": {
     "title": {
       "text": "Fråga mig vad som helst"

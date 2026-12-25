@@ -22500,6 +22500,14 @@
       "text": "团队伙伴"
     }
   },
+  "timeline_cards": {
+    "more_rows": {
+      "text": "+ {count} 行"
+    },
+    "more_steps": {
+      "text": "+ {count} 个步骤"
+    }
+  },
   "timeline_first_screen": {
     "title": {
       "text": "有问题尽管问我"

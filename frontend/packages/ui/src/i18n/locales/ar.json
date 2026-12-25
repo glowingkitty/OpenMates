@@ -22500,6 +22500,14 @@
       "text": "زملاء الفريق"
     }
   },
+  "timeline_cards": {
+    "more_rows": {
+      "text": "+ {count} {count, plural, one {صف} two {صفان} few {صفوف} many {صفًا} other {صف}}"
+    },
+    "more_steps": {
+      "text": "+ {count} {count, plural, one {خطوة} two {خطوتان} few {خطوات} many {خطوة} other {خطوة}}"
+    }
+  },
   "timeline_first_screen": {
     "title": {
       "text": "اسألني عن أي شيء"
