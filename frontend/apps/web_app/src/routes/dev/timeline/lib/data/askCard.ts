@@ -7,7 +7,8 @@
  * finish, or the server names no version of the privacy settings, nothing leaves the device.
  *
  * One request runs at a time, for new answers and older chats together. Once the server says that
- * it makes no more cards for this account, nothing is asked again until the account changes. Off
+ * it makes no more cards for this account, nothing is asked again until the account changes. New
+ * answers and older chats have a limit of their own: reaching one does not stop the other. Off
  * unless the web app was built with VITE_TIMELINE_CARDS=1.
  */
 import { getApiUrl } from '@openmates/ui/src/config/api';
@@ -44,14 +45,19 @@ export type CardReply =
 	| { status: 'skipped'; reason: string; left: number | null }
 	/** `retry`: worth another try. `lost`: it was sent and no result arrived. */
 	| { status: 'failed'; reason: string; retry: boolean; lost?: true; left: number | null }
-	/** No more in this visit. */
+	/** No more in this visit; with `account_limit` no more of this kind (new answers or older chats). */
 	| { status: 'stopped'; reason: string; left: number | null };
 
 /** Whether cards may be asked for at all. */
 export const cardsSwitchedOn = (): boolean => import.meta.env.VITE_TIMELINE_CARDS === '1' && !usesProductionApi();
 
-/** Set once the server said that there are no more. */
-let stopped: Extract<CardReply, { status: 'stopped' }> | null = null;
+type Stopped = Extract<CardReply, { status: 'stopped' }>;
+type Kind = 'new_answer' | 'older_chat';
+const kindOf = (question: CardQuestion): Kind => (question.answerId ? 'new_answer' : 'older_chat');
+/** Set once the server said that there are no more at all. */
+let stopped: Stopped | null = null;
+/** The kinds whose own limit is reached. */
+const reached = new Map<Kind, Stopped>();
 /** Changes with the account; what was asked for another one is dropped. */
 let account = 0;
 let running = new AbortController();
@@ -60,6 +66,7 @@ let queue: Promise<unknown> = Promise.resolve();
 function begin(): void {
 	account += 1;
 	stopped = null;
+	reached.clear();
 	running.abort();
 	running = new AbortController();
 }
@@ -79,7 +86,8 @@ export function askCard(question: CardQuestion, signal: AbortSignal): Promise<Ca
 	const turn = queue.then(async () => {
 		if (gone()) return undefined;
 		if (!cardsSwitchedOn()) return { status: 'stopped', reason: 'switched_off', left: null } as const;
-		if (stopped) return stopped;
+		const ended = stopped ?? reached.get(kindOf(question));
+		if (ended) return ended;
 		const reply = await ask(question, either, gone);
 		return gone() ? undefined : reply;
 	});
@@ -116,7 +124,8 @@ async function withoutPrivate(messages: CardText[]): Promise<{ messages: CardTex
 	};
 }
 
-async function ask({ chatId, answerId, messages, language, retry }: CardQuestion, signal: AbortSignal, gone: () => boolean): Promise<CardReply> {
+async function ask(question: CardQuestion, signal: AbortSignal, gone: () => boolean): Promise<CardReply> {
+	const { chatId, answerId, messages, language, retry } = question;
 	let safe: Awaited<ReturnType<typeof withoutPrivate>>;
 	try {
 		// The length is cut only after the check: half of a private detail would not be recognised.
@@ -161,7 +170,10 @@ async function ask({ chatId, answerId, messages, language, retry }: CardQuestion
 		return { status: 'failed', reason: 'unavailable', retry: true, lost: true, left: null };
 	}
 	const reply = readReply(body, chatId);
-	if (reply.status === 'stopped') stopped = reply;
+	if (reply.status === 'stopped') {
+		if (reply.reason === 'account_limit') reached.set(kindOf(question), reply);
+		else stopped = reply;
+	}
 	return reply;
 }
 

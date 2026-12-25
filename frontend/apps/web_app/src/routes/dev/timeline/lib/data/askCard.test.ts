@@ -113,6 +113,25 @@ describe('what comes back', () => {
 	});
 
 	it.each([
+		['new answers', ANSWER, undefined],
+		['older chats', undefined, ANSWER]
+	])('goes on with the other kind when only the limit of %s is reached', async (_, full, other) => {
+		answers({ status: 'stopped', reason: 'account_limit' });
+		await askCard(question({ answerId: full }), never);
+		answers({ status: 'ready', title: 'A letter' });
+		expect(await askCard(question({ answerId: other }), never)).toMatchObject({ status: 'ready' });
+		expect(await askCard(question({ answerId: full }), never)).toMatchObject({ status: 'stopped', reason: 'account_limit' });
+		expect(fetched).toHaveBeenCalledTimes(2);
+	});
+
+	it('stops both kinds when the total of the day is reached', async () => {
+		answers({ status: 'stopped', reason: 'day_limit' });
+		await askCard(question(), never);
+		expect(await askCard(question({ answerId: undefined }), never)).toMatchObject({ status: 'stopped', reason: 'day_limit' });
+		expect(fetched).toHaveBeenCalledTimes(1);
+	});
+
+	it.each([
 		[404, 'stopped'],
 		[401, 'stopped'],
 		[429, 'failed'],
