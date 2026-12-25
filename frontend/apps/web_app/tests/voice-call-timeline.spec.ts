@@ -27,6 +27,11 @@ const press = (target: Locator, device: { name: string }): Promise<void> => (dev
 
 const heightOf = (line: Locator): Promise<number> => line.evaluate((el: HTMLElement) => el.getBoundingClientRect().height);
 
+const clockSeconds = async (page: Page): Promise<number> => {
+	const [minutes, seconds] = (await page.getByTestId('tl-call-clock').innerText()).split(':').map(Number);
+	return minutes * 60 + seconds;
+};
+
 /** The words shown fit into the two lines, and a part that does not begin the message says so. */
 const newestWordsAreWhole = (page: Page): Promise<boolean> =>
 	page.getByTestId('tl-call-said').evaluate((message: HTMLElement) => {
@@ -147,8 +152,10 @@ for (const device of [...DEVICES, IPAD]) {
 			await press(page.getByTestId('tl-call-camera-toggle'), device);
 			await expect(page.getByTestId('tl-call-camera')).toHaveCount(0);
 			// The call engine gives up after five seconds without the shared core: outlast that.
+			const before = await clockSeconds(page);
 			// playwright-determinism: allow (the time itself is tested: longer than the five seconds after which the engine gives up)
 			await page.waitForTimeout(6_000);
+			expect((await clockSeconds(page)) - before, 'the clock runs on while nobody speaks').toBeGreaterThanOrEqual(5);
 			await expect(bar).toHaveAttribute('data-status', 'live');
 			await expect(line).toContainText('Listening');
 

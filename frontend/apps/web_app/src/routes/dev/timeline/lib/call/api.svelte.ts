@@ -174,7 +174,8 @@ function take(state: VoiceCallState): void {
 	call.cameraStream = state.cameraStream;
 	call.cameraFacing = state.cameraFacing;
 	call.cameraPending = state.cameraPending;
-	call.elapsed = Math.floor(state.activeElapsedSeconds || state.elapsedSeconds || 0);
+	// The whole call, silences included; the engine's active seconds are only what is billed.
+	call.elapsed = Math.floor(state.elapsedSeconds || 0);
 	noteCameraError(state.cameraError);
 	call.error = state.error ? errorText(state.error) : cameraErrorText;
 
