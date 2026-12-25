@@ -1,0 +1,39 @@
+schema_version: 2
+profile: concise
+id: timeline-older-chats
+title: Pictures and short titles for older chats
+status: implementing
+goal: >-
+  A person's newest older chats get a real picture and a short title in the timeline interface on dev, made on request of
+  the person's own device, within hard money limits and without the server keeping any text.
+specifications:
+- feature.timeline-older-chats
+scope:
+  in:
+  - The money guard in the Rust data layer, with two own tables and an own database role that can use only these two.
+  - An own small Rust service inside the server that decides, books and checks. It has no public address, no provider key,
+    no session and no database access.
+  - The question over the app's open connection. The API carries the finished request to its existing model call. These few
+    lines of Python hold no rule, no instruction and no model name; they are a stopgap until the Rust replacement.
+  - The device part that chooses the chats, replaces private details, checks and encrypts the result.
+  out:
+  - Production. Switching it on for accounts outside the server's list.
+  - A stored sealed copy of a result. A lost result may be asked for once more instead.
+decisions:
+- The access model is first-party only, in the person's own signed-in connection, never the public API.
+- The whole chat never reaches the server, only up to 12 messages with private details replaced.
+- The limits are settings of the data layer service. The values on dev are provisional until the measurement.
+- One provider at first, through the API's existing call, with one try per permission.
+checks:
+- id: guard
+  required: true
+  what: The guard's limits, the one retry, simultaneous requests and the deletion with the account, against a real database.
+- id: service
+  required: true
+  what: Without the privacy check, ownership, the server's list, the guard or credit nothing is sent to a model.
+- id: connection
+  required: true
+  what: The question over the connection. Normal chats keep their repeats, and an error of the provider shows no word of the chat.
+- id: measurement
+  required: true
+  what: Cost and time for 20 invented chats with two models, before the limits are set for a real account.

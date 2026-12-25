@@ -1,0 +1,249 @@
+schema_version: 1
+id: feature.timeline-older-chats
+version: 1
+status: draft
+title: Pictures and Short Titles for Older Chats
+summary: 'Chats from before the timeline interface have no picture and no short title. The person''s own device can ask
+  the server for both, one chat after the other. The device opens the chat, replaces private details like for a normal
+  question and sends only what is needed; the server asks one model once, answers, and keeps no text. A money guard sets
+  hard limits per account and per day. It is paid from provider credit, never by the person, and is off unless the
+  account is on the server''s list. New answers can use the same request later; they have their own count, which is zero.
+
+  '
+scope:
+  includes:
+  - One question over the app's open signed-in connection (timeline_card_get) and its one answer (timeline_card).
+  - An own small service inside the server that decides. The existing model call of the API sends what it hands out.
+  - Limits on chats, new answers and money per account and on money per day for everyone, checked before the model.
+  - The state and cost of each asked chat or answer, without any text.
+  excludes:
+  - Any request the server starts by itself, or that opens a chat on the server.
+  - Team, shared, hidden and temporary chats.
+  - The templates of the pictures and how they are drawn, which the device does.
+  - The public API, the CLI and the SDKs.
+relationships:
+  related_specifications:
+  - feature.timeline-card-details
+  - feature.chats
+actors:
+- id: owning_device
+  role: Chooses the chats, replaces private details, asks, checks the picture, encrypts and stores it.
+- id: server
+  role: Checks access and limits, asks one model and answers once; stores and logs no text.
+models:
+  CardRequest:
+    request_id:
+      type: uuid
+      required: true
+    chat_id:
+      type: uuid
+      required: true
+    answer_id:
+      type: uuid
+      required: false
+      constraints:
+        meaning: set for a new answer in the chat; without it the request is about the older chat itself
+    turn_id:
+      type: uuid
+      required: false
+      constraints:
+        meaning: the same as request_id; the receipt of the privacy check is bound to it
+    privacy_receipt_id:
+      type: text
+      required: false
+      constraints:
+        meaning: the single-use receipt of the privacy check; without a valid one no text is used
+    privacy_generation:
+      type: text
+      required: false
+      constraints:
+        meaning: the version of the person's privacy settings the device replaced private details with
+    language:
+      type: text
+      required: true
+      constraints:
+        meaning: the language of the chat, such as de
+    retry:
+      type: boolean
+      required: true
+      constraints:
+        meaning: an earlier result of this chat never reached the device
+    messages:
+      type: list
+      required: true
+      constraints:
+        maximum_messages: 12
+        none_given: asks only whether this account may ask; nothing is booked
+        maximum_characters: 24000
+        too_much: refused, never cut
+  CardResult:
+    status:
+      type: enum
+      values:
+      - ready
+      - skipped
+      - failed
+      - stopped
+    reason:
+      type: enum
+      required: false
+      values:
+      - already_done
+      - running
+      - not_allowed
+      - privacy_check
+      - model
+      - invalid_request
+      - unavailable
+      - account_limit
+      - day_limit
+      - credits_used_up
+      - switched_off
+      - too_many_requests
+      - no_text
+    title:
+      type: text
+      required: false
+    picture:
+      type: object
+      required: false
+    retry:
+      type: boolean
+      required: false
+    left:
+      type: integer
+      required: false
+      constraints:
+        meaning: chats (or new answers) this account may still ask for the first time; null when the request was refused before the guard
+  MoneyGuard:
+    chats_per_account:
+      type: setting
+      constraints:
+        default: 20
+    answers_per_account:
+      type: setting
+      constraints:
+        default: 0
+    money_per_account:
+      type: setting
+      constraints:
+        default: 1 US dollar
+    money_per_day:
+      type: setting
+      constraints:
+        default: 5 US dollars for all accounts together
+    stored:
+      type: literal
+      constraints:
+        value: account id, kind, chat or answer id, state, attempts, cost and day
+assertions:
+- id: timeline-older-chats.access.own-session
+  type: security
+  must: Only the person's own signed-in connection of the app may ask, and only while the account is on the server's list.
+    The list is empty by default. Every other account gets switched_off and learns nothing more. The server refuses chats
+    of others, Team chats, direct chats and chats with other participants. No public or developer API offers the request.
+    The device asks without any message first and sends no text of a chat while the answer is switched_off.
+  depends_on:
+  - examples.access
+- id: timeline-older-chats.access.service-stays-inside
+  type: security
+  must: There is no new public address. The deciding service answers only inside the server's own network and only to
+    the API's token. It holds no provider key, gets no session and has no access to the database or to secrets. No token
+    appears in a log line or an answer. The provider key stays in the API's existing model call and is neither copied nor read.
+  depends_on:
+  - examples.access
+- id: timeline-older-chats.access.pace
+  type: security
+  must: Requests per minute are limited per account and for all accounts together before anything is booked.
+  depends_on:
+  - examples.access
+- id: timeline-older-chats.access.link-shared-stays-out
+  type: security
+  must: A chat that is shared by link stays out. The server checks this itself in the database, and its refusal is the one
+    that counts. It goes on only when the database says that the chat is not shared. Otherwise, also when the state is
+    unknown, it answers skipped with not_allowed before anything is counted and before a model is asked. The device
+    checks the same before it sends any text.
+  depends_on:
+  - examples.access
+- id: timeline-older-chats.privacy.same-check
+  type: privacy
+  must: The device replaces private details like for a normal question and passes the same check of the server. Its receipt
+    is valid once, for a short time, for this request, this session and this version of the privacy settings. Without a valid receipt
+    the chat is skipped with privacy_check, nothing is sent to a model and nothing counts or costs.
+  depends_on:
+  - models.CardRequest.privacy_generation
+  - examples.privacy
+- id: timeline-older-chats.privacy.nothing-kept
+  type: privacy
+  must: The server stores and logs neither the messages nor the title nor the picture. The money guard keeps only the
+    account id, kind, chat or answer id, state, attempts, cost and day. An error of the provider is logged by its
+    kind and status only, never by its text. The database deletes these rows in the same step
+    as the account.
+  depends_on:
+  - models.MoneyGuard.stored
+  - examples.privacy
+- id: timeline-older-chats.money.limits-first
+  type: invariant
+  must: One locked step checks the chats and money of the account and the day's money of all accounts against the highest
+    possible cost of the call, and books it before the model is asked. Requests at the same moment cannot pass a limit
+    together. When the service or its guard does not answer, no model is asked.
+  depends_on:
+  - models.MoneyGuard
+  - examples.money
+- id: timeline-older-chats.money.one-retry
+  type: invariant
+  must: A chat is paid at most twice, the second time only after a failed call or when the device says the result never
+    arrived. A call whose end is unknown counts as paid with its highest possible cost. One permission
+    allows exactly one request to the provider, without an automatic repeat; normal chats keep their repeats. The call
+    is finished and booked also when the connection closes in the middle.
+    The result is not kept, so another device of the same person gets skipped with already_done and no title or picture.
+  depends_on:
+  - examples.money
+- id: timeline-older-chats.money.provider-credit-only
+  type: invariant
+  must: Every call is booked against the amount of provider credit the operator entered for the server. Without enough
+    of it nothing is sent and the run stops with credits_used_up. The person's own credits are never charged or checked.
+  depends_on:
+  - examples.money
+- id: timeline-older-chats.answer.ready
+  type: behavior
+  must: Every request gets exactly one answer. A ready answer has a short title and, when the chat has an answer worth
+    showing, the data of one picture that passed the shared check. A picture that fails the check is left out and the title
+    stays. A request that is too long is refused, not cut. The model is told that the large words of a picture are the
+    answer itself, readable without the question, never its topic. When they could only repeat the question it leaves the
+    picture out, and the clean card with the title is the good result.
+  depends_on:
+  - models.CardResult
+  - examples.answer
+applies_to:
+  rest_api:
+    required: true
+    role: First-party message on the signed-in connection; no public or developer API.
+  cli:
+    required: false
+    parity: semantic
+  sdks:
+    required: false
+    parity: semantic
+    implementations:
+      npm:
+        required: false
+      pip:
+        required: false
+  gui:
+    required: true
+    parity: semantic
+    implementations:
+      web:
+        required: true
+        role: The timeline interface under /dev/timeline asks; the current app does not.
+      apple:
+        required: false
+        role: Runs the web timeline in the web shell.
+examples:
+  file: examples.yml
+  required_groups:
+  - access
+  - privacy
+  - money
+  - answer

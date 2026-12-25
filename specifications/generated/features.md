@@ -14,18 +14,18 @@ Flags: dev/prod enablement from committed config (`backend_config.dev.yml` / `ba
 Apple covers the shared iOS, iPadOS and macOS app (TestFlight); Watch is shown where relevant.
 Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface apple`.
 
-**138 features** · enabled on prod: 122 · enabled on dev: 125
+**139 features** · enabled on prod: 123 · enabled on dev: 126
 
 | Surface | live | tested | partial | FAIL | not run | impl | wip | planned | ? | — |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Web | 4 | 0 | 22 | 54 | 21 | 18 | 0 | 0 | 0 | 19 |
-| Apple | 0 | 11 | 39 | 5 | 5 | 39 | 7 | 5 | 0 | 27 |
+| Web | 4 | 0 | 22 | 54 | 21 | 18 | 0 | 0 | 1 | 19 |
+| Apple | 0 | 11 | 39 | 5 | 5 | 39 | 7 | 5 | 0 | 28 |
 | Watch | 0 | 7 | 3 | 1 | 2 | 0 | 0 | 0 | 0 | 2 |
-| CLI | 0 | 0 | 20 | 8 | 29 | 38 | 3 | 2 | 1 | 37 |
-| TUI | 2 | 0 | 0 | 13 | 3 | 57 | 9 | 0 | 0 | 54 |
-| REST API | 5 | 2 | 36 | 16 | 34 | 15 | 0 | 0 | 2 | 28 |
-| npm SDK | 0 | 0 | 3 | 0 | 20 | 50 | 0 | 0 | 0 | 65 |
-| PyPI SDK | 0 | 0 | 3 | 0 | 18 | 42 | 9 | 0 | 0 | 66 |
+| CLI | 0 | 0 | 20 | 8 | 29 | 38 | 3 | 2 | 1 | 38 |
+| TUI | 2 | 0 | 0 | 13 | 3 | 57 | 9 | 0 | 0 | 55 |
+| REST API | 5 | 2 | 36 | 16 | 34 | 15 | 0 | 0 | 3 | 28 |
+| npm SDK | 0 | 0 | 3 | 0 | 20 | 50 | 0 | 0 | 0 | 66 |
+| PyPI SDK | 0 | 0 | 3 | 0 | 18 | 42 | 9 | 0 | 0 | 67 |
 
 ## Core product
 
@@ -88,6 +88,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | [Newsletter Subscription](#newsletter) | **FAIL** 2/6 | impl |  | impl | impl | not run 0/6 | — | — | on (no flag) | on (no flag) | v0.5.0-alpha |
 | [Notifications](#notifications) | **FAIL** 15/30 | partial 8/30 |  | not run 0/30 | impl | partial 5/30 | impl | impl | on (no flag) | on (no flag) | v0.5.0-alpha |
 | [OpenMates Terminal UI](#terminal-ui) | — | — |  | **FAIL** 0/14 | **FAIL** 1/11 | — | — | — | on (no flag) | on (no flag) | untagged-main |
+| [Pictures and Short Titles for Older Chats](#timeline-older-chats) | ? | — |  | — | — | ? | — | — | on (no flag) | on (no flag) | unverified |
 | [Privacy Protection (personal data placeholders)](#pii-protection) | **FAIL** 13/18 | partial 4/18 |  | partial 2/18 | **live** 1/1 | not run 0/1 | not run 0/1 | not run 0/1 | on (no flag) | on (no flag) | v0.5.0-alpha |
 | [Public Example Chats](#public-example-chats) | **FAIL** 4/9 | tested 1/1 |  | not run 0/1 | — | not run 0/2 | — | — | on (no flag) | on (no flag) | v0.8.0-alpha |
 | [Public News, Blog, Press, and Social Publications](#public-publications) | **FAIL** 1/9 | — |  | — | — | — | — | — | on (no flag) | on (no flag) | v0.19.0 |
@@ -2463,6 +2464,28 @@ Upload PDFs and read or search their content.
 | REST API | partial 8/17 | 8 pass · 0 fail · 8 not run · 1 no test | 10 unit test file(s), e.g. [test_pdf_processing_v2.py](../../backend/tests/test_pdf_processing_v2.py), [test_pdf_search_read_v2.py](../../backend/tests/test_pdf_search_read_v2.py) |
 | npm SDK | impl | 0 pass · 0 fail · 0 not run · 17 no test | — |
 | PyPI SDK | impl | 0 pass · 0 fail · 0 not run · 17 no test | — |
+
+</details>
+
+### Pictures and Short Titles for Older Chats
+<a id="timeline-older-chats"></a>
+
+The person's own device can ask for a picture and a short title for chats from before the timeline interface, within hard money limits and without the server keeping any text.
+
+- Specifications: [feature.timeline-older-chats](../../specifications/features/timeline-older-chats/specification.yml) (draft) · 10 assertion(s)
+- Flags: none · dev on (no flag) · prod on (no flag) · release unverified
+
+<details><summary>Tests per surface</summary>
+
+| Surface | Status | Assertions | Proof |
+|---|---|---|---|
+| Web | ? | 0 pass · 0 fail · 0 not run · 10 no test | — |
+| Apple | — | — | — |
+| CLI | — | — | — |
+| TUI | — | — | — |
+| REST API | ? | 0 pass · 0 fail · 0 not run · 10 no test | — |
+| npm SDK | — | — | — |
+| PyPI SDK | — | — | — |
 
 </details>
 

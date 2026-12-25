@@ -1516,6 +1516,27 @@
         }
       ]
     },
+    "timeline-cards": {
+      "list_settings": {},
+      "migration_through": "0115_timeline_card_budget.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_TIMELINE_CARDS_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_TIMELINE_CARDS_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_timeline_cards",
+          "database_url_env": "OPENMATES_DATA_TIMELINE_CARDS_DATABASE_URL",
+          "login": "openmates_timeline_cards",
+          "token_env": "OPENMATES_DATA_TIMELINE_CARDS_TOKEN"
+        }
+      ]
+    },
     "upload-image-index": {
       "list_settings": {},
       "migration_through": "0003_upload_image_index.sql",
@@ -2045,7 +2066,8 @@
     "0111_reminder_sync_triggers.sql",
     "0112_account_bound_sync_writers.sql",
     "0113_sync_guard_checks_login.sql",
-    "0114_message_deletion_entries.sql"
+    "0114_message_deletion_entries.sql",
+    "0115_timeline_card_budget.sql"
   ],
   "migrations_dir_in_image": "/migrations",
   "recreate_services": {

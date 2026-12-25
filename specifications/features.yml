@@ -1197,6 +1197,14 @@ features:
     apps: []
     release: unverified
     surfaces: {web: unverified, apple: not_planned, cli: not_planned, tui: not_planned, rest_api: unverified, sdk_npm: not_planned, sdk_pypi: not_planned}
+  - id: timeline-older-chats
+    name: "Pictures and Short Titles for Older Chats"
+    kind: core
+    description: "The person's own device can ask for a picture and a short title for chats from before the timeline interface, within hard money limits and without the server keeping any text."
+    specifications: [feature.timeline-older-chats]
+    apps: []
+    release: unverified
+    surfaces: {web: unverified, apple: not_planned, cli: not_planned, tui: not_planned, rest_api: unverified, sdk_npm: not_planned, sdk_pypi: not_planned}
   - id: conversation-routing
     name: "Which Card a Sentence Belongs To"
     kind: core

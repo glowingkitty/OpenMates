@@ -85,6 +85,7 @@ mod storage_billing;
 mod storage_metering;
 mod sub_chat_orchestration;
 mod sync_commit_hints;
+mod timeline_cards;
 mod upload_image_index;
 mod user_existence;
 mod user_inspiration_opened;
@@ -607,6 +608,13 @@ async fn run() -> Result<(), StartupError> {
         let pool = postgres::connect_read_write_workload(&url, 4).await?;
         router = router.merge(project_task_chat_deletion::router(pool, token));
     }
+    if let Some(url) = optional_secret("OPENMATES_DATA_TIMELINE_CARDS_DATABASE_URL")? {
+        let token = register_token("OPENMATES_DATA_TIMELINE_CARDS_TOKEN", &mut workload_tokens)?;
+        let limits = timeline_cards::Limits::read(|name| env::var(name).ok())
+            .map_err(StartupError::Invalid)?;
+        let pool = postgres::connect_read_write_workload(&url, 2).await?;
+        router = router.merge(timeline_cards::router(pool, token, limits));
+    }
     if let Some(url) = optional_secret("OPENMATES_DATA_PROJECT_CHAT_LINKS_DATABASE_URL")? {
         let token = register_token(
             "OPENMATES_DATA_PROJECT_CHAT_LINKS_TOKEN",
@@ -637,6 +645,11 @@ async fn run() -> Result<(), StartupError> {
             &mut workload_tokens,
         )?;
         let pool = postgres::connect_read_write_workload(&url, 4).await?;
+        if optional_secret("OPENMATES_DATA_TIMELINE_CREDIT_TOKEN")?.is_some() {
+            let token =
+                register_token("OPENMATES_DATA_TIMELINE_CREDIT_TOKEN", &mut workload_tokens)?;
+            router = router.merge(provider_spend_writer::timeline_router(pool.clone(), token));
+        }
         router = router.merge(provider_spend_writer::router(pool, token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_SPECIFICATION_WRITE_DATABASE_URL")? {

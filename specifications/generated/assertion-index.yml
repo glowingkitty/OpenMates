@@ -208525,6 +208525,86 @@ assertions:
         - *id26188
         - *id26189
     current_direct_proof: false
+  timeline-older-chats.access.own-session:
+    specification: feature.timeline-older-chats@1
+    fingerprint: 035ce2175a4b29b650b0a0f243d7ae883bf7f97ce82b5998111353fac4a17a75
+    direct_tests: []
+    supporting_tests: []
+    tests: []
+    surfaces: {}
+    current_direct_proof: false
+  timeline-older-chats.access.service-stays-inside:
+    specification: feature.timeline-older-chats@1
+    fingerprint: 5c29a32274a52276b10ef522b87e485f5f43f020702cd0f33310e01d9abd00b5
+    direct_tests: []
+    supporting_tests: []
+    tests: []
+    surfaces: {}
+    current_direct_proof: false
+  timeline-older-chats.access.pace:
+    specification: feature.timeline-older-chats@1
+    fingerprint: cfd33397e726e0b29a2f9923d1acf816a0d3b4203520e01210401691b48e1483
+    direct_tests: []
+    supporting_tests: []
+    tests: []
+    surfaces: {}
+    current_direct_proof: false
+  timeline-older-chats.access.link-shared-stays-out:
+    specification: feature.timeline-older-chats@1
+    fingerprint: 5eb99572359299e3d9326515b689761fbd1ecd172713878a42fee807850ee5dd
+    direct_tests: []
+    supporting_tests: []
+    tests: []
+    surfaces: {}
+    current_direct_proof: false
+  timeline-older-chats.privacy.same-check:
+    specification: feature.timeline-older-chats@1
+    fingerprint: 433e747afa005da5240e5e324d5c88890b6a721b8118c59603f1c168ff37bd72
+    direct_tests: []
+    supporting_tests: []
+    tests: []
+    surfaces: {}
+    current_direct_proof: false
+  timeline-older-chats.privacy.nothing-kept:
+    specification: feature.timeline-older-chats@1
+    fingerprint: 7b52c1ffedda2153538ee794b35db847e874846dba86b7835e4abf0f83a499f5
+    direct_tests: []
+    supporting_tests: []
+    tests: []
+    surfaces: {}
+    current_direct_proof: false
+  timeline-older-chats.money.limits-first:
+    specification: feature.timeline-older-chats@1
+    fingerprint: af1edaa20c2df19642f3127dce8369e20e20d41d77f7b91944b87c2410e23a7c
+    direct_tests: []
+    supporting_tests: []
+    tests: []
+    surfaces: {}
+    current_direct_proof: false
+  timeline-older-chats.money.one-retry:
+    specification: feature.timeline-older-chats@1
+    fingerprint: 5ff0f8b5075f27aeaac9c9515145924bd9eacad7c866c4c8cf59e0154b303938
+    direct_tests: []
+    supporting_tests: []
+    tests: []
+    surfaces: {}
+    current_direct_proof: false
+  timeline-older-chats.money.provider-credit-only:
+    specification: feature.timeline-older-chats@1
+    fingerprint: 339d9ab7a1fc338e5da45ddf942e65db661b6e00d61ec40f1b3aad6bf06e6646
+    direct_tests: []
+    supporting_tests: []
+    tests: []
+    surfaces: {}
+    current_direct_proof: false
+  timeline-older-chats.answer.ready:
+    specification: feature.timeline-older-chats@1
+    fingerprint: 40835b2d9fff254a7ef88c7aadd6cae345f80dee484c8ff08397c7b9e12957e1
+    direct_tests: []
+    supporting_tests: []
+    tests: []
+    surfaces: {}
+    current_direct_proof: false
   tv-titles.authoring.relevant-and-flexible:
     specification: feature.tv-title-embeds@1
     fingerprint: 854588ae678dd334f553b4252ce359cdebec6279f1c4b571944d8b7a4fe6c9b6

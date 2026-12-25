@@ -507,6 +507,16 @@ AREAS = {
         "rust": {"OPENMATES_PROVIDER_SPEND_BACKEND": "rust"},
         "directus": {"OPENMATES_PROVIDER_SPEND_BACKEND": "directus"},
     },
+    "timeline-cards": {
+        # New operation without a Directus twin: "directus" means no picture or title is prepared.
+        "migration_through": "0115_timeline_card_budget.sql",
+        "workloads": (
+            Workload("openmates_timeline_cards", "om_data_timeline_cards",
+                     "OPENMATES_DATA_TIMELINE_CARDS_DATABASE_URL", "OPENMATES_DATA_TIMELINE_CARDS_TOKEN"),
+        ),
+        "rust": {"OPENMATES_TIMELINE_CARDS_BACKEND": "rust"},
+        "directus": {"OPENMATES_TIMELINE_CARDS_BACKEND": "directus"},
+    },
     "project-chat-links": {
         # New operation without a Directus twin: "directus" means the API route answers 503.
         "migration_through": "0110_project_chat_links_reader.sql",

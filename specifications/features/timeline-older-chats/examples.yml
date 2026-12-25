@@ -1,0 +1,91 @@
+schema_version: 1
+specification: feature.timeline-older-chats@1
+access:
+- id: account-not-on-the-list
+  assertion_ids:
+  - timeline-older-chats.access.own-session
+  given: Ben is signed in, but his account is not on the server's list.
+  when: His browser asks for a picture of his chat "Bike repair".
+  then: The answer is stopped with switched_off, and no model is asked.
+- id: shared-chat
+  assertion_ids:
+  - timeline-older-chats.access.link-shared-stays-out
+  given: Alice shared her chat "Trip to Lisbon" with a link.
+  when: Her laptop goes through her older chats.
+  then: It leaves this chat out and sends nothing about it. A device that asks anyway gets skipped with not_allowed.
+- id: something-breaks-on-the-way
+  assertion_ids:
+  - timeline-older-chats.access.service-stays-inside
+  given: Alice's laptop asks for a picture while the deciding service does not answer.
+  when: Somebody reads the service's log and the answer the laptop got.
+  then: Both name only the failed step. Neither shows a token of the server or a word of her chat, and no model was asked.
+- id: a-page-asks-too-fast
+  assertion_ids:
+  - timeline-older-chats.access.pace
+  given: A broken page in Alice's browser asks hundreds of times per minute.
+  when: Her account's limit for this minute is reached.
+  then: Further requests get too_many_requests, nothing is booked for them, and Ben's laptop still gets its pictures.
+- id: team-chat
+  assertion_ids:
+  - timeline-older-chats.access.own-session
+  given: The chat "Office move" belongs to Alice's Team.
+  when: Her laptop asks for a picture of it anyway.
+  then: The chat is skipped with not_allowed.
+privacy:
+- id: settings-changed-meanwhile
+  assertion_ids:
+  - timeline-older-chats.privacy.same-check
+  given: Alice adds her doctor's name to her private details on her phone while her laptop prepares "Doctor's letter".
+  when: The laptop asks with the receipt of the older version of her settings.
+  then: The chat is skipped with privacy_check. No model gets a word of it and no money is booked.
+- id: what-the-server-keeps
+  assertion_ids:
+  - timeline-older-chats.privacy.nothing-kept
+  given: Alice's chat "Dentist on Friday" got its picture.
+  when: Somebody reads the server's tables and logs.
+  then: They find an account id, the chat id, done and a cost, but no word of the chat, its title or its picture.
+money:
+- id: day-is-used-up
+  assertion_ids:
+  - timeline-older-chats.money.limits-first
+  given: All accounts together have spent 4.95 of the 5 dollars of today, and one call can cost 10 cents.
+  when: Alice's laptop asks for the next chat.
+  then: The answer is stopped with day_limit before a model is asked.
+- id: result-got-lost
+  assertion_ids:
+  - timeline-older-chats.money.one-retry
+  given: The connection broke while the picture of "Kitchen quotes" was on its way.
+  when: The laptop asks again with retry, and later a third time.
+  then: The second request gets a picture; the third is skipped with already_done.
+- id: connection-closes-in-the-middle
+  assertion_ids:
+  - timeline-older-chats.money.one-retry
+  given: The model is writing the picture of "Kitchen quotes" when Alice closes her laptop.
+  when: The model answers a second later.
+  then: The real cost is booked. The laptop may ask once more later.
+- id: two-pages-at-once
+  assertion_ids:
+  - timeline-older-chats.money.limits-first
+  given: Alice has the timeline open in two windows.
+  when: Both ask for "Kitchen quotes" at the same moment.
+  then: One request is paid; the other is skipped with running or already_done.
+- id: credit-is-empty
+  assertion_ids:
+  - timeline-older-chats.money.provider-credit-only
+  given: The entered provider credit is used up, and Alice has 2,000 credits of her own.
+  when: Her laptop asks for a picture.
+  then: The answer is stopped with credits_used_up, nothing is sent, and Alice still has 2,000 credits.
+answer:
+- id: old-chat-gets-a-picture
+  assertion_ids:
+  - timeline-older-chats.answer.ready
+  given: Alice's chat "Can you tell me when and where my dentist appointment is" is from last month.
+  when: Her laptop asks for it.
+  then: Some seconds later the laptop gets the title "Dentist on Friday" and the data
+    of one picture.
+- id: large-words-are-the-answer
+  assertion_ids:
+  - timeline-older-chats.answer.ready
+  given: Alice asked which plants survive on a dark balcony, and the answer names ferns, ivy and hostas.
+  when: Her laptop asks for the picture of this chat.
+  then: The large words name the plants, such as "Ferns, ivy and hostas", and not "Plants for a dark balcony".

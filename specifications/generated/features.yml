@@ -4,9 +4,9 @@ schema_version: 2
 source: specifications/features.yml
 results_as_of: '2026-11-16'
 summary:
-  features: 138
-  enabled_on_prod: 122
-  enabled_on_dev: 125
+  features: 139
+  enabled_on_prod: 123
+  enabled_on_dev: 126
   status_by_surface:
     web:
       live: 4
@@ -14,6 +14,7 @@ summary:
       failing: 54
       not_run: 21
       implemented: 18
+      unverified: 1
       not_planned: 19
     apple:
       tested: 11
@@ -23,7 +24,7 @@ summary:
       implemented: 39
       in_progress: 7
       planned: 5
-      not_planned: 27
+      not_planned: 28
     watchos:
       tested: 7
       partial: 3
@@ -38,14 +39,14 @@ summary:
       in_progress: 3
       planned: 2
       unverified: 1
-      not_planned: 37
+      not_planned: 38
     tui:
       live: 2
       failing: 13
       not_run: 3
       implemented: 57
       in_progress: 9
-      not_planned: 54
+      not_planned: 55
     rest_api:
       live: 5
       tested: 2
@@ -53,19 +54,19 @@ summary:
       failing: 16
       not_run: 34
       implemented: 15
-      unverified: 2
+      unverified: 3
       not_planned: 28
     sdk_npm:
       partial: 3
       not_run: 20
       implemented: 50
-      not_planned: 65
+      not_planned: 66
     sdk_pypi:
       partial: 3
       not_run: 18
       implemented: 42
       in_progress: 9
-      not_planned: 66
+      not_planned: 67
 unmapped:
   specifications: []
   apps: []
@@ -16446,6 +16447,126 @@ features:
       key_unit_tests:
       - backend/tests/test_chat_orchestration_skills.py
       unit_test_files: 1
+    sdk_npm:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    sdk_pypi:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+- id: timeline-older-chats
+  name: Pictures and Short Titles for Older Chats
+  kind: core
+  description: The person's own device can ask for a picture and a short title for chats from before the timeline interface,
+    within hard money limits and without the server keeping any text.
+  specifications:
+  - id: feature.timeline-older-chats
+    status: draft
+    path: specifications/features/timeline-older-chats
+  apps: []
+  product_features: []
+  release: unverified
+  flags:
+    ids: []
+    dev: no_flag
+    prod: no_flag
+  assertions: 10
+  surfaces:
+    web:
+      status: unverified
+      source: intent
+      intent: unverified
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 10
+        counted: 10
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    apple:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+      platforms:
+      - ios
+      - ipados
+      - macos
+    cli:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    tui:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    rest_api:
+      status: unverified
+      source: intent
+      intent: unverified
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 10
+        counted: 10
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
     sdk_npm:
       status: not_planned
       source: intent
