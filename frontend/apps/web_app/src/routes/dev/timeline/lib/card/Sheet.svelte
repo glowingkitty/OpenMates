@@ -31,6 +31,11 @@
 		z-index: 39;
 		background: var(--veil);
 	}
+	/* While a sheet is open the card lies above the three buttons, so the shade dims them and takes their taps. */
+	/* The class stands twice so that this wins over the card's own layer, whichever style is loaded last. */
+	:global(.card.card:has(> .sveil)) {
+		z-index: 24;
+	}
 	.sheet {
 		position: absolute;
 		left: 0;

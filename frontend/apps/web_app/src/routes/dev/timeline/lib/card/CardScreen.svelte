@@ -365,13 +365,13 @@
 	}
 
 	/** The last suggestion that was pressed: under way until it is through, and never sent twice for one answer. */
-	let followed: { card: string; text: string; after: string | undefined; underWay: boolean } | null = null;
+	let followed = $state<{ card: string; text: string; after: string | undefined; underWay: boolean } | null>(null);
 	function followUp(text: string): void {
 		if (!openId) return;
 		const after = newestAnswer()?.id;
 		if (followed?.card === openId && (followed.underWay || (followed.text === text && followed.after === after))) return;
-		const press = { card: openId, text, after, underWay: true };
-		followed = press;
+		followed = { card: openId, text, after, underWay: true };
+		const press = followed;
 		sendToCard(openId, text).then(
 			() => (press.underWay = false),
 			(error: unknown) => {
@@ -507,6 +507,7 @@
 							openedPicture={own?.key}
 							onAnswerPicture={openAnswerPicture}
 							onMessagePicture={openPicture}
+							pressed={followed?.card === openId && followed.underWay ? followed.text : undefined}
 							onFollowUp={followUp}
 						/>{/key}
 						{#if split}<div class="vis">{@render resultView(shownCard ?? card)}</div>{/if}

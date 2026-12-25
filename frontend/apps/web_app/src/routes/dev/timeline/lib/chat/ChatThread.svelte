@@ -28,6 +28,7 @@
 	import MessageActions from './MessageActions.svelte';
 	import { openResultMenu } from './resultMenu.svelte';
 	import { S } from './strings';
+	import { S as INPUT } from '../input/strings';
 	import StepList from './StepList.svelte';
 	import { fitTables } from './fitTables';
 	import { hasSteps, stepsOf, type StepRow } from './stepRows';
@@ -52,6 +53,7 @@
 		source,
 		doneMeans,
 		openedPicture,
+		pressed,
 		onAnswerPicture,
 		onMessagePicture,
 		onFollowUp
@@ -76,6 +78,8 @@
 		doneMeans: DonePoint[] | undefined;
 		/** The picture (a sent one by its embed, one of an answer by its message) that is open or just closes. */
 		openedPicture: string | undefined;
+		/** The words of a suggestion that is on its way: they stand here as the question at once, before the check is through. */
+		pressed: string | undefined;
 		onAnswerPicture: (answerId: string | undefined, made: MadePicture | undefined) => void;
 		onMessagePicture: (picture: CardResult, url: string) => void;
 		onFollowUp: (text: string) => void;
@@ -303,6 +307,8 @@
 	const busy = $derived(thread.typing || thread.messages.some((m) => m.streaming));
 	/** A question was sent and nothing has come back yet: what belongs to the answer before it is over. */
 	const asking = $derived(thread.messages.at(-1)?.role === 'user');
+	/** The pressed suggestion stands here only until its own question does. */
+	const checking = $derived(!!pressed && !busy && !asking);
 
 	/** What was done for each answer, by message id. */
 	let lines = $state<Record<string, string>>({});
@@ -613,6 +619,7 @@
 	// The same when words arrive, unless the user scrolled up.
 	$effect(() => {
 		void items.length;
+		void checking;
 		void thread.messages.at(-1)?.content;
 		queueMicrotask(settle);
 	});
@@ -709,9 +716,17 @@
 	{/if}
 	{#each items.slice(firstAt) as item (item.id)}{@render row(item)}{/each}
 
+	{#if checking}
+		<div class="bubble-me" data-testid="tl-msg-pressed">
+			<ReadOnlyMessage content={pressed ?? ''} role="user" chatId="" />
+		</div>
+	{/if}
+
 	{#if endBuilt}
 		{#if busy}
 			<p class="sk wk" data-testid="tl-chat-working">{S.working}<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></p>
+		{:else if checking}
+			<p class="sk wk" role="status" data-testid="tl-chat-checking">{INPUT.checking}<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></p>
 		{/if}
 
 		{#if doneMeans && doneMeans.length > 0}
@@ -743,7 +758,7 @@
 			{/if}
 		{/if}
 
-		{#if !busy && !asking && thread.followUps.length > 0}
+		{#if !busy && !asking && !checking && thread.followUps.length > 0}
 			<div class="fu" data-testid="tl-follow-ups">
 				{#each thread.followUps as f (f)}
 					<button data-testid="tl-follow-up" onclick={() => onFollowUp(f)}>{f}</button>

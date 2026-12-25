@@ -295,7 +295,13 @@ test('timeline: a suggested follow-up pressed twice is sent once', async ({ page
 		button.click();
 		button.click();
 	});
+	// The question leaves only after the privacy check; its words stand in the chat at once.
+	const pressed = page.getByTestId('tl-msg-pressed').filter({ hasText: words });
+	await expect(pressed.or(asked), 'the press shows at once').toBeVisible({ timeout: 1_000 });
+	await expect(page.getByTestId('tl-follow-up'), 'the suggestions are gone at once').toHaveCount(0, { timeout: 1_000 });
+	await picture(page, testInfo, 'follow-up-pressed');
 	await expect(asked).toHaveCount(1, { timeout: 30_000 });
+	await expect(pressed, 'the question stands only once').toHaveCount(0);
 	await expect.poll(turns, { timeout: 60_000, message: 'it is sent to the server' }).toBe(1);
 	// The turn has ended, with whatever the test server says: no real model answers here.
 	await expect(page.getByTestId('tl-msg-assistant'), 'the turn has ended').toHaveCount(2, { timeout: 90_000 });
@@ -310,6 +316,11 @@ test('timeline: a suggested follow-up pressed twice is sent once', async ({ page
 	await expect(page.getByTestId('tl-report-sheet')).toBeVisible();
 	const [veil, height] = [await page.getByTestId('tl-report-veil').boundingBox(), await page.evaluate(() => window.innerHeight)];
 	expect(veil && veil.y === 0 && Math.abs(veil.height - height) <= 1, 'the shade covers the whole window').toBe(true);
+	const onTop = await page.getByTestId('tl-type').evaluate((button: HTMLElement) => {
+		const box = button.getBoundingClientRect();
+		return document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.getAttribute('data-testid');
+	});
+	expect(onTop, 'the shade lies over the buttons, a tap there closes the sheet').toBe('tl-report-veil');
 	await picture(page, testInfo, 'report-shade');
 	await page.getByTestId('tl-report-close').click();
 	await openChat(page, chat.id);
