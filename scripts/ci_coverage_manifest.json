@@ -1588,6 +1588,7 @@
         "real-inference-chat-notice-headline.spec.ts",
         "real-inference-chat-titles.spec.ts",
         "real-inference-timeline-card-details.spec.ts",
+        "real-inference-timeline-route.spec.ts",
         "real-inference-timeline-answer-visuals.spec.ts",
         "real-inference-chat-open-speed.spec.ts",
         "real-inference-web-reply-speed.spec.ts",

@@ -16625,6 +16625,7 @@ features:
         counted: 8
       key_tests: []
       e2e_tests:
+      - frontend/apps/web_app/tests/real-inference-timeline-route.spec.ts
       - frontend/apps/web_app/tests/timeline/timeline-open-chat-direct.spec.ts
       - frontend/apps/web_app/tests/voice-call-timeline-again.spec.ts
       key_unit_tests:

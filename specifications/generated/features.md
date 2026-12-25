@@ -3343,7 +3343,7 @@ In the timeline interface each sentence typed to the one conversation goes to th
 
 | Surface | Status | Assertions | Proof |
 |---|---|---|---|
-| Web | not run 0/8 | 0 pass · 0 fail · 7 not run · 1 no test | [timeline-open-chat-direct.spec.ts](../../frontend/apps/web_app/tests/timeline/timeline-open-chat-direct.spec.ts)<br>[voice-call-timeline-again.spec.ts](../../frontend/apps/web_app/tests/voice-call-timeline-again.spec.ts)<br>2 unit test file(s), e.g. [routing.svelte.test.ts](../../frontend/apps/web_app/src/routes/dev/timeline/lib/data/routing.svelte.test.ts), [openChatDirect.test.ts](../../frontend/apps/web_app/src/routes/dev/timeline/lib/conversation/openChatDirect.test.ts) |
+| Web | not run 0/8 | 0 pass · 0 fail · 7 not run · 1 no test | [real-inference-timeline-route.spec.ts](../../frontend/apps/web_app/tests/real-inference-timeline-route.spec.ts)<br>[timeline-open-chat-direct.spec.ts](../../frontend/apps/web_app/tests/timeline/timeline-open-chat-direct.spec.ts)<br>[voice-call-timeline-again.spec.ts](../../frontend/apps/web_app/tests/voice-call-timeline-again.spec.ts)<br>2 unit test file(s), e.g. [routing.svelte.test.ts](../../frontend/apps/web_app/src/routes/dev/timeline/lib/data/routing.svelte.test.ts), [openChatDirect.test.ts](../../frontend/apps/web_app/src/routes/dev/timeline/lib/conversation/openChatDirect.test.ts) |
 | Apple | — | — | — |
 | CLI | — | — | — |
 | TUI | — | — | — |
