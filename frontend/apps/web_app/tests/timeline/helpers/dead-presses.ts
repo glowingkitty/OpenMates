@@ -93,7 +93,7 @@ export async function deadPresses(first: Page, device: Device): Promise<void> {
 		});
 
 		await test.step(`a file opens; one whose full view does not load says so and stays on the project, ${device.name}`, async () => {
-			const fileOf = (name: string): Locator => page.getByTestId('tl-project-file').filter({ hasText: name }).getByTestId('embed-preview').first();
+			const fileOf = (name: string): Locator => page.getByTestId('tl-project-file').filter({ hasText: name }).getByTestId('tl-file-open');
 			const full = page.getByTestId('tl-file-fullscreen');
 			const notice = page.getByTestId('tl-toast');
 			await openTimeline(page, `view=project&project=${projectId}&theme=light`, 'tl-project');

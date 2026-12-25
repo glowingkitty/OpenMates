@@ -28,6 +28,7 @@
 	import ProjectsView from '../projects/ProjectsView.svelte';
 	import ProjectView from '../projects/ProjectView.svelte';
 	import FolderView from '../projects/FolderView.svelte';
+	import { fileOverlay } from '../projects/fileOverlay.svelte';
 	import TasksView from '../tasks/TasksView.svelte';
 	import TaskView from '../tasks/TaskView.svelte';
 	import WorkflowsView from '../workflows/WorkflowsView.svelte';
@@ -217,8 +218,8 @@
 	ontouchmove={touchMove}
 >
 	{#if inside}
-		<!-- An opened card or summary brings its own header with the back button. -->
-		{#if !nav.open || opening.ahead}<TopBar onMenu={() => (menuOpen = true)} />{/if}
+		<!-- An opened card, summary or project file brings its own header with the back button. -->
+		{#if (!nav.open && !fileOverlay.file) || opening.ahead}<TopBar onMenu={() => (menuOpen = true)} />{/if}
 
 		{#if menuOpen}
 			<button class="veil" aria-label="Close the menu" data-testid="tl-menu-veil" onclick={() => (menuOpen = false)}></button>

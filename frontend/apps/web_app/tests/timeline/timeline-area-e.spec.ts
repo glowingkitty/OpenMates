@@ -15,7 +15,7 @@ const { getTestAccount } = require('../signup-flow-helpers');
 const { skipWithoutCredentials } = require('../helpers/env-guard');
 const { ensureIsolatedRecoveryEpoch } = require('../helpers/recovery-epoch');
 const { attachShot, openTimeline, shootState } = require('./helpers/shoot-state');
-const { PROJECT_NAME, seedProjectsAndTasks } = require('./helpers/seed-projects-tasks-workflows');
+const { CODE_FILE, PROJECT_NAME, seedProjectsAndTasks } = require('./helpers/seed-projects-tasks-workflows');
 
 const { email, password, otpKey } = getTestAccount();
 
@@ -88,9 +88,29 @@ test('timeline: projects and tasks show and change real data', async ({ page }: 
 	await page.getByTestId('tl-folder-file').first().click();
 	await expect(page.getByTestId('tl-file-fullscreen')).toBeVisible({ timeout: 30_000 });
 	await attachShot(page, 'file-open-dark');
-	// The app's own viewer brings its own close button.
-	await page.getByTestId('tl-file-fullscreen').getByTestId('embed-minimize').click({ timeout: 30_000 });
+	await page.getByTestId('tl-full-back').click();
 	await expect(page.getByTestId('tl-file-fullscreen')).toHaveCount(0);
+
+	// A program file is drawn like an answer and opens in the frame every result has.
+	const code = page.getByTestId('tl-folder-file').filter({ hasText: CODE_FILE });
+	for (const [name, width, height] of [['phone', 390, 844], ['laptop', 1280, 800]] as const) {
+		await page.setViewportSize({ width, height });
+		await openTimeline(page, `${inProject}&theme=light`, 'tl-folder');
+		// A file's picture is drawn when its tile comes near the screen; on a laptop this one is below it.
+		await code.scrollIntoViewIfNeeded({ timeout: 60_000 });
+		await expect(code.getByTestId('tl-file-open')).toContainText('tiles_needed', { timeout: 60_000 });
+		await expect(page.getByTestId('tl-folder-file').getByTestId('embed-preview'), 'no written file in the old preview').toHaveCount(0);
+		await attachShot(page, `project-files-${name}`);
+		await code.getByTestId('tl-file-open').click();
+		const full = page.getByTestId('tl-file-fullscreen');
+		await expect(full).toBeVisible({ timeout: 30_000 });
+		await expect(full).toContainText('per_tile', { timeout: 30_000 });
+		await expect(page.getByTestId('tl-back'), 'one header only').toHaveCount(0);
+		await attachShot(page, `code-file-open-${name}`);
+		await page.keyboard.press('Escape');
+		await expect(full).toHaveCount(0);
+		await expect(page.getByTestId('tl-back')).toHaveCount(1);
+	}
 
 	// ── Tasks ──
 	const inColumn = (key: string, title: string) =>

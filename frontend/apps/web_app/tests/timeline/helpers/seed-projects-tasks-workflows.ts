@@ -29,6 +29,8 @@ type Cli = (args: string[], label: string, ms?: number) => Promise<Json>;
 export type SeedMore = (cli: Cli, apiUrl: string, home: string, chatId: string) => Promise<void>;
 
 export const PROJECT_NAME = 'Kitchen renovation';
+/** A program file, which the app's own Create menu cannot make. */
+export const CODE_FILE = 'tile_count.py';
 export const FLOW_TITLE = 'Rain check before the bike ride';
 
 export interface ProjectSeed {
@@ -100,6 +102,35 @@ function addChatToProject(apiUrl: string, home: string, projectId: string, chatI
 	`, { projectId, chatId });
 }
 
+/**
+ * Stores one file in a Project as the app does it: encrypted here, with a key only the Project's
+ * key opens. For files the app's own Create menu cannot make.
+ */
+function addFileToProject(
+	apiUrl: string,
+	home: string,
+	projectId: string,
+	file: { name: string; type: string; content: Json; metadata?: Json }
+): void {
+	runPairedSdk(apiUrl, home, `
+		const {createHash}=require('node:crypto'), sha=(value)=>createHash('sha256').update(value).digest('hex');
+		const project=(await client.getProject(input.projectId,{personal:true})).project;
+		const key=await client.decryptProjectKey(project,{personal:true}), created_at=Math.floor(Date.now()/1000), updated_at=created_at;
+		const {file}=input, id=randomUUID(), fileKey=randomBytes(32), content=JSON.stringify({status:'finished',...file.content});
+		const answer=await client.http.post('/v1/projects/'+input.projectId+'/upload-embed',{
+			embed:{embed_id:id,encrypted_type:await encrypt(file.type,fileKey),status:'finished',encrypted_content:await encrypt(content,fileKey),
+				encrypted_text_preview:await encrypt(file.name,fileKey),content_hash:sha(content),created_at,updated_at,encryption_mode:'client',is_private:true,is_shared:false},
+			embed_keys:[{hashed_embed_id:sha(id),key_type:'master',encrypted_embed_key:await encrypt(fileKey,client.getMasterKeyBytes()),created_at},
+				{hashed_embed_id:sha(id),key_type:'project',hashed_project_id:sha(input.projectId),encrypted_embed_key:await encrypt(fileKey,key),created_at}],
+			item:{project_item_id:randomUUID(),folder_id:null,item_type:'embed',target_id:id,target_id_encrypted:await encrypt(id,key),
+				encrypted_display_name:await encrypt(file.name,key),encrypted_note:await encrypt('',key),
+				encrypted_metadata:await encrypt(JSON.stringify({embed_type:file.type,...file.metadata}),key),created_at,updated_at,position:created_at}
+		},client.getCliRequestHeaders());
+		if(!answer.ok) throw new Error('not stored');
+		process.stdout.write('{}');
+	`, { projectId, file });
+}
+
 /** Opens the Project's Files tab afresh (a new file opens its viewer on top of it). */
 async function openFiles(page: Page, projectId: string): Promise<void> {
 	await page.goto(`${process.env.PLAYWRIGHT_TEST_BASE_URL || ''}/projects/${encodeURIComponent(projectId)}`);
@@ -149,6 +180,18 @@ export async function seedProjectsAndTasks(
 		// Not `tasks start`: that would start the AI on it.
 		const doingTaskId = await task('Measure the kitchen walls', '--chat', chatId, '--status', 'in_progress');
 		await cli(['tasks', 'done', await task('Collect photos of the old kitchen')], 'finish task');
+		addFileToProject(apiUrl, home, projectId, {
+			name: CODE_FILE,
+			type: 'code-code',
+			content: {
+				type: 'code',
+				app_id: 'code',
+				skill_id: 'code',
+				code: 'import math\n\ndef tiles_needed(wall_m2, tile_cm):\n    per_tile = (tile_cm / 100) ** 2\n    return math.ceil(wall_m2 / per_tile * 1.1)\n\nprint(tiles_needed(12.5, 20))\n',
+				language: 'python',
+				filename: CODE_FILE
+			}
+		});
 		await also?.(cli, apiUrl, home, chatId);
 		return { projectId, chatId, doingTaskId };
 	});
