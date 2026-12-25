@@ -25,8 +25,8 @@
 	const set = $derived(table && rows.length ? layTable(rows.map((row) => row.cells)) : undefined);
 	/** A single point is no list: its words stand alone and large. */
 	const lone = $derived(!table && !picture.code && rows.length === 1 && rows[0].cells[0].length <= 95);
-	/** What was searched for says nothing the title below does not say; the results stand for themselves. */
-	const spoken = $derived(picture.layout === 'results' && rows.length ? undefined : picture.heading);
+	/** What was searched for says nothing the title below does not say; the results stand for themselves. Under a label there is room for the points alone. */
+	const spoken = $derived((picture.layout === 'results' || (labelled && !table)) && rows.length > 1 ? undefined : picture.heading);
 	/** Words that stand alone on the tint; everything else is written on a page. */
 	const open = $derived(
 		Boolean(command) ||
@@ -498,6 +498,11 @@
 	.dp-labelled .dp-say {
 		bottom: 40px;
 		padding-bottom: 0;
+	}
+	/* points that would lie under the label move to the second column, out of sight */
+	.dp.dp-labelled:not(.dp-table, .dp-code) .dp-page {
+		flex-wrap: wrap;
+		padding-bottom: calc(40px + 4cqi);
 	}
 	.dp-fig {
 		color: var(--deep);

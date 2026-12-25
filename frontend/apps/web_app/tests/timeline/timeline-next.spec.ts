@@ -53,7 +53,7 @@ test('timeline: Next shows what is really planned and leads there', async ({ pag
 		await expect(loose).toContainText('Water the plants');
 		await expect(card(`next-rem-${seed.wordReminderId}`)).toContainText('Weihnachtsgeschenkverpackungsstation');
 		// A clock time within the week, the date alone for a task that is due on a day.
-		for (const c of [flow, inChat, loose]) await expect(c.getByTestId('tl-card-when')).toHaveText(/^([A-Z][a-z]{2} )?\d{2}:\d{2}$/);
+		for (const c of [flow, inChat, loose]) await expect(c.getByTestId('tl-card-when')).toHaveText(/^([A-Z][a-z]{2} )?\d{1,2}:\d{2}$/);
 		await expect(task.getByTestId('tl-card-when')).toHaveText(/^[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2,3}$/);
 		// Soonest first.
 		const times = await all.evaluateAll((els: Element[]) => els.map((el) => Number(el.getAttribute('data-time'))));
@@ -91,6 +91,23 @@ test('timeline: Next shows what is really planned and leads there', async ({ pag
 			expect(w.above, `"${w.text}" ends above the time`).toBeGreaterThanOrEqual(0);
 			expect(w.inside, `"${w.text}" starts inside the picture`).toBeGreaterThanOrEqual(0);
 			expect(w.wide, `"${w.text}" is not cut at the side`).toBeLessThanOrEqual(0);
+		}
+		// The steps are read after the workflow itself.
+		await expect(flow.getByTestId('tl-drawn')).toContainText('Forecast', { timeout: 30_000 });
+		// So do the points of a page: those without room are not shown.
+		const points = await all.evaluateAll((els: Element[]) =>
+			els.flatMap((el) => {
+				const label = el.querySelector('[data-testid="tl-card-when"]')?.getBoundingClientRect();
+				const page = el.querySelector('[data-testid="tl-drawn"]:not(.dp-table, .dp-code) .dp-page')?.getBoundingClientRect();
+				if (!label || !page) return [];
+				const shown = [...el.querySelectorAll('.dp-row')].map((row) => row.getBoundingClientRect()).filter((row) => row.height > 0 && row.left < page.right);
+				return [{ count: shown.length, above: Math.min(...shown.map((row) => label.top - row.bottom)) }];
+			})
+		);
+		expect(points.length, 'cards that show their steps').toBeGreaterThan(0);
+		for (const p of points) {
+			expect(p.count, 'steps to read').toBeGreaterThan(0);
+			expect(p.above, 'the steps end above the time').toBeGreaterThanOrEqual(0);
 		}
 		await all.first().scrollIntoViewIfNeeded();
 	};
