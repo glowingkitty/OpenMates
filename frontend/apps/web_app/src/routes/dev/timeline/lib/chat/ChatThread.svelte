@@ -92,7 +92,9 @@
 	/** Size of the chat at the last scroll, to tell the user's scrolling from a new layout. */
 	let lastBox = { width: 0, height: 0, content: 0 };
 	let stuckToEnd = true;
-	const holds = (): boolean => opening && !!box;
+	/** What keeps its place while the chat opens: the picture of the newest answer, without one the bubble of that answer. */
+	const held = (): boolean => !!box || (!!bubble && opensAtAnswer);
+	const holds = (): boolean => opening && held();
 	/** This close to its end, the chat counts as read to the end. */
 	const END = 80;
 	/** Never away from its end, wherever it is scrolled to: it needs earlier messages without being asked. */
@@ -111,6 +113,9 @@
 	let spot = $state.raw<{ before: string | undefined } | null>(null);
 	const newestDone = $derived(thread.messages.findLast((m) => m.role === 'assistant' && !m.streaming)?.id);
 	const anchor = $derived(spot ? spot.before : newestDone);
+
+	/** A chat opens at the beginning of its newest answer. One that waits for an answer shows its newest words. */
+	const opensAtAnswer = $derived(thread.messages.findLast((m) => m.role !== 'system')?.id === newestDone && !thread.typing);
 
 	/** The picture has landed. Building the messages takes long enough to stop it on its way. */
 	let arrived = $state(false);
@@ -156,23 +161,23 @@
 	const built = $derived.by((): ThreadMessage[] => {
 		if (all) return thread.messages;
 		if (!begun && !arrived) return [];
-		const at = thread.messages.findIndex((m) => m.id === anchor && hasPlace(m));
+		const at = thread.messages.findIndex((m) => m.id === anchor && (hasPlace(m) || opensAtAnswer));
 		if (at < 0) return thread.messages.slice(-countAbove - countBelow);
 		return thread.messages.slice(Math.max(0, at - countAbove), at + countBelow);
 	});
 
-	/** Upper edge of the picture in the chat; it stands inside the bubble of its answer. */
+	/** Upper edge of the picture in the chat; it stands inside the bubble of its answer. Without one: where it would be. */
 	function pictureTop(): number {
-		if (!box) return 0;
-		const bubble = box.offsetParent;
-		return box.offsetTop + (bubble instanceof HTMLElement && bubble !== el ? bubble.offsetTop : 0);
+		if (!box) return bubble && opensAtAnswer ? bubble.offsetTop + INSIDE : 0;
+		const around = box.offsetParent;
+		return box.offsetTop + (around instanceof HTMLElement && around !== el ? around.offsetTop : 0);
 	}
 
 	/** Where the screen is not filled yet: above the picture (without one: at the top), below it, or nowhere. */
 	function missing(): 'above' | 'below' | null {
 		if (!el || !end || all) return null;
 		const first = thread.messages[0]?.id !== built[0]?.id;
-		if (!box) return first && el.scrollHeight - spaceAbove - spaceBelow < el.clientHeight + PADDING ? 'above' : null;
+		if (!held()) return first && el.scrollHeight - spaceAbove - spaceBelow < el.clientHeight + PADDING ? 'above' : null;
 		// The picture stands `ABOVE` below the upper edge; what follows it fills the rest of the screen.
 		// Exactly what is seen and nothing more: every further message makes the glide start later.
 		if (first && heightAbove() < ABOVE + PADDING) return 'above';
@@ -276,8 +281,8 @@
 	}
 	const onBare = (answer: string): void => void (bare = { ...bare, [answer]: true });
 
-	/** Something of the message stands in its bubble, besides the picture. */
-	const speaks = (m: ThreadMessage): boolean => !!answers[m.id] || !m.streaming || m.thinking || showsSteps(m);
+	/** Something of the message stands in its bubble, besides the picture. The app's own notes in a chat (system) are no answers. */
+	const speaks = (m: ThreadMessage): boolean => m.role === 'assistant' && (!!answers[m.id] || !m.streaming || m.thinking || showsSteps(m));
 
 	/** Room above the picture for a question of two lines. */
 	const ABOVE = 112;
@@ -287,6 +292,16 @@
 	const INSIDE = 14;
 	const SIDE = 18;
 	let box = $state<HTMLElement>();
+	/** The bubble of the answer that was there first. */
+	let bubble = $state<HTMLElement>();
+	function firstBubble(node: HTMLElement, first: boolean): { update: (first: boolean) => void; destroy: () => void } {
+		const update = (now: boolean): void => {
+			if (now) bubble = node;
+			else if (bubble === node) bubble = undefined;
+		};
+		update(first);
+		return { update, destroy: () => update(false) };
+	}
 	let end = $state<HTMLElement>();
 	/**
 	 * While the chat opens, the earlier messages stand on the lower edge of a room of a set height and
@@ -298,7 +313,7 @@
 	/** How much taller they are than their room as drawn now. */
 	const outgrown = (): number => (earlier && holds() ? earlier.offsetHeight - (earlier.parentElement?.offsetHeight ?? 0) : 0);
 	/** What stands above the picture, without the spacer. */
-	const heightAbove = (): number => (box ? pictureTop() - gapAbove() + outgrown() : 0);
+	const heightAbove = (): number => (held() ? pictureTop() - gapAbove() + outgrown() : 0);
 	/** Until the user scrolls or something new is said, the picture keeps its place on the screen. */
 	let opening = $state(true);
 	let placedAt = 0;
@@ -311,7 +326,7 @@
 
 	/** Puts the picture where it was in the first moment, whatever has arrived above or below it. */
 	function place(): void {
-		if (!el || !box || !end) return;
+		if (!el || !held() || !end) return;
 		const gap = gapAbove() - outgrown();
 		const top = heightAbove();
 		room = earlier?.offsetHeight ?? 0;
@@ -533,7 +548,7 @@
 			rests = now === size ? rests + 1 : 0;
 			size = now;
 			// Earlier messages of a chat shorter than the screen come above the shown ones.
-			const filled = !!box || !thread.hasOlder || !tooShort(el);
+			const filled = held() || !thread.hasOlder || !tooShort(el);
 			if ((known && filled && (moving || rests >= 2)) || performance.now() >= latest) show();
 			else next();
 		};
@@ -580,7 +595,7 @@
 		await frame();
 		while (live() && el && !busy) {
 			const at = thread.messages.findIndex((m) => m.id === built[0]?.id);
-			const hidden = box ? heightAbove() - ABOVE : el.scrollTop;
+			const hidden = held() ? heightAbove() - ABOVE : el.scrollTop;
 			if (at <= 0 || hidden >= NEAR) break;
 			width = el.clientWidth - 2 * SIDE;
 			const next = thread.messages[at - 1];
@@ -608,8 +623,8 @@
 
 	function show(): void {
 		spot = { before: newestDone };
-		// Without a picture there is nothing to hold in place.
-		if (!box) opening = false;
+		// Without an answer there is nothing to hold in place.
+		if (!held()) opening = false;
 		shown = true;
 		if (!holding) return;
 		holding = false;
@@ -712,7 +727,7 @@
 				<p class="refused" role="alert"><button type="button" onclick={() => void sendAgain(m.id)} data-testid="tl-msg-refused">{S.refused}</button></p>
 			{/if}
 		{:else if isPlace || (m && speaks(m))}
-			<div class="bubble-answer" class:first={isPlace === 'first'} class:sizing={!!m && m.id === sizing} style:--w="{width}px" data-testid="tl-answer-bubble">
+			<div class="bubble-answer" class:first={isPlace === 'first'} class:sizing={!!m && m.id === sizing} style:--w="{width}px" data-testid="tl-answer-bubble" use:firstBubble={id === 'picture'}>
 				{#if isPlace}{@render answerPlace(id, m, isPlace === 'first')}{/if}
 				{#if m && speaks(m)}
 					<div class="said">
@@ -746,7 +761,7 @@
 	{/snippet}
 
 	{#if firstAt > 0}
-		<div class="room" style:height={opening && box ? `${room}px` : undefined}>
+		<div class="room" style:height={opening && held() ? `${room}px` : undefined}>
 			<div class="earlier" bind:this={earlier}>
 				{#each items.slice(0, firstAt) as item (item.id)}{@render row(item)}{/each}
 			</div>

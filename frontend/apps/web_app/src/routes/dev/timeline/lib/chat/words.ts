@@ -85,6 +85,14 @@ export function askedWords(markdown: string): string {
 	return words || said;
 }
 
+/**
+ * The app adds its note on medical, financial or legal advice as a line `---` right below the last
+ * sentence. Markdown reads that as the underline of a heading and draws the whole last paragraph large
+ * and bold; an empty line between them makes it the thin line it is meant to be. While the answer
+ * is being written, the line may be the last thing there is.
+ */
+const NOTE_LINE = /([^\n])\n(?=---(?:\n?$|\n\*⚠))/g;
+
 export function shownWords(markdown: string, { pictured, waits, isHere }: Shown): string {
 	return markdown
 		.replace(JSON_BLOCK, (block, json: string) => {
@@ -104,6 +112,7 @@ export function shownWords(markdown: string, { pictured, waits, isHere }: Shown)
 			return /^\s*(?:[-*+>]|\d+[.)]|#{1,6})?\s*$/.test(rest) ? [] : [rest];
 		})
 		.join('\n')
+		.replace(NOTE_LINE, '$1\n\n')
 		.replace(/\n{3,}/g, '\n\n')
 		.trim();
 }

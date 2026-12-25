@@ -36,6 +36,18 @@ describe('a question about a result', () => {
 		expect(askedWords(`Read this\n\n${block('pdf', 'c')}`)).toBe(`Read this\n\n${block('pdf', 'c')}`));
 });
 
+describe('the note on advice below an answer', () => {
+	const note = '*⚠️ This is educational information only.*';
+	it('does not make a heading of the last paragraph', () =>
+		expect(shownWords(`Stretch slowly.\n---\n${note}`, here)).toBe(`Stretch slowly.\n\n---\n${note}`));
+	it('not while it is being written either', () => {
+		expect(shownWords('Stretch slowly.\n---', here)).toBe('Stretch slowly.\n\n---');
+		expect(shownWords('Stretch slowly.\n---\n', here)).toBe('Stretch slowly.\n\n---');
+	});
+	it('leaves a heading that is written this way alone', () =>
+		expect(shownWords('Stretches\n---\nTurn your head.', here)).toBe('Stretches\n---\nTurn your head.'));
+});
+
 describe('what stands above an answer', () => {
 	const image = block('image', 'i');
 	const page = block('code', 'p');

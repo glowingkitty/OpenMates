@@ -72,8 +72,24 @@ const train = (departure: string, arrival: string, duration: string, stops: numb
 });
 const TRAINS = [train('09:14', '12:02', '2h 48m', 1, '39'), train('10:02', '12:31', '2h 29m', 2, '45'), train('11:14', '14:02', '2h 48m', 1, '39')];
 
+/** The app's note on advice stands right below the last sentence, as the server writes it. */
+const LAST = 'Stop when something hurts, and ask a doctor if it stays.';
+const WITH_NOTE = `Turn your head slowly to each side and hold it for ten seconds.\n\n${LAST}\n---\n*⚠️ This is educational information only and not medical advice.*`;
+
+/** A long chat of sentences only, whose newest answer is taller than the screen. */
+const BEGINNING = 'Start with the bed nearest to the house, so you see it every day.';
+const SENTENCES = [BEGINNING, ...Array.from({ length: 16 }, (_, i) => `Bed ${i + 1} needs loose soil, a little compost and water in the evening. Leave a hand's width between the plants, and pull the weeds while they are small.`)].join('\n\n');
+
 const at = Math.floor(Date.now() / 1000) - 900;
+const GARDEN: FinishedChat = {
+	id: randomUUID(), title: 'A garden from nothing', question: 'We have a new garden. What first?', icon: 'leaf', category: 'general_knowledge', answer: SENTENCES, at: at + 120, embeds: [],
+	between: Array.from({ length: 12 }, (_, i) => ({ role: i % 2 ? ('user' as const) : ('assistant' as const), content: i % 2 ? `And what about bed ${i}?` : `Bed ${i + 1} can wait until spring. Cover it with leaves for now.` }))
+};
 const CHATS: FinishedChat[] = [
+	{
+		id: randomUUID(), title: 'Stiff neck in the morning', question: 'What helps against a stiff neck?', icon: 'heart', category: 'medical_health', answer: WITH_NOTE, at: at - 120, embeds: [],
+		events: [{ type: 'focus_mode_deactivated', focus_id: 'health-example', app_id: 'health' }]
+	},
 	{ id: randomUUID(), title: 'Week plan for six rooms', question: 'Who does what in which room this week?', icon: 'calendar', category: 'maker_prototyping', answer: WIDE, at: at - 60, embeds: [] },
 	{ id: randomUUID(), title: 'Three worktops compared', question: 'Oak, laminate or stone for the worktop? We cook a lot.', icon: 'scale', category: 'maker_prototyping', answer: LONG, at, embeds: [] },
 	{
@@ -156,6 +172,27 @@ async function expectBubbles(page: Page, wide: boolean): Promise<void> {
 	await page.setViewportSize(SIZES[0][1]);
 }
 
+/** The app's own notes of a chat that this device has. */
+const notesOf = (page: Page, chatId: string): Promise<number> =>
+	page.evaluate(async (id: string) => {
+		const db = await new Promise<IDBDatabase>((resolve, reject) => {
+			const open = indexedDB.open('chats_db');
+			open.onsuccess = () => resolve(open.result);
+			open.onerror = () => reject(open.error);
+		});
+		try {
+			const store = db.objectStoreNames.contains('saved_messages_v34') ? 'saved_messages_v34' : 'messages';
+			const rows = await new Promise<{ chat_id?: string; role?: string }[]>((resolve, reject) => {
+				const all = db.transaction(store).objectStore(store).getAll();
+				all.onsuccess = () => resolve(all.result);
+				all.onerror = () => reject(all.error);
+			});
+			return rows.filter((row) => row.chat_id === id && row.role === 'system').length;
+		} finally {
+			db.close();
+		}
+	}, chatId);
+
 const scrollTo = (page: Page, end: boolean): Promise<void> =>
 	page.getByTestId('tl-chat-thread').evaluate((el: Element, down: boolean) => el.scrollTo(0, down ? el.scrollHeight : 0), end);
 
@@ -166,12 +203,12 @@ test('timeline: an opened chat reads like a normal chat', async ({ page }: { pag
 	await page.setViewportSize(SIZES[0][1]);
 	await loginToTestAccount(page);
 	const helper = await page.context().newPage();
-	await storeFinishedChats(helper, CHATS);
+	await storeFinishedChats(helper, [...CHATS, GARDEN]);
 	await helper.close();
 	await page.goto('/dev/timeline?day=day');
 	await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
 
-	const [plan, long, skill] = CHATS;
+	const [neck, plan, long, skill] = CHATS;
 	const open = async (chat: FinishedChat): Promise<void> => {
 		await page.setViewportSize(SIZES[0][1]);
 		await page.locator(`[data-testid="tl-card"][data-card-id="${chat.id}"]`).first().click({ timeout: 60_000 });
@@ -181,6 +218,44 @@ test('timeline: an opened chat reads like a normal chat', async ({ page }: { pag
 		await expect(page.getByTestId('tl-open-chat')).toHaveCount(0);
 	};
 	const answer = page.getByTestId('tl-msg-assistant');
+
+	await test.step('a note on advice makes no heading, and a note of the app in the chat is no empty bubble', async () => {
+		await open(neck);
+		await expect(answer).toContainText(LAST);
+		await expect.poll(() => notesOf(page, neck.id), { timeout: 60_000, message: 'the note is on this device' }).toBe(1);
+		await expect(answer.locator('h1, h2, h3'), 'the last sentence is an ordinary one').toHaveCount(0);
+		await expect(answer.locator('hr')).toHaveCount(1);
+		await expect(page.getByTestId('tl-answer-bubble'), 'one answer, one bubble').toHaveCount(1);
+		await scrollTo(page, true);
+		await looks(page, testInfo, 'note-on-advice');
+		await page.setViewportSize(SIZES[0][1]);
+		await page.getByTestId('tl-back').click();
+		await expect(page.getByTestId('tl-card-screen')).toBeHidden();
+	});
+
+	await test.step('a long chat opens at the beginning of its newest answer and then stands still', async () => {
+		for (const [device, size] of SIZES) {
+			await page.setViewportSize(size);
+			await page.locator(`[data-testid="tl-card"][data-card-id="${GARDEN.id}"]`).first().click({ timeout: 60_000 });
+			await expect(page.getByTestId('tl-msg-assistant').last()).toContainText(BEGINNING);
+			await expect(page.getByTestId('tl-msg-assistant').last()).toBeInViewport();
+			const places = await page.getByTestId('tl-chat-thread').evaluate(async (list: Element) => {
+				const seen: number[] = [];
+				for (const until = performance.now() + 4_000; performance.now() < until; ) {
+					const answer = [...list.querySelectorAll('[data-testid="tl-answer-bubble"]')].at(-1);
+					if (answer) seen.push(answer.getBoundingClientRect().top - list.getBoundingClientRect().top);
+					await new Promise((next) => requestAnimationFrame(next));
+				}
+				return { first: seen[0], last: seen.at(-1) ?? NaN, moved: Math.max(...seen) - Math.min(...seen) };
+			});
+			await testInfo.attach(`opens-at-the-answer-${device}.png`, { body: await page.screenshot(), contentType: 'image/png' });
+			expect(places.last, `${device}: the newest answer begins near the top`).toBeGreaterThanOrEqual(0);
+			expect(places.last, `${device}: the newest answer begins near the top`).toBeLessThanOrEqual(220);
+			expect(places.moved, `${device}: nothing moves by itself`).toBeLessThanOrEqual(1);
+			await page.getByTestId('tl-back').click();
+			await expect(page.getByTestId('tl-card-screen')).toBeHidden();
+		}
+	});
 
 	await test.step('a long answer with a list and a table', async () => {
 		await open(long);
