@@ -73,7 +73,7 @@ test('timeline: a well-known name is sent as typed, a private name and number ar
 		await page.getByTestId('tl-type').click();
 		await expect(page.getByTestId('tl-field')).toBeFocused();
 		await page.keyboard.press('ControlOrMeta+A');
-		await page.keyboard.insertText(withMockMarker(words, 'chat_flow_capital'));
+		await page.keyboard.insertText(withMockMarker(words, 'chat_flow_capital', 'slow'));
 		const confirmed = traffic.confirmed.length;
 		await page.getByTestId('tl-send').click();
 		const left = () => traffic.asked.find((content) => content.includes(own));

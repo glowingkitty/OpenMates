@@ -47,6 +47,7 @@
 	});
 	/** Words that share the card with a sentence below them step back a little for it. */
 	const headingSize = $derived.by(() => {
+		if (!open && picture.titled) return [8, 7.3].find((size) => lines(heading, size, 78) === 1) ?? ([6.6, 6].find((size) => lines(heading, size, 78) <= 2) ?? 6);
 		if (!open) return lines(heading, 8, 78) > 1 ? 7.3 : 8;
 		if (command) return fitted(command, 78, 46, [12, 10.5, 9, 8]);
 		if (picture.figure) return fitted(heading, 80, room, [7.8, 7, 6.4]);
@@ -76,10 +77,10 @@
 			extra: picture.layout === 'events' && i ? 2 : 0
 		}))
 	);
-	const atFull = $derived(table || picture.code ? undefined : layPoints(wanted, headTop(headLines)));
+	const atFull = $derived(table || picture.code ? undefined : layPoints(wanted, headTop(headLines), picture.titled));
 	/** A heading of two lines ends after one when the points below it need the room to be read. */
 	const briefHead = $derived.by(() => {
-		if (headLines < 2 || !atFull || !rows.length) return undefined;
+		if (picture.titled || headLines < 2 || !atFull || !rows.length) return undefined;
 		if (atFull.filter(({ text }, i) => text === wanted[i].text).length >= Math.min(2, rows.length)) return undefined;
 		const text = cutText(heading, 78, 1, headingSize * 0.57);
 		const laid = layPoints(wanted, headTop(1));

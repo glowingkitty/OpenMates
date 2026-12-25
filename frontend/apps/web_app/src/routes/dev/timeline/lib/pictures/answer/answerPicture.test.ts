@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { EVERYDAY_ANSWERS, EVERYDAY_QUESTIONS } from '../../../../../../../tests/timeline/helpers/everyday-answers';
 import type { DrawnPicture } from '../../core/types';
 import { lookOf } from '../tint';
-import { answerPicture, drawnAnswer, questionPicture } from './answerPicture';
+import { answerPicture, questionPicture } from './answerPicture';
 import { plain } from './blocks';
 
 const of = (name: string): DrawnPicture => {
@@ -192,21 +192,6 @@ describe('points and sentences are written in full', () => {
 		);
 		expect(picture.layout).toBe('events');
 		expect(cells(picture)).toEqual([['Monday', 'ten new words from the kitchen'], ['Tuesday', 'listen to a short podcast']]);
-	});
-});
-
-describe('an answer as the picture of a card', () => {
-	const table = '| Day | Price |\n|---|---|\n| Monday | 12 € |\n| Tuesday | 14 € |';
-	// contract-test: tooling
-	it('never is the beginning of its sentences', () => {
-		expect(drawnAnswer(['The capital of Germany is Berlin.'], 't')).toBeUndefined();
-		expect(drawnAnswer(['Many people did, and each of them built on others.\n\nThe first ones worked alone.'], 't')).toBeUndefined();
-		expect(drawnAnswer([], 't')).toBeUndefined();
-	});
-	// contract-test: tooling
-	it('stays the table an earlier answer gave when only words follow', () => {
-		expect(drawnAnswer([table], 't')?.rows?.length).toBeGreaterThan(1);
-		expect(drawnAnswer(['You are welcome, have a good trip.', table], 't')).toEqual(drawnAnswer([table], 't'));
 	});
 });
 

@@ -135,6 +135,15 @@ for (const [screen, size] of SCREENS) {
 			await expect(picture, `the person's own message: ${when}`).toContainText(QUESTION);
 			await expect(picture, `the answer is not shown as a message: ${when}`).not.toContainText('Berlin');
 		};
+		/** The answer is one short sentence: the title and that sentence in full, never a cut one. */
+		const expectAnswer = async (when: string): Promise<void> => {
+			await expect(picture, when).toHaveAttribute('data-picture', 'drawn', { timeout: 45_000 });
+			await expect(picture.getByTestId('tl-drawn'), `one picture: ${when}`).toHaveCount(1);
+			await expect(picture.getByTestId('tl-card-bubble'), `it took the place of the message: ${when}`).toHaveCount(0);
+			await expect(picture, `the title: ${when}`).toContainText('Capital of Germany');
+			await expect(picture, `the answer: ${when}`).toContainText('Berlin');
+			await expect(picture, `nothing is cut: ${when}`).not.toContainText('…');
+		};
 		const expectWhole = async (when: string): Promise<void> => {
 			await expect(card, when).toHaveAttribute('data-state', 'done', { timeout: 90_000 });
 			if (when === 'after the answer') {
@@ -144,7 +153,7 @@ for (const [screen, size] of SCREENS) {
 			await expect(page.locator(`[data-testid="tl-card"][data-card-id="${id}"]`), `one card only: ${when}`).toHaveCount(1);
 			await expect(card, when).toContainText('Capital of Germany');
 			await expect(card, when).not.toContainText(/Untitled chat|New chat/);
-			await expectBubble(when);
+			await expectAnswer(when);
 			await card.scrollIntoViewIfNeeded();
 			await settled(page);
 			await testInfo.attach(`new-chat-${screen}-${when}.png`, { body: await page.screenshot(), contentType: 'image/png' });

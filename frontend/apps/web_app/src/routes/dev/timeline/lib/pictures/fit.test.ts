@@ -7,6 +7,11 @@ const list = (...texts: string[]) => texts.map((text) => ({ text, width: 75 }));
 const LONG = 'A nice long afternoon in which you all look at old pictures together';
 
 describe('layPoints', () => {
+	it('shows whole points only when they may not be cut', () => {
+		expect(layPoints(list(LONG, LONG), 28, true)).toEqual([]);
+		expect(layPoints(list('Rosemary', LONG), 11.2, true).map((p) => p.text)).toEqual(['Rosemary']);
+		expect(layPoints(list('Rosemary', 'Thyme', 'Sage'), 17.3, true), 'three names below a title of two lines').toHaveLength(3);
+	});
 	it('lets points run onto a second line and adds one more while there is room', () => {
 		const points = list('Reifen aufpumpen auf 3 bar', 'Bremsbeläge und Licht prüfen', 'Kette ölen');
 		expect(layPoints(points, 0)).toEqual(points.map(({ text }, i) => ({ text, count: i < 2 ? 2 : 1 })));

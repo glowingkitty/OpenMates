@@ -59,9 +59,9 @@ for (const device of DEVICES) {
 		await expect(card, 'it stands under Now').toHaveAttribute('data-hero', 'true');
 		await expect(card).toBeInViewport();
 		await expect(card).toContainText('Capital of Germany');
-		await expect(card.getByTestId('tl-card-pic').first()).toHaveAttribute('data-picture', 'message', { timeout: 45_000 });
-		await expect(card.getByTestId('tl-card-bubble'), 'the own message as one bubble').toHaveCount(1);
-		await expect(card.getByTestId('tl-card-bubble')).toContainText('What is the capital of Germany?');
+		await expect(card.getByTestId('tl-card-pic').first()).toHaveAttribute('data-picture', 'drawn', { timeout: 45_000 });
+		await expect(card.getByTestId('tl-card-pic').first(), 'its title and the short answer').toContainText(/Capital of Germany.*Berlin/s);
+		await expect(card.getByTestId('tl-card-bubble'), 'the own message made room').toHaveCount(0);
 		await picture(page, testInfo, `send-${device.name}-1-card.png`);
 
 		await card.click();

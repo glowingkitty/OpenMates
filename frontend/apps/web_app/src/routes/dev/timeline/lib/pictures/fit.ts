@@ -93,10 +93,12 @@ export interface Point {
 /**
  * The points a small card shows below a heading of height `top`: in full, on up to two lines,
  * as long as there is room. Whole points come before many, so the list ends rather than cutting
- * a third one; only to show at least two is a point set shorter than it needs.
+ * a third one; only to show at least two is a point set shorter than it needs. `whole`: never
+ * cut, not even then.
  */
-export function layPoints(points: readonly Point[], top: number): { text: string; count: number }[] {
+export function layPoints(points: readonly Point[], top: number, whole = false): { text: string; count: number }[] {
 	const height = PAGE_HEIGHT - top;
+	if (whole) return layWhole(points, height);
 	const lay = (most: number) => {
 		const shown: { text: string; count: number }[] = [];
 		let left = height;
@@ -112,6 +114,18 @@ export function layPoints(points: readonly Point[], top: number): { text: string
 	};
 	const shown = lay(MOST_LINES);
 	return shown.length < Math.min(2, points.length) ? lay(1) : shown;
+}
+
+function layWhole(points: readonly Point[], height: number): { text: string; count: number }[] {
+	const shown: { text: string; count: number }[] = [];
+	let left = height;
+	for (const { text, width, extra = 0 } of points) {
+		const count = lines(text, POINT_LETTER / LETTER, width);
+		if (extra + count * POINT_LINE > left) break;
+		shown.push({ text, count });
+		left -= extra + count * POINT_LINE + POINT_GAP;
+	}
+	return shown;
 }
 
 /**

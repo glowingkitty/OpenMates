@@ -49,7 +49,7 @@ const LEAD_UP =
 	/[\s,]*(?:\b(?:is|are|was|costs?|equals|comes to|about|around|roughly|approximately|exactly|only|ist|sind|kostet|kosten|beträgt|betragen|dauert|etwa|rund|ungefähr|circa|ca\.|genau|nur)|[=≈~:])\s*$/i;
 const BOLD = /(?:\*\*|__)(?=\S)(.+?)(?:\*\*|__)/g;
 const QUOTED = /["“„«]([^"“”„«»]{2,140})["”“»]/g;
-const NUMBERED_HEADING =
+export const NUMBERED_HEADING =
 	/^((?:(?:step|day|week|part|phase|tag|schritt|woche|teil)\s+)?\d{1,2})(?:\s*[.):–—-]\s*|\s+)(.*)$/i;
 
 /** Splits a point into its term and the rest: "**Passport**: valid for six months". */
@@ -330,19 +330,6 @@ function choose(blocks: Block[]): Part {
 /** The latest answer of a chat as a picture. `tint` is the seed of its calm colour. */
 export function answerPicture(markdown: string, tint: string): DrawnPicture {
 	return { ...choose(readBlocks(markdown)), tint };
-}
-
-/**
- * The newest answer that can be drawn as something other than its own words: a table, steps, a
- * list, a number, code. Prose is no picture, so an answer of sentences gives none.
- * `answers`: newest first.
- */
-export function drawnAnswer(answers: string[], tint: string): DrawnPicture | undefined {
-	for (const markdown of answers) {
-		const picture = answerPicture(markdown, tint);
-		if (picture.layout !== 'text' && picture.layout !== 'quote') return picture;
-	}
-	return undefined;
 }
 
 /** The title of a chat whose messages say nothing that could be shown. */

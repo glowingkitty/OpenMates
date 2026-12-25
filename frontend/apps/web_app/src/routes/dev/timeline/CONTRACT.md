@@ -202,7 +202,9 @@ Order for the picture of a chat, all on the device from decrypted content:
 
 1. newest real visual (`pictures/real/`): image, video still, page or app preview, map, chart, diagram, document page;
 2. newest result, drawn (`pictures/results/`): `resultPicture(embed, tint): DrawnPicture | undefined`;
-3. latest answer, drawn (`pictures/answer/`): `answerPicture(markdown, tint): DrawnPicture`;
+3. latest answer, drawn (`pictures/answer/`): `cardAnswer(answers, tint)`: a table, code or a figure as
+   it is; any other answer as its short title (else the chat's) and at most three points that make sense
+   alone, never cut; without such a point the title alone (owner, 25 Dec);
    a chat without an answer: `questionPicture(text, tint): DrawnPicture`.
 
 `data/cardPictures.svelte.ts` chooses, `timeline/CardPic.svelte` shows. Kept pictures are read

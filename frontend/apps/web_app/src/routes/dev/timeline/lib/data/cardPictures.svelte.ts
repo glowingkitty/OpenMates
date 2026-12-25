@@ -19,7 +19,7 @@ import { resolveEmbed, resolveEmbedForOpen } from '@openmates/ui/src/services/em
 import { MAX_WIDTH_PREVIEW_THUMBNAIL, proxyImage } from '@openmates/ui/src/utils/imageProxy';
 import { embedsNewestFirst, isVisual, openEmbed, wordsOf, type AnswerMessage, type EmbedReader, type OpenedEmbed } from '../card/result';
 import type { CardPicture, DrawnPicture, TimelineCard } from '../core/types';
-import { drawnAnswer } from '../pictures/answer/answerPicture';
+import { cardAnswer, saysLittle } from '../pictures/answer/cardAnswer';
 import { imageAddress, imageSource } from '../pictures/foundImage';
 import { loadPicture, type LoadedPicture, type PictureOwner } from '../pictures/real/realPicture';
 import { childIds } from '../pictures/results/fields';
@@ -120,7 +120,10 @@ export function pictureOf(card: TimelineCard): ShownPicture | undefined {
 	const real = shown.get(card.chatId);
 	if (real) return real;
 	const words = drawn.get(card.chatId);
-	return words && { kind: 'text', drawn: { ...words, tint: tints.get(card.chatId) ?? tintOf(card) } };
+	if (!words) return undefined;
+	// The chat's title is not kept with the picture, so a new one counts at once.
+	const title = words.titled && !words.heading ? { heading: card.title } : {};
+	return { kind: 'text', drawn: { ...words, ...title, tint: tints.get(card.chatId) ?? tintOf(card) } };
 }
 
 /** The person's first message, while the chat has no picture of its own. A new chat brings it along. */
@@ -279,7 +282,7 @@ async function check(url: string): Promise<void> {
 /** Pages and diagrams drawn from their own source need no request and no turn in the queue. */
 const madeHere = (embed: OpenedEmbed): boolean => typeof embed.content.code === 'string' || embed.kind === 'chart';
 
-const says = (p: Drawn | null | undefined): p is Drawn => !!p && !!(p.heading || p.rows?.length || p.figure || p.code);
+const says = (p: Drawn | null | undefined): p is Drawn => !!p && !!(p.titled || p.heading || p.rows?.length || p.figure || p.code);
 
 /** Beginning of the server's own sentence for an answer that failed (preprocessing_history.py). */
 const FAILED = 'The AI service encountered an error while processing your request.';
@@ -543,22 +546,26 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 			.map((m) => wordsOf(named(m.content)))
 			.filter(Boolean)
 			.reverse();
-		const picture = [result && (await resultPicture(result, chatId, read)), drawnAnswer(answers, chatId)].find(says);
+		const picture = [result && (await resultPicture(result, chatId, read)), cardAnswer(answers, chatId)].find(says);
 		if (gone()) return;
-		if (picture) {
+		// The picture a chat had says more than a title, also when what it was made from is too far back to be found.
+		const had = before?.picture;
+		const more = !!had && ('real' in had || ('drawn' in had && !saysLittle(had.drawn)));
+		if (picture && !(more && saysLittle(picture))) {
 			// A visual that failed to load now keeps its place; it is tried again.
 			if (!(missing && shown.has(chatId))) showDrawn(picture);
 			void keep({ drawn: picture });
 			if (!missing) settle();
 			return;
 		}
-		// The picture a chat had stays, also when what it was made from is too far back to be found.
-		const had = before?.picture;
 		if (had && 'drawn' in had) {
 			showDrawn(had.drawn);
 			void keep({ drawn: had.drawn });
 		} else if (had && 'real' in had && (await showAgain(had.real.embedId))) {
 			void keep({ real: had.real });
+		} else if (picture) {
+			showDrawn(picture);
+			void keep({ drawn: picture });
 		} else {
 			const words = firstOf((await ownMessages(chatId, signal, canWait)).messages);
 			if (gone()) return;
