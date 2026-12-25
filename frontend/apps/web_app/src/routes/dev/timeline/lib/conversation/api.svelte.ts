@@ -1,9 +1,10 @@
 /**
  * The one conversation with the orchestrator (contract module of area D).
  *
- * Until the orchestrator of the back end (chat B) is live on dev, "the conversation" is one
- * real main chat of the user: what the user types or dictates with no card open is sent into
- * it through the input area's send path (personal data is replaced first), and calls run in it. That chat may start and talk to other chats with today's orchestration
+ * "The conversation" is one real main chat of the user: what is typed or dictated while it is
+ * open is sent into it through the input area's send path (personal data is replaced first), and
+ * calls run in it. A question asked on the timeline is not part of it and gets a chat and a card
+ * of its own (`say`). The conversation may start and talk to other chats with today's orchestration
  * rules; its events become "In this answer". Its id is kept on this device only (per user)
  * until the back end gives a synced pointer. Nothing is invented: no answer, no card list,
  * no project switch that did not really happen.
@@ -19,7 +20,7 @@ import { listProjects } from '@openmates/ui/src/services/projectService';
 import type { Message } from '@openmates/ui/src/types/chat';
 import { nav } from '../core/nav.svelte';
 import { routeSaid, routing } from '../data/routing.svelte';
-import { sendParts } from '../input/composerSend';
+import { sendParts, type Part } from '../input/composerSend';
 import { readConsent, sendConsent, watchConsent, type ConsentRecord } from './consentLink';
 import { buildItems, type ConversationItem } from './items';
 import { conversationOnDevice, rememberSender, stopIfChanged, watchSync } from './ready';
@@ -266,9 +267,23 @@ function noteStartedChats(items: readonly ConversationItem[]): void {
 	firstLoadDone = true;
 }
 
+/** A question of its own: a new chat, whose card is the large one under Now from its first moment. */
+async function startNewChat(parts: Part[]): Promise<void> {
+	const newId = crypto.randomUUID();
+	await sendParts(newId, parts, { onLocalMessage: () => (nav.freshCardId = newId) });
+}
+
+/** After `routeSaid` kept a sentence: the orchestrator answers it itself or asks which card is meant. */
+function orchestratorKeepsIt(): boolean {
+	const last = routing.consent ? routing.last : null;
+	return last?.phase === 'asking' || (last?.phase === 'routed' && last.parts[0]?.target === 'conversation');
+}
+
 /**
- * Text typed or dictated with no card open goes to the one conversation. During a call in
- * the conversation it goes into the call (answered by voice); otherwise as a normal message.
+ * Text typed or dictated with no card open. While the conversation is open or a call runs it goes
+ * there: into the call (answered by voice), otherwise as a normal message. On the timeline the
+ * orchestrator finds its card, with the person's yes; in every other case it starts a chat of its
+ * own, which never becomes the conversation and is never put into an unrelated one.
  * Words, pictures and files take the input area's own way: it replaces personal data, encrypts
  * and uploads. When it fails, the input shows why and keeps the words, so nothing is said here.
  */
@@ -278,6 +293,8 @@ export async function say(text: string, attachments: File[] = []): Promise<void>
 	if (!words && !attachments.length) return;
 	const parts = words ? [words, ...attachments] : attachments;
 	const sameSender = rememberSender();
+	// As it is at the tap: the conversation may be closed while the words are checked.
+	const inConversation = nav.drawer || nav.inCall;
 	conversation.busy = true;
 	conversation.error = null;
 	try {
@@ -290,11 +307,21 @@ export async function say(text: string, attachments: File[] = []): Promise<void>
 		// Right after opening, the conversation may still be on its way to this device: the words
 		// wait in the field for it. It is never replaced by a new one while the sync is running.
 		await Promise.race([consentRead, new Promise((resolve) => setTimeout(resolve, CONSENT_WAIT_MS))]);
+		if (!inConversation && !routing.consent) {
+			// Only the account is waited for: a new chat needs nothing that the sync still brings.
+			await conversationOnDevice(() => null, sameSender);
+			await startNewChat(parts);
+			return;
+		}
 		const chatId = await conversationOnDevice(conversationChatId, sameSender);
 		// The sentence may belong to a card; then the answer is written there.
 		if (chatId && (await routeSaid(words, attachments, chatId))) return;
 		// Choosing a card takes a moment as well.
 		stopIfChanged(sameSender);
+		if (!inConversation && !(chatId && orchestratorKeepsIt())) {
+			await startNewChat(parts);
+			return;
+		}
 		if (chatId) {
 			await sendParts(chatId, parts);
 		} else {

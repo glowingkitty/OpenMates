@@ -165,21 +165,8 @@ async function syncSettingsDuringChecks(page: Page, on: boolean): Promise<void> 
 	}, on);
 }
 
-/** Typed words go on in the one conversation; a second card needs a new conversation. */
-async function forgetConversation(page: Page): Promise<boolean> {
-	return page.evaluate(() => {
-		const keys = Object.keys(localStorage).filter((k) => k.startsWith('openmates.timeline.conversation.chat.'));
-		for (const key of keys) localStorage.removeItem(key);
-		return keys.length > 0;
-	});
-}
-
 /** Starts a chat from the timeline and opens its card. */
 async function startChat(page: Page, words: string): Promise<string> {
-	if (await forgetConversation(page)) {
-		await page.goto('/dev/timeline');
-		await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
-	}
 	await type(page, words);
 	return sendAsNewChat(page);
 }
@@ -375,7 +362,6 @@ test('timeline card: open, read, follow up, attach, answer a question', async (
 
 	await test.step('a chat opened while it is being answered says so', async () => {
 		// Leaving the card and coming back: the start of the answer was announced before.
-		await forgetConversation(page);
 		await page.goto('/dev/timeline');
 		await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
 		// Settings that keep arriving let no check finish, so the message is refused in the end.

@@ -9,8 +9,9 @@ import type { ConsoleMessage, Locator, Page, TestInfo, WebSocket } from '@playwr
 const { expect } = require('../../helpers/cookie-audit');
 const { installE2EServerContentOverrideGate, withMockMarker } = require('../../signup-flow-helpers');
 
-const NAME = 'Albert Einstein';
-export const QUESTION: string = withMockMarker(`When was ${NAME} born?`, 'chat_flow_capital', 'instant');
+/** The name of a private person: it must never leave the device. The famous one beside it is sent as typed. */
+const PRIVATE = ['Jana', 'Wolff'];
+export const QUESTION: string = withMockMarker(`${PRIVATE.join(' ')} asks about Albert Einstein: when was he born?`, 'chat_flow_capital', 'instant');
 const VISITS = 20;
 /** The first check loads the model. */
 export const CHECKED_MS = 90_000;
@@ -20,7 +21,7 @@ export const VISITS_MS = 18 * 60_000;
 export interface Watch {
 	/** Frames with the question as the server gets it: the name has to be hidden in them. */
 	sent: number;
-	/** Frames that hold the name itself. */
+	/** Frames that hold any part of the private name. */
 	named: number;
 	/** Checks that did not finish, by the name of their reason. */
 	unfinished: string[];
@@ -32,7 +33,7 @@ export function watch(page: Page): Watch {
 		socket.on('framesent', ({ payload }: { payload: string | Buffer }) => {
 			const words = payload.toString();
 			if (words.includes('born?')) seen.sent += 1;
-			if (words.includes('Einstein')) seen.named += 1;
+			if (PRIVATE.some((part) => words.includes(part))) seen.named += 1;
 		})
 	);
 	page.on('console', (message: ConsoleMessage) => {

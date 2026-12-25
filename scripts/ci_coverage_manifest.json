@@ -789,6 +789,7 @@
         "timeline/timeline-chat-look.spec.ts",
         "timeline/timeline-card-pictures.spec.ts",
         "timeline/timeline-new-chat.spec.ts",
+        "timeline/timeline-own-chats.spec.ts",
         "timeline/timeline-first-screen-iphone.spec.ts",
         "timeline/timeline-first-screen-tap.spec.ts",
         "timeline/timeline-first-screen-tap-laptop.spec.ts",

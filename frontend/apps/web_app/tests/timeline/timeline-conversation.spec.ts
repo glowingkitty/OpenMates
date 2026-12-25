@@ -37,11 +37,8 @@ for (const device of DEVICES) {
 		await handle.click();
 		await expect(page.getByTestId('tl-conversation-empty')).toBeVisible();
 		await picture(page, testInfo, `empty-${device.name}`);
-		await page.getByTestId('tl-conversation-grab').click();
-		await expect(drawer).toHaveCount(0);
-
+		// Words typed while it is open belong to it.
 		await askCapital(page);
-		await handle.click();
 		await expect(answers.last()).toContainText('Berlin', { timeout: 60_000 });
 		await expect(said).toHaveCount(1);
 		await expect(said.first()).toContainText('capital of Germany');
@@ -92,6 +89,7 @@ test('personal data in typed words is replaced before they are sent', async ({ p
 	await loginToTestAccount(page, () => {}, async () => {}, { waitForEditor: false });
 	await openTimeline(page, 'light');
 	const said = page.getByTestId('tl-conversation-user');
+	await page.getByTestId('tl-conversation-handle').click();
 	// The first words start the conversation, the second ones go on in it.
 	for (const [i, address] of ['anna.keller@example.com', 'jonas.brandt@example.com'].entries()) {
 		await page.getByTestId('tl-type').click();
@@ -99,7 +97,6 @@ test('personal data in typed words is replaced before they are sent', async ({ p
 		await page.keyboard.insertText(withMockMarker(`Write to ${address} about the capital`, 'chat_flow_capital', 'fast'));
 		await page.getByTestId('tl-send').click();
 		await expect(page.getByTestId('tl-field')).toHaveCount(0, { timeout: 60_000 });
-		if (i === 0) await page.getByTestId('tl-conversation-handle').click();
 		await expect(said).toHaveCount(i + 1, { timeout: 60_000 });
 		await expect(said.last()).toContainText(/\[EMAIL_\w+\]/);
 		await expect(said.last()).not.toContainText(address);
@@ -120,9 +117,9 @@ test('words said before the sync has brought the conversation wait for it and go
 	});
 	await loginToTestAccount(page, () => {}, async () => {}, { waitForEditor: false });
 	await openTimeline(page, 'light');
+	await page.getByTestId('tl-conversation-handle').click();
 	await askCapital(page);
 	await expect(page.getByTestId('tl-field')).toHaveCount(0, { timeout: 60_000 });
-	await page.getByTestId('tl-conversation-handle').click();
 	await expect(page.getByTestId('tl-conversation-answer').last()).toContainText('Berlin', { timeout: 60_000 });
 	const pointer = (): Promise<string | null> =>
 		page.evaluate((prefix: string) => {
@@ -150,6 +147,7 @@ test('words said before the sync has brought the conversation wait for it and go
 		db.close();
 	});
 	await openTimeline(page, 'light');
+	await page.getByTestId('tl-conversation-handle').click();
 	await page.getByTestId('tl-type').click();
 	await page.getByTestId('tl-field').click();
 	await page.keyboard.insertText(withMockMarker('And how many people live there?', 'chat_flow_capital', 'fast'));
@@ -162,7 +160,6 @@ test('words said before the sync has brought the conversation wait for it and go
 	held = null;
 	for (const pass of waiting) pass();
 	await expect(page.getByTestId('tl-field'), 'sent without another tap').toHaveCount(0, { timeout: 60_000 });
-	await page.getByTestId('tl-conversation-handle').click();
 	const said = page.getByTestId('tl-conversation-user');
 	await expect(said, 'the same conversation goes on').toHaveCount(2, { timeout: 60_000 });
 	await expect(said.last()).toContainText('And how many people live there?');
@@ -201,6 +198,7 @@ test('an answer shows up to three chats and the change of project', async ({ pag
 	// The server part that names the conversation is not live yet. The app notes the chat on this
 	// device when the first words are sent; here that note is pointed at the stored chat.
 	await openTimeline(page, 'light');
+	await page.getByTestId('tl-conversation-handle').click();
 	await askCapital(page);
 	const note = (): Promise<string | undefined> =>
 		page.evaluate((prefix: string) => Object.keys(localStorage).find((key) => key.startsWith(prefix)), POINTER);

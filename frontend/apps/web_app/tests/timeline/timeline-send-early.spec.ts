@@ -14,7 +14,7 @@ const { test, expect } = require('../helpers/cookie-audit');
 const { getTestAccount, installE2EServerContentOverrideGate } = require('../signup-flow-helpers');
 const { skipWithoutCredentials } = require('../helpers/env-guard');
 const { loginToTestAccount } = require('../helpers/chat-test-helpers');
-const { CHECKED_MS, QUESTION, openAndSend, outcome, refused, watch, writeAndSend } = require('./helpers/early-send');
+const { CHECKED_MS, QUESTION, outcome, refused, watch, writeAndSend } = require('./helpers/early-send');
 
 const { email, password, otpKey } = getTestAccount();
 
@@ -110,7 +110,10 @@ test('timeline: a message behind one that is never confirmed is not held for goo
 	await loginToTestAccount(page);
 	await installE2EServerContentOverrideGate(page, 'timeline-send-behind');
 
-	await openAndSend(page);
+	// Two messages of one chat: words typed in the opened conversation. On the timeline each has its own chat.
+	await page.goto('/dev/timeline?day=day&theme=light');
+	await page.getByTestId('tl-conversation-handle').click({ timeout: 60_000 });
+	await writeAndSend(page);
 	expect(await outcome(page), 'the first message goes out').toBe('sent');
 	await expect.poll(() => lost, { timeout: 90_000, message: 'its answer was stored and the confirmation lost' }).toBeGreaterThan(0);
 	const before = seen.sent;

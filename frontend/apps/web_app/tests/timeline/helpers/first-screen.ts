@@ -11,7 +11,6 @@ import type { Page, TestInfo } from '@playwright/test';
 const { test, expect } = require('../../helpers/cookie-audit');
 const { installE2EServerContentOverrideGate, withMockMarker } = require('../../signup-flow-helpers');
 const { loginToTestAccount } = require('../../helpers/chat-test-helpers');
-const { seedShortTalk } = require('./seed-short-talk');
 const { settled } = require('./settled');
 
 const ANSWERED = 'What is the capital of Germany?';
@@ -180,19 +179,18 @@ export async function tappedQuestion(page: Page, testInfo: TestInfo, screen: str
 	await expectStarters(page, STARTERS);
 	await shoot(page, testInfo, `tap-${screen}-2-end`);
 	expectLanded(await moments(page), screen);
-	// One of the questions below asks as well, once. Without the consent for more chats it goes on in the
-	// one conversation (conversation/api.svelte.ts), so there is still one card, and its question is gone.
+	// One of the questions below asks as well, once, in a chat of its own (conversation/api.svelte.ts).
+	// With a second chat the account is no longer new.
+	const firstId = await page.getByTestId('tl-card').getAttribute('data-card-id');
 	await page.getByTestId('tl-starter').first().dblclick();
-	await expectStarters(page, STARTERS.slice(1));
+	await expect(page.getByTestId('tl-card'), 'two taps make one more card').toHaveCount(2, { timeout: 90_000 });
+	await expect(page.getByTestId('tl-starter'), 'the questions to start with are gone').toHaveCount(0);
 	await expect(page.getByTestId('tl-not-sent'), 'it was sent, so nothing says otherwise').toHaveCount(0);
-	await expect(page.getByTestId('tl-card')).toHaveCount(1);
 	await shoot(page, testInfo, `tap-${screen}-3-second`);
-	await page.getByTestId('tl-card').click();
+	await page.locator(`[data-testid="tl-card"]:not([data-card-id="${firstId}"])`).click();
 	const asked = page.getByTestId('tl-msg-user').filter({ hasText: STARTERS[0] });
 	await expect(asked, 'two taps ask once').toHaveCount(1, { timeout: 60_000 });
-	await expect(page.getByTestId('tl-msg-user')).toHaveCount(2);
-	// With a second chat the account is no longer new.
-	await seedShortTalk(page);
+	await expect(page.getByTestId('tl-msg-user'), 'the first question is not in this chat').toHaveCount(1);
 	await page.goto('/dev/timeline?day=day&theme=light');
 	await expect(page.getByTestId('tl-card')).toHaveCount(2, { timeout: 90_000 });
 	await expect(page.getByTestId('tl-starter')).toHaveCount(0);

@@ -50,6 +50,7 @@ test('a result in the conversation opens from the drawer and closes back to it',
 	// The app notes the conversation's chat on this device with the first words; the note is
 	// then pointed at the stored chat, as in timeline-conversation.spec.ts.
 	await openTimeline(page, 'light');
+	await page.getByTestId('tl-conversation-handle').click();
 	await askCapital(page);
 	const note = (): Promise<string | undefined> =>
 		page.evaluate((prefix: string) => Object.keys(localStorage).find((key) => key.startsWith(prefix)), POINTER);
