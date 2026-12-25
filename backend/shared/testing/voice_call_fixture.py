@@ -10,6 +10,7 @@ import asyncio
 import base64
 import os
 import struct
+import time
 from typing import Any
 
 from backend.shared.providers.live_voice import LiveVoiceCapabilities
@@ -101,6 +102,7 @@ class IsolatedVoxtralVoiceFixture:
         self._audio_bytes = 0
         self._mic_started = False
         self._mic_answered = False
+        self._last_voice = 0.0
 
     async def open(self) -> None:
         return None
@@ -110,6 +112,12 @@ class IsolatedVoxtralVoiceFixture:
         # Silent fixture microphone chunks must never invent a user request.
         voiced = any(abs(sample) >= 128 for (sample,) in struct.iter_unpack("<h", pcm[:len(pcm) // 2 * 2]))
         if voiced:
+            now = time.monotonic()
+            # Speech after a long pause is the same question asked once more.
+            if self._mic_answered and now - self._last_voice > 8:
+                self._audio_bytes = 0
+                self._mic_started = self._mic_answered = False
+            self._last_voice = now
             self._audio_bytes += len(pcm)
         if self._audio_bytes >= 3200 and not self._mic_started:
             self._mic_started = True

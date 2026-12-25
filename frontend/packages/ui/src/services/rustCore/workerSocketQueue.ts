@@ -5,6 +5,7 @@ import { SOCKET_FRAME_MAX_BYTES, SOCKET_FRAME_MAX_COUNT, validSocketFrameSummary
 import type { SocketFrameSummary } from "./socketFramesProtocol";
 import type { WorkerRuntimeState } from "./workerRuntimeState";
 import { project, retireOriginalClient } from "./workerRuntimeState";
+import type { RustClient } from "./workerRuntimeTypes";
 
 /** Hard caps of the queue; an overflow clears it and the page must re-admit its chat window. */
 export const SOCKET_QUEUE_MAX_FRAMES = 2048;
@@ -18,6 +19,15 @@ export interface PendingSocketQueue {
   drainedChats: Map<string, number>;
   drainedIgnored: number;
 }
+
+const socketFeeds = new WeakMap<RustClient, number>();
+let lastSocketFeed = 0;
+
+/** Notes that this admitted Client took server chat frames from the page (or admitted a chat); refused frames do not count. */
+export const markSocketFed = (client: RustClient): void => { socketFeeds.set(client, ++lastSocketFeed); };
+
+/** Position of the Client's latest feed; 0 when the page never fed it. */
+export const socketFeedOf = (client: RustClient): number => socketFeeds.get(client) ?? 0;
 
 export const newSocketQueue = (): PendingSocketQueue => ({ frames: [], bytes: 0, drainedChats: new Map(), drainedIgnored: 0 });
 

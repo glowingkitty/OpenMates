@@ -8,6 +8,9 @@ import subprocess
 from typing import Callable
 
 VOICE_RECOVERY_SPEC = "voice-call.spec.ts"
+VOICE_RECOVERY_SPECS = frozenset(
+    {VOICE_RECOVERY_SPEC, "voice-call-timeline-turns.spec.ts"}
+)
 _PRIVATE_ENDPOINTS = {
     "S3_ENDPOINT_URL": "http://storage.ci.test:9000",
     "CMS_URL": "http://cms:8055",
@@ -110,7 +113,7 @@ def activate_isolated_voice_recovery_epoch(
 ) -> dict:
     """Require the exact isolated voice stack before invoking product cutover."""
     require_runner()
-    if spec_name != VOICE_RECOVERY_SPEC:
+    if spec_name not in VOICE_RECOVERY_SPECS:
         raise RuntimeError("Voice recovery epoch requires the exact voice browser spec")
     profile = json.loads(compose_path.read_text())
     services = profile.get("services", {})

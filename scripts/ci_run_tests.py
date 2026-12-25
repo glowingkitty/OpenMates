@@ -32,7 +32,7 @@ from datetime import datetime, timedelta, timezone
 
 from ci_voice_recovery_epoch import (
     AUTHORED_MEDIA_RECOVERY_SPEC,
-    VOICE_RECOVERY_SPEC,
+    VOICE_RECOVERY_SPECS,
     activate_isolated_authored_media_recovery_epoch,
     activate_isolated_voice_recovery_epoch,
 )
@@ -2767,7 +2767,7 @@ def run_e2e(
                                 activate_isolated_marker_chat_epoch(name)
                             )
                         recovery_epoch_receipt = marker_chat_epoch_receipt
-                    if name == VOICE_RECOVERY_SPEC:
+                    if name in VOICE_RECOVERY_SPECS:
                         if voice_chat_epoch_receipt is None:
                             voice_chat_epoch_receipt = (
                                 activate_isolated_voice_recovery_epoch(

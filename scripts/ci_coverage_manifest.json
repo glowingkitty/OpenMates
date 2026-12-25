@@ -742,6 +742,7 @@
         "voice-call-timeline-camera.spec.ts",
         "voice-call-timeline-notice.spec.ts",
         "voice-call-timeline-again.spec.ts",
+        "voice-call-timeline-turns.spec.ts",
         "voice-call-timeline-press.spec.ts",
         "voice-call-ambient-sounds.spec.ts",
         "voice-call-opening.spec.ts",
@@ -923,6 +924,7 @@
         "voice-call-timeline-camera.spec.ts",
         "voice-call-timeline-notice.spec.ts",
         "voice-call-timeline-again.spec.ts",
+        "voice-call-timeline-turns.spec.ts",
         "voice-call-timeline-press.spec.ts",
         "cli-recovery-fixtures.spec.ts",
         "rust-core-browser-session.spec.ts",
@@ -1077,6 +1079,7 @@
         "voice-call-timeline-camera.spec.ts",
         "voice-call-timeline-notice.spec.ts",
         "voice-call-timeline-again.spec.ts",
+        "voice-call-timeline-turns.spec.ts",
         "voice-call-timeline-press.spec.ts"
       ]
     },

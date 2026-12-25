@@ -16,7 +16,7 @@
 import type { WorkerRuntimeState } from '../workerRuntimeState';
 import { retireOriginalClient, runClientPhase } from '../workerRuntimeState';
 import type { RustClient } from '../workerRuntimeTypes';
-import { drainPendingSocketFrames } from '../workerSocketQueue';
+import { drainPendingSocketFrames, socketFeedOf } from '../workerSocketQueue';
 import { traceWorker } from '../workerTrace';
 
 /** Admitted session identity of a borrowed client (read while idle). */
@@ -141,6 +141,13 @@ export interface BorrowOptions {
 	 */
 	readonly prefer?: object;
 	/**
+	 * `borrowCoreClient` only: prefer the client the page feeds with server chat frames.
+	 * A page can hold a second admitted client that is never fed (the first session check
+	 * leaves one for the main page to adopt); its chat versions stand still, so the server
+	 * refuses what is built on them. When no client is fed, any client is lent.
+	 */
+	readonly socketFed?: boolean;
+	/**
 	 * When the dispatcher is busy only with an open send, lend its client as one
 	 * more serialized client phase between the send's own phases. For server
 	 * frames that must not wait for a whole streamed turn (live Project commits).
@@ -152,6 +159,16 @@ function matches(rt: WorkerRuntimeState, principal: string): boolean {
 	const expected = rt.configuration.expectedPrincipal;
 	return !rt.disposed && !!rt.client && rt.configuration.admission === 'existing_key' && !!expected
 		&& expected.toLowerCase() === principal.toLowerCase();
+}
+
+/** The principal's client that was fed with server chat frames last, if any. */
+function socketFedClient(principal: string): RustClient | undefined {
+	let fed: RustClient | undefined;
+	for (const rt of sources) {
+		if (!rt.client || !matches(rt, principal)) continue;
+		if (socketFeedOf(rt.client) > (fed ? socketFeedOf(fed) : 0)) fed = rt.client;
+	}
+	return fed;
 }
 
 /** Applies queued frames on every idle dispatcher of the principal (each drain holds that dispatcher busy). */
@@ -256,13 +273,15 @@ async function borrowBetweenSendPhases(principal: string, options: BorrowOptions
  * `observeBusy` is told, per refused attempt, which dispatcher state was busy.
  */
 export async function borrowCoreClient(principal: string, signal: AbortSignal, timeoutMs: number,
-	observeBusy?: (reason: string) => void, options: BorrowOptions = {}): Promise<CoreClientBorrow | CoreBorrowRefusal> {
+	observeBusy?: (reason: string) => void, requested: BorrowOptions = {}): Promise<CoreClientBorrow | CoreBorrowRefusal> {
 	const deadline = Date.now() + timeoutMs;
 	const held = new Set<WorkerRuntimeState>();
 	const holdUntil = Date.now() + Math.min(HOLD_MAX_MS, timeoutMs);
 	try {
 		for (;;) {
 			if (signal.aborted) throw new Error('cancelled');
+			const options: BorrowOptions = requested.socketFed === true && requested.prefer === undefined
+				? { ...requested, prefer: socketFedClient(principal) } : requested;
 			// Drain first, then borrow with the same busy/admission checks; the borrow is
 			// refused while frames are still queued, so a lent client has applied them all.
 			if (options.drainSocketFrames === true) await drainIdleSources(principal);

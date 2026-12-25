@@ -58,7 +58,7 @@ function isObject(value: unknown): value is Record<string, unknown> {
 
 const defaultDeps = (): VoiceTurnDeps => ({
 	borrow: (principal, signal, timeoutMs, drainSocketFrames) =>
-		borrowCoreClient(principal, signal, timeoutMs, undefined, { drainSocketFrames })
+		borrowCoreClient(principal, signal, timeoutMs, undefined, { drainSocketFrames, socketFed: true })
 });
 
 export function createVoiceTurnHandlers(principal: string, deps: VoiceTurnDeps,

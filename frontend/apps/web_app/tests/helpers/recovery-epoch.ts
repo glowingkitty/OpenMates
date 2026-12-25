@@ -15,7 +15,10 @@ const root = path.resolve(__dirname, '../../../../..');
 // New spec registration is candidate source, while the runner harness remains
 // separately frozen. Reuse its existing guarded transition from this candidate
 // so this regression always exercises recovery, even before registration lands.
-export function ensureIsolatedRecoveryEpoch(specName: string): void {
+// Calls run on the stack with speech workers and storage, which has its own
+// guarded transition; its specs are listed in VOICE_RECOVERY_SPECS
+// (scripts/ci_voice_recovery_epoch.py).
+export function ensureIsolatedRecoveryEpoch(specName: string, stack: 'marker' | 'voice' = 'marker'): void {
   expect(process.env.GITHUB_ACTIONS).toBe('true');
   expect(process.env.OPENMATES_CI_ISOLATED).toBe('1');
   const compose = path.join(root, 'test-results/ci-private/compose.json');
@@ -42,8 +45,11 @@ asyncio.run(main())
     'api', 'python', '-c', probe], { cwd: root, encoding: 'utf8', timeout: 60_000 }).trim().split('\n').at(-1));
   let state = readState();
   if (state.protocol_epoch === 0) {
-    execFileSync('python3', ['-c',
-      `import sys; sys.path.insert(0, 'scripts'); from ci_run_tests import activate_isolated_marker_chat_epoch; activate_isolated_marker_chat_epoch(${JSON.stringify(specName)})`],
+    const name = JSON.stringify(specName);
+    const activate = stack === 'voice'
+      ? `import ci_run_tests as r; r.activate_isolated_voice_recovery_epoch(${name}, compose_path=r.COMPOSE_PATH, require_runner=r.require_runner, compose=r.compose)`
+      : `from ci_run_tests import activate_isolated_marker_chat_epoch; activate_isolated_marker_chat_epoch(${name})`;
+    execFileSync('python3', ['-c', `import sys; sys.path.insert(0, 'scripts'); ${activate}`],
     { cwd: root, env: { ...process.env, OPENMATES_CI_SOURCE_ROOT: root }, encoding: 'utf8', timeout: 90_000 });
     state = readState();
   }
