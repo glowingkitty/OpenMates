@@ -1,6 +1,7 @@
 <!-- MoreBands: the further parts of a large picture, each on its own colour. The same for every template. -->
 <script lang="ts">
-	import { paint, type Colours, type Role } from './colours';
+	import { bandRoles } from './bandRoles';
+	import { paint, type Colours } from './colours';
 	import { fit, wide, words } from './fitText';
 	import type { Band, InfoSize } from './types';
 
@@ -8,18 +9,21 @@
 		bands = [],
 		size,
 		colours,
-		from
+		from,
+		before
 	}: {
 		bands?: Band[];
 		size: InfoSize;
 		colours: Colours;
 		/** How many of the changing colours the template has used before these parts. */
 		from: number;
+		/** The ground of the part above these, so that the first one differs from it. */
+		before?: string;
 	} = $props();
 
 	const large = $derived(size === 'large');
-	const ROLES: Role[] = ['c', 'd', 'a', 'b'];
-	const tone = (i: number) => colours[ROLES[(i + from + ROLES.length) % ROLES.length]];
+	const shown = $derived(bands.slice(0, large ? 6 : 4));
+	const roles = $derived(bandRoles(colours, shown.length, from, before));
 	/** Room for words in units of the drawing. */
 	const width = $derived(large ? 370 : 150);
 	/** Beside a symbol, beside a value, and in a tile. */
@@ -29,8 +33,8 @@
 	const most = (items: { v: number }[]) => Math.max(...items.map((item) => item.v), 1);
 </script>
 
-{#each bands.slice(0, large ? 6 : 4) as band, i (i)}
-	<section class="band" style={paint(tone(i))} data-band={band.kind}>
+{#each shown as band, i (i)}
+	<section class="band" style={paint(colours[roles[i]])} data-band={band.kind}>
 		{#if band.kind === 'number'}
 			<div class="row">
 				<div class="grow">
