@@ -1,6 +1,7 @@
 /**
  * Sign-in and start of /dev/timeline, self-contained (the main page `routes/+page.svelte` is
  * not mounted here). Mirrors its boot order without changing it:
+ *   with a master key the choices kept on this device (`readDeviceChoices`), before anything connects;
  *   local master key + profile -> optimistic auth, then the server check (`checkAuth`);
  *   otherwise `initialize()`; IndexedDB + chat keys (`cryptoReady`) in parallel.
  * The WebSocket connects by itself once `authStore.isAuthenticated` is true, and
@@ -21,6 +22,7 @@ import {
 	chatSyncService
 } from '@repo/ui';
 import { bindAccountCore } from './accountCore';
+import { CHOICES_UNREAD, readDeviceChoices } from './deviceChoices';
 
 export type Phase = 'checking' | 'signedOut' | 'signedIn';
 
@@ -45,6 +47,13 @@ function watchAuth(): void {
 	});
 }
 
+/** Nobody is let in while the choices about AI models and servers are unknown. */
+function refuse(): void {
+	session.error = CHOICES_UNREAD;
+	session.phase = 'signedOut';
+	watchAuth();
+}
+
 /** Runs beside the first paint; the timeline never waits for it. */
 function bindCore(): void {
 	void bindAccountCore(() => session.phase === 'signedIn');
@@ -54,6 +63,7 @@ export async function boot(): Promise<void> {
 	session.phase = 'checking';
 	session.error = null;
 	try {
+		if ((await getKeyFromStorage()) && !(await readDeviceChoices())) return refuse();
 		const local = await hasLocalAuth();
 		if (local) {
 			if (get(forcedLogoutInProgress)) resetForcedLogoutInProgress();
@@ -91,6 +101,8 @@ export async function loginSucceeded(detail: LoginSuccessDetail): Promise<void> 
 	}
 	const { isInSignupProcess } = await import('@openmates/ui/src/stores/signupState');
 	if (get(isInSignupProcess)) isInSignupProcess.set(false);
+	if (!(await readDeviceChoices())) return refuse();
+	session.error = null;
 	const id = detail.user?.id;
 	if (id) userProfile.update((p) => ({ ...p, user_id: id }));
 	setAuthenticatedState();
