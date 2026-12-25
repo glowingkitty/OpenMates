@@ -24,6 +24,9 @@ import { S } from './strings';
 const HIGHLIGHT = 'tl-private';
 /** A pause in typing; after a space or a full stop the words are looked at right away. */
 const PAUSE_MS = 400;
+/** A check that did not finish is made again after this time, and at most this often in all. */
+const AGAIN_MS = 1_000;
+const MAX_TRIES = 5;
 
 export interface Mark {
 	detail: PrivateDetail;
@@ -32,7 +35,7 @@ export interface Mark {
 
 export const marked = $state({
 	marks: [] as Mark[],
-	/** Different details in the words that will be hidden. */
+	/** Different details in the words that will be hidden; 0 also when the check could not finish, as there may be more. */
 	count: 0,
 	/** Start of the detail whose menu is open. */
 	open: null as number | null
@@ -43,6 +46,8 @@ let here: FieldText = { text: '', pieces: [] };
 let found: PIIMatch[] = [];
 let round = 0;
 let timer: ReturnType<typeof setTimeout> | undefined;
+/** Checks of these words that did not finish, one after the other. */
+let tries = 0;
 
 /** Words shared this time, for each place that has its own draft. In a call nothing is shared: what is found is always hidden. */
 const shared = new SvelteMap<string, SharedWord[]>();
@@ -81,7 +86,7 @@ function draw(): void {
 		const range = ranges[i];
 		return range ? [{ detail, lines: lineBoxes(range, origin) }] : [];
 	});
-	marked.count = countOf(details);
+	marked.count = tries < MAX_TRIES ? countOf(details) : 0;
 	if (marked.open !== null && !details.some((d) => d.start === marked.open)) marked.open = null;
 	if (typeof Highlight === 'undefined' || !CSS.highlights) return;
 	CSS.highlights.set(HIGHLIGHT, new Highlight(...ranges.filter((r): r is Range => !!r)));
@@ -100,7 +105,7 @@ async function look(): Promise<void> {
 	if (input.onTheWay.length > 0 || !get(personalDataStore.enhancementReady)) return;
 	if (!text.trim() || !get(personalDataStore.settings).masterEnabled) return publish([]);
 	try {
-		const [{ detectPIIForWeb, isWebPIIModelEnabled }, { mergeWebPIIMatches }, { carryOverModelMatches }] = await Promise.all([
+		const [{ detectPIIForWeb, isWebPIIModelEnabled, webPIIDetectorState }, { mergeWebPIIMatches }, { carryOverModelMatches }] = await Promise.all([
 			detector(),
 			import('@openmates/ui/src/components/enter_message/services/webPIIMatches'),
 			import('@openmates/ui/src/components/enter_message/services/piiModelCarryOver')
@@ -125,16 +130,31 @@ async function look(): Promise<void> {
 			keep,
 			known
 		);
-		// A slow model goes on in the background and says so when it is done (see `watchDetector`).
-		if (current()) publish(late ? withNames(result.found) : result.found);
+		if (!current()) return;
+		// Without the model there are only the finds of the patterns: names can be missing.
+		const unfinished = late || (isWebPIIModelEnabled() && get(webPIIDetectorState).status === 'error');
+		if (!unfinished) tries = 0;
+		publish(unfinished ? withNames(result.found) : result.found);
+		// A slow model often says when it is done (see `watchDetector`), but not always.
+		if (unfinished) lookAgain();
 	} catch (error) {
-		// The reason can hold the words themselves, so only its name is written down. New settings
-		// drop a running check and are the signal to look again.
+		// The reason can hold the words themselves, so only its name is written down.
 		console.info('[timeline/input] looking for private details stopped', error instanceof Error ? error.name : 'unknown');
+		// The model started over during the check. New settings are a signal to look again, but it can come too early.
+		if (current()) lookAgain();
 	}
 }
 
+/** After a check that did not finish. When the last try is used up, the line no longer gives a number. */
+function lookAgain(): void {
+	if (++tries >= MAX_TRIES) return draw();
+	clearTimeout(timer);
+	timer = setTimeout(() => void look(), AGAIN_MS);
+}
+
+/** Something changed, so the tries are counted from the start. */
 function lookSoon(afterMs: number): void {
+	tries = 0;
 	clearTimeout(timer);
 	timer = setTimeout(() => void look(), afterMs);
 }
@@ -196,6 +216,7 @@ export function markPrivate(node: HTMLElement): { destroy: () => void } {
 			for (const off of offs) off();
 			clearTimeout(timer);
 			round++;
+			tries = 0;
 			field = null;
 			found = [];
 			Object.assign(marked, { marks: [], count: 0, open: null });

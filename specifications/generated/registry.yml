@@ -1046,7 +1046,7 @@ specifications:
     version: 6
     status: approved
     path: features/pii-protection
-    fingerprint: e51d3cd48014a39b0d709a1dc3f466dcad46fd8a758138c3b22c8e200c366201
+    fingerprint: afca7db723cdce9f9bd661e6b56ede5b352ce8c02f3d0b746a899d507e2dae66
     required_applies_to:
     - cli
     - gui.web
@@ -14279,7 +14279,7 @@ assertions:
     specification: feature.pii-protection@6
     specification_id: feature.pii-protection
     type: privacy
-    fingerprint: 90c48e67cac29d63962a013ff7b5f6f6479512bcb477a45d1cf146ba2d632e21
+    fingerprint: ff275dbdf8d513a025364e23b3326e9aa9fb85867c01c8bff92edd1ceb2f6f0c
     required_applies_to:
     - cli
     - gui.web

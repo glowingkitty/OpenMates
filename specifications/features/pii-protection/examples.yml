@@ -241,6 +241,16 @@ timeline_quiet_marks:
     given: The person presses send before a phone number in the text was marked.
     when: The check finds the number while the message is being sent.
     then: The number is replaced by a placeholder and the message goes out without a second press.
+  - id: timeline-check-starts-over
+    assertion_ids: [pii.composer.timeline-quiet-marks]
+    given: The person types a name and an email address right after opening the timeline, and the on-device model starts over during the check.
+    when: Nothing more is typed.
+    then: The check is made again and both are marked, without a change of the words.
+  - id: timeline-model-never-answers
+    assertion_ids: [pii.composer.timeline-quiet-marks]
+    given: The on-device model never answers; the text holds a name and an email address.
+    when: The tries while typing are used up, and the person presses send.
+    then: The email address stays marked and no line gives a number. The message does not go out, the words stay in the field and the person is told.
   - id: timeline-sent-bubble
     assertion_ids: [pii.composer.timeline-quiet-marks]
     given: A question with a name, an email address and a phone number was sent from the timeline, all three hidden.

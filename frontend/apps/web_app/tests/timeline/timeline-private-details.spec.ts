@@ -8,11 +8,13 @@
  */
 export {};
 import type { Browser, Locator, Page, TestInfo, WebSocket } from '@playwright/test';
+import type { Device } from './helpers/webkit-devices';
 
 const { test, expect } = require('../helpers/cookie-audit');
 const { getTestAccount, installE2EServerContentOverrideGate, withMockMarker } = require('../signup-flow-helpers');
 const { skipWithoutCredentials } = require('../helpers/env-guard');
 const { loginToTestAccount } = require('../helpers/chat-test-helpers');
+const { keepNotes, sendWhileSilent, silentModel, takeNotes } = require('./helpers/private-check-notes');
 const { settled } = require('./helpers/settled');
 const { IPHONE, IPAD, launchWebkit, signedInDevice } = require('./helpers/webkit-devices');
 
@@ -23,7 +25,8 @@ const MAIL = 'jana.wolff@example.org';
 const NUMBER = '+49 151 23456789';
 const WORDS = `${START} ${NAME}, ${MAIL} or ${NUMBER} about the garden.`;
 /** Remembering a name is saved in the account, so the second test needs another one. */
-const OTHER_WORDS = WORDS.replace(NAME, 'Lena Brandt');
+const OTHER_NAME = 'Lena Brandt';
+const OTHER_WORDS = WORDS.replace(NAME, OTHER_NAME);
 const PHONE = { width: 390, height: 844 };
 const SIZES = [['phone', PHONE], ['tablet', { width: 820, height: 1180 }], ['laptop', { width: 1280, height: 800 }]] as const;
 /** The first check loads the model. */
@@ -94,6 +97,25 @@ async function pictures(page: Page, testInfo: TestInfo, name: string, still: () 
 	}
 	await page.emulateMedia({ colorScheme: 'light' });
 	await page.setViewportSize(PHONE);
+}
+
+/** With the field open: the private name beside a famous one is marked, a famous name alone is not. */
+async function famousName(page: Page, testInfo: TestInfo, name: string, pictures = ''): Promise<void> {
+	const both = `${name} asks about Albert Einstein`;
+	await page.keyboard.press('ControlOrMeta+a');
+	await page.keyboard.insertText(both);
+	await expect(field(page)).toHaveText(both);
+	// The one mark shows that the check has finished with these very words.
+	await expect(line(page)).toHaveText('1 private detail hidden from the AI', { timeout: CHECKED_MS });
+	await expect(mark(page, 'name')).toHaveCount(1);
+	const [marked, words] = [await mark(page, 'name').boundingBox(), await field(page).boundingBox()];
+	expect(marked && words && marked.x - words.x, 'the mark is on the private name, the first in the field').toBeLessThan(40);
+	await picture(page, testInfo, `${pictures}famous-and-private-name`);
+	await page.keyboard.press('ControlOrMeta+a');
+	await page.keyboard.insertText('When was Albert Einstein born?');
+	await expect(field(page)).toHaveText('When was Albert Einstein born?');
+	await expect(line(page)).toHaveCount(0);
+	await picture(page, testInfo, `${pictures}famous-name`);
 }
 
 /** One tap on send, and the field gives the words up: they went out. */
@@ -171,21 +193,7 @@ test('timeline: private details are marked while typing, and one tap sends witho
 	});
 
 	await test.step('a famous name is not marked, a private one is', async () => {
-		const both = `${NAME} asks about Albert Einstein`;
-		await page.keyboard.press('ControlOrMeta+a');
-		await page.keyboard.insertText(both);
-		await expect(field(page)).toHaveText(both);
-		// The one mark shows that the check has finished with these very words.
-		await expect(line(page)).toHaveText('1 private detail hidden from the AI', { timeout: CHECKED_MS });
-		await expect(mark(page, 'name')).toHaveCount(1);
-		const [marked, words] = [await mark(page, 'name').boundingBox(), await field(page).boundingBox()];
-		expect(marked && words && marked.x - words.x, 'the mark is on the private name, the first in the field').toBeLessThan(40);
-		await picture(page, testInfo, 'famous-and-private-name');
-		await page.keyboard.press('ControlOrMeta+a');
-		await page.keyboard.insertText('When was Albert Einstein born?');
-		await expect(field(page)).toHaveText('When was Albert Einstein born?');
-		await expect(line(page)).toHaveCount(0);
-		await picture(page, testInfo, 'famous-name');
+		await famousName(page, testInfo, NAME);
 		await write(page, WORDS);
 		await expect(line(page)).toHaveText('3 private details hidden from the AI', { timeout: CHECKED_MS });
 	});
@@ -228,27 +236,60 @@ test('timeline: private details are marked while typing, and one tap sends witho
 	});
 });
 
-// contract-test: supporting surface=gui.web assertions=pii.composer.timeline-quiet-marks
+/** The marks and the menu on one device; when the marks stay away, the result says what the page did instead. */
+async function onDevice(browser: Browser, device: Device, testInfo: TestInfo, prefix: string): Promise<void> {
+	const { context, page } = await signedInDevice(browser, device);
+	const notes = takeNotes(page);
+	await installE2EServerContentOverrideGate(page, 'timeline-private-details');
+	await page.goto(`${process.env.PLAYWRIGHT_TEST_BASE_URL || ''}/dev/timeline?day=day&theme=light`);
+	await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 90_000 });
+	await write(page, OTHER_WORDS);
+	try {
+		await expect(line(page)).toHaveText('3 private details hidden from the AI', { timeout: CHECKED_MS });
+	} catch (error) {
+		await keepNotes(page, testInfo, `${prefix}${device.name}`, notes);
+		throw error;
+	}
+	await tap(page, 'number', true);
+	await expect(menu(page).getByRole('menuitem')).toHaveText(['Share this time', 'Never hide this number']);
+	await menuAbove(page, 'number');
+	await picture(page, testInfo, `${prefix}${device.name}`);
+	if (device === IPHONE) {
+		await page.keyboard.press('Escape');
+		await expect(menu(page)).toHaveCount(0);
+		await famousName(page, testInfo, OTHER_NAME, prefix);
+	}
+	await context.close();
+}
+
+// contract-test: supporting surface=gui.web assertions=pii.composer.timeline-quiet-marks,pii.web.local-bounded-inference
+test('timeline: with a name model that never answers, the message does not go out', async ({ page }: { page: Page }, testInfo: TestInfo) => {
+	test.setTimeout(10 * 60_000);
+	skipWithoutCredentials(test, email, password, otpKey);
+	await page.setViewportSize(PHONE);
+	await silentModel(page);
+	const notes = takeNotes(page);
+	await loginToTestAccount(page);
+	await installE2EServerContentOverrideGate(page, 'timeline-private-details');
+	await page.goto('/dev/timeline?day=day');
+	await write(page, OTHER_WORDS);
+	// Mail address and number are found without the model; the name is not.
+	await expect(mark(page, 'number').first()).toBeVisible({ timeout: CHECKED_MS });
+	await expect(mark(page, 'name')).toHaveCount(0);
+	await expect(line(page), 'no number of hidden details while names can be missing').toHaveCount(0, { timeout: CHECKED_MS });
+	await picture(page, testInfo, 'silent-model-field');
+	await sendWhileSilent(page, testInfo, 'silent-model', notes, START, [...OTHER_NAME.split(' '), MAIL, NUMBER]);
+	await expect(field(page), 'the words stay in the field').toContainText(OTHER_NAME);
+});
+
+// contract-test: supporting surface=gui.web assertions=pii.composer.timeline-quiet-marks,pii.composer.known-people-not-private
 // eslint-disable-next-line no-empty-pattern -- Playwright demands a pattern here; the page is of another engine
 test("timeline: the same marks and menu in Safari's engine on iPhone and iPad", async ({}, testInfo: TestInfo) => {
-	test.setTimeout(8 * 60_000);
+	test.setTimeout(14 * 60_000);
 	skipWithoutCredentials(test, email, password, otpKey);
 	const browser: Browser = await launchWebkit();
 	try {
-		for (const device of [IPHONE, IPAD]) {
-			await test.step(device.name, async () => {
-				const { context, page } = await signedInDevice(browser, device);
-				await page.goto(`${process.env.PLAYWRIGHT_TEST_BASE_URL || ''}/dev/timeline?day=day&theme=light`);
-				await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 90_000 });
-				await write(page, OTHER_WORDS);
-				await expect(line(page)).toHaveText('3 private details hidden from the AI', { timeout: CHECKED_MS });
-				await tap(page, 'number', true);
-				await expect(menu(page).getByRole('menuitem')).toHaveText(['Share this time', 'Never hide this number']);
-				await menuAbove(page, 'number');
-				await picture(page, testInfo, `webkit-${device.name}`);
-				await context.close();
-			});
-		}
+		for (const device of [IPHONE, IPAD]) await test.step(device.name, () => onDevice(browser, device, testInfo, 'webkit-'));
 	} finally {
 		await browser.close();
 	}

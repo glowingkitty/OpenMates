@@ -8467,7 +8467,7 @@ features:
       - frontend/packages/ui/src/components/enter_message/handlers/sendHandlers.lifecycle.test.ts
       - frontend/packages/ui/src/stores/__tests__/personalDataStore.test.ts
       - frontend/packages/ui/src/components/enter_message/services/__tests__/embedContentRedaction.test.ts
-      unit_test_files: 27
+      unit_test_files: 28
     apple:
       status: partial
       source: tests
