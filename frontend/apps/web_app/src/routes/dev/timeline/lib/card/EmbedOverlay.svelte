@@ -13,7 +13,7 @@
 		loadFullscreenComponent,
 		resolveRegistryKey
 	} from '@openmates/ui/src/services/embedFullscreenResolver';
-	import { decodeToonContent, resolveEmbed } from '@openmates/ui/src/services/embedResolver';
+	import { decodeToonContent, resolveEmbed, resolveEmbedForOpen } from '@openmates/ui/src/services/embedResolver';
 	import { nav, openChatOf } from '../core/nav.svelte';
 	import FullFrame from '../full/FullFrame.svelte';
 	import TalkPin from '../full/TalkPin.svelte';
@@ -22,6 +22,7 @@
 	import { watchPresses } from '../full/origin';
 	import { watchResultTaps } from '../full/tapResult';
 	import { input, showToast } from '../input/inputState.svelte';
+	import { whenReadable } from './readable';
 	import { S } from './strings';
 
 	let {
@@ -48,12 +49,24 @@
 	const BOTH = 1100;
 	let width = $state(0);
 
+	/** The latest press; an earlier one that is still waiting for its result opens nothing any more. */
+	let press = 0;
+
 	async function show(detail: EmbedFullscreenDispatchDetail): Promise<void> {
+		const mine = ++press;
+		const counts = (): boolean => mine === press;
 		const embedId = String(detail.embedId ?? '').replace(/^embed:/, '');
 		try {
-			const embed = embedId ? await resolveEmbed(embedId) : null;
+			const given = detail.decodedContent as Record<string, unknown> | null | undefined;
+			const embed = !embedId
+				? null
+				: given
+					? await resolveEmbed(embedId)
+					: await whenReadable(embedId, { now: resolveEmbed, last: resolveEmbedForOpen }, counts);
+			if (!counts()) return;
+			if (embedId && !embed && !given) return showToast(S.openFailed, true);
 			const content =
-				(detail.decodedContent as Record<string, unknown> | null | undefined) ??
+				given ??
 				(embed ? await decodeToonContent(embed.content) : null) ??
 				{};
 			const type = normalizeEmbedType(detail.embedType || embed?.type || '');
@@ -82,10 +95,12 @@
 		const stopPresses = watchPresses();
 		const stopTaps = watchResultTaps();
 		const stopMedia = watchMedia((view) => {
+			press++;
 			talking = false;
 			shown = view;
 		});
 		return () => {
+			press++;
 			stopPresses();
 			stopTaps();
 			stopMedia();
