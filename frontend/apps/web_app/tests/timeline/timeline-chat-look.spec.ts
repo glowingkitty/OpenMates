@@ -2,7 +2,7 @@
 // proof-audio: not_required reason=reading stored chats, no sound is played or recorded
 /**
  * How an opened chat reads: a long answer with a list and a table, and an answer made with a skill
- * whose results are not shown, on phone and laptop, light and dark. The chats are stored by a
+ * whose results are not shown, on phone, iPad and laptop, light and dark. The chats are stored by a
  * client with their own keys and then synced and decrypted by the page; no inference runs.
  */
 export {};
@@ -18,7 +18,7 @@ const { settled } = require('./helpers/settled');
 const { storeFinishedChats } = require('./helpers/store-finished-chats');
 
 const { email, password, otpKey } = getTestAccount();
-const SIZES = [['phone', { width: 390, height: 844 }], ['laptop', { width: 1280, height: 800 }]] as const;
+const SIZES = [['phone', { width: 390, height: 844 }], ['ipad', { width: 820, height: 1180 }], ['laptop', { width: 1280, height: 800 }]] as const;
 
 const LONG = `Yes, all three work for people who cook every day, but they ask for different care.
 
@@ -35,6 +35,12 @@ const LONG = `Yes, all three work for people who cook every day, but they ask fo
 - Ask whether the cut-out for the sink is included.
 - Look at a sample in the evening light of your own kitchen.
 - Plan a strip of steel or stone beside the stove.
+
+The cut list for the saw, as one line of code:
+
+\`\`\`sh
+cut --length 2400 --width 620 --depth 38 --edge rounded --hole sink:560x480 --hole stove:560x490 --finish oil
+\`\`\`
 
 ## What I would do
 
@@ -77,6 +83,65 @@ async function looks(page: Page, testInfo: TestInfo, name: string): Promise<void
 	await page.emulateMedia({ colorScheme: 'light' });
 }
 
+/** Question and answer are bubbles with a tail in their own colour, and all of an answer is inside its bubble. `wide`: the answer has a table. */
+async function expectBubbles(page: Page, wide: boolean): Promise<void> {
+	for (const [device, size] of SIZES) {
+		await page.setViewportSize(size);
+		for (const look of ['light', 'dark'] as const) {
+			await page.emulateMedia({ colorScheme: look });
+			await expect.poll(() => page.getByTestId('tl-ready').evaluate((el: Element) => el.classList.contains('dark'))).toBe(look === 'dark');
+			await settled(page);
+			const seen = await page.getByTestId('tl-chat-thread').evaluate((list: Element) => {
+				const at = (id: string, inside: Element = list): DOMRect | undefined => inside.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect();
+				const me = list.querySelector('[data-testid="tl-msg-user"]');
+				const answer = list.querySelector('[data-testid="tl-answer-bubble"]');
+				if (!me || !answer) throw new Error('A bubble is missing');
+				const box = answer.getBoundingClientRect();
+				const parts = ['tl-chat-picture', 'tl-msg-steps', 'tl-msg-assistant', 'tl-msg-copy'].flatMap((id) => at(id, answer) ?? []);
+				const tail = (el: Element, side: string): { colour: string; right: string; left: string; bottom: string } => {
+					const s = getComputedStyle(el, side);
+					return { colour: s.backgroundColor, right: s.right, left: s.left, bottom: s.bottom };
+				};
+				return {
+					me: { width: me.getBoundingClientRect().width, right: me.getBoundingClientRect().right, colour: getComputedStyle(me).backgroundColor, tail: tail(me, '::after') },
+					answer: { width: box.width, right: box.right, colour: getComputedStyle(answer).backgroundColor, tail: tail(answer, '::before') },
+					parts: parts.length,
+					ordered: parts.every((p, i) => i === 0 || p.top >= parts[i - 1].bottom - 1),
+					inside: parts.every((p) => p.top >= box.top && p.bottom <= box.bottom && p.left >= box.left && p.right <= box.right),
+					beyond: [...answer.querySelectorAll('*')].filter((el) => {
+						if (el.getBoundingClientRect().right <= box.right + 0.5) return false;
+						for (let p = el.parentElement; p && p !== answer; p = p.parentElement) {
+							if (['auto', 'scroll', 'hidden'].includes(getComputedStyle(p).overflowX) && p.getBoundingClientRect().right <= box.right + 0.5) return false;
+						}
+						return true;
+					}).map((el) => `${el.tagName}.${el.className}`).slice(0, 5),
+					unreachable: [...answer.querySelectorAll('table, pre')].filter((el) => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'auto').length,
+					strip: box.right - (at('tl-chat-picture', answer)?.right ?? box.right),
+					edge: list.getBoundingClientRect().right,
+					sideways: list.scrollWidth - list.clientWidth
+				};
+			});
+			const where = `${device}, ${look}`;
+			expect(seen.me.width, `${where}: the person's bubble is at most 560 px wide`).toBeLessThanOrEqual(560);
+			expect(seen.answer.width, `${where}: the answer's bubble is at most ${wide ? 760 : 660} px wide`).toBeLessThanOrEqual(wide ? 760 : 660);
+			expect(seen.me.right + 8, `${where}: the tail on the right is on the screen`).toBeLessThanOrEqual(seen.edge);
+			expect(seen.me.colour, `${where}: the person's bubble`).toBe(look === 'dark' ? 'rgb(43, 58, 107)' : 'rgb(217, 226, 252)');
+			expect(seen.answer.colour, `${where}: the answer's bubble`).toBe(look === 'dark' ? 'rgb(31, 35, 44)' : 'rgb(255, 255, 255)');
+			expect(seen.me.tail, `${where}: tail at the bottom right`).toMatchObject({ colour: seen.me.colour, right: '-8px', bottom: '0px' });
+			expect(seen.answer.tail, `${where}: tail at the bottom left`).toMatchObject({ colour: seen.answer.colour, left: '-8px', bottom: '0px' });
+			expect(seen.parts, `${where}: picture, words and actions are there`).toBeGreaterThanOrEqual(3);
+			expect(seen.ordered, `${where}: picture, steps, words, actions from top to bottom`).toBe(true);
+			expect(seen.inside, `${where}: all of the answer is inside its bubble`).toBe(true);
+			expect(seen.beyond, `${where}: nothing reaches past the right edge of the bubble`).toEqual([]);
+			expect(seen.unreachable, `${where}: a table or code wider than the bubble scrolls sideways`).toBe(0);
+			expect(seen.strip, `${where}: the picture fills the bubble`).toBeLessThanOrEqual(15);
+			expect(seen.sideways, `${where}: nothing is cut off at the side`).toBeLessThanOrEqual(0);
+		}
+	}
+	await page.emulateMedia({ colorScheme: 'light' });
+	await page.setViewportSize(SIZES[0][1]);
+}
+
 const scrollTo = (page: Page, end: boolean): Promise<void> =>
 	page.getByTestId('tl-chat-thread').evaluate((el: Element, down: boolean) => el.scrollTo(0, down ? el.scrollHeight : 0), end);
 
@@ -107,6 +172,7 @@ test('timeline: an opened chat reads like a normal chat', async ({ page }: { pag
 		await open(long);
 		await expect(answer.locator('table')).toBeVisible();
 		await expect(answer.locator('li')).toHaveCount(4);
+		await expectBubbles(page, true);
 		for (const end of [false, true]) {
 			for (const [, size] of SIZES) {
 				await page.setViewportSize(size);
@@ -131,6 +197,7 @@ test('timeline: an opened chat reads like a normal chat', async ({ page }: { pag
 		await expect(answer.locator('li'), 'no empty list points').toHaveCount(0);
 		// The app draws the blank line between two paragraphs as an empty one: exactly one, however much was taken out.
 		await expect(answer.locator('p'), 'two paragraphs with one blank line between them').toHaveText([/Three trains leave/, /^\s*$/, /The 10:02 is faster/]);
+		await expectBubbles(page, false);
 		await looks(page, testInfo, 'skill-in-words');
 	});
 

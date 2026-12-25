@@ -82,10 +82,13 @@ async function openChat(page: Page, chatId: string): Promise<void> {
 	await settled(page);
 }
 
-/** The answer is through and its picture is made. The chat may still scroll by itself: an open menu has to stay then. */
-async function atRest(page: Page): Promise<void> {
+/** The answer is through and its picture is made; plain sentences have none. The chat may still scroll by itself: an open menu has to stay then. */
+async function atRest(page: Page, answer: 'pictured' | 'sentences' = 'pictured'): Promise<void> {
 	await expect(page.getByTestId('tl-chat-working')).toBeHidden({ timeout: 90_000 });
-	await expect(page.getByTestId('tl-chat-picture')).toHaveAttribute('data-made', /.+/, { timeout: 60_000 });
+	const made = page.getByTestId('tl-chat-picture');
+	if (answer === 'pictured') return expect(made).toHaveAttribute('data-made', /.+/, { timeout: 60_000 });
+	await expect(page.getByTestId('tl-msg-copy'), 'the answer has ended').toBeVisible({ timeout: 60_000 });
+	await expect(made, 'no picture above plain sentences').toHaveCount(0, { timeout: 60_000 });
 }
 
 async function picture(page: Page, testInfo: TestInfo, name: string): Promise<void> {
@@ -209,7 +212,7 @@ test('timeline: preventing a focus mode reaches the server, and the mode is off 
 		await expect(bar).toHaveClass(/activated/, { timeout: 30_000 });
 		await expect(page.getByTestId('tl-msg-assistant').last()).toContainText(/holding you back/i, { timeout: 90_000 });
 		await bar.scrollIntoViewIfNeeded();
-		await atRest(page);
+		await atRest(page, 'sentences');
 		await bar.click();
 		await expect(page.getByTestId('focus-mode-context-menu')).toBeVisible();
 		await picture(page, testInfo, 'focus-menu');

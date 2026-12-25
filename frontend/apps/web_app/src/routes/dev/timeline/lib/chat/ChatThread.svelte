@@ -4,12 +4,14 @@
   "done means" points (ticked only when really checked), and under the newest answer the
   message actions and the existing follow-up suggestions. Message content is drawn by the
   existing content leaf ReadOnlyMessage, so embeds, questions and markdown look as the user
-  knows them. Every answer has its own picture above its words, made from that answer alone; its
-  place is there from the first word on. The newest one is there from the first moment, keeps its
+  knows them. An answer with more than sentences has its own picture above its words, made from that
+  answer alone; its place is there as soon as that is known. The newest one is there from the first moment, keeps its
   place on the screen while the messages load, and opens large when tapped. Until the question, the
   answer and its source have their final places only that picture is seen; then they appear together
   and nothing moves any more. The page an answer names stands below its words. Results of app skills
   are left out of the words, and so is a page, map or chart that is the picture above them.
+  Question and answer are bubbles with a tail (design version 13, additions 1.5 and 1.6); the picture,
+  the steps, the words, the source and the actions of an answer all stand inside its bubble.
 -->
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
@@ -28,10 +30,11 @@
 	import { hasSteps, stepsOf, type StepRow } from './stepRows';
 	import AnswerPlace from './AnswerPlace.svelte';
 	import type { MadePicture } from './answerPicture';
+	import { onlyWords, wordsShow } from './onlyWords';
 	import ChatPicture from './ChatPicture.svelte';
-	import type { CardResult } from '../card/result';
+	import { wordsOf, type CardResult } from '../card/result';
 	import { lookOf, type EmbedLook } from './embedLook';
-	import { expectedAbove, picturesOf, shownWords, withoutPictures, writtenEmbeds } from './words';
+	import { expectedAbove, namesEmbed, picturesOf, shownWords, withoutPictures, writtenEmbeds } from './words';
 
 	let {
 		card,
@@ -122,14 +125,39 @@
 		if (built.length === 0) begun = false;
 	}
 
+	/** Answers whose words were written while the chat is open, answers known to have nothing to show, and what others' words show. */
+	const live = new Set<string>();
+	let bare = $state.raw<Record<string, true>>({});
+	const drawnOf = new Map<string, { content: string; shows: boolean }>();
+	/**
+	 * An answer of plain sentences has no picture: it would only say them twice. A place never opens
+	 * above words someone is reading because of those words; it is there when the chat is opened again.
+	 */
+	function hasPlace(m: ThreadMessage): boolean {
+		if (m.id === beside || bare[m.id]) return false;
+		if (namesEmbed(m.content)) return true;
+		if (m.streaming || live.has(m.id)) return false;
+		const known = drawnOf.get(m.id);
+		if (known?.content === m.content) return known.shows;
+		const shows = wordsShow(wordsOf(m.content));
+		drawnOf.set(m.id, { content: m.content, shows });
+		return shows;
+	}
 	/** The messages built now: none, those seen first (around the picture, else the last ones), or all. */
 	const built = $derived.by((): ThreadMessage[] => {
 		if (all) return thread.messages;
 		if (!begun && !arrived) return [];
-		const at = picture ? thread.messages.findIndex((m) => m.id === anchor) : -1;
+		const at = thread.messages.findIndex((m) => m.id === anchor && hasPlace(m));
 		if (at < 0) return thread.messages.slice(-countAbove - countBelow);
 		return thread.messages.slice(Math.max(0, at - countAbove), at + countBelow);
 	});
+
+	/** Upper edge of the picture in the chat; it stands inside the bubble of its answer. */
+	function pictureTop(): number {
+		if (!box) return 0;
+		const bubble = box.offsetParent;
+		return box.offsetTop + (bubble instanceof HTMLElement && bubble !== el ? bubble.offsetTop : 0);
+	}
 
 	/** Where the screen is not filled yet: above the picture (without one: at the top), below it, or nowhere. */
 	function missing(): 'above' | 'below' | null {
@@ -139,7 +167,7 @@
 		// The picture stands `ABOVE` below the upper edge; what follows it fills the rest of the screen.
 		// Exactly what is seen and nothing more: every further message makes the glide start later.
 		if (first && heightAbove() < ABOVE + PADDING) return 'above';
-		return !endBuilt && end.offsetTop - box.offsetTop < el.clientHeight - ABOVE ? 'below' : null;
+		return !endBuilt && end.offsetTop - pictureTop() < el.clientHeight - ABOVE ? 'below' : null;
 	}
 	/** What stands below the newest message is drawn once that message is. */
 	const endBuilt = $derived(built.at(-1)?.id === thread.messages.at(-1)?.id);
@@ -151,6 +179,7 @@
 	$effect.pre(() => {
 		const next: Record<string, string> = {};
 		for (const m of thread.messages) {
+			if (m.streaming) live.add(m.id);
 			if (m.role !== 'assistant' || m.streaming) continue;
 			const embed = writtenEmbeds(m.content).findLast((id) => looks[id]?.look === 'visual');
 			if (embed) next[m.id] = embed;
@@ -162,27 +191,27 @@
 		});
 	});
 
+	/** Before the messages are read, the card tells whether there is more than words. */
+	const expected = $derived(picture && (!!picturedEmbed || !onlyWords(cardPicture)));
+
 	type Item = { id: string; message?: ThreadMessage; place?: 'first' | 'more' };
-	/** One list, so that the first picture stays the same element while messages arrive around it. */
+	/** An answer is one entry with its picture; the first one is there before its message, and stays the same element. */
 	const items = $derived.by((): Item[] => {
 		const all: Item[] = [];
 		let first = false;
 		for (const m of built) {
-			// While a message only gets its size, nothing of it stands in the list.
-			if (m.role === 'assistant' && m.id !== beside && m.id !== sizing) {
-				const isFirst = m.id === anchor;
-				first ||= isFirst;
-				all.push(isFirst ? { id: 'picture', message: m, place: 'first' } : { id: `p:${m.id}`, message: m, place: 'more' });
-			}
-			all.push({ id: m.id, message: m });
+			const isFirst = m.role === 'assistant' && m.id === anchor;
+			first ||= isFirst;
+			const place = m.role === 'assistant' && hasPlace(m) ? (isFirst ? 'first' : 'more') : undefined;
+			all.push({ id: isFirst ? 'picture' : m.id, message: m, place });
 		}
-		if (picture && !first && !spot) all.push({ id: 'picture', place: 'first' });
+		if (expected && !first && !spot) all.push({ id: 'picture', place: 'first' });
 		return all;
 	});
 	const unknownIn = (m: ThreadMessage): boolean => writtenEmbeds(m.content).some((id) => !looks[id]);
 	const unread = $derived(built.some((m) => m.role === 'assistant' && unknownIn(m)));
-	/** Where the picture stands that was there first; everything before it is an earlier message. */
-	const firstAt = $derived(Math.max(0, items.findIndex((i) => i.place === 'first')));
+	/** Where the answer stands that was there first, with a picture or without; everything before it is an earlier message. */
+	const firstAt = $derived(Math.max(0, items.findIndex((i) => i.id === 'picture')));
 	const newestPlace = $derived(items.findLast((i) => i.place)?.id);
 
 	/** The answers' words by message id; read again when an embed of this chat arrives. */
@@ -214,11 +243,17 @@
 	function onMade(answer: string, from: string | undefined): void {
 		if (above[answer] !== (from ?? '')) above = { ...above, [answer]: from ?? '' };
 	}
+	const onBare = (answer: string): void => void (bare = { ...bare, [answer]: true });
+
+	/** Something of the message stands in its bubble, besides the picture. */
+	const speaks = (m: ThreadMessage): boolean => !!answers[m.id] || !m.streaming || hasSteps(m) || tellsSteps(m);
 
 	/** Room above the picture for a question of two lines. */
-	const ABOVE = 92;
+	const ABOVE = 112;
 	/** The chat's own upper padding (`.th`). */
 	const PADDING = 8;
+	/** The upper padding of the answer's bubble, in which the picture stands (`.bubble-answer`). */
+	const INSIDE = 14;
 	const SIDE = 18;
 	let box = $state<HTMLElement>();
 	let end = $state<HTMLElement>();
@@ -232,12 +267,12 @@
 	/** How much taller they are than their room as drawn now. */
 	const outgrown = (): number => (earlier && holds() ? earlier.offsetHeight - (earlier.parentElement?.offsetHeight ?? 0) : 0);
 	/** What stands above the picture, without the spacer. */
-	const heightAbove = (): number => (box ? box.offsetTop - gapAbove() + outgrown() : 0);
+	const heightAbove = (): number => (box ? pictureTop() - gapAbove() + outgrown() : 0);
 	/** Until the user scrolls or something new is said, the picture keeps its place on the screen. */
 	let opening = $state(true);
 	let placedAt = 0;
 	// There from the first frame when a picture opens; measured again as soon as something stands above it.
-	let spaceAbove = $state(untrack(() => (picture ? ABOVE - PADDING : 0)));
+	let spaceAbove = $state(untrack(() => (expected ? ABOVE - PADDING - INSIDE : 0)));
 	let spaceBelow = $state(0);
 
 	/** As drawn now: `spaceAbove` may already hold the next value. */
@@ -367,7 +402,7 @@
 		});
 	});
 
-	// A chat shorter than the screen cannot be scrolled, and at the very top there is no further
+	// A chat hardly taller than the screen cannot be scrolled away from its end, and at the very top there is no further
 	// scrolling: earlier messages then come by themselves.
 	$effect(() => {
 		void thread.messages.length;
@@ -615,47 +650,51 @@
 	{#snippet answerPlace(id: string, m: ThreadMessage | undefined, first: boolean)}
 		{@const key = m?.id ?? newestDone}
 		{@const glide = glides && (openedPicture ? openedPicture === key : id === newestPlace) ? cardName(card.id, 'open') : undefined}
-		{@const shared = { card, message: m, newest: id === newestPlace, cardPicture, tint, pictured: m && pictured[m.id], waiting: !!m && unknownIn(m), tick: thread.embedTick, glideName: glide, onOpen: (made: MadePicture | undefined) => onAnswerPicture(m?.id, made), onMade }}
+		{@const shared = { card, message: m, newest: id === newestPlace, cardPicture, tint, pictured: m && pictured[m.id], waiting: !!m && unknownIn(m), tick: thread.embedTick, glideName: glide, onOpen: (made: MadePicture | undefined) => onAnswerPicture(m?.id, made), onMade, onBare }}
 		{#if first}<AnswerPlace {...shared} base bind:el={box} />{:else}<AnswerPlace {...shared} base={false} />{/if}
 	{/snippet}
 
 	{#snippet row({ id, message: m, place: isPlace }: Item)}
-		{#if isPlace || !m}
-			{@render answerPlace(id, m, isPlace === 'first')}
-		{:else if m.role === 'user'}
+		{#if m?.role === 'user'}
 			{@const said = withoutPictures(m.content)}
-			<div class="me" class:sizing={m.id === sizing} style:--w="{width}px" class:shows={pictures[m.id]?.length > 0} data-testid="tl-msg-user">
+			<div class="bubble-me" class:sizing={m.id === sizing} style:--w="{width}px" class:shows={pictures[m.id]?.length > 0} data-testid="tl-msg-user">
 				{@render messagePictures(m)}
 				{#if said}<ReadOnlyMessage content={said} role="user" chatId={thread.chatId ?? ''} selectable on:message-embed-click={(e) => openResultMenu(e.detail, m.id)} />{/if}
 			</div>
-		{:else if m.role === 'assistant'}
-			<div class="said" class:sizing={m.id === sizing} style:--w="{width}px">
-				{@render stepsLine(m)}
-				{#if answers[m.id]}
-					<div class="ai" data-testid="tl-msg-assistant" data-streaming={m.streaming}>
-						<ReadOnlyMessage
-							content={answers[m.id]}
-							role="assistant"
-							chatId={thread.chatId ?? ''}
-							isStreaming={m.streaming}
-							_embedUpdateTimestamp={thread.embedTick}
-							selectable
-							on:message-embed-click={(e) => openResultMenu(e.detail, m.id)}
-						/>
+		{:else if isPlace || (m && speaks(m))}
+			<div class="bubble-answer" class:first={isPlace === 'first'} class:sizing={!!m && m.id === sizing} style:--w="{width}px" data-testid="tl-answer-bubble">
+				{#if isPlace}{@render answerPlace(id, m, isPlace === 'first')}{/if}
+				{#if m && speaks(m)}
+					<div class="said">
+						{@render stepsLine(m)}
+						{#if answers[m.id]}
+							<div class="ai" data-testid="tl-msg-assistant" data-streaming={m.streaming}>
+								<ReadOnlyMessage
+									content={answers[m.id]}
+									role="assistant"
+									chatId={thread.chatId ?? ''}
+									isStreaming={m.streaming}
+									_embedUpdateTimestamp={thread.embedTick}
+									selectable
+									on:message-embed-click={(e) => openResultMenu(e.detail, m.id)}
+								/>
+							</div>
+						{/if}
+						{#if !m.streaming && pictures[m.id]?.length > 0}<div class="more">{@render messagePictures(m)}</div>{/if}
+						{#if source && m.id === answerId}
+							<a class="src" href={source.url} target="_blank" rel="noopener noreferrer" data-testid="tl-source">
+								<Glyph name="gl" size={16} width={2} />{source.name}
+							</a>
+						{/if}
+						{#if m.id === newestAnswer?.id && !busy}<MessageActions message={m} />{/if}
 					</div>
-				{/if}
-				{#if !m.streaming && pictures[m.id]?.length > 0}<div class="more">{@render messagePictures(m)}</div>{/if}
-				{#if source && m.id === answerId}
-					<a class="src" href={source.url} target="_blank" rel="noopener noreferrer" data-testid="tl-source">
-						<Glyph name="gl" size={16} width={2} />{source.name}
-					</a>
 				{/if}
 			</div>
 		{/if}
 	{/snippet}
 
 	{#if firstAt > 0}
-		<div class="room" style:height={opening ? `${room}px` : undefined}>
+		<div class="room" style:height={opening && box ? `${room}px` : undefined}>
 			<div class="earlier" bind:this={earlier}>
 				{#each items.slice(0, firstAt) as item (item.id)}{@render row(item)}{/each}
 			</div>
@@ -697,10 +736,6 @@
 			{/if}
 		{/if}
 
-		{#if newestAnswer && !busy}
-			<MessageActions message={newestAnswer} />
-		{/if}
-
 		{#if !busy && thread.followUps.length > 0}
 			<div class="fu" data-testid="tl-follow-ups">
 				{#each thread.followUps as f (f)}
@@ -722,7 +757,8 @@
 		display: flex;
 		flex-direction: column;
 		gap: 14px;
-		max-width: 760px;
+		/* a bubble of 760px (tables and code) with the room beside it */
+		max-width: 818px;
 		width: 100%;
 		margin: 0 auto;
 		box-sizing: border-box;
@@ -731,12 +767,25 @@
 		position: relative;
 	}
 	/* Laid out already, so that their places are final when they are seen. */
-	.waits > :global(:not(.anchor, .gap, .err, .ld)) {
+	.waits > :global(:not(.first, .gap, .err, .ld)),
+	.waits > .first::before,
+	.waits > .first > :global(:not(.anchor)) {
 		visibility: hidden;
 		opacity: 0;
 	}
-	.th:not(.waits) > :global(*) {
+	.waits > .first {
+		background: transparent;
+		box-shadow: none;
+	}
+	.th:not(.waits) > :global(*),
+	.th:not(.waits) > .first::before,
+	.th:not(.waits) > .first > :global(:not(.anchor)) {
 		transition: opacity 0.16s ease-out;
+	}
+	.th:not(.waits) > .first {
+		transition:
+			background-color 0.16s ease-out,
+			box-shadow 0.16s ease-out;
 	}
 	.room {
 		flex: none;
@@ -750,19 +799,6 @@
 		flex-direction: column;
 		gap: 14px;
 	}
-	.sizing {
-		position: fixed;
-		top: 0;
-		left: 0;
-		visibility: hidden;
-		pointer-events: none;
-	}
-	.said.sizing {
-		width: var(--w);
-	}
-	.me.sizing {
-		max-width: calc(var(--w) * 0.8);
-	}
 	/* The two spacers are not rows of the chat: they take no gap of their own. */
 	.gap {
 		flex: none;
@@ -773,10 +809,50 @@
 	.gap:last-child {
 		margin-top: -14px;
 	}
-	.said {
+	.bubble-answer {
+		position: relative;
+		background: var(--card);
+		border-radius: 22px;
+		padding: 14px 14px 10px;
+		margin: 0 14px 0 8px;
+		max-width: 660px;
+		box-shadow: var(--bub-sh);
 		display: flex;
 		flex-direction: column;
-		gap: 14px;
+		gap: 12px;
+		flex: none;
+	}
+	/* Tables and code have more room; the picture fills it at the height it had, so nothing below it moves. */
+	.bubble-answer:has(.ai :global(:is(table, pre))) {
+		max-width: 760px;
+	}
+	.bubble-answer > :global(.place) {
+		max-height: calc(632px / 1.62);
+	}
+	/* The drawn tail as a shape, so that it has the colour of its bubble in every look. */
+	.bubble-answer::before,
+	.bubble-me::after {
+		content: '';
+		position: absolute;
+		bottom: 0;
+		width: 26px;
+		height: 22px;
+		background: inherit;
+		mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 22'%3E%3Cpath d='M0 0h18c0 10 2 17 8 21.500q-2 .5-5 .5H0z'/%3E%3C/svg%3E") no-repeat;
+		pointer-events: none;
+	}
+	.bubble-answer::before {
+		left: -8px;
+		transform: scaleX(-1);
+	}
+	.bubble-me::after {
+		right: -8px;
+	}
+	.said {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
 	}
 	.src {
 		align-self: flex-start;
@@ -785,18 +861,27 @@
 		gap: 6px;
 		min-height: 44px;
 		margin: -10px 0;
-		color: var(--bi);
+		color: var(--src);
 		font-size: 14.5px;
 		font-weight: 500;
 		text-decoration: none;
 	}
-	.me {
+	.bubble-me {
+		position: relative;
 		align-self: flex-end;
-		background: var(--btn);
-		color: var(--bi);
-		border-radius: 20px 20px 6px 20px;
-		padding: 11px 16px;
-		max-width: 80%;
+		background: var(--me);
+		color: var(--ink);
+		border-radius: 22px;
+		padding: 13px 17px;
+		max-width: min(92%, 560px);
+		font-size: 16.5px;
+		line-height: 1.5;
+		text-align: left;
+		font-weight: 400;
+	}
+	.bubble-me :global(p) {
+		font-size: inherit;
+		line-height: inherit;
 	}
 	/* As wide as its picture; the words stand close below it. */
 	.shows {
@@ -811,20 +896,58 @@
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
-		max-width: 520px;
+	}
+	/* An earlier message that only gets its size: outside the list, as wide as it will be there. */
+	.sizing {
+		position: fixed;
+		top: 0;
+		left: 0;
+		visibility: hidden;
+		pointer-events: none;
+	}
+	.bubble-answer.sizing {
+		width: calc(var(--w) - 22px);
+	}
+	.bubble-me.sizing {
+		max-width: min(calc(var(--w) * 0.92), 560px);
+	}
+	.shows.sizing {
+		width: min(calc(var(--w) * 0.8), 340px);
+	}
+	.bubble-me.sizing:has(:global(.unified-embed-preview)) {
+		max-width: var(--w);
 	}
 	/* The app keeps two lines free in every text area; a question of one line needs one. */
-	.me :global(.ProseMirror) {
+	.bubble-me :global(.ProseMirror) {
 		min-height: 0;
 	}
 	/* Embed previews have a fixed width of 300px, wider than 80% of a phone. */
-	.me:has(:global(.unified-embed-preview)) {
+	.bubble-me:has(:global(.unified-embed-preview)) {
 		max-width: 100%;
 		box-sizing: border-box;
 	}
 	.ai {
 		color: var(--ink);
+		font-size: 17px;
 		line-height: 1.5;
+		overflow-wrap: break-word;
+	}
+	.ai :global(pre) {
+		max-width: 100%;
+		box-sizing: border-box;
+		overflow-x: auto;
+	}
+	/* A table wider than its bubble scrolls sideways in itself. */
+	.ai :global(table) {
+		display: block;
+		width: fit-content;
+		max-width: 100%;
+		overflow-x: auto;
+	}
+	.ai :global(p) {
+		margin: 0;
+		font-size: inherit;
+		line-height: inherit;
 	}
 	.sk {
 		color: var(--mut);
@@ -876,7 +999,9 @@
 		.dots i {
 			animation: none;
 		}
-		.th:not(.waits) > :global(*) {
+		.th:not(.waits) > :global(*),
+		.th:not(.waits) > .first::before,
+		.th:not(.waits) > .first > :global(:not(.anchor)) {
 			transition: none;
 		}
 	}

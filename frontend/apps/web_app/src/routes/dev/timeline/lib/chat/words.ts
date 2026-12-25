@@ -43,6 +43,9 @@ export function picturesOf(markdown: string): string[] {
 	return [...new Set(ids.map((e) => e?.id ?? ''))];
 }
 
+/** An answer names something besides its words: a result of a skill, a picture, a page. Known from the first word on. */
+export const namesEmbed = (markdown: string): boolean => [...markdown.matchAll(JSON_BLOCK)].some((m) => embedOf(m[1]) !== null);
+
 /** What stands in the words of an answer as a preview of its own: a page, code, a document. */
 export function writtenEmbeds(markdown: string): string[] {
 	const embeds = [...markdown.matchAll(JSON_BLOCK)].map((m) => embedOf(m[1]));

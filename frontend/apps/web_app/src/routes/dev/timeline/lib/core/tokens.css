@@ -14,6 +14,10 @@
 	--ask: #fff0e3;
 	--askb: #f08a3c;
 	--askt: #8f3a05;
+	/* message bubbles of the opened chat (design version 13, additions 1.5 and 1.6) */
+	--me: #d9e2fc;
+	--src: #3450b8;
+	--bub-sh: 0 1px 0 #e3e6f0, 0 4px 18px rgba(38, 52, 110, 0.09);
 	--ok: #13734a;
 	--okb: #dcf2e6;
 	--sh: 0 12px 34px rgba(38, 52, 110, 0.17), 0 1px 3px rgba(38, 52, 110, 0.1);
@@ -56,6 +60,9 @@
 	--ask: #39271b;
 	--askb: #e8813a;
 	--askt: #ffbd8d;
+	--me: #2b3a6b;
+	--src: var(--bi);
+	--bub-sh: none;
 	--ok: #7adba9;
 	--okb: #1b3a2c;
 	--sh: 0 12px 36px rgba(0, 0, 0, 0.5);

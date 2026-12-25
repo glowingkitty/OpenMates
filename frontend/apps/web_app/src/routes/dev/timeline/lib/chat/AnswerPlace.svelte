@@ -14,6 +14,7 @@
 	import DrawnPic from '../pictures/DrawnPic.svelte';
 	import { pictureOf } from '../data/cardPictures.svelte';
 	import CardPic from '../timeline/CardPic.svelte';
+	import { onlyWords } from './onlyWords';
 	import { pictureOfAnswer, sameLook, type MadePicture } from './answerPicture';
 	import type { ThreadMessage } from './thread.svelte';
 	import { S } from './strings';
@@ -31,6 +32,7 @@
 		glideName,
 		onOpen,
 		onMade,
+		onBare,
 		el = $bindable()
 	}: {
 		card: TimelineCard;
@@ -52,6 +54,8 @@
 		onOpen: (made: MadePicture | undefined) => void;
 		/** What the picture was made from; undefined for the words of the answer. */
 		onMade: (answerId: string, from: string | undefined) => void;
+		/** Nothing but sentences was found in the answer: it needs no place. */
+		onBare: (answerId: string) => void;
 		el?: HTMLElement;
 	} = $props();
 
@@ -70,7 +74,7 @@
 				near = true;
 				watch.disconnect();
 			},
-			{ root: node.parentElement, rootMargin: '100% 0px' }
+			{ root: node.closest('.th'), rootMargin: '100% 0px' }
 		);
 		watch.observe(node);
 		return () => watch.disconnect();
@@ -91,6 +95,10 @@
 				if (looking.signal.aborted) return found?.release();
 				if (!found) return;
 				onMade(finished.id, found.from);
+				if (!found.missing && !found.opens && onlyWords(found.picture)) {
+					found.release();
+					return onBare(finished.id);
+				}
 				const before = made;
 				if (before && sameLook(before.picture, found.picture)) {
 					found.release();
@@ -109,9 +117,9 @@
 	const picture = $derived(made?.picture);
 	/** The card shows this answer's own picture now, so the change to it is not seen. */
 	const same = $derived(base && sameLook(cardPicture, picture));
-	/** Without a picture the card shows the words of a question; they never stand above an answer. */
+	/** Without a picture, or with sentences alone, the card has only words to show; they never stand above an answer. */
 	const shown = $derived(pictureOf(card));
-	const notMine = $derived(base && !!message && (!shown || shown.drawn?.layout === 'question'));
+	const notMine = $derived(base && !!message && onlyWords(shown));
 	const drawn = $derived(picture?.drawn && { ...picture.drawn, tint });
 	const duration = $derived(prefersReducedMotion.current ? 0 : 260);
 </script>
@@ -153,8 +161,7 @@
 	.place {
 		display: block;
 		width: 100%;
-		max-width: 520px;
-		aspect-ratio: 1.6;
+		aspect-ratio: 1.62;
 		position: relative;
 		overflow: hidden;
 		padding: 0;

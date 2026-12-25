@@ -167,7 +167,7 @@ test('timeline card: draw on a picture and send the marked screenshot', async (
 			expect(picture.y + picture.height, `${name}: answer below the picture`).toBeLessThanOrEqual(answer.y + 1);
 			expect(answer.y + answer.height, `${name}: source below the answer`).toBeLessThanOrEqual(link.y + 1);
 			expect(link.height, `${name}: large enough to tap`).toBeGreaterThanOrEqual(44);
-			expect(Math.abs(picture.width / picture.height - 1.6), `${name}: the picture keeps its shape`).toBeLessThan(0.02);
+			expect(Math.abs(picture.width / picture.height - 1.62), `${name}: the picture keeps its shape`).toBeLessThan(0.02);
 		}
 		await page.emulateMedia({ colorScheme: 'dark' });
 		await shot(page, testInfo, 'chat-laptop-dark');

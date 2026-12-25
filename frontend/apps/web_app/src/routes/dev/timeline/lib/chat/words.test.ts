@@ -1,9 +1,17 @@
 // contract-test-file: tooling
 import { describe, expect, it } from 'vitest';
-import { expectedAbove, picturesOf, shownWords, withoutPictures, writtenEmbeds } from './words';
+import { expectedAbove, namesEmbed, picturesOf, shownWords, withoutPictures, writtenEmbeds } from './words';
 
 const block = (type: string, id: string): string => '```json\n' + JSON.stringify({ type, embed_id: id }) + '\n```';
 const here = { isHere: () => true };
+
+describe('namesEmbed', () => {
+	it('knows a result, a picture and a page, but not JSON the answer is about', () => {
+		for (const type of ['app_skill_use', 'image', 'code']) expect(namesEmbed(`One moment.\n\n${block(type, 'a')}`), type).toBe(true);
+		expect(namesEmbed('The setting:\n\n```json\n{"type": "module"}\n```')).toBe(false);
+		expect(namesEmbed('Only words.')).toBe(false);
+	});
+});
 
 describe('pictures of a message', () => {
 	const sent = `${block('image', 'a')}\n\nWhat is on these?\n\n${block('image', 'b')}\n\n${block('pdf', 'c')}`;

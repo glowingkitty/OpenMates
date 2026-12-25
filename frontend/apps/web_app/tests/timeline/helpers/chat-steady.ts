@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Playwright helpers expose CommonJS exports. */
 /**
  * What is seen in the moments after a tap on a card, in Safari's engine on one device: the
- * question, the picture and the answer appear together in their final places, no message moves
+ * question, its picture if it has one, and the answer appear together in their final places, no message moves
  * by more than a pixel afterwards, no further message appears in view, and the buttons below keep their size. Every drawn frame is
  * looked at, and how long only the picture is seen after the glide is written down (not judged:
  * a test machine is slower than a real device). The chats are stored encrypted beforehand; no inference runs.
@@ -161,7 +161,7 @@ export async function standsStill(page: Page, testInfo: TestInfo, device: Device
 						await expect(card).toBeVisible({ timeout: 60_000 });
 						await card.scrollIntoViewIfNeeded();
 						await settled(own, 500, 10_000);
-						// A chat of words only shows the first message on its card; in the chat every answer has a picture.
+						// A chat of words only shows the first message on its card; in the chat such answers have no picture.
 						// Right after signing in the picture comes later than the card. How late is noted, not judged here.
 						const asked = Date.now();
 						const pic = card.getByTestId('tl-card-pic');
@@ -169,7 +169,7 @@ export async function standsStill(page: Page, testInfo: TestInfo, device: Device
 						const pictureWaitMs = Date.now() - asked;
 						await settled(own, 500, 10_000);
 						const onCard = await pic.getAttribute('data-picture');
-						const parts = ['question', 'picture', 'answer'];
+						const parts = chat === bridge || chat === long ? ['question', 'picture', 'answer'] : ['question', 'answer'];
 						await watch(own);
 						await card.tap();
 						await expect(own.getByTestId('tl-card-screen')).toHaveAttribute('data-card-id', chat.chatId);

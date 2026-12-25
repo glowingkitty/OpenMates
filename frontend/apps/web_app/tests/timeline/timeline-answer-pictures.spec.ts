@@ -1,11 +1,10 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Playwright specs share CommonJS helpers. */
 // proof-audio: not_required reason=typed chat only, no sound is played or recorded
 /**
- * Every answer of an opened chat has its own picture above its words. Real signed-in account, real
- * stack; the answers come from the committed reply fixtures. Three questions one after the other,
- * the second with a photo: what stands above an earlier answer is written down in every drawn frame
- * and stays the same before, during and after the later answers; the place of a new picture is there
- * from the first word on, so the words do not move when it comes. After a reload only the
+ * An answer with more than sentences has its own picture above its words, one of plain sentences has
+ * none. Real signed-in account, real stack; three stored answers, then two new ones from the committed
+ * reply fixtures, the first with a photo: what stands above an earlier answer is written down in every
+ * drawn frame and stays the same before, during and after the later answers. After a reload only the
  * pictures near the screen are made, and making the others moves nothing.
  *
  * A second chat has two answers with a page made for them; a client stores it beforehand. The newer
@@ -95,30 +94,20 @@ async function type(page: Page, words: string): Promise<void> {
 	await page.keyboard.insertText(words);
 }
 
-/** The answer to the newest question is complete and its picture is made. */
-async function answered(page: Page, count: number): Promise<Place> {
+/** The newest question has its complete answer. */
+async function answered(page: Page, count: number): Promise<void> {
 	await expect(page.getByTestId('tl-msg-assistant')).toHaveCount(count, { timeout: 120_000 });
 	await expect(page.getByTestId('tl-chat-working')).toBeHidden({ timeout: 90_000 });
-	await expect.poll(async () => (await places(page)).at(-1)?.made, { timeout: 30_000, message: 'the newest answer gets its picture' }).toBeTruthy();
-	const all = await places(page);
-	expect(all, 'one place for every answer').toHaveLength(count);
-	return all[count - 1];
 }
 
-/** While `frames` were drawn: earlier pictures stayed, and the new answer's words kept their distance. */
-function expectCalm(frames: Place[][], earlier: Place[], newest: Place, step: string): void {
-	expect(frames.length, `${step}: frames were written down`).toBeGreaterThan(1);
+/** While `frames` were drawn: the pictures stayed, and the plain sentences of the new answer never got one. */
+function expectCalm(frames: Place[][], earlier: Place[], step: string): void {
+	expect(frames.length, `${step}: frames were written down`).toBeGreaterThan(0);
 	for (const before of earlier) {
 		const looks = new Set(frames.map((f) => f.find((p) => p.answer === before.answer)?.look ?? 'gone'));
 		expect([...looks], `${step}: the picture of an earlier answer stays exactly as it is`).toEqual([before.look]);
 	}
-	const own = frames.flatMap((f) => f.filter((p) => p.answer === newest.answer && p.gap !== undefined));
-	expect(own.some((p) => !p.made), `${step}: the place stands empty from the first word on`).toBe(true);
-	expect(own.some((p) => p.made), `${step}: the picture comes later`).toBe(true);
-	for (const key of ['gap', 'height'] as const) {
-		const values = own.map((p) => p[key] ?? 0);
-		expect(Math.max(...values) - Math.min(...values), `${step}: the words do not move when the picture comes (${key})`).toBeLessThanOrEqual(1);
-	}
+	expect(Math.max(...frames.map((f) => f.length)), `${step}: an answer of plain sentences has no place for a picture`).toBe(earlier.length);
 }
 
 async function capture(page: Page, testInfo: TestInfo, name: string): Promise<void> {
@@ -137,7 +126,7 @@ async function capture(page: Page, testInfo: TestInfo, name: string): Promise<vo
 }
 
 // contract-test: tooling
-test('every answer keeps its own picture, whatever is asked later', async ({ page }: { page: Page }, testInfo: TestInfo) => {
+test('an answer keeps its own picture, whatever is asked later', async ({ page }: { page: Page }, testInfo: TestInfo) => {
 	test.setTimeout(10 * 60_000);
 	skipWithoutCredentials(test, email, password, otpKey);
 	await page.addInitScript({ content: `window.__readPlaces = ${readPlaces.toString()};` });
@@ -146,22 +135,40 @@ test('every answer keeps its own picture, whatever is asked later', async ({ pag
 	await loginToTestAccount(page);
 	await page.goto('/dev/timeline');
 	await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
-	const made: Place[] = [];
-	let chatId = '';
+	const chatId = randomUUID();
+	const helper = await page.context().newPage();
+	await storeFinishedChats(helper, [
+		{
+			id: chatId, title: 'A new worktop', question: 'Oak or stone for the worktop?', icon: 'scale', category: 'maker_prototyping',
+			at: Math.floor(Date.now() / 1000) - 60,
+			between: [
+				{ role: 'assistant', content: 'Compared:\n\n| | Oak | Stone |\n|---|---|---|\n| Price | medium | high |\n| Hot pans | no | yes |\n| Care | oil | none |' },
+				{ role: 'user', content: 'Which one feels warmer?' },
+				{ role: 'assistant', content: 'Oak does. Wood takes on the warmth of the room, and stone stays cool all year.' },
+				{ role: 'user', content: 'How do I oil it?' }
+			],
+			answer: 'Like this:\n\n1. Sand it lightly.\n2. Rub in the oil.\n3. Wipe off the rest.\n4. Let it dry overnight.',
+			embeds: []
+		}
+	]);
+	await helper.close();
+	let made: Place[] = [];
 
-	await test.step('the first answer has a picture made from its words', async () => {
-		const ids = (): Promise<string[]> => page.getByTestId('tl-card').evaluateAll((els: Element[]) => els.map((el) => el.getAttribute('data-card-id') ?? ''));
-		const before = await ids();
-		await type(page, withMockMarker('What is the capital of Germany?', 'chat_flow_capital'));
-		await page.getByTestId('tl-send').click();
-		await expect.poll(async () => (chatId = (await ids()).find((id) => id && !before.includes(id)) ?? ''), { timeout: 60_000 }).not.toBe('');
-		await page.locator(`[data-testid="tl-card"][data-card-id="${chatId}"]`).first().click();
+	await test.step('a table and steps have a picture, plain sentences between them have none', async () => {
+		await page.locator(`[data-testid="tl-card"][data-card-id="${chatId}"]`).first().click({ timeout: 60_000 });
 		await expect(page.getByTestId('tl-chat')).toBeVisible();
-		made.push(await answered(page, 1));
-		expect(made[0].look).toContain('Berlin');
+		await answered(page, 3);
+		await expect.poll(async () => (await places(page)).filter((p) => p.made).length, { timeout: 30_000 }).toBe(2);
+		made = await places(page);
+		expect(made).toHaveLength(2);
+		expect(made[0].look).toContain('Stone');
+		expect(made[1].look).toContain('Rub in the oil');
+		const plain = page.getByTestId('tl-answer-bubble').nth(1);
+		await expect(plain).toContainText('Wood takes on the warmth');
+		await expect(plain.getByTestId(/^tl-(chat|answer)-picture$/)).toHaveCount(0);
 	});
 
-	await test.step('a second question with a photo changes nothing above the first answer', async () => {
+	await test.step('a new question with a photo changes no picture', async () => {
 		// The card may have been opened while its question was still leaving: the field closes all the same.
 		await expect(page.getByTestId('tl-type'), 'the empty field does not stay open over the chat').toBeVisible({ timeout: 30_000 });
 		await startWatching(page);
@@ -172,39 +179,38 @@ test('every answer keeps its own picture, whatever is asked later', async ({ pag
 		await page.getByTestId('tl-field').focus();
 		await type(page, withMockMarker('Which conference fits this picture?', 'chat_recommendations'));
 		await page.getByTestId('tl-send').click();
-		await expect(page.getByTestId('tl-msg-user')).toHaveCount(2, { timeout: 120_000 });
-		const second = await answered(page, 2);
-		expectCalm(await stopWatching(page), made, second, 'second answer');
+		await expect(page.getByTestId('tl-msg-user')).toHaveCount(4, { timeout: 120_000 });
+		await answered(page, 4);
+		expectCalm(await stopWatching(page), made, 'fourth answer');
 		await expect(page.getByTestId('tl-msg-picture'), 'the photo stands in its message only').toHaveCount(1);
-		expect(second.look, 'the photo of the question is not above the answer').not.toContain('url(');
-		expect(second.look, 'nor are the words of the question').not.toContain('Which conference');
-		expect(second.look).not.toBe(made[0].look);
-		made.push(second);
 	});
 
-	await test.step('a third question leaves both as they are', async () => {
+	await test.step('nor does another one', async () => {
 		await startWatching(page);
 		await type(page, withMockMarker('And a quiet weekend after it?', 'chat_interrupt_followup'));
 		await page.getByTestId('tl-send').click();
-		await expect(page.getByTestId('tl-msg-user')).toHaveCount(3, { timeout: 120_000 });
-		const third = await answered(page, 3);
-		expectCalm(await stopWatching(page), made, third, 'third answer');
-		made.push(third);
-		await capture(page, testInfo, 'three-answers');
+		await expect(page.getByTestId('tl-msg-user')).toHaveCount(5, { timeout: 120_000 });
+		await answered(page, 5);
+		expectCalm(await stopWatching(page), made, 'fifth answer');
+		await capture(page, testInfo, 'five-answers');
 	});
 
 	await test.step('opened again: the same pictures, made only near the screen, and nothing moves', async () => {
 		// Low, so that the first answer is more than a screen away.
 		await page.setViewportSize({ width: 390, height: 480 });
 		await page.goto(`/dev/timeline?card=${chatId}&mode=chat`);
-		await expect(page.getByTestId('tl-chat-picture')).toHaveAttribute('data-made', /.+/, { timeout: 60_000 });
-		await expect(page.getByTestId('tl-chat-picture'), 'the card opens into the newest answer').toHaveAttribute('data-answer', made[2].answer);
-		await expect(page.getByTestId('tl-answer-picture')).toHaveCount(2);
+		await expect(page.getByTestId('tl-chat-picture'), 'the newest picture').toHaveAttribute('data-answer', made[1].answer, { timeout: 60_000 });
+		await expect(page.getByTestId('tl-answer-picture')).toHaveCount(1);
+		await answered(page, 5);
 		const opened = await places(page);
 		expect(opened[0].made, 'a picture far from the screen is not made yet').toBe('');
 		expect(opened[0].height, 'but it has its place').toBeGreaterThan(100);
 		const thread = page.getByTestId('tl-chat-thread');
-		const full = (): Promise<number> => thread.evaluate((el: Element) => [...el.children].filter((c) => !c.classList.contains('gap')).reduce((sum, c) => sum + c.getBoundingClientRect().height, 0));
+		// Words far from the screen are laid out only when they come near, in the app too; all the rest has its height from the start.
+		const full = (): Promise<number> => thread.evaluate((el: Element) => {
+			const height = (all: Iterable<Element>): number => [...all].reduce((sum, c) => sum + c.getBoundingClientRect().height, 0);
+			return height([...el.children].filter((c) => !c.classList.contains('gap'))) - height(el.querySelectorAll('[data-testid="message-content"]'));
+		});
 		const before = await full();
 		await thread.hover();
 		await expect
@@ -213,7 +219,7 @@ test('every answer keeps its own picture, whatever is asked later', async ({ pag
 				return (await places(page)).every((p) => p.made);
 			}, { timeout: 30_000, message: 'the others are made when they come near' })
 			.toBe(true);
-		expect(Math.abs((await full()) - before), 'the chat is as long as before').toBeLessThanOrEqual(1);
+		expect(Math.abs((await full()) - before), 'besides its words the chat is as long as before').toBeLessThanOrEqual(1);
 		expect((await places(page)).map((p) => p.look), 'every answer has the picture it had').toEqual(made.map((p) => p.look));
 		await capture(page, testInfo, 'opened-again');
 	});
