@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ThreadMessage } from './thread.svelte';
 
 const h = vi.hoisted(() => ({ embeds: new Map<string, { type: string; status: string; content: Record<string, unknown> }>() }));
+vi.mock('@openmates/ui/src/message_parsing/voiceDeliveryCues', () => import('../../../../../../../../packages/ui/src/message_parsing/voiceDeliveryCues'));
 vi.mock('@repo/ui', () => ({ embedStore: { resolveByRef: () => undefined } }));
 vi.mock('@openmates/ui/src/data/embedRegistry.generated', () => ({ normalizeEmbedType: (type: string) => (type === 'code' ? 'code-code' : type) }));
 vi.mock('@openmates/ui/src/services/embedFullscreenResolver', () => ({ hasFullscreenComponent: () => true, resolveRegistryKey: (type: string) => type }));

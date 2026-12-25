@@ -21,6 +21,7 @@ import {
 	type EmbedData
 } from '@openmates/ui/src/services/embedResolver';
 import { hasMediaEncryptionMetadata } from '@openmates/ui/src/services/encryption/mediaEncryption';
+import { stripVoiceDeliveryCues } from '@openmates/ui/src/message_parsing/voiceDeliveryCues';
 import type { ThreadMessage } from '../chat/thread.svelte';
 import { VISUAL_KINDS, type ResultKind } from '../core/types';
 
@@ -78,9 +79,12 @@ export function embedIdsOf(message: Pick<AnswerMessage, 'content'>): string[] {
 const JSON_BLOCK = /```json\n[\s\S]*?\n```/g;
 const EMBED_LINK = /!?\[[^\]]*\]\(embed:[^)\s]+\)/g;
 
-/** The answer's own words; only blocks that really are embed references are taken out. */
+/**
+ * The answer's own words: blocks that really are embed references are taken out, and the marks that
+ * tell the voice how to say an answer of a call (`<!-- voice:thoughtful -->`).
+ */
 export function wordsOf(markdown: string): string {
-	return markdown
+	return stripVoiceDeliveryCues(markdown)
 		.replace(JSON_BLOCK, (block) => (extractEmbedReferences(block).length > 0 ? '' : block))
 		.replace(EMBED_LINK, '')
 		.replace(/\n{3,}/g, '\n\n')

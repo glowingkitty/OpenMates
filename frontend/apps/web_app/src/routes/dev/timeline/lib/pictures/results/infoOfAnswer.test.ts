@@ -9,6 +9,7 @@ import { ragExplainedVideosChat as videos } from '../../../../../../../../../pac
 import { vegetarianRecipesFromFridgeVegetablesChat as recipes } from '../../../../../../../../../packages/ui/src/demo_chats/data/example_chats/vegetarian-recipes-from-fridge-vegetables';
 import type { ExampleChat } from '@openmates/ui/src/demo_chats/types';
 
+vi.mock('@openmates/ui/src/message_parsing/voiceDeliveryCues', () => import('../../../../../../../../../packages/ui/src/message_parsing/voiceDeliveryCues'));
 vi.mock('@repo/ui', () => ({ embedStore: { resolveByRef: (ref: string) => (/^[0-9a-f-]{36}$/.test(ref) ? ref : null) } }));
 vi.mock('@openmates/ui/src/components/embeds/images/cardImageFile', () => ({ cardImageFile: () => undefined }));
 vi.mock('@openmates/ui/src/components/embeds/images/imageEmbedCrypto', () => ({}));

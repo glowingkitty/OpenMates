@@ -2,8 +2,11 @@
  * Readable plain text of a chat message for the conversation drawer and the call bar.
  * Messages are markdown with fenced embed references; the drawer and the call bar show words
  * only (prototype: plain sentences), so code fences, embed blocks, links and emphasis marks
- * are reduced to their text. Nothing is added: an empty result means "nothing to show".
+ * are reduced to their text. An answer from a call also carries marks for the voice
+ * (`<!-- voice:thoughtful -->`), which are never shown. Nothing is added: an empty result means
+ * "nothing to show".
  */
+import { stripVoiceDeliveryCues } from '@openmates/ui/src/message_parsing/voiceDeliveryCues';
 
 const FENCE = /```[\s\S]*?(```|$)/g;
 const IMAGE = /!\[([^\]]*)\]\([^)]*\)/g;
@@ -19,7 +22,7 @@ const TABLE_RULE = /^\s*\|?\s*:?-{3,}.*$/gm;
 /** Markdown to plain sentences; paragraphs are kept as single line breaks. */
 export function plainText(markdown: string | null | undefined): string {
 	if (!markdown) return '';
-	return markdown
+	return stripVoiceDeliveryCues(markdown)
 		.replace(FENCE, ' ')
 		.replace(IMAGE, '$1')
 		.replace(LINK, '$1')

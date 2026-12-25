@@ -4,9 +4,12 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Message } from '@openmates/ui/src/types/chat';
 import { buildItems } from './items';
 
-// The unit setup does not resolve the package by name: this is its real parser, by path.
+// The unit setup does not resolve the package by name: these are its real parsers, by path.
 vi.mock('@openmates/ui/src/services/voiceCallLifecycleEvent', () =>
 	import('../../../../../../../../packages/ui/src/services/voiceCallLifecycleEvent')
+);
+vi.mock('@openmates/ui/src/message_parsing/voiceDeliveryCues', () =>
+	import('../../../../../../../../packages/ui/src/message_parsing/voiceDeliveryCues')
 );
 
 const T0 = 1_798_000_000;
