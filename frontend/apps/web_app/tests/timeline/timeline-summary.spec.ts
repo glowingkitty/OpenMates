@@ -2,14 +2,14 @@
 // proof-audio: not_required reason=the summary has no sound
 /**
  * The morning and evening summary of /dev/timeline with real, encrypted chats of one account that
- * finished last night, today and before. Proves which chats each summary shows, that the texts are
- * the chats' own stored summaries, that a result opens its card and back returns to the same
+ * finished last night, today and before. Proves which chats each summary shows, that a chat's
+ * stored summary (a note for the assistant) is never shown, that every small picture belongs to its chat and cuts no line, that a result opens its card and back returns to the same
  * place. The server gives a stored history the time of storing, so the chats' times are set in the
  * disposable test database (helpers/isolated-chat-dates.ts). Pictures of every state are attached for the comparison with
  * docs/design-concepts/timeline-2026-12/screens (morn, eve, smorn, seve, L_morn, L_eve, L_smorn).
  */
 export {};
-import type { Browser, Page, TestInfo } from '@playwright/test';
+import type { Browser, Locator, Page, TestInfo } from '@playwright/test';
 import type { FinishedChat } from './helpers/store-finished-chats';
 
 const { randomUUID } = require('node:crypto');
@@ -48,19 +48,21 @@ function clock(hours: number, days = 0): number {
 	return midnight + hours * HOUR - days * 24 * HOUR;
 }
 
-const chat = (title: string, icon: string, category: string, at: number, summary?: string): FinishedChat => ({
+const chat = (title: string, icon: string, category: string, at: number, summary?: string, answer?: string): FinishedChat => ({
 	id: randomUUID(), title, icon, category, at, summary, embeds: [],
-	question: `Please help me with this: ${title}`, answer: `Here is what I found for "${title}".`
+	question: `Please help me with this: ${title}`, answer: answer ?? `Here is what I found for "${title}".`
 });
 const NIGHT = [
-	chat('Train times to Hamburg', 'train', 'general_knowledge', clock(1), 'Three direct trains leave before noon. The fastest one takes less than two hours.'),
+	chat('Train times to Hamburg', 'train', 'general_knowledge', clock(1), 'The user asked for trains, and the assistant named three.',
+		'Take these with you:\n\n- Ticket on paper\n- Sleeping bag liner\n- Head torch\n- Warm hat\n- Water bottle\n- Snacks for the way'),
 	chat('Bread for the weekend', 'cooking-pot', 'cooking_food', clock(3), 'A simple rye bread with a long rest over night. It needs four ingredients and no machine, and it stays fresh for about five days in a linen bag.'),
 	chat('Balcony plants in winter', 'leaf', 'general_knowledge', clock(5), 'Heather and ivy stay green in the cold.'),
 	// The first of the night by time: shown on the full screen only, and without a stored summary.
 	chat('Old photos in one album', 'image', 'general_knowledge', clock(23, 1))
 ];
 const DAY = [
-	chat('Budget for the garden', 'chart-pie', 'finance', clock(10), 'Soil and seeds take half of the money.'),
+	chat('Budget for the garden', 'chart-pie', 'finance', clock(10), 'The user asked about costs, and the assistant made a table.',
+		'## These go together\n\n| Item | Shop | Price |\n|---|---|---|\n| Soil | Market | 20 € |\n| Seeds | Garden shop | 12 € |\n| Pots | Market | 35 € |'),
 	chat('Letter to the landlord', 'file-text', 'legal_law', clock(12), 'A short and polite letter about the broken heating.'),
 	chat('Spanish words for food', 'languages', 'general_knowledge', clock(15), 'Fifteen words, with one sentence each.')
 ];
@@ -89,6 +91,21 @@ async function open(page: Page, day: 'morning' | 'evening', theme: string): Prom
 	await page.goto(`/dev/timeline?theme=${theme}&day=${day}`, { waitUntil: 'domcontentloaded' });
 	await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 90_000 });
 	await expect(page.getByTestId('tl-summary-card')).toBeVisible({ timeout: 60_000 });
+}
+
+/** Lines of drawn pages that end below the picture they stand in; a table may run out of it as drawn. */
+async function cutLines(within: Locator): Promise<string[]> {
+	return within.getByTestId('tl-card-pic').evaluateAll((pics: Element[]) =>
+		pics.flatMap((pic) => {
+			const box = pic.getBoundingClientRect();
+			return [...pic.querySelectorAll('.dp:not(.dp-table, .dp-code) .dp-page > *')]
+				.filter((line) => {
+					const at = line.getBoundingClientRect();
+					return at.height > 0 && at.left < box.right && at.top < box.bottom && at.bottom > box.bottom + 0.5;
+				})
+				.map((line) => line.textContent ?? '');
+		})
+	);
 }
 
 async function readCard(page: Page): Promise<string[]> {
@@ -167,6 +184,11 @@ test('morning and evening summary show the chats of the night and of the day', a
 				});
 				expect(drawn, `${label}: the title and the list of the card`).toEqual({ size: '19px', shift: 0 });
 				await expect(page.getByTestId('tl-summary-card').locator('.pic')).toHaveText([/./, /./, /./], { timeout: 30_000 });
+				expect(await cutLines(page.getByTestId('tl-summary-card')), `${label}: lines cut in the pictures of the card`).toEqual([]);
+				// The narrow picture says which chat it is, not the heading of a table inside the answer.
+				if (device.name === 'phone' && day === 'evening') {
+					await expect(page.getByTestId('tl-summary-card').getByTestId('tl-card-pic').nth(2)).toContainText('Budget');
+				}
 				await picture(page, testInfo, `card-${label}`);
 
 				// The three pictures of the card move to their places on the full screen.
@@ -176,11 +198,11 @@ test('morning and evening summary show the chats of the night and of the day', a
 				);
 				await expect(summary.getByRole('heading', { level: 1 })).toHaveText(title);
 				await expect(results.locator('b')).toHaveText(titles(chats));
-				const texts = chats.filter((c) => c.summary).map((c) => c.summary);
-				await expect(summary.getByTestId('tl-summary-text')).toHaveCount(texts.length);
-				for (const c of chats.filter((x) => x.summary)) {
-					await expect(summary.locator(`[data-card-id="${c.id}"]`).getByTestId('tl-summary-text')).toHaveText(c.summary!);
-				}
+				// The stored summary is a note for the assistant: no word of it is on the screen.
+				for (const c of chats.filter((x) => x.summary)) await expect(summary).not.toContainText(c.summary!);
+				expect(await cutLines(summary), `${label}: lines cut in the pictures of the summary`).toEqual([]);
+				const cutTitles = await results.locator('b').evaluateAll((els: Element[]) => els.filter((el) => el.scrollHeight > el.clientHeight + 1).map((el) => el.textContent));
+				expect(cutTitles, `${label}: titles that are cut`).toEqual([]);
 				// Every one of these chats ends with an answer.
 				await expect(summary.getByTestId('tl-summary-tick')).toHaveCount(chats.length);
 				await expect(page.getByTestId('tl-summary-when')).toHaveText(day === 'morning' ? '22:30 to 7:30' : /^[A-Z][a-z]+day, \d{1,2} [A-Z][a-z]+$/);

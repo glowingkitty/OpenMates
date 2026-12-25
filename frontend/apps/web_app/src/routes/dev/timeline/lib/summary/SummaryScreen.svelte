@@ -1,9 +1,10 @@
 <!--
   SummaryScreen (entry, mounted by the shell over the stage while a summary is open): the morning
   or evening summary, full screen (pictures smorn, seve, L_smorn; prototype `sumv`). Title and
-  time, a strip that jumps to the open questions, the finished chats with picture, title and their
-  stored summary, the questions themselves and, in the morning, what is planned for today. Each
-  opens its card; back returns to the same place. Left out until they have real data: Listen, the
+  time, a strip that jumps to the open questions, the finished chats with picture and title,
+  the questions themselves and, in the morning, what is planned for today. Each
+  opens its card; back returns to the same place. The line below a title is left out: a chat's stored
+  summary is a note for the assistant, not a text for the person. Left out until they have real data: Listen, the
   chat "My days", and the section Goes on tonight.
 -->
 <script lang="ts">
@@ -14,7 +15,7 @@
 	import CardPic from '../timeline/CardPic.svelte';
 	import { chatLook, timeline } from '../data/cards.svelte';
 	import { lastIsQuestion } from '../data/cardPictures.svelte';
-	import { myDays, quietTimes, readTexts, texts } from '../data/myDays.svelte';
+	import { myDays, quietTimes } from '../data/myDays.svelte';
 	import { keepPlace, placeOf } from './scrollPlace';
 	import { T } from '../timeline/strings';
 	import { S, type Which } from './strings';
@@ -24,10 +25,6 @@
 	const questions = $derived(myDays.questions);
 	const today = $derived(which === 'morning' ? myDays.today : []);
 	const todayError = $derived(which === 'morning' ? myDays.todayError : null);
-
-	$effect(() => {
-		void readTexts(results);
-	});
 
 	let scroller: HTMLElement;
 	let waiting = $state<HTMLElement>();
@@ -73,14 +70,12 @@
 			<div class="smg">
 				{#each results as c, i (c.id)}
 					{@const look = c.project ?? chatLook(c.id)}
-					{@const text = texts.byId.get(c.id)}
 					<button class="smi" class:b={i === 0} onclick={() => openCard(c.id)} data-testid="tl-card" data-card-id={c.id}>
 						<span class="pc" style:view-transition-name="sm-{c.id}"><CardPic card={c} /></span>
 						<span class="t">
 							{#if look}<ProjectIcon icon={look.icon} category={look.category} />{/if}
 							<span class="tx">
 								<b>{c.title}</b>
-								{#if text}<small data-testid="tl-summary-text">{text}</small>{/if}
 							</span>
 							{#if lastIsQuestion(c.id) === false}<span class="tick" data-testid="tl-summary-tick"><Glyph name="ck" size={13} width={3.2} label={T.answered} /></span>{:else}<span class="unmarked"></span>{/if}
 						</span>
@@ -90,7 +85,6 @@
 		{:else}
 			<p class="note" data-testid="tl-summary-empty">{timeline.ready ? S.nothing : S.loading}</p>
 		{/if}
-		{#if texts.failed}<p class="note" role="alert">{S.textsFailed}</p>{/if}
 
 		{#if questions.length > 0}
 			<h2 bind:this={waiting}>
@@ -249,7 +243,6 @@
 	.smi.b b {
 		font-size: 19px;
 	}
-	/* A stored summary has two or three sentences; the design has room for two lines. */
 	.tx b,
 	.tx small {
 		display: -webkit-box;
@@ -257,6 +250,15 @@
 		-webkit-line-clamp: 2;
 		line-clamp: 2;
 		overflow: hidden;
+	}
+	/* Half the width of a phone holds two or three words in a line: a title is read in full. */
+	.smi .tx b {
+		-webkit-line-clamp: 4;
+		line-clamp: 4;
+	}
+	/* Lower than a card: a line without room moves to the second column, out of sight. */
+	.pc :global(.dp.dp:not(.dp-table, .dp-code) .dp-page) {
+		flex-wrap: wrap;
 	}
 	.tx small {
 		margin-top: 2px;

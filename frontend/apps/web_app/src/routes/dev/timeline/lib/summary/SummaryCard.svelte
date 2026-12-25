@@ -9,7 +9,11 @@
 	import ProjectIcon from '../core/ProjectIcon.svelte';
 	import CardPic from '../timeline/CardPic.svelte';
 	import { chatLook } from '../data/cards.svelte';
+	import { nearScreen, pictureOf } from '../data/cardPictures.svelte';
 	import { myDays } from '../data/myDays.svelte';
+	import { questionPicture } from '../pictures/answer/answerPicture';
+	import DrawnPic from '../pictures/DrawnPic.svelte';
+	import type { DrawnPicture, TimelineCard } from '../core/types';
 	import { forgetPlace } from './scrollPlace';
 	import { S, type Which } from './strings';
 
@@ -21,6 +25,18 @@
 	/** Named only while this card is really on screen; the open summary carries the names then. */
 	const named = $derived(!nav.open && nav.project === null);
 
+	/**
+	 * A small picture on the phone has room for one thing. The heading of a table or a list inside the
+	 * answer would not tell which chat it is, so the chat's title stands there; a figure says enough.
+	 */
+	function titleOf(card: TimelineCard, i: number): DrawnPicture | undefined {
+		if (i === 0 || nav.device !== 'phone' || !card.chatId) return undefined;
+		const picture = pictureOf(card);
+		const words = picture?.url ? undefined : picture?.drawn;
+		if (!words || words.figure || words.code) return undefined;
+		return questionPicture(card.title, words.tint);
+	}
+
 	function open(): void {
 		forgetPlace();
 		go({ open: { kind: 'summary', which, mode: 'result' } });
@@ -30,8 +46,15 @@
 {#if shown.length > 0}
 	<button class="sum" onclick={open} data-testid="tl-summary-card" data-which={which}>
 		<span class="mos" class:one={tiles.length === 1}>
-			{#each tiles as c (c.id)}
-				<i style:view-transition-name={named ? `sm-${c.id}` : undefined}><CardPic card={c} /></i>
+			{#each tiles as c, i (c.id)}
+				{@const title = titleOf(c, i)}
+				<i style:view-transition-name={named ? `sm-${c.id}` : undefined}>
+					{#if title}
+						<span class="pic" data-testid="tl-card-pic" use:nearScreen={c}><DrawnPic picture={title} chat={c.chatId} /></span>
+					{:else}
+						<CardPic card={c} />
+					{/if}
+				</i>
 			{/each}
 		</span>
 		<h3>{S.title[which]}</h3>
@@ -83,6 +106,10 @@
 		height: 100%;
 		aspect-ratio: auto;
 		border-radius: 0;
+	}
+	/* These pictures are lower than a card: a line without room moves to the second column, out of sight. */
+	.mos i :global(.dp.dp:not(.dp-table, .dp-code) .dp-page) {
+		flex-wrap: wrap;
 	}
 	/* The timeline sizes the titles of its small cards; this one is larger. */
 	:global(.tl-root .tlv) .sum h3 {

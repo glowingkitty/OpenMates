@@ -20,6 +20,5 @@ export const S = {
 	questions: (count: number, which: Which) =>
 		`${count === 1 ? 'One question' : `${count} questions`} for ${which === 'evening' ? 'tomorrow' : 'you'}`,
 	nothing: 'No chat finished in this time.',
-	loading: 'Loading your chats…',
-	textsFailed: 'Some texts could not be read on this device.'
+	loading: 'Loading your chats…'
 };
