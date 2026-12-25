@@ -98,6 +98,17 @@ test('timeline: workflows and permissions show and change real data', async ({ p
 	await expect(opened).toBeVisible({ timeout: 30_000 });
 	await expect(opened).toContainText(/Rain today|Berlin weather/, { timeout: 60_000 });
 	await attachShot(page, 'run-chat-light');
+	// ── The link under its message leads back to that run, here and not in the look of the current app ──
+	await openTimeline(page, `day=day&card=${chatId}&mode=chat`, 'tl-card-screen');
+	const back = page.getByTestId('tl-msg-assistant').getByRole('link', { name: 'View workflow run' });
+	await expect(back).toBeVisible({ timeout: 90_000 });
+	await back.click();
+	await expect(page.locator(`[data-testid="tl-workflow"][data-workflow-id="${workflowId}"]`)).toBeVisible({ timeout: 30_000 });
+	await expect(page.getByTestId('tl-workflow-tab-runs')).toHaveAttribute('aria-pressed', 'true');
+	await expect(page.locator(`[data-testid="tl-workflow-run"][data-run-id="${listed.runs[0].id}"]`)).toBeInViewport({ timeout: 60_000 });
+	expect(new URL(page.url()).pathname, 'it stays in the timeline').toBe('/dev/timeline');
+	expect(page.context().pages(), 'no second tab').toHaveLength(1);
+	await attachShot(page, 'run-link-light');
 	// ── A run that has only just started has no time yet: it says so instead of a day in 1970 ──
 	await page.route(runsAddress, async (route) => {
 		const answer = await route.fetch();
@@ -128,6 +139,7 @@ test('timeline: workflows and permissions show and change real data', async ({ p
 		];
 		await route.fulfill({ response: answer, json: { ...body, runs } });
 	});
+	const failedColours: string[] = [];
 	await shootState(page, 'wrun-states', `view=workflow&workflow=${workflowId}&tab=runs`, 'tl-workflow', async () => {
 		const one = (id: string) => page.locator(`[data-testid="tl-workflow-run"][data-run-id="${id}"]`);
 		for (const [id, words] of [['run-failed', 'Did not finish'], ['run-stopped', 'Did not finish'], ['run-working', 'Running']]) {
@@ -139,8 +151,12 @@ test('timeline: workflows and permissions show and change real data', async ({ p
 		await expect(one('run-chat-gone').locator('.tick')).toBeVisible();
 		await expect(one('run-chat-gone')).toBeDisabled();
 		await expect(one('run-chat-gone').getByTestId('tl-card-pic')).toHaveCount(0);
+		const top = async (id: string) => (await one(id).locator('.pic').first().boundingBox())?.y;
+		failedColours.push(await one('run-failed').locator('.fail').evaluate((el: Element) => getComputedStyle(el).color));
+		expect(await top('run-chat-gone'), 'pictures of one row stand at the same height').toBe(await top('run-working'));
 		await expect(one(listed.runs[0].id).getByTestId('tl-card-pic')).toHaveText(CHAT_TITLE, { timeout: 90_000 });
 	});
+	expect(failedColours, 'the drawn colour of the light and of the dark look').toEqual(['rgb(143, 58, 5)', 'rgb(255, 189, 141)']);
 	await page.unroute(runsAddress);
 	// ── Its planned run stands on the task board under the workflow's own name ──
 	await shootState(page, 'tasks-run', 'view=tasks', 'tl-tasks', async () => {

@@ -9,11 +9,13 @@ import { openAppPage } from '../settings/appPage';
 import { findPage } from '../settings/pageList';
 import { PAGES } from '../settings/pages/list';
 import { settingsPlace } from '../settings/place.svelte';
+import { runPlace } from '../workflows/runPlace.svelte';
 
 export type Target =
 	| { kind: 'chat'; id: string }
 	| { kind: 'project'; id: string }
 	| { kind: 'settings'; page: string }
+	| { kind: 'run'; workflowId: string; runId: string }
 	| { kind: 'app'; hash: string };
 
 /** Undefined for an address that is no link of the app: nothing happens then. */
@@ -27,6 +29,17 @@ export function targetOf(hash: string): Target | undefined {
 	// The timeline shows the person's own chats; a team's chat opens where teams are.
 	if (link?.type === 'chat') return link.data.teamId ? { kind: 'app', hash } : { kind: 'chat', id: String(link.data.chatId) };
 	return undefined;
+}
+
+/**
+ * The link a workflow puts under its message, "/workflows#workflow-id=...&workflow-tab=runs&run-id=...".
+ * It names a page of the current app and not a place after `#`, so a press on it is caught as such.
+ */
+export function runTargetOf(href: string | null): Target | undefined {
+	const [, query] = /^\/workflows#(.+)$/.exec(href ?? '') ?? [];
+	const asked = new URLSearchParams(query);
+	const workflowId = asked.get('workflow-id');
+	return workflowId ? { kind: 'run', workflowId, runId: asked.get('run-id') ?? '' } : undefined;
 }
 
 export function openProject(projectId: string): void {
@@ -43,5 +56,8 @@ export function follow(target: Target): void {
 	if (target.kind === 'chat') openChatOf(target.id);
 	else if (target.kind === 'project') openProject(target.id);
 	else if (target.kind === 'settings') openSettings(target.page);
+	else if (target.kind === 'run') {
+		go({ view: 'workflow', workflowId: target.workflowId, workflowTab: 'runs', open: null }, { also: () => (runPlace.id = target.runId) });
+	}
 	else location.assign(`/${target.hash}`);
 }

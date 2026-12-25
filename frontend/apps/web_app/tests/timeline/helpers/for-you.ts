@@ -61,7 +61,7 @@ export async function askIdeas(seeder: Page, device: Device, count: number, colu
 		});
 		const open = (theme: string): Promise<void> => {
 			leaving = true;
-			return openTimeline(page, `theme=${theme}`, 'tl-ready');
+			return openTimeline(page, `day=day&theme=${theme}`, 'tl-ready');
 		};
 		const ideas = page.locator(IDEAS);
 

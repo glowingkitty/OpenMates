@@ -12,7 +12,7 @@ vi.mock('@openmates/ui/src/services/deepLinkHandler', () => import('../../../../
 vi.mock('../core/nav.svelte', () => ({ go: h.go, openChatOf: h.openChatOf, glide: vi.fn() }));
 vi.mock('../settings/appPage', () => ({ openAppPage: h.openAppPage }));
 
-const { follow, openSettings, targetOf } = await import('./links');
+const { follow, openSettings, runTargetOf, targetOf } = await import('./links');
 
 beforeEach(() => vi.clearAllMocks());
 
@@ -28,6 +28,19 @@ describe('the target of a link', () => {
 	});
 	it('is nothing for any other address', () => {
 		expect(['', '#', '#top', '#signup/basics', '#pair=ABC123'].map(targetOf)).toEqual(Array(5).fill(undefined));
+	});
+});
+
+describe('the link to the run of a workflow', () => {
+	it('names the workflow and its run', () => {
+		expect(runTargetOf('/workflows#workflow-id=w1&workflow-tab=runs&run-id=r1&workflow-name=Rain+check')).toEqual({ kind: 'run', workflowId: 'w1', runId: 'r1' });
+	});
+	it('is nothing for any other address', () => {
+		expect([null, '', '/workflows', '/workflows#run-id=r1', 'https://example.org/workflows#workflow-id=w1', '#chat-id=c1'].map(runTargetOf)).toEqual(Array(6).fill(undefined));
+	});
+	it('opens the runs of the workflow here', () => {
+		follow({ kind: 'run', workflowId: 'w1', runId: 'r1' });
+		expect(h.go).toHaveBeenCalledWith({ view: 'workflow', workflowId: 'w1', workflowTab: 'runs', open: null }, expect.anything());
 	});
 });
 

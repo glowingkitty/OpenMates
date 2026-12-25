@@ -6,7 +6,7 @@
   nav.workflowTab. Run now and the switch call the real workflow store.
 -->
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { tick, untrack } from 'svelte';
 	import { workflowIcon } from '@openmates/ui/src/components/workflows/workflowBuilder';
 	import { go, nav, openCard } from '../core/nav.svelte';
 	import Glyph from '../core/Glyph.svelte';
@@ -19,9 +19,10 @@
 	import '../timeline/timeline.css';
 	import { loadOne, refreshOne, runNow, setEnabled, wf } from '../data/workflows.svelte';
 	import Chain from './Chain.svelte';
-	import { FAILED_TEXT, RUN_NOW } from './palette';
+	import { RUN_NOW } from './palette';
 	import { S } from './strings';
 	import { chatOfRun } from './runChat';
+	import { runPlace } from './runPlace.svelte';
 	import { runLabel, runNote, runState } from './words';
 
 	const id = $derived(nav.workflowId);
@@ -69,6 +70,15 @@
 		if (!missing) return;
 		pages += 1;
 		void untrack(() => loadOlder({ auto: true }));
+	});
+
+	let list = $state<HTMLElement>();
+	/** A link named one run: it is brought into sight, once. */
+	$effect(() => {
+		const asked = runPlace.id;
+		if (!asked || !list || !runs.some((r) => r.id === asked)) return;
+		runPlace.id = '';
+		void tick().then(() => list?.querySelector(`[data-run-id="${CSS.escape(asked)}"]`)?.scrollIntoView({ block: 'nearest' }));
 	});
 
 	async function toggle(e: Event): Promise<void> {
@@ -166,7 +176,7 @@
 				</div>
 				{#if nav.workflowTab === 'runs'}
 					{#if runs.length === 0}<p class="note">{S.noRuns}</p>{/if}
-					<div class="g">
+					<div class="g" bind:this={list}>
 						{#each runs as r (r.id)}
 							{@const st = runState(r)}
 							{@const card = timelineCard(chatOfRun(r) ?? '')}
@@ -188,7 +198,7 @@
 									{/if}
 								</span>
 								{#if note}
-									<span class="fail" style:color={st === 'failed' ? FAILED_TEXT : undefined}>{note}</span>
+									<span class="fail" style:color={st === 'failed' ? 'var(--askt)' : undefined}>{note}</span>
 								{/if}
 							</button>
 						{/each}
@@ -351,6 +361,8 @@
 		margin: 0 auto;
 	}
 	.g {
+		/* Pictures of one row stand at the same height, also when one card has a line more. */
+		align-items: start;
 		display: grid;
 		grid-template-columns: 1fr 1fr;
 		gap: 18px 12px;

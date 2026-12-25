@@ -12,5 +12,3 @@ export const STEP_COLOR = {
 export const RUN_NOW = '#d2490c';
 /** Outline of a step that was changed by voice or text. */
 export const CHANGED_OUTLINE = '#5b82f0';
-/** Text colour of a failed run (prototype ask text colour). */
-export const FAILED_TEXT = '#8f3a05';
