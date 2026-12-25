@@ -14,12 +14,13 @@ import type { Browser, Page, Request, Route, TestInfo } from '@playwright/test';
 import type { SeededChat } from './helpers/seed-everyday';
 
 const { randomUUID } = require('node:crypto');
+const { readFileSync } = require('node:fs');
 const path = require('node:path');
 const { test, expect } = require('../helpers/cookie-audit');
 const { getTestAccount } = require('../signup-flow-helpers');
 const { skipWithoutCredentials } = require('../helpers/env-guard');
 const { createIsolatedBrowserContext, declareTestState, loginToTestAccount } = require('../helpers/chat-test-helpers');
-const { seedEveryday } = require('./helpers/seed-everyday');
+const { fileInto, seedEveryday } = require('./helpers/seed-everyday');
 const { settled } = require('./helpers/settled');
 const { storeFinishedChats } = require('./helpers/store-finished-chats');
 
@@ -35,8 +36,11 @@ const DEVICES = [
 const SCREENS = 4;
 /** Scrolled again on the next visit: every card near these was waited for on the first one. */
 const SCREENS_AGAIN = 2;
-/** The queue starts at most four reads a second; a little room for the clock of the test. */
-const MOST_PER_SECOND = 5;
+/** The rule of the queue: four reads a second, and what the first screen needs may start this much earlier. */
+const EARLY = 16;
+const PER_SECOND = 4;
+/** The first read, and one more for the way of a request to the clock of this test. */
+const ROOM = 2;
 const freshDevice = declareTestState({
 	auth: 'fresh login with the same test account',
 	browserStorage: 'fresh',
@@ -74,10 +78,10 @@ const looks = (page: Page): Promise<Look[]> =>
 		})
 	);
 
-const kept = (page: Page): Promise<{ id: string; data: string }[]> =>
+const kept = (page: Page): Promise<{ id: string; data: string; photo?: true }[]> =>
 	page.evaluate(
 		() =>
-			new Promise<{ id: string; data: string }[]>((resolve, reject) => {
+			new Promise<{ id: string; data: string; photo?: true }[]>((resolve, reject) => {
 				const open = indexedDB.open('timeline_card_pictures');
 				open.onerror = () => reject(open.error);
 				open.onsuccess = () => {
@@ -97,6 +101,27 @@ const kept = (page: Page): Promise<{ id: string; data: string }[]> =>
 	);
 
 const FOUND_PHOTO = path.resolve(__dirname, '../../static/store-examples/travel-stays-2.webp');
+const OTHER_PHOTO = path.resolve(__dirname, '../../static/store-examples/travel-stays-1.webp');
+const asAddress = (file: string): string => `data:image/webp;base64,${readFileSync(file).toString('base64')}`;
+
+/** How far the photo on a card is from the found one and from another one: mean difference of a colour, 0 to 255. */
+const photoOnCard = (shot: Element, [found, other]: string[]): Promise<{ from: string; found: number; other: number }> => {
+	const SIDE = 24;
+	const dots = async (url: string): Promise<Uint8ClampedArray> => {
+		const image = new Image();
+		image.src = url;
+		await image.decode();
+		const canvas = document.createElement('canvas');
+		canvas.width = canvas.height = SIDE;
+		const context = canvas.getContext('2d') as CanvasRenderingContext2D;
+		context.imageSmoothingQuality = 'high';
+		context.drawImage(image, 0, 0, SIDE, SIDE);
+		return context.getImageData(0, 0, SIDE, SIDE).data;
+	};
+	const apart = (a: Uint8ClampedArray, b: Uint8ClampedArray): number => a.reduce((sum, value, i) => sum + Math.abs(value - b[i]), 0) / a.length;
+	const url = /^url\("(.*)"\)$/.exec(getComputedStyle(shot).backgroundImage)?.[1] ?? '';
+	return Promise.all([url, found, other].map(dots)).then(([shown, one, two]) => ({ from: url.split(':')[0], found: apart(shown, one), other: apart(shown, two) }));
+};
 const PAGE = `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;background:#efe3cf;color:#2b2118;font-family:sans-serif}
 main{height:625px;padding:56px;box-sizing:border-box}b{display:block;font-size:190px;line-height:1;color:#8a3b1c}p{font-size:44px;margin:0}</style></head>
 <body><main><p>14 March</p><b>1879</b><p>Ulm, Germany</p></main></body></html>`;
@@ -116,13 +141,21 @@ For a kitchen that is used a lot, oak is a good middle way.`;
 
 /**
  * Five chats with what new answers bring: a picture found on another site, a page made for the
- * answer, a comparison, a found picture that never comes, and an answer that failed.
+ * answer, a comparison, a found picture that never comes, and an answer that failed. The two newest
+ * chats are lists of one project, so that its cards stand side by side at every visit.
  */
-async function storeNewResults(page: Page): Promise<{ found: string; made: string; compared: string; stuck: string; failed: string }> {
+async function storeNewResults(
+	page: Page,
+	project: string
+): Promise<{ found: string; made: string; compared: string; stuck: string; failed: string; neighbours: { id: string; title: string; at: number }[] }> {
 	const [found, made, search, image, code, compared, stuck, stuckSearch, stuckImage, failed]: string[] = Array.from({ length: 10 }, () => randomUUID());
 	const answer = (reference: Record<string, string>, words: string): string =>
 		`${'```'}json\n${JSON.stringify(reference)}\n${'```'}\n\n${words}`;
 	const at = Math.floor(Date.now() / 1000) - 20;
+	const neighbours = [
+		{ id: randomUUID() as string, title: 'Paint for the kitchen walls', at: at + 10 },
+		{ id: randomUUID() as string, title: 'Tiles behind the stove', at: at + 15 }
+	];
 	await storeFinishedChats(page, [
 		{
 			id: failed, title: 'Opening hours of the pool', question: 'When does the swimming pool open on Sunday?', icon: 'search', category: 'general_knowledge',
@@ -160,9 +193,11 @@ async function storeNewResults(page: Page): Promise<{ found: string; made: strin
 			answer: answer({ type: 'code', embed_id: code }, 'Albert Einstein was born on 14 March 1879 in Ulm.'),
 			embeds: [{ id: code, type: 'code', appId: 'code', skillId: 'code',
 				content: { type: 'code', app_id: 'code', skill_id: 'code', language: 'html', code: PAGE, filename: 'answer.html', status: 'finished' } }]
-		}
-	]);
-	return { found, made, compared, stuck, failed };
+		},
+		{ ...neighbours[0], question: 'Which paint is right for a kitchen?', icon: 'paintbrush', category: 'design', answer: '- Washable paint\n- A primer\n- Masking tape', embeds: [] },
+		{ ...neighbours[1], question: 'What do I need to tile the wall behind the stove?', icon: 'hammer', category: 'finance', answer: '- White tiles\n- Tile adhesive\n- Grout', embeds: [] }
+	], async (apiUrl: string, home: string) => fileInto(apiUrl, home, project, neighbours));
+	return { found, made, compared, stuck, failed, neighbours };
 }
 
 /** What is wrong with a drawn comparison: too few things side by side, or a heading that does not stand above its column. */
@@ -231,9 +266,11 @@ test('timeline: every chat of an ordinary account shows its picture, kept encryp
 	test.setTimeout(19 * 60_000);
 	skipWithoutCredentials(test, email, password, otpKey);
 	await loginToTestAccount(page);
-	const { chats }: { chats: SeededChat[] } = await seedEveryday(page);
+	const { chats, projects }: { chats: SeededChat[]; projects: Record<string, string> } = await seedEveryday(page);
 	const byId = new Map(chats.map((chat) => [chat.id, chat]));
-	const results = await storeNewResults(page);
+	const together = 'Kitchen renovation';
+	const results = await storeNewResults(page, projects[together]);
+	for (const chat of results.neighbours) byId.set(chat.id, { ...chat, project: together, kind: 'none', answered: true });
 
 	const context = await createIsolatedBrowserContext(browser, freshDevice, { viewport: PHONE });
 	const own: Page = await context.newPage();
@@ -262,8 +299,14 @@ test('timeline: every chat of an ordinary account shows its picture, kept encryp
 	const picture = (id: string) => own.locator(`[data-card-id="${id}"]`).getByTestId('tl-card-pic').first();
 	const expectNewResults = async (): Promise<void> => {
 		await expect(picture(results.made)).toHaveAttribute('data-picture', 'web_page', { timeout: 45_000 });
-		// The photo itself, through the app's own image address, not a drawing of the search result.
-		await expect(picture(results.found).locator('.shot')).toHaveCSS('background-image', /\/api\/v1\/image\?.*cabin\.webp/, { timeout: 45_000 });
+		// The photo itself, not a drawing of the search result: fetched once through the app's own image
+		// address and shown from memory; on the next visit the copy that was kept, without asking again.
+		const shot = picture(results.found).locator('.shot');
+		await expect(shot).toHaveCSS('background-image', visit === 1 ? /^url\("blob:/ : /^url\("data:image\//, { timeout: 45_000 });
+		const photo = await shot.evaluate(photoOnCard, [asAddress(FOUND_PHOTO), asAddress(OTHER_PHOTO)]);
+		expect(photo.found, `the card shows the photo found for this chat: ${JSON.stringify(photo)}`).toBeLessThan(12);
+		expect(photo.other, `and no other photo: ${JSON.stringify(photo)}`).toBeGreaterThan(photo.found * 2);
+		expect(askedImages.filter((url) => /cabin/.test(url)), 'asked for once, through the app').toEqual(['https://pictures.example.org/cabin.webp']);
 		await expect(picture(results.found).getByTestId('tl-card-pic-source')).toHaveText('example.org');
 	};
 	const expectComparison = async (where: string): Promise<void> => {
@@ -335,14 +378,22 @@ test('timeline: every chat of an ordinary account shows its picture, kept encryp
 		}
 	});
 	const most = Math.max(0, ...reads.map((at) => reads.filter((other) => other >= at && other < at + 1000).length));
+	/** From any read to any later one: how many there were beyond what the queue may start in that time. */
+	const tooMany = Math.max(
+		0,
+		...reads.flatMap((from, i) => reads.slice(i).map((to, n) => n + 1 - Math.floor(EARLY + ROOM + ((to - from) / 1000) * PER_SECOND)))
+	);
 	const firstVisit = reads.length;
 	/** The most cards of one project on one screen, and the picture of that screen. */
 	const ofProject = { cards: 0, project: '', screen: '' };
 
 	await test.step('kept encrypted, and there on the next visit without asking again', async () => {
 		await expect.poll(async () => (await kept(own)).length, { timeout: 15_000 }).toBeGreaterThan(8);
+		const copyOfPhoto = async (): Promise<boolean> => (await kept(own)).some((row) => row.id === results.found && row.photo === true);
+		await expect.poll(copyOfPhoto, { timeout: 15_000, message: 'the small copy of the found photo is kept' }).toBe(true);
 		const rows = await kept(own);
 		const stored = JSON.stringify(rows);
+		expect(stored, 'neither the photo nor where it comes from is readable').not.toMatch(/data:|image\/|base64|example\.org|mountains/i);
 		for (const l of seen.values()) {
 			const words = l.words.slice(0, 24);
 			if (words.length >= 12) expect(stored.includes(words), 'a kept picture is not readable').toBe(false);
@@ -388,7 +439,7 @@ test('timeline: every chat of an ordinary account shows its picture, kept encryp
 	});
 
 	await testInfo.attach('card-pictures.json', {
-		body: JSON.stringify({ firstVisit, mostPerSecond: most, secondVisit, ofProject, seen: [...seen.values()], problems }, null, 1),
+		body: JSON.stringify({ firstVisit, mostPerSecond: most, tooMany, secondVisit, ofProject, seen: [...seen.values()], problems }, null, 1),
 		contentType: 'application/json'
 	});
 
@@ -412,7 +463,7 @@ test('timeline: every chat of an ordinary account shows its picture, kept encryp
 	const differing = [...laterHues].filter(([, cards]) => new Set(cards.values()).size > 1).map(([where]) => where);
 	expect(Math.max(0, ...[...laterHues.values()].map((cards) => cards.size)), 'cards of one project compared on one visit').toBeGreaterThan(1);
 	expect(differing, 'cards of one project with different hues on the same visit').toEqual([]);
-	expect(most, 'reads of messages in one second').toBeLessThanOrEqual(MOST_PER_SECOND);
+	expect(tooMany, `reads of messages beyond ${EARLY} early ones and ${PER_SECOND} a second, over any time`).toBe(0);
 	expect(secondVisit, 'reads of messages on the second visit').toBe(0);
 	await context.close();
 });

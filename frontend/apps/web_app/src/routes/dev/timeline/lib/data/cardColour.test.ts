@@ -1,0 +1,114 @@
+// contract-test-file: tooling
+/** Cards of one project have one colour: at once when the project is known with the first picture, else from the next visit on. */
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { TimelineCard } from '../core/types';
+import type { KeptPicture } from './pictureStore';
+
+const h = vi.hoisted(() => ({ kept: new Map<string, unknown>(), categories: new Map<string, string>() }));
+
+vi.mock('@repo/ui', () => ({
+	chatDB: { getChat: async () => ({ messages_v: 1 }), getMessageWindowForChat: async () => ({ messages: [] }) },
+	chatSyncService: new EventTarget()
+}));
+vi.mock('@openmates/ui/src/components/chatHistoryFocusMerge', () => ({ isRawChatErrorMessage: () => false }));
+vi.mock('@openmates/ui/src/components/embeds/images/imageEmbedCrypto', () => ({ createImageUrlOwner: () => ({ destroy: () => undefined }) }));
+vi.mock('@openmates/ui/src/services/embedResolver', () => ({ resolveEmbed: async () => null, resolveEmbedForOpen: async () => null }));
+vi.mock('@openmates/ui/src/utils/imageProxy', () => ({ MAX_WIDTH_PREVIEW_THUMBNAIL: 520, proxyImage: (url: string) => url }));
+vi.mock('../card/result', () => ({
+	embedsNewestFirst: async function* () {},
+	isVisual: () => false,
+	openEmbed: async () => undefined,
+	wordsOf: (text: string) => text
+}));
+vi.mock('../pictures/real/realPicture', () => ({ loadPicture: async () => undefined }));
+vi.mock('../pictures/results/resultPicture', () => ({ resultPicture: async () => undefined }));
+vi.mock('./accountScope', () => ({ onAccountChange: () => undefined }));
+vi.mock('./cardPhoto', () => ({ copyOf: async () => undefined, photoThere: async () => false }));
+vi.mock('./cards.svelte', () => ({ chatLook: (id: string) => ({ category: h.categories.get(id) }), messageWith: () => undefined }));
+vi.mock('./chatContent', () => ({
+	hiddenNames: async () => (text: string) => text,
+	latestMessages: async () => ({
+		version: 1,
+		messages: [{ role: 'user', content: 'What do I need?' }, { role: 'assistant', content: '- White paint\n- Red tiles\n- An oak worktop' }]
+	}),
+	ownMessages: async () => ({ messages: ['What do I need?'], whole: true }),
+	queued: (run: () => Promise<unknown>) => run()
+}));
+vi.mock('./firstMessage', () => ({ firstMessage: async () => 'What do I need?', firstOf: (all: string[]) => all[0] ?? '' }));
+vi.mock('./pictureStore', () => ({
+	eachKept: async (show: (id: string, picture: KeptPicture) => void) => h.kept.forEach((picture, id) => show(id, picture as KeptPicture)),
+	keepPhoto: async () => undefined,
+	keepPicture: async (id: string, _version: number, picture: KeptPicture) => void h.kept.set(id, picture),
+	keepTint: async (id: string, tint: string) => void h.kept.set(id, { ...(h.kept.get(id) as KeptPicture), tint }),
+	keptPicture: async (id: string) => (h.kept.has(id) ? { picture: h.kept.get(id), current: true } : undefined),
+	onPhotoGone: () => undefined
+}));
+
+/** Every card is near the screen. */
+class Near {
+	constructor(private readonly tell: (changes: { target: unknown; isIntersecting: boolean }[]) => void) {}
+	observe(target: unknown): void {
+		this.tell([{ target, isIntersecting: true }]);
+	}
+	unobserve(): void {}
+}
+
+const KITCHEN = { id: 'project-kitchen', name: 'Kitchen renovation' };
+const GARDEN = { id: 'project-garden', name: 'Garden plan' };
+const card = (chatId: string, project?: { id: string; name: string }): TimelineCard =>
+	({ id: chatId, chatId, source: 'chat', state: 'done', title: `Title of ${chatId}`, time: 1, ...(project ? { project } : {}) }) as TimelineCard;
+
+/** A page load: nothing of the one before is left but what was kept. */
+async function visit() {
+	vi.resetModules();
+	const { nearScreen, pictureOf } = await import('./cardPictures.svelte');
+	const { lookOf } = await import('../pictures/tint');
+	const hueOf = (one: TimelineCard): number => {
+		const drawn = pictureOf(one)?.drawn;
+		if (!drawn) throw new Error(`No drawn picture of ${one.id}`);
+		return lookOf(drawn, one.chatId).hue;
+	};
+	const show = (one: TimelineCard) => nearScreen({ parentElement: null } as HTMLElement, one);
+	return { hueOf, show, drawn: (one: TimelineCard) => vi.waitFor(() => expect(pictureOf(one)?.drawn?.rows).toHaveLength(3)) };
+}
+
+describe('the colour of a card', () => {
+	beforeEach(() => {
+		vi.stubGlobal('IntersectionObserver', Near);
+		vi.stubGlobal('document', {});
+		// What was kept is read as soon as the page loads, where there is a database.
+		vi.stubGlobal('indexedDB', {});
+		h.kept.clear();
+		h.categories = new Map([['paint', 'design'], ['tiles', 'finance'], ['herbs', 'science']]);
+	});
+
+	afterEach(() => vi.unstubAllGlobals());
+
+	it('is the one of its project, for every chat of it', async () => {
+		const cards = [card('paint', KITCHEN), card('tiles', KITCHEN), card('herbs', GARDEN)];
+		const { hueOf, show, drawn } = await visit();
+		cards.forEach(show);
+		for (const one of cards) await drawn(one);
+		expect(hueOf(cards[0])).toBe(hueOf(cards[1]));
+		expect(hueOf(cards[2]), 'another project, another colour').not.toBe(hueOf(cards[0]));
+	});
+
+	it('stays while the person looks when the project becomes known later, and is the one of the project at the next visit', async () => {
+		const [paint, tiles] = [card('paint'), card('tiles')];
+		const first = await visit();
+		const watched = [paint, tiles].map(first.show);
+		for (const one of [paint, tiles]) await first.drawn(one);
+		await vi.waitFor(() => expect(h.kept.size).toBe(2));
+		await new Promise((done) => setTimeout(done, 20));
+		const before = [paint, tiles].map(first.hueOf);
+		expect(before[0], 'two categories').not.toBe(before[1]);
+
+		const filed = [card('paint', KITCHEN), card('tiles', KITCHEN)];
+		watched.forEach((watch, i) => watch.update(filed[i]));
+		expect(filed.map(first.hueOf)).toEqual(before);
+
+		const next = await visit();
+		for (const one of filed) await next.drawn(one);
+		expect(next.hueOf(filed[0])).toBe(next.hueOf(filed[1]));
+	});
+});

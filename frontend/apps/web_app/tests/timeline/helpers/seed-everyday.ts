@@ -69,7 +69,7 @@ function projectId(answer: ProjectAnswer): string {
 }
 
 /** Files chats into a project the way the web app does; giving a project when asking does not do that. */
-function fileInto(apiUrl: string, home: string, project: string, chats: SeededChat[]): void {
+export function fileInto(apiUrl: string, home: string, project: string, chats: Pick<SeededChat, 'id' | 'title' | 'at'>[]): void {
 	const { filed } = runPairedSdk(
 		apiUrl,
 		home,

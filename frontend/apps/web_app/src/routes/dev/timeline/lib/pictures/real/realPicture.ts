@@ -20,7 +20,7 @@ import {
 } from '@openmates/ui/src/components/embeds/videos/videoGenerateCard';
 import { getMetadataUrl, MAX_WIDTH_PREVIEW_THUMBNAIL, proxyImage } from '@openmates/ui/src/utils/imageProxy';
 import { firstPageKey, type OpenedEmbed } from '../../card/result';
-import { nav } from '../../core/nav.svelte';
+import { measure, type Measured } from './pageReach';
 
 /** Keeps the shared cache's pictures alive for one card. */
 export type PictureOwner = ReturnType<typeof createImageUrlOwner>;
@@ -33,6 +33,13 @@ export interface LoadedPicture {
 
 /** Width a written page is laid out for; the card's shape is 1.6 to 1. */
 const PAGE = { width: 1024, height: 640 };
+/** Widths a page is laid out for one after the other, until what it shows fills the card. */
+const PAGE_WIDTHS = [PAGE.width, 768, 576, 432, 324];
+/** How far down the card a page has to reach to be its picture. */
+const FILLS = 0.75;
+/** Width of the small drawing a page is measured on; it is a quarter wider than the page. */
+const MEASURED = 640;
+const WIDER = 1.25;
 const RATIO = PAGE.width / PAGE.height;
 
 const text = (v: unknown): string => (typeof v === 'string' ? v : '');
@@ -55,11 +62,36 @@ const drawn = (svg: string): LoadedPicture => ({
 	own: true
 });
 
+/** What a page shows when it is drawn `WIDER` than it is laid out for; undefined when the browser cannot draw it. */
+async function measured(svg: string): Promise<Measured | undefined> {
+	const image = new Image();
+	image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+	if (!(await image.decode().then(() => true, () => false))) return undefined;
+	const canvas = document.createElement('canvas');
+	canvas.width = MEASURED;
+	canvas.height = Math.round((MEASURED / WIDER) / RATIO);
+	const context = canvas.getContext('2d');
+	if (!context) return undefined;
+	context.fillStyle = '#fff';
+	context.fillRect(0, 0, canvas.width, canvas.height);
+	context.drawImage(image, 0, 0, canvas.width, canvas.height);
+	let dots: Uint8ClampedArray;
+	try {
+		dots = context.getImageData(0, 0, canvas.width, canvas.height).data;
+	} catch (error) {
+		// A browser that does not let a drawn page be read shows it as it is.
+		if (error instanceof DOMException && error.name === 'SecurityError') return { reach: 1, tooWide: false };
+		throw error;
+	}
+	return measure(dots, canvas.width, canvas.height, Math.round(MEASURED / WIDER));
+}
+
 /**
  * A page the assistant wrote, laid out from its own HTML and CSS. As a picture nothing in it can
- * run or load anything. Pages that build themselves with a script have no picture.
+ * run or load anything. A page that is low for its width is laid out narrower, so that it fills the
+ * card. Pages that never do, or that build themselves with a script, have no picture.
  */
-function drawPage(html: string): LoadedPicture | undefined {
+async function drawPage(html: string): Promise<LoadedPicture | undefined> {
 	const doc = new DOMParser().parseFromString(html, 'text/html');
 	doc.querySelectorAll('script, noscript, iframe, object, embed, link, meta, base, template').forEach((el) => el.remove());
 	if (!doc.body.textContent?.trim() && !doc.body.querySelector('svg, img')) return undefined;
@@ -68,21 +100,32 @@ function drawPage(html: string): LoadedPicture | undefined {
 		for (const { name } of [...el.attributes]) if (!/^[A-Za-z_][\w.-]*$/.test(name)) el.removeAttribute(name);
 	}
 	const base = doc.createElement('style');
-	base.textContent = `html{background:#fff;color:#000}body{min-height:${PAGE.height}px;box-sizing:border-box}`;
 	doc.head.prepend(base);
-	// Control characters are not allowed in the picture's format either.
-	// eslint-disable-next-line no-control-regex -- exactly these characters are taken out
-	const page = new XMLSerializer().serializeToString(doc.documentElement).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
-	const { width, height } = PAGE;
-	return drawn(
-		`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
-			`<foreignObject width="${width}" height="${height}">${page}</foreignObject></svg>`
-	);
+	for (const width of PAGE_WIDTHS) {
+		const height = width / RATIO;
+		base.textContent = `html{background:#fff;color:#000}body{min-height:${height}px;box-sizing:border-box}`;
+		// Control characters are not allowed in the picture's format either.
+		// eslint-disable-next-line no-control-regex -- exactly these characters are taken out
+		const page = new XMLSerializer().serializeToString(doc.documentElement).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '');
+		const picture = (wider: number, over = ''): string =>
+			`<svg xmlns="http://www.w3.org/2000/svg" width="${PAGE.width * wider}" height="${PAGE.height}" viewBox="0 0 ${width * wider} ${height}">` +
+			`<rect width="100%" height="100%" fill="#fff"/>` +
+			`<foreignObject width="${width}" height="${height}"${wider > 1 ? ' style="overflow:visible"' : ''}>${page}</foreignObject>${over}</svg>`;
+		const seen = await measured(picture(WIDER));
+		if (!seen) return undefined;
+		// Laid out narrower, something would be cut off at the side.
+		if (width < PAGE.width && seen.tooWide) return undefined;
+		if (seen.reach < FILLS) continue;
+		const from = height * seen.reach - 1;
+		const rest = seen.colour && `<rect y="${from}" width="${width}" height="${height - from}" fill="${seen.colour}"/>`;
+		return drawn(picture(1, rest));
+	}
+	return undefined;
 }
 
 let diagrams = 0;
 
-/** A diagram, drawn like the app's own diagram preview and fitted whole into the card's shape. */
+/** A diagram, drawn like the app's own diagram preview and fitted whole into the card's shape. Like every drawn picture it stays light in the dark look, on its own white ground. */
 async function drawDiagram(content: Record<string, unknown>): Promise<LoadedPicture | undefined> {
 	const [{ default: mermaid }, { normalizeMermaidContent, sanitizeMermaidSvg }] = await Promise.all([
 		import('mermaid'),
@@ -90,7 +133,7 @@ async function drawDiagram(content: Record<string, unknown>): Promise<LoadedPict
 	]);
 	const source = normalizeMermaidContent(content).diagramCode.trim();
 	if (!source) return undefined;
-	mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: nav.dark ? 'dark' : 'default' });
+	mermaid.initialize({ startOnLoad: false, securityLevel: 'strict', theme: 'default' });
 	const { svg } = await mermaid.render(`tl-card-diagram-${++diagrams}`, source);
 	const doc = new DOMParser().parseFromString(sanitizeMermaidSvg(svg), 'image/svg+xml');
 	const root = doc.documentElement;
@@ -102,8 +145,7 @@ async function drawDiagram(content: Record<string, unknown>): Promise<LoadedPict
 	root.setAttribute('viewBox', [x - (width - w) / 2, y - (height - h) / 2, width, height].join(' '));
 	root.setAttribute('width', String(PAGE.width));
 	root.setAttribute('height', String(PAGE.height));
-	const surface = document.querySelector('.tl-root');
-	if (surface) root.setAttribute('style', `background:${getComputedStyle(surface).getPropertyValue('--card')}`);
+	root.setAttribute('style', 'background:#fff');
 	return drawn(new XMLSerializer().serializeToString(doc));
 }
 

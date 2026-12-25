@@ -360,8 +360,7 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 	const keepCopy = async ({ embed, loaded }: Real, saved: Promise<void>): Promise<void> => {
 		const { embedId, kind } = embed;
 		const areas = [...e.near];
-		// A diagram has the colours of the light or dark view it was drawn in.
-		if (kind === 'chart' || areas.length === 0) return;
+		if (areas.length === 0) return;
 		const pixels = Math.min(devicePixelRatio, 2);
 		const size = (side: 'clientWidth' | 'clientHeight'): number => Math.max(...areas.map((area) => area[side])) * pixels;
 		const copy =

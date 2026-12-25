@@ -90,6 +90,36 @@ describe('ReadQueue', () => {
 		expect(started).toEqual(['far1', 'a', 'b', 'd', 'c', 'far2']);
 	});
 
+	it('keeps to 16 early starts plus four a second in every window, and rests when the server is unwell', async () => {
+		const EARLY = 16;
+		const PER_SECOND = 4;
+		const starts: number[] = [];
+		const queue = new ReadQueue({ ...RULES, gapMs: 1000 / PER_SECOND, early: EARLY });
+		const read = async (): Promise<void> => void starts.push(Date.now());
+		for (let i = 0; i < 40; i++) void queue.add(read);
+		await vi.advanceTimersByTimeAsync(3000);
+		// The first start is one of the usual ones.
+		expect(starts.filter((at) => at === starts[0])).toHaveLength(EARLY + 1);
+		for (const [i, from] of starts.entries()) {
+			for (const [j, to] of starts.entries()) {
+				if (j >= i) expect(j - i + 1).toBeLessThanOrEqual(EARLY + 1 + ((to - from) / 1000) * PER_SECOND);
+			}
+		}
+		const late = starts.slice(EARLY + 1);
+		expect(late.map((at, i) => at - (late[i - 1] ?? starts[0])), 'four a second again').toEqual(late.map(() => 250));
+
+		// Long enough for all early starts to be free again.
+		await vi.advanceTimersByTimeAsync(20_000);
+		expect(starts).toHaveLength(40);
+		const unwell = queue.add(() => Promise.reject(new Error('unwell')));
+		await expect(unwell).rejects.toThrow('unwell');
+		for (let i = 0; i < 5; i++) void queue.add(read);
+		await vi.advanceTimersByTimeAsync(4999);
+		expect(starts, 'no early start while the server rests').toHaveLength(40);
+		await vi.advanceTimersByTimeAsync(1);
+		expect(starts).toHaveLength(45);
+	});
+
 	it('shares one run between equal keys', async () => {
 		const started: string[] = [];
 		const queue = new ReadQueue(RULES);
