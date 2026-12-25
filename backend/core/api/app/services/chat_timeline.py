@@ -1,10 +1,19 @@
 """Bounded, content-free history discovery after the caller authorizes a chat."""
 from __future__ import annotations
 
+import hashlib
 import json
+import logging
+import os
+from collections.abc import Awaitable, Callable
 from typing import Any
 
+import httpx
+
 from backend.core.api.app.services.chat_message_archive_service import ChatMessageArchiveService, LARGE_MESSAGE_BYTES
+from backend.core.api.app.services.direct_chat_access import is_personal_retention_chat
+
+logger = logging.getLogger(__name__)
 
 CATALOGUE_LIMIT = 200
 
@@ -82,3 +91,65 @@ async def timeline_page(*, directus: Any, s3: Any, chat_id: str, archived: bool,
     rows = rows[-limit:]
     return {"chat_id": chat_id, "entries": rows, "has_more": has_more,
             "before": {"created_at": rows[0]["created_at"], "message_id": rows[0]["message_id"]} if rows else None}
+
+
+# A picture for one chat. Stopgap until the Rust replacement of the API: these functions only carry
+# messages. Who may ask, what is sent and what it may cost is decided by backend/core/timeline_service.
+CARD_CHAT_FIELDS = ("id,hashed_user_id,hashed_team_id,chat_visibility,participant_user_hashes,"
+                    "participant_key_envelopes,is_shared,shared_public,shared_with_user_hashes")
+MAX_WAITING_CARDS = 4  # Per open connection, the one being answered included.
+
+
+async def answer_timeline_card(*, manager: Any, directus: Any, secrets_manager: Any, user_id: str, device: str,
+                               payload: Any, receipt: bool, session_is_fresh: Callable[[], Awaitable[bool]],
+                               is_live: Callable[[], bool], busy: bool = False) -> None:
+    """Answer one `timeline_card_get` frame to the device that sent it."""
+    request = payload if isinstance(payload, dict) else {}
+    answer: dict[str, Any] = {"status": "stopped", "reason": "switched_off"}
+    address, token = (os.getenv(f"OPENMATES_TIMELINE_SERVICE_{name}") for name in ("URL", "TOKEN"))
+    if address and token and busy:
+        answer = {"status": "failed", "reason": "too_many_requests", "retry": True}
+    elif address and token:
+        try:
+            async with httpx.AsyncClient(base_url=address, headers={"Authorization": f"Bearer {token}"},
+                                         timeout=20.0, trust_env=False) as service:
+                answer = await _timeline_card(service, directus, secrets_manager, user_id, request,
+                                              receipt and await session_is_fresh(), is_live)
+        except Exception as error:
+            # The outer edge, so every kind: the lane would log the text, which could repeat words of the chat.
+            logger.warning("Timeline card unavailable: %s", type(error).__name__)
+            answer = {"status": "failed", "reason": "unavailable", "retry": True}
+    await manager.send_personal_message({"type": "timeline_card", "payload": {
+        **answer, "request_id": request.get("request_id"), "chat_id": request.get("chat_id")}}, user_id, device)
+
+
+async def _timeline_card(service: httpx.AsyncClient, directus: Any, secrets_manager: Any, user_id: str,
+                         request: dict[str, Any], privacy_checked: bool, is_live: Callable[[], bool]) -> dict[str, Any]:
+    row = await directus.chat.get_chat_metadata(str(request.get("chat_id")), admin_required=True, fields=CARD_CHAT_FIELDS)
+    chat = row and {
+        "personal": is_personal_retention_chat(row, hashlib.sha256(user_id.encode()).hexdigest()),
+        "is_shared": row.get("is_shared"), "shared_public": row.get("shared_public"),
+        "shared_with": len(row.get("shared_with_user_hashes") or [])}
+    if not is_live():
+        raise ConnectionError  # Nobody is left to receive it, so nothing is booked or sent.
+    begun = (await service.post("/internal/v1/cards/begin", json={
+        "account_id": user_id, "privacy_checked": privacy_checked, "chat": chat or None, "request": request,
+    })).raise_for_status().json()
+    if "answer" in begun:
+        return begun["answer"]
+    from backend.apps.ai.llm_providers.anthropic_client import invoke_anthropic_chat_completions
+
+    try:
+        result = await invoke_anthropic_chat_completions(
+            task_id=f"timeline-card-{begun['call_id']}", secrets_manager=secrets_manager, single_attempt=True, **begun["request"])
+    except Exception as error:
+        # The booking has to end whatever happened; the service then keeps the booked cost.
+        logger.warning("Timeline card call failed: %s", type(error).__name__)
+        result = None
+    calls = (result and result.tool_calls_made) or []
+    return (await service.post("/internal/v1/cards/finish", json={"call_id": begun["call_id"], "result": {
+        "usage": result and result.usage and result.usage.model_dump(include={
+            "input_tokens", "output_tokens", "cache_creation_input_tokens", "cache_read_input_tokens"}),
+        "error": result.error_message if result else "no result",
+        "arguments": calls[0].function_arguments_parsed if calls else None,
+    }})).raise_for_status().json()["answer"]

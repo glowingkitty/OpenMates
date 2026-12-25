@@ -1,19 +1,20 @@
 /**
  * Asks the server for the title and the picture of one new answer or one older chat
- * (`/v1/timeline/cards`). The only way a chat's text leaves this device for a card.
+ * (`timeline_card_get` over the open connection). The only way a chat's text leaves this device for a card.
  *
  * Private details are replaced here, always, by the same two checks a message goes through before
  * it is sent; a caller cannot skip them and never has to do them itself. When a check cannot
- * finish, or the server names no version of the privacy settings, nothing leaves the device.
+ * finish, or the server gives no receipt for it, nothing leaves the device. An account the server
+ * makes no cards for sends no text at all.
  *
  * One request runs at a time, for new answers and older chats together. Once the server says that
  * it makes no more cards for this account, nothing is asked again until the account changes. New
  * answers and older chats have a limit of their own: reaching one does not stop the other. Off
  * unless the web app was built with VITE_TIMELINE_CARDS=1.
  */
-import { getApiUrl } from '@openmates/ui/src/config/api';
 import { redactTextForRouting } from '@openmates/ui/src/components/enter_message/handlers/sendHandlers';
-import { filterWithFreshPersonalPrivacy, freshPersonalPrivacyForSend } from '@openmates/ui/src/services/preparedPrivacyForSend';
+import { filterWithFreshPersonalPrivacy, freshPersonalPrivacyForSend, type PrivacySendReceipt } from '@openmates/ui/src/services/preparedPrivacyForSend';
+import { webSocketService } from '@openmates/ui/src/services/websocketService';
 import { usesProductionApi } from '../shell/environment';
 import { onAccountChange } from './accountScope';
 
@@ -58,6 +59,9 @@ const kindOf = (question: CardQuestion): Kind => (question.answerId ? 'new_answe
 let stopped: Stopped | null = null;
 /** The kinds whose own limit is reached. */
 const reached = new Map<Kind, Stopped>();
+/** Whether the server makes cards for this account at all; asked once per account, without any text. */
+let allowed = false;
+let olderAskedAt = -Infinity;
 /** Changes with the account; what was asked for another one is dropped. */
 let account = 0;
 let running = new AbortController();
@@ -67,12 +71,13 @@ function begin(): void {
 	account += 1;
 	stopped = null;
 	reached.clear();
+	allowed = false;
+	olderAskedAt = -Infinity;
 	running.abort();
 	running = new AbortController();
 }
 onAccountChange(begin, begin);
 
-const stop = (reason: string): CardReply => (stopped = { status: 'stopped', reason, left: null });
 const skipped = (reason: string): CardReply => ({ status: 'skipped', reason, left: null });
 
 /**
@@ -107,29 +112,104 @@ function fitting(messages: CardText[]): CardText[] {
 	return kept;
 }
 
-/** The texts with every private detail replaced, and the version of the settings that decided it. */
-async function withoutPrivate(messages: CardText[]): Promise<{ messages: CardText[]; generation: string } | null> {
+type Safe = { messages: CardText[]; receipt: PrivacySendReceipt };
+
+/** The texts with every private detail replaced, and the server's receipt for one request with them. */
+async function withoutPrivate(messages: CardText[], requestId: string): Promise<Safe | null> {
 	const checked: CardText[] = [];
 	for (const { role, content } of messages) {
 		const safe = await redactTextForRouting(content);
 		if (safe === null) return null;
 		checked.push({ role, content: safe });
 	}
-	// Asked last: the server compares this version again right before it uses the text.
-	const receipt = await freshPersonalPrivacyForSend(crypto.randomUUID());
-	if (!receipt.generation) return null;
-	return {
-		messages: checked.map(({ role, content }) => ({ role, content: filterWithFreshPersonalPrivacy(content, receipt).content })),
-		generation: receipt.generation
-	};
+	// Asked last: the receipt holds for a short time, one request and this connection.
+	const receipt = await freshPersonalPrivacyForSend(requestId);
+	if (!receipt.generation || !receipt.receiptId) return null;
+	return { messages: checked.map(({ role, content }) => ({ role, content: filterWithFreshPersonalPrivacy(content, receipt).content })), receipt };
+}
+
+const ANSWER_MESSAGE = 'timeline_card';
+/** The model may take a minute on a bad day; the server itself gives up later. */
+const ANSWER_TIMEOUT_MS = 90_000;
+/** Without text the server answers at once; one that knows no cards never does. */
+const FIRST_ANSWER_TIMEOUT_MS = 10_000;
+
+/** One message to the server and its answer; null when none arrived. */
+async function exchange(payload: Record<string, unknown>, connection: object | null, signal: AbortSignal, timeout = ANSWER_TIMEOUT_MS): Promise<Record<string, unknown> | null> {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let end = (): void => undefined;
+	let receive = (_: unknown): void => undefined;
+	try {
+		return await new Promise((resolve, reject) => {
+			end = () => resolve(null);
+			timer = setTimeout(end, timeout);
+			signal.addEventListener('abort', end);
+			// An answer goes to the connection that asked; after a new one it never arrives.
+			webSocketService.addEventListener('close', end);
+			receive = (answer) => {
+				if (isObject(answer) && answer.request_id === payload.request_id) resolve(answer);
+			};
+			webSocketService.on(ANSWER_MESSAGE, receive);
+			webSocketService.sendMessage('timeline_card_get', payload, { expectedConnection: connection }).catch(reject);
+		});
+	} finally {
+		clearTimeout(timer);
+		signal.removeEventListener('abort', end);
+		webSocketService.removeEventListener('close', end);
+		webSocketService.off(ANSWER_MESSAGE, receive);
+	}
+}
+
+/** Older chats leave room in the server's allowance of receipts for what the person sends meanwhile. */
+export const OLDER_CHAT_PAUSE_MS = 4000;
+async function pauseForOlderChats(signal: AbortSignal): Promise<void> {
+	const wait = olderAskedAt + OLDER_CHAT_PAUSE_MS - performance.now();
+	if (wait > 0) {
+		await new Promise<void>((resolve) => {
+			const timer = setTimeout(resolve, wait);
+			signal.addEventListener('abort', () => (clearTimeout(timer), resolve()), { once: true });
+		});
+	}
+	olderAskedAt = performance.now();
 }
 
 async function ask(question: CardQuestion, signal: AbortSignal, gone: () => boolean): Promise<CardReply> {
 	const { chatId, answerId, messages, language, retry } = question;
-	let safe: Awaited<ReturnType<typeof withoutPrivate>>;
+	const frame = (requestId: string, sent: CardText[], receipt?: PrivacySendReceipt): Record<string, unknown> => ({
+		request_id: requestId,
+		chat_id: chatId,
+		...(answerId ? { answer_id: answerId } : {}),
+		...(receipt ? { turn_id: requestId, privacy_receipt_id: receipt.receiptId, privacy_generation: receipt.generation } : {}),
+		retry: retry === true,
+		language,
+		messages: sent
+	});
+	const unsent: CardReply = { status: 'failed', reason: 'unavailable', retry: true, left: null };
+	const connection = webSocketService.getConnectionForSend();
+	if (!connection) return unsent;
+	try {
+		if (!allowed) {
+			const first = await exchange(frame(crypto.randomUUID(), []), connection, signal, FIRST_ANSWER_TIMEOUT_MS);
+			if (gone()) return skipped('cancelled');
+			if (!first && webSocketService.getConnectionForSend() !== connection) return unsent;
+			if (!first) return remember(question, { status: 'stopped', reason: 'not_there', left: null });
+			const reply = readReply(first, chatId);
+			if (reply.status !== 'skipped') return remember(question, reply);
+			// Every other reason is about this chat, such as one that is shared.
+			if (reply.reason !== 'no_text') return reply;
+			allowed = true;
+		}
+		if (!answerId) await pauseForOlderChats(signal);
+	} catch (error) {
+		console.warn('[timeline] A card could not be asked for', error instanceof Error ? error.name : 'unknown');
+		return unsent;
+	}
+
+	const requestId = crypto.randomUUID();
+	let safe: Safe | null;
 	try {
 		// The length is cut only after the check: half of a private detail would not be recognised.
-		safe = await withoutPrivate(messages.filter((m) => m.content.trim()).slice(-MAX_MESSAGES));
+		safe = await withoutPrivate(messages.filter((m) => m.content.trim()).slice(-MAX_MESSAGES), requestId);
 	} catch (error) {
 		// Only the kind of error: its text could hold words of the chat.
 		console.warn('[timeline] The privacy check of a card did not finish', error instanceof Error ? error.name : 'unknown');
@@ -140,36 +220,18 @@ async function ask(question: CardQuestion, signal: AbortSignal, gone: () => bool
 	if (sent.length === 0) return skipped('no_text');
 	if (gone()) return skipped('cancelled');
 
-	let response: Response;
-	let body: unknown;
 	try {
-		response = await fetch(`${getApiUrl()}/v1/timeline/cards`, {
-			method: 'POST',
-			credentials: 'include',
-			headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
-			body: JSON.stringify({
-				request_id: crypto.randomUUID(),
-				chat_id: chatId,
-				...(answerId ? { answer_id: answerId } : {}),
-				retry: retry === true,
-				privacy_generation: safe.generation,
-				language,
-				messages: sent
-			}),
-			signal
-		});
-		if (response.status === 429) return { status: 'failed', reason: 'too_many_requests', retry: true, left: null };
-		if ([401, 403].includes(response.status)) return stop('signed_out');
-		// This server does not have the address.
-		if ([404, 405].includes(response.status)) return stop('not_there');
-		if (!response.ok) return { status: 'failed', reason: 'unavailable', retry: true, lost: true, left: null };
-		body = await response.json();
-	} catch (error) {
+		const answer = await exchange(frame(requestId, sent, safe.receipt), safe.receipt.connection, signal);
 		if (gone()) return skipped('cancelled');
+		return answer ? remember(question, readReply(answer, chatId)) : { ...unsent, lost: true };
+	} catch (error) {
 		console.warn('[timeline] A card could not be asked for', error instanceof Error ? error.name : 'unknown');
-		return { status: 'failed', reason: 'unavailable', retry: true, lost: true, left: null };
+		return unsent;
 	}
-	const reply = readReply(body, chatId);
+}
+
+/** What the server said about this account holds for the next questions too. */
+function remember(question: CardQuestion, reply: CardReply): CardReply {
 	if (reply.status === 'stopped') {
 		if (reply.reason === 'account_limit') reached.set(kindOf(question), reply);
 		else stopped = reply;

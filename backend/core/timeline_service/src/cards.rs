@@ -1,0 +1,320 @@
+//! A picture and a short title for one older chat or one new answer, in two steps.
+//!
+//! [`Cards::begin`] checks who asks and what, books the highest possible cost and hands out the
+//! request for the model. [`Cards::finish`] takes what the API's call brought back, books the real
+//! cost and checks the picture. Without the first step there is nothing to send, and each request
+//! handed out can be finished once.
+//! The text of a chat is neither stored nor logged; it is held in memory until the call is over.
+
+use std::{
+    collections::{HashMap, HashSet},
+    sync::{
+        Arc, Mutex,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::{Duration, Instant},
+};
+
+use axum::{
+    Json, Router,
+    body::Bytes,
+    extract::{DefaultBodyLimit, Request, State},
+    http::{StatusCode, header},
+    middleware::{self, Next},
+    response::{IntoResponse, Response},
+    routing::{get, post},
+};
+use serde::Deserialize;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use uuid::Uuid;
+use zeroize::Zeroizing;
+
+use crate::{
+    model::{Model, Returned, prepare},
+    money::{Entry, Money, Outcome, RESERVED_FOR_MINUTES},
+    pace::Pace,
+    request::{CardRequest, Question, is_uuid},
+};
+
+const MAX_BODY_BYTES: usize = 256 * 1024;
+
+/// Everything the two steps need.
+pub struct Cards {
+    /// Requests per account and minute, before the booking.
+    pub pace: Pace,
+    /// The switch: the accounts that may ask. Empty means off for everyone.
+    pub accounts: HashSet<String>,
+    pub money: Money,
+    pub model: Model,
+    pub max_output_tokens: u32,
+    pub open: OpenCalls,
+    /// Set when the provider says that its credit is used up. Only a new start of the service clears it.
+    pub credit_ended: AtomicBool,
+}
+
+/// The requests handed out and not finished yet.
+#[derive(Default)]
+pub struct OpenCalls(Mutex<HashMap<Uuid, Open>>);
+
+struct Open {
+    since: Instant,
+    entry: Entry,
+    attempt: i16,
+    credit: Uuid,
+    left: i64,
+    language: String,
+    /// The words of the chat; a picture may only show numbers that occur here.
+    known: String,
+}
+
+impl OpenCalls {
+    fn put(&self, open: Open) -> Option<Uuid> {
+        let id = Uuid::new_v4();
+        let mut calls = self.0.lock().ok()?;
+        // Nobody finishes these any more; their booked amount stays the cost.
+        let longest = Duration::from_secs(RESERVED_FOR_MINUTES.unsigned_abs() * 60);
+        calls.retain(|_, call| call.since.elapsed() < longest);
+        calls.insert(id, open);
+        Some(id)
+    }
+
+    fn take(&self, id: Uuid) -> Option<Open> {
+        self.0.lock().ok()?.remove(&id)
+    }
+}
+
+/// Read the switch: account ids separated by commas.
+///
+/// # Errors
+/// Returns the first entry that is not an account id.
+pub fn accounts(list: &str) -> Result<HashSet<String>, String> {
+    list.split(',')
+        .map(str::trim)
+        .filter(|id| !id.is_empty())
+        .map(|id| {
+            is_uuid(id)
+                .then(|| id.to_owned())
+                .ok_or_else(|| id.to_owned())
+        })
+        .collect()
+}
+
+/// What the API brings back for a request that was handed out.
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Finished {
+    pub call_id: Uuid,
+    pub result: Returned,
+}
+
+/// The two steps, open only to the holder of `token`.
+pub fn router(cards: Arc<Cards>, token: &Zeroizing<String>) -> Router {
+    let expected: [u8; 32] = Sha256::digest(token.as_bytes()).into();
+    Router::new()
+        .route("/internal/v1/cards/begin", post(begin))
+        .route("/internal/v1/cards/finish", post(finish))
+        .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
+        .layer(middleware::from_fn(
+            move |request: Request, next: Next| async move {
+                if holds(&request, &expected) {
+                    next.run(request).await
+                } else {
+                    StatusCode::UNAUTHORIZED.into_response()
+                }
+            },
+        ))
+        .route("/healthz", get(|| async { StatusCode::NO_CONTENT }))
+        .with_state(cards)
+}
+
+async fn begin(State(cards): State<Arc<Cards>>, body: Bytes) -> Response {
+    match serde_json::from_slice(&body) {
+        Ok(question) => Json(cards.begin(question).await).into_response(),
+        // Without the reason, which could repeat words of the chat.
+        Err(_) => StatusCode::BAD_REQUEST.into_response(),
+    }
+}
+
+async fn finish(State(cards): State<Arc<Cards>>, body: Bytes) -> Response {
+    let Ok(finished) = serde_json::from_slice(&body) else {
+        return StatusCode::BAD_REQUEST.into_response();
+    };
+    match cards.finish(finished).await {
+        Some(answer) => Json(json!({"answer": answer})).into_response(),
+        None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+/// Compared as hashes, so the time it takes says nothing about the token.
+fn holds(request: &Request, expected: &[u8; 32]) -> bool {
+    request
+        .headers()
+        .get(header::AUTHORIZATION)
+        .and_then(|value| value.to_str().ok())
+        .and_then(|value| value.strip_prefix("Bearer "))
+        .is_some_and(|given| <[u8; 32]>::from(Sha256::digest(given)) == *expected)
+}
+
+/// The final answer of the first step; nothing is sent to a model.
+fn no(status: &str, reason: &str) -> Value {
+    json!({"answer": {"status": status, "reason": reason}})
+}
+
+fn unavailable() -> Value {
+    json!({"answer": {"status": "failed", "reason": "unavailable", "retry": true}})
+}
+
+impl Cards {
+    /// Either `{"answer": …}`, and nothing may be sent, or `{"call_id": …, "request": …}` for one
+    /// call that is already booked.
+    pub async fn begin(&self, question: Question) -> Value {
+        if !self.accounts.contains(&question.account_id) {
+            return no("stopped", "switched_off");
+        }
+        if self.credit_ended.load(Ordering::Acquire) {
+            return no("stopped", "credits_used_up");
+        }
+        let Some(request) = serde_json::from_value::<CardRequest>(question.request)
+            .ok()
+            .filter(CardRequest::valid)
+        else {
+            return json!({"answer": {"status": "failed", "reason": "invalid_request", "retry": false}});
+        };
+        if !question.chat.is_some_and(|chat| chat.private()) {
+            return no("skipped", "not_allowed");
+        }
+        if !self.pace.admits(&question.account_id) {
+            return json!({"answer": {"status": "failed", "reason": "too_many_requests", "retry": true}});
+        }
+        // The device asks like this first, so that an account that is not on the list sends no text.
+        if request.messages.is_empty() {
+            return no("skipped", "no_text");
+        }
+        if !question.privacy_checked {
+            return no("skipped", "privacy_check");
+        }
+        let entry = Entry {
+            account_id: question.account_id,
+            kind: if request.answer_id.is_some() {
+                "new_answer"
+            } else {
+                "older_chat"
+            },
+            id: request.answer_id.unwrap_or(request.chat_id),
+        };
+        let prepared = prepare(&self.model, &request.messages, self.max_output_tokens);
+        let Ok(admission) = self
+            .money
+            .reserve(&entry, request.retry, prepared.upper_bound)
+            .await
+        else {
+            return unavailable();
+        };
+        let Some(attempt) = admission.attempt.filter(|_| admission.admitted) else {
+            let reason = admission.reason.unwrap_or_default();
+            let stopped = matches!(reason.as_str(), "account_limit" | "day_limit");
+            let status = if stopped { "stopped" } else { "skipped" };
+            return json!({"answer": {"status": status, "reason": reason, "left": admission.left}});
+        };
+        let not_sent = match self.money.reserve_credit(prepared.upper_bound).await {
+            Ok(Some(credit)) => {
+                let known: Vec<&str> = request
+                    .messages
+                    .iter()
+                    .map(|message| message.content.as_str())
+                    .collect();
+                let open = Open {
+                    since: Instant::now(),
+                    entry: entry.clone(),
+                    attempt,
+                    credit,
+                    left: admission.left,
+                    language: request.language,
+                    known: known.join("\n"),
+                };
+                match self.open.put(open) {
+                    Some(id) => return json!({"call_id": id, "request": prepared.request}),
+                    None => unavailable(),
+                }
+            }
+            Ok(None) => no("stopped", "credits_used_up"),
+            Err(_) => unavailable(),
+        };
+        self.settle(&entry, attempt, Outcome::NotSent, Some(0))
+            .await;
+        not_sent
+    }
+
+    /// The answer for the device, or `None` when this request was never handed out or is over.
+    pub async fn finish(&self, finished: Finished) -> Option<Value> {
+        let call = self.open.take(finished.call_id)?;
+        let result = finished.result;
+        let credit_ended = result.provider_credit_is_used_up();
+        if credit_ended {
+            self.credit_ended.store(true, Ordering::Release);
+            eprintln!("timeline cards: stopped, the provider says its credit is used up");
+        }
+        let cost = result.cost_microusd(&self.model);
+        if let Some(cost) = cost
+            && self.money.settle_credit(call.credit, cost).await.is_err()
+        {
+            eprintln!("timeline cards: provider credit could not be settled");
+        }
+        let card = result
+            .data(self.max_output_tokens)
+            .and_then(|data| checked(data, &call.language, &call.known));
+        let outcome = if card.is_some() {
+            Outcome::Done
+        } else if credit_ended {
+            Outcome::NotSent
+        } else {
+            Outcome::Failed
+        };
+        let settled = self.settle(&call.entry, call.attempt, outcome, cost).await;
+        let left = settled.unwrap_or(call.left);
+        Some(match card {
+            Some(card) => {
+                json!({"status": "ready", "title": card.title, "picture": card.picture, "left": left})
+            }
+            None if credit_ended => {
+                json!({"status": "stopped", "reason": "credits_used_up", "left": left})
+            }
+            None => {
+                json!({"status": "failed", "reason": "model", "retry": call.attempt == 1, "left": left})
+            }
+        })
+    }
+
+    async fn settle(
+        &self,
+        entry: &Entry,
+        attempt: i16,
+        outcome: Outcome,
+        cost: Option<u64>,
+    ) -> Option<i64> {
+        let settled = self.money.settle(entry, attempt, outcome, cost).await.ok();
+        if settled.is_none() {
+            // The booked amount stays, so the limits still hold.
+            eprintln!("timeline cards: a booking could not be settled");
+        }
+        settled
+    }
+}
+
+/// The model's data after the check of the shared library, which also shortens a long title.
+/// A reason in the log names a rule, never words of the chat.
+fn checked(data: &Value, language: &str, known: &str) -> Option<openmates_answer_picture::Card> {
+    match openmates_answer_picture::card(data, language, known) {
+        Ok(card) => {
+            if let Some(reason) = &card.left_out {
+                eprintln!("timeline cards: picture left out: {reason:?}");
+            }
+            Some(card)
+        }
+        Err(reason) => {
+            eprintln!("timeline cards: answer not usable: {reason:?}");
+            None
+        }
+    }
+}

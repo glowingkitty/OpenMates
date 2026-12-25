@@ -46,6 +46,10 @@ pub enum Reason {
     UnknownNumber,
     /// A needed field shows the placeholder of a private detail.
     Placeholder,
+    /// The big words are too long for the picture; half an answer is worse than none.
+    BigWordsCut,
+    /// The big words only say the chat's title again; they have to be the answer.
+    TitleRepeated,
 }
 
 impl fmt::Display for Reason {
@@ -56,6 +60,8 @@ impl fmt::Display for Reason {
             Self::DoesNotFit => "does_not_fit",
             Self::UnknownNumber => "unknown_number",
             Self::Placeholder => "placeholder",
+            Self::BigWordsCut => "big_words_cut",
+            Self::TitleRepeated => "title_repeated",
         })
     }
 }
@@ -119,6 +125,9 @@ pub fn card(arguments: &Value, language: &str, chat_text: &str) -> Result<Card, 
     let (picture, left_out) = match arguments.get("picture") {
         None | Some(Value::Null) => (None, None),
         Some(data) => match picture(data, language, chat_text) {
+            Ok(data) if repeats(&data[big_words(&data)], &title) => {
+                (None, Some(Reason::TitleRepeated))
+            }
             Ok(data) => (Some(data), None),
             Err(reason) => (None, Some(reason)),
         },
@@ -136,7 +145,8 @@ pub fn card(arguments: &Value, language: &str, chat_text: &str) -> Result<Card, 
 /// a model is never asked for it.
 ///
 /// # Errors
-/// A template that is not known, or a needed field that is missing, does not fit or states something else.
+/// A template that is not known, big words that would have to be cut, or a needed field that is missing,
+/// does not fit or states something else.
 pub fn picture(data: &Value, language: &str, known_text: &str) -> Result<Value, Reason> {
     let form = data["template"]
         .as_str()
@@ -150,6 +160,10 @@ pub fn picture(data: &Value, language: &str, known_text: &str) -> Result<Value, 
     let Value::Object(mut fields) = schema::shorten(data, form) else {
         return Err(Reason::DoesNotFit);
     };
+    let big = big_words(data);
+    if fields.get(big).is_some_and(|words| *words != data[big]) {
+        return Err(Reason::BigWordsCut);
+    }
     let fits = schema::fits(&Value::from(language), &form["properties"]["lang"]);
     fields.insert(
         "lang".into(),
@@ -168,6 +182,28 @@ pub fn picture(data: &Value, language: &str, known_text: &str) -> Result<Value, 
     schema::fits(&data, form)
         .then_some(data)
         .ok_or(Reason::DoesNotFit)
+}
+
+/// The field a picture shows huge.
+fn big_words(picture: &Value) -> &'static str {
+    match picture["template"].as_str() {
+        Some("number") => "value",
+        Some("fact" | "yesno") => "answer",
+        _ => "title",
+    }
+}
+
+/// Whether the big words hold nothing that the title does not say already, whatever the order and case.
+fn repeats(big: &Value, title: &str) -> bool {
+    let words = |text: &str| -> Vec<String> {
+        text.split(|letter: char| !letter.is_alphanumeric())
+            .filter(|word| !word.is_empty())
+            .map(str::to_lowercase)
+            .collect()
+    };
+    let said = words(title);
+    big.as_str()
+        .is_some_and(|big| words(big).iter().all(|word| said.contains(word)))
 }
 
 fn refused_field(

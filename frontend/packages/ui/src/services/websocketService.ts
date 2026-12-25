@@ -1284,8 +1284,8 @@ class WebSocketService extends EventTarget {
     const voiceCallBootstrap = type === "voice_call_chat_prepare" && payload !== null && typeof payload === "object"
       && (payload as Record<string, unknown>).voice_call_bootstrap === true;
     // Optional metadata contains the call transcript before client encryption.
-    // Admin/debug console forwarding must never retain that payload.
-    const logMessage = voiceCallBootstrap || type.startsWith("task_update_job_") ? { type } : type.startsWith("voice_metadata_")
+    // Admin/debug console forwarding must never retain that payload, nor the text of a timeline card.
+    const logMessage = voiceCallBootstrap || type === "timeline_card_get" || type.startsWith("task_update_job_") ? { type } : type.startsWith("voice_metadata_")
       ? summarizeIncomingMessageForLogging(message) : message;
     if (!this.isConnected()) {
       if (type !== "ping") {
@@ -1337,7 +1337,7 @@ class WebSocketService extends EventTarget {
               // their data with an unbound _traceparent field.
               if (!voiceCallBootstrap && !["chat_turn_preflight", "chat_turn_admit", "chat_turn_context_ready",
                 "chat_turn_context_failed", "personal_send_context_snapshot",
-                "voice_metadata_request", "voice_metadata_commit", "delete_empty_call_chat"].includes(type)) {
+                "voice_metadata_request", "voice_metadata_commit", "delete_empty_call_chat", "timeline_card_get"].includes(type)) {
                 tracing.injectTraceparent(message.payload as Record<string, unknown>);
               }
               if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {

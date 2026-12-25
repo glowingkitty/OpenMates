@@ -6,7 +6,7 @@ export interface NumberInfo extends InfoBase {
 	template: 'number';
 	/** What the number is, at most 40 letters: "Distance to the Moon". */
 	title: string;
-	/** The number with its unit, at most 12 letters: "384,400 km". */
+	/** The number with its unit, at most 16 letters: "2 cups of water". */
 	value: string;
 	/** What makes it easy to grasp, at most 80 letters. A card shows it only without a comparison. */
 	text?: string;

@@ -24,12 +24,12 @@ fn asks_with_the_shared_instruction_and_tool() {
 #[test]
 fn gives_title_and_picture_with_the_language_of_the_caller() {
     let card = card(
-        &json!({"title": "\"Balcony  herbs.\"", "picture": herbs()}),
+        &json!({"title": "\"Plants for  a sunny wall.\"", "picture": herbs()}),
         "de",
         HERBS,
     )
     .unwrap();
-    assert_eq!(card.title, "Balcony herbs");
+    assert_eq!(card.title, "Plants for a sunny wall");
     assert_eq!(card.picture.unwrap()["lang"], "de");
     assert_eq!(
         picture(&herbs(), "not a language", HERBS).unwrap()["lang"],
@@ -119,17 +119,57 @@ fn bars_need_numbers_that_the_text_states() {
 #[test]
 fn cuts_long_words_at_a_boundary_but_never_a_short_value() {
     let mut data = herbs();
-    data["title"] = json!("Herbs that grow very well on a balcony with a lot of sun in summer");
-    let title = picture(&data, "en", HERBS).unwrap()["title"]
+    data["short"] = json!(
+        "Herbs that grow very well on a balcony with a lot of sun in summer and need little water from you"
+    );
+    let short = picture(&data, "en", HERBS).unwrap()["short"]
         .as_str()
         .unwrap()
         .to_owned();
     assert!(
-        title.ends_with('…') && title.chars().count() <= 40,
-        "{title}"
+        short.ends_with('…') && short.chars().count() <= 90,
+        "{short}"
     );
     let data = json!({"template": "number", "title": "Distance", "value": "about 384,400 kilometres", "emoji": "🌕"});
     assert_eq!(picture(&data, "en", "384,400"), Err(Reason::DoesNotFit));
+}
+
+#[test]
+fn big_words_that_would_be_cut_give_the_clean_card() {
+    let mut data = herbs();
+    data["title"] = json!("Herbs that grow very well on a balcony with a lot of sun in summer");
+    let given = card(&json!({"title": "Herbs", "picture": data}), "en", HERBS).unwrap();
+    assert_eq!(given.title, "Herbs");
+    assert_eq!(
+        (given.picture, given.left_out),
+        (None, Some(Reason::BigWordsCut))
+    );
+    assert_eq!(
+        picture(
+            &fact("The old lighthouse at the end of the harbour"),
+            "en",
+            HERBS
+        ),
+        Err(Reason::BigWordsCut)
+    );
+}
+
+#[test]
+fn big_words_that_only_repeat_the_title_give_the_clean_card() {
+    const RICE: &str =
+        "How much water does one cup of rice need? 2 cups of water for 1 cup of white rice.";
+    let made = |title: &str, picture: Value| {
+        let card = card(&json!({"title": title, "picture": picture}), "en", RICE).unwrap();
+        (card.picture.is_some(), card.left_out)
+    };
+    let number = json!({"template": "number", "title": "for 1 cup of white rice", "value": "2 cups of water"});
+    assert_eq!(made("Rice water ratio", number), (true, None));
+    for repeated in ["Rice water ratio", "Water ratio, rice"] {
+        assert_eq!(
+            made("Rice water ratio", fact(repeated)),
+            (false, Some(Reason::TitleRepeated))
+        );
+    }
 }
 
 #[test]

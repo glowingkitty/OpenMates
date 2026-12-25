@@ -1,15 +1,29 @@
 // contract-test-file: tooling
 /** What leaves the device for a card: never a private detail, nothing while switched off, one at a time. */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+type Frame = Record<string, unknown> & { request_id: string; messages: { content: string }[] };
 const h = vi.hoisted(() => ({
 	redact: vi.fn(),
 	fresh: vi.fn(),
 	filter: vi.fn(),
 	production: vi.fn(() => false),
-	accountChanged: { run: (): void => undefined }
+	accountChanged: { run: (): void => undefined },
+	send: vi.fn(),
+	connection: { now: {} as object | null },
+	handlers: new Set<(payload: unknown) => void>(),
+	closed: new Set<() => void>()
 }));
-vi.mock('@openmates/ui/src/config/api', () => ({ getApiUrl: () => 'https://api.example.org' }));
+vi.mock('@openmates/ui/src/services/websocketService', () => ({
+	webSocketService: {
+		getConnectionForSend: () => h.connection.now,
+		sendMessage: h.send,
+		on: (_: string, handler: (payload: unknown) => void) => h.handlers.add(handler),
+		off: (_: string, handler: (payload: unknown) => void) => h.handlers.delete(handler),
+		addEventListener: (_: string, end: () => void) => h.closed.add(end),
+		removeEventListener: (_: string, end: () => void) => h.closed.delete(end)
+	}
+}));
 vi.mock('@openmates/ui/src/components/enter_message/handlers/sendHandlers', () => ({ redactTextForRouting: h.redact }));
 vi.mock('@openmates/ui/src/services/preparedPrivacyForSend', () => ({
 	freshPersonalPrivacyForSend: h.fresh,
@@ -18,7 +32,7 @@ vi.mock('@openmates/ui/src/services/preparedPrivacyForSend', () => ({
 vi.mock('../shell/environment', () => ({ usesProductionApi: h.production }));
 vi.mock('./accountScope', () => ({ onAccountChange: (forget: () => void) => void (h.accountChanged.run = forget) }));
 
-import { askCard, MAX_CHARACTERS, MAX_MESSAGES, type CardQuestion } from './askCard';
+import { askCard, MAX_CHARACTERS, MAX_MESSAGES, OLDER_CHAT_PAUSE_MS, type CardQuestion } from './askCard';
 
 const CHAT = '11111111-1111-4111-8111-111111111111';
 const ANSWER = '22222222-2222-4222-8222-222222222222';
@@ -33,27 +47,45 @@ const question = (over: Partial<CardQuestion> = {}): CardQuestion => ({
 	...over
 });
 const never = new AbortController().signal;
-const fetched = vi.fn();
-const answers = (body: Record<string, unknown>, status = 200): void =>
-	void fetched.mockResolvedValue(new Response(JSON.stringify({ chat_id: CHAT, left: 3, ...body }), { status }));
-const sentBody = (call = 0): Record<string, unknown> & { messages: { content: string }[] } => JSON.parse(fetched.mock.calls[call][1].body);
+/** The questions with text; the first question of an account has none. */
+const sent: Frame[] = [];
+let first: Record<string, unknown> | null;
+let answer: Record<string, unknown> | null;
+const arrive = (frame: Frame, body: Record<string, unknown>): void =>
+	h.handlers.forEach((handler) => handler({ request_id: frame.request_id, chat_id: CHAT, left: 3, ...body }));
+const answers = (body: Record<string, unknown>): void => void (answer = body);
 
 beforeEach(() => {
 	vi.clearAllMocks();
 	h.accountChanged.run();
 	vi.stubEnv('VITE_TIMELINE_CARDS', '1');
-	vi.stubGlobal('fetch', fetched);
 	h.production.mockReturnValue(false);
+	h.connection.now = {};
 	h.redact.mockImplementation(async (text: string) => text.replaceAll('Ada Example', '[NAME_1]'));
-	h.fresh.mockResolvedValue({ generation: '7' });
+	h.fresh.mockImplementation(async (turnId: string) => ({ turnId, generation: '7', receiptId: 'receipt', connection: h.connection.now }));
 	h.filter.mockImplementation((text: string) => ({ content: text.replaceAll('Sample Street 5', '[ADDRESS_1]') }));
+	sent.length = 0;
+	first = { status: 'skipped', reason: 'no_text' };
 	answers({ status: 'ready', title: 'A letter', picture: { template: 'fact' } });
+	h.send.mockImplementation(async (type: string, frame: Frame) => {
+		expect(type).toBe('timeline_card_get');
+		const body = frame.messages.length ? answer : first;
+		if (frame.messages.length) sent.push(frame);
+		if (body) queueMicrotask(() => arrive(frame, body));
+	});
+});
+afterEach(() => {
+	vi.useRealTimers();
+	expect(h.handlers.size + h.closed.size).toBe(0);
 });
 
 describe('what leaves the device', () => {
 	it('is sent with every private detail replaced by both checks', async () => {
 		expect(await askCard(question(), never)).toEqual({ status: 'ready', title: 'A letter', picture: { template: 'fact' }, left: 3 });
-		expect(sentBody()).toMatchObject({
+		expect(h.fresh).toHaveBeenCalledWith(sent[0].request_id);
+		expect(sent[0]).toMatchObject({
+			turn_id: sent[0].request_id,
+			privacy_receipt_id: 'receipt',
 			chat_id: CHAT,
 			answer_id: ANSWER,
 			retry: false,
@@ -63,19 +95,20 @@ describe('what leaves the device', () => {
 				{ role: 'assistant', content: '[NAME_1] gets the letter.' }
 			]
 		});
-		expect(JSON.stringify(fetched.mock.calls)).not.toMatch(/Ada|Sample Street/);
+		expect(JSON.stringify(h.send.mock.calls)).not.toMatch(/Ada|Sample Street/);
 	});
 
 	it.each([
 		['the settings are still loading', () => h.redact.mockResolvedValue(null)],
 		['the check fails', () => h.redact.mockRejectedValue(new Error('Ada Example'))],
-		['the server names no version of the settings', () => h.fresh.mockResolvedValue({ generation: null })],
+		['the server names no version of the settings', () => h.fresh.mockResolvedValue({ generation: null, receiptId: 'receipt' })],
+		['the server gives no receipt', () => h.fresh.mockResolvedValue({ generation: '7', receiptId: null })],
 		['the settings changed during the check', () => h.filter.mockImplementation(() => { throw new Error('changed'); })]
 	])('is nothing when %s', async (_, arrange) => {
 		const warned = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
 		arrange();
 		expect(await askCard(question(), never)).toMatchObject({ status: 'failed', reason: 'privacy_check' });
-		expect(fetched).not.toHaveBeenCalled();
+		expect(sent).toHaveLength(0);
 		expect(JSON.stringify(warned.mock.calls)).not.toContain('Ada');
 	});
 
@@ -86,17 +119,27 @@ describe('what leaves the device', () => {
 		h.production.mockReturnValue(true);
 		expect(await askCard(question(), never)).toMatchObject({ status: 'stopped', reason: 'switched_off' });
 		expect(h.redact).not.toHaveBeenCalled();
-		expect(fetched).not.toHaveBeenCalled();
+		expect(h.send).not.toHaveBeenCalled();
+	});
+
+	it.each([
+		['the account is not on the list', { status: 'stopped', reason: 'switched_off' }, 'switched_off'],
+		['the chat is shared', { status: 'skipped', reason: 'not_allowed' }, 'not_allowed']
+	])('is no text at all when %s', async (_, body, reason) => {
+		first = body;
+		expect(await askCard(question(), never)).toMatchObject({ reason });
+		expect(h.redact).not.toHaveBeenCalled();
+		expect(sent).toHaveLength(0);
 	});
 
 	it('stays within the limits of the server and keeps the newest', async () => {
 		const many = Array.from({ length: 20 }, (_, i) => ({ role: 'user' as const, content: `message ${i}` }));
 		await askCard(question({ messages: many }), never);
-		expect(sentBody().messages).toHaveLength(MAX_MESSAGES);
-		expect(sentBody().messages.at(-1)?.content).toBe('message 19');
+		expect(sent[0].messages).toHaveLength(MAX_MESSAGES);
+		expect(sent[0].messages.at(-1)?.content).toBe('message 19');
 		answers({ status: 'skipped', reason: 'already_done' });
 		await askCard(question({ messages: [many[0], { role: 'assistant', content: 'x'.repeat(MAX_CHARACTERS + 5) }] }), never);
-		expect(sentBody(1).messages.map((m) => m.content.length)).toEqual([MAX_CHARACTERS]);
+		expect(sent[1].messages.map((m) => m.content.length)).toEqual([MAX_CHARACTERS]);
 	});
 });
 
@@ -105,11 +148,11 @@ describe('what comes back', () => {
 		answers({ status: 'stopped', reason: 'account_limit' });
 		expect(await askCard(question(), never)).toMatchObject({ status: 'stopped', reason: 'account_limit' });
 		expect(await askCard(question(), never)).toMatchObject({ status: 'stopped', reason: 'account_limit' });
-		expect(fetched).toHaveBeenCalledTimes(1);
+		expect(sent).toHaveLength(1);
 		h.accountChanged.run();
 		answers({ status: 'skipped', reason: 'already_done' });
 		expect(await askCard(question(), never)).toMatchObject({ status: 'skipped' });
-		expect(fetched).toHaveBeenCalledTimes(2);
+		expect(sent).toHaveLength(2);
 	});
 
 	it.each([
@@ -121,30 +164,53 @@ describe('what comes back', () => {
 		answers({ status: 'ready', title: 'A letter' });
 		expect(await askCard(question({ answerId: other }), never)).toMatchObject({ status: 'ready' });
 		expect(await askCard(question({ answerId: full }), never)).toMatchObject({ status: 'stopped', reason: 'account_limit' });
-		expect(fetched).toHaveBeenCalledTimes(2);
+		expect(sent).toHaveLength(2);
 	});
 
 	it('stops both kinds when the total of the day is reached', async () => {
 		answers({ status: 'stopped', reason: 'day_limit' });
 		await askCard(question(), never);
 		expect(await askCard(question({ answerId: undefined }), never)).toMatchObject({ status: 'stopped', reason: 'day_limit' });
-		expect(fetched).toHaveBeenCalledTimes(1);
+		expect(sent).toHaveLength(1);
 	});
 
-	it.each([
-		[404, 'stopped'],
-		[401, 'stopped'],
-		[429, 'failed'],
-		[500, 'failed']
-	])('reads the refusal %i as %s', async (status, expected) => {
-		answers({}, status);
-		expect((await askCard(question(), never))?.status).toBe(expected);
+	it('asks a server without cards once and then never again', async () => {
+		vi.useFakeTimers();
+		first = null;
+		const asked = askCard(question(), never);
+		await vi.advanceTimersByTimeAsync(10_000);
+		expect(await asked).toMatchObject({ status: 'stopped', reason: 'not_there' });
+		expect(await askCard(question(), never)).toMatchObject({ status: 'stopped', reason: 'not_there' });
+		expect(h.send).toHaveBeenCalledTimes(1);
 	});
 
 	it('says that a result was lost when the connection breaks', async () => {
+		answer = null;
+		const asked = askCard(question(), never);
+		await vi.waitFor(() => expect(sent).toHaveLength(1));
+		h.closed.forEach((end) => end());
+		expect(await asked).toMatchObject({ status: 'failed', retry: true, lost: true });
+	});
+
+	it('is not lost when it never left the device', async () => {
 		vi.spyOn(console, 'warn').mockImplementation(() => undefined);
-		fetched.mockRejectedValue(new TypeError('network'));
-		expect(await askCard(question(), never)).toMatchObject({ status: 'failed', retry: true, lost: true });
+		h.connection.now = null;
+		expect(await askCard(question(), never)).toEqual({ status: 'failed', reason: 'unavailable', retry: true, left: null });
+		h.connection.now = {};
+		h.send.mockRejectedValue(new Error('another connection'));
+		expect(await askCard(question(), never)).toEqual({ status: 'failed', reason: 'unavailable', retry: true, left: null });
+	});
+
+	it('leaves a pause between older chats and none before a new answer', async () => {
+		vi.useFakeTimers();
+		await askCard(question({ answerId: undefined }), never);
+		await askCard(question(), never);
+		expect(sent).toHaveLength(2);
+		const second = askCard(question({ answerId: undefined }), never);
+		await vi.advanceTimersByTimeAsync(OLDER_CHAT_PAUSE_MS - 100);
+		expect(sent).toHaveLength(2);
+		await vi.advanceTimersByTimeAsync(200);
+		expect(await second).toMatchObject({ status: 'ready' });
 	});
 
 	it('takes no answer that belongs to another chat', async () => {
@@ -155,26 +221,26 @@ describe('what comes back', () => {
 	it('gives nothing back once it was cancelled or the account changed', async () => {
 		for (const end of [(c: AbortController): void => c.abort(), (): void => h.accountChanged.run()]) {
 			const cancel = new AbortController();
-			let respond = (_: Response): void => undefined;
-			fetched.mockReturnValueOnce(new Promise<Response>((resolve) => (respond = resolve)));
+			answer = null;
+			const before = sent.length;
 			const asked = askCard(question(), cancel.signal);
-			const before = fetched.mock.calls.length;
-			await vi.waitFor(() => expect(fetched.mock.calls.length).toBeGreaterThan(before));
+			await vi.waitFor(() => expect(sent.length).toBeGreaterThan(before));
 			end(cancel);
-			respond(new Response(JSON.stringify({ chat_id: CHAT, status: 'ready', title: 'Late' })));
+			arrive(sent.at(-1)!, { status: 'ready', title: 'Late' });
 			expect(await asked).toBeUndefined();
 		}
 	});
 
 	it('runs one request at a time', async () => {
-		let first = (_: Response): void => undefined;
-		fetched.mockReturnValueOnce(new Promise<Response>((resolve) => (first = resolve)));
+		answer = null;
 		const one = askCard(question(), never);
 		const two = askCard(question({ answerId: undefined }), never);
-		await vi.waitFor(() => expect(fetched).toHaveBeenCalledTimes(1));
-		first(new Response(JSON.stringify({ chat_id: CHAT, status: 'skipped', reason: 'already_done' })));
+		await vi.waitFor(() => expect(sent).toHaveLength(1));
+		answers({ status: 'ready', title: 'A letter' });
+		expect(sent).toHaveLength(1);
+		arrive(sent[0], { status: 'skipped', reason: 'already_done' });
 		await one;
 		expect(await two).toMatchObject({ status: 'ready' });
-		expect(sentBody(1)).not.toHaveProperty('answer_id');
+		expect(sent[1]).not.toHaveProperty('answer_id');
 	});
 });

@@ -202,7 +202,9 @@ assertions:
 - id: timeline-older-chats.money.provider-credit-only
   type: invariant
   must: Every call is booked against the amount of provider credit the operator entered for the server. Without enough
-    of it nothing is sent and the run stops with credits_used_up. The person's own credits are never charged or checked.
+    of it nothing is sent and the run stops with credits_used_up. When the provider itself says that its credit is used up,
+    this chat is not counted and nothing more is sent for any account until the operator starts the service again; every
+    request is answered with credits_used_up. The person's own credits are never charged or checked.
   depends_on:
   - examples.money
 - id: timeline-older-chats.answer.ready
@@ -211,7 +213,8 @@ assertions:
     showing, the data of one picture that passed the shared check. A picture that fails the check is left out and the title
     stays. A request that is too long is refused, not cut. The model is told that the large words of a picture are the
     answer itself, readable without the question, never its topic. When they could only repeat the question it leaves the
-    picture out, and the clean card with the title is the good result.
+    picture out, and the clean card with the title is the good result. A picture whose big words are too long for it is
+    left out too, never shown with half an answer, and so is one whose big words only say the title again.
   depends_on:
   - models.CardResult
   - examples.answer

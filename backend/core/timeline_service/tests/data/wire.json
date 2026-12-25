@@ -1,0 +1,34 @@
+{
+  "question": {
+    "account_id": "bbbbbbbb-0000-4000-8000-000000000001",
+    "privacy_checked": true,
+    "chat": {"personal": true, "is_shared": false, "shared_public": false, "shared_with": 0},
+    "request": {
+      "request_id": "cccccccc-0000-4000-8000-000000000001",
+      "turn_id": "cccccccc-0000-4000-8000-000000000001",
+      "chat_id": "aaaaaaaa-0000-4000-8000-000000000001",
+      "retry": false,
+      "privacy_receipt_id": "eeeeeeee-0000-4000-8000-000000000001",
+      "privacy_generation": "7",
+      "language": "en",
+      "messages": [{"role": "user", "content": "private words of [NAME_1]"}]
+    }
+  },
+  "finished": {
+    "call_id": "ffffffff-0000-4000-8000-000000000001",
+    "result": {
+      "usage": {"input_tokens": 3000, "output_tokens": 200, "cache_creation_input_tokens": null, "cache_read_input_tokens": null},
+      "error": null,
+      "arguments": {
+        "title": "Capital of Australia",
+        "picture": {"template": "fact", "answer": "Canberra", "emoji": "🏛️"}
+      }
+    }
+  },
+  "answer": {
+    "status": "ready",
+    "title": "Capital of Australia",
+    "picture": {"template": "fact", "answer": "Canberra", "emoji": "🏛️", "lang": "en"},
+    "left": 18
+  }
+}

@@ -18,12 +18,12 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 
 | Surface | live | tested | partial | FAIL | not run | impl | wip | planned | ? | — |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Web | 4 | 0 | 22 | 54 | 21 | 18 | 0 | 0 | 1 | 19 |
+| Web | 4 | 0 | 23 | 54 | 21 | 18 | 0 | 0 | 0 | 19 |
 | Apple | 0 | 11 | 39 | 5 | 5 | 39 | 7 | 5 | 0 | 28 |
 | Watch | 0 | 7 | 3 | 1 | 2 | 0 | 0 | 0 | 0 | 2 |
 | CLI | 0 | 0 | 20 | 8 | 29 | 38 | 3 | 2 | 1 | 38 |
 | TUI | 2 | 0 | 0 | 13 | 3 | 57 | 9 | 0 | 0 | 55 |
-| REST API | 5 | 2 | 37 | 16 | 34 | 15 | 0 | 0 | 2 | 28 |
+| REST API | 5 | 2 | 37 | 16 | 35 | 15 | 0 | 0 | 1 | 28 |
 | npm SDK | 0 | 0 | 3 | 0 | 20 | 50 | 0 | 0 | 0 | 66 |
 | PyPI SDK | 0 | 0 | 3 | 0 | 18 | 42 | 9 | 0 | 0 | 67 |
 
@@ -88,7 +88,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | [Newsletter Subscription](#newsletter) | **FAIL** 2/6 | impl |  | impl | impl | not run 0/6 | — | — | on (no flag) | on (no flag) | v0.5.0-alpha |
 | [Notifications](#notifications) | **FAIL** 15/30 | partial 8/30 |  | not run 0/30 | impl | partial 5/30 | impl | impl | on (no flag) | on (no flag) | v0.5.0-alpha |
 | [OpenMates Terminal UI](#terminal-ui) | — | — |  | **FAIL** 0/14 | **FAIL** 1/11 | — | — | — | on (no flag) | on (no flag) | untagged-main |
-| [Pictures and Short Titles for Older Chats](#timeline-older-chats) | ? | — |  | — | — | ? | — | — | on (no flag) | on (no flag) | unverified |
+| [Pictures and Short Titles for Older Chats](#timeline-older-chats) | partial 1/10 | — |  | — | — | not run 0/10 | — | — | on (no flag) | on (no flag) | unverified |
 | [Privacy Protection (personal data placeholders)](#pii-protection) | **FAIL** 13/18 | partial 4/18 |  | partial 2/18 | **live** 1/1 | not run 0/1 | not run 0/1 | not run 0/1 | on (no flag) | on (no flag) | v0.5.0-alpha |
 | [Public Example Chats](#public-example-chats) | **FAIL** 4/9 | tested 1/1 |  | not run 0/1 | — | not run 0/2 | — | — | on (no flag) | on (no flag) | v0.8.0-alpha |
 | [Public News, Blog, Press, and Social Publications](#public-publications) | **FAIL** 1/9 | — |  | — | — | — | — | — | on (no flag) | on (no flag) | v0.19.0 |
@@ -2479,11 +2479,11 @@ The person's own device can ask for a picture and a short title for chats from b
 
 | Surface | Status | Assertions | Proof |
 |---|---|---|---|
-| Web | ? | 0 pass · 0 fail · 0 not run · 10 no test | — |
+| Web | partial 1/10 | 1 pass · 0 fail · 1 not run · 8 no test | [timeline-service-container.spec.ts](../../frontend/apps/web_app/tests/timeline-service-container.spec.ts)<br>1 unit test file(s), e.g. [websocketService.test.ts](../../frontend/packages/ui/src/services/__tests__/websocketService.test.ts) |
 | Apple | — | — | — |
 | CLI | — | — | — |
 | TUI | — | — | — |
-| REST API | ? | 0 pass · 0 fail · 0 not run · 10 no test | — |
+| REST API | not run 0/10 | 0 pass · 0 fail · 9 not run · 1 no test | [timeline-service-container.spec.ts](../../frontend/apps/web_app/tests/timeline-service-container.spec.ts)<br>1 unit test file(s), e.g. [test_chat_timeline.py](../../backend/tests/test_chat_timeline.py) |
 | npm SDK | — | — | — |
 | PyPI SDK | — | — | — |
 

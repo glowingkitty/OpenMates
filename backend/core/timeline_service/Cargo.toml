@@ -1,0 +1,24 @@
+[package]
+name = "openmates-timeline-service"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Decides about pictures and titles for the timeline. Only the API asks it; it stores nothing.
+[workspace]
+resolver = "3"
+
+[dependencies]
+axum = { version = "0.8.6", default-features = false, features = ["http1", "json", "tokio"] }
+chrono = { version = "0.4.42", default-features = false, features = ["clock", "std"] }
+openmates-answer-picture = { path = "../../../packages/openmates-answer-picture" }
+reqwest = { version = "0.12", default-features = false, features = ["json"] }
+serde = { version = "1.0", features = ["derive"] }
+# The model fills the form of a picture in the order it is written, so the order must stay.
+serde_json = { version = "1.0", features = ["preserve_order"] }
+sha2 = "0.10"
+thiserror = "2"
+tokio = { version = "1", features = ["macros", "net", "rt-multi-thread", "signal", "time"] }
+uuid = { version = "1", features = ["serde", "v4"] }
+zeroize = { version = "1.8", default-features = false, features = ["alloc"] }
+

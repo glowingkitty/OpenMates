@@ -2,6 +2,7 @@ import logging
 import hashlib
 import json
 import asyncio # Added asyncio
+from functools import partial
 import time
 import uuid
 import os
@@ -220,6 +221,7 @@ from .handlers.websocket_handlers.chat_compression_checkpoint_handler import (
 from .handlers.websocket_handlers.chat_model_preference_handler import handle_chat_model_preference
 from .handlers.websocket_handlers.background_metadata_lane import BackgroundMetadataLane, carries_recovery_bundle
 from .handlers.websocket_handlers.chat_model_preference_lane import ChatModelPreferenceLane
+from backend.core.api.app.services.chat_timeline import MAX_WAITING_CARDS, answer_timeline_card
 
 logger = logging.getLogger(__name__)
 # Frames that hold the serial receive loop at least this long are logged.
@@ -3891,6 +3893,9 @@ async def websocket_endpoint(
     # Chat content batches are read-only answers to their own request; loading
     # them (seconds for large chats) must not hold a turn's context frames.
     content_batch_lane = ChatModelPreferenceLane("Chat content batch")
+    # One timeline card at a time per socket; a model call takes seconds.
+    timeline_card_lane = ChatModelPreferenceLane("Timeline card")
+    timeline_cards: list[asyncio.Task[None]] = []
     # The previous frame's type and start, so a frame that held this serial
     # receive loop is visible in the logs (send preparation queues behind it).
     previous_frame: tuple[str | None, float] | None = None
@@ -4863,6 +4868,22 @@ async def websocket_endpoint(
                         s3_service=getattr(websocket.app.state, "s3_service", None),
                     ),
                 ))
+            elif message_type == "timeline_card_get":
+                # Stopgap until the Rust replacement. The receipt is used up here, in the order of
+                # the socket's frames; the timeline service decides what its absence means.
+                card_receipt = isinstance(payload, dict) and personal_privacy_socket_state.consume(payload, auth_data)
+                answer_card = partial(
+                    answer_timeline_card, manager=manager, directus=directus_service, secrets_manager=websocket.app.state.secrets_manager,
+                    user_id=user_id, device=device_fingerprint_hash, payload=payload, receipt=card_receipt,
+                    session_is_fresh=lambda: _fresh_personal_snapshot_authority(
+                        cache_service=cache_service, directus_service=directus_service, auth_data=auth_data),
+                    is_live=lambda: websocket.client_state == websocket.application_state == WebSocketState.CONNECTED,
+                )
+                timeline_cards = [card for card in timeline_cards if not card.done()]
+                if len(timeline_cards) < MAX_WAITING_CARDS:
+                    timeline_cards.append(timeline_card_lane.submit(answer_card))
+                else:
+                    await answer_card(busy=True)
             elif message_type == "store_chat_compression_checkpoint":
                 await handle_store_chat_compression_checkpoint(
                     cache_service=cache_service,

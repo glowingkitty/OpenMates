@@ -260,6 +260,23 @@ describe("webSocketService message dispatch", () => {
     },
   );
 
+  // contract-test: direct surface=gui.web assertions=timeline-older-chats.privacy.nothing-kept
+  it("sends the text of a timeline card unchanged and never writes it to the console", async () => {
+    const service = webSocketService as unknown as { ws: { readyState: number; send: ReturnType<typeof vi.fn> } | null };
+    const socket = { readyState: WebSocket.OPEN, send: vi.fn() };
+    service.ws = socket;
+    const debug = vi.spyOn(console, "debug").mockImplementation(() => undefined);
+    vi.spyOn(wsTracing, "withActiveWsSpan").mockImplementation(async (_name, callback) => callback());
+    const inject = vi.spyOn(wsTracing, "injectTraceparent").mockImplementation(() => undefined);
+    const payload = { request_id: "request", messages: [{ role: "user", content: "private words" }] };
+    await webSocketService.sendMessage("timeline_card_get", payload);
+    expect(inject).not.toHaveBeenCalled();
+    expect(JSON.parse(socket.send.mock.calls[0][0])).toEqual({ type: "timeline_card_get", payload });
+    expect(debug).toHaveBeenCalledWith("[WebSocketService] Sending message:", { type: "timeline_card_get" });
+    expect(JSON.stringify(debug.mock.calls)).not.toContain("private words");
+    service.ws = null;
+  });
+
   // contract-test: supporting surface=gui.web assertions=chats.send.immediate-admission
   it.each([
     { purpose: "prepare", turn_id: null },

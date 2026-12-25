@@ -87,7 +87,7 @@
 					"type": "string",
 					"minLength": 1,
 					"maxLength": 80,
-					"description": "One thing worth knowing about it"
+					"description": "One thing worth knowing about it, in at most eight words"
 				},
 				"emoji": {
 					"type": "string",
@@ -176,8 +176,8 @@
 				"value": {
 					"type": "string",
 					"minLength": 1,
-					"maxLength": 12,
-					"description": "The number with its unit, shown huge, e.g. 384,400 km"
+					"maxLength": 16,
+					"description": "The number with its unit, and of what when that belongs to the answer, shown huge, e.g. 2 cups of water or 384,400 km"
 				},
 				"text": {
 					"type": "string",
@@ -196,7 +196,7 @@
 					"type": "array",
 					"minItems": 2,
 					"maxItems": 4,
-					"description": "The number and others of the same unit, drawn as bars. Only if the answer states them",
+					"description": "The number and others of the same unit, drawn as bars. The `text` of one of them is exactly `value`; that one is highlighted. Points in time stand in the order of time, anything else with the highlighted one first. Only if the answer states them",
 					"items": {
 						"type": "object",
 						"additionalProperties": false,
@@ -302,13 +302,13 @@
 					"type": "string",
 					"minLength": 1,
 					"maxLength": 14,
-					"description": "The verdict in the language of the answer, e.g. Yes, No, Better not"
+					"description": "Only Yes or No, in the language of the answer; everything else belongs in `reason`"
 				},
 				"reason": {
 					"type": "string",
 					"minLength": 1,
 					"maxLength": 48,
-					"description": "Why, or under which condition"
+					"description": "Why, or under which condition, in at most six words"
 				},
 				"emoji": {
 					"type": "string",
@@ -392,7 +392,7 @@
 					"type": "string",
 					"minLength": 1,
 					"maxLength": 40,
-					"description": "What is done, e.g. Change the bicycle tube"
+					"description": "The way in a few words, more than the task alone, e.g. New tube in, wheel back on"
 				},
 				"text": {
 					"type": "string",
@@ -517,13 +517,13 @@
 					"type": "string",
 					"minLength": 1,
 					"maxLength": 30,
-					"description": "The subject, e.g. Why the sky is blue"
+					"description": "The answer itself in a few words, never the subject or the question. Asked why the sky is blue: Air scatters blue light"
 				},
 				"short": {
 					"type": "string",
 					"minLength": 1,
 					"maxLength": 90,
-					"description": "The whole answer in one sentence"
+					"description": "What to know besides, in one short sentence; never the title in other words"
 				},
 				"emoji": {
 					"type": "string",

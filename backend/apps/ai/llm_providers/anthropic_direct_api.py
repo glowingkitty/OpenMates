@@ -132,6 +132,7 @@ async def invoke_direct_api(
     cacheable_system_prefix: Optional[str] = None,
     native_cache_context: Optional[Dict[str, Any]] = None,
     reasoning_effort: Optional[str] = None,
+    redact_errors: bool = False,
 ) -> Union[UnifiedAnthropicResponse, AsyncIterator[Union[str, ParsedAnthropicToolCall, AnthropicUsageMetadata]]]:
     """Handle requests using Anthropic's direct API"""
     log_prefix = f"[{task_id}] Anthropic Direct API ({model_id}):"
@@ -218,7 +219,7 @@ async def invoke_direct_api(
             response_stream = _iterate_direct_api_stream(task_id, model_id, request_kwargs, anthropic_client, messages, log_prefix, tools=tools, native_cache_context=native_cache_context)
             return _require_tool_call_stream(response_stream) if require_tool else response_stream
         else:
-            response = await _process_direct_api_response(task_id, model_id, request_kwargs, anthropic_client, messages, log_prefix, tools=tools, native_cache_context=native_cache_context)
+            response = await _process_direct_api_response(task_id, model_id, request_kwargs, anthropic_client, messages, log_prefix, tools=tools, native_cache_context=native_cache_context, redact_errors=redact_errors)
             if require_tool and response.success and not response.tool_calls_made:
                 response.success = False
                 response.direct_message_content = None
@@ -226,7 +227,7 @@ async def invoke_direct_api(
             return response
 
     except Exception as e:
-        if native_cache_context is not None:
+        if native_cache_context is not None or redact_errors:
             safe_error = safe_native_provider_error(e)
             logger.error("%s Direct API preparation failed: %s", log_prefix, safe_error)
             if stream:
@@ -276,6 +277,7 @@ async def _process_direct_api_response(
     log_prefix: str,
     tools: Optional[List[Dict[str, Any]]] = None,
     native_cache_context: Optional[Dict[str, Any]] = None,
+    redact_errors: bool = False,
 ) -> UnifiedAnthropicResponse:
     """Process non-streaming response from Anthropic direct API"""
     try:
@@ -361,8 +363,10 @@ async def _process_direct_api_response(
         return unified_resp
         
     except Exception as e:
-        if native_cache_context is not None:
+        if native_cache_context is not None or redact_errors:
             safe_error = safe_native_provider_error(e)
+            if redact_errors and "credit balance is too low" in str(e):
+                safe_error += " no_credit"
             logger.error("%s Direct API response failed: %s", log_prefix, safe_error)
             return UnifiedAnthropicResponse(
                 task_id=task_id, model_id=model_id, success=False,

@@ -69,11 +69,13 @@ async def invoke_anthropic_chat_completions(
     cacheable_system_prefix: Optional[str] = None,
     native_cache_context: Optional[Dict[str, Any]] = None,
     reasoning_effort: Optional[str] = None,
+    single_attempt: bool = False,
 ) -> Union[UnifiedAnthropicResponse, AsyncIterator[Union[str, ParsedAnthropicToolCall, AnthropicUsageMetadata]]]:
     """
     Invoke Anthropic Claude models via the direct Anthropic API.
 
     Auto-discovered by the provider registry as the handler for server_id="anthropic".
+    `single_attempt`: exactly one request of at most a minute, and an error without the provider's own words.
     """
     if not _anthropic_client_initialized:
         if secrets_manager:
@@ -92,12 +94,13 @@ async def invoke_anthropic_chat_completions(
             raise ValueError(error_msg)
         return UnifiedAnthropicResponse(task_id=task_id, model_id=model_id, success=False, error_message=error_msg)
 
-    client = (_anthropic_direct_client.with_options(max_retries=0, timeout=300.0)
-              if spend_managed("anthropic") else _anthropic_direct_client)
+    client = (_anthropic_direct_client.with_options(max_retries=0, timeout=60.0 if single_attempt else 300.0)
+              if single_attempt or spend_managed("anthropic") else _anthropic_direct_client)
     return await invoke_direct_api(
         task_id, model_id, messages, client,
         temperature, max_tokens, tools, tool_choice, stream,
         cacheable_system_prefix=cacheable_system_prefix,
         native_cache_context=native_cache_context,
         reasoning_effort=reasoning_effort,
+        redact_errors=single_attempt,
     )

@@ -123,3 +123,10 @@ def test_dev_data_layer_service_uses_the_published_data_layer_recipe(tmp_path):
     assert build["context"] == "backend/core/data_layer"
     assert build["tags"] == [f"ghcr.io/glowingkitty/openmates-data-layer:dev-runtime-data-layer-sha-{SOURCE}"]
     assert build["args"] == {}
+
+
+def test_the_timeline_service_is_built_in_ci_too(tmp_path) -> None:
+    build = {"context": str(tmp_path), "dockerfile": "backend/core/timeline_service/Dockerfile"}
+    kinds = images.compose_image_kinds({"services": {"timeline-service": {"build": build}}}, tmp_path, ["timeline-service"])
+    assert kinds == {"timeline-service": "timeline-service"}
+    assert images.image_ref("timeline-service", SOURCE).endswith(f"openmates-data-layer:dev-runtime-timeline-service-sha-{SOURCE}")

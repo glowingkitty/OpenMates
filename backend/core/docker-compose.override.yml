@@ -184,6 +184,33 @@ services:
       - path: ${OPENMATES_DATA_ENV_FILE:-/home/superdev/.config/openmates/data-layer.env}
         required: false
 
+  # Pictures and short titles for older chats (dev only, docs/plans/timeline-older-chats/plan.yml).
+  # Never starts by itself: name the service to start it. Its settings file holds three narrow
+  # internal tokens and the list of accounts. It has no provider key and no public address.
+  timeline-service:
+    container_name: timeline-service
+    image: openmates-timeline-service:dev
+    profiles:
+      - timeline-service
+    build:
+      context: ../../
+      dockerfile: backend/core/timeline_service/Dockerfile
+    env_file:
+      - path: ${OPENMATES_TIMELINE_ENV_FILE:-/home/superdev/.config/openmates/timeline-service.env}
+        required: false
+    environment:
+      OPENMATES_TIMELINE_BIND: 0.0.0.0:8095
+      OPENMATES_TIMELINE_DATA_URL: http://data-layer:8073
+    # No port: only the API asks it, inside the internal network.
+    networks:
+      - openmates
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
+
   # Grafana removed — see docker-compose.yml for details.
   # grafana:
   #   ports:
