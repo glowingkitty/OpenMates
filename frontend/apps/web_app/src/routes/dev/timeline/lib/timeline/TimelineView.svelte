@@ -7,7 +7,7 @@
 -->
 <script lang="ts">
 	import { onMount, tick } from 'svelte';
-	import { nav } from '../core/nav.svelte';
+	import { nav, opening } from '../core/nav.svelte';
 	import Glyph from '../core/Glyph.svelte';
 	import { timeline, sectionsOf, byUrgency } from '../data/cards.svelte';
 	import { loadOlder, reloadProjects } from '../data/source';
@@ -282,7 +282,7 @@
 
 <div
 	class="tlwrap"
-	style:margin-top={nav.open && barRoom ? `${barRoom}px` : undefined}
+	style:margin-top={nav.open && !opening.ahead && barRoom ? `${barRoom}px` : undefined}
 	bind:this={wrap}
 	bind:clientHeight={high}
 	role="presentation"

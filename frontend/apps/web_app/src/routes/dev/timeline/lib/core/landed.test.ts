@@ -147,10 +147,13 @@ describe('holdGlide', () => {
 		const state = openHeld(new Promise((resolve) => (stand = resolve)));
 		await pass(60);
 		expect(state.asked).toBe(true);
-		expect(built).toEqual([false]);
+		// Waiting within the transition would show the finished screen before the glide in Safari's engine.
+		expect(started).toHaveLength(0);
+		expect(nav.opening.ahead).toBe(true);
 		stand();
 		await pass(0);
 		expect(built).toEqual([true]);
+		expect(nav.opening.ahead).toBe(false);
 		expect(noted).not.toHaveBeenCalled();
 		expect(vi.getTimerCount()).toBe(0);
 	});
@@ -161,9 +164,9 @@ describe('holdGlide', () => {
 		noted.mockImplementation(() => void calls.push({ ms: performance.now() - tapped, built: [...built] }));
 		openHeld(new Promise(() => {}));
 		await pass(149);
-		expect(built).toEqual([false]);
+		expect(built).toEqual([]);
 		await pass(1);
-		expect(calls).toEqual([{ ms: 150, built: [false] }]);
+		expect(calls).toEqual([{ ms: 150, built: [] }]);
 		expect(built).toEqual([true]);
 	});
 
@@ -173,6 +176,27 @@ describe('holdGlide', () => {
 		expect(nav.holdGlide(new Promise(() => {}), noted)).toBe(false);
 		nav.back();
 		await pass(0);
+		expect(built).toEqual([true, true]);
+	});
+
+	it('gives way to a change that comes while the card is still built', async () => {
+		openHeld(new Promise(() => {}));
+		await pass(50);
+		nav.back();
+		expect(nav.opening.ahead).toBe(false);
+		await pass(300);
+		expect(built).toEqual([true]);
+		expect(nav.nav.open).toBeNull();
+	});
+
+	it('is refused when more than the card changes, or a card is open already', async () => {
+		const answers: boolean[] = [];
+		const also = (): void => void answers.push(nav.holdGlide(new Promise(() => {}), noted));
+		nav.go({ open: { kind: 'card', id: 'bridge', mode: 'chat' }, view: 'timeline' }, { also });
+		await pass(0);
+		nav.go({ open: { kind: 'card', id: 'bridge', mode: 'result' } }, { also });
+		await pass(0);
+		expect(answers).toEqual([false, false]);
 		expect(built).toEqual([true, true]);
 	});
 

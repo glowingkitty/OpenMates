@@ -55,8 +55,9 @@ test('quick taps and reduced motion end on the right screen', async ({ page }: {
 			await test.step(device.name, async () => {
 				const { context, page: own } = await signedInDevice(browser, device);
 				const skipped: string[] = [];
-				own.on('console', (m: { text(): string }) => {
-					if (m.text().includes('[timeline]')) skipped.push(m.text());
+				// Every warning and error counts. Notes for developers (debug) are about other things, like a switch that is off.
+				own.on('console', (m: { text(): string; type(): string }) => {
+					if (m.type() !== 'debug' && m.text().includes('[timeline]')) skipped.push(m.text());
 				});
 				await own.addInitScript(() => {
 					const run = document.startViewTransition;

@@ -122,9 +122,16 @@ type Layer = 'list' | 'summary' | 'open';
  */
 export function cardName(id: string, layer: Layer = 'list'): string | undefined {
 	if (gliding.card !== id) return undefined;
-	const top: Layer = !nav.open ? 'list' : nav.open.kind === 'card' ? 'open' : 'summary';
+	const top: Layer = !nav.open || opening.ahead ? 'list' : nav.open.kind === 'card' ? 'open' : 'summary';
 	return layer === top ? `c-${id}` : undefined;
 }
+
+/**
+ * True while an opening card is laid out over the old screen without being seen (shell.css, `.ahead`),
+ * until its first words stand. Waiting inside the transition instead would show the finished screen
+ * for that long in Safari's engine, before the picture sets off from the old one.
+ */
+export const opening = $state<{ ahead: boolean }>({ ahead: false });
 
 /** Counts transitions, so an earlier one that ends late does not take the name from a newer one. */
 let glideCount = 0;
@@ -152,15 +159,14 @@ export async function landed(): Promise<void> {
 
 /** The glide starts this long after the tap at the latest, whether or not the opening screen is complete. */
 const GLIDE_AT_LATEST_MS = 150;
-/** True while the new screen is built and its picture is not taken yet. */
+/** True while a card's screen is built ahead of its glide. */
 let building = false;
 let held: { until: Promise<void>; late: () => void } | null = null;
 
 /**
  * A screen that is being opened asks the glide to wait until its first words stand, so that they
  * are part of the new picture. Returns false when no glide is about to start. `late` is called when
- * the time is over first: the glide then starts without them. While it waits the browser draws no
- * frame and reports no new sizes.
+ * the time is over first: the glide then starts without them. While it waits the old screen stays.
  */
 export function holdGlide(until: Promise<void>, late: () => void): boolean {
 	if (!building) return false;
@@ -199,7 +205,7 @@ function apply(change: () => void): void {
  * The one path for every change of view: runs it inside a View Transition when the browser has
  * them and motion is allowed. `card` names the card whose picture moves from one screen to the other.
  */
-export function glide(change: () => void, card: string | null = null): void {
+export function glide(change: () => void, card: string | null = null, ahead = false): void {
 	if (applying) {
 		change();
 		return;
@@ -213,16 +219,40 @@ export function glide(change: () => void, card: string | null = null): void {
 	const tapped = performance.now();
 	// Set before the start: the browser takes the old picture at the next frame, after Svelte has drawn the name.
 	gliding.card = card;
+	// What an earlier tap was still preparing is simply there.
+	opening.ahead = false;
+	const end = ahead
+		? buildAhead(change, tapped).then(() => (turn === glideCount ? run(doc, () => (opening.ahead = false)) : undefined))
+		: run(doc, change);
+	const mine = end.finally(() => {
+		if (landing === mine) landing = null;
+		if (turn === glideCount) gliding.card = null;
+	});
+	landing = mine;
+}
+
+/** Builds the opening screen unseen, and waits a moment when it asks for that. */
+async function buildAhead(change: () => void, tapped: number): Promise<void> {
+	building = true;
+	try {
+		opening.ahead = true;
+		apply(change);
+		await tick();
+	} catch (error) {
+		opening.ahead = false;
+		console.error('[timeline] a change of view failed', error);
+	} finally {
+		building = false;
+	}
+	await waitForHeld(tapped);
+}
+
+/** The transition itself; resolves when it has ended or was skipped. */
+function run(doc: Document, change: () => void): Promise<void> {
 	const transition = doc.startViewTransition(async () => {
-		building = true;
-		try {
-			apply(change);
-			// The new picture is taken when this ends, so Svelte must have drawn the new screen.
-			await tick();
-		} finally {
-			building = false;
-		}
-		await waitForHeld(tapped);
+		apply(change);
+		// The new picture is taken when this ends, so Svelte must have drawn the new screen.
+		await tick();
 	});
 	// A transition the browser gives up on (two elements with one name, a hidden
 	// tab) still applies the change; it only skips the animation. Say so once.
@@ -230,13 +260,7 @@ export function glide(change: () => void, card: string | null = null): void {
 	// change is applied, and rejects only when the change itself throws.
 	transition.updateCallbackDone.catch((error: unknown) => console.error('[timeline] a change of view failed', error));
 	transition.ready.catch((reason: unknown) => reportSkippedGlide(reason));
-	const mine = transition.finished
-		.catch((reason: unknown) => reportSkippedGlide(reason))
-		.finally(() => {
-			if (landing === mine) landing = null;
-			if (turn === glideCount) gliding.card = null;
-		});
-	landing = mine;
+	return transition.finished.catch((reason: unknown) => reportSkippedGlide(reason));
 }
 
 let skippedGlideReported = false;
@@ -270,13 +294,16 @@ export function go(patch: Partial<Place>, opts: { remember?: boolean; also?: () 
 		history.push(place());
 		historyChanges.count += 1;
 	}
-	if (patch.open?.kind === 'card' && !nav.open) cardOpens?.(patch.open.id);
+	const opens = patch.open?.kind === 'card' && !nav.open ? patch.open.id : null;
+	if (opens) cardOpens?.(opens);
 	glide(
 		() => {
 			Object.assign(nav, patch);
 			opts.also?.();
 		},
-		cardOf(patch.open) ?? cardOf(nav.open)
+		cardOf(patch.open) ?? cardOf(nav.open),
+		// Only the card is new: anything else that changes would be seen at once.
+		!!opens && Object.keys(patch).length === 1
 	);
 }
 

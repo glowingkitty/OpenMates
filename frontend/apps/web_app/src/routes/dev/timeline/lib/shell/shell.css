@@ -410,6 +410,21 @@ html body:has(.tl-root) .safari-browser-tint-sampler.bottom {
 	background-color: var(--tl-edge-bottom);
 }
 
+/* A card that is opening is laid out in its final place, unseen, while the old screen still stands
+   (core/nav.svelte.ts). Its names count from the moment the two are exchanged. */
+.tl-root.ahead > .stage > .card {
+	top: calc(-1 * var(--tl-bar-room, 0px));
+	opacity: 0;
+}
+.tl-root.ahead > .stage > .card,
+.tl-root.ahead > .stage > .card * {
+	view-transition-name: none !important;
+}
+.tl-root.ahead > .stage,
+.tl-root.ahead > .top {
+	pointer-events: none;
+}
+
 /* view transitions: fixed parts glide above the content */
 ::view-transition-group(top),
 ::view-transition-group(bar),
@@ -481,6 +496,8 @@ html body:has(.tl-root) .safari-browser-tint-sampler.bottom {
 	mix-blend-mode: normal;
 }
 :root:has(.tl-root)::view-transition-new(*.tl-pic) {
+	/* Named here because the browser's own fade adds both pictures up, which turns them white. */
+	animation-name: tl-page-in;
 	mix-blend-mode: normal;
 }
 :root:has(.tl-root)::view-transition-old(*.tl-pic):only-child {

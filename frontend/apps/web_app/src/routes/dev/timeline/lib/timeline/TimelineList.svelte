@@ -10,7 +10,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import type { TimelineCard, TimelineSections } from '../core/types';
-	import { cardName, nav, openCard, openChatOf } from '../core/nav.svelte';
+	import { cardName, nav, openCard, openChatOf, opening } from '../core/nav.svelte';
 	import { screenOf } from '../core/screenOf';
 	import Glyph from '../core/Glyph.svelte';
 	import CardPic from './CardPic.svelte';
@@ -66,6 +66,7 @@
 	 */
 	let returning = $state(false);
 	$effect.pre(() => {
+		if (opening.ahead) return;
 		if (nav.open) returning = true;
 		else if (!sections.now || !vt(sections.now)) returning = false;
 	});

@@ -9,7 +9,7 @@
 	import { onMount } from 'svelte';
 	import { Login } from '@repo/ui';
 	import { theme } from '@openmates/ui/src/stores/theme';
-	import { nav, go } from '../core/nav.svelte';
+	import { nav, go, opening } from '../core/nav.svelte';
 	import Glyph from '../core/Glyph.svelte';
 	import { session, boot, loginSucceeded } from './session.svelte';
 	import { readUrl, writeUrl, pending, type Overrides } from './urlState';
@@ -52,6 +52,7 @@
 
 	let width = $state(typeof window === 'undefined' ? 1280 : window.innerWidth);
 	let menuOpen = $state(false);
+	let stage: HTMLElement | undefined = $state();
 	/** The night lies over the timeline; the top bar and the line step back for it. */
 	const night = $derived(nav.view === 'timeline' && nav.dayPart === 'night' && !!QuietSection);
 	/** Moves on by itself, so the evening begins while the page stays open. */
@@ -154,7 +155,9 @@
 	class:lap={nav.device === 'laptop'}
 	class:dark={nav.dark}
 	class:eve={nav.dayPart === 'evening'}
-	class:nite={night && !nav.open}
+	class:nite={night && (!nav.open || opening.ahead)}
+	class:ahead={opening.ahead}
+	style:--tl-bar-room={opening.ahead && stage ? `${stage.offsetTop}px` : undefined}
 	class:tl={nav.view === 'timeline'}
 	data-theme={nav.dark ? 'dark' : undefined}
 	data-testid={session.phase === 'signedIn' && timeline.ready ? 'tl-ready' : 'tl-root'}
@@ -168,7 +171,7 @@
 		<div class="gate" data-testid="tl-checking"><p>Opening your timeline…</p></div>
 	{:else if session.phase === 'signedIn'}
 		<!-- An opened card or summary brings its own header with the back button. -->
-		{#if !nav.open}<TopBar onMenu={() => (menuOpen = true)} />{/if}
+		{#if !nav.open || opening.ahead}<TopBar onMenu={() => (menuOpen = true)} />{/if}
 
 		{#if menuOpen}
 			<button class="veil" aria-label="Close the menu" data-testid="tl-menu-veil" onclick={() => (menuOpen = false)}></button>
@@ -187,7 +190,7 @@
 			</div>
 		{/if}
 
-		<main class="stage" data-testid="tl-stage">
+		<main class="stage" bind:this={stage} data-testid="tl-stage">
 			{#if nav.view === 'timeline'}
 				
 					<!-- It stays below the night, so dusk falls over the cards. -->

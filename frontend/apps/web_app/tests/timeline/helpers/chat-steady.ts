@@ -88,7 +88,7 @@ async function watch(page: Page): Promise<void> {
 					const watched = (): void => void (own.__watched = { frames: at, clock: Date.now() - tapClock });
 					const room = document.querySelector('[data-testid="tl-chat-thread"]');
 					if (document.querySelector('[data-testid="tl-card-screen"]')) {
-						const seen = (el: Element): boolean => getComputedStyle(el).visibility === 'visible';
+						const seen = (el: Element): boolean => getComputedStyle(el).visibility === 'visible' && !document.querySelector('.tl-root.ahead');
 						const picture = document.querySelector(`[data-testid="${parts.picture}"]`);
 						const side = (el: Element): number => (picture ? picture.compareDocumentPosition(el) : 0);
 						const wanted = new Map<Element, string>();
