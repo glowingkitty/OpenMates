@@ -1,0 +1,178 @@
+// playwright-account: not_required reason=isolated_component_preview
+// The answer pictures of the timeline (/dev/timeline/pictures): every template with its invented
+// examples, also with very long words, in all four sizes. A template that is added later is
+// checked here without a change to this file. Words are never broken and never leave their place,
+// nothing on a card looks operable, and the top right corner of the card stays free for the button on it.
+import { expect, test } from '../helpers/cookie-audit';
+
+/** What is wrong with the pictures on the page, one line each. */
+function faults(): string[] {
+	const out: string[] = [];
+	for (const root of document.querySelectorAll<HTMLElement>('[data-testid=tl-info]')) {
+		const size = root.dataset.size ?? '';
+		const still = size === 'card' || size === 'watch';
+		const name = `${root.closest<HTMLElement>('[data-example]')?.dataset.example ?? root.dataset.template} ${size}`;
+		const box = root.getBoundingClientRect();
+		if (!root.querySelector('.band, .hero')) out.push(`${name}: nothing is drawn`);
+		if (size !== 'large' && root.querySelector('button, a, [role=button]')) out.push(`${name}: something looks operable`);
+		const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+		for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+			const parent = node.parentElement;
+			if (!parent || parent.closest('svg, .emoji')) continue;
+			const clipped = parent.closest('.clip');
+			for (const match of (node.textContent ?? '').matchAll(/\S+/g)) {
+				const range = document.createRange();
+				range.setStart(node, match.index);
+				range.setEnd(node, match.index + match[0].length);
+				const lines = [...range.getClientRects()].filter((r) => r.width > 0);
+				// A line may end after a hyphen that is part of the word.
+				const tops = new Set(lines.map((r) => Math.round(r.top)));
+				if (tops.size > 1 + (match[0].match(/[-–—/]/g)?.length ?? 0)) out.push(`${name}: "${match[0]}" is broken`);
+				for (const r of lines) {
+					if (size === 'card' && r.right > box.right - box.height * 0.2 && r.top < box.top + box.height * 0.16) out.push(`${name}: "${match[0]}" stands in the free corner`);
+					for (let around: HTMLElement | null = parent; around && root.contains(around); around = around.parentElement) {
+						if (getComputedStyle(around).display === 'inline') continue;
+						const outer = around.getBoundingClientRect();
+						if (r.left < outer.left - 1.5 || r.right > outer.right + 1.5) {
+							out.push(`${name}: "${match[0]}" is wider than its place`);
+							break;
+						}
+					}
+					if (still && !clipped && (r.top < box.top - 1 || r.bottom > box.bottom + 1)) out.push(`${name}: "${match[0]}" is cut off`);
+				}
+			}
+		}
+		// Round buttons are round and stand on nothing else.
+		for (const button of root.querySelectorAll('button')) {
+			const at = button.getBoundingClientRect();
+			if (Math.abs(at.width - at.height) > 1) out.push(`${name}: a button is not round`);
+			const around = (button.closest('.tile, .band') ?? root).getBoundingClientRect();
+			if (at.left < around.left || at.right > around.right) out.push(`${name}: a button leaves its place`);
+		}
+		// Both columns of a wide picture end together.
+		const rest = root.querySelector('.rest');
+		if (rest && Math.abs(rest.getBoundingClientRect().bottom - box.bottom) > 1.5) out.push(`${name}: a gap below the parts`);
+		const last = rest?.lastElementChild?.getBoundingClientRect();
+		if (last && Math.abs(last.bottom - box.bottom) > 1.5) out.push(`${name}: a gap below the last part`);
+		// Black shows through where a colour is not known.
+		for (const part of root.querySelectorAll<HTMLElement>('.band, .hero > *, .hero .end')) {
+			const style = getComputedStyle(part);
+			if (part.matches('.band, .side, .end') && style.backgroundColor === 'rgba(0, 0, 0, 0)' && style.backgroundImage === 'none') out.push(`${name}: a part without a colour`);
+		}
+	}
+	return [...new Set(out)];
+}
+
+for (const set of ['normal', 'hard'] as const) {
+	// contract-test: tooling
+	test(`every template fits in all four sizes with ${set === 'normal' ? 'ordinary' : 'very long'} words`, async ({ page }, testInfo) => {
+		test.setTimeout(240_000);
+		await page.setViewportSize({ width: 1130, height: 900 });
+		await page.goto(`/dev/timeline/pictures?set=${set}`);
+		const examples = page.locator('[data-example]');
+		await expect(examples.first()).toBeVisible({ timeout: 120_000 });
+		await page.evaluate(() => document.fonts.ready.then(() => undefined));
+		expect(await examples.count()).toBeGreaterThanOrEqual(5);
+		for (const example of await examples.all()) {
+			await testInfo.attach(`${await example.getAttribute('data-example')}`, { body: await example.screenshot(), contentType: 'image/png' });
+		}
+		expect(await page.evaluate(faults)).toEqual([]);
+	});
+}
+
+// contract-test: tooling
+test('the large picture unfolds on iPad and laptop, and another colour style changes every picture at once', async ({ page }, testInfo) => {
+	test.setTimeout(240_000);
+	for (const [device, width, height] of [['phone', 390, 844], ['ipad', 820, 1180], ['laptop', 1280, 800]] as const) {
+		await page.setViewportSize({ width, height });
+		await page.goto('/dev/timeline/pictures?size=large&set=normal');
+		await expect(page.getByTestId('tl-info').first()).toBeVisible({ timeout: 120_000 });
+		await page.evaluate(() => document.fonts.ready.then(() => undefined));
+		expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0);
+		expect(await page.evaluate(faults)).toEqual([]);
+		await testInfo.attach(`large-${device}`, { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
+	}
+	await page.setViewportSize({ width: 1130, height: 900 });
+	await page.goto('/dev/timeline/pictures?set=normal');
+	const pictures = page.getByTestId('tl-info');
+	await expect(pictures.first()).toBeVisible({ timeout: 60_000 });
+	const ground = () => page.locator('[data-size=card] .hero').first().evaluate((el) => getComputedStyle(el.querySelector('.end') ?? el).backgroundImage + getComputedStyle(el).backgroundColor);
+	const seen = [await ground()];
+	for (const style of ['soft', 'one', 'simple']) {
+		await page.getByRole('button', { name: style, exact: true }).click();
+		await expect(pictures.first()).toHaveAttribute('data-style', style);
+		seen.push(await ground());
+		expect(await page.evaluate(faults)).toEqual([]);
+		await testInfo.attach(`style-${style}`, { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
+	}
+	expect(new Set(seen).size).toBe(seen.length);
+});
+
+/** Words that are hard to read on the colour they stand on, as drawn. Grounds with a gradient are left to the unit test. */
+function faint(): string[] {
+	const parse = (color: string) => (color.match(/[\d.]+/g) ?? []).map(Number);
+	const light = ([r, g, b]: number[]) => {
+		const [x, y, z] = [r, g, b].map((v) => v / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));
+		return 0.2126 * x + 0.7152 * y + 0.0722 * z;
+	};
+	const out = new Set<string>();
+	for (const root of document.querySelectorAll<HTMLElement>('[data-testid=tl-info]')) {
+		const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+		for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+			const parent = node.parentElement;
+			const text = node.textContent?.trim();
+			if (!parent || !text || parent.closest('svg, .emoji')) continue;
+			let ground: number[] | undefined;
+			let shown = 1;
+			for (let at: HTMLElement | null = parent; at && root.contains(at); at = at.parentElement) {
+				const style = getComputedStyle(at);
+				if (style.backgroundImage !== 'none') break;
+				const color = parse(style.backgroundColor);
+				if (color.length === 3 || color[3] === 1) {
+					ground = color;
+					break;
+				}
+				shown *= Number(style.opacity);
+			}
+			if (!ground) continue;
+			const under = ground;
+			const ink = parse(getComputedStyle(parent).color).slice(0, 3).map((v, i) => v * shown + under[i] * (1 - shown));
+			const [a, b] = [light(ink), light(under)];
+			const contrast = (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+			if (contrast < 4.3) out.add(`${root.dataset.template} ${root.dataset.size} ${root.dataset.family} ${root.dataset.ground} ${root.dataset.style}: "${text.slice(0, 30)}" ${contrast.toFixed(1)}`);
+		}
+	}
+	return [...out];
+}
+
+// contract-test: tooling
+test('a project gives its colours to every picture, readable in all eight families', async ({ page }, testInfo) => {
+	test.setTimeout(400_000);
+	await page.setViewportSize({ width: 1130, height: 900 });
+	await page.goto('/dev/timeline/pictures?set=normal');
+	const pictures = page.getByTestId('tl-info');
+	await expect(pictures.first()).toBeVisible({ timeout: 120_000 });
+	await page.evaluate(() => document.fonts.ready.then(() => undefined));
+	const words = () => pictures.allInnerTexts();
+	const before = await words();
+	const press = (name: string) => page.getByRole('button', { name, exact: true }).click();
+	for (const family of ['blue', 'berry', 'green', 'amber', 'violet', 'teal', 'orange', 'slate']) {
+		await press(family);
+		await expect(pictures.first()).toHaveAttribute('data-family', family);
+		for (const ground of ['light', 'strong', 'dark', 'bright']) {
+			await press(`${ground} ground`);
+			await expect(pictures.first()).toHaveAttribute('data-ground', ground);
+			for (const style of ['colourful', 'soft', 'one', 'simple']) {
+				await press(style);
+				await expect(pictures.first()).toHaveAttribute('data-style', style);
+				expect.soft(await page.evaluate(faint)).toEqual([]);
+			}
+		}
+		await press('colourful');
+		await press('varied ground');
+		await testInfo.attach(`family-${family}`, { body: await page.screenshot({ fullPage: true }), contentType: 'image/png' });
+	}
+	// Only the colours changed: a chat that moves into a project keeps its picture.
+	expect(await words()).toEqual(before);
+	expect(await page.evaluate(faults)).toEqual([]);
+});
