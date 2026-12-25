@@ -232,6 +232,7 @@ def heavy_reason(command: str, args: list[str], cwd: Path | None = None) -> str 
     # `vercel deploy` uploads a finished or remote build and stays allowed.
     if command in {"vercel", "vc"} and _first_non_option(args, VERCEL_OPTIONS_WITH_VALUES)[0] == "build":
         return "vercel build builds the site locally"
+    # Remotion renders stay allowed: their source recordings are gitignored, so e2b-run would not upload them.
     if command == "trunk" and _first_non_option(args, set())[0] in {"build", "serve", "watch"}:
         return "trunk compiles Rust/WASM locally"
     if command == "svelte-kit" and _first_non_option(args, set())[0] == "build":

@@ -27,6 +27,7 @@ covers gets a new rule in `config/disk-policy/`. Nobody asks about it or deletes
 | Policy, dev host | `config/disk-policy/dev-host.json` |
 | Policy, build Mac | `config/disk-policy/build-mac.json` (embedded into the Mac helper) |
 | Policy, one project | optional `<repo>/.disk-policy.json` in a sibling project: `budget_gib`, `rebuildable_names`, `never_touch`, `state_worktrees` (keep-newest globs), `state_files` (max age) |
+| Exact rules for sibling projects, idle workspaces and landed checkouts | `devhost disk sweep [--apply]` with `disk-rules.json` in the dev connector repository; without `--apply` it only counts. Log: `~/.local/state/devhost/disk-sweep.jsonl` |
 | Entry point | `python3 scripts/disk_policy.py show / validate / run --machine dev-host [--apply] / run --machine build-mac / log` |
 | Dev engines | `host_disk_cleanup.py` (age rules), `host_disk_budgets.py` (budgets, oldest first), `host_disk_projects.py` (sibling projects and sub-agent worktrees), `docker-cleanup.sh` (images and build cache), all run by `disk_coordinator.py` |
 | Mac engine | `_apple_dev_cache_cleanup.py` inside the fixed release helper; scheduled maintenance through the Mac queue (`mac_testflight_queue.py enqueue-maintenance`, `scripts/mac-maintenance-setup.sh`) |
@@ -142,6 +143,7 @@ only that fixed helper, and everything else stays blocked as before.
 | 8 | 12-04 | dev | 4.8 GiB free; idle checkouts never archived; alerts rejected | cff3c25b by hand | `openmates-agent-worktrees`, alert text fixed |
 | 9 | 12-05 | dev | 28 GiB free; dev-runtime images +6 GB/day, sibling projects 49 GB, 109 idle worktrees | this work | `docker-images-cache` (2 h unused-image age below target), `project-worktrees` |
 | 10 | 12-05 to 19 | dev | 97% used, 11 GiB free; CI sources refused | this work (TASK-3137) | two silent crashes fixed (`host_disk_projects._within` Path vs str killed every host cleanup; the hourly size log failed its import under `python3 -I`); the disk notice now names failing cleanup kinds; root cleanup daily and started at 85% |
+| 11 | 12-25 | dev | 8.8 GiB free while the automatic cleanup freed almost nothing: landed deploy checkouts kept for their own `.env` link and logs, one upload copy per worktree and commit (290 MB each), 4 GB of old AI test user recordings, and two sibling project folders (45 GB together, about half of it build and test data) that no rule covered | this work (TASK-2218) | `deploy_scaffolding_only`, one upload copy per repository and commit (`e2b-run-uploads`), `ai-test-user-media`, `devhost disk sweep` for sibling projects and idle workspaces; `vercel build`, `trunk` and `build*.sh` are refused on the dev server |
 | M1 | 11-27 | Mac | 7.8 GiB free before upload | recovered | 40 GiB target, 4 h maintenance |
 | M2 | 11-27 | Mac | `ld` errno 28, 4 GB free | another project's chat by hand | `derived-data`, checkout `cargo-target` |
 | M3 | 11-28 to 30 | Mac | old release run folders, 2.9 GB free | automatic, partial | `release-tmp` (keep 2), project maintenance step |
