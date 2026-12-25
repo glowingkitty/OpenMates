@@ -49,6 +49,14 @@ def iso(ts: float) -> str:
     return datetime.fromtimestamp(ts, timezone.utc).isoformat().replace("+00:00", "Z")
 
 
+def test_a_working_terminal_is_the_chat_not_the_idle_copy_of_the_app():
+    terminal, app = chat(pid=10, status="busy"), chat(pid=20, kind="rc_worker")
+    assert lc._copy_rank(terminal) > lc._copy_rank(app)
+    assert lc._copy_rank(chat(pid=10)) > lc._copy_rank(app)  # both idle: the terminal
+    assert lc._copy_rank(chat(pid=20, kind="rc_worker", status="busy")) > lc._copy_rank(chat(pid=10))
+    assert lc._copy_rank(chat(pid=30)) > lc._copy_rank(chat(pid=10))  # two terminals: the newer
+
+
 def test_a_finished_turn_releases_its_slot_within_minutes_only_when_done_asked_or_waiting():
     """Owner, 2026-11-20: idle chats held 13 of 20 slots. Owner, 2026-11-21 (TASK-7707): a chat is
     closed only when it reported done, asked or registered a waiter; any other turn end is woken."""

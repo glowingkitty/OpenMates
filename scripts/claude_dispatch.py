@@ -438,6 +438,24 @@ def admit_resume(chat_id: str) -> str | None:
     return admit_new_chat()
 
 
+DEVHOST = Path.home() / ".local/share/devhost/current/devhost"
+LAUNCH_REFUSED = 3
+
+
+def claim_launch(chat_id: str) -> str:
+    """Why this chat must not be opened now, else '' and the launch is this caller's alone.
+
+    Both launchers (here and the connector's) ask it right before they open a tab, so a chat never
+    runs in two terminals (25 Dec: three did). The check is Rust: `devhost chats claim-launch`."""
+    try:
+        done = subprocess.run([str(DEVHOST), "chats", "claim-launch", chat_id], capture_output=True, text=True,
+                              timeout=10, check=False)
+    except (OSError, subprocess.SubprocessError) as error:
+        print(f"claim-launch did not answer: {error}", file=sys.stderr)  # a missing check never keeps a chat closed
+        return ""
+    return done.stdout.strip() or "it is already open" if done.returncode == LAUNCH_REFUSED else ""
+
+
 def resume_chat(chat_id: str, prompt: str, claude_home: Path | None = None, title: str = "",
                 admitted: bool = False, *, force: bool = False) -> str:
     """Reopen a stopped chat in a new tab with `prompt` as its next message; 'ok' or why not.
@@ -485,6 +503,8 @@ def resume_chat(chat_id: str, prompt: str, claude_home: Path | None = None, titl
         return f"no free chat slot ({why})"
     title = title or f"finish {chat_id[:8]}"
     ensure_zellij_session()
+    if why := claim_launch(chat_id):
+        return why
     _zellij("--session", ZELLIJ_SESSION, "action", "new-tab", "--name", title, "--cwd", cwd, "--",
             *_chat_command("--resume", chat_id, "--remote-control", title, "--model", model,
                            "--effort", cap_effort(effort or CLAUDE_EFFORT), "--permission-mode", "auto", prompt))

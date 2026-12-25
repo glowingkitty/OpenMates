@@ -10,12 +10,14 @@ import pytest
 import scripts.claude_dispatch as dispatch
 
 ISSUE_ID = "0b6f5c1e-8a3b-4b8e-9d55-2f1f0c1d2e3f"
+REAL_CLAIM = dispatch.claim_launch
 REAL_ADMIT = dispatch.admit_new_chat  # the autouse fixture stubs it
 
 
 @pytest.fixture(autouse=True)
 def isolated_state(tmp_path, monkeypatch):
     monkeypatch.setattr(dispatch, "STATE_ROOT", tmp_path)
+    monkeypatch.setattr(dispatch, "claim_launch", lambda _chat: "")  # the real one writes to this host's store
     monkeypatch.setattr(dispatch, "QUEUE_DIR", tmp_path / "queue")
     monkeypatch.setattr(dispatch, "PROCESSED_DIR", tmp_path / "processed")
     monkeypatch.setattr(dispatch, "PROD_STATE_FILE", tmp_path / "prod-state.json")
@@ -864,3 +866,26 @@ def test_finished_wait_reaches_a_running_codex_chat_inside_the_usage_reserve(mon
     assert dispatch.resume_codex_chat(cid, "A wait of this chat is over") == "ok" and typed == [cid]
     monkeypatch.setattr(dispatch.codex_chats, "live", lambda: {})
     assert dispatch.resume_codex_chat(cid, "A wait of this chat is over") == "Codex weekly usage is at 90%"
+
+
+# contract-test: tooling
+def test_a_chat_that_is_open_or_being_opened_gets_no_second_terminal(tmp_path, monkeypatch):
+    calls = _fake_resume(monkeypatch)
+    chat_id = "0b6c7f1e-1111-4222-8333-944455556666"
+    _transcript(tmp_path / "home", chat_id, tmp_path, "medium")
+    monkeypatch.setattr(dispatch, "claim_launch", lambda _chat: "the chat is already open in a terminal")
+    outcome = dispatch.resume_chat(chat_id, "continue", claude_home=tmp_path / "home", admitted=True)
+    assert "already open" in outcome
+    assert not any("new-tab" in call for call in calls)
+
+
+# contract-test: tooling
+@pytest.mark.parametrize("script, refused", [
+    ("echo 'already open'; exit 3", True), ("exit 0", False), ("echo broken >&2; exit 1", False), (None, False)])
+def test_only_a_clear_no_of_the_check_keeps_a_chat_closed(tmp_path, monkeypatch, script, refused):
+    program = tmp_path / "devhost"
+    if script:
+        program.write_text("#!/bin/sh\n" + script + "\n")
+        program.chmod(0o755)
+    monkeypatch.setattr(dispatch, "DEVHOST", program)
+    assert bool(REAL_CLAIM("0b6c7f1e-1111-4222-8333-944455556666")) is refused

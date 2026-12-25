@@ -679,6 +679,15 @@ def gather_waiters(now: float) -> dict[str, list]:
                                                         now, now + 3600)]}
 
 
+def _copy_rank(chat: Chat) -> tuple[bool, bool, int]:
+    """Of several processes of one chat, the highest is the chat: the one in a turn, then its terminal
+    before the copy the Claude app runs, then the newest (a resumed chat can leave an older one behind).
+
+    By pid alone the app's idle copy hid a working terminal: it was stopped as "idle", the chat counted
+    as closed and was opened a second time (25 Dec). Stopgap until the Rust replacement."""
+    return chat.status == "busy", chat.kind == "pane", chat.pid
+
+
 def live_chats(claude_home: Path, config: dict, waiters: dict[str, list] | None = None) -> list[Chat]:
     chats: dict[str, Chat] = {}
     waiters = gather_waiters(time.time()) if waiters is None else waiters
@@ -725,7 +734,7 @@ def live_chats(claude_home: Path, config: dict, waiters: dict[str, list] | None 
             chat.pushed_question = pushed_question(session_id, prompt_at)
             chat.pushed_done = pushed_done(pushed(session_id, prompt_at))
         previous = chats.get(session_id)
-        if previous is None or previous.pid < pid:  # a resumed chat can leave an older process behind
+        if previous is None or _copy_rank(previous) < _copy_rank(chat):
             chats[session_id] = chat
     return list(chats.values())
 
