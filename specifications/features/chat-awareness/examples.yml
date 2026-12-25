@@ -163,6 +163,18 @@ orchestrator_consent:
   given: Alice and Bob each granted the orchestrator consent; Carol never answered.
   when: Alice and Carol delete their accounts.
   then: Both accounts are deleted, Alice's decision is gone with her account, and Bob's decision stays.
+- id: consent-in-the-export
+  assertion_ids:
+  - chat-awareness.consent.no-implicit-discovery
+  given: Alice declined the orchestrator consent, and the part was switched off for her account afterwards.
+  when: She exports her data, once while the stored decisions can be read and once while they cannot.
+  then: The first export carries her decision with its time; the second one fails and does not pass as complete.
+- id: consent-not-saved
+  assertion_ids:
+  - chat-awareness.consent.no-implicit-discovery
+  given: Alice agrees while the server cannot store decisions.
+  when: The server answers.
+  then: The answer says that nothing was stored, her other devices are told nothing, and she counts as not having agreed.
 - id: consent-revoked
   assertion_ids:
   - chat-awareness.consent.no-implicit-discovery

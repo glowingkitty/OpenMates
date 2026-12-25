@@ -115,7 +115,7 @@ the user speaks with no card open.
 ```
 -> {"type": "orchestrator_consent_get", "payload": {}}
 <- {"type": "orchestrator_consent", "payload": {
-      "state": "unknown" | "granted" | "declined",
+      "state": "unknown" | "granted" | "declined" | "unavailable",
       "orchestrator_chat_id": "<uuid>" | null,
       "decided_at": <ms> | null }}
 
@@ -128,6 +128,8 @@ the user speaks with no card open.
 - Question text shown once: "May I know which chats you have, and write in them when you ask me to?"
 - Revoking = `orchestrator_consent_set {decision: "declined"}` (Settings). Effective at once:
   the next turn of the conversation gets no records and no cross-chat writes.
+- Every consent message gets an answer. `unavailable` means nothing was read or stored: switched off for this
+  account, or no answer from the data layer within 2 seconds. It is never shown as saved and is not sent to other devices.
 - `asked` is a client-only state (`conversation.consent` in chat D's `api.svelte.ts`).
 - Client module (chat B owns it): `routes/dev/timeline/lib/data/consent.svelte.ts` with `readConsent()`,
   `setConsent(decision, orchestratorChatId)` and `onConsentChanged(listener)`. `null` from the first two

@@ -133,6 +133,7 @@ from .handlers.websocket_handlers.workflow_chat_delivery_handlers import (
 from .handlers.websocket_handlers.chat_orchestration_job_handlers import (
     handle_chat_orchestration_job_claim,
     handle_chat_orchestration_job_result,
+    handle_orchestrator_message,
     handle_orchestrator_route,
     offer_job_to_devices,
     send_pending_chat_orchestration_jobs,
@@ -5024,6 +5025,10 @@ async def websocket_endpoint(
                         }},
                         user_id=user_id, device_fingerprint_hash=device_fingerprint_hash,
                     )
+            elif message_type in ("timeline_capabilities_get", "orchestrator_consent_get", "orchestrator_consent_set"):
+                await handle_orchestrator_message(
+                    manager=manager, config_manager=getattr(websocket.app.state, "config_manager", None), user_id=user_id,
+                    device_fingerprint_hash=device_fingerprint_hash, message_type=message_type, payload=payload)
             elif message_type == "orchestrator_route_get":
                 # Beside the receive loop: the answer may take two seconds, the message sent next must not wait.
                 # Four at once are enough for one person; a fifth waits here until one has ended.

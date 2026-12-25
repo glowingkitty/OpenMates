@@ -24,7 +24,7 @@ from backend.shared.python_utils.chat_orchestration_jobs import (
     list_pending_offers,
     record_job_result,
 )
-from backend.shared.python_utils.chat_orchestration_safety import timeline_switch_on
+from backend.shared.python_utils.chat_orchestration_safety import conversation_rules, timeline_switch_on
 from backend.shared.python_utils.tracing.ws_span_helper import end_ws_handler_span, start_ws_handler_span
 from backend.shared.providers.typesafe.client import DecisionProviderError, JevDecisionClient
 
@@ -124,6 +124,30 @@ async def _route_answers(secrets_manager: Any, user_id: str, data: dict) -> tupl
                                max_retries=0, allow_gemini=False)
     decision = await client.evaluate(state=question["state"], questions=question["questions"])
     return decision.model_dump()["answers"], "answered"
+
+
+async def handle_orchestrator_message(*, manager: Any, config_manager: Any, user_id: str, device_fingerprint_hash: str,
+                                      message_type: str, payload: Any) -> None:
+    """Capabilities of the timeline, and reading or storing the owner's consent (first-party socket only).
+
+    Stopgap until the Rust replacement: every rule is in the Rust data layer. There is always an answer.
+    """
+    enabled = timeline_switch_on(config_manager, user_id, "timeline_orchestrator")
+    if message_type == "timeline_capabilities_get":
+        switch = await conversation_rules(user_id, "switch", enabled=enabled) or {}
+        answer = {"type": "timeline_capabilities", "payload": {
+            "card_details": False, "orchestrator": switch.get("enabled") is True}}
+    else:
+        storing, data = message_type == "orchestrator_consent_set", payload if isinstance(payload, dict) else {}
+        fields = {name: data.get(name) for name in ("decision", "orchestrator_chat_id")} if storing else {}
+        consent = await conversation_rules(
+            user_id, "store_consent" if storing else "read_consent", enabled=enabled, **fields)
+        # "unavailable": nothing was read or stored; never shown as saved.
+        answer = {"type": "orchestrator_consent", "payload": consent or {
+            "state": "unavailable", "orchestrator_chat_id": None, "decided_at": None}}
+        if storing and consent:
+            await manager.broadcast_to_user(answer, user_id, exclude_device_hash=device_fingerprint_hash)
+    await manager.send_personal_message(answer, user_id, device_fingerprint_hash)
 
 
 async def offer_job_to_devices(*, manager: Any, cache_service: Any, encryption_service: Any,

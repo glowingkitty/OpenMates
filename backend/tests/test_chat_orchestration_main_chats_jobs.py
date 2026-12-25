@@ -14,6 +14,7 @@ import httpx
 import pytest
 
 from backend.core.api.app.routes.handlers.websocket_handlers import chat_orchestration_job_handlers as handlers
+from backend.core.api.app.services import sub_chat_orchestration_service
 from backend.shared.providers.typesafe.client import DecisionProviderUnavailable
 from backend.shared.providers.typesafe.models import DecisionResponse
 from backend.shared.python_utils import chat_orchestration_jobs as jobs
@@ -323,3 +324,65 @@ def test_every_refusal_error_and_late_answer_is_null(monkeypatch, options, model
 def test_a_question_without_a_proper_id_does_nothing(monkeypatch, request_id):
     for call in ask_where(monkeypatch, request_id=request_id):
         call.assert_not_awaited()
+
+
+CONVERSATION = "44444444-4444-4444-8444-444444444444"
+STORED = {"state": "granted", "orchestrator_chat_id": CONVERSATION, "decided_at": 1766700000000}
+UNAVAILABLE = {"state": "unavailable", "orchestrator_chat_id": None, "decided_at": None}
+
+
+def ask_consent(monkeypatch, message_type, payload=None, *, on=True, status=200, body=None, error=None, backend=True):
+    """One consent message through the real handler; only the data layer is a stand-in."""
+    post = AsyncMock(side_effect=error, return_value=SimpleNamespace(status_code=status, json=lambda: body))
+
+    def connect():
+        if isinstance(backend, Exception):
+            raise backend
+        return SimpleNamespace(post=post) if backend else None
+
+    monkeypatch.setattr(sub_chat_orchestration_service, "_orchestration_backend", connect)
+    flags = {"timeline_orchestrator": on, "timeline_card_details_allowlist": ["*"]}
+    manager = SimpleNamespace(send_personal_message=AsyncMock(), broadcast_to_user=AsyncMock())
+    asyncio.run(handlers.handle_orchestrator_message(
+        manager=manager, config_manager=SimpleNamespace(get_backend_config=lambda: {"feature_flags": flags}),
+        user_id=USER, device_fingerprint_hash="device-1", message_type=message_type, payload=payload))
+    manager.send_personal_message.assert_awaited_once()
+    assert manager.send_personal_message.await_args.args[1:] == (USER, "device-1")
+    return post, manager.send_personal_message.await_args.args[0], manager.broadcast_to_user
+
+
+# contract-test: direct surface=rest_api assertions=chat-awareness.consent.no-implicit-discovery
+def test_a_decision_is_stored_for_the_signed_in_person_only_and_told_to_the_other_devices(monkeypatch):
+    post, answer, told = ask_consent(monkeypatch, "orchestrator_consent_set", {
+        "decision": "granted", "orchestrator_chat_id": CONVERSATION, "user_id": "someone-else"}, body=STORED)
+    assert post.await_args.args == ("/internal/v1/orchestrator-conversation",)
+    assert post.await_args.kwargs["json"] == {"enabled": True, "user_id": USER, "operation": {
+        "name": "store_consent", "decision": "granted", "orchestrator_chat_id": CONVERSATION}}
+    assert answer == {"type": "orchestrator_consent", "payload": STORED}
+    told.assert_awaited_once_with(answer, USER, exclude_device_hash="device-1")
+
+
+# contract-test: direct surface=rest_api assertions=chat-awareness.consent.no-implicit-discovery
+@pytest.mark.parametrize("message_type", ["orchestrator_consent_get", "orchestrator_consent_set"])
+@pytest.mark.parametrize("options", [
+    {"backend": False},
+    {"backend": ValueError("wrong setting")},
+    {"error": httpx.ConnectError("down")},
+    {"error": httpx.ReadTimeout("late")},
+    {"status": 400}, {"status": 403}, {"status": 503},
+])
+def test_without_the_data_layer_a_consent_message_is_answered_but_never_as_saved(monkeypatch, message_type, options):
+    _, answer, told = ask_consent(monkeypatch, message_type, "not an object", **options)
+    assert answer == {"type": "orchestrator_consent", "payload": UNAVAILABLE}
+    told.assert_not_awaited()
+
+
+# contract-test: direct surface=rest_api assertions=chat-awareness.consent.no-implicit-discovery
+@pytest.mark.parametrize(("options", "shown"), [
+    ({"body": {"enabled": True}}, True), ({"body": {"enabled": False}}, False), ({"body": {"enabled": "yes"}}, False),
+    ({"status": 503}, False), ({"backend": False}, False),
+])
+def test_the_part_shows_only_after_a_clear_yes_of_the_data_layer(monkeypatch, options, shown):
+    post, answer, _ = ask_consent(monkeypatch, "timeline_capabilities_get", {}, on=False, **options)
+    assert answer == {"type": "timeline_capabilities", "payload": {"card_details": False, "orchestrator": shown}}
+    assert not post.await_count or post.await_args.kwargs["json"]["enabled"] is False

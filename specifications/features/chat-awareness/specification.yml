@@ -189,7 +189,9 @@ assertions:
     locally over decrypted titles and summaries; never messages. The consent is per user, revocable at any time with
     immediate effect, and valid only for turns in that one conversation; every other chat keeps this rule unchanged.
     The server keeps one row per user with ids, the decision and its time, never content. The row is removed in the
-    same step as the account, and a decision for a deleted account is refused.
+    same step as the account, and a decision for a deleted account is refused. The person's data export carries the
+    stored decision, also while the part is switched off, and fails rather than leave it out. When nothing could be
+    read or stored, the device is told so; it is never shown as saved.
   depends_on:
   - models.ChatAwarenessGrant
   - models.OrchestratorConsent

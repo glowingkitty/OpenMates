@@ -19,10 +19,15 @@ stored here (plaintext Redis keys, 24 h TTL); no chat content.
 from __future__ import annotations
 
 import hashlib
+import logging
 import time
 from typing import Any, Optional
 
+import httpx
+
 from backend.shared.python_utils.chat_orchestration_spawns import hash_user, key, redis_client
+
+logger = logging.getLogger(__name__)
 
 ORIGINS = ("user", "creator", "automatic")
 WRITE_SKILLS = ("start-chat", "send-to-spawned-chat", "report-to-creator")
@@ -42,6 +47,31 @@ def timeline_switch_on(config_manager: Any, user_id: str, switch: str) -> bool:
     allowlist = flags.get("timeline_card_details_allowlist")
     return (flags.get(switch) is True and isinstance(allowlist, list)
             and (hash_user(user_id) in allowlist or "*" in allowlist))
+
+
+async def conversation_rules(user_id: str, name: str, *, enabled: bool = False, strict: bool = False,
+                             **data: Any) -> Optional[dict]:
+    """Ask the Rust rules of the orchestrator conversation (data_layer/src/orchestrator_conversation.rs).
+
+    None means no: switched off, no consent, or the service could not answer (raised with `strict`).
+    Stopgap until the Rust replacement: the callers follow to Rust.
+    """
+    from backend.core.api.app.services.sub_chat_orchestration_service import _orchestration_backend
+    try:
+        if (backend := _orchestration_backend()) is None:
+            return None
+        # A socket waits here for its next message, so only the export may take longer.
+        response = await backend.post("/internal/v1/orchestrator-conversation", timeout=6.0 if strict else 2.0, json={
+            "enabled": enabled, "user_id": user_id, "operation": {"name": name, **data}})
+        if response.status_code == 200:
+            return response.json()
+        failure = f"status={response.status_code}"
+    except (httpx.HTTPError, RuntimeError, ValueError) as exc:
+        failure = type(exc).__name__
+    logger.warning("[CHAT_ORCH] conversation rules gave no answer name=%s %s", name, failure)
+    if strict:
+        raise RuntimeError(f"orchestrator conversation: {name} failed")
+    return None
 
 
 def _origin_key(user_id: str, chat_id: str, message_id: str) -> str:

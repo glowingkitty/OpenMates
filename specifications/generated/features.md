@@ -59,7 +59,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | &nbsp;&nbsp;↳ Encryption and surface parity | **FAIL** 0/2 | **FAIL** 0/2 | tested 1/1 | **FAIL** 0/2 | **FAIL** 0/1 | **FAIL** 0/1 | not run 0/2 | not run 0/2 | | | |
 | [Checks](#checks) | partial 5/15 | not run 0/4 |  | impl | — | partial 11/15 | impl | impl | on (no flag) | on (no flag) | unverified |
 | [Concise and Actionable Mixed-Media Answers](#assistant-answer-composition) | impl | impl |  | impl | impl | partial 2/4 | impl | impl | on (no flag) | on (no flag) | unverified |
-| [Consent-Scoped Cross-Chat Awareness](#chat-awareness) | not run 0/11 | — |  | not run 0/1 | — | partial 1/11 | — | — | on (no flag) | on (no flag) | unverified |
+| [Consent-Scoped Cross-Chat Awareness](#chat-awareness) | not run 0/11 | — |  | not run 0/1 | — | partial 2/11 | — | — | on (no flag) | on (no flag) | unverified |
 | [Continue Carousel](#continue-carousel) | partial 1/6 | partial 2/5 |  | not run 0/2 | **FAIL** 0/1 | — | — | — | on (no flag) | on (no flag) | untagged-main |
 | [Daily Inspiration](#daily-inspiration) | partial 9/19 | partial 9/19 |  | impl | — | not run 0/19 | impl | impl | on (no flag) | on (no flag) | v0.7.0-alpha |
 | [Embed User Edits and Image Enhance](#embed-user-edits) | partial 8/13 | partial 6/13 |  | partial 5/13 | — | partial 8/13 | — | — | on (no flag) | on (no flag) | untagged-main |
@@ -1307,7 +1307,7 @@ The assistant may use other chats only when the user explicitly grants it (@chat
 | Apple | — | — | — |
 | CLI | not run 0/1 | 0 pass · 0 fail · 1 not run · 0 no test | 1 unit test file(s), e.g. [test_related_work.py](../../backend/tests/test_related_work.py) |
 | TUI | — | — | — |
-| REST API | partial 1/11 | 1 pass · 0 fail · 0 not run · 10 no test | 1 unit test file(s), e.g. [test_recent_work_summary_cache.py](../../backend/tests/test_recent_work_summary_cache.py) |
+| REST API | partial 2/11 | 2 pass · 0 fail · 0 not run · 9 no test | 3 unit test file(s), e.g. [test_account_export_jobs.py](../../backend/tests/test_account_export_jobs.py), [test_chat_orchestration_main_chats_jobs.py](../../backend/tests/test_chat_orchestration_main_chats_jobs.py) |
 | npm SDK | — | — | — |
 | PyPI SDK | — | — | — |
 
