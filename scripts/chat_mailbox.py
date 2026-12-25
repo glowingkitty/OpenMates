@@ -27,12 +27,14 @@ import re
 import subprocess
 import sys
 import time
+from datetime import datetime
 from pathlib import Path
 from typing import Callable
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 MAX_WAIT_MINUTES = 120
+KEEP_FOR_STOPPED_DAYS = 7  # a stopped builder lost its waiting messages three times on 25 Dec
 RUNNING_RETRY_HOURS = 24  # a running chat that cannot be typed into is retried this long, then dropped
 AGENT_ID_RE = re.compile(r"^[0-9a-f]{16,}$", re.IGNORECASE)
 URGENT_RE = re.compile(r"^\s*urgent\b:?", re.IGNORECASE)
@@ -81,7 +83,17 @@ def _age(at: float, now: float) -> str:
 
 
 def _at(entry: dict) -> float:
-    return float(entry.get("at") or 0)
+    """When a message was queued. A time written as text is read too, and one that cannot be read counts
+    as oldest, so that one odd entry is delivered instead of stopping the delivery for every chat."""
+    at = entry.get("at") or 0
+    try:
+        return float(at)
+    except (TypeError, ValueError):
+        pass
+    try:
+        return datetime.fromisoformat(str(at).replace("Z", "+00:00")).timestamp()
+    except ValueError:
+        return 0.0
 
 
 def read_and_clear(path: Path) -> list[dict]:
@@ -101,7 +113,7 @@ def read_and_clear(path: Path) -> list[dict]:
             out.append(json.loads(line))
         except json.JSONDecodeError:
             continue
-    return out
+    return [entry for entry in out if isinstance(entry, dict)]
 
 
 def format_messages(entries: list[dict], now: float) -> str:
@@ -178,14 +190,17 @@ def deliver_stale(now: float | None = None, directory: Path | None = None,
             entries = [json.loads(x) for x in path.read_text(encoding="utf-8").splitlines() if x.strip()]
         except (OSError, json.JSONDecodeError):
             continue
+        entries = [e for e in entries if isinstance(e, dict)]
         if not entries:
             path.unlink(missing_ok=True)
             continue
         oldest = min(_at(e) for e in entries)
         chat = by_id.get(recipient)
         if chat is None:
-            if any(is_internal_question(e) and now - _at(e) < 7 * 86400 for e in entries):
-                continue  # The host completion watchdog can reopen the recipient.
+            # A stopped chat reads its messages at its next turn (prompt hook), and the host completion
+            # watchdog can reopen it for a question. Only messages nobody fetched for a week are dropped.
+            if any(now - _at(e) < KEEP_FOR_STOPPED_DAYS * 86400 for e in entries):
+                continue
             path.unlink(missing_ok=True)
             log({"event": "mailbox_dropped", "recipient": recipient, "count": len(entries), "reason": "recipient gone"})
             handled.append(recipient)

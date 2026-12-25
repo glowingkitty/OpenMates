@@ -69,6 +69,21 @@ def test_stale_delivery_wakes_once_and_clears(state):
     assert not (state / f"{RECIP}.jsonl").exists()
 
 
+def test_one_odd_entry_never_stops_the_delivery_for_the_other_chats(state):
+    """A time written as text (seen on 22 Dec) stopped every delivery behind it for three days."""
+    other = "cccccccc-1111-2222-3333-444444444444"
+    odd = [{"at": "1970-01-01T00:16:40Z", "message": "text time", "sender_chat": SENDER},
+           {"at": "no time", "message": "unreadable time", "sender_chat": SENDER}, ["not", "a", "message"]]
+    (state / f"{RECIP}.jsonl").write_text("".join(json.dumps(e) + "\n" for e in odd), encoding="utf-8")
+    (state / f"{other}.jsonl").write_text(json.dumps({"at": 1000.0, "message": "behind it"}) + "\n", encoding="utf-8")
+    assert m._at(odd[0]) == 1000.0 and m._at(odd[1]) == 0.0
+    woken = {}
+    wake = lambda c, text: woken.setdefault(c.session_id, text) and True  # noqa: E731
+    chats = [chat(), chat(sid=other, name="openmates-cc", pane="4")]
+    assert m.deliver_stale(now=1000.0 + 121 * 60, directory=state, chats=chats, wake=wake) == [RECIP, other]
+    assert "text time" in woken[RECIP] and "unreadable time" in woken[RECIP] and "behind it" in woken[other]
+
+
 def test_failed_wake_keeps_messages(state):
     pre("openmates-cb", "one")
     m.deliver_stale(now=1000.0 + 121 * 60, directory=state, chats=[chat()], wake=lambda c, t: False)
@@ -78,7 +93,13 @@ def test_failed_wake_keeps_messages(state):
 def test_gone_recipient_dropped_and_logged(state):
     pre("openmates-cb", "one")
     events = []
-    assert m.deliver_stale(now=1001.0, directory=state, chats=[], wake=lambda c, t: True, log=events.append) == [RECIP]
+    wake = lambda c, t: True  # noqa: E731
+    # a stopped chat keeps its messages for its next turn; only after a week they are dropped
+    assert m.deliver_stale(now=1000.0 + 6 * 86400, directory=state, chats=[], wake=wake, log=events.append) == []
+    assert (state / f"{RECIP}.jsonl").is_file() and not events
+    assert "one" in m.hook_prompt({"session_id": RECIP}, now=1000.0 + 6 * 86400)
+    pre("openmates-cb", "one")
+    assert m.deliver_stale(now=1000.0 + 8 * 86400, directory=state, chats=[], wake=wake, log=events.append) == [RECIP]
     assert not (state / f"{RECIP}.jsonl").exists()
     assert events[0]["event"] == "mailbox_dropped"
 
