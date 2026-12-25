@@ -54,29 +54,6 @@ async function openTimeline(page: Page): Promise<void> {
 	await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
 }
 
-/**
- * The server allows the microphone only for the document opened at `/` (Permissions-Policy in
- * hooks.server.ts). Following a link inside the app keeps that document, so the microphone
- * stays allowed; opening /dev/timeline by its address does not allow it.
- */
-async function openTimelineFromStart(page: Page): Promise<void> {
-	await page.goto('/');
-	await expect(page.getByTestId('message-editor').first()).toBeAttached({ timeout: 60_000 });
-	await page.evaluate(() => {
-		(window as unknown as { tlSameDocument: boolean }).tlSameDocument = true;
-		const a = document.createElement('a');
-		a.href = '/dev/timeline';
-		document.body.append(a);
-		a.click();
-		a.remove();
-	});
-	await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
-	expect(
-		await page.evaluate(() => (window as unknown as { tlSameDocument?: boolean }).tlSameDocument),
-		'the timeline opened without loading a new document'
-	).toBe(true);
-}
-
 /** An open chat is a normal chat: the question once, and neither pens nor the chat button. */
 async function expectNormalChat(page: Page, words: string): Promise<void> {
 	await expect(page.getByTestId('tl-chat')).toBeVisible();
@@ -347,7 +324,14 @@ test('timeline input: hold the big button to dictate, the words wait in the fiel
 	const field = page.getByTestId('tl-field');
 
 	await test.step('without the microphone the page says so and the field stays usable', async () => {
+		// Here the page is served as on an address that may not use the microphone.
+		const address = (url: URL): boolean => url.pathname === '/dev/timeline';
+		await page.route(address, async (route) => {
+			const response = await route.fetch();
+			await route.fulfill({ response, headers: { ...response.headers(), 'permissions-policy': 'microphone=(), camera=()' } });
+		});
 		await openTimeline(page);
+		await page.unroute(address);
 		await page.getByTestId('tl-mic').hover();
 		await page.mouse.down();
 		await expect(page.getByTestId('tl-toast')).toContainText('Dictation stopped', { timeout: 15_000 });
@@ -359,7 +343,7 @@ test('timeline input: hold the big button to dictate, the words wait in the fiel
 		await shot(page, testInfo, 'dictation-not-allowed');
 	});
 
-	await openTimelineFromStart(page);
+	await openTimeline(page);
 
 	await test.step('holding listens and shows the live words', async () => {
 		await page.getByTestId('tl-mic').hover();
@@ -379,7 +363,7 @@ test('timeline input: hold the big button to dictate, the words wait in the fiel
 		await shot(page, testInfo, 'dictated');
 	});
 
-	await openTimelineFromStart(page);
+	await openTimeline(page);
 	const mic = page.getByTestId('tl-mic');
 	/** Longer than the time after which holding starts to listen. */
 	const longerThanAHold = (): Promise<void> => page.evaluate(() => new Promise<void>((done) => setTimeout(done, 700)));
@@ -403,8 +387,9 @@ test('timeline input: hold the big button to dictate, the words wait in the fiel
 		await expect(page.getByTestId('tl-toast')).toHaveCount(0);
 	});
 
-	await test.step('a tap listens hands-free until the microphone is tapped again', async () => {
-		await mic.click();
+	await test.step('the microphone in the field listens hands-free until it is tapped again', async () => {
+		await page.getByTestId('tl-type').click();
+		await page.getByTestId('tl-dictate').click();
 		await expect(page.getByTestId('tl-dictate')).toHaveAttribute('aria-pressed', 'true');
 		await expect(field).toContainText('buy milk and', { timeout: 30_000, ignoreCase: true });
 		await longerThanAHold();

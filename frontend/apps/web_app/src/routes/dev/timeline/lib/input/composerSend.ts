@@ -10,6 +10,7 @@
 import type { Editor as EditorType } from '@openmates/ui/node_modules/@tiptap/core/dist/index.js';
 import { get } from 'svelte/store';
 import { notificationStore, text, userProfile, type Message } from '@repo/ui';
+import { nav } from '../core/nav.svelte';
 import { getActiveTeamContextSnapshot, isActiveTeamContext } from '@openmates/ui/src/stores/teamStore';
 import { PATIENCE_MS, sendUntilChecked, type SendTry } from './checkAgain';
 import './finishedBefore';
@@ -248,7 +249,7 @@ export async function sendParts(chatId: string, parts: Part[], hooks: SendHooks 
 					() => false,
 					undefined,
 					undefined,
-					{ preserveDraft: true, knownPeopleStayVisible: true }
+					{ preserveDraft: true, knownPeopleStayVisible: !nav.inCall }
 				)) === true;
 			const whole = async (): Promise<boolean> => {
 				shared = await sharedIds(editor, parts.filter((part) => typeof part === 'string'));

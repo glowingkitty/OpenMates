@@ -14,6 +14,7 @@ import { parseVoiceCallHistoryEvent } from '@openmates/ui/src/services/voiceCall
 import type { OrchestrationEvent } from '@openmates/ui/src/services/rustCore/crypto/orchestrationOps';
 import { parseOrchestratorEvent, type CardRelation } from './orchestratorEvents';
 import { plainText } from './plainText';
+import { S } from './strings';
 
 /** One chat an answer started, changed or talked about. */
 export interface AnswerCard {
@@ -70,10 +71,10 @@ export function dayLabel(seconds: number, now = Date.now()): string {
 	day.setHours(0, 0, 0, 0);
 	const diff = Math.round((today.getTime() - day.getTime()) / 86_400_000);
 	const time = clock(seconds);
-	if (diff === 0) return `Today, ${time}`;
-	if (diff === 1) return `Yesterday, ${time}`;
+	if (diff === 0) return S.today(time);
+	if (diff === 1) return S.yesterday(time);
 	const date = d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
-	return `${date.replace(',', '')}, ${time}`;
+	return S.onDay(date.replace(',', ''), time);
 }
 
 /**
@@ -81,9 +82,9 @@ export function dayLabel(seconds: number, now = Date.now()): string {
  * saved (the page was closed right after hanging up) reads "Call at 16:40", without a length.
  */
 export function callLabel(startedAt: number, activeSeconds: number | null, running: boolean): string {
-	if (activeSeconds === null) return running ? 'Call, now' : `Call at ${clock(startedAt)}`;
+	if (activeSeconds === null) return running ? S.callNow : S.callAt(clock(startedAt));
 	const minutes = Math.max(1, Math.round(activeSeconds / 60));
-	return `Call at ${clock(startedAt)}, ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}`;
+	return minutes === 1 ? S.callOneMinute(clock(startedAt)) : S.callMinutes(clock(startedAt), minutes);
 }
 
 function byTime(a: Message, b: Message): number {

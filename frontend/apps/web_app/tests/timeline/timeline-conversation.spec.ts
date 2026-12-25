@@ -218,6 +218,9 @@ test('an answer shows up to three chats and the change of project', async ({ pag
 			await expect(cards.nth(2)).toContainText('Talked about');
 			await expect(page.getByTestId('tl-conversation-switch')).toHaveText(`Switched to ${projectName}`);
 			await picture(page, testInfo, `cards-${device.name}-${theme}`);
+			// playwright-determinism: allow (the strip belongs to the whole app and has no test id)
+			const edge = await page.locator('.safari-browser-tint-sampler.bottom').evaluate((strip) => getComputedStyle(strip).backgroundColor);
+			expect(edge, 'the strip for Safari does not cut into the open conversation').toBe('rgba(0, 0, 0, 0)');
 			await page.getByTestId('tl-type').click();
 			await expect(page.getByTestId('tl-field'), 'typing goes on below the open conversation').toBeVisible();
 			await expect(page.getByTestId('tl-conversation')).toBeVisible();

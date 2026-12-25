@@ -13,9 +13,19 @@ export const DEVICES = [
 	{ name: 'laptop', size: { width: 1280, height: 800 } }
 ] as const;
 
+/** An account without a chat opens on its first screen, which has no conversation; it asks its first question there. */
 export async function openTimeline(page: Page, theme: 'light' | 'dark'): Promise<void> {
-	await page.goto(`/dev/timeline?day=day&theme=${theme}`, { waitUntil: 'domcontentloaded' });
-	await expect(page.getByTestId('tl-conversation-handle')).toBeVisible({ timeout: 45_000 });
+	const open = (): Promise<unknown> => page.goto(`/dev/timeline?day=day&theme=${theme}`, { waitUntil: 'domcontentloaded' });
+	const handle = page.getByTestId('tl-conversation-handle');
+	const first = page.getByTestId('tl-first');
+	await open();
+	await expect.poll(async () => (await handle.isVisible()) || (await first.isVisible()), { timeout: 45_000 }).toBe(true);
+	if (await first.isVisible()) {
+		await askCapital(page);
+		await expect(first, 'the first answer has taken the place of the picture').toHaveCount(0, { timeout: 90_000 });
+		await open();
+	}
+	await expect(handle).toBeVisible({ timeout: 45_000 });
 }
 
 export async function askCapital(page: Page): Promise<void> {

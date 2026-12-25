@@ -727,6 +727,10 @@
         "newsletter-flow.spec.ts",
         "voice-call.spec.ts",
         "voice-call-existing-chat.spec.ts",
+        "voice-call-timeline.spec.ts",
+        "voice-call-timeline-privacy.spec.ts",
+        "voice-call-timeline-camera.spec.ts",
+        "voice-call-timeline-notice.spec.ts",
         "voice-call-ambient-sounds.spec.ts",
         "voice-call-opening.spec.ts",
         "voice-call-guest.spec.ts",
@@ -883,6 +887,10 @@
         "workflow-metadata-warmup.spec.ts",
         "voice-call.spec.ts",
         "voice-call-existing-chat.spec.ts",
+        "voice-call-timeline.spec.ts",
+        "voice-call-timeline-privacy.spec.ts",
+        "voice-call-timeline-camera.spec.ts",
+        "voice-call-timeline-notice.spec.ts",
         "cli-recovery-fixtures.spec.ts",
         "rust-core-browser-session.spec.ts",
         "rust-core-browser-password-entry.spec.ts",
@@ -1030,7 +1038,11 @@
         "teams-direct-chat-pq-timing.spec.ts",
         "cli-tui-team-direct-chat.spec.ts",
         "voice-call.spec.ts",
-        "voice-call-existing-chat.spec.ts"
+        "voice-call-existing-chat.spec.ts",
+        "voice-call-timeline.spec.ts",
+        "voice-call-timeline-privacy.spec.ts",
+        "voice-call-timeline-camera.spec.ts",
+        "voice-call-timeline-notice.spec.ts"
       ]
     },
     "storage_accountability_integration": {

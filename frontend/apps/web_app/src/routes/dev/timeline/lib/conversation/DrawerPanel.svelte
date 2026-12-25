@@ -204,12 +204,22 @@
 </section>
 
 <style>
+	/*
+	 * The app page keeps strips for Safari's toolbars above everything at the window's edges
+	 * (app.html, coloured in shell.css): 12 px at the bottom, 1 px at the top. While the
+	 * conversation is open they must not cut into the veil and the bar.
+	 */
+	:global(html body:has(.tl-root.tl-root .talk) .safari-browser-tint-sampler) {
+		--tl-edge-top: transparent;
+		--tl-edge-bottom: transparent;
+	}
 	.tveil {
 		position: fixed;
 		inset: 0;
 		background: var(--veil, rgba(20, 26, 50, 0.35));
 		z-index: 19;
 		width: 100%;
+		view-transition-name: veil;
 	}
 	.talk {
 		position: fixed;
@@ -441,6 +451,32 @@
 	:global(::view-transition-group(talk)) {
 		z-index: 8;
 	}
+	/*
+	 * The veil fades in and out as a layer of its own, above the top bar (else at 9, shell.css) and
+	 * below the panel and the three buttons, so the top bar darkens with the page and not in one step.
+	 */
+	:global(:root:has(.tl-root)::view-transition-group(top)) {
+		z-index: 6;
+	}
+	:global(::view-transition-group(veil)) {
+		z-index: 7;
+	}
+	:global(::view-transition-old(veil):only-child) {
+		animation: tl-veil-out 0.35s ease both;
+	}
+	:global(::view-transition-new(veil):only-child) {
+		animation: tl-veil-in 0.3s ease both;
+	}
+	@keyframes -global-tl-veil-out {
+		to {
+			opacity: 0;
+		}
+	}
+	@keyframes -global-tl-veil-in {
+		from {
+			opacity: 0;
+		}
+	}
 	@keyframes -global-tl-tup {
 		from {
 			transform: translateY(100%);
@@ -453,7 +489,9 @@
 	}
 	@media (prefers-reduced-motion: reduce) {
 		:global(::view-transition-old(talk)),
-		:global(::view-transition-new(talk)) {
+		:global(::view-transition-new(talk)),
+		:global(::view-transition-old(veil):only-child),
+		:global(::view-transition-new(veil):only-child) {
 			animation: none;
 		}
 	}
