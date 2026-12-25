@@ -33,7 +33,7 @@ import { moodOf, spokenPart, withSaid, type Said } from './transcript';
 
 export type Speaker = 'user' | 'assistant' | 'none';
 
-/** Read by the input bar: with this module a tap on the big button calls, without it a tap dictates. */
+/** Read by the shell: with this module there are calls. */
 export const tapCalls = true;
 
 export const call = $state<{
@@ -277,8 +277,21 @@ function ensureSubscribed(): void {
 	voiceCallSpokenProgress.subscribe(() => refreshSaid());
 }
 
-/** Starts a call in the one conversation. Call it directly from the tap (audio activation). */
-export function startCall(): Promise<void> {
+/**
+ * Starts a call in the one conversation. Call it directly from the tap: a phone allows sound
+ * only there, so nothing may be awaited before the engine starts. A call that cannot start
+ * says so in the call bar; this never rejects.
+ */
+export async function startCall(): Promise<void> {
+	try {
+		await begin();
+	} catch (err: unknown) {
+		console.error('[timeline/call] the call did not start', err);
+		refuse(errorText('call_unavailable'));
+	}
+}
+
+function begin(): Promise<void> {
 	ensureSubscribed();
 	startConversation();
 	const state = get(voiceCallController);

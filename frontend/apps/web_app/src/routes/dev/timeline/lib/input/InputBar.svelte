@@ -3,11 +3,11 @@
   Three buttons (keyboard, big microphone, plus) that shrink while the content scrolls, the
   plus menu (only the choices; the field comes after
   picking) and, while typing, the text field with model choice. Tap the big button: call,
-  while the call module says so (`tapCalls`); without it, dictate hands-free until the
-  microphone is tapped again. Hold it: dictate while holding (let go: the
-  text waits, not sent; slide up while holding: hands-free). Moving up or down first
-  starts nothing: that swipe opens the conversation. On a laptop
-  typing anywhere opens the field and files can be dropped anywhere. Entry component: no props, reads nav and the input state.
+  never the text field; a call that cannot start says so in its bar. Hold it: dictate while
+  holding (let go: the text waits, not sent; slide up while holding: hands-free). Moving up or
+  down first starts nothing: that swipe opens the conversation. On a laptop typing anywhere
+  opens the field and files can be dropped anywhere. Entry component: no props, reads nav and
+  the input state.
 -->
 <script module lang="ts">
 	/** The bar comes back after every call; the opened address counts only the first time. */
@@ -26,13 +26,17 @@
 	import { moveFiles } from './drafts';
 	import { handDrawingToField } from '../draw/handoff';
 	import { loadQuery } from '../shell/urlState';
-	import { loadCall, type CallModule } from '../card/peers';
+	import { startCall } from '../call/api.svelte';
 	import { S } from './strings';
 	import './bar.css';
 	import { visitor } from '../shell/visitor.svelte';
 
-	/** Hold time before dictation starts (prototype: 380 ms). */
-	const HOLD_MS = 380;
+	/** Hold time before dictation starts. Longer than the prototype's 380 ms, which a firm press to call can last. */
+	const HOLD_MS = 500;
+	/** On a busy page the timer can run before the finger's lift is reported; it gets this long. */
+	const LATE_MS = 60;
+	/** A lifted finger's click follows within this time. */
+	const LATE_CLICK_MS = 350;
 	/** Slide up this far while holding to lock dictation. */
 	const LOCK_PX = 60;
 	/** A finger that moved further than this was not tapping. */
@@ -50,32 +54,20 @@
 		}
 	});
 
-	/** Loaded before the tap, because nothing may be awaited between the tap and startCall(). */
-	let callModule = $state.raw<CallModule | undefined>();
-	onMount(() => {
-		loadCall()
-			.then((module) => (callModule = module))
-			.catch((err: unknown) => {
-				console.error('[timeline/input] the call module did not load', err);
-				showToast(err instanceof Error ? err.message : String(err), true);
-			});
-	});
-
 	// Also while the field is closed: every card keeps its own files.
 	$effect.pre(() => moveFiles());
 
 	function tap(): void {
 		// A call belongs to an account.
-		if (visitor.here || !callModule?.tapCalls) return dictate(2);
+		if (visitor.here) return dictate(2);
 		input.plusOpen = false;
-		callModule.startCall().catch((err: unknown) => {
-			console.error('[timeline/input] the call did not start', err);
-			showToast(err instanceof Error ? err.message : String(err), true);
-		});
+		void startCall();
 	}
 
 	let holdTimer: ReturnType<typeof setTimeout> | undefined;
 	let pressY = 0;
+	/** When the finger came down, by the touch's own clock: a busy page reports touches late. */
+	let pressedAt = 0;
 	let held = false;
 	let swiped = false;
 
@@ -103,12 +95,18 @@
 	function onMicDown(e: PointerEvent): void {
 		if (e.button !== 0) return;
 		pressY = e.clientY;
+		pressedAt = e.timeStamp;
 		held = false;
 		swiped = false;
 		clearTimeout(holdTimer);
-		holdTimer = setTimeout(() => {
+		const hold = (): void => {
 			held = true;
 			dictate(1);
+		};
+		holdTimer = setTimeout(() => {
+			const late = performance.now() - pressedAt > HOLD_MS + LATE_MS;
+			if (late) holdTimer = setTimeout(hold, LATE_MS);
+			else hold();
 		}, HOLD_MS);
 		window.addEventListener('pointermove', onMicMove);
 		window.addEventListener('pointerup', onMicUp, { once: true });
@@ -127,6 +125,19 @@
 		}
 	}
 
+	/**
+	 * The text field took this button's place while the finger held it, and the browser sends the
+	 * press's click to whatever lies there now: the model choice.
+	 */
+	function dropLateClick(): void {
+		const drop = (e: MouseEvent): void => {
+			e.preventDefault();
+			e.stopPropagation();
+		};
+		window.addEventListener('click', drop, { capture: true, once: true });
+		setTimeout(() => window.removeEventListener('click', drop, { capture: true }), LATE_CLICK_MS);
+	}
+
 	function onMicUp(e: PointerEvent): void {
 		clearTimeout(holdTimer);
 		window.removeEventListener('pointermove', onMicMove);
@@ -138,6 +149,14 @@
 			return;
 		}
 		// Let go: the text waits in the field, it is not sent. Locked dictation keeps listening.
+		if (e.type === 'pointerup') dropLateClick();
+		if (e.type === 'pointerup' && e.timeStamp - pressedAt < HOLD_MS) {
+			// The page was busy and learned too late that the finger had left: it was a tap.
+			dictation.drop();
+			nav.typing = false;
+			tap();
+			return;
+		}
 		if (input.dictation === 1) void dictation.stop();
 	}
 
@@ -214,7 +233,7 @@
 			<button
 				class="b call"
 				data-testid="tl-mic"
-				aria-label={callModule?.tapCalls && !visitor.here ? S.micCall : S.mic}
+				aria-label={visitor.here ? S.mic : S.micCall}
 				onpointerdown={onMicDown}
 				onkeydown={onMicKey}
 				oncontextmenu={(e) => e.preventDefault()}

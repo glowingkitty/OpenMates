@@ -93,6 +93,18 @@ export const dictation = $state({
 		}
 	},
 
+	/** Ends listening and keeps nothing: it was not meant as dictation. */
+	drop(): void {
+		const h = handle;
+		handle = null;
+		h?.cancel();
+		stopStream();
+		this.active = false;
+		this.text = '';
+		this.status = 'idle';
+		input.dictation = 0;
+	},
+
 	fail(err: unknown): void {
 		// Cleared first: cancelling rejects the promises, which must not report a second time.
 		const h = handle;
