@@ -261,9 +261,17 @@ EXIT_PROBE = ("echo exit=$(cat /home/user/runner.exit 2>/dev/null || echo none);
               "2>/dev/null || true")
 
 
+# Room for a short peak above the memory: without it a machine at 7.7 of 8 GB stopped answering
+# (25 Dec 2026, the Settings browser test on unchanged dev). At least 9.5 GB of disk stayed free
+# after the runs of that day. A machine that refuses it runs as before and says so.
+# Stopgap until the Rust replacement of this runner.
+SWAP_GB = 4
+SWAP_ON = (f"sudo -n sh -c 'fallocate -l {SWAP_GB}G /swapfile && chmod 600 /swapfile && mkswap /swapfile "
+           "&& swapon /swapfile' >/dev/null 2>&1 && echo swap-on || echo swap-off")
+
 PROBE = ("if [ -f /home/user/runner.exit ]; then echo exit; else echo run; fi; "
          "if pgrep -f '[R]unner.Worker' >/dev/null; then echo worker; else echo noworker; fi; "
-         "free -m | awk '/^Mem:/ {print $3}'")
+         "free -m | awk '/^(Mem|Swap):/ {used += $3} END {print used}'")
 
 
 def parse_probe(text: str) -> dict:
@@ -341,6 +349,8 @@ def run_launch(args: argparse.Namespace, *, create_sandbox=None, now=time.monoto
                                                          template)
         sandbox.files.write("/home/user/.jit", jit)
         del jit
+        if "swap-on" not in sandbox.commands.run(SWAP_ON, timeout=60).stdout:
+            print(f"ci_e2b_runner: {label} runs without swap", file=sys.stderr)
         docker_start = shlex.quote(ci_e2b_template.START_RUNNER_DOCKER)
         sandbox.commands.run(f"chmod 600 /home/user/.jit && sudo -n sh -c {docker_start}", timeout=60)
         sandbox.commands.run(runner_script(), background=True, timeout=0)

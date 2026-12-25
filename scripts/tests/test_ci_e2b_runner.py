@@ -32,11 +32,13 @@ class FakeSandbox:
 
     def __init__(self, probes):
         self.probes = list(probes)
+        self.ran = []
         self.killed = False
         self.files = SimpleNamespace(write=lambda *_a, **_k: None)
         self.commands = SimpleNamespace(run=self._run)
 
     def _run(self, cmd, **_kw):
+        self.ran.append(cmd)
         if cmd == runner.PROBE:
             probe = self.probes.pop(0) if self.probes else "run noworker 100"
             if isinstance(probe, Exception):
@@ -67,6 +69,17 @@ def launch_args(tmp_path, **over):
                 config_file=str(cfg), no_job_seconds=30)
     base.update(over)
     return argparse.Namespace(**base)
+
+
+def test_a_machine_gets_swap_before_its_job_and_runs_without_it_when_refused(env, tmp_path, capsys):
+    """25 Dec 2026: browser runs at 7.7 of 8 GB lost their machine."""
+    sandbox = FakeSandbox(["exit worker 100"])  # answers nothing, so swap counts as refused
+    clock = Clock()
+    result = runner.run_launch(launch_args(tmp_path), create_sandbox=lambda *_a: sandbox,
+                           now=clock.now, sleep=clock.sleep)
+    assert result == 0
+    assert sandbox.ran.index(runner.SWAP_ON) < sandbox.ran.index(runner.runner_script())
+    assert "without swap" in capsys.readouterr().err
 
 
 class Clock:
