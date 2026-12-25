@@ -52,7 +52,7 @@ describe('every word is a word of the answer', () => {
 			expect(text, 'no markdown is left').not.toMatch(/\*\*|\]\(|^#|embed|`/);
 		}
 		expect(texts(picture).length + (picture.code ? 1 : 0)).toBeGreaterThan(0);
-		expect(picture.rows?.length ?? 0).toBeLessThanOrEqual(5);
+		expect(picture.rows?.length ?? 0).toBeLessThanOrEqual(picture.layout === 'table' ? 6 : 5);
 		expect(picture.tint).toBe(answer.tint);
 	});
 });
@@ -69,7 +69,13 @@ describe('content', () => {
 	// contract-test: tooling
 	it('reads tables with their column names and marks the emphasised row', () => {
 		expect(cells(of('Phone comparison')).slice(0, 2)).toEqual([['', 'Aurora 12', 'Pebble 5'], ['Price', '799 €', '549 €']]);
-		expect(of('Monthly budget').rows!.map((row) => Boolean(row.strong))).toEqual([false, false, false, false, false]);
+		expect(of('Monthly budget').rows!.map((row) => Boolean(row.strong))).toEqual([false, false, false, false, false, true]);
+	});
+	// contract-test: tooling
+	it('takes up to five rows of a table along', () => {
+		const rows = ['Red lentils', 'Carrots', 'Onions', 'Lemons', 'Rice', 'Salt'].map((name) => `| ${name} | 4 |`);
+		const table = (count: number) => answerPicture(`| What | How much |\n|---|---|\n${rows.slice(0, count).join('\n')}`, 't').rows;
+		expect([table(4)?.length, table(5)?.length, table(6)?.length]).toEqual([5, 6, 6]);
 	});
 	// contract-test: tooling
 	it('compares two things and leaves out rows that do not fit, never the second thing', () => {
@@ -120,7 +126,7 @@ describe('content', () => {
 		for (const answer of EVERYDAY_ANSWERS) {
 			const picture = answerPicture(answer.markdown, answer.tint);
 			const words = texts(picture).join(' ').split(/\s+/).length;
-			expect(words, answer.name).toBeLessThanOrEqual(32);
+			expect(words, answer.name).toBeLessThanOrEqual(picture.layout === 'table' ? 36 : 32);
 			for (const row of cells(picture)) expect(row.join(' ').length, answer.name).toBeLessThanOrEqual(61);
 		}
 	});

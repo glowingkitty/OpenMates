@@ -8,7 +8,7 @@
 -->
 <script lang="ts">
 	import type { DrawnPicture } from '../core/types';
-	import { breakable, cutText, fitted, layPoints, layTable, lines, TABLE_BREAK, TABLE_GAP } from './fit';
+	import { breakable, cutText, fitted, isLabel, layPoints, layTable, lines, TABLE_BREAK, TABLE_GAP } from './fit';
 	import { lookOf } from './tint';
 
 	/** `chat`: id of the chat, so that all its pictures keep one colour. `late`: a title that waits for the picture; it has no colour yet and is seen only once `read` is set. `labelled`: a label lies over the lower left (the time of a card under Next), so words that stand alone end above it. */
@@ -61,10 +61,10 @@
 	const headLines = $derived(spoken ? Math.min(2, lines(heading, headingSize, 78)) : 0);
 	const headTop = (count: number) => (count ? count * headingSize * 1.17 + 1.8 : 0);
 	/** The cell of a row that holds its words: after a label ("Day 1"), else the first. */
-	const wordsAt = (cells: string[]) => (isLabel(cells) ? 1 : 0);
+	const wordsAt = (cells: string[]) => (isLabel(picture.layout, cells) ? 1 : 0);
 	/** Width that is left for the words beside the mark, the label or the value of a row (cqi). */
 	const widthOf = (cells: string[]): number => {
-		if (isLabel(cells)) return 80 - (cells[0].length + 1) * 3.9;
+		if (isLabel(picture.layout, cells)) return 80 - (cells[0].length + 1) * 3.9;
 		const mark = { steps: 11.6, route: 7, list: 4.8, recipe: 4.8 }[picture.layout as string] ?? 0;
 		return 80 - mark - (isValue(cells) ? 3 + cells[cells.length - 1].length * 4.2 : 0);
 	};
@@ -102,8 +102,6 @@
 		const cut = cutText(one, 82, 3, oneSize * 0.54);
 		return cut.length >= 16 ? cut : one;
 	});
-	/** "Day 1", "12 Mar": stands before its text instead of a number. */
-	const isLabel = (cells: string[]) => cells.length === 2 && cells[0].length <= 8;
 	/** A last cell this short is a value (price, amount, time) and stands on the right. */
 	const isValue = (cells: string[]) => cells.length > 1 && cells[cells.length - 1].length <= 12;
 </script>
@@ -119,6 +117,8 @@
 	style:--cell={set?.size}
 	style:--cols={set?.widths.map((width) => `minmax(0, ${width.toFixed(2)}fr)`).join(' ')}
 	style:--gap={set && `${TABLE_GAP}cqi`}
+	style:--pad={set && `${set.pad.toFixed(2)}cqi`}
+	style:--pad-large={set && `${set.padLarge.toFixed(2)}cqi`}
 	class:dp-command={command}
 	class:dp-late={late}
 	class:dp-labelled={labelled}
@@ -150,9 +150,9 @@
 					class:dp-todo={row.done === false}
 					style:--clamp={points?.[i]?.count}
 					class:dp-value={table || (picture.layout !== 'events' && isValue(row.cells))}
-					class:dp-detail={!table && picture.layout !== 'events' && row.cells.length === 2 && !isValue(row.cells) && !isLabel(row.cells)}
+					class:dp-detail={!table && picture.layout !== 'events' && row.cells.length === 2 && !isValue(row.cells) && !isLabel(picture.layout, row.cells)}
 				>
-					{#if picture.layout === 'steps' && !isLabel(row.cells)}
+					{#if picture.layout === 'steps' && !isLabel(picture.layout, row.cells)}
 						<i class="dp-no">{i + 1}</i>
 					{:else if row.done === true}
 						<i class="dp-ok"></i>
@@ -391,7 +391,7 @@
 	}
 	.dp-table .dp-row {
 		margin: 0;
-		padding: 2.5cqi 0;
+		padding: var(--pad) 0;
 		border-bottom: 1px solid var(--rule);
 		font-size: calc(var(--cell) * 1cqi);
 	}
@@ -598,6 +598,7 @@
 			width: 0.6cqi;
 		}
 		.dp-table .dp-row {
+			padding-block: var(--pad-large);
 			font-size: calc(var(--cell) * 0.78cqi);
 		}
 		.dp-table .dp-row.dp-names {

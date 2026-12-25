@@ -114,6 +114,13 @@ export function layPoints(points: readonly Point[], top: number): { text: string
 	return shown.length < Math.min(2, points.length) ? lay(1) : shown;
 }
 
+/**
+ * "Day 1", "12 Mar": a first cell this short stands before its text. A step keeps its number
+ * unless the label has one itself: "Thyme (Thymus vulgaris)" is the second step, not a label.
+ */
+export const isLabel = (layout: string, cells: readonly string[]): boolean =>
+	cells.length === 2 && cells[0].length <= 8 && (layout !== 'steps' || /\d/.test(cells[0]));
+
 /** How a table is set: letter size, share of every column, and the rows that stand on a small and a large card in full, the row of names included. */
 export interface TableLook {
 	size: number;
@@ -122,7 +129,20 @@ export interface TableLook {
 	names: string[];
 	small: number;
 	large: number;
+	/** Space above and below the words of a row on a small and a large card (cqi). */
+	pad: number;
+	padLarge: number;
 }
+
+/** Height of a table's card that rows may fill, and what the row of names takes besides its letters (cqi). */
+const TABLE_HEIGHT = 61.5;
+const TABLE_TOP = 7.5;
+const NAMES_GAP = 2.8;
+/** A row besides its letters: as drawn for a few rows, and the least when more of them share the card. */
+const ROW_GAP = 5.3;
+const LEAST_ROW_GAP = 2;
+/** The line below a row, part of its gap. */
+const RULE = 0.3;
 
 /** Gap between two columns (cqi), as in the styles. */
 export const TABLE_GAP = 3.6;
@@ -145,26 +165,32 @@ export function layTable(rows: readonly (readonly string[])[]): TableLook {
 	const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 	const named = (size: number, widths: number[]) =>
 		rows[0].map((text, c) => cutText(text, widths[c] + 0.01, 2, size * NAMES * WIDE * LETTER));
-	/** Rows that stand in full when letters are `row` and `names` times the size. */
-	const count = (size: number, widths: number[], row: number, names: number): number => {
-		let used = 7.5;
-		let shown = 0;
-		for (const [i, cells] of rows.entries()) {
+	/**
+	 * Rows that stand in full when letters are `row` and `names` times the size, and their padding:
+	 * all rows move closer together when that shows every one of them (design: "Trip budget").
+	 */
+	const count = (size: number, widths: number[], row: number, names: number): { shown: number; pad: number } => {
+		const heads = named(size, widths);
+		const heights = rows.map((cells, i) => {
 			const letter = size * (i ? row : names);
-			const high = Math.max(...cells.map((text, c) => lines(i ? text : named(size, widths)[c], letter * WIDE, widths[c] + 0.01)));
-			used += high * letter * 1.24 + (i ? 5.3 : 2.8);
-			if (used > 61.5 && i > 1) break;
+			return Math.max(...cells.map((text, c) => lines(i ? text : heads[c], letter * WIDE, widths[c] + 0.01))) * letter * 1.24;
+		});
+		const shared = (TABLE_HEIGHT - TABLE_TOP - NAMES_GAP - sum(heights)) / Math.max(1, rows.length - 1);
+		const gap = shared >= LEAST_ROW_GAP ? Math.min(ROW_GAP, shared) : ROW_GAP;
+		let used = TABLE_TOP;
+		let shown = 0;
+		for (const [i, height] of heights.entries()) {
+			used += height + (i ? gap : NAMES_GAP);
+			if (used > TABLE_HEIGHT + 0.01 && i > 1) break;
 			shown += 1;
 		}
-		return shown;
+		return { shown, pad: (gap - RULE) / 2 };
 	};
-	const look = (size: number, widths: number[]): TableLook => ({
-		size,
-		widths,
-		names: named(size, widths),
-		small: count(size, widths, 1, NAMES),
-		large: count(size, widths, 0.78, 0.68)
-	});
+	const look = (size: number, widths: number[]): TableLook => {
+		const small = count(size, widths, 1, NAMES);
+		const large = count(size, widths, 0.78, 0.68);
+		return { size, widths, names: named(size, widths), small: small.shown, large: large.shown, pad: small.pad, padLarge: large.pad };
+	};
 	const onOneLine = (size: number) => {
 		const widths = widest(size, (text) => text.length);
 		const rest = inner - sum(widths);
@@ -178,10 +204,9 @@ export function layTable(rows: readonly (readonly string[])[]): TableLook {
 		const wanted = sum(full) - sum(least);
 		return look(size, least.map((width, c) => width + (wanted > 0 ? (rest * (full[c] - width)) / wanted : 0)).map((width) => Math.max(1, width)));
 	};
-	for (const size of [7.2, 6.6, 6, 5.5, 5]) {
-		const table = onOneLine(size);
-		if (table) return table;
-	}
+	const oneLine = [7.2, 6.6, 6, 5.5, 5].flatMap((size) => onOneLine(size) ?? []);
+	// letters step back a little when every row is seen for it
+	if (oneLine.length) return oneLine.find((table) => table.small === rows.length) ?? oneLine[0];
 	const enough = Math.min(4, rows.length);
 	const sizes = [6, 5.5, 5].map(onTwoLines).filter((table) => sum(table.widths) <= inner + 0.05);
 	return sizes.find((table) => table.small >= enough) ?? onTwoLines(4.7);

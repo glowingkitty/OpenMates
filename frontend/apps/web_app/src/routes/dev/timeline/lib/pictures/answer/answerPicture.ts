@@ -26,6 +26,8 @@ const TERM_LIMIT = 26;
 /** A point of a list, written in full over two or three lines. */
 const POINT_LIMIT = 44;
 const MAX_ROWS = 5;
+/** A table: as many rows as the design's "Trip budget", and its column names. */
+const TABLE_ROWS = MAX_ROWS + 1;
 /** Few points in full say more than many cut ones: no further point after this many words. */
 const PAGE_WORDS = 24;
 /** Words that stand alone: the key sentence, and at most one more below it. */
@@ -101,7 +103,7 @@ function tableRows(table: Table): Row[] {
 		const all = (row: string[]): string[] => [0, ...others].map((col) => row[col] ?? '');
 		const names = all(table.header.map(plain));
 		const three = wholeRows(names, rowsOf(all));
-		if (three) return [{ cells: names }, ...three].slice(0, MAX_ROWS);
+		if (three) return [{ cells: names }, ...three].slice(0, TABLE_ROWS);
 	}
 	const compact = others.filter((col) => longest(col) <= 9);
 	const cols =
@@ -115,7 +117,7 @@ function tableRows(table: Table): Row[] {
 	// two things side by side: a row that does not fit is left out rather than one of the two
 	const whole = rows.filter((row) => !row.cells.some(isCut));
 	const kept = cols.length > 1 && whole.length >= 2 ? whole : rows;
-	return [{ cells: pick(table.header.map(plain)) }, ...kept].slice(0, MAX_ROWS);
+	return [{ cells: pick(table.header.map(plain)) }, ...kept].slice(0, TABLE_ROWS);
 }
 
 /** A table of sentences has no room for columns: each row is its first cell and what stands beside it. */

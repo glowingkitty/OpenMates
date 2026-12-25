@@ -1,7 +1,7 @@
 // contract-test-file: tooling
 /** A list on a small card shows whole points where they fit, and at least two. */
 import { describe, expect, it } from 'vitest';
-import { cutText, layPoints, layTable } from './fit';
+import { cutText, isLabel, layPoints, layTable } from './fit';
 
 const list = (...texts: string[]) => texts.map((text) => ({ text, width: 75 }));
 const LONG = 'A nice long afternoon in which you all look at old pictures together';
@@ -85,10 +85,31 @@ describe('layTable', () => {
 			expect(widths.reduce((a, b) => a + b, 0)).toBeCloseTo(88 - 3.6 * (widths.length - 1), 1);
 		}
 	});
+	it.each([4, 5])('shows all %i short rows: they move closer together, letters stay readable', (count) => {
+		const items = [['Red lentils', '800 g'], ['Carrots', '6'], ['Onions', '4'], ['Lemons', '2'], ['Rice', '1 kg']].slice(0, count);
+		const table = layTable([['What', 'How much'], ...items]);
+		expect([table.small, table.large]).toEqual([count + 1, count + 1]);
+		expect(table.size).toBeGreaterThanOrEqual(5.5);
+		expect(table.pad).toBeLessThan(2.5);
+		expect(table.pad).toBeGreaterThan(0.8);
+	});
+	it('leaves a table of few rows as it is', () => {
+		const table = layTable([['What', 'How much'], ['Red lentils', '800 g'], ['Carrots', '6'], ['Onions', '4']]);
+		expect([table.small, table.size, table.pad]).toEqual([4, 7.2, 2.5]);
+	});
 	it('leaves out rows, not columns, when cells are long', () => {
 		const long = layTable([['Way', 'Own room', 'Kitchen table'], ...Array.from({ length: 4 }, () => ['Tagespauschale', 'only with a door', 'every single day'])]);
 		expect(long.widths).toHaveLength(3);
 		expect(long.small).toBeGreaterThanOrEqual(2);
 		expect(long.small).toBeLessThan(5);
+	});
+});
+
+describe('isLabel', () => {
+	it('lets a step keep its number unless its label has one', () => {
+		expect(isLabel('steps', ['Thyme', '(Thymus vulgaris)'])).toBe(false);
+		expect(isLabel('steps', ['Day 1', 'Alfama and the castle'])).toBe(true);
+		expect(isLabel('events', ['Monday', 'Train to Hamburg'])).toBe(true);
+		expect(isLabel('steps', ['Rosemary'])).toBe(false);
 	});
 });
