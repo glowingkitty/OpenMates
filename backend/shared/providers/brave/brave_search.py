@@ -49,6 +49,8 @@ BRAVE_API_BASE_URL = "https://api.search.brave.com/res/v1"
 
 # Retry configuration for 429 rate limit responses
 MAX_429_RETRIES = 6  # Maximum number of retries on 429
+# Lasting until the plan renews, so it never invites another try.
+SEARCH_QUOTA_USED_UP = "Search is not available right now: this month's search quota is used up."
 DEFAULT_429_RETRY_DELAY = 1.1  # Default delay in seconds when Retry-After header is missing
 LIVE_MOCK_ZERO_RESULTS_GROUP = "web_search_zero_results"
 LIVE_MOCK_ZERO_RESULTS_QUERY_TOKEN = "xyznonexistentproduct123456"
@@ -144,6 +146,11 @@ def _is_monthly_quota_limited(response: httpx.Response) -> bool:
             return quota_current >= quota_limit
 
     return "quota limit exceeded" in str(error.get("detail", "")).lower()
+
+
+def _status_error_text(exc: httpx.HTTPStatusError, text: str) -> str:
+    """The error of a refused search; a used-up monthly quota says so plainly."""
+    return SEARCH_QUOTA_USED_UP if _is_monthly_quota_limited(exc.response) else text
 
 
 def _build_brave_headers(api_key: str) -> Dict[str, str]:
@@ -700,7 +707,7 @@ async def search_web(
             }
             
     except httpx.HTTPStatusError as e:
-        error_msg = f"Brave Search API error: {e.response.status_code} - {e.response.text}"
+        error_msg = _status_error_text(e, f"Brave Search API error: {e.response.status_code} - {e.response.text}")
         logger.error(error_msg)
         return {
             "query": query,
@@ -868,7 +875,7 @@ async def search_videos(
             }
             
     except httpx.HTTPStatusError as e:
-        error_msg = f"Brave Video Search API error: {e.response.status_code} - {e.response.text}"
+        error_msg = _status_error_text(e, f"Brave Video Search API error: {e.response.status_code} - {e.response.text}")
         logger.error(error_msg)
         return {
             "query": query,
@@ -1042,7 +1049,7 @@ async def search_news(
             }
             
     except httpx.HTTPStatusError as e:
-        error_msg = f"Brave News Search API error: {e.response.status_code} - {e.response.text}"
+        error_msg = _status_error_text(e, f"Brave News Search API error: {e.response.status_code} - {e.response.text}")
         logger.error(error_msg)
         return {
             "query": query,
@@ -1204,8 +1211,8 @@ async def search_images(
         return {"query": query, "results": formatted, "error": None}
 
     except httpx.HTTPStatusError as e:
-        error_msg = (
-            f"Brave Image Search API error: {e.response.status_code} — {e.response.text[:200]}"
+        error_msg = _status_error_text(
+            e, f"Brave Image Search API error: {e.response.status_code} — {e.response.text[:200]}"
         )
         logger.error(error_msg)
         return {"query": query, "results": [], "error": error_msg}

@@ -25,6 +25,7 @@ from backend.apps.ai.processing.diffable_embed_prompt import (
     _has_diffable_embeds_for_prompt, _message_content,
 )
 from backend.shared.app_packages.billing import is_installed_only_group
+from backend.shared.providers.brave.brave_search import SEARCH_QUOTA_USED_UP
 from backend.shared.python_utils import turn_timeline
 from backend.apps.ai.processing.prelude_concurrency import (
     await_prelude_read, decrypt_entries_concurrently, start_prelude_read,
@@ -37,7 +38,9 @@ from backend.shared.python_utils.voice_call_admission import paused_voice_delive
 from backend.apps.ai.skills.ask_skill import AskSkillRequest
 from backend.core.api.app.schemas.chat import AIHistoryMessage
 from backend.apps.ai.processing.specialised_skill_preference import (
+    SEARCH_QUOTA_NOTE,
     empty_specialised_result_note,
+    without_quota_searches,
     require_web_search_fallback,
     specialised_first_instruction,
 )
@@ -7196,6 +7199,7 @@ async def handle_main_processing(
     # Set once the search budget is spent while other app skills remain: later rounds keep
     # those skills (for example design-author after a guideline search) and drop only search.
     search_tools_spent = False
+    search_quota_used_up = False  # The search provider refused this turn: its searches stay away
     # Specialised skills that found nothing and web-search runs of this turn: the next iteration
     # must call web-search as the fallback unless web search already ran.
     empty_specialised_skills: set[str] = set()
@@ -7719,6 +7723,8 @@ async def handle_main_processing(
         iteration_tools = available_tools_for_llm if not force_no_tools else None
         if iteration_tools and search_tools_spent:
             iteration_tools = _without_answer_search_tools(iteration_tools)
+        if iteration_tools and search_quota_used_up:
+            iteration_tools = without_quota_searches(iteration_tools)
         if not force_no_tools:
             iteration_tools, current_tool_choice = delegated_primary_read.select_tools(
                 iteration_tools, current_tool_choice, HARD_LIMIT_SKILL_CALLS - total_skill_calls,
@@ -12452,8 +12458,10 @@ async def handle_main_processing(
                     for result in provider_result_data
                 ):
                     single_execution_error = str(provider_result_data[0].get("error") or "Skill execution failed. Please try again.")
+                quota_refused_all = not results and SEARCH_QUOTA_USED_UP in str((first_response or {}).get("error"))
+                search_quota_used_up = search_quota_used_up or quota_refused_all
                 terminal_skill_error = single_execution_error or (
-                    "Skill requests failed. Please try again."
+                    SEARCH_QUOTA_USED_UP if quota_refused_all else "Skill requests failed. Please try again."
                     if grouped_results and all(
                         group.get("status") == "error" or is_request_group_failure(app_id, skill_id, group)
                         for group in grouped_results
@@ -12784,6 +12792,8 @@ async def handle_main_processing(
                             # Flattening enables TOON to use tabular format for uniform objects
                             flattened_results = [_flatten_for_toon_tabular(result) for result in filtered_results_with_refs]
                             toon_wrapper: Dict[str, Any] = {"results": flattened_results, "count": len(filtered_results_with_refs)}
+                            if quota_refused_all:
+                                toon_wrapper["error"] = f"{SEARCH_QUOTA_USED_UP} {SEARCH_QUOTA_NOTE}"
                             if _fallback_note:
                                 toon_wrapper["fallback_hint"] = _fallback_note
                             if shopping_visual_metadata:

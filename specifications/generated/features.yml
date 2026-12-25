@@ -20524,8 +20524,8 @@ features:
       - frontend/packages/ui/src/components/embeds/web/browseContent.test.ts
       - backend/apps/ai/tests/test_search_skill_reliability.py
       - backend/tests/test_web_browse_dispatch.py
-      - backend/tests/test_grouped_bare_embed_refs.py
-      unit_test_files: 17
+      - backend/tests/test_answer_recovery_integration.py
+      unit_test_files: 18
     apple:
       status: partial
       source: tests

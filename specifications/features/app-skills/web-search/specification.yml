@@ -206,7 +206,7 @@ assertions:
     depends_on: [models.WebSearchResultGroup, models.WebSearchResponse.error, examples.successful_outputs]
   - id: web-search.provider-error.visible
     type: failure
-    must: Provider failures produce a safe visible error and are never represented as a successful zero-hit search.
+    must: Provider failures produce a safe visible error and are never represented as a successful zero-hit search. A used-up provider quota is named as such without inviting another try, reaches the answer model, and withdraws the web, news, image and video searches for the rest of that answer.
     depends_on: [models.WebSearchResponse.error, examples.error_outputs]
   - id: web-search.provider-error.not-configured
     type: failure

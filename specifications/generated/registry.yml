@@ -533,7 +533,7 @@ specifications:
     version: 1
     status: draft
     path: features/app-skills/web-search
-    fingerprint: 327e75fd769e5b137df3ccbafd7b2417981ff5cf565fdda1b808c5b5300e9bca
+    fingerprint: aa826109706839236acae5b9e6aad7c0b7d64bb989d3b69e5034b305231b6c56
     required_applies_to:
     - rest_api
     - cli
@@ -7873,7 +7873,7 @@ assertions:
     specification: feature.app-skill.web-search@1
     specification_id: feature.app-skill.web-search
     type: failure
-    fingerprint: f18d280837d953ccbea85242a0f24efb1f96452e2fa85b0248c89c7feaa35dd7
+    fingerprint: d1d94d172c3a3f6fff48978729965ed6282a3ceb2fbfcb0b36ade3c9808024fb
     required_applies_to:
     - rest_api
     - cli

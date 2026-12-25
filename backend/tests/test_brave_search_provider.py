@@ -15,7 +15,13 @@ from unittest.mock import AsyncMock
 import httpx
 import pytest
 
+from backend.apps.images.skills import search_skill as images_search
+from backend.apps.news.skills import search_skill as news_search
+from backend.apps.videos.skills import search_skill as videos_search
+from backend.apps.web.skills import search_skill as web_search
+from backend.shared.providers.brave import brave_search
 from backend.shared.providers.brave.brave_search import (
+    SEARCH_QUOTA_USED_UP,
     _get_brave_api_key_candidates,
     _is_monthly_quota_limited,
     _parse_retry_after_seconds,
@@ -527,3 +533,49 @@ async def test_mocked_requests_are_not_counted(monkeypatch: pytest.MonkeyPatch) 
         headers={"X-Subscription-Token": "free-key"}, query="synthetic",
     )
     assert cache.hashes == {}
+
+
+SEARCH_KINDS = {
+    "web": (web_search, "search_web"),
+    "news": (news_search, "search_news"),
+    "videos": (videos_search, "search_videos"),
+    "images": (images_search, "search_images"),
+}
+
+
+def _refused(status: int, code: str) -> AsyncMock:
+    response = _response(status, {"error": {"code": code, "detail": "raw provider detail"}})
+    return AsyncMock(side_effect=httpx.HTTPStatusError("refused", request=response.request, response=response))
+
+
+@pytest.mark.parametrize("kind", SEARCH_KINDS)
+@pytest.mark.parametrize(
+    ("status", "code", "used_up"),
+    [(429, "QUOTA_LIMITED", True), (429, "RATE_LIMITED", False), (500, "INTERNAL", False)],
+)
+# contract-test: supporting surface=rest_api assertions=web-search.provider-error.visible
+async def test_only_a_used_up_quota_is_named_by_every_search(
+    monkeypatch: pytest.MonkeyPatch, kind: str, status: int, code: str, used_up: bool,
+) -> None:
+    """Several searches at once, through the real skill: each group carries the plain sentence."""
+    module, function = SEARCH_KINDS[kind]
+    monkeypatch.setattr(brave_search, "_get_brave_api_key_candidates", AsyncMock(return_value=[("default", "test-key")]))
+    monkeypatch.setattr(brave_search, "_request_with_429_retry", _refused(status, code))
+    if hasattr(module, "check_rate_limit"):
+        monkeypatch.setattr(module, "check_rate_limit", AsyncMock(return_value=(True, None)))
+
+    direct = await getattr(brave_search, function)(query="weather", secrets_manager=object())
+    assert (direct["error"] == SEARCH_QUOTA_USED_UP) is used_up
+
+    skill = module.SearchSkill(app=None, app_id=kind, skill_id="search", skill_name="Search", skill_description="Search")
+    requests = [{"id": number, "query": f"question {number}"} for number in (1, 2)]
+    payload = module.SearchRequest(requests=requests) if kind in ("images", "news") else None
+    response = await (
+        skill.execute(payload, secrets_manager=object()) if payload
+        else skill.execute(requests=requests, secrets_manager=object())
+    )
+    assert [group["results"] for group in response.results] == [[], []]
+    assert response.error.count(SEARCH_QUOTA_USED_UP) == (2 if used_up else 0)
+    if kind == "web":
+        assert "raw provider detail" not in response.error
+        assert ("Please try again" in response.error) is not used_up

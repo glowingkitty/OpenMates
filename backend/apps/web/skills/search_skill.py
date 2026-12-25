@@ -16,7 +16,7 @@ from pydantic import BaseModel, Field
 from celery import Celery  # For Celery type hinting
 
 from backend.apps.base_skill import BaseSkill
-from backend.shared.providers.brave.brave_search import BraveSearchKeyMissing, search_web
+from backend.shared.providers.brave.brave_search import SEARCH_QUOTA_USED_UP, BraveSearchKeyMissing, search_web
 from backend.shared.python_utils.domain_filter import load_tabloid_blocklist, filter_results_by_domain
 from backend.core.api.app.utils.secrets_manager import SecretsManager
 from backend.shared.python_utils.internal_llm_policy import InternalLlmPolicy, policy_from_skill_kwargs
@@ -632,7 +632,8 @@ class SearchSkill(BaseSkill):
                     request_id,
                     search_result.get("error"),
                 )
-                return (request_id, [], SAFE_PROVIDER_ERROR)
+                quota_used_up = search_result["error"] == SEARCH_QUOTA_USED_UP
+                return (request_id, [], SEARCH_QUOTA_USED_UP if quota_used_up else SAFE_PROVIDER_ERROR)
             
             results = list(search_result.get("results", []))
             if relevance_criteria:

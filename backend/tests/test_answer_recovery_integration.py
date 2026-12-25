@@ -30,6 +30,7 @@ from backend.apps.ai.utils.authored_result_fences import (
 )
 from backend.apps.ai.utils.tool_protocol_guard import TOON_RESULT_RETRY_PROMPT, ToolProtocolGuard
 from backend.apps.ai.utils.instruction_loader import load_base_instructions
+from backend.shared.providers.brave.brave_search import SEARCH_QUOTA_USED_UP
 
 
 pytestmark = pytest.mark.asyncio
@@ -322,6 +323,7 @@ def answer_recovery_runner(monkeypatch):
         selected_previews: tuple[str, ...] = (),
         history_override: list[dict] | None = None,
         tool_iterations: int = 2,
+        skill_result: dict | None = None,
     ) -> tuple[list[object], list[dict], list[dict]]:
         calls_before = len(provider_calls)
         skill_dispatch.reset_mock()
@@ -341,7 +343,7 @@ def answer_recovery_runner(monkeypatch):
                     }
                 ],
             )
-            skill_dispatch.return_value = [{
+            skill_dispatch.return_value = [skill_result] if skill_result else [{
                 "status": "success",
                 "summary": CURRENT_TOOL_EVIDENCE,
             }]
@@ -919,3 +921,29 @@ async def test_gemini_final_synthesis_and_retry_remove_tool_selection_guidance(a
         assert prefix in json.dumps(calls[-1]["messages"])
     assert "".join(chunk for chunk in output if isinstance(chunk, str)) == (prefix + ANSWER if guarded else ANSWER)
     assert not any(isinstance(chunk, dict) and chunk.get("__main_processing_failure__") for chunk in output)
+
+
+@pytest.mark.parametrize("request_count", [1, 3])
+@pytest.mark.parametrize("quota_used_up", [True, False])
+# contract-test: supporting surface=gui.web assertions=web-search.provider-error.visible
+async def test_a_used_up_search_quota_never_leads_to_a_second_search_round(
+    answer_recovery_runner, request_count: int, quota_used_up: bool,
+) -> None:
+    """The model reads why the search failed and gets no search for the rest of the answer."""
+    error = SEARCH_QUOTA_USED_UP if quota_used_up else "Search provider request failed. Please try again."
+    refused = {
+        "results": [{"id": number, "results": [], "error": error} for number in range(1, request_count + 1)],
+        "provider": "Brave Search",
+        "error": "; ".join([error] * request_count),
+    }
+    output, calls, _ = await answer_recovery_runner(
+        [[_completed_tool_call()], [ANSWER]], alternate_model=CROSS_PROVIDER_MODEL, live_tool_call=True,
+        tool_iterations=4, skill_result=refused,
+        primary_model="google_ai_studio/answer-primary", signature_provider="google_ai_studio",
+    )
+    assert len(calls) == 2
+    evidence = json.dumps(calls[1]["messages"])
+    assert (SEARCH_QUOTA_USED_UP in evidence) is quota_used_up
+    assert ("Do not search again" in evidence) is quota_used_up
+    assert bool(calls[1]["tools"]) is not quota_used_up
+    assert "".join(chunk for chunk in output if isinstance(chunk, str)) == ANSWER
