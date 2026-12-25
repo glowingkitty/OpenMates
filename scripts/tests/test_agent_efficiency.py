@@ -104,6 +104,27 @@ def _try_admission(path, results):
         results.put("timeout")
 
 
+def test_a_landing_waits_for_its_turn_and_gives_its_place_back(tmp_path, monkeypatch, capsys):
+    import scripts.deploy_admission as admission
+
+    calls, answers = [], [admission.NOT_YET, admission.NOT_YET, 0]
+
+    def land(*args):
+        calls.append(args[0])
+        code = answers.pop(0) if args[0] == "turn" else 0
+        return admission.subprocess.CompletedProcess(args, code, stdout="14c7\n", stderr="")
+
+    monkeypatch.setattr(admission, "_land", land)
+    monkeypatch.setattr(admission.time, "sleep", lambda _: None)
+    with admission.admission_lock(tmp_path / "lock", session="b711"):
+        pass
+    assert calls == ["turn", "turn", "turn", "done"]
+    assert capsys.readouterr().out.count("next is session 14c7") == 1
+    monkeypatch.setattr(admission, "_land", lambda *args: None)  # no order: the file lock alone decides
+    with admission.admission_lock(tmp_path / "lock", session="b711"):
+        pass
+
+
 def test_deploy_admission_serializes_processes_and_releases_after_error(tmp_path):
     context = multiprocessing.get_context("spawn")
     queue = context.Queue()

@@ -12891,7 +12891,7 @@ def _deploy_native_worktree(
         except ModuleNotFoundError:
             from deploy_admission import admission_lock
         admission = admission_lock(CONTROL_PLANE_ROOT / ".git" / "openmates-deploy-admission.lock",
-                                   timeout=getattr(args, "lock_timeout", None) or 900)
+                                   timeout=getattr(args, "lock_timeout", None) or 900, session=sid)
         admission.__enter__()
         prepared_base = _fetch_origin_dev_commit()
         if review:
@@ -13453,7 +13453,8 @@ def _deploy_main_reconciliation(args: argparse.Namespace, session: dict, checkou
         from deploy_admission import admission_lock
 
     timeout = getattr(args, "lock_timeout", None)
-    with admission_lock(CONTROL_PLANE_ROOT / ".git" / "openmates-deploy-admission.lock", timeout=timeout or 900):
+    with admission_lock(CONTROL_PLANE_ROOT / ".git" / "openmates-deploy-admission.lock", timeout=timeout or 900,
+                        session=sid):
         _wait_and_acquire_session_lock(
             "vercel_deploy", sid, phase="reconciling_main_into_dev", timeout=timeout,
             poll=getattr(args, "lock_poll", 30),
