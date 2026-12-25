@@ -80,15 +80,34 @@
 
 	/** Rounding of scroll positions; more than this is a move by the person. */
 	const AT_NOW_PX = 4;
-	/** The list rests at Now. Only scrolling changes this, not cards that grow or arrive. */
+	/** The list rests at Now. Only the person changes this, not cards that grow or arrive, nor a view that gets lower or higher. */
 	let atNow = true;
+	/** Where the list stood when that was last looked at, and how high the view and its content were. */
+	let stood = 0;
+	let sizes = '';
 
 	function measure(): void {
 		if (!sc || !placed) return;
 		const now = nowTop(sc, lap);
 		const y = sc.scrollTop;
+		// With other heights the browser moves the list by itself; nobody scrolled. The next step of a
+		// person who does scroll comes with the same heights.
+		const heights = `${sc.clientHeight}/${sc.scrollHeight}`;
+		const moved = heights !== sizes;
+		sizes = heights;
+		const still = atNow && (Math.abs(y - stood) <= AT_NOW_PX || moved);
+		if (!still || moved) stood = y;
+		if (still) return;
 		atNow = now !== null && Math.abs(y - now) <= AT_NOW_PX;
 		reading = now !== null && y < now - AT_NOW_PX;
+	}
+
+	/** Puts a list that rests at Now back there. */
+	function rest(scroller: HTMLElement): void {
+		if (frame) measure();
+		if (!atNow || pending.at || swipe.dragging) return;
+		restore({ sc: scroller, atNow, marks: [] }, lap);
+		stood = scroller.scrollTop;
 	}
 
 	function fx(): void {
@@ -155,20 +174,27 @@
 		hold = null;
 		if (!sc || was?.sc !== sc) return;
 		restore(was, lap);
+		if (was.atNow) stood = sc.scrollTop;
 		onScroll();
 	});
 
 	// Heights also change without a new list: a row turns out taller once it is drawn, the page's font
-	// arrives. A list that rests at Now is put back there before the person sees it.
+	// arrives, the keyboard takes a part of the view. A list that rests at Now is put back there before the
+	// person sees it. Under an opened card the view keeps its place.
 	$effect(() => {
 		const inner = sc?.firstElementChild;
 		if (!sc || !inner || !placed) return;
 		const scroller = sc;
-		const sizes = new ResizeObserver(() => {
-			if (atNow && !pending.at && !swipe.dragging) restore({ sc: scroller, atNow, marks: [] }, lap);
+		const content = new ResizeObserver(() => rest(scroller));
+		content.observe(inner);
+		const view = new ResizeObserver(() => {
+			if (!nav.open) rest(scroller);
 		});
-		sizes.observe(inner);
-		return () => sizes.disconnect();
+		view.observe(scroller);
+		return () => {
+			content.disconnect();
+			view.disconnect();
+		};
 	});
 
 	/**
@@ -213,6 +239,7 @@
 		const target = asked ?? sc.querySelector('h2.nowh');
 		if (target) sc.scrollTop = Math.max(0, topIn(sc, target) - (asked ? 10 : nowOffset(sc, lap)));
 		placed = true;
+		atNow = false;
 		placedCovered = nav.open !== null;
 		fx();
 	}

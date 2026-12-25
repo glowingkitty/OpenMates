@@ -34,11 +34,26 @@ export function jumpToCard(sc: HTMLElement, id: string): void {
 	}, LOOK_MS);
 }
 
-/** Prototype `toDay`: how far below the top edge the Now heading lands. */
+/** Free space below the large card when the list rests at Now. */
+const NOW_FOOT = 12;
+
+/**
+ * Prototype `toDay`: how far below the top edge the Now heading lands. On a low screen, or with the
+ * keyboard open, it lands higher: the large card is on the screen as a whole.
+ */
 export function nowOffset(sc: HTMLElement, lap: boolean): number {
+	const drawn = drawnOffset(sc, lap);
+	const card = sc.querySelector('.nowx');
+	const heading = sc.querySelector('h2.nowh');
+	if (!card || !heading) return drawn;
+	const height = card.getBoundingClientRect().bottom - heading.getBoundingClientRect().top;
+	return Math.max(0, Math.min(drawn, Math.floor(sc.clientHeight - height - NOW_FOOT)));
+}
+
+function drawnOffset(sc: HTMLElement, lap: boolean): number {
 	const project = (sc.dataset.page ?? 'all') !== 'all';
 	if (!project) return lap ? 44 : 158;
-	// A project page shows more of its past; on a low screen the large card still fits below.
+	// A project page shows more of its past.
 	return Math.min(lap ? 400 : 430, Math.round(sc.clientHeight * 0.7));
 }
 
