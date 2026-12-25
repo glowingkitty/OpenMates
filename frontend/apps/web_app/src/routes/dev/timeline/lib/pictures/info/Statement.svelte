@@ -41,20 +41,20 @@
 	const lines = $derived(Math.max(1, Math.floor(room / (main.size * 1.02))));
 </script>
 
-<section class="{still ? 'hero' : 'band'} first {size}" class:with={emoji} class:sole style={paint(colours.main)}>
+<section class="{still ? 'ip-hero' : 'band'} first {size}" class:with={emoji} class:sole style={paint(colours.main)}>
 	{#if emoji && still}
 		<div class="side picture" style={paint(colours.contrast)}><span class="emoji" style:--fs={size === 'card' ? 92 : 40}>{emoji}</span></div>
 	{/if}
 	<div class="words">
 		{#if emoji && !still}<div class="emoji" style:--fs={large ? 132 : 56}>{emoji}</div>{/if}
-		{#if first}<div class="t half" class:clip={still} style:--fs={first.size}>{first.text}</div>{/if}
-		<div class="big loud" class:clip={still} style:--lines={lines} style:--fs={main.size}>{main.text}</div>
-		{#if last}<div class="t" class:clip={still} style:--lines="4" style:--fs={last.size}>{last.text}</div>{/if}
+		{#if first}<div class="ip-t half" class:clip={still} style:--fs={first.size}>{first.text}</div>{/if}
+		<div class="ip-big loud" class:clip={still} style:--lines={lines} style:--fs={main.size}>{main.text}</div>
+		{#if last}<div class="ip-t" class:clip={still} style:--lines="4" style:--fs={last.size}>{last.text}</div>{/if}
 	</div>
 </section>
 
 <style>
-	.hero {
+	.ip-hero {
 		display: grid;
 		align-content: center;
 		padding: calc(var(--u) * 18) calc(var(--u) * 22);
@@ -70,7 +70,7 @@
 	.large .words {
 		gap: calc(var(--u) * 12);
 	}
-	.hero.with .words {
+	.ip-hero.with .words {
 		max-width: calc(var(--u) * 236);
 	}
 	.watch.with .words {
@@ -84,7 +84,7 @@
 		width: calc(var(--u) * 60);
 	}
 	/* Room for the letters that reach below the line. */
-	.big.clip {
+	.ip-big.clip {
 		padding-bottom: 0.14em;
 		margin-bottom: -0.14em;
 	}

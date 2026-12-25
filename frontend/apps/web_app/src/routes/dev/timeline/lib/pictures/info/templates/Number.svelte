@@ -37,13 +37,13 @@
 </script>
 
 {#if items.length}
-	<section class="{still ? 'hero' : 'band'} first {size}" class:sole={!more.length} style={paint(colours.main)}>
+	<section class="{still ? 'ip-hero' : 'band'} first {size}" class:sole={!more.length} style={paint(colours.main)}>
 		<div class="words">
 			{#if data.emoji && !still}<div class="emoji" style:--fs={large ? 96 : 44}>{data.emoji}</div>{/if}
-			<div class="t half clip head" style:--fs={title} style:max-width="calc(var(--u) * {head})">{data.title}</div>
-			<div class="big loud" style:--fs={value}>{data.value}</div>
+			<div class="ip-t half clip head" style:--fs={title} style:max-width="calc(var(--u) * {head})">{data.title}</div>
+			<div class="ip-big loud" style:--fs={value}>{data.value}</div>
 			{#if data.text && !still}
-				<div class="t clip note" style:--lines={large ? 6 : 4} style:--fs={fit(data.text, large ? 20 : 13.5, width, 3, large ? 17 : 13)}>{data.text}</div>
+				<div class="ip-t clip note" style:--lines={large ? 6 : 4} style:--fs={fit(data.text, large ? 20 : 13.5, width, 3, large ? 17 : 13)}>{data.text}</div>
 			{/if}
 		</div>
 		<div class="bars">
@@ -52,8 +52,8 @@
 				<div>
 					{#if size !== 'watch'}
 						<div class="pair half">
-							<span class="t clip" style:--lines={still ? 1 : 2} style:--fs={name.size}>{name.text}</span>
-							<span class="t amount" style:--fs={amount(item.text)}>{item.text}</span>
+							<span class="ip-t clip" style:--lines={still ? 1 : 2} style:--fs={name.size}>{name.text}</span>
+							<span class="ip-t amount" style:--fs={amount(item.text)}>{item.text}</span>
 						</div>
 					{/if}
 					<div class="track" style:--thick={size === 'watch' ? (items.length > 2 ? 5 : 8) : thick}>
@@ -72,7 +72,7 @@
 {/if}
 
 <style>
-	.hero {
+	.ip-hero {
 		display: grid;
 		align-content: center;
 		gap: calc(var(--u) * 12);
@@ -97,7 +97,7 @@
 	.large .words {
 		gap: calc(var(--u) * 10);
 	}
-	.big {
+	.ip-big {
 		white-space: nowrap;
 	}
 	.note {

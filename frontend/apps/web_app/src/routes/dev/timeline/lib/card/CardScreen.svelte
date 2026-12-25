@@ -255,19 +255,21 @@
 		const from = open?.mode === 'result' ? untrack(backPlace)?.open : null;
 		return from?.kind === 'card' && from.id === openId && from.mode === 'chat';
 	});
+	/** The picture of a template: of the answer it was opened from, else the one the card shows. */
+	const info = $derived((ownOpen ? ownOpen.shown : card && pictures?.pictureOf({ ...card, picture: known?.picture }))?.drawn?.info);
 	/** What a skill found is no screen of its own, unless the card says that it is the answer. */
 	const large = $derived(!!result && (result.kind !== 'list' || screenOf(known) === 'result'));
 	/** A picture, a video or a small app is there itself; of anything else the large view has only the preview. */
 	const showsItself = $derived(!!result && (result.kind === 'image' || result.kind === 'video' || !!result.html));
 	/** An address can ask for the result of a chat that has only words; that is its chat. */
-	const onlyWords = $derived(!looking && !large && !resultError && !thread.error && !!chatId && !chatBelow);
+	const onlyWords = $derived(!looking && !large && !info && !resultError && !thread.error && !!chatId && !chatBelow);
 	const mode = $derived(open?.mode === 'chat' ? 'chat' : ownOpen ? 'result' : question ? 'question' : onlyWords ? 'chat' : 'result');
 	$effect(() => {
 		input.overResult = !!open && mode !== 'chat';
 		return () => (input.overResult = false);
 	});
 	/** Only next to a result that is itself an embed; a question with its answer is one normal chat. */
-	const split = $derived(mode === 'chat' && nav.device === 'laptop' && !!result && screenOf(known) === 'result');
+	const split = $derived(mode === 'chat' && nav.device === 'laptop' && !!result && !info && screenOf(known) === 'result');
 	/** The answer whose result stands next to the chat. */
 	const beside = $derived(split ? shownAnswer?.id : undefined);
 	/** There is a finished answer; before the chat is read, the card says so. */
@@ -286,7 +288,7 @@
 	/** An embed that stands in the picture is not shown a second time in the words. */
 	const picturedEmbed = $derived(main && VISUAL_KINDS.includes(main.kind) ? main.embedId : undefined);
 	/** Only a picture can be handed over with the strokes on it, so only then there are pens. */
-	const drawable = $derived((ownOpen ? !!ownOpen.result : !!imageUrl) && mode === 'result');
+	const drawable = $derived(!info && (ownOpen ? !!ownOpen.result : !!imageUrl) && mode === 'result');
 
 	// `all` is newest first; the next card is the later one, as on the timeline.
 	const at = $derived(cards && openId ? cards.timeline.all.findIndex((c) => c.id === openId) : -1);
@@ -335,6 +337,9 @@
 
 	/** The picture above an answer: the card's result itself, or what was made of that answer. */
 	function openAnswerPicture(id: string | undefined, made: MadePicture | undefined): void {
+		// Until the answer has its own, the card's picture stands there, and that is what was pressed.
+		const shown = made ? made.picture : card && pictures?.pictureOf(card);
+		if (id && shown?.drawn?.info) return openOwn({ key: id, result: null, shown });
 		const from = made?.opens ?? made?.from;
 		if (!id || !made || (large && from && from === main?.embedId && (showsItself || !made.opens))) return openResult();
 		// A page, map or chart opens itself with one press, not only its picture (EmbedOverlay).
@@ -451,6 +456,7 @@
 	<ResultView
 		card={large}
 		result={ownOpen ? ownOpen.result : result}
+		{info}
 		loading={!ownOpen && (looking || thread.fetching) && !!chatId}
 		error={ownOpen ? null : (resultError ?? (thread.error ? S.loadFailed : null))}
 		onRetry={thread.error ? retryThread : undefined}

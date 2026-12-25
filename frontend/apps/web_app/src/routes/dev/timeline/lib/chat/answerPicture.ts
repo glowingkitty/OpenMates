@@ -14,6 +14,7 @@ import { answerPicture } from '../pictures/answer/answerPicture';
 import { imageAddress, imageSource } from '../pictures/foundImage';
 import { loadPicture } from '../pictures/real/realPicture';
 import { childIds } from '../pictures/results/fields';
+import { infoOfAnswer } from '../pictures/results/infoOfAnswer';
 import { resultPicture } from '../pictures/results/resultPicture';
 import type { ThreadMessage } from './thread.svelte';
 import { onlyWords } from './onlyWords';
@@ -42,7 +43,7 @@ export function sameLook(a: CardPicture | undefined, b: CardPicture | undefined)
 	if (!a || !b) return false;
 	if (a.url || b.url) return !!a.embedId && a.embedId === b.embedId && !!a.url === !!b.url;
 	const look = (p: CardPicture): string =>
-		JSON.stringify([p.drawn?.layout, p.drawn?.heading, p.drawn?.figure, p.drawn?.code, p.drawn?.rows]);
+		JSON.stringify([p.drawn?.info, p.drawn?.layout, p.drawn?.heading, p.drawn?.figure, p.drawn?.code, p.drawn?.rows]);
 	return look(a) === look(b);
 }
 
@@ -108,6 +109,10 @@ export async function pictureOfAnswer(
 		return undefined;
 	};
 
+	// What the answer found, as the picture of a template. What it made itself goes before that.
+	const info = writtenEmbeds(message.content).length === 0 ? await infoOfAnswer(message, read, names) : undefined;
+	if (signal.aborted) return undefined;
+	if (info) return { picture: { kind: 'text', drawn: { layout: 'results', info, tint } }, from: info.shows?.[0]?.id, missing: missing, release: () => {} };
 	let result: OpenedEmbed | undefined;
 	for await (const { embed } of embedsNewestFirst([message], read)) {
 		if (signal.aborted) return undefined;

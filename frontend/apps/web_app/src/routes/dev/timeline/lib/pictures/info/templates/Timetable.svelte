@@ -20,22 +20,22 @@
 </script>
 
 {#if size === 'card'}
-	<section class="hero" style={paint(colours.main)}>
+	<section class="ip-hero" style={paint(colours.main)}>
 		<div class="side" style="{paint(colours.contrast)}right:0;width:calc(var(--u)*126)"><span class="emoji" style:--fs="74">{symbol}</span></div>
 		<div class="card-words">
-			{#if data.place}<div class="t half loud clip" style:--lines="1" style:--fs={words(data.place, 16, 232)}>{shorten(data.place, words(data.place, 16, 232), 232, 1)}</div>{/if}
-			<div class="big" style:--fs={fit(data.when, 62, 232, 1, 26)}>{data.when}</div>
-			{#if data.whenText}<div class="t half" style:--fs={fit(data.whenText, 21, 236, 2, 14)}>{data.whenText}</div>{/if}
-			{#if data.title}<div class="t half clip what" style:--fs={words(data.title, 15.5, 232)}>{shorten(data.title, words(data.title, 15.5, 232), 232, 2)}</div>{/if}
+			{#if data.place}<div class="ip-t half loud clip" style:--lines="1" style:--fs={words(data.place, 16, 232)}>{shorten(data.place, words(data.place, 16, 232), 232, 1)}</div>{/if}
+			<div class="ip-big" style:--fs={fit(data.when, 62, 232, 1, 26)}>{data.when}</div>
+			{#if data.whenText}<div class="ip-t half" style:--fs={fit(data.whenText, 21, 236, 2, 14)}>{data.whenText}</div>{/if}
+			{#if data.title}<div class="ip-t half clip what" style:--fs={words(data.title, 15.5, 232)}>{shorten(data.title, words(data.title, 15.5, 232), 232, 2)}</div>{/if}
 		</div>
 	</section>
 {:else if size === 'watch'}
-	<section class="hero" style={paint(colours.main)}>
+	<section class="ip-hero" style={paint(colours.main)}>
 		<div class="side" style="{paint(colours.contrast)}right:0;width:calc(var(--u)*56)"><span class="emoji" style:--fs="34">{symbol}</span></div>
 		<div class="watch-words">
-			{#if data.place}<div class="t half loud clip" style:--lines="1" style:--fs={words(data.place, 13, 106)}>{shorten(data.place, words(data.place, 13, 106), 106, 1)}</div>{/if}
-			<div class="big" style:--fs={fit(data.when, 33, 106, 1, 16)}>{data.when}</div>
-			{#if data.whenText}<div class="t half clip" style:--lines="1" style:--fs={words(data.whenText, 13, 106)}>{shorten(data.whenText, words(data.whenText, 13, 106), 106, 1)}</div>{/if}
+			{#if data.place}<div class="ip-t half loud clip" style:--lines="1" style:--fs={words(data.place, 13, 106)}>{shorten(data.place, words(data.place, 13, 106), 106, 1)}</div>{/if}
+			<div class="ip-big" style:--fs={fit(data.when, 33, 106, 1, 16)}>{data.when}</div>
+			{#if data.whenText}<div class="ip-t half clip" style:--lines="1" style:--fs={words(data.whenText, 13, 106)}>{shorten(data.whenText, words(data.whenText, 13, 106), 106, 1)}</div>{/if}
 		</div>
 	</section>
 {:else}
@@ -43,10 +43,10 @@
 		<div class="slant" style={paint(colours.contrast)}></div>
 		<span class="emoji symbol" style:--fs={large ? 130 : 48}>{symbol}</span>
 		<div class="words">
-			{#if data.place}<div class="t half loud" style:--fs={words(data.place, large ? 21 : 14, large ? 208 : 106)}>{data.place}</div>{/if}
-			<div class="big" style:--fs={fit(data.when, large ? 88 : 40, large ? 215 : 110, 1, large ? 34 : 18)}>{data.when}</div>
-			{#if data.whenText}<div class="t bold" style:--fs={words(data.whenText, large ? 25 : 15, large ? 208 : 106)}>{data.whenText}</div>{/if}
-			{#if data.title && large}<div class="t half" style:--fs={words(data.title, 18, 208)}>{data.title}</div>{/if}
+			{#if data.place}<div class="ip-t half loud" style:--fs={words(data.place, large ? 21 : 14, large ? 208 : 106)}>{data.place}</div>{/if}
+			<div class="ip-big" style:--fs={fit(data.when, large ? 88 : 40, large ? 215 : 110, 1, large ? 34 : 18)}>{data.when}</div>
+			{#if data.whenText}<div class="ip-t bold" style:--fs={words(data.whenText, large ? 25 : 15, large ? 208 : 106)}>{data.whenText}</div>{/if}
+			{#if data.title && large}<div class="ip-t half" style:--fs={words(data.title, 18, 208)}>{data.title}</div>{/if}
 		</div>
 	</section>
 	<div class="rest">
@@ -55,12 +55,12 @@
 				{#if data.itemsTitle}<div class="title" style:--fs={words(data.itemsTitle, 27, 370)}>{data.itemsTitle}</div>{/if}
 				<div class="chart" style="height:calc(var(--u)*{HEIGHT})">
 					{#each chart.hours as hour (hour)}
-						<div class="hour t" style="--fs:13;top:{((hour - chart.start) / chart.length) * 100}%">{clockOf(hour)}</div>
+						<div class="hour ip-t" style="--fs:13;top:{((hour - chart.start) / chart.length) * 100}%">{clockOf(hour)}</div>
 					{/each}
 					{#each chart.slots as slot (slot.at)}
 						{@const tall = ((slot.to - slot.from) / chart.length) * HEIGHT}
 						<div
-							class="slot bold t"
+							class="slot bold ip-t"
 							style="{paint(tone(slot.at))}top:{(slot.from / chart.length) * 100}%;height:calc({((slot.to - slot.from) / chart.length) * 100}% - var(--u)*4);left:calc(var(--u)*52 + (100% - var(--u)*52)*{slot.lane / slot.lanes});width:calc((100% - var(--u)*52)/{slot.lanes} - var(--u)*4)"
 						>
 							{#if slot.lanes === 1 && tall > 38}<span class="clip" style:--lines={Math.max(1, Math.floor(tall / 26))} style="font-size:calc(var(--u)*17)">{items[slot.at].title}</span>
@@ -68,21 +68,21 @@
 						</div>
 					{/each}
 				</div>
-				{#if data.note}<div class="t top" style:--fs={words(data.note, 18, 370)}>{data.note}</div>{/if}
+				{#if data.note}<div class="ip-t ip-top" style:--fs={words(data.note, 18, 370)}>{data.note}</div>{/if}
 			</section>
 		{/if}
 		{#each items as item, i (i)}
 			<section class="band item {size}" style={paint(tone(i))}>
 				{#if large}
-					{#if chart}<div class="big nr" style:--fs="48">{i + 1}</div>{/if}
+					{#if chart}<div class="ip-big nr" style:--fs="48">{i + 1}</div>{/if}
 					<div>
-						{#if !chart && time(item)}<div class="big" style:--fs={fit(time(item), 34, 370, 1, 20)}>{time(item)}</div>{/if}
-						<div class="t bold" style:--fs={words(item.title, 21, chart ? 310 : 370)}>{item.title}</div>
-						{#if chart || item.place}<div class="t half" style:--fs={words([chart ? item.start : '', item.place].filter(Boolean).join(', '), 16, chart ? 310 : 370)}>{[chart ? item.start : '', item.place].filter(Boolean).join(', ')}</div>{/if}
+						{#if !chart && time(item)}<div class="ip-big" style:--fs={fit(time(item), 34, 370, 1, 20)}>{time(item)}</div>{/if}
+						<div class="ip-t bold" style:--fs={words(item.title, 21, chart ? 310 : 370)}>{item.title}</div>
+						{#if chart || item.place}<div class="ip-t half" style:--fs={words([chart ? item.start : '', item.place].filter(Boolean).join(', '), 16, chart ? 310 : 370)}>{[chart ? item.start : '', item.place].filter(Boolean).join(', ')}</div>{/if}
 					</div>
 				{:else}
-					{#if time(item)}<div class="big" style:--fs={fit(time(item), 21, 150, 1, 13)}>{time(item)}</div>{/if}
-					<div class="t half" style:--fs={words(item.title, 14, 150)}>{item.title}</div>
+					{#if time(item)}<div class="ip-big" style:--fs={fit(time(item), 21, 150, 1, 13)}>{time(item)}</div>{/if}
+					<div class="ip-t half" style:--fs={words(item.title, 14, 150)}>{item.title}</div>
 				{/if}
 			</section>
 		{/each}
@@ -181,7 +181,7 @@
 		flex: none;
 		min-width: calc(var(--u) * 40);
 	}
-	.top {
+	.ip-top {
 		margin-top: calc(var(--u) * 12);
 	}
 </style>

@@ -7,6 +7,8 @@
  * the UI leaves that part out. Never fill gaps with invented content.
  */
 
+import type { InfoPicture } from '../pictures/info/types';
+
 /** Where a card stands on the timeline (prototype `s`: done / now / ask / next / you). */
 export type CardState = 'done' | 'running' | 'needs_you' | 'next' | 'for_you';
 
@@ -45,6 +47,8 @@ export type DrawnLayout =
  * At card size two to four short lines are readable; the rest is cropped, never shrunk.
  */
 export interface DrawnPicture {
+	/** The picture of a template (pictures/info), drawn instead of all below. */
+	info?: InfoPicture;
 	layout: DrawnLayout;
 	/** The real heading or key sentence, set large. */
 	heading?: string;

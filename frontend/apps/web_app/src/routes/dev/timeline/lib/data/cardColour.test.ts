@@ -20,6 +20,7 @@ vi.mock('../card/result', () => ({
 	openEmbed: async () => undefined,
 	wordsOf: (text: string) => text
 }));
+vi.mock('../pictures/results/infoOfAnswer', () => ({ infoOfAnswer: async () => undefined }));
 vi.mock('../pictures/real/realPicture', () => ({ loadPicture: async () => undefined }));
 vi.mock('../pictures/results/resultPicture', () => ({ resultPicture: async () => undefined }));
 vi.mock('./accountScope', () => ({ onAccountChange: () => undefined }));

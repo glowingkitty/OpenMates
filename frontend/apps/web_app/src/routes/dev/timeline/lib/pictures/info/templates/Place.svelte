@@ -32,26 +32,26 @@
 {/snippet}
 
 {#if size === 'card'}
-	<section class="hero" style={paint(colours.main)}>
+	<section class="ip-hero" style={paint(colours.main)}>
 		<div class="side" style="{paint(colours.contrast)}left:0;width:calc(var(--u)*140)">{@render sign(86)}</div>
 		<div class="card-words">
-			<div class="big name clip corner" style:--lines="3" style:--fs={fit(data.name, 28, 182, 2, 19)}>{shorten(data.name, fit(data.name, 28, 182, 2, 19), 182, 3)}</div>
+			<div class="ip-big name clip corner" style:--lines="3" style:--fs={fit(data.name, 28, 182, 2, 19)}>{shorten(data.name, fit(data.name, 28, 182, 2, 19), 182, 3)}</div>
 			{#if facts.length}
 				<div class="facts">
 					{#each facts as fact, i (i)}
-						<div class="fact">{@render mark(fact.checked, 26)}<span class="t half clip" style:--lines={facts.length > 3 ? 1 : 2} style:--fs={words(fact.text, 16, fact.checked === undefined ? 220 : 186)}>{shorten(fact.text, words(fact.text, 16, fact.checked === undefined ? 220 : 186), fact.checked === undefined ? 220 : 186, facts.length > 3 ? 1 : 2)}</span></div>
+						<div class="fact">{@render mark(fact.checked, 26)}<span class="ip-t half clip" style:--lines={facts.length > 3 ? 1 : 2} style:--fs={words(fact.text, 16, fact.checked === undefined ? 220 : 186)}>{shorten(fact.text, words(fact.text, 16, fact.checked === undefined ? 220 : 186), fact.checked === undefined ? 220 : 186, facts.length > 3 ? 1 : 2)}</span></div>
 					{/each}
 				</div>
-			{:else if data.address}<div class="t half clip" style:--lines="3" style:--fs={words(data.address, 16, 220)}>{shorten(data.address, words(data.address, 16, 220), 220, 3)}</div>{/if}
+			{:else if data.address}<div class="ip-t half clip" style:--lines="3" style:--fs={words(data.address, 16, 220)}>{shorten(data.address, words(data.address, 16, 220), 220, 3)}</div>{/if}
 		</div>
 	</section>
 {:else if size === 'watch'}
-	<section class="hero" style={paint(colours.main)}>
+	<section class="ip-hero" style={paint(colours.main)}>
 		<div class="side" style="{paint(colours.contrast)}left:0;width:calc(var(--u)*46)">{@render sign(32)}</div>
 		<div class="watch-words">
-			<div class="big name clip" style:--lines="2" style:--fs={fit(data.name, 16, 116, 2, 13)}>{shorten(data.name, fit(data.name, 16, 116, 2, 13), 116, 2)}</div>
+			<div class="ip-big name clip" style:--lines="2" style:--fs={fit(data.name, 16, 116, 2, 13)}>{shorten(data.name, fit(data.name, 16, 116, 2, 13), 116, 2)}</div>
 			{#each facts as fact, i (i)}
-				<div class="fact">{@render mark(fact.checked, 18)}<span class="t half clip" style:--lines={short ? 1 : 2} style:--fs={words(fact.text, 13, fact.checked === undefined ? 116 : 90)}>{shorten(fact.text, words(fact.text, 13, fact.checked === undefined ? 116 : 90), fact.checked === undefined ? 116 : 90, short ? 1 : 2)}</span></div>
+				<div class="fact">{@render mark(fact.checked, 18)}<span class="ip-t half clip" style:--lines={short ? 1 : 2} style:--fs={words(fact.text, 13, fact.checked === undefined ? 116 : 90)}>{shorten(fact.text, words(fact.text, 13, fact.checked === undefined ? 116 : 90), fact.checked === undefined ? 116 : 90, short ? 1 : 2)}</span></div>
 			{/each}
 		</div>
 	</section>
@@ -59,8 +59,8 @@
 	<section class="band first" style={paint(colours.contrast)}>
 		<div>
 			<div class="centre">{@render sign(large ? 140 : 56)}</div>
-			<div class="big name top" style:--fs={fit(data.name, large ? 56 : 24, large ? 370 : 150, 3, large ? 30 : 17)}>{data.name}</div>
-			{#if data.address && large}<div class="t half loud top" style:--fs={words(data.address, 20, 370)}>{data.address}</div>{/if}
+			<div class="ip-big name ip-top" style:--fs={fit(data.name, large ? 56 : 24, large ? 370 : 150, 3, large ? 30 : 17)}>{data.name}</div>
+			{#if data.address && large}<div class="ip-t half loud ip-top" style:--fs={words(data.address, 20, 370)}>{data.address}</div>{/if}
 		</div>
 	</section>
 	<div class="rest">
@@ -71,14 +71,14 @@
 						{#each facts as fact, i (i)}
 							<div class="tile" style={fact.checked ? `${paint(colours.b)}background:var(--bg)` : ''}>
 								{@render mark(fact.checked, 46)}
-								<div class="t half" class:top={fact.checked !== undefined} style:--fs={fit(fact.text, 21, 150, 4, 15)}>{fact.text}</div>
-								{#if fact.note}<div class="t" style:--fs={words(fact.note, 15, 150)}>{fact.note}</div>{/if}
+								<div class="ip-t half" class:ip-top={fact.checked !== undefined} style:--fs={fit(fact.text, 21, 150, 4, 15)}>{fact.text}</div>
+								{#if fact.note}<div class="ip-t" style:--fs={words(fact.note, 15, 150)}>{fact.note}</div>{/if}
 							</div>
 						{/each}
 					</div>
 				{:else}
 					<div class="facts">
-						{#each facts as fact, i (i)}<div class="fact">{@render mark(fact.checked, 24)}<span class="t half" style:--fs={words(fact.text, 15, fact.checked === undefined ? 150 : 114)}>{fact.text}</span></div>{/each}
+						{#each facts as fact, i (i)}<div class="fact">{@render mark(fact.checked, 24)}<span class="ip-t half" style:--fs={words(fact.text, 15, fact.checked === undefined ? 150 : 114)}>{fact.text}</span></div>{/each}
 					</div>
 				{/if}
 			</section>
@@ -91,13 +91,13 @@
 					{#each others as other, i (i)}
 						<div class="tile other" style="{paint(colours[OTHER[i % 2]])}background:var(--bg)">
 							<div>
-								<div class="t bold" style:--fs={words(other.name, large ? 21 : 15, other.value ? (large ? 210 : 62) : large ? 340 : 120)}>{other.name}</div>
-								{#if other.address && large}<div class="t" style:--fs={words(other.address, 15.5, other.value ? 210 : 340)}>{other.address}</div>{/if}
+								<div class="ip-t bold" style:--fs={words(other.name, large ? 21 : 15, other.value ? (large ? 210 : 62) : large ? 340 : 120)}>{other.name}</div>
+								{#if other.address && large}<div class="ip-t" style:--fs={words(other.address, 15.5, other.value ? 210 : 340)}>{other.address}</div>{/if}
 							</div>
 							{#if other.value}
 								<div class="value">
-									{#if other.label}<div class="t half" style:--fs={words(other.label, large ? 14 : 12, large ? 120 : 60)}>{other.label}</div>{/if}
-									<div class="big" style:--fs={fit(other.value, large ? 34 : 18, large ? 120 : 60)}>{other.value}</div>
+									{#if other.label}<div class="ip-t half" style:--fs={words(other.label, large ? 14 : 12, large ? 120 : 60)}>{other.label}</div>{/if}
+									<div class="ip-big" style:--fs={fit(other.value, large ? 34 : 18, large ? 120 : 60)}>{other.value}</div>
 								</div>
 							{/if}
 						</div>
@@ -162,7 +162,7 @@
 	.centre {
 		text-align: center;
 	}
-	.top {
+	.ip-top {
 		margin-top: calc(var(--u) * 10);
 	}
 	.other {

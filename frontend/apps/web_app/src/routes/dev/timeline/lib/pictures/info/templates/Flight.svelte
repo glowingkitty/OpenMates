@@ -22,16 +22,16 @@
 </script>
 
 {#snippet end(at: FlightInfo['from'], tone: 'a' | 'b')}
-	<div class="end" style="{paint(colours[tone])}--glow:{colours.main.second}" class:dusk={tone === 'b'}>
+	<div class="ip-end" style="{paint(colours[tone])}--glow:{colours.main.second}" class:dusk={tone === 'b'}>
 		<div class="words">
-			<div class="t half clip" style:--fs={name}>{at.name}</div>
-			<div class="big" style:--fs={time}>{at.time}</div>
-			{#if at.day && !small}<div class="t half clip" style:--fs={fit(at.day, large ? 18 : 14.5, half, 2, 12)}>{at.day}</div>{/if}
+			<div class="ip-t half clip" style:--fs={name}>{at.name}</div>
+			<div class="ip-big" style:--fs={time}>{at.time}</div>
+			{#if at.day && !small}<div class="ip-t half clip" style:--fs={fit(at.day, large ? 18 : 14.5, half, 2, 12)}>{at.day}</div>{/if}
 		</div>
 	</div>
 {/snippet}
 
-<section class="hero first {size}">
+<section class="ip-hero first {size}">
 	<div class="ends">
 		{@render end(data.from, 'a')}
 		{@render end(data.to, 'b')}
@@ -41,7 +41,7 @@
 			<path d="M0 60V38h26V26h20v12h22V18h8V4h4v14h8v20h30V30h24v14h26V34h20v10h27v16z" fill={colours.a.ink} opacity=".32" />
 			<path d="M215 60V36h16l12-22 12 22h18V24h22v14h14l9-26 9 26h16V20h26v22h20V32h26v12h15v16z" fill={colours.b.bg} opacity=".55" />
 		</svg>
-		{#if data.price}<span class="price t bold" style:--fs={fit(data.price, large ? 26 : small ? 17 : 17, small ? 90 : 170)}>{data.price}</span>{/if}
+		{#if data.price}<span class="price ip-t bold" style:--fs={fit(data.price, large ? 26 : small ? 17 : 17, small ? 90 : 170)}>{data.price}</span>{/if}
 	{/if}
 </section>
 
@@ -49,7 +49,7 @@
 	<div class="rest">
 		{#if data.way || data.stops?.length}
 			<section class="band" style={paint(colours.contrast)}>
-				{#if data.way}<div class="t half" class:loud={small} style:--fs={words(data.way, small ? 17 : 21, small ? 150 : 370)}>{data.way}</div>{/if}
+				{#if data.way}<div class="ip-t half" class:loud={small} style:--fs={words(data.way, small ? 17 : 21, small ? 150 : 370)}>{data.way}</div>{/if}
 				{#if large}
 					<svg class="way" viewBox="0 0 378 84" aria-hidden="true">
 						{#each points.slice(1) as _, i (i)}
@@ -57,10 +57,10 @@
 						{/each}
 						{#each points as _, i (i)}<circle cx={19 + i * leg} cy="68" r="10" fill="var(--ink)" />{/each}
 					</svg>
-					<div class="names t half" style:--fs={Math.min(...points.map((point) => words(point, points.length > 3 ? 14 : 17, 370 / points.length - 8)))}>
+					<div class="ip-names ip-t half" style:--fs={Math.min(...points.map((point) => words(point, points.length > 3 ? 14 : 17, 370 / points.length - 8)))}>
 						{#each points as point, i (i)}<span>{point}</span>{/each}
 					</div>
-				{:else if data.stops?.length}<div class="t half" style:--fs={words(data.stops.join(', '), 14.5, 150)}>{data.stops.join(', ')}</div>{/if}
+				{:else if data.stops?.length}<div class="ip-t half" style:--fs={words(data.stops.join(', '), 14.5, 150)}>{data.stops.join(', ')}</div>{/if}
 			</section>
 		{/if}
 		<MoreBands bands={data.more} {size} {colours} from={0} />
@@ -68,10 +68,10 @@
 {/if}
 
 <style>
-	.hero.large {
+	.ip-hero.large {
 		min-height: calc(var(--u) * 420);
 	}
-	.hero.watchLarge {
+	.ip-hero.watchLarge {
 		height: calc(var(--u) * 200);
 	}
 	.ends {
@@ -80,7 +80,7 @@
 		display: grid;
 		grid-template-columns: 1fr 1fr;
 	}
-	.end {
+	.ip-end {
 		display: grid;
 		align-content: center;
 		min-width: 0;
@@ -89,11 +89,11 @@
 		color: var(--ink);
 		text-align: center;
 	}
-	.end.dusk {
+	.ip-end.dusk {
 		background: linear-gradient(var(--bg), var(--second) 74%, var(--glow));
 	}
-	.watch .end,
-	.watchLarge .end {
+	.watch .ip-end,
+	.watchLarge .ip-end {
 		padding-inline: calc(var(--u) * 4);
 	}
 	.watchLarge .words {
@@ -151,21 +151,21 @@
 		width: 100%;
 		margin-top: calc(var(--u) * 18);
 	}
-	.names {
+	.ip-names {
 		display: flex;
 		justify-content: space-between;
 		gap: calc(var(--u) * 8);
 		margin-top: calc(var(--u) * 8);
 	}
-	.names span {
+	.ip-names span {
 		flex: 1 1 0;
 		min-width: 0;
 		text-align: center;
 	}
-	.names span:first-child {
+	.ip-names span:first-child {
 		text-align: start;
 	}
-	.names span:last-child {
+	.ip-names span:last-child {
 		text-align: end;
 	}
 </style>

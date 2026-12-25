@@ -27,7 +27,7 @@
 	const drawn = $derived(picture?.url ? undefined : (picture?.drawn ?? title));
 	/** Changes when another picture takes the place, not when its colour does. */
 	const shownKey = $derived(
-		picture?.url ?? message ?? (drawn ? JSON.stringify([drawn.layout, drawn.heading, drawn.figure, drawn.code, drawn.rows]) : '')
+		picture?.url ?? message ?? (drawn ? JSON.stringify([drawn.info, drawn.layout, drawn.heading, drawn.figure, drawn.code, drawn.rows]) : '')
 	);
 	const duration = $derived(prefersReducedMotion.current ? 0 : 260);
 	const madeNow = $derived(!!card.chatId && isMadeNow(card.chatId));
@@ -55,7 +55,7 @@
 	class:none={symbol}
 	data-testid="tl-card-pic"
 	data-picture={picture?.url ? picture.kind : picture?.drawn ? 'drawn' : message ? 'message' : undefined}
-	data-drawn={picture?.url ? undefined : picture?.drawn?.layout}
+	data-drawn={picture?.url ? undefined : (picture?.drawn?.info?.template ?? picture?.drawn?.layout)}
 	use:nearScreen={card}
 >
 	{#if symbol}

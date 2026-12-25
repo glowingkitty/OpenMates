@@ -30,8 +30,8 @@
 					<div class="part">
 						{#if part.emoji}<span class="emoji" style:--fs={row ? 58 : large ? 46 : 26}>{part.emoji}</span>{/if}
 						<div class="about">
-							<div class="t bold" style:--fs={title.size}>{title.text}</div>
-							{#if large}<div class="t" style:--fs={text.size}>{text.text}</div>{/if}
+							<div class="ip-t bold" style:--fs={title.size}>{title.text}</div>
+							{#if large}<div class="ip-t" style:--fs={text.size}>{text.text}</div>{/if}
 						</div>
 					</div>
 				{/each}

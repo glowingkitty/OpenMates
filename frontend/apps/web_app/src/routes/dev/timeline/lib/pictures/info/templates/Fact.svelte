@@ -22,20 +22,20 @@
 </script>
 
 {#if size === 'card'}
-	<section class="hero" style={paint(colours.main)}>
-		{#if data.emoji}<div class="side end" style="{paint(colours.contrast)}right:0;width:calc(var(--u)*140)"><span class="emoji" style:--fs="88">{data.emoji}</span></div>{/if}
+	<section class="ip-hero" style={paint(colours.main)}>
+		{#if data.emoji}<div class="side ip-end" style="{paint(colours.contrast)}right:0;width:calc(var(--u)*140)"><span class="emoji" style:--fs="88">{data.emoji}</span></div>{/if}
 		<div class="card-words" style:--room={room}>
-			{#if data.about}<div class="t half clip" class:corner={!data.emoji} style:--fs={above(fit(data.about, 18, data.emoji ? room : 290, 2, 14))}>{data.about}</div>{/if}
-			<div class="big loud" style:--fs={letters}>{data.answer}</div>
-			{#if data.text}<div class="t clip" style:--lines="3" style:--fs={fit(data.text, 17, room, 3, 14)}>{data.text}</div>{/if}
+			{#if data.about}<div class="ip-t half clip" class:corner={!data.emoji} style:--fs={above(fit(data.about, 18, data.emoji ? room : 290, 2, 14))}>{data.about}</div>{/if}
+			<div class="ip-big loud" style:--fs={letters}>{data.answer}</div>
+			{#if data.text}<div class="ip-t clip" style:--lines="3" style:--fs={fit(data.text, 17, room, 3, 14)}>{data.text}</div>{/if}
 		</div>
 	</section>
 {:else if size === 'watch'}
-	<section class="hero" style={paint(colours.main)}>
+	<section class="ip-hero" style={paint(colours.main)}>
 		<div class="watch-words">
-			{#if data.about}<div class="t half clip" style:--fs={above(fit(data.about, 13, data.emoji ? 112 : 156, 2, 11.5))}>{data.about}</div>{/if}
+			{#if data.about}<div class="ip-t half clip" style:--fs={above(fit(data.about, 13, data.emoji ? 112 : 156, 2, 11.5))}>{data.about}</div>{/if}
 			<div class="row">
-				<div class="big loud grow" style:--fs={letters}>{data.answer}</div>
+				<div class="ip-big loud grow" style:--fs={letters}>{data.answer}</div>
 				{#if data.emoji}<span class="emoji" style:--fs="36">{data.emoji}</span>{/if}
 			</div>
 		</div>
@@ -44,9 +44,9 @@
 	<section class="band first" style={paint(colours.main)}>
 		<div>
 			{#if data.emoji}<div class="emoji" style:--fs={large ? 150 : 60}>{data.emoji}</div>{/if}
-			{#if data.about}<div class="t half above" style:--fs={above(words(data.about, large ? 24 : 14.5, large ? 370 : 150))}>{data.about}</div>{/if}
-			<div class="big loud" style:--fs={letters}>{data.answer}</div>
-			{#if data.text}<div class="t half under" style:--fs={words(data.text, large ? 22 : 14, large ? 370 : 150)}>{data.text}</div>{/if}
+			{#if data.about}<div class="ip-t half above" style:--fs={above(words(data.about, large ? 24 : 14.5, large ? 370 : 150))}>{data.about}</div>{/if}
+			<div class="ip-big loud" style:--fs={letters}>{data.answer}</div>
+			{#if data.text}<div class="ip-t half ip-under" style:--fs={words(data.text, large ? 22 : 14, large ? 370 : 150)}>{data.text}</div>{/if}
 		</div>
 	</section>
 	{#if data.more?.length}<div class="rest"><MoreBands bands={data.more} {size} {colours} from={2} before={colours.main.bg} /></div>{/if}
@@ -85,10 +85,10 @@
 	.above {
 		margin-block: calc(var(--u) * 12) calc(var(--u) * 4);
 	}
-	.under {
+	.ip-under {
 		margin-top: calc(var(--u) * 14);
 	}
-	:global(.watchLarge) .under {
+	:global(.watchLarge) .ip-under {
 		margin-top: calc(var(--u) * 6);
 	}
 	/* Nothing further below or beside: on a wide screen it takes both columns. */

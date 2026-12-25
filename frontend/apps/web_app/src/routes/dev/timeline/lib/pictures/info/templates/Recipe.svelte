@@ -19,26 +19,26 @@
 </script>
 
 {#if size === 'card'}
-	<section class="hero" style={paint(colours.main)}>
+	<section class="ip-hero" style={paint(colours.main)}>
 		<div class="side" style="{paint(colours.main, 'second')}left:0;width:calc(var(--u)*166)"><span class="emoji" style:--fs="108">{dish}</span></div>
 		<div class="card-words">
-			<div class="big title-in clip corner" style:--lines="3" style:--fs={fit(data.title, 25, 158, 3, 18)}>{shorten(data.title, fit(data.title, 25, 158, 3, 18), 158, 3)}</div>
+			<div class="ip-big title-in clip corner" style:--lines="3" style:--fs={fit(data.title, 25, 158, 3, 18)}>{shorten(data.title, fit(data.title, 25, 158, 3, 18), 158, 3)}</div>
 			{#if data.time}
 				<div>
-					<div class="big loud" style:--fs={fit(data.time.value, symbols.length ? 58 : 68, 180)}>{data.time.value}</div>
-					<div class="t half" style:--fs={words(data.time.unit, 17, 192)}>{data.time.unit}</div>
+					<div class="ip-big loud" style:--fs={fit(data.time.value, symbols.length ? 58 : 68, 180)}>{data.time.value}</div>
+					<div class="ip-t half" style:--fs={words(data.time.unit, 17, 192)}>{data.time.unit}</div>
 				</div>
-			{:else if data.text}<div class="t half clip" style:--lines="3" style:--fs={words(data.text, 16, 192)}>{shorten(data.text, words(data.text, 16, 192), 192, 3)}</div>{/if}
+			{:else if data.text}<div class="ip-t half clip" style:--lines="3" style:--fs={words(data.text, 16, 192)}>{shorten(data.text, words(data.text, 16, 192), 192, 3)}</div>{/if}
 			{#if symbols.length}<div class="emoji" style:--fs="28">{symbols.join(' ')}</div>{/if}
 		</div>
 	</section>
 {:else if size === 'watch'}
-	<section class="hero" style={paint(colours.main)}>
+	<section class="ip-hero" style={paint(colours.main)}>
 		<div class="side" style="{paint(colours.main, 'second')}left:0;width:calc(var(--u)*70)"><span class="emoji" style:--fs="46">{dish}</span></div>
 		<div class="watch-words">
-			<div class="big title-in clip" style:--lines={data.time ? 2 : 4} style:--fs={fit(data.title, 14.5, 92, 2, 12.5)}>{shorten(data.title, fit(data.title, 14.5, 92, 2, 12.5), 92, data.time ? 2 : 4)}</div>
+			<div class="ip-big title-in clip" style:--lines={data.time ? 2 : 4} style:--fs={fit(data.title, 14.5, 92, 2, 12.5)}>{shorten(data.title, fit(data.title, 14.5, 92, 2, 12.5), 92, data.time ? 2 : 4)}</div>
 			{#if data.time}
-				<div class="time"><span class="big loud" style:--fs={fit(data.time.value, 32, 46, 1, 18)}>{data.time.value}</span> <span class="t half" style:--fs={words(data.time.unit, 12, 48)}>{data.time.unit}</span></div>
+				<div class="time"><span class="ip-big loud" style:--fs={fit(data.time.value, 32, 46, 1, 18)}>{data.time.value}</span> <span class="ip-t half" style:--fs={words(data.time.unit, 12, 48)}>{data.time.unit}</span></div>
 			{/if}
 		</div>
 	</section>
@@ -46,14 +46,14 @@
 	<section class="band first centre" style={paint(colours.main, 'second')}>
 		<div>
 			<div class="emoji" style:--fs={large ? 180 : 78}>{dish}</div>
-			<div class="big" style:--fs={fit(data.title, large ? 52 : 23, large ? 370 : 150, 3, large ? 30 : 17)}>{data.title}</div>
-			{#if data.text}<div class="t half loud under" style:--fs={words(data.text, large ? 21 : 14, large ? 370 : 150)}>{data.text}</div>{/if}
+			<div class="ip-big" style:--fs={fit(data.title, large ? 52 : 23, large ? 370 : 150, 3, large ? 30 : 17)}>{data.title}</div>
+			{#if data.text}<div class="ip-t half loud ip-under" style:--fs={words(data.text, large ? 21 : 14, large ? 370 : 150)}>{data.text}</div>{/if}
 		</div>
 	</section>
 	<div class="rest">
 		{#if data.time || data.serves}
 			<section class="band" style={paint(colours.a)}>
-				<div class="when">
+				<div class="ip-when">
 					{#if data.time}
 						<div class="ring">
 							<svg viewBox="0 0 160 160" aria-hidden="true">
@@ -61,15 +61,15 @@
 								<circle cx="80" cy="80" r="70" fill="none" stroke="var(--strong)" stroke-width="16" stroke-linecap="round" stroke-dasharray="{filled} {RING}" transform="rotate(-90 80 80)" />
 							</svg>
 							<div>
-								<div class="big" style:--fs={fit(data.time.value, large ? 50 : 32, large ? 104 : 66, 1, 14)}>{data.time.value}</div>
-								<div class="t half" style:--fs={fit(data.time.unit, large ? 16 : 11, large ? 104 : 72, 1, 9)}>{data.time.unit}</div>
+								<div class="ip-big" style:--fs={fit(data.time.value, large ? 50 : 32, large ? 104 : 66, 1, 14)}>{data.time.value}</div>
+								<div class="ip-t half" style:--fs={fit(data.time.unit, large ? 16 : 11, large ? 104 : 72, 1, 9)}>{data.time.unit}</div>
 							</div>
 						</div>
 					{/if}
 					{#if data.serves}
 						<div>
-							<div class="t half" style:--fs={words(data.serves, large ? 21 : 14.5, !large ? 150 : data.time ? 200 : 370)}>{data.serves}</div>
-							{#if data.servesText && large}<div class="t under" style:--fs={words(data.servesText, 18, data.time ? 200 : 370)}>{data.servesText}</div>{/if}
+							<div class="ip-t half" style:--fs={words(data.serves, large ? 21 : 14.5, !large ? 150 : data.time ? 200 : 370)}>{data.serves}</div>
+							{#if data.servesText && large}<div class="ip-t ip-under" style:--fs={words(data.servesText, 18, data.time ? 200 : 370)}>{data.servesText}</div>{/if}
 						</div>
 					{/if}
 				</div>
@@ -83,14 +83,14 @@
 						{#each parts as part, i (i)}
 							<div class="tile part" style="{paint(colours[TILES[i % 4]])}background:var(--second)">
 								{#if part.emoji}<div class="emoji" style:--fs="60">{part.emoji}</div>{/if}
-								<div class="t half" style:--fs={fit(part.name, 20, 138, 3, 15)}>{part.name}</div>
-								{#if part.amount}<div class="t" style:--fs={words(part.amount, 15, 138)}>{part.amount}</div>{/if}
+								<div class="ip-t half" style:--fs={fit(part.name, 20, 138, 3, 15)}>{part.name}</div>
+								{#if part.amount}<div class="ip-t" style:--fs={words(part.amount, 15, 138)}>{part.amount}</div>{/if}
 							</div>
 						{/each}
 					</div>
 				{:else if symbols.length === parts.slice(0, 3).length}<div class="emoji" style:--fs="36">{symbols.join(' ')}</div>
 				{:else}
-					{#each parts.slice(0, 6) as part, i (i)}<div class="t half line" style:--fs={words(part.name, 14, 150)}>{part.name}</div>{/each}
+					{#each parts.slice(0, 6) as part, i (i)}<div class="ip-t half ip-line" style:--fs={words(part.name, 14, 150)}>{part.name}</div>{/each}
 				{/if}
 			</section>
 		{/if}
@@ -124,15 +124,15 @@
 	.centre {
 		text-align: center;
 	}
-	.under {
+	.ip-under {
 		margin-top: calc(var(--u) * 9);
 	}
-	.when {
+	.ip-when {
 		display: flex;
 		align-items: center;
 		gap: calc(var(--u) * 22);
 	}
-	:global(.watchLarge) .when {
+	:global(.watchLarge) .ip-when {
 		display: grid;
 		justify-items: center;
 		gap: calc(var(--u) * 8);
@@ -162,7 +162,7 @@
 		gap: calc(var(--u) * 5);
 		text-align: center;
 	}
-	.line {
+	.ip-line {
 		padding-block: calc(var(--u) * 3);
 	}
 </style>

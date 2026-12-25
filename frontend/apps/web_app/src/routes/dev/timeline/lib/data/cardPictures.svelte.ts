@@ -1,5 +1,6 @@
 /**
- * The pictures of the timeline's cards. Every chat has one, chosen in this order: its newest real
+ * The pictures of the timeline's cards. Every chat has one, chosen in this order: the template picture
+ * of what its newest answers found (pictures/info), unless an answer made something; its newest real
  * visual (pictures/real), else an image its newest result brings along (pictures/foundImage), else
  * that result drawn (pictures/results), else the newest answer that is a table, steps, a list or a
  * number (pictures/answer). A chat with none of these shows the person's first message as a bubble,
@@ -18,11 +19,14 @@ import { createImageUrlOwner } from '@openmates/ui/src/components/embeds/images/
 import { resolveEmbed, resolveEmbedForOpen } from '@openmates/ui/src/services/embedResolver';
 import { MAX_WIDTH_PREVIEW_THUMBNAIL, proxyImage } from '@openmates/ui/src/utils/imageProxy';
 import { embedsNewestFirst, isVisual, openEmbed, wordsOf, type AnswerMessage, type EmbedReader, type OpenedEmbed } from '../card/result';
+import { writtenEmbeds } from '../chat/words';
+import { askPictures } from '../core/screenOf';
 import type { CardPicture, DrawnPicture, TimelineCard } from '../core/types';
 import { cardAnswer, saysLittle } from '../pictures/answer/cardAnswer';
 import { imageAddress, imageSource } from '../pictures/foundImage';
 import { loadPicture, type LoadedPicture, type PictureOwner } from '../pictures/real/realPicture';
 import { childIds } from '../pictures/results/fields';
+import { infoOfAnswer } from '../pictures/results/infoOfAnswer';
 import { resultPicture } from '../pictures/results/resultPicture';
 import { onAccountChange } from './accountScope';
 import { copyOf, photoThere } from './cardPhoto';
@@ -125,6 +129,8 @@ export function pictureOf(card: TimelineCard): ShownPicture | undefined {
 	const title = words.titled && !words.heading ? { heading: card.title } : {};
 	return { kind: 'text', drawn: { ...words, ...title, tint: tints.get(card.chatId) ?? tintOf(card) } };
 }
+
+askPictures((card) => !!pictureOf(card)?.drawn?.info);
 
 /** The person's first message, while the chat has no picture of its own. A new chat brings it along. */
 export const messageOf = (card: TimelineCard): string | undefined =>
@@ -508,6 +514,20 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 			return false;
 		};
 
+		const named = await hiddenNames(chatId);
+		for (const answer of latest.messages.filter((m) => m.role === 'assistant' && !m.streaming && !failed(m.content)).reverse()) {
+			// What an answer made itself is its picture.
+			if (writtenEmbeds(answer.content).length > 0) break;
+			const info = await infoOfAnswer(answer, read, named);
+			if (gone()) return;
+			if (!info) continue;
+			const picture: Drawn = { layout: 'results', info };
+			showDrawn(picture);
+			void keep({ drawn: picture });
+			if (!missing) settle();
+			return;
+		}
+
 		let result: OpenedEmbed | undefined;
 		const seen = new Set<string>();
 		const older = await localMessages(chatId, WINDOW);
@@ -538,7 +558,6 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 		if (result && (await showFound(result))) return settle();
 		if (gone()) return;
 
-		const named = await hiddenNames(chatId);
 		// Newest first. What an answer that failed left behind is no answer.
 		const answers = [...older, ...latest.messages]
 			.filter((m) => m.role === 'assistant' && !m.streaming && !failed(m.content))

@@ -7,7 +7,7 @@
   out .2 s, in .28 s. Holding the picture (420 ms) or pinching opens the halfway view. While a
   pen colour is picked the result is frozen and strokes go onto the ink layer above it.
   A small page or app runs in the existing sandboxed frame and stays usable until a pen is
-  picked; other embeds are drawn by the existing embed preview. Without either, the picture the
+  picked; the picture of a template stands there unfolded and scrolls; other embeds are drawn by the existing embed preview. Without either, the picture the
   card has on the timeline is shown. Only the result stands here: the question and the words of
   the answer are in the chat.
 -->
@@ -19,6 +19,8 @@
 	import type { TimelineCard } from '../core/types';
 	import InkLayer from '../draw/InkLayer.svelte';
 	import type { CardResult } from './result';
+	import type { InfoPicture as Info } from '../pictures/info/types';
+	import InfoPicture from '../pictures/info/InfoPicture.svelte';
 	import CardPic from '../timeline/CardPic.svelte';
 	import VideoResult from './VideoResult.svelte';
 	import { S } from './strings';
@@ -26,6 +28,7 @@
 	let {
 		card,
 		result,
+		info,
 		loading,
 		error,
 		onRetry,
@@ -35,6 +38,8 @@
 	}: {
 		card: TimelineCard;
 		result: CardResult | null;
+		/** The picture of a template that the card shows; it goes before everything else. */
+		info: Info | undefined;
 		loading: boolean;
 		error: string | null;
 		/** Reads the chat again after it could not be loaded; undefined when that would change nothing. */
@@ -51,7 +56,9 @@
 	let start: { x: number; y: number; id: number } | null = null;
 	let swiping = false;
 
-	const url = $derived(card.picture?.url);
+	const url = $derived(info ? undefined : card.picture?.url);
+	/** An entry of the picture opens as from the chat (EmbedOverlay). */
+	const openEntry = (embedId: string): void => void document.dispatchEvent(new CustomEvent('embedfullscreen', { detail: { embedId, embedType: '' } }));
 	/** Words and controls keep clear of the side arrows; a picture may lie under them. */
 	const beside = $derived.by(() => {
 		const kind = result?.kind ?? card.result?.kind;
@@ -132,6 +139,7 @@
 <div class="vf" class:beside data-testid="tl-result">
 	<div
 		class="qp sw"
+		class:tall={info}
 		class:out={moving === 'out'}
 		class:in={moving === 'in'}
 		style:transform="translateX({shift}%)"
@@ -149,7 +157,9 @@
 			data-card-id={card.id}
 			style:view-transition-name={cardName(card.id, 'open')}
 		>
-			{#if url}
+			{#if info}
+				<InfoPicture picture={info} size="large" onOpen={openEntry} />
+			{:else if url}
 				<img
 					class="pic"
 					src={url}
@@ -236,6 +246,17 @@
 		min-height: 44px;
 		font-weight: 600;
 	}
+	/* The picture of a template is as tall as its content and scrolls in the whole room. */
+	.qp.tall {
+		height: 100%;
+		width: min(1100px, 100%);
+	}
+	.tall .ih {
+		height: 100%;
+		overflow: hidden auto;
+		overscroll-behavior: contain;
+		border-radius: 22px;
+	}
 	.sw {
 		touch-action: pan-y;
 	}
@@ -317,11 +338,11 @@
 	.chv.r {
 		right: 34px;
 	}
-	:global(.lap) .vf .qp {
+	:global(.lap) .vf .qp:not(.tall) {
 		width: min(800px, 100%, calc(100cqh * 1.6 + 24px));
 	}
 	/* The arrows end 88px from the side. */
-	:global(.lap) .vf.beside .qp {
+	:global(.lap) .vf.beside .qp:not(.tall) {
 		width: min(800px, calc(100% - 168px), calc(100cqh * 1.6 + 24px));
 	}
 	@media (prefers-reduced-motion: reduce) {

@@ -9,12 +9,16 @@
 <script lang="ts">
 	import { text } from '@repo/ui';
 	import type { DrawnPicture } from '../core/types';
+	import InfoPicture from './info/InfoPicture.svelte';
 	import { breakable, countSteps, cutText, fitted, isLabel, layPoints, layTable, lines, TABLE_BREAK, TABLE_GAP } from './fit';
 	import { lookOf } from './tint';
 
 	/** `chat`: id of the chat, so that all its pictures keep one colour. `late`: a title that waits for the picture; it has no colour yet and is seen only once `read` is set. `labelled`: a label lies over the lower left (the time of a card under Next), so words that stand alone end above it. */
 	let { picture, chat, late = false, read = false, labelled = false }: { picture: DrawnPicture; chat?: string; late?: boolean; read?: boolean; labelled?: boolean } = $props();
 
+	/** Below this width (px) the picture of a template has few and large words, as on the watch. */
+	const SMALL = 260;
+	let width = $state(0);
 	const look = $derived(lookOf(picture, chat));
 	const table = $derived(picture.layout === 'table');
 	/** A single command stands alone and large; longer code is a page of it. */
@@ -126,6 +130,11 @@
 	const isValue = (cells: string[]) => cells.length > 1 && cells[cells.length - 1].length <= 12;
 </script>
 
+{#if picture.info}
+<span class="dp-info" bind:clientWidth={width} data-testid="tl-drawn" data-layout={picture.info.template} aria-hidden="true">
+	<InfoPicture picture={picture.info} size={width && width < SMALL ? 'watch' : 'card'} />
+</span>
+{:else}
 <span
 	class="dp dp-{picture.layout} dp-{look.place}"
 	class:dp-open={open}
@@ -198,8 +207,15 @@
 		</span>
 	{/if}
 </span>
+{/if}
 
 <style>
+	.dp-info {
+		position: absolute;
+		inset: 0;
+		overflow: hidden;
+		border-radius: inherit;
+	}
 	.dp {
 		--tint: oklch(calc(0.955 - var(--s) * 0.017) calc(0.016 + var(--s) * 0.01) var(--h));
 		--deep: oklch(0.47 0.11 var(--h));

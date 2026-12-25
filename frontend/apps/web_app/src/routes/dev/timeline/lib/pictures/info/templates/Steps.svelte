@@ -20,47 +20,47 @@
 {#snippet side(width: number, fs: number)}
 	<div class="side" style="{paint(colours.main, 'second')}left:0;width:calc(var(--u)*{width})">
 		{#if data.emoji}<span class="emoji" style:--fs={fs}>{data.emoji}</span>
-		{:else}<span class="big loud" style:--fs={fs}>{data.steps.length}</span>{/if}
+		{:else}<span class="ip-big loud" style:--fs={fs}>{data.steps.length}</span>{/if}
 	</div>
 {/snippet}
 
 {#if size === 'card'}
-	<section class="hero" style={paint(colours.main)}>
+	<section class="ip-hero" style={paint(colours.main)}>
 		{@render side(160, 104)}
 		<div class="card-words">
-			<div class="big title-in clip corner" style:--fs={fit(data.title, 25, 168, 2, 15)}>{data.title}</div>
-			{#if count ?? data.text}<div class="t half loud clip" style:--lines="1" style:--fs={fit(count ?? data.text ?? '', 15.5, 206, 1, 13)}>{count ?? data.text}</div>{/if}
+			<div class="ip-big title-in clip corner" style:--fs={fit(data.title, 25, 168, 2, 15)}>{data.title}</div>
+			{#if count ?? data.text}<div class="ip-t half loud clip" style:--lines="1" style:--fs={fit(count ?? data.text ?? '', 15.5, 206, 1, 13)}>{count ?? data.text}</div>{/if}
 			<ol>
 				{#each first as step, i (i)}
-					<li><span class="no t bold" style:--fs="12.5">{i + 1}</span><span class="t half clip" style:--fs={fit(step.title, 15, 176, 1, 12)}>{step.title}</span></li>
+					<li><span class="no ip-t bold" style:--fs="12.5">{i + 1}</span><span class="ip-t half clip" style:--fs={fit(step.title, 15, 176, 1, 12)}>{step.title}</span></li>
 				{/each}
 			</ol>
 		</div>
 	</section>
 {:else if size === 'watch'}
-	<section class="hero" style={paint(colours.main)}>
+	<section class="ip-hero" style={paint(colours.main)}>
 		{@render side(64, 42)}
 		<div class="watch-words">
-			<div class="big title-in clip" style:--lines="3" style:--fs={fit(data.title, 16, 100, 3, 12)}>{data.title}</div>
-			{#if count}<div class="t half loud" style:--fs={fit(count, 13, 100, 1, 11)}>{count}</div>{/if}
+			<div class="ip-big title-in clip" style:--lines="3" style:--fs={fit(data.title, 16, 100, 3, 12)}>{data.title}</div>
+			{#if count}<div class="ip-t half loud" style:--fs={fit(count, 13, 100, 1, 11)}>{count}</div>{/if}
 		</div>
 	</section>
 {:else}
 	<section class="band first" style={paint(colours.main, 'second')}>
 		<div>
 			{#if symbol}<div class="emoji" style:--fs={large ? 130 : 56}>{symbol}</div>{/if}
-			<div class="big" style:--fs={fit(data.title, large ? 58 : 24, large ? 370 : 150, 3, large ? 30 : 16)}>{data.title}</div>
-			{#if about}<div class="t half loud under" style:--fs={words(about, large ? 21 : 14, large ? 370 : 150)}>{about}</div>{/if}
+			<div class="ip-big" style:--fs={fit(data.title, large ? 58 : 24, large ? 370 : 150, 3, large ? 30 : 16)}>{data.title}</div>
+			{#if about}<div class="ip-t half loud ip-under" style:--fs={words(about, large ? 21 : 14, large ? 370 : 150)}>{about}</div>{/if}
 		</div>
 	</section>
 	<div class="rest">
 		{#each data.steps as step, i (i)}
 			<section class="band" style={groundOf(colours, i)}>
 				<div class="step">
-					<span class="no big" style:--fs={large ? 31 : 14}>{i + 1}</span>
+					<span class="no ip-big" style:--fs={large ? 31 : 14}>{i + 1}</span>
 					<div class="grow">
-						<div class="t bold" style:--fs={words(step.title, large ? 25 : 15.5, large ? 292 : 116)}>{step.title}</div>
-						{#if step.text && large}<div class="t text" style:--fs={words(step.text, 18, 292)}>{step.text}</div>{/if}
+						<div class="ip-t bold" style:--fs={words(step.title, large ? 25 : 15.5, large ? 292 : 116)}>{step.title}</div>
+						{#if step.text && large}<div class="ip-t text" style:--fs={words(step.text, 18, 292)}>{step.text}</div>{/if}
 					</div>
 				</div>
 				{#if step.emoji}<div class="emoji picture" style:--fs={large ? 104 : 42}>{step.emoji}</div>{/if}
@@ -126,10 +126,10 @@
 		align-content: center;
 		gap: calc(var(--u) * 4);
 	}
-	.under {
+	.ip-under {
 		margin-top: calc(var(--u) * 12);
 	}
-	:global(.watchLarge) .under {
+	:global(.watchLarge) .ip-under {
 		margin-top: calc(var(--u) * 5);
 	}
 	.step {

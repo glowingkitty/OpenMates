@@ -100,14 +100,14 @@
 
 	/* A coloured part. `hero` is the whole card, or the first part of a large picture. */
 	.ip :global(.band),
-	.ip :global(.hero) {
+	.ip :global(.ip-hero) {
 		position: relative;
 		overflow: hidden;
 		background: var(--bg);
 		color: var(--ink);
 	}
-	.card :global(.hero),
-	.watch :global(.hero) {
+	.card :global(.ip-hero),
+	.watch :global(.ip-hero) {
 		height: 100%;
 	}
 	.large :global(.band) {
@@ -128,11 +128,11 @@
 	}
 
 	/* Sizes are set per text: --fs in units of the drawing. */
-	.ip :global(.t) {
+	.ip :global(.ip-t) {
 		font-size: calc(var(--u) * var(--fs, 18));
 		line-height: 1.25;
 	}
-	.ip :global(.big) {
+	.ip :global(.ip-big) {
 		font-size: calc(var(--u) * var(--fs, 60));
 		font-weight: 700;
 		letter-spacing: -0.035em;
@@ -208,6 +208,11 @@
 			min-height: calc(var(--u) * 560);
 			display: grid;
 			align-content: center;
+		}
+		/* Beside long parts this one is much taller than the screen: its words stand at the top, where they are seen. */
+		.large :global(.band.first:not(.sole, :only-child)) {
+			align-content: start;
+			padding-top: calc(var(--u) * 96);
 		}
 		/* Both columns end together: the last part takes the room that is left. */
 		.large :global(.rest) {

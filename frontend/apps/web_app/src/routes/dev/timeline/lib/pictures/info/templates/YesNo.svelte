@@ -51,13 +51,13 @@
 		<div class="chart" style="--n:{chart.bars.length};--tall:{chart.height}">
 			{#each chart.bars as bar, i (i)}
 				<div class="slot">
-					{#if bar.value}<span class="t value" class:half={bar.good} style:--fs={bar.fs}>{bar.value}</span>{/if}
+					{#if bar.value}<span class="ip-t value" class:half={bar.good} style:--fs={bar.fs}>{bar.value}</span>{/if}
 					<i class:good={bar.good} style:--part={bar.tall}></i>
 				</div>
 			{/each}
 			{#each chart.bars as bar, i (i)}
 				{#if i % chart.every === 0}
-					<span class="t at" class:half={bar.good} class:start={chart.every > 1} style="--fs:{chart.fs};grid-column:{i + 1} / span {Math.min(chart.every, chart.bars.length - i)}">{bar.at}</span>
+					<span class="ip-t at" class:half={bar.good} class:start={chart.every > 1} style="--fs:{chart.fs};grid-column:{i + 1} / span {Math.min(chart.every, chart.bars.length - i)}">{bar.at}</span>
 				{/if}
 			{/each}
 		</div>
@@ -65,34 +65,34 @@
 {/snippet}
 
 {#if size === 'card'}
-	<section class="hero" style={paint(colours.main)}>
+	<section class="ip-hero" style={paint(colours.main)}>
 		<div class="card-in" class:alone={!chart}>
 			<div class="say">
-				<div class="big loud" style:--fs={fit(data.answer, chart ? 70 : 96, data.emoji ? 236 : 312, chart ? 1 : 2, chart ? 24 : 44)}>{data.answer}</div>
-				{#if data.reason}<div class="t half clip" style:--fs={fit(data.reason, chart ? 19 : 23, data.emoji ? 236 : 312, 2, 15)}>{data.reason}</div>{/if}
+				<div class="ip-big loud" style:--fs={fit(data.answer, chart ? 70 : 96, data.emoji ? 236 : 312, chart ? 1 : 2, chart ? 24 : 44)}>{data.answer}</div>
+				{#if data.reason}<div class="ip-t half clip" style:--fs={fit(data.reason, chart ? 19 : 23, data.emoji ? 236 : 312, 2, 15)}>{data.reason}</div>{/if}
 			</div>
 			{#if data.emoji}<span class="emoji" style:--fs={chart ? 74 : 104}>{data.emoji}</span>{/if}
 		</div>
 		{@render bars()}
 	</section>
 {:else if size === 'watch'}
-	<section class="hero watch-hero" style={paint(colours.main)}>
+	<section class="ip-hero watch-hero" style={paint(colours.main)}>
 		<div class="watch-in">
 			<div class="row">
-				<div class="big loud grow" style:--fs={fit(data.answer, 34, data.emoji ? 104 : 156, 1, 18)}>{data.answer}</div>
+				<div class="ip-big loud grow" style:--fs={fit(data.answer, 34, data.emoji ? 104 : 156, 1, 18)}>{data.answer}</div>
 				{#if data.emoji}<span class="emoji" style:--fs="38">{data.emoji}</span>{/if}
 			</div>
-			{#if data.reason}<div class="t half clip" style:--fs={fit(data.reason, 14, 156, 2, 12)}>{data.reason}</div>{/if}
+			{#if data.reason}<div class="ip-t half clip" style:--fs={fit(data.reason, 14, 156, 2, 12)}>{data.reason}</div>{/if}
 		</div>
 	</section>
 {:else}
 	<section class="band first" style={paint(colours.main)}>
 		<div>
 			<div class="row">
-				<div class="big loud grow" style:--fs={fit(data.answer, large ? 116 : 38, large ? (data.emoji ? 232 : 370) : data.emoji ? 96 : 150, 2, large ? 58 : 20)}>{data.answer}</div>
+				<div class="ip-big loud grow" style:--fs={fit(data.answer, large ? 116 : 38, large ? (data.emoji ? 232 : 370) : data.emoji ? 96 : 150, 2, large ? 58 : 20)}>{data.answer}</div>
 				{#if data.emoji}<span class="emoji" style:--fs={large ? 112 : 40}>{data.emoji}</span>{/if}
 			</div>
-			{#if data.reason}<div class="t half under" style:--fs={words(data.reason, large ? 27 : 14.5, large ? 370 : 150)}>{data.reason}</div>{/if}
+			{#if data.reason}<div class="ip-t half ip-under" style:--fs={words(data.reason, large ? 27 : 14.5, large ? 370 : 150)}>{data.reason}</div>{/if}
 			{@render bars()}
 		</div>
 	</section>
@@ -100,7 +100,7 @@
 {/if}
 
 <style>
-	.hero {
+	.ip-hero {
 		display: flex;
 		flex-direction: column;
 		padding: calc(var(--u) * 16) calc(var(--u) * 18) calc(var(--u) * 10);
@@ -145,10 +145,10 @@
 		flex: 1;
 		min-width: 0;
 	}
-	.under {
+	.ip-under {
 		margin-top: calc(var(--u) * 12);
 	}
-	:global(.watchLarge) .under {
+	:global(.watchLarge) .ip-under {
 		margin-top: calc(var(--u) * 5);
 	}
 	.chart {

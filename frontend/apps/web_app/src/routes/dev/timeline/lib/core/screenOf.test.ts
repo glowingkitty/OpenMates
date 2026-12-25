@@ -2,7 +2,7 @@
 /** Which screen a tapped card opens: its result, its question or its chat. */
 import { describe, expect, it } from 'vitest';
 import type { TimelineCard } from './types';
-import { screenOf } from './screenOf';
+import { askPictures, screenOf } from './screenOf';
 
 const card = (more: Partial<TimelineCard> = {}): TimelineCard => ({
 	id: 'c-1',
@@ -26,6 +26,13 @@ describe('screenOf', () => {
 	});
 	it('opens a result that is itself an embed', () => {
 		expect(screenOf(card({ result }))).toBe('result');
+	});
+	it('opens the picture of a template large, but not while the next answer is being worked on', () => {
+		askPictures((shown) => shown.chatId === 'c-1');
+		expect(screenOf(card())).toBe('result');
+		expect(screenOf(card({ chatId: 'c-2' }))).toBe('chat');
+		expect(screenOf(card({ state: 'running' }))).toBe('chat');
+		askPictures(() => false);
 	});
 	it('opens the chat while the next answer is being worked on', () => {
 		expect(screenOf(card({ result, state: 'running' }))).toBe('chat');

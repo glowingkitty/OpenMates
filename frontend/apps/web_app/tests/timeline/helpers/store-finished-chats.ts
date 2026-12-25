@@ -25,7 +25,8 @@ export interface StoredEmbed {
 	type: string;
 	appId: string;
 	skillId: string;
-	content: Record<string, unknown>;
+	/** Fields, or the text exactly as the server stores a result. */
+	content: Record<string, unknown> | string;
 	/** Set for one result of a search: it shares the key of its parent. */
 	parentId?: string;
 }
@@ -132,7 +133,7 @@ const { readFileSync } = require('node:fs');
 			const stored = await send('store_embed', 'store_embed_confirmed', {
 				embed_id: embed.id, chat_id: chat.id, team_id: null, app_id: embed.appId, skill_id: embed.skillId,
 				...(embed.parentId ? { parent_embed_id: embed.parentId } : {}),
-				encrypted_content: await encrypt(JSON.stringify(embed.content), key),
+				encrypted_content: await encrypt(typeof embed.content === 'string' ? embed.content : JSON.stringify(embed.content), key),
 				encrypted_type: await encrypt(embed.type, key), status: 'finished',
 				hashed_chat_id: hash(chat.id), hashed_message_id: hash(assistantId), hashed_user_id: hash(owner.id),
 				created_at: chat.at, updated_at: chat.at, version_number: 1

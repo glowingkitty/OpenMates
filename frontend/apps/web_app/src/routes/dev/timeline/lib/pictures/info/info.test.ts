@@ -1,4 +1,6 @@
 // contract-test-file: tooling
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { contrast } from './colourMath';
 import { COLOUR_STYLES, coloursFor, paint, type Colours } from './colours';
@@ -29,6 +31,21 @@ describe('templates', () => {
 		const results = TEMPLATES.flatMap((template) => template.results ?? []);
 		expect(new Set(names).size).toBe(names.length);
 		expect(new Set(results).size).toBe(results.length);
+	});
+});
+
+/** The styles of the timeline page reach into everything on it: a class of the same name would move the words of a picture. */
+describe('class names', () => {
+	const lib = join(__dirname, '../..');
+	const files = (from: string, end: string) =>
+		readdirSync(from, { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith(end)).map((file) => ({ file, text: readFileSync(join(from, file), 'utf8') }));
+	const page = files(lib, '.css').map(({ text }) => text.replace(/\/\*[\s\S]*?\*\//g, '')).join('\n');
+	const taken = new Set([...page.matchAll(/([^{}]+)\{/g)].flatMap(([, selector]) => [...selector.matchAll(/\.([a-zA-Z][\w-]*)/g)].map(([, name]) => name)));
+	it('knows the names of the page', () => expect(taken).toContain('hero'));
+	it.each(files(__dirname, '.svelte').filter(({ file }) => file !== 'Gallery.svelte'))('$file uses none that the page uses', ({ text }) => {
+		const used = [...text.matchAll(/class="([^"]*)"/g)].flatMap(([, names]) => names.replace(/\{[^}]*\}/g, ' ').split(/\s+/));
+		used.push(...[...text.matchAll(/class:([\w-]+)/g)].map(([, name]) => name));
+		expect(used.filter((name) => taken.has(name))).toEqual([]);
 	});
 });
 
