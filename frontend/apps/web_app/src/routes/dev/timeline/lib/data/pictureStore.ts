@@ -28,7 +28,7 @@ export const MAX_PHOTOS = 24;
 /** A picture is a few words, its copy aside; anything larger is no picture of a card. */
 const MAX_CHARS = 12000;
 /** Raised when the way pictures are made changes; older entries are then made again. */
-const FORMAT = 11;
+const FORMAT = 12;
 /** Entries decrypted at once when a page starts: about what one screen and its neighbours show. */
 const AT_ONCE = 24;
 
@@ -36,7 +36,11 @@ const AT_ONCE = 24;
 export type KeptPicture = (
 	| { drawn: Omit<DrawnPicture, 'tint'> }
 	| { real: { embedId: string; kind: ResultKind; source?: string; copy?: string } }
-	| { message: string }
+	| {
+			message: string;
+			/** Something was made, but it has no picture yet; one may come without a new message. */
+			awaits?: boolean;
+	  }
 ) & {
 	/** The person's own message is the last one: this version of the chat has no answer. */
 	unanswered?: boolean;

@@ -1,6 +1,7 @@
 /**
- * The picture above one answer, made from that answer alone: its real visual, else an image its
- * result brings along, else that result drawn, else its words drawn. The same steps in the same
+ * The picture above one answer, made from that answer alone: what it made itself (pictures/made.ts), as
+ * its real picture or drawn; else what it found: the picture of a template, its real visual, an image
+ * its result brings along or that result drawn; else its words drawn. The same steps in the same
  * order as for the card on the timeline (data/cardPictures.svelte.ts), with the same loaders; the
  * card looks at the whole chat, this never at a question or another message.
  */
@@ -12,6 +13,7 @@ import type { CardPicture, DrawnPicture } from '../core/types';
 import { queued } from '../data/chatContent';
 import { answerPicture } from '../pictures/answer/answerPicture';
 import { imageAddress, imageSource } from '../pictures/foundImage';
+import { APP, isMade, madeFirst, withWords } from '../pictures/made';
 import { loadPicture } from '../pictures/real/realPicture';
 import { childIds } from '../pictures/results/fields';
 import { infoOfAnswer } from '../pictures/results/infoOfAnswer';
@@ -109,14 +111,25 @@ export async function pictureOfAnswer(
 		return undefined;
 	};
 
+	/** A mail, document, table, ... of the words is only this picture now, so a tap opens it. */
+	const standsFor = (made: MadePicture): MadePicture => {
+		const leaves = made.from && !onlyWords(made.picture) && writtenEmbeds(message.content).includes(made.from) ? made.from : undefined;
+		return leaves ? { ...made, leaves, opens: leaves } : made;
+	};
 	// What the answer found, as the picture of a template. What it made itself goes before that.
-	const info = writtenEmbeds(message.content).length === 0 ? await infoOfAnswer(message, read, names) : undefined;
+	const embeds: OpenedEmbed[] = [];
+	for await (const { embed } of embedsNewestFirst([message], read)) embeds.push(embed);
+	const info = !embeds.some(isMade) && writtenEmbeds(message.content).length === 0 ? await infoOfAnswer(message, read, names) : undefined;
 	if (signal.aborted) return undefined;
 	if (info) return { picture: { kind: 'text', drawn: { layout: 'results', info, tint } }, from: info.shows?.[0]?.id, missing: missing, release: () => {} };
 	let result: OpenedEmbed | undefined;
-	for await (const { embed } of embedsNewestFirst([message], read)) {
+	for (const embed of madeFirst(embeds)) {
 		if (signal.aborted) return undefined;
+		// The newest thing it made stands for the answer, also when it has to be drawn.
+		if (result && isMade(result)) break;
 		if (!isVisual(embed)) {
+			const shot = embed.key === APP ? await load(embed, embed.embedId) : undefined;
+			if (shot) return standsFor(shot);
 			result ??= embed;
 			continue;
 		}
@@ -126,12 +139,7 @@ export async function pictureOfAnswer(
 		// A document whose first page did not load can still be drawn from its words.
 		if (embed.kind === 'text') result ??= embed;
 	}
-	/** A mail, document, table, ... of the words is only this picture now, so a tap opens it. */
-	const standsFor = (made: MadePicture): MadePicture => {
-		const leaves = made.from && !onlyWords(made.picture) && writtenEmbeds(message.content).includes(made.from) ? made.from : undefined;
-		return leaves ? { ...made, leaves, opens: leaves } : made;
-	};
-	if (result) {
+	if (result && !isMade(result)) {
 		const entries = [result];
 		for (const id of childIds(result.content).slice(0, FOUND)) {
 			const child = await openEmbed(id, read);
@@ -145,7 +153,12 @@ export async function pictureOfAnswer(
 	if (signal.aborted) return undefined;
 	const release = (): void => {};
 	const made = result && (await resultPicture(result, tint, read, names));
-	if (says(made)) return standsFor({ picture: { kind: 'text', drawn: made }, from: result?.embedId, opens: pictured, missing, release });
+	if (says(made)) {
+		// The picture of an app is stored once its preview has run; until then the place is looked at again.
+		const app = result?.key === APP;
+		const drawn = withWords(made, wordsOf(names(message.content)));
+		return standsFor({ picture: { kind: app ? 'app' : 'text', drawn }, from: result?.embedId, opens: pictured, missing: missing || app, release });
+	}
 	const words = answerPicture(wordsOf(names(message.content)), tint);
 	// An answer of nothing but a file has no words; its place then has the name of the chat.
 	const drawn: DrawnPicture = says(words) ? words : { layout: 'text', heading: title, tint };

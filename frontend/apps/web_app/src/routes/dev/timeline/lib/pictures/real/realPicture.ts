@@ -20,6 +20,7 @@ import {
 } from '@openmates/ui/src/components/embeds/videos/videoGenerateCard';
 import { getMetadataUrl, MAX_WIDTH_PREVIEW_THUMBNAIL, proxyImage } from '@openmates/ui/src/utils/imageProxy';
 import { firstPageKey, type OpenedEmbed } from '../../card/result';
+import { appScreenshot } from './appScreenshot';
 import { measure, type Measured } from './pageReach';
 
 /** Keeps the shared cache's pictures alive for one card. */
@@ -186,6 +187,11 @@ export async function loadPicture(embed: OpenedEmbed, owner: PictureOwner): Prom
 		}
 		case 'web_page':
 			return text(content.code) ? drawPage(text(content.code)) : pagePicture(content);
+		case 'app': {
+			const shot = appScreenshot(content);
+			if (!shot) return undefined;
+			return decrypted(owner, shot.s3Key, () => fetchAndDecryptImage(shot.baseUrl, shot.s3Key, shot.aesKey, shot.nonce, shot.file));
+		}
 		case 'map':
 			return proxied(text(content.map_image_url));
 		case 'chart':

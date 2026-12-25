@@ -84,7 +84,7 @@ test('the preview of an app can be started from its opened view', async ({ page 
 			await page.setViewportSize({ width, height });
 			await page.goto(`/dev/timeline?day=day&card=${chat.id}&mode=chat`);
 			await expect(page.getByTestId('tl-msg-assistant')).toContainText('The timer is ready.', { timeout: 90_000 });
-			await page.getByTestId('tl-chat-thread').getByTestId('embed-preview').first().click();
+			await page.getByTestId('tl-chat-picture').click();
 			const open = page.getByTestId('tl-embed-full');
 			const start = open.getByTestId('application-start-preview');
 			await expect(start).toBeVisible({ timeout: 30_000 });

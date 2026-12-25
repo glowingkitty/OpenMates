@@ -11,6 +11,7 @@ import { chatDB, chatSyncService } from '@repo/ui';
 import { handleAIBackgroundResponseCompletedImpl } from '@openmates/ui/src/services/chatSyncServiceHandlersAI';
 import { announceChatMessageOnce } from '@openmates/ui/src/services/chatMessageNotificationReceipt';
 import type { AIMessageUpdatePayload } from '@openmates/ui/src/types/chat';
+import { startOwnPreview } from './ownPreview';
 
 async function keep(chunk: AIMessageUpdatePayload, seen: boolean): Promise<void> {
 	const { full_content_so_far: content, chat_id, message_id } = chunk;
@@ -36,7 +37,9 @@ export function keepAnswers(isOpen: (chatId: string) => boolean): () => void {
 	const onChunk = (event: Event): void => {
 		const chunk = (event as CustomEvent<AIMessageUpdatePayload>).detail;
 		if (!chunk?.is_final_chunk || typeof chunk.full_content_so_far !== 'string') return;
-		keep(chunk, isOpen(chunk.chat_id)).catch((error: unknown) => {
+		const seen = isOpen(chunk.chat_id);
+		startOwnPreview(chunk.chat_id, chunk.message_id, chunk.full_content_so_far);
+		keep(chunk, seen).catch((error: unknown) => {
 			console.error('[timeline/chat] storing the answer failed', error);
 		});
 	};

@@ -30,13 +30,15 @@
 	const set = $derived(table && rows.length ? layTable(rows.map((row) => row.cells), picture.total) : undefined);
 	/** A single point is no list: its words stand alone and large. */
 	const lone = $derived(!table && !picture.code && !picture.total && rows.length === 1 && rows[0].cells[0].length <= 95);
+	/** A document lies as a page on its ground; an email shows to whom, subject and beginning. Both are cropped at the bottom. */
+	const paper = $derived(picture.layout === 'document' || picture.layout === 'mail' ? picture.layout : undefined);
 	/** What was searched for says nothing the title below does not say; the results stand for themselves. Under a label there is room for the points alone. */
 	const spoken = $derived((picture.layout === 'results' || (labelled && !table)) && rows.length > 1 ? undefined : picture.heading);
 	/** Words that stand alone on the tint; everything else is written on a page. */
 	const open = $derived(
 		Boolean(command) ||
 			lone ||
-			['number', 'quote', 'question'].includes(picture.layout) ||
+			['number', 'quote', 'question', 'app'].includes(picture.layout) ||
 			(picture.layout === 'text' && rows.length < 2 && (picture.heading?.length ?? 0) <= 95)
 	);
 	const heading = $derived(spoken ?? (lone ? rows[0].cells[0] : ''));
@@ -160,6 +162,14 @@
 	<span class="dp-one">{picture.figure ? one.replaceAll(' ', '\u00a0') : breakable(oneText, 12)}</span>
 	{#if command}
 		<span class="dp-say"><span class="dp-cmd">{command.replaceAll('-', '-\u2060')}</span></span>
+	{:else if paper}
+		<span class="dp-paper">
+			{#if paper === 'mail' && rows[0]?.strong}<span class="dp-to">{$text('embeds.mail.to')} <b>{rows[0].cells[0]}</b></span>{/if}
+			{#if picture.heading}<span class="dp-title">{breakable(picture.heading, 16)}</span>{/if}
+			{#each paper === 'mail' && rows[0]?.strong ? rows.slice(1) : rows as row, i (i)}
+				<span class="dp-text" class:dp-sub-title={row.strong}>{breakable(row.cells[0], 16)}</span>
+			{/each}
+		</span>
 	{:else if open}
 		<span class="dp-say">
 			{#if picture.figure}<span class="dp-fig">{picture.figure}</span>{/if}
@@ -454,6 +464,68 @@
 		font-weight: 500;
 	}
 
+	/* a document and an email as drawn by the owner at 330 px: 1 px there is 0.303cqi */
+	.dp.dp-document {
+		background: #cfdcfb;
+	}
+	.dp.dp-mail {
+		background: #fff;
+	}
+	.dp-paper {
+		position: absolute;
+		inset: 0;
+		padding: 4.55cqi 5.76cqi;
+		overflow: hidden;
+		background: #fff;
+		color: #17191e;
+		overflow-wrap: break-word;
+	}
+	.dp-document .dp-paper {
+		inset: 6.06cqi 10.3cqi 0;
+		padding: 5.15cqi 5.76cqi;
+		border-radius: 2.12cqi 2.12cqi 0 0;
+		box-shadow: 0 1.52cqi 4.85cqi #0003;
+	}
+	.dp-title {
+		font-size: 6.36cqi;
+		font-weight: 700;
+		line-height: 1.2;
+	}
+	.dp-text {
+		font-size: 4.24cqi;
+		line-height: 1.45;
+	}
+	.dp-text + .dp-text {
+		margin-top: 1.2cqi;
+	}
+	.dp-paper .dp-sub-title {
+		margin: 2.73cqi 0 0.9cqi;
+		color: #3553c4;
+		font-weight: 700;
+	}
+	.dp-document .dp-title + .dp-text:not(.dp-sub-title) {
+		margin-top: 2.4cqi;
+	}
+	.dp-mail .dp-title {
+		margin: 3.03cqi 0 1.82cqi;
+		font-size: 5.76cqi;
+	}
+	.dp-mail .dp-text {
+		font-size: 4.39cqi;
+	}
+	.dp-to {
+		padding-bottom: 2.42cqi;
+		border-bottom: 1px solid #e3e5ea;
+		color: #5a6480;
+		font-size: 4.24cqi;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.dp-to b {
+		color: #17191e;
+	}
+
 	/* the quiet last line: how many rows or steps the card has no room for */
 	.dp-page > .dp-more {
 		color: var(--soft);
@@ -695,6 +767,20 @@
 	}
 	/* small cards: the term says enough, what follows it would only be cut */
 	@container (max-width: 259px) {
+		/* a page and an email keep letters that can be read; less of them is seen */
+		.dp-document .dp-paper {
+			inset-inline: 6cqi;
+		}
+		.dp-title,
+		.dp-mail .dp-title {
+			font-size: 7.6cqi;
+		}
+		.dp-text,
+		.dp-mail .dp-text,
+		.dp-to {
+			font-size: 6.2cqi;
+			line-height: 1.35;
+		}
 		.dp-row.dp-over,
 		.dp-full {
 			display: none;

@@ -157,7 +157,7 @@ describe('single results', () => {
 	// contract-test: tooling
 	it('draws a letter, a recipe and a reminder', () => {
 		expect(make('mail-email', { subject: 'Rent', receiver: 'Ada', content: 'Hi Ada,\n\nthe keys are here.' })).toMatchObject({
-			layout: 'mail', heading: 'Rent', rows: [{ cells: ['Ada'] }, { cells: ['Hi Ada'] }, { cells: ['the keys are here'] }]
+			layout: 'mail', heading: 'Rent', rows: [{ cells: ['Ada'], strong: true }, { cells: ['Hi Ada,'] }, { cells: ['the keys are here.'] }]
 		});
 		expect(make('nutrition-recipe', { title: 'Soup', ingredients: [{ name: 'Lentils', amount: '200', unit: 'g' }, { amount: '1' }] })).toMatchObject({
 			layout: 'recipe', heading: 'Soup', rows: [{ cells: ['Lentils', '200 g'] }]
@@ -168,14 +168,25 @@ describe('single results', () => {
 	});
 
 	// contract-test: tooling
-	it('prefers the list of a document over its paragraphs', () => {
+	it('draws a document from its top, with its headings, paragraphs and points in their order', () => {
 		const blocks = [
 			{ type: 'heading', text: 'Moving' },
 			{ type: 'paragraph', runs: [{ text: 'Start ' }, { text: 'early.' }] },
+			{ type: 'heading', text: 'To pack' },
 			{ type: 'list', items: ['Boxes', 'Van'] }
 		];
-		expect(make('docs-doc', { docx_model: { blocks } })).toMatchObject({ layout: 'list', heading: 'Moving', rows: [{ cells: ['Boxes'] }, { cells: ['Van'] }] });
-		expect(make('docs-doc', { docx_model: { blocks: blocks.slice(0, 2) } })).toMatchObject({ layout: 'text', rows: [{ cells: ['Start early'] }] });
+		expect(make('docs-doc', { docx_model: { blocks } })).toMatchObject({
+			layout: 'document',
+			heading: 'Moving',
+			rows: [{ cells: ['Start early.'] }, { cells: ['To pack'], strong: true }, { cells: ['• Boxes'] }, { cells: ['• Van'] }]
+		});
+		expect(make('docs-doc', { docx_model: { blocks: blocks.slice(0, 2) } })).toMatchObject({ layout: 'document', rows: [{ cells: ['Start early.'] }] });
+	});
+
+	// contract-test: tooling
+	it('draws an app without a stored picture by its name', () => {
+		expect(make('code-application', { name: 'Focus timer', framework: 'svelte' })).toMatchObject({ layout: 'app', heading: 'Focus timer' });
+		expect(make('code-application', {})).toBeUndefined();
 	});
 
 	// contract-test: tooling

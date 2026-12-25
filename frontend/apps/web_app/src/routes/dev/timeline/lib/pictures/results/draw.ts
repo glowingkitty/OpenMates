@@ -8,6 +8,7 @@ import { shorten, withoutLoneQuote } from '../answer/words';
 import { isContent, journey, records, text, type Content } from './fields';
 import { DATED, lineOf } from './rows';
 import {
+	appDrawing,
 	calculationDrawing,
 	calendarDrawing,
 	codeDrawing,
@@ -26,6 +27,11 @@ import {
 const HEADING = 60;
 const CELL = 38;
 const MAX_ROWS = 6;
+/** Letters of a paragraph on a page or in an email; the card ends before them. */
+const PARAGRAPH = 260;
+/** A document and an email stand there as they were written, with the full stop at the end of a paragraph. */
+const paragraph = (text: string): string => (text.trim().length <= PARAGRAPH ? text.trim() : shorten(text, PARAGRAPH));
+const PAPER: ReadonlySet<string> = new Set(['mail', 'document']);
 
 export interface Parsers {
 	/** The app's sheet parser, with calculated formulas. */
@@ -49,6 +55,7 @@ const flight: Single = (c, _parse, locale) => routeDrawing(c, locale);
 const SINGLE: Record<string, Single> = {
 	'sheets-sheet': sheet,
 	'code-code': code,
+	'code-application': appDrawing,
 	'mail-email': mailDrawing,
 	'nutrition-recipe': recipeDrawing,
 	'docs-doc': documentDrawing,
@@ -100,6 +107,9 @@ const VERBATIM = new Set(['app:math:calculate', 'code-code']);
 /** Results are often stored with links and stress as markdown; a card shows only the words. */
 const words = (raw: string): string => withoutLoneQuote(plain(raw)) || (/^https?:\/\/\S+$/.test(raw) ? raw : '');
 
+/** A record of something done or read; what it holds is no result of the answer. */
+export const isRecord = (key: string): boolean => NO_RESULT.test(key);
+
 /** The drawing of a result, or undefined when it holds nothing that can be read. */
 export function draw(
 	result: { key: string; content: Content },
@@ -109,7 +119,7 @@ export function draw(
 	locale?: string
 ): DrawnPicture | undefined {
 	const { key, content } = result;
-	if (NO_RESULT.test(key)) return undefined;
+	if (isRecord(key)) return undefined;
 	const drawing = SINGLE[key]
 		? SINGLE[key](content, parse, locale)
 		: key.startsWith('app:')
@@ -117,10 +127,11 @@ export function draw(
 			: undefined;
 	if (!drawing) return undefined;
 	const said = VERBATIM.has(key) ? (raw: string) => raw : words;
+	const cell = PAPER.has(drawing.layout) ? paragraph : (text: string) => shorten(text, CELL);
 	return {
 		...drawing,
 		heading: drawing.heading ? shorten(said(drawing.heading), HEADING) : undefined,
-		rows: drawing.rows?.slice(0, MAX_ROWS).map((r) => ({ ...r, cells: r.cells.map((cell) => shorten(said(cell), CELL)) })),
+		rows: drawing.rows?.slice(0, MAX_ROWS).map((r) => ({ ...r, cells: r.cells.map((raw) => cell(said(raw))) })),
 		tint
 	};
 }

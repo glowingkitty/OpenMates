@@ -27,6 +27,8 @@ const NAME_CODE = `${FIRST_CODE} ${LAST_CODE}`;
 const REAL = ['Jana', 'Wolff', MAIL];
 const CHECKED_MS = 90_000;
 
+/** Two e-mails in one answer: the last one is its picture, the first one stays among the words. */
+const DRAFT_ID = randomUUID();
 const RESULT_ID = randomUUID();
 const CHAT: FinishedChat = {
 	id: randomUUID(),
@@ -35,9 +37,12 @@ const CHAT: FinishedChat = {
 	hidden: [{ placeholder: FIRST_CODE, original: 'Jana', type: 'PERSON_NAME' }, { placeholder: LAST_CODE, original: 'Wolff', type: 'PERSON_NAME' }, { placeholder: MAIL_CODE, original: MAIL, type: 'EMAIL' }],
 	icon: 'mail',
 	category: 'general_knowledge',
-	answer: `\`\`\`json\n${JSON.stringify({ type: 'mail-email', embed_id: RESULT_ID })}\n\`\`\`\n\nThe mail to ${NAME_CODE} is ready.`,
+	answer: `${[DRAFT_ID, RESULT_ID].map((id) => `\`\`\`json\n${JSON.stringify({ type: 'mail-email', embed_id: id })}\n\`\`\``).join('\n\n')}\n\nThe mail to ${NAME_CODE} is ready.`,
 	at: Math.floor(Date.now() / 1000) - 900,
 	embeds: [{
+		id: DRAFT_ID, type: 'mail-email', appId: 'mail', skillId: 'email',
+		content: { receiver: MAIL_CODE, subject: 'A short hello', content: `Hi ${NAME_CODE},\nhow is the garden?`, footer: '', status: 'finished' }
+	}, {
 		id: RESULT_ID, type: 'mail-email', appId: 'mail', skillId: 'email',
 		content: { receiver: MAIL_CODE, subject: 'The garden', content: `Hi ${NAME_CODE},\nthe herbs on the balcony are doing well.`, footer: '', status: 'finished' }
 	}]
@@ -133,7 +138,7 @@ test('timeline: what was hidden from the AI is shown as written, and still does 
 		const said = answer.getByText('Jana', { exact: true }).first();
 		const looks = await said.evaluate((el: Element) => [el, el.parentElement ?? el].map((one) => `${getComputedStyle(one).color} ${getComputedStyle(one).fontWeight}`));
 		expect(looks[0], 'the name in the answer looks like the words around it').toBe(looks[1]);
-		const result = answer.getByTestId('embed-preview');
+		const result = answer.getByTestId('embed-preview').filter({ hasText: 'A short hello' });
 		await expect(result).toContainText(MAIL, { timeout: 30_000 });
 		await expect(result).toContainText(`Hi ${NAME},`);
 		const word = result.getByText('Jana', { exact: true });
@@ -144,6 +149,8 @@ test('timeline: what was hidden from the AI is shown as written, and still does 
 		await expect(above).toHaveAttribute('data-made', 'drawn', { timeout: 30_000 });
 		await expect(above).toContainText(MAIL);
 		await expect(above).toContainText(NAME);
+		await expect(above, 'the last e-mail is the picture').toContainText('The garden');
+		await expect(answer.getByTestId('embed-preview'), 'and does not stand below it again').toHaveCount(1);
 		await expect(page.getByTestId('tl-chat-thread'), 'no code is left to see').not.toContainText(/PERSON_NAME|EMAIL_1/);
 		for (const [device, size] of SIZES) {
 			await page.setViewportSize(size);

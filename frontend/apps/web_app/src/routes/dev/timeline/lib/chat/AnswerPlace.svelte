@@ -15,6 +15,7 @@
 	import { pictureOf } from '../data/cardPictures.svelte';
 	import CardPic from '../timeline/CardPic.svelte';
 	import { onlyWords } from './onlyWords';
+	import { watchPreview } from './ownPreview';
 	import { pictureOfAnswer, sameLook, type MadePicture } from './answerPicture';
 	import type { ThreadMessage } from './thread.svelte';
 	import { S } from './strings';
@@ -117,7 +118,31 @@
 	});
 	$effect(() => () => untrack(() => made?.release()));
 
+	/** A tap in the first moment, when it is not known yet what this answer made, waits for that and opens it. */
+	const OPEN_AT_LATEST_MS = 1500;
+	let early: ReturnType<typeof setTimeout> | undefined;
+	function open(): void {
+		clearTimeout(early);
+		early = undefined;
+		onOpen(made);
+	}
+	function tap(): void {
+		if (made || message?.streaming) return open();
+		early ??= setTimeout(open, OPEN_AT_LATEST_MS);
+	}
+	$effect(() => {
+		if (made && early !== undefined) untrack(open);
+	});
+	$effect(() => () => clearTimeout(early));
+
 	const picture = $derived(made?.picture);
+	/** An app has no stored picture yet; the place waits quietly only while its preview really runs. */
+	const app = $derived(picture?.kind === 'app' && !picture.url ? made?.from : undefined);
+	let comes = $state(false);
+	$effect(() => {
+		comes = false;
+		return app ? watchPreview(card.chatId ?? card.id, app, (now) => (comes = now)) : undefined;
+	});
 	/** The card shows this answer's own picture now, so the change to it is not seen. */
 	const same = $derived(base && sameLook(cardPicture, picture));
 	/** Without a picture, or with sentences alone, the card has only words to show; they never stand above an answer. */
@@ -130,8 +155,7 @@
 <button
 	class="place tl-glide"
 	class:anchor={base}
-	onclick={() => onOpen(made)}
-	data-testid={newest ? 'tl-chat-picture' : 'tl-answer-picture'}
+	onclick={tap} data-testid={newest ? 'tl-chat-picture' : 'tl-answer-picture'}
 	bind:this={
 		() => own,
 		(node) => {
@@ -152,9 +176,10 @@
 		{#key picture}
 			<span class="layer" in:fade={{ duration: same ? 0 : duration }}>
 				{#if picture.url}
-					<span class="layer shot" class:page={picture.kind === 'web_page' || picture.kind === 'text'} style:background-image={`url("${picture.url}")`}></span>
+					<span class="layer shot" class:page={['web_page', 'text', 'app'].includes(picture.kind)} style:background-image={`url("${picture.url}")`}></span>
 					{#if picture.source}<span class="from">{picture.source}</span>{/if}
 				{:else if drawn}<DrawnPic picture={drawn} chat={card.chatId} />{/if}
+				{#if comes}<span class="layer quiet" data-testid="tl-app-comes"></span>{/if}
 			</span>
 		{/key}
 	{/if}

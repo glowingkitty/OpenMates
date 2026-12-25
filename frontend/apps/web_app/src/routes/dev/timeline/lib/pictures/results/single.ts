@@ -45,8 +45,8 @@ export function mailDrawing(c: Content): Drawing | undefined {
 	const subject = text(c, 'subject');
 	const body = typeof c.content === 'string' ? c.content.split(/\n+/).map((l) => l.trim()).filter(Boolean) : [];
 	if (!subject && body.length === 0) return undefined;
-	const who = text(c, 'from', 'receiver');
-	return { layout: 'mail', heading: subject || undefined, rows: rows([...(who ? [[who]] : []), ...body.map((l) => [l])]) };
+	const who = text(c, 'receiver');
+	return { layout: 'mail', heading: subject || undefined, rows: [...(who ? [{ cells: [who], strong: true }] : []), ...rows(body.map((l) => [l]))] };
 }
 
 export function recipeDrawing(c: Content): Drawing | undefined {
@@ -61,20 +61,28 @@ export function recipeDrawing(c: Content): Drawing | undefined {
 	return { layout: 'recipe', heading, rows: rows(parts.length || !minutes ? parts : [[`${minutes} min`]]) };
 }
 
-/** Heading and first list or paragraphs of a stored document. */
+/** An app made of several files, by its name; the answer's words come from the caller. */
+export function appDrawing(c: Content): Drawing | undefined {
+	const heading = text(c, 'name', 'title');
+	return heading ? { layout: 'app', heading } : undefined;
+}
+
+/** A stored document from its top: title, then headings (`strong`), paragraphs and points as they follow each other. */
 export function documentDrawing(c: Content): Drawing | undefined {
 	const blocks = isContent(c.docx_model) ? records(c.docx_model.blocks) : [];
 	const words = (b: Content): string =>
 		text(b, 'text') || records(b.runs).map((r) => (typeof r.text === 'string' ? r.text : '')).join('').trim();
 	const first = blocks.find((b) => b.type === 'heading' && words(b));
 	const heading = text(c, 'title') || (first ? words(first) : '');
-	const listed = blocks.find((b) => b.type === 'list' && Array.isArray(b.items) && b.items.length > 1);
-	const items = (Array.isArray(listed?.items) ? listed.items : []).filter((i): i is string => typeof i === 'string');
-	const said = blocks.filter((b) => b.type === 'paragraph').flatMap((b) => sentences(words(b)));
-	if (!heading && items.length === 0 && said.length === 0) return undefined;
-	return items.length
-		? { layout: 'list', heading: heading || undefined, rows: rows(items.map((i) => [i])) }
-		: { layout: 'text', heading: heading || undefined, rows: rows(said.map((s) => [s])) };
+	const body = blocks.flatMap((b): Rows => {
+		if (b.type === 'list') return rows((Array.isArray(b.items) ? b.items : []).filter((i): i is string => typeof i === 'string' && !!i.trim()).map((i) => [`• ${i}`]));
+		const said = words(b);
+		// The title is not said a second time below itself.
+		if (!said || said === heading) return [];
+		return b.type === 'heading' ? [{ cells: [said], strong: true }] : b.type === 'paragraph' ? rows([[said]]) : [];
+	});
+	if (!heading && body.length === 0) return undefined;
+	return { layout: 'document', heading: heading || undefined, rows: body };
 }
 
 interface Stop {

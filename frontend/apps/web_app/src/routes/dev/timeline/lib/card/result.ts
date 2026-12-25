@@ -1,8 +1,9 @@
 /**
  * The newest result of a chat, found in its real answers on this device. Walks the assistant
- * messages from the newest back and resolves their embeds through the existing embed store:
- * the newest picture, page, video, map or chart wins; without one, the newest other embed;
- * without any embed there is no result and the card shows the answer's words instead.
+ * messages from the newest back and resolves their embeds through the existing embed store. The
+ * newest answer that has a result decides; in it what it made goes first (pictures/made.ts), then a
+ * picture, page, video, map or chart, then any other embed. Without any embed there is no result
+ * and the card shows the answer's words instead.
  * Pictures and videos are decrypted by the existing media loaders; everything else is drawn by the
  * existing embed preview, so nothing about the content is re-implemented or made up here.
  * The search itself (`embedsNewestFirst`, `isVisual`) also finds the picture of a card on the
@@ -24,6 +25,9 @@ import { hasMediaEncryptionMetadata } from '@openmates/ui/src/services/encryptio
 import { stripVoiceDeliveryCues } from '@openmates/ui/src/message_parsing/voiceDeliveryCues';
 import type { ThreadMessage } from '../chat/thread.svelte';
 import { VISUAL_KINDS, type ResultKind } from '../core/types';
+import { APP, isMade, madeFirst } from '../pictures/made';
+import { isRecord } from '../pictures/results/draw';
+import { appScreenshot } from '../pictures/real/appScreenshot';
 
 /** Where a made video lies and how it is decrypted on this device. */
 export interface VideoSource {
@@ -92,6 +96,7 @@ export function wordsOf(markdown: string): string {
 }
 
 function kindOf(key: string): ResultKind {
+	if (key === APP) return 'app';
 	if (/video/.test(key)) return 'video';
 	if (/^web-website|^news-article/.test(key)) return 'web_page';
 	if (/map/.test(key)) return 'map';
@@ -116,7 +121,7 @@ export async function openEmbed(embedId: string, read: EmbedReader): Promise<Ope
 	if (!embed || embed.status !== 'finished') return null;
 	const content = (await decodeToonContent(embed.content)) ?? {};
 	const key = resolveRegistryKey(embed.type, content) ?? embed.type;
-	const title = text(content.title) || text(content.filename) || text(content.prompt);
+	const title = text(content.title) || (key === APP && text(content.name)) || text(content.filename) || text(content.prompt);
 	const isPicture = /image/.test(embed.type) || text(content.app_id) === 'images';
 	let kind = kindOf(key);
 	if (isPicture && cardImageFile(content.files as StoredImageFiles | undefined) && text(content.aes_key)) kind = 'image';
@@ -152,6 +157,27 @@ export async function* embedsNewestFirst<M extends AnswerMessage>(
 	}
 }
 
+/** The results of each answer, newest answer first; answers without any are left out. Stops after `MAX_EMBEDS`. */
+export async function* answersNewestFirst<M extends AnswerMessage>(
+	messages: M[],
+	read: EmbedReader
+): AsyncGenerator<{ message: M; embeds: OpenedEmbed[] }> {
+	let looked = 0;
+	for (let i = messages.length - 1; i >= 0 && looked < MAX_EMBEDS; i--) {
+		const embeds: OpenedEmbed[] = [];
+		for await (const { embed } of embedsNewestFirst([messages[i]], read)) embeds.push(embed);
+		looked += embeds.length;
+		if (embeds.length > 0) yield { message: messages[i], embeds };
+	}
+}
+
+/** What stands for an answer; undefined when it only read or did something. */
+export function resultOf(embeds: OpenedEmbed[]): OpenedEmbed | undefined {
+	const [first] = madeFirst(embeds);
+	if (first && isMade(first)) return first;
+	return embeds.find(isVisual) ?? embeds.find((embed) => !isRecord(embed.key));
+}
+
 /** Loads what the opened card needs to show the embed large. */
 async function loadResult(embed: OpenedEmbed): Promise<CardResult> {
 	const { embedId, title, kind, key, content } = embed;
@@ -167,6 +193,11 @@ async function loadResult(embed: OpenedEmbed): Promise<CardResult> {
 			file,
 			file.format
 		);
+		return { kind, embedId, title, image };
+	}
+	const shot = kind === 'app' ? appScreenshot(content) : undefined;
+	if (shot) {
+		const image = await fetchAndDecryptImage(shot.baseUrl, shot.s3Key, shot.aesKey, shot.nonce, shot.file);
 		return { kind, embedId, title, image };
 	}
 	if (kind === 'web_page' && text(content.language).toLowerCase() === 'html') {
@@ -194,17 +225,14 @@ export async function newestResult(
 	messages: ThreadMessage[],
 	onFound: (found: FoundResult | null) => void
 ): Promise<CardResult | null> {
-	let other: { embed: OpenedEmbed; message: ThreadMessage } | null = null;
-	for await (const found of embedsNewestFirst(messages, (id) => resolveEmbed(id))) {
-		if (isVisual(found.embed)) {
-			other = found;
-			break;
-		}
-		other ??= found;
+	for await (const { message, embeds } of answersNewestFirst(messages, (id) => resolveEmbed(id))) {
+		const embed = resultOf(embeds);
+		if (!embed) continue;
+		onFound({ kind: embed.kind, embedId: embed.embedId, answerId: message.id });
+		return { ...(await loadResult(embed)), answerId: message.id };
 	}
-	onFound(other && { kind: other.embed.kind, embedId: other.embed.embedId, answerId: other.message.id });
-	if (!other) return null;
-	return { ...(await loadResult(other.embed)), answerId: other.message.id };
+	onFound(null);
+	return null;
 }
 
 /** Address of the web page an embed shows; undefined for everything else. */

@@ -15,7 +15,8 @@ vi.mock('@openmates/ui/src/components/embeds/images/imageEmbedCrypto', () => ({ 
 vi.mock('@openmates/ui/src/services/embedResolver', () => ({ resolveEmbed: async () => null, resolveEmbedForOpen: async () => null }));
 vi.mock('@openmates/ui/src/utils/imageProxy', () => ({ MAX_WIDTH_PREVIEW_THUMBNAIL: 520, proxyImage: (url: string) => url }));
 vi.mock('../card/result', () => ({
-	embedsNewestFirst: async function* () {},
+	answersNewestFirst: async function* () {},
+	embedIdsOf: () => [],
 	isVisual: () => false,
 	openEmbed: async () => undefined,
 	wordsOf: (text: string) => text

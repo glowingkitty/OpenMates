@@ -39,7 +39,7 @@
 	/** A kept picture stands there at once: nothing stood there before it. */
 	const softly = () => ({ duration: madeNow || filled ? duration : 0 });
 	/** Pages start at the top; pictures and maps are seen from their middle. */
-	const page = $derived(picture?.kind === 'text' || picture?.kind === 'web_page');
+	const page = $derived(!!picture && ['text', 'web_page', 'app'].includes(picture.kind));
 	/** A reminder has its bell below: Glyph has none. */
 	const SYMBOL: Record<Exclude<TimelineCard['source'], 'reminder'>, string> = {
 		chat: 'ch',

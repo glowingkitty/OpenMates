@@ -39,7 +39,9 @@ export type DrawnLayout =
 	| 'route'
 	| 'events'
 	| 'recipe'
-	| 'mail';
+	| 'mail'
+	| 'document'
+	| 'app';
 
 /**
  * Real content of a chat, drawn large like a cropped document (prototype: `tax`, `lease`,
