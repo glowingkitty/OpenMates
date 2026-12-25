@@ -20,7 +20,8 @@
 	import type { CardPicture, DonePoint, TimelineCard } from '../core/types';
 	import { cardName, holdGlide, landed, openChatOf } from '../core/nav.svelte';
 	import type { AnswerSource } from '../card/answered';
-	import { namesFrom } from '../data/hiddenNames';
+	import { hiddenBy, namesFrom } from '../data/hiddenNames';
+	import { chatOfWords, plainWords, showHiddenInResults } from './hiddenInResults';
 	import { hiddenIn, onlyTells } from './hiddenMarks';
 	import { setBarSmall } from '../input/inputState.svelte';
 	import { activityLine, appName, helperChats, tellsSteps, type HelperChat } from './activity';
@@ -221,16 +222,24 @@
 	const firstAt = $derived(Math.max(0, items.findIndex((i) => i.id === 'picture')));
 	const newestPlace = $derived(items.findLast((i) => i.place)?.id);
 
-	/** The answers' words by message id; read again when an embed of this chat arrives. */
+	const names = $derived(namesFrom(thread.messages));
+	/** As text, so that a growing answer does not set the same details again with every word. */
+	const hiddenText = $derived(JSON.stringify(hiddenBy(thread.messages)));
+	const hiddenHere = $derived<ReturnType<typeof hiddenBy>>(JSON.parse(hiddenText));
+	$effect(() => showHiddenInResults(hiddenHere));
+
+	/**
+	 * The answers' words by message id; read again when an embed of this chat arrives. They keep the
+	 * stand-ins: the message view writes what it gets into the browser's log, and puts the names back itself.
+	 */
 	const answers = $derived.by(() => {
 		void thread.embedTick;
 		const isHere = (ref: string): boolean => !!embedStore.resolveByRef(decodeURIComponent(ref));
-		const names = namesFrom(thread.messages);
 		const shown: Record<string, string> = {};
 		for (const m of thread.messages) {
 			if (m.role !== 'assistant') continue;
 			const waits = (id: string): boolean => !looks[id] || (m.streaming && looks[id].look === 'visual');
-			shown[m.id] = shownWords(names(m.content), { pictured: pictured[m.id], waits, isHere });
+			shown[m.id] = shownWords(m.content, { pictured: pictured[m.id], waits, isHere });
 		}
 		return shown;
 	});
@@ -663,17 +672,17 @@
 	{#snippet answerPlace(id: string, m: ThreadMessage | undefined, first: boolean)}
 		{@const key = m?.id ?? newestDone}
 		{@const glide = glides && (openedPicture ? openedPicture === key : id === newestPlace) ? cardName(card.id, 'open') : undefined}
-		{@const shared = { card, message: m, newest: id === newestPlace, cardPicture, tint, pictured: m && pictured[m.id], waiting: !!m && unknownIn(m), tick: thread.embedTick, glideName: glide, onOpen: (made: MadePicture | undefined) => onAnswerPicture(m?.id, made), onMade, onBare }}
+		{@const shared = { card, message: m, newest: id === newestPlace, cardPicture, tint, pictured: m && pictured[m.id], waiting: !!m && unknownIn(m), names, tick: thread.embedTick, glideName: glide, onOpen: (made: MadePicture | undefined) => onAnswerPicture(m?.id, made), onMade, onBare }}
 		{#if first}<AnswerPlace {...shared} base bind:el={box} />{:else}<AnswerPlace {...shared} base={false} />{/if}
 	{/snippet}
 
 	{#snippet row({ id, message: m, place: isPlace }: Item)}
 		{#if m?.role === 'user'}
-			{@const said = askedWords(namesFrom([m])(m.content))}
-			{@const hidden = hiddenIn(m, said)}
+			{@const said = askedWords(m.content)}
+			{@const hidden = hiddenIn(m, namesFrom([m])(said))}
 			<div class="bubble-me" class:sizing={m.id === sizing} style:--w="{width}px" class:shows={pictures[m.id]?.length > 0} data-testid="tl-msg-user" use:onlyTells>
 				{@render messagePictures(m)}
-				{#if said}<ReadOnlyMessage content={said} role="user" chatId={hidden.length > 0 && !namesEmbed(said) ? '' : (thread.chatId ?? '')} piiMappings={hidden} piiRevealed selectable on:message-embed-click={(e) => openResultMenu(e.detail, m.id)} />{/if}
+				{#if said}<ReadOnlyMessage content={said} role="user" chatId={chatOfWords(said, hidden, thread.chatId)} piiMappings={hidden} piiRevealed selectable on:message-embed-click={(e) => openResultMenu(e.detail, m.id)} />{/if}
 			</div>
 		{:else if isPlace || (m && speaks(m))}
 			<div class="bubble-answer" class:first={isPlace === 'first'} class:sizing={!!m && m.id === sizing} style:--w="{width}px" data-testid="tl-answer-bubble">
@@ -682,11 +691,13 @@
 					<div class="said">
 						{@render stepsLine(m)}
 						{#if answers[m.id]}
-							<div class="ai" use:fitTables data-testid="tl-msg-assistant" data-streaming={m.streaming}>
+							<div class="ai" use:fitTables use:plainWords use:onlyTells data-testid="tl-msg-assistant" data-streaming={m.streaming}>
 								<ReadOnlyMessage
 									content={answers[m.id]}
 									role="assistant"
-									chatId={thread.chatId ?? ''}
+									chatId={chatOfWords(answers[m.id], hiddenHere, thread.chatId)}
+									piiMappings={hiddenHere}
+									piiRevealed
 									isStreaming={m.streaming}
 									_embedUpdateTimestamp={thread.embedTick}
 									selectable
@@ -900,6 +911,19 @@
 		line-height: 1.5;
 		text-align: left;
 		font-weight: 400;
+	}
+	/* A word hidden from the AI is plain in an answer; in an e-mail of it the press goes to the e-mail (see plainWords). */
+	.ai :global(.read-only-message .pii-restored.pii-revealed) {
+		background: none;
+		color: inherit;
+		font-weight: inherit;
+		padding: 0;
+		cursor: inherit;
+	}
+	.ai :global(button.sensitive-text) {
+		color: inherit;
+		font-weight: inherit;
+		pointer-events: none;
 	}
 	/* A private detail the AI did not get: marked as in the text field (values as drawn), nothing to press. */
 	.bubble-me :global(.read-only-message .pii-restored.pii-revealed) {

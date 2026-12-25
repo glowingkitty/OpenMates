@@ -57,14 +57,15 @@ async function drawable(url: string): Promise<boolean> {
 
 /**
  * `pictured`: a page, map or chart of this answer that is left out of its words. Any other one
- * that stands in the words already is not shown a second time above them.
+ * that stands in the words already is not shown a second time above them. `names` puts back what was
+ * hidden from the AI, for this screen only.
  */
 export async function pictureOfAnswer(
 	message: ThreadMessage,
-	from: { chatId: string; tint: string; title: string; pictured: string | undefined },
+	from: { chatId: string; tint: string; title: string; pictured: string | undefined; names: (text: string) => string },
 	signal: AbortSignal
 ): Promise<MadePicture | undefined> {
-	const { chatId, tint, title, pictured } = from;
+	const { chatId, tint, title, pictured, names } = from;
 	let missing = false;
 	const read: EmbedReader = async (id) => {
 		const embed =
@@ -128,9 +129,9 @@ export async function pictureOfAnswer(
 	}
 	if (signal.aborted) return undefined;
 	const release = (): void => {};
-	const made = result && (await resultPicture(result, tint, read));
+	const made = result && (await resultPicture(result, tint, read, names));
 	if (says(made)) return { picture: { kind: 'text', drawn: made }, from: result?.embedId, opens: pictured, missing, release };
-	const words = answerPicture(wordsOf(message.content), tint);
+	const words = answerPicture(wordsOf(names(message.content)), tint);
 	// An answer of nothing but a file has no words; its place then has the name of the chat.
 	const drawn: DrawnPicture = says(words) ? words : { layout: 'text', heading: title, tint };
 	return { picture: { kind: 'text', drawn }, from: pictured, opens: pictured, missing, release };

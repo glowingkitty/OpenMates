@@ -1,6 +1,6 @@
 // contract-test-file: tooling
 import { describe, expect, it, vi } from 'vitest';
-import { namesFrom } from './hiddenNames';
+import { namesFrom, withNames } from './hiddenNames';
 
 // The unit tests do not know the package's name: this is the real file, not a stand-in.
 vi.mock('@openmates/ui/src/components/enter_message/services/piiDetectionService', () =>
@@ -26,6 +26,12 @@ describe('names hidden from the AI', () => {
 	it('are put back in an answer that repeats them, whichever message hid them', () => {
 		const restore = namesFrom([question, { role: 'assistant' }, { role: 'user' }]);
 		expect(restore(`1. ${LAST} was born in Ulm\n2. ${LAST} moved to Munich`)).toBe('1. Einstein was born in Ulm\n2. Einstein moved to Munich');
+	});
+
+	it('are put back everywhere in a result, and the result itself keeps the stand-ins', () => {
+		const stored = { receiver: LAST, count: 2, lines: [{ text: `Hi ${FIRST}` }, null] };
+		expect(withNames(stored, namesFrom([question]))).toEqual({ receiver: 'Einstein', count: 2, lines: [{ text: 'Hi Albert' }, null] });
+		expect(stored.receiver).toBe(LAST);
 	});
 
 	it('leave a message without hidden details as it is', () => {

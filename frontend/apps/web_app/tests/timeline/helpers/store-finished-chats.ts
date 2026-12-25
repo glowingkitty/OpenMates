@@ -36,6 +36,8 @@ export interface FinishedChat {
 	icon: string;
 	category: string;
 	question: string;
+	/** What stands in the question for private details; stored encrypted beside it, as a client does. */
+	hidden?: { placeholder: string; original: string; type: string }[];
 	/** Empty: the question is still without an answer (such a chat cannot have results). */
 	answer: string;
 	/** Messages between the question and the answer, oldest first, for a chat longer than one page. */
@@ -87,6 +89,7 @@ const { readFileSync } = require('node:fs');
 		await ws.sendAsync('encrypted_chat_metadata', {
 			chat_id: chat.id, message_id: userId, team_id: null, created_at: chat.at - history.length,
 			encrypted_content: await encrypt(chat.question, chatKey),
+			...(chat.hidden ? { encrypted_pii_mappings: await encrypt(JSON.stringify(chat.hidden), chatKey) } : {}),
 			encrypted_sender_name: await encrypt('You', chatKey),
 			encrypted_category: await encrypt(chat.category, chatKey),
 			encrypted_title: await encrypt(chat.title, chatKey),

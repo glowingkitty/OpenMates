@@ -545,7 +545,7 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 			.map((m) => wordsOf(named(m.content)))
 			.filter(Boolean)
 			.reverse();
-		const picture = [result && (await resultPicture(result, chatId, read)), cardAnswer(answers, chatId)].find(says);
+		const picture = [result && (await resultPicture(result, chatId, read, named)), cardAnswer(answers, chatId)].find(says);
 		if (gone()) return;
 		// The picture a chat had says more than a title, also when what it was made from is too far back to be found.
 		const had = before?.picture;

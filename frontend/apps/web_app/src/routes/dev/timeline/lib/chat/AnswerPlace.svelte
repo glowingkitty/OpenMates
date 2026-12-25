@@ -28,6 +28,7 @@
 		tint,
 		pictured,
 		waiting,
+		names,
 		tick,
 		glideName,
 		onOpen,
@@ -47,6 +48,8 @@
 		pictured: string | undefined;
 		/** It is not known yet whether there is such a one. */
 		waiting: boolean;
+		/** Puts back what this chat hid from the AI. */
+		names: (text: string) => string;
 		/** Rises when an embed of this chat arrives; an incomplete picture is looked for again. */
 		tick: number;
 		glideName: string | undefined;
@@ -89,7 +92,7 @@
 		const finished = near && !waiting && message && !message.streaming && message.content ? message : undefined;
 		if (!finished || untrack(() => made && !made.missing && (made.opens ?? page) === page)) return;
 		const looking = new AbortController();
-		const from = untrack(() => ({ chatId: card.chatId ?? card.id, tint, title: card.title, pictured: page }));
+		const from = untrack(() => ({ chatId: card.chatId ?? card.id, tint, title: card.title, pictured: page, names }));
 		pictureOfAnswer(finished, from, looking.signal).then(
 			(found) => {
 				if (looking.signal.aborted) return found?.release();
