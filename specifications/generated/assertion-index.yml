@@ -83409,12 +83409,12 @@ assertions:
       surface: rest_api
     - &id10307
       path: backend/tests/test_fast_voice_opening.py
-      line: 186
+      line: 188
       name: test_draft_requires_policy_and_a_usable_jev_verdict
       surface: gui.web
     - &id10308
       path: backend/tests/test_fast_voice_opening.py
-      line: 302
+      line: 304
       name: test_exact_file_restatement_requires_matching_request_and_jev
       surface: rest_api
     - &id10309
@@ -214965,47 +214965,47 @@ assertions:
       surface: rest_api
     - &id27019
       path: backend/tests/test_fast_voice_opening.py
-      line: 186
+      line: 188
       name: test_draft_requires_policy_and_a_usable_jev_verdict
       surface: gui.web
     - &id27020
       path: backend/tests/test_fast_voice_opening.py
-      line: 215
+      line: 217
       name: test_solo_must_agree_with_the_normal_route
       surface: gui.web
     - &id27021
       path: backend/tests/test_fast_voice_opening.py
-      line: 235
+      line: 237
       name: test_opening_withheld_while_current_project_safety_is_pending
       surface: gui.web
     - &id27022
       path: backend/tests/test_fast_voice_opening.py
-      line: 256
+      line: 258
       name: test_mercury_timeout_only_falls_back_to_an_allowed_provider
       surface: gui.web
     - &id27023
       path: backend/tests/test_fast_voice_opening.py
-      line: 274
+      line: 276
       name: test_exact_transcript_replacement_does_not_restart_expired_mercury_budget
       surface: rest_api
     - &id27024
       path: backend/tests/test_fast_voice_opening.py
-      line: 302
+      line: 304
       name: test_exact_file_restatement_requires_matching_request_and_jev
       surface: rest_api
     - &id27025
       path: backend/tests/test_fast_voice_opening.py
-      line: 328
+      line: 330
       name: test_private_draft_starts_during_wallet_refresh_and_requires_funding
       surface: gui.web
     - &id27026
       path: backend/tests/test_fast_voice_opening.py
-      line: 360
+      line: 362
       name: test_provisional_jev_reuses_the_existing_call_credit_hold
       surface: rest_api
     - &id27027
       path: backend/tests/test_fast_voice_opening.py
-      line: 391
+      line: 393
       name: test_provisional_opening_requires_exact_final_and_canonical_text
       surface: gui.web
     - &id27028
@@ -216878,12 +216878,12 @@ assertions:
     supporting_tests:
     - &id27259
       path: backend/tests/test_fast_voice_opening.py
-      line: 328
+      line: 330
       name: test_private_draft_starts_during_wallet_refresh_and_requires_funding
       surface: gui.web
     - &id27260
       path: backend/tests/test_fast_voice_opening.py
-      line: 360
+      line: 362
       name: test_provisional_jev_reuses_the_existing_call_credit_hold
       surface: rest_api
     - &id27261

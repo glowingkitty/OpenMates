@@ -29,6 +29,9 @@ MERCURY_OPENING_FIRST_TOKEN_SECONDS = 0.5
 _JOIN_TIMEOUT = 0.8
 _SAFETY_TIMEOUT = 0.7
 _MAX_UTTERANCE_CHARS = 2048
+# Haiku 5.5 thinks by default, and those hidden tokens count against the 48 of
+# this one spoken line: most openings then ended without a single visible word.
+_HAIKU_THINKING = {"type": "disabled"}
 _SPOKEN_SENTENCE = re.compile(r"(?:[^\[\]<>\x00-\x1f.!?。！？]|(?<=\w)\.(?=\w))+[.!?。！？]")
 _OUTLINE = (
     "Write one spoken line of at most eight words in the caller's language for an OpenMates voice call. "
@@ -194,6 +197,7 @@ class VoiceOpeningConnections:
                             # text here never contains any call or account data.
                             await client.messages.create(
                                 model=model, max_tokens=1, system=_haiku_system_prompt(),
+                                thinking=_HAIKU_THINKING,
                                 messages=[{"role": "user", "content": "Hello"}],
                             )
                         except anthropic.APIError as error:
@@ -297,6 +301,7 @@ async def _draft_direct(provider: str, model: str, utterance: str, secrets: Any,
                 turn_timeline.mark("voice_opening_model_request")
                 async with client.messages.stream(
                     model=model, max_tokens=48, system=_haiku_system_prompt(),
+                    thinking=_HAIKU_THINKING,
                     messages=[{"role": "user", "content": utterance}],
                 ) as stream:
                     prefix = ""

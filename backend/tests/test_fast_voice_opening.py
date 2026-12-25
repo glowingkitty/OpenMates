@@ -169,7 +169,9 @@ async def test_opening_reads_a_complete_first_sentence_without_waiting_for_provi
         raise AssertionError("The opening waited for the provider's end event")
 
     @asynccontextmanager
-    async def anthropic_stream(**_):
+    async def anthropic_stream(**sent):
+        # Thinking would spend the 48 tokens before the first spoken word.
+        assert sent["max_tokens"] == 48 and sent["thinking"] == {"type": "disabled"}
         yield SimpleNamespace(text_stream=tokens())
 
     async def mercury_stream(_):
