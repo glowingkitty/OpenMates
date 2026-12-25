@@ -61,6 +61,8 @@
 	const drawing = $derived(!!nav.pen && !!url);
 	/** Width the existing embed preview is drawn for; it is scaled to the picture box. */
 	const LEAF_WIDTH = 300;
+	/** A written page is laid out as in the timeline (pictures/real/realPicture.ts) and scaled, so all of it is there on a phone too. */
+	const PAGE = { width: 1024, height: 640 };
 	let boxWidth = $state(0);
 	const reduced = (): boolean => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -160,8 +162,10 @@
 					<VideoResult source={result.video} title={result.title || card.title} />
 				</div>
 			{:else if result?.html}
-				<div class="pic live" data-testid="tl-result-page">
-					<InteractiveHtmlFrame code={result.html} title={result.title || card.title} interactive />
+				<div class="pic live" bind:clientWidth={boxWidth} data-testid="tl-result-page">
+					<div class="page" style:width="{PAGE.width}px" style:height="{PAGE.height}px" style:transform="scale({boxWidth / PAGE.width || 1})">
+						<InteractiveHtmlFrame code={result.html} title={result.title || card.title} interactive />
+					</div>
 				</div>
 			{:else if result}
 				<div
@@ -270,6 +274,7 @@
 		overflow: hidden auto;
 		background: var(--card);
 	}
+	.page,
 	.leaf > div {
 		transform-origin: 0 0;
 	}

@@ -371,9 +371,16 @@
 	.dp-table .dp-hd {
 		display: none;
 	}
+	/* a short table stands in the middle; one that fills the card starts at the top and is cropped below */
 	.dp-table .dp-page {
 		padding-inline: 6cqi;
 		flex-wrap: nowrap;
+		justify-content: safe center;
+	}
+	/* as much room below as above, given up as soon as the rows need it */
+	.dp-table .dp-page::after {
+		content: '';
+		flex: 0 1 4.5cqi;
 	}
 	.dp-table .dp-cells {
 		display: grid;

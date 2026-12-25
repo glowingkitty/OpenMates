@@ -5,15 +5,20 @@
  * (answers come from the committed reply fixtures): start a chat by typing, open its card,
  * read the chat, send a follow-up, send a picture, answer a question on the question screen, and read the chats on a second device that never held them. Every state is also captured on phone and laptop, light and dark,
  * for the comparison with docs/design-concepts/timeline-2026-12/screens/.
+ * On a phone, a page made for the answer is opened whole, and in the opened chat a table with few
+ * rows stands in the middle of the picture above its answer.
  */
 export {};
 import type { Browser, Page, Route, TestInfo } from '@playwright/test';
 
+const { randomUUID } = require('node:crypto');
 const path = require('node:path');
 const { test, expect } = require('../helpers/cookie-audit');
 const { getTestAccount, withMockMarker } = require('../signup-flow-helpers');
 const { skipWithoutCredentials } = require('../helpers/env-guard');
 const { createIsolatedBrowserContext, declareTestState, loginToTestAccount } = require('../helpers/chat-test-helpers');
+const { settled } = require('./helpers/settled');
+const { storeFinishedChats } = require('./helpers/store-finished-chats');
 
 const { email, password, otpKey } = getTestAccount();
 const PHONE = { width: 390, height: 844 };
@@ -452,6 +457,93 @@ test('timeline card: open, read, follow up, attach, answer a question', async (
 		} finally {
 			await other.close();
 		}
+	});
+
+	expect(pageErrors).toEqual([]);
+});
+
+/** A page as an answer brings it: laid out for a wide screen, its last line near the lower edge. */
+const MADE_PAGE = `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;background:#e3ecdf;color:#1f2b21;font-family:sans-serif}
+main{height:625px;padding:56px;box-sizing:border-box}b{display:block;font-size:190px;line-height:1;color:#2d6a3e}p{font-size:44px;margin:0}</style></head>
+<body><main><p>Eiffel Tower</p><b>330 m</b><p>Paris, France</p></main></body></html>`;
+
+const SMALL_TABLE = `Both trains leave from the main station:
+
+| Train | Leaves | Arrives |
+|---|---|---|
+| ICE 501 | 08:05 | 12:10 |
+| RE 7 | 09:20 | 15:45 |
+
+The first one is faster.`;
+
+// contract-test: tooling
+test('timeline card on a phone: a made page is opened whole, a small table stands in the middle above its answer', async (
+	{ page }: { page: Page },
+	testInfo: TestInfo
+) => {
+	test.setTimeout(6 * 60_000);
+	skipWithoutCredentials(test, email, password, otpKey);
+	const pageErrors: string[] = [];
+	page.on('pageerror', (error: Error) => pageErrors.push(error.message.slice(0, 300)));
+	await page.setViewportSize(LAPTOP);
+	await page.emulateMedia({ colorScheme: 'light' });
+	await loginToTestAccount(page);
+	await page.goto('/dev/timeline');
+	await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
+
+	const [made, code, trains]: string[] = Array.from({ length: 3 }, () => randomUUID());
+	const at = Math.floor(Date.now() / 1000) - 20;
+	await storeFinishedChats(page, [
+		{
+			id: made, title: 'Height of the Eiffel Tower', question: 'How tall is the Eiffel Tower?', icon: 'landmark', category: 'general_knowledge', at,
+			answer: `${'```'}json\n${JSON.stringify({ type: 'code', embed_id: code })}\n${'```'}\n\nThe Eiffel Tower is 330 metres tall.`,
+			embeds: [{ id: code, type: 'code', appId: 'code', skillId: 'code',
+				content: { type: 'code', app_id: 'code', skill_id: 'code', language: 'html', code: MADE_PAGE, filename: 'answer.html', status: 'finished' } }]
+		},
+		{
+			id: trains, title: 'Two trains to the coast', question: 'Which train is faster?', icon: 'train', category: 'general_knowledge', at: at + 5,
+			answer: SMALL_TABLE, embeds: []
+		}
+	]);
+	await page.setViewportSize(PHONE);
+	const shoot = async (name: string): Promise<void> => {
+		await settled(page);
+		await testInfo.attach(`${name}.png`, { body: await page.screenshot({ type: 'png' }), contentType: 'image/png' });
+	};
+
+	await test.step('the made page is whole', async () => {
+		await page.goto(`/dev/timeline?card=${made}`);
+		const place = page.getByTestId('tl-result-page');
+		await expect(place).toBeVisible({ timeout: 60_000 });
+		// The page runs in a frame of its own inside the guarded one.
+		const inside = place.frameLocator('iframe').frameLocator('iframe');
+		const last = inside.getByText('Paris, France');
+		await expect(last).toBeVisible({ timeout: 30_000 });
+		await shoot('made-page-phone-light');
+		const box = await place.boundingBox();
+		const words = await last.boundingBox();
+		const height = await inside.getByText('330 m', { exact: true }).boundingBox();
+		if (!box || !words || !height) throw new Error('the page or its place has no size');
+		expect(words.y + words.height, 'the last line of the page is in its place').toBeLessThanOrEqual(box.y + box.height);
+		expect(height.x + height.width, 'the page is not wider than its place').toBeLessThanOrEqual(box.x + box.width + 1);
+		expect(words.y + words.height, 'the page fills its place').toBeGreaterThan(box.y + box.height / 2);
+	});
+
+	await test.step('the small table is in the middle of the picture above its answer', async () => {
+		await page.goto(`/dev/timeline?card=${trains}&mode=chat`);
+		const place = page.getByTestId('tl-chat-picture');
+		await expect(place).toHaveAttribute('data-made', 'drawn', { timeout: 60_000 });
+		const table = place.getByTestId('tl-drawn').last();
+		await expect(table).toHaveAttribute('data-layout', 'table');
+		await place.scrollIntoViewIfNeeded();
+		await shoot('small-table-phone-light');
+		const room = await table.evaluate((drawn: Element) => {
+			const rows = [...drawn.querySelectorAll('.dp-row')].map((row) => row.getBoundingClientRect()).filter((row) => row.height > 0);
+			const all = drawn.getBoundingClientRect();
+			return { rows: rows.length, above: rows[0].top - all.top, below: all.bottom - rows[rows.length - 1].bottom };
+		});
+		expect(room.rows, 'the headings and both trains').toBe(3);
+		expect(Math.abs(room.below - room.above), `as much room below as above: ${JSON.stringify(room)}`).toBeLessThanOrEqual(2);
 	});
 
 	expect(pageErrors).toEqual([]);
