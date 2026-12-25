@@ -29,6 +29,7 @@
 	import { openResultMenu } from './resultMenu.svelte';
 	import { S } from './strings';
 	import StepList from './StepList.svelte';
+	import { fitTables } from './fitTables';
 	import { hasSteps, stepsOf, type StepRow } from './stepRows';
 	import AnswerPlace from './AnswerPlace.svelte';
 	import type { MadePicture } from './answerPicture';
@@ -36,7 +37,7 @@
 	import ChatPicture from './ChatPicture.svelte';
 	import { wordsOf, type CardResult } from '../card/result';
 	import { lookOf, type EmbedLook } from './embedLook';
-	import { expectedAbove, namesEmbed, picturesOf, shownWords, withoutPictures, writtenEmbeds } from './words';
+	import { askedWords, expectedAbove, namesEmbed, picturesOf, shownWords, writtenEmbeds } from './words';
 
 	let {
 		card,
@@ -661,7 +662,7 @@
 
 	{#snippet row({ id, message: m, place: isPlace }: Item)}
 		{#if m?.role === 'user'}
-			{@const said = withoutPictures(namesFrom([m])(m.content))}
+			{@const said = askedWords(namesFrom([m])(m.content))}
 			{@const hidden = hiddenIn(m, said)}
 			<div class="bubble-me" class:sizing={m.id === sizing} style:--w="{width}px" class:shows={pictures[m.id]?.length > 0} data-testid="tl-msg-user" use:onlyTells>
 				{@render messagePictures(m)}
@@ -674,7 +675,7 @@
 					<div class="said">
 						{@render stepsLine(m)}
 						{#if answers[m.id]}
-							<div class="ai" data-testid="tl-msg-assistant" data-streaming={m.streaming}>
+							<div class="ai" use:fitTables data-testid="tl-msg-assistant" data-streaming={m.streaming}>
 								<ReadOnlyMessage
 									content={answers[m.id]}
 									role="assistant"
@@ -954,12 +955,24 @@
 		box-sizing: border-box;
 		overflow-x: auto;
 	}
-	/* A table wider than its bubble scrolls sideways in itself. */
+	/* A table fits its bubble: fitTables takes the first of these steps that is narrow enough. */
 	.ai :global(table) {
 		display: block;
 		width: fit-content;
 		max-width: 100%;
-		overflow-x: auto;
+		overflow-x: hidden;
+	}
+	.ai:global([data-tables='small-cells']) :global(:is(th, td)) {
+		padding: 7px 6px;
+	}
+	.ai:global(:is([data-tables='small-words'], [data-tables='break'])) :global(:is(th, td)) {
+		padding: 6px 5px;
+		font-size: 13px;
+		line-height: 1.35;
+	}
+	.ai:global([data-tables='break']) :global(:is(th, td)) {
+		overflow-wrap: anywhere;
+		hyphens: auto;
 	}
 	.ai :global(p) {
 		margin: 0;

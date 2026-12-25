@@ -2,6 +2,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { namesFrom } from '../data/hiddenNames';
 import { hiddenIn } from './hiddenMarks';
+import { askedWords } from './words';
 
 // The app's real function: the unit tests do not know the package's own name.
 vi.mock('@openmates/ui/src/components/enter_message/services/piiDetectionService', () =>
@@ -25,6 +26,13 @@ describe('private details in a sent question', () => {
 	it('leaves a word unmarked that was shared in this question and hidden only in an earlier one', () => {
 		const shared = { role: 'user' as const, pii_mappings: [MAIL] };
 		expect(hiddenIn(shared, 'Write to Jana Wolff, jana@example.org.')).toEqual([MAIL]);
+	});
+
+	it('are marked beside a result the question is about', () => {
+		const about = '```json\n' + JSON.stringify({ type: 'website', embed_id: 'w', reference_only: true }) + '\n```';
+		const words = askedWords(namesFrom([hid])(`Would ${NAME.placeholder} like it?\n\n${about}`));
+		expect(words).toBe('Would Jana Wolff like it?');
+		expect(hiddenIn(hid, words)).toEqual([NAME]);
 	});
 
 	it('marks nothing when nothing was hidden', () => {

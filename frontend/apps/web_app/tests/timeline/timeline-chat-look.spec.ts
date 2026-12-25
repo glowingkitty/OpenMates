@@ -48,6 +48,17 @@ I would take **stone beside the stove** and **oak everywhere else**. The oak fee
 
 If the budget is tight, a good laminate with a thick edge is the honest choice. It lasts about ten years, and you can replace it later without touching the cupboards.`;
 
+/** Six columns with long words: more than a phone has room for at the normal size. */
+const WIDE = `Here is the whole week for the six rooms.
+
+| Room | Monday | Wednesday | Thursday | Saturday | Responsible |
+|---|---|---|---|---|---|
+| Kitchen | worktops | electricity | tiles | cleaning | Alexandra |
+| Bathroom | plumbing | waterproofing | tiles | ventilation | Maximilian |
+| Living room | floorboards | plastering | painting | furniture | Alexandra |
+
+The bathroom decides the order: nothing else can start before the plumbing is done.`;
+
 const SKILL_ID = randomUUID();
 const WITH_SKILL = [
 	'```json\n' + JSON.stringify({ type: 'app_skill_use', embed_id: SKILL_ID }) + '\n```',
@@ -63,6 +74,7 @@ const TRAINS = [train('09:14', '12:02', '2h 48m', 1, '39'), train('10:02', '12:3
 
 const at = Math.floor(Date.now() / 1000) - 900;
 const CHATS: FinishedChat[] = [
+	{ id: randomUUID(), title: 'Week plan for six rooms', question: 'Who does what in which room this week?', icon: 'calendar', category: 'maker_prototyping', answer: WIDE, at: at - 60, embeds: [] },
 	{ id: randomUUID(), title: 'Three worktops compared', question: 'Oak, laminate or stone for the worktop? We cook a lot.', icon: 'scale', category: 'maker_prototyping', answer: LONG, at, embeds: [] },
 	{
 		id: randomUUID(), title: 'Train to the coast', question: 'Which train takes us to the coast on Friday morning?', icon: 'train-front', category: 'general_knowledge', answer: WITH_SKILL, at: at + 60,
@@ -115,7 +127,8 @@ async function expectBubbles(page: Page, wide: boolean): Promise<void> {
 						}
 						return true;
 					}).map((el) => `${el.tagName}.${el.className}`).slice(0, 5),
-					unreachable: [...answer.querySelectorAll('table, pre')].filter((el) => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'auto').length,
+					cut: [...answer.querySelectorAll('table')].filter((el) => el.scrollWidth > el.clientWidth + 1 || [...el.querySelectorAll('th, td')].some((c) => c.getBoundingClientRect().right > el.getBoundingClientRect().right + 1)).length,
+					unreachable: [...answer.querySelectorAll('pre')].filter((el) => el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).overflowX !== 'auto').length,
 					strip: box.right - (at('tl-chat-picture', answer)?.right ?? box.right),
 					edge: list.getBoundingClientRect().right,
 					sideways: list.scrollWidth - list.clientWidth
@@ -133,7 +146,8 @@ async function expectBubbles(page: Page, wide: boolean): Promise<void> {
 			expect(seen.ordered, `${where}: picture, steps, words, actions from top to bottom`).toBe(true);
 			expect(seen.inside, `${where}: all of the answer is inside its bubble`).toBe(true);
 			expect(seen.beyond, `${where}: nothing reaches past the right edge of the bubble`).toEqual([]);
-			expect(seen.unreachable, `${where}: a table or code wider than the bubble scrolls sideways`).toBe(0);
+			expect(seen.unreachable, `${where}: code wider than the bubble scrolls sideways`).toBe(0);
+			expect(seen.cut, `${where}: every column of a table is in view without scrolling sideways`).toBe(0);
 			expect(seen.strip, `${where}: the picture fills the bubble`).toBeLessThanOrEqual(15);
 			expect(seen.sideways, `${where}: nothing is cut off at the side`).toBeLessThanOrEqual(0);
 		}
@@ -157,7 +171,7 @@ test('timeline: an opened chat reads like a normal chat', async ({ page }: { pag
 	await page.goto('/dev/timeline');
 	await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
 
-	const [long, skill] = CHATS;
+	const [plan, long, skill] = CHATS;
 	const open = async (chat: FinishedChat): Promise<void> => {
 		await page.setViewportSize(SIZES[0][1]);
 		await page.locator(`[data-testid="tl-card"][data-card-id="${chat.id}"]`).first().click({ timeout: 60_000 });
@@ -185,6 +199,17 @@ test('timeline: an opened chat reads like a normal chat', async ({ page }: { pag
 		await page.setViewportSize(SIZES[0][1]);
 		const wide = await page.getByTestId('tl-chat-thread').evaluate((el: Element) => el.scrollWidth - el.clientWidth);
 		expect(wide, 'nothing is cut off at the side of a phone').toBeLessThanOrEqual(0);
+		await page.getByTestId('tl-back').click();
+		await expect(page.getByTestId('tl-card-screen')).toBeHidden();
+	});
+
+	await test.step('a table with many columns fits the phone too', async () => {
+		await open(plan);
+		await expect(answer.locator('th')).toHaveCount(6);
+		await expectBubbles(page, true);
+		await scrollTo(page, true);
+		await looks(page, testInfo, 'wide-table');
+		await page.setViewportSize(SIZES[0][1]);
 		await page.getByTestId('tl-back').click();
 		await expect(page.getByTestId('tl-card-screen')).toBeHidden();
 	});

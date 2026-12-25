@@ -1,6 +1,6 @@
 // contract-test-file: tooling
 import { describe, expect, it } from 'vitest';
-import { expectedAbove, namesEmbed, picturesOf, shownWords, withoutPictures, writtenEmbeds } from './words';
+import { askedWords, expectedAbove, namesEmbed, picturesOf, shownWords, withoutPictures, writtenEmbeds } from './words';
 
 const block = (type: string, id: string): string => '```json\n' + JSON.stringify({ type, embed_id: id }) + '\n```';
 const here = { isHere: () => true };
@@ -23,6 +23,17 @@ describe('pictures of a message', () => {
 		expect(picturesOf('Hello')).toEqual([]);
 		expect(withoutPictures('Hello')).toBe('Hello');
 	});
+});
+
+describe('a question about a result', () => {
+	const asked = '```json\n' + JSON.stringify({ type: 'website', embed_id: 'w', reference_only: true }) + '\n```';
+	it('shows only its words', () => {
+		expect(askedWords(`Is it open late?\n\n${asked}`)).toBe('Is it open late?');
+		expect(askedWords(`${block('image', 'i')}\n\nIs it open late?\n\n${asked}`)).toBe('Is it open late?');
+	});
+	it('keeps the result when there are no words', () => expect(askedWords(asked)).toBe(asked));
+	it('keeps what was sent along itself', () =>
+		expect(askedWords(`Read this\n\n${block('pdf', 'c')}`)).toBe(`Read this\n\n${block('pdf', 'c')}`));
 });
 
 describe('what stands above an answer', () => {

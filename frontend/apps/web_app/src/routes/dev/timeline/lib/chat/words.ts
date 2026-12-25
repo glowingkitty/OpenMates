@@ -24,7 +24,7 @@ interface Shown {
 	isHere: (ref: string) => boolean;
 }
 
-function embedOf(json: string): { type: string; id: string } | null {
+function embedOf(json: string): { type: string; id: string; reference: boolean } | null {
 	let value: unknown;
 	try {
 		value = JSON.parse(json);
@@ -33,8 +33,8 @@ function embedOf(json: string): { type: string; id: string } | null {
 		return null;
 	}
 	if (typeof value !== 'object' || value === null) return null;
-	const { type, embed_id: id } = value as { type?: unknown; embed_id?: unknown };
-	return typeof type === 'string' && typeof id === 'string' ? { type, id } : null;
+	const { type, embed_id: id, reference_only: reference } = value as { type?: unknown; embed_id?: unknown; reference_only?: unknown };
+	return typeof type === 'string' && typeof id === 'string' ? { type, id, reference: reference === true } : null;
 }
 
 /** The pictures of a message, in their order. */
@@ -64,6 +64,16 @@ export const withoutPictures = (markdown: string): string =>
 		.replace(JSON_BLOCK, (block, json: string) => (embedOf(json)?.type === PICTURE ? '' : block))
 		.replace(/\n{3,}/g, '\n\n')
 		.trim();
+
+/** What the bubble of a question shows: a result it only asks about stands in the chat already. Without words it stays. */
+export function askedWords(markdown: string): string {
+	const said = withoutPictures(markdown);
+	const words = said
+		.replace(JSON_BLOCK, (block, json: string) => (embedOf(json)?.reference ? '' : block))
+		.replace(/\n{3,}/g, '\n\n')
+		.trim();
+	return words || said;
+}
 
 export function shownWords(markdown: string, { pictured, waits, isHere }: Shown): string {
 	return markdown
