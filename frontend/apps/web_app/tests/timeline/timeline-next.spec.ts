@@ -4,17 +4,18 @@
  * Timeline interface (/dev/timeline): the "Next" section with a real planned workflow run, a real
  * task with a due date and three real reminders of a signed-in test account. Order, time and source
  * label of every card, level rows, where a tap leads, and that a source that fails is named while the others
- * still show. Attaches `next-<theme>.png` (phone) and `L_next-<theme>.png` (laptop).
+ * still show. The strip above the input names the soonest one while Next is out of view.
+ * Attaches `next-<theme>.png` (phone), `L_next-<theme>.png` (laptop) and the same with `strip`.
  */
 export {};
-import type { Page } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
 
 const { test, expect } = require('../helpers/cookie-audit');
 const { getTestAccount } = require('../signup-flow-helpers');
 const { skipWithoutCredentials } = require('../helpers/env-guard');
 const { ensureIsolatedRecoveryEpoch } = require('../helpers/recovery-epoch');
-const { openTimeline, shootState } = require('./helpers/shoot-state');
-const { FLOW_TITLE, PROJECT_NAME, seedNext } = require('./helpers/seed-projects-tasks-workflows');
+const { attachShot, openTimeline, shootState } = require('./helpers/shoot-state');
+const { FLOW_TITLE, LONG_FLOW_TITLE, PROJECT_NAME, seedNext } = require('./helpers/seed-projects-tasks-workflows');
 
 const { email, password, otpKey } = getTestAccount();
 
@@ -42,7 +43,7 @@ test('timeline: Next shows what is really planned and leads there', async ({ pag
 	const all = page.locator('[data-testid="tl-card"][data-state="next"]');
 
 	const ready = async (): Promise<void> => {
-		await expect(all).toHaveCount(5, { timeout: 60_000 });
+		await expect(all).toHaveCount(6, { timeout: 60_000 });
 		await expect(flow).toContainText(FLOW_TITLE);
 		await expect(flow.getByTestId('tl-card-origin')).toHaveText('Workflow, every day');
 		await expect(task).toContainText('Order the worktop');
@@ -113,35 +114,119 @@ test('timeline: Next shows what is really planned and leads there', async ({ pag
 		}
 		await all.first().scrollIntoViewIfNeeded();
 	};
-	await shootState(page, 'next', '', 'tl-card', ready);
-	await shootState(page, 'L_next', '', 'tl-card', ready);
+	// ── Until its steps are read, a workflow shows its title in the picture: the time must not cover it ──
+	const long = card(`next-wf-${seed.longWorkflowId}`);
+	const stepsUrl = (url: URL): boolean => url.pathname.endsWith(`/v1/workflows/${seed.longWorkflowId}`);
+	for (const [name, size] of Object.entries({ iphone: { width: 390, height: 844 }, laptop: { width: 1280, height: 800 } })) {
+		let release = (): void => undefined;
+		const held = new Promise<void>((done) => (release = done));
+		await page.route(stepsUrl, async (route: Route) => {
+			await held;
+			await route.continue();
+		});
+		await page.setViewportSize(size);
+		await openTimeline(page, 'day=day&theme=light', 'tl-card');
+		const words = long.getByTestId('tl-drawn');
+		await expect(words).toContainText(LONG_FLOW_TITLE.slice(0, 20), { timeout: 60_000 });
+		await long.scrollIntoViewIfNeeded();
+		const label = await long.getByTestId('tl-card-when').boundingBox();
+		const title = await words.evaluate((el: HTMLElement) => {
+			const heading = el.querySelector('.dp-say .dp-hd');
+			if (!heading) return null;
+			const box = heading.getBoundingClientRect();
+			return { bottom: box.bottom, above: box.top - el.getBoundingClientRect().top, wide: heading.scrollWidth - heading.clientWidth };
+		});
+		if (!label || !title) throw new Error('The workflow shows no title or no time in its picture');
+		await attachShot(page, `${name === 'laptop' ? 'L_' : ''}long-workflow`);
+		expect(title.bottom, 'the title of the workflow ends above the time').toBeLessThanOrEqual(label.y);
+		expect(title.above, 'the title starts inside the picture').toBeGreaterThanOrEqual(0);
+		expect(title.wide, 'the title is not cut at the side').toBeLessThanOrEqual(0);
+		release();
+		await expect(words.filter({ hasText: 'Forecast' })).toBeVisible({ timeout: 30_000 });
+		await page.unroute(stepsUrl);
+	}
+
+	await shootState(page, 'next', 'day=day', 'tl-card', ready);
+	await shootState(page, 'L_next', 'day=day', 'tl-card', ready);
+
+	// ── The strip above the input: the soonest plan while Next is out of view ──
+	const strip = page.getByTestId('tl-next-strip');
+	const toTop = (): Promise<void> =>
+		page.getByTestId('tl-scroll').evaluate((el: HTMLElement) => {
+			el.scrollTo({ top: 0, behavior: 'instant' });
+		});
+	// This account has a single chat, so only a low screen leaves Next out of view.
+	const low = { iphone: { width: 390, height: 480 }, laptop: { width: 1280, height: 480 } };
+	for (const [name, size] of Object.entries(low)) {
+		for (const theme of ['light', 'dark']) {
+			await page.setViewportSize(size);
+			await openTimeline(page, `day=day&theme=${theme}`, 'tl-card');
+			await expect(all).toHaveCount(6, { timeout: 60_000 });
+			// The list first places itself at Now, and once more when the steps make a picture change.
+			await expect(strip).toBeAttached();
+			await expect(flow.getByTestId('tl-drawn').filter({ hasText: 'Forecast' })).toBeAttached({ timeout: 30_000 });
+			await toTop();
+			await expect(strip).toHaveAttribute('data-folded', 'false');
+			await expect(strip).toHaveCSS('opacity', '1');
+			const soonest = await all.first().getAttribute('data-card-id');
+			await expect(strip).toHaveAttribute('data-card', soonest ?? '');
+			await expect(strip).toContainText((await all.first().getByTestId('tl-card-when').innerText()).trim());
+			await expect(page.getByTestId('tl-next-strip-more')).toHaveText('+5');
+			const aside = await page.getByTestId('tl-next-strip-more').evaluate((el: HTMLElement) => {
+				const words = document.createRange();
+				words.selectNodeContents(el);
+				const [text, button] = [words.getBoundingClientRect(), el.getBoundingClientRect()];
+				return Math.abs((text.left + text.right) / 2 - (button.left + button.right) / 2);
+			});
+			expect(aside, 'the number stands in the middle of its button').toBeLessThanOrEqual(1);
+			// The small picture names the plan, not a step inside it.
+			await expect(strip.getByTestId('tl-card-pic')).toContainText('Rain check');
+			// It has its own room: no part of the list lies below it.
+			const list = await page.getByTestId('tl-scroll').boundingBox();
+			const box = await strip.boundingBox();
+			if (!list || !box) throw new Error('The list or the strip is not on the screen');
+			expect(box.y, 'the list ends where the strip begins').toBeGreaterThanOrEqual(list.y + list.height - 1);
+			expect(box.y + box.height, 'the strip is on the screen').toBeLessThanOrEqual(size.height);
+			await attachShot(page, `${name === 'laptop' ? 'L_' : ''}strip-${theme}`);
+		}
+		// "+5" leads to Next in the list; there the strip is no longer needed.
+		await page.getByTestId('tl-next-strip-more').click();
+		await expect(strip).toHaveAttribute('data-folded', 'true');
+		await expect(strip).toHaveCSS('opacity', '0');
+		await expect(all.first()).toBeInViewport();
+		await toTop();
+		await expect(strip).toHaveAttribute('data-folded', 'false');
+	}
+	await page.setViewportSize({ width: 390, height: 844 });
 
 	// ── A tap opens the real thing ──
 	await flow.click();
 	await expect(page.getByTestId('tl-workflow')).toBeVisible({ timeout: 30_000 });
 	await expect(page.getByTestId('tl-workflow')).toContainText(FLOW_TITLE);
-	await openTimeline(page, 'theme=light', 'tl-card');
+	await openTimeline(page, 'day=day&theme=light', 'tl-card');
 	await task.click({ timeout: 60_000 });
 	await expect(page.getByTestId('tl-task-title')).toContainText('Order the worktop', { timeout: 30_000 });
-	await openTimeline(page, 'theme=light', 'tl-card');
+	await openTimeline(page, 'day=day&theme=light', 'tl-card');
 	await inChat.click({ timeout: 60_000 });
 	await expect(page.getByTestId('tl-card-screen')).toBeVisible({ timeout: 30_000 });
 	// Without a chat there is nowhere to go yet, so it must not look like a button.
-	await openTimeline(page, 'theme=light', 'tl-card');
+	await openTimeline(page, 'day=day&theme=light', 'tl-card');
 	await expect(loose).toHaveAttribute('role', 'group', { timeout: 60_000 });
 
 	// ── A project page shows only what belongs to it ──
-	await openTimeline(page, `project=${encodeURIComponent(PROJECT_NAME)}&theme=light`, 'tl-card');
+	await openTimeline(page, `project=${encodeURIComponent(PROJECT_NAME)}&day=day&theme=light`, 'tl-card');
 	await expect(task).toBeVisible({ timeout: 60_000 });
 	await expect(inChat).toBeVisible();
 	await expect(flow).toHaveCount(0);
 	await expect(loose).toHaveCount(0);
+	await expect(strip).toHaveCount(0);
 
 	// ── One source fails: it is named, the others stay ──
 	await page.route('**/v1/settings/reminders', (route) => route.fulfill({ status: 503, body: '{}' }));
-	await openTimeline(page, 'theme=light', 'tl-card');
+	await openTimeline(page, 'day=day&theme=light', 'tl-card');
 	await expect(page.getByTestId('tl-next-error')).toHaveText('Reminders could not be loaded: HTTP 503', { timeout: 60_000 });
-	await expect(all).toHaveCount(2);
+	// The two workflows and the task stay when the reminders cannot be read.
+	await expect(all).toHaveCount(3);
 	await expect(flow).toBeVisible();
 	await expect(task).toBeVisible();
 

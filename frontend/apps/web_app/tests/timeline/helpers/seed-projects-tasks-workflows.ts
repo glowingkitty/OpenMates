@@ -32,6 +32,8 @@ export const PROJECT_NAME = 'Kitchen renovation';
 /** A program file, which the app's own Create menu cannot make. */
 export const CODE_FILE = 'tile_count.py';
 export const FLOW_TITLE = 'Rain check before the bike ride';
+/** A title that fills the picture of its card. */
+export const LONG_FLOW_TITLE = 'Every morning a short overview of the appointments';
 
 export interface ProjectSeed {
 	projectId: string;
@@ -252,6 +254,8 @@ export async function seedWorkflow(
 
 export interface NextSeed {
 	workflowId: string;
+	/** Planned workflow with a long title. */
+	longWorkflowId: string;
 	taskId: string;
 	chatId: string;
 	/** Reminder that comes back into `chatId`. */
@@ -262,7 +266,7 @@ export interface NextSeed {
 	wordReminderId: string;
 }
 
-/** One of everything the "Next" section can show: a planned workflow run, a due task, three reminders. */
+/** One of everything the "Next" section can show: two planned workflow runs, a due task, three reminders. */
 export async function seedNext(page: Page): Promise<NextSeed> {
 	const apiUrl = workflowApiUrl();
 	const made = await withCli(page, 'timeline-next', async (cli, api, home) => {
@@ -278,7 +282,11 @@ export async function seedNext(page: Page): Promise<NextSeed> {
 		const file = writeWorkflowYaml(home, 'rain.yml', WEEKDAY_FLOW);
 		const workflowId = idOf(await cli(['workflows', 'create', '--file', file], 'workflow'), 'workflow');
 		await cli(['workflows', 'enable', workflowId], 'enable');
-		return { chatId, taskId, workflowId };
+		// Five minutes later, so the first one stays the soonest.
+		const longFile = writeWorkflowYaml(home, 'long.yml', WEEKDAY_FLOW.replace(FLOW_TITLE, LONG_FLOW_TITLE).replace('"07:00"', '"07:05"'));
+		const longWorkflowId = idOf(await cli(['workflows', 'create', '--file', longFile], 'long workflow'), 'workflow');
+		await cli(['workflows', 'enable', longWorkflowId], 'enable long workflow');
+		return { chatId, taskId, workflowId, longWorkflowId };
 	});
 	const remind = async (prompt: string, hours: number, target: Json): Promise<string> => {
 		const answer = await page.request.post(`${apiUrl}/v1/apps/reminder/skills/set-reminder`, {

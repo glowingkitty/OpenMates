@@ -5,10 +5,10 @@
 -->
 <script lang="ts">
 	import type { TimelineCard } from '../core/types';
-	import { go, openCard, openChatOf } from '../core/nav.svelte';
 	import Glyph from '../core/Glyph.svelte';
 	import ProjectIcon from '../core/ProjectIcon.svelte';
 	import CardPic from './CardPic.svelte';
+	import { openPlan } from './openPlan';
 	import { seenForYou } from './parts';
 
 	let { card, current, name }: { card: TimelineCard; current: boolean; name: string | undefined } = $props();
@@ -21,15 +21,7 @@
 	};
 	const originGlyph = $derived(ORIGIN_GLYPH[card.source]);
 
-	/** Where a tap leads: the page of the workflow or task, an idea with its question, else the chat. */
-	const open = $derived.by((): (() => void) | undefined => {
-		const { source, sourceId, chatId } = card;
-		if (source === 'workflow_run' && sourceId) return () => go({ view: 'workflow', workflowId: sourceId });
-		if (source === 'task' && sourceId) return () => go({ view: 'task', taskId: sourceId });
-		if (source === 'suggestion') return () => openCard(card.id);
-		if (chatId) return () => openChatOf(chatId);
-		return undefined;
-	});
+	const open = $derived(openPlan(card));
 
 	/** An idea counts as seen once half of its card was on screen. */
 	function seen(node: HTMLElement): { destroy(): void } | undefined {

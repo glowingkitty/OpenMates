@@ -13,15 +13,18 @@
 	import { loadOlder, reloadProjects } from '../data/source';
 	import { pages, pageIndex, slideTo, swipe, type Page } from '../shell/pages.svelte';
 	import TimelineList from './TimelineList.svelte';
+	import NextStrip from './NextStrip.svelte';
+	import { foldsAway } from './strip';
 	import Rail from './Rail.svelte';
 	import { closingOf } from './closing';
 	import { forYouCards, nextCards, summaryOf } from './parts';
 	import { starters } from '../first/starters.svelte';
-	import { nowOffset, scrollToEl, topIn } from './jump';
+	import { jumpToHeading, nowOffset, scrollToEl, topIn } from './jump';
 	import { holdOf, nowTop, restore, type Hold } from './hold';
 	import { keepPlaces } from './keepPlaces';
 	import { scrolled } from './scrolled.svelte';
 	import { pending } from '../shell/urlState';
+	import { input } from '../input/inputState.svelte';
 	import { projectList } from '../data/projectList.svelte';
 	import type { TimelineSections } from '../core/types';
 	import './timeline.css';
@@ -54,6 +57,8 @@
 	$effect(() => {
 		places = current.past;
 	});
+	/** The strip above the input stands on All projects only and makes room for typing and for a call. */
+	const strip = $derived(list[n].id === null && !nav.typing && !nav.inCall && !input.plusOpen ? current.next : []);
 	const closing = $derived(closingOf(current, list[n].id === null, nav.dayPart));
 	const showNeighbours = $derived(swipe.dragging || swipe.animating);
 	const visible = $derived(
@@ -127,7 +132,7 @@
 		const nextH = sc.querySelector('h2[data-day="next"]');
 		const nextIn = nextH ? clamp((y + H - topIn(sc, nextH) - 40) / 320) : 0;
 		if (nextH) sc.style.setProperty('--n', nextIn.toFixed(3));
-		scrolled.next = nextIn > 0.4;
+		scrolled.next = foldsAway(nextIn, sc.scrollHeight - H - y, scrolled.next);
 		scrolled.far = nowH !== null && nt - y > 330;
 		toPast = pb > 0 && nt - y > 250 && pb - y < 60;
 		nowAbove = y > hb - 90;
@@ -188,7 +193,9 @@
 		const content = new ResizeObserver(() => rest(scroller));
 		content.observe(inner);
 		const view = new ResizeObserver(() => {
-			if (!nav.open) rest(scroller);
+			if (nav.open) return;
+			rest(scroller);
+			onScroll();
 		});
 		view.observe(scroller);
 		return () => {
@@ -375,6 +382,8 @@
 			<Glyph name="up" size={18} /> Now
 		</button>
 	</div>
+
+	{#if placed}<NextStrip cards={strip} folded={scrolled.next} toNext={() => sc && jumpToHeading(sc, 'next')} />{/if}
 
 	<Rail scroller={sc} sections={current} {closing} {lap} {currentKey} {atTop} />
 </div>

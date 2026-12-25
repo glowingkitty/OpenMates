@@ -777,6 +777,14 @@
 	justify-content: space-between;
 }
 
+/* the strip with the next plan above the input */
+.tl-root {
+	--tl-strip: var(--card);
+	--tl-strip-sh: 0 -4px 22px rgba(38, 52, 110, 0.12);
+}
+.tl-root.eve {
+	--tl-strip: #2f3763;
+}
 /* inside the timeline view wrapper (below the top bar, above the bottom area) */
 .tl-root .tlwrap {
 	flex: 1;
