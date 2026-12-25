@@ -215,9 +215,11 @@ export interface NextSeed {
 	chatReminderId: string;
 	/** Reminder that will open a new chat, so it has no chat yet. */
 	looseReminderId: string;
+	/** Reminder that is one long word. */
+	wordReminderId: string;
 }
 
-/** One of everything the "Next" section can show: a planned workflow run, a due task, two reminders. */
+/** One of everything the "Next" section can show: a planned workflow run, a due task, three reminders. */
 export async function seedNext(page: Page): Promise<NextSeed> {
 	const apiUrl = workflowApiUrl();
 	const made = await withCli(page, 'timeline-next', async (cli, api, home) => {
@@ -254,6 +256,7 @@ export async function seedNext(page: Page): Promise<NextSeed> {
 	return {
 		...made,
 		chatReminderId: await remind('Call the plumber back', 30, { target_type: 'existing_chat', chat_id: made.chatId }),
-		looseReminderId: await remind('Water the plants', 50, { target_type: 'new_chat', new_chat_title: 'Plants' })
+		looseReminderId: await remind('Water the plants on the balcony and in the stairwell', 50, { target_type: 'new_chat', new_chat_title: 'Plants' }),
+		wordReminderId: await remind('Weihnachtsgeschenkverpackungsstation', 52, { target_type: 'new_chat', new_chat_title: 'Presents' })
 	};
 }

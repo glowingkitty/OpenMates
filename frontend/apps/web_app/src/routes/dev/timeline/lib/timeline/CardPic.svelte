@@ -79,7 +79,7 @@
 				{:else if message}
 					<MessageBubble words={message} />
 				{:else if drawn}
-					<DrawnPic picture={drawn} chat={card.chatId} late={!picture} read />
+					<DrawnPic picture={drawn} chat={card.chatId} late={!picture} read labelled={!!(card.when || card.forYouKind)} />
 				{/if}
 			</span>
 		{/key}

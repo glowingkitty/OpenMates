@@ -11,8 +11,8 @@
 	import { breakable, cutText, fitted, layPoints, layTable, lines, TABLE_BREAK, TABLE_GAP } from './fit';
 	import { lookOf } from './tint';
 
-	/** `chat`: id of the chat, so that all its pictures keep one colour. `late`: a title that waits for the picture; it has no colour yet and is seen only once `read` is set. */
-	let { picture, chat, late = false, read = false }: { picture: DrawnPicture; chat?: string; late?: boolean; read?: boolean } = $props();
+	/** `chat`: id of the chat, so that all its pictures keep one colour. `late`: a title that waits for the picture; it has no colour yet and is seen only once `read` is set. `labelled`: a label lies over the lower left (the time of a card under Next), so words that stand alone end above it. */
+	let { picture, chat, late = false, read = false, labelled = false }: { picture: DrawnPicture; chat?: string; late?: boolean; read?: boolean; labelled?: boolean } = $props();
 
 	const look = $derived(lookOf(picture, chat));
 	const table = $derived(picture.layout === 'table');
@@ -38,7 +38,7 @@
 	/** A figure stays on one line. */
 	const figureSize = $derived(Math.min(20, 132 / Math.max(1, picture.figure?.length ?? 1)));
 	/** Height for words that stand alone, without the padding, the quote mark and the figure. */
-	const room = $derived(49 - (picture.layout === 'quote' ? 9 : 0) - (picture.figure ? figureSize * 1.05 + 2.6 : 0));
+	const room = $derived((labelled ? 31 : 49) - (picture.layout === 'quote' ? 9 : 0) - (picture.figure ? figureSize * 1.05 + 2.6 : 0));
 	const second = $derived(open && !command ? (rows[0]?.cells.slice(lone && !spoken ? 1 : 0).join(' ') ?? '') : '');
 	/** Height kept free for the sentence below: all of it when it is short. */
 	const secondRoom = $derived.by(() => {
@@ -50,7 +50,7 @@
 		if (!open) return lines(heading, 8, 78) > 1 ? 7.3 : 8;
 		if (command) return fitted(command, 78, 46, [12, 10.5, 9, 8]);
 		if (picture.figure) return fitted(heading, 80, room, [7.8, 7, 6.4]);
-		return fitted(heading, 81, room - secondRoom, [15, 12.5, 11, 9.6, 8.4, 7.4]);
+		return fitted(heading, 81, room - secondRoom, labelled ? [12.5, 11, 9.6, 8.4, 7.4, 6.4] : [15, 12.5, 11, 9.6, 8.4, 7.4]);
 	});
 	/** Whole lines that are left for the sentence below; it stands there in full or not at all. */
 	const underLines = $derived(
@@ -121,6 +121,7 @@
 	style:--gap={set && `${TABLE_GAP}cqi`}
 	class:dp-command={command}
 	class:dp-late={late}
+	class:dp-labelled={labelled}
 	class:dp-read={late && read}
 	data-testid="tl-drawn"
 	data-layout={picture.layout}
@@ -492,6 +493,11 @@
 		flex-direction: column;
 		justify-content: center;
 		gap: 2.6cqi;
+	}
+	/* 8 px below the label, its 28 px and a gap of 4 px */
+	.dp-labelled .dp-say {
+		bottom: 40px;
+		padding-bottom: 0;
 	}
 	.dp-fig {
 		color: var(--deep);

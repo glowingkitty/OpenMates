@@ -2,7 +2,7 @@
 // proof-audio: not_required reason=silent screens without sound
 /**
  * Timeline interface (/dev/timeline): the "Next" section with a real planned workflow run, a real
- * task with a due date and two real reminders of a signed-in test account. Order, time and source
+ * task with a due date and three real reminders of a signed-in test account. Order, time and source
  * label of every card, level rows, where a tap leads, and that a source that fails is named while the others
  * still show. Attaches `next-<theme>.png` (phone) and `L_next-<theme>.png` (laptop).
  */
@@ -42,7 +42,7 @@ test('timeline: Next shows what is really planned and leads there', async ({ pag
 	const all = page.locator('[data-testid="tl-card"][data-state="next"]');
 
 	const ready = async (): Promise<void> => {
-		await expect(all).toHaveCount(4, { timeout: 60_000 });
+		await expect(all).toHaveCount(5, { timeout: 60_000 });
 		await expect(flow).toContainText(FLOW_TITLE);
 		await expect(flow.getByTestId('tl-card-origin')).toHaveText('Workflow, every day');
 		await expect(task).toContainText('Order the worktop');
@@ -51,6 +51,7 @@ test('timeline: Next shows what is really planned and leads there', async ({ pag
 		await expect(inChat).toContainText('You wanted a reminder');
 		await expect(inChat.getByTestId('tl-card-origin')).toHaveText('Reminder');
 		await expect(loose).toContainText('Water the plants');
+		await expect(card(`next-rem-${seed.wordReminderId}`)).toContainText('Weihnachtsgeschenkverpackungsstation');
 		// A clock time within the week, the date alone for a task that is due on a day.
 		for (const c of [flow, inChat, loose]) await expect(c.getByTestId('tl-card-when')).toHaveText(/^([A-Z][a-z]{2} )?\d{2}:\d{2}$/);
 		await expect(task.getByTestId('tl-card-when')).toHaveText(/^[A-Z][a-z]{2} \d{1,2} [A-Z][a-z]{2,3}$/);
@@ -74,6 +75,23 @@ test('timeline: Next shows what is really planned and leads there', async ({ pag
 			expect(Math.abs(a.top - b.top), `cards ${i} and ${i + 1} of a row`).toBeLessThanOrEqual(1);
 		});
 		expect(pairs).toBeGreaterThan(0);
+		// The time lies over the picture; the words of a card without a real picture end above it.
+		const words = await all.evaluateAll((els: Element[]) =>
+			els.flatMap((el) => {
+				const heading = el.querySelector('[data-testid="tl-drawn"] .dp-say .dp-hd');
+				const label = el.querySelector('[data-testid="tl-card-when"]');
+				if (!heading || !label) return [];
+				const pic = (el.querySelector('.pic') as HTMLElement).getBoundingClientRect();
+				const box = heading.getBoundingClientRect();
+				return [{ text: heading.textContent, above: label.getBoundingClientRect().top - box.bottom, inside: box.top - pic.top, wide: heading.scrollWidth - heading.clientWidth }];
+			})
+		);
+		expect(words.length, 'cards that show their words').toBeGreaterThanOrEqual(3);
+		for (const w of words) {
+			expect(w.above, `"${w.text}" ends above the time`).toBeGreaterThanOrEqual(0);
+			expect(w.inside, `"${w.text}" starts inside the picture`).toBeGreaterThanOrEqual(0);
+			expect(w.wide, `"${w.text}" is not cut at the side`).toBeLessThanOrEqual(0);
+		}
 		await all.first().scrollIntoViewIfNeeded();
 	};
 	await shootState(page, 'next', '', 'tl-card', ready);
