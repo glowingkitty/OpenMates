@@ -48,7 +48,9 @@ it('a refused question says so in its opened chat, elsewhere a notice does, and 
 	refuse();
 	expect(wasRefused('question')).toBe(true);
 	expect(h.toast).not.toHaveBeenCalled();
+	take();
 	h.thread.chatId = null;
+	refuse();
 	refuse();
 	expect(h.toast).toHaveBeenCalledOnce();
 	expect(h.quiet).toHaveBeenLastCalledWith(['Server error: Failed to process message due to cache error.']);

@@ -4,10 +4,11 @@
  * Until the server confirms the question, the app counts it as on its way and sends it only once per
  * connection. So sending again is what the app itself does with a message that stays unanswered: it is
  * marked as waiting and the connection is made anew, and the app sends it with the same message id, by
- * which the server knows it as the same question. Nothing is kept beyond this page.
+ * which the server knows it as the same question. What was not taken stays noted on this device
+ * (data/unsent.svelte.ts), so the card and the chat still say so on the next visit.
  */
-import { SvelteMap } from 'svelte/reactivity';
 import { chatDB, chatSyncService, webSocketService } from '@repo/ui';
+import { chatOfUnsent, forgetUnsent, isUnsent, noteUnsent, sendingAgain } from '../data/unsent.svelte';
 import { showToast } from '../input/inputState.svelte';
 import { here, keepQuiet } from '../input/quietNotices';
 import { S } from './strings';
@@ -22,9 +23,6 @@ export const NO_ANSWER_MS = 30_000;
 /** The page this belongs to: on any other the app speaks for itself. */
 const place = here();
 
-/** Message id -> chat id. */
-const refused = new SvelteMap<string, string>();
-
 /** Sent again and waiting for what the server says. */
 const trying = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -33,19 +31,21 @@ function decided(messageId: string): void {
 	trying.delete(messageId);
 }
 
-export const wasRefused = (messageId: string): boolean => refused.has(messageId);
+export const wasRefused = isUnsent;
 
 webSocketService.on('error', (payload: unknown) => {
 	const { message, chat_id: chatId, message_id: messageId } = (payload ?? {}) as Record<string, unknown>;
 	if (typeof message !== 'string' || typeof chatId !== 'string' || typeof messageId !== 'string') return;
 	if (!REFUSED.some((words) => message.startsWith(words))) return;
+	// The app sends it again by itself after every new connection; the person has been told then.
+	const known = isUnsent(messageId);
 	decided(messageId);
-	refused.set(messageId, chatId);
+	noteUnsent(messageId, chatId);
 	if (here() !== place) return;
 	// The app's own notice names a cache error of the server and lies over the question.
 	keepQuiet([`Server error: ${message}`]).end();
 	// In its opened chat the question says it itself.
-	if (thread.chatId !== chatId) showToast(S.refusedElsewhere, true);
+	if (!known && thread.chatId !== chatId) showToast(S.refusedElsewhere, true);
 });
 
 // Taken after all, by a tap or because the app sent it again after a reconnect.
@@ -53,17 +53,17 @@ chatSyncService.addEventListener('aiTaskInitiated', (e: Event) => {
 	const { user_message_id: messageId } = (e as CustomEvent<{ user_message_id?: string }>).detail ?? {};
 	if (!messageId) return;
 	decided(messageId);
-	refused.delete(messageId);
+	forgetUnsent(messageId);
 });
 
 /** Sends the stored question once more. If no answer starts, the question says so again. */
 export async function sendAgain(messageId: string): Promise<void> {
-	const chatId = refused.get(messageId);
-	if (!chatId) return;
-	refused.delete(messageId);
+	const chatId = chatOfUnsent(messageId);
+	if (!chatId || !isUnsent(messageId)) return;
+	sendingAgain(messageId);
 	const sayAgain = (): void => {
 		decided(messageId);
-		refused.set(messageId, chatId);
+		noteUnsent(messageId, chatId);
 	};
 	trying.set(messageId, setTimeout(sayAgain, NO_ANSWER_MS));
 	try {

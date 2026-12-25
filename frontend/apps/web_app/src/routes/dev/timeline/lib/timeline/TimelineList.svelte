@@ -24,6 +24,7 @@
 	import { dayLabel, dayLongLabel } from '../data/days';
 	import { longRows, titleKeeper, titleMeasure, type Held } from './titleLines';
 	import { lastIsQuestion } from '../data/cardPictures.svelte';
+	import { hasUnsent } from '../data/unsent.svelte';
 	import { T } from './strings';
 
 	let {
@@ -97,7 +98,7 @@
 				<!-- No tick without a known answer. The room stays, so titles wrap the same. -->
 				<span class="unmarked"></span>
 			{:else if c.state === 'needs_you'}
-				<i class="qm">?</i>
+				<i class="qm" title={hasUnsent(c.id) ? T.unsent : undefined}>?</i>
 			{:else}
 				<span class="dots" aria-label="Running"><i></i><i></i><i></i></span>
 			{/if}
@@ -175,7 +176,7 @@
 					<div>
 						<h3 class:unnamed={timeline.unnamed.has(c.id)}>{waitsForName(c) ? '' : c.title}</h3>
 						{#if c.state === 'needs_you'}
-							<p class="ni"><i class="qm">?</i> Needs your input</p>
+							<p class="ni" data-testid={current ? 'tl-hero-asks' : undefined}><i class="qm">?</i> {hasUnsent(c.id) ? T.unsent : 'Needs your input'}</p>
 						{:else if c.state === 'done'}
 							<p class="w">
 								{c.line ?? dayLabel(c.time)}

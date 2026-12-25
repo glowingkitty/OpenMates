@@ -9,9 +9,10 @@
  * Titles are decrypted on this device with the chat key (`chatMetadataCache`). State is
  * "running" while the chat is processing (`runningChatIds`) or waits for its first answer, else
  * "needs you" when its stored card details hold a question that is still open
- * (`cardMetaState.ts`), else "done". Chats without card details show only what the chat itself
- * has. Nothing is invented. A visitor's chats are the ones the app keeps on this device for this
- * tab (`anonymousChatStorage`); there is no server list behind them.
+ * (`cardMetaState.ts`) or the server did not take its question (`unsent.svelte.ts`), else "done".
+ * Chats without card details show only what the chat itself has. Nothing is invented. A visitor's
+ * chats are the ones the app keeps on this device for this tab (`anonymousChatStorage`); there is
+ * no server list behind them.
  */
 import { get } from 'svelte/store';
 import { chatDB, chatSyncService, userProfile, websocketStatus, phasedSyncState, type Chat } from '@repo/ui';
@@ -38,6 +39,7 @@ import { AWAY_MS, freshAfter, movedOn } from './fresh';
 import { T } from '../timeline/strings';
 import { readCardDetails } from './cardMetaState';
 import { noteLooks, reportNameless, type LookResult } from './nameFault';
+import { forgetAnswered, hasUnsent, onUnsentChange } from './unsent.svelte';
 
 /** Chats the server pages through `load_more_chats` start after the first window it syncs. */
 const SERVER_PAGE_START = 100;
@@ -239,12 +241,13 @@ function waitsFor({ chat, title, category, empty }: Row): number {
 function toCard(row: Row): TimelineCard {
 	const { chat, details } = row;
 	const project = projectOfChat(chat.chat_id);
-	const isRunning = running.has(chat.chat_id) || waitsFor(row) > 0;
+	const unsent = hasUnsent(chat.chat_id);
+	const isRunning = !unsent && (running.has(chat.chat_id) || waitsFor(row) > 0);
 	const question = isRunning ? undefined : details?.question;
 	return {
 		id: chat.chat_id,
 		source: 'chat',
-		state: isRunning ? 'running' : question ? 'needs_you' : 'done',
+		state: isRunning ? 'running' : question || unsent ? 'needs_you' : 'done',
 		// Same order as the app's chat list. While neither the stored name nor the first message can
 		// be read, or a new chat has no words (a photo), the card shows no words.
 		title: row.title ?? row.firstWords ?? (nameless(row) || isRunning ? '' : 'New chat'),
@@ -438,6 +441,7 @@ function readDb(): Promise<void> {
 				for (const row of rows) fromDb.set(row.chat.chat_id, row);
 				await openLocked();
 				await nameLate();
+				await forgetAnswered();
 				if (stale()) {
 					readAgain = started;
 					continue;
@@ -629,6 +633,7 @@ export function startTimeline(): () => void {
 		for (const id of ids) hasRun.add(id);
 		rebuild();
 	});
+	const offUnsent = onUnsentChange(rebuild);
 	const offMovingOn = watchMovingOn();
 	const offTeam = activeTeamId.subscribe(() => {
 		fromDb.clear();
@@ -684,6 +689,7 @@ export function startTimeline(): () => void {
 		started = false;
 		run++;
 		offRunning();
+		offUnsent();
 		offMovingOn();
 		offTeam();
 		offProfile();

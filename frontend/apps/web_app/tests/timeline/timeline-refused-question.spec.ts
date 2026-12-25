@@ -4,7 +4,10 @@
  * A question the server does not take is never left standing as if an answer were coming. The server
  * keeps three chats ready and gives none of them up while a result in it waits for this device's
  * confirmation. Here those confirmations are held back for three answers, so the server itself refuses
- * the fourth question. The answers are prepared ones, the refusal and the second try are real.
+ * the fourth question. Its card and its chat say so, also after a reload and after signing out and in
+ * again. The answers are prepared ones, the refusal and the second try are real. The second try is
+ * made without a reload before it: after one the shared sending code packs the question anew, and the
+ * server still turns that down (TASK-2469). The question then goes on saying that it was not sent.
  */
 export {};
 import type { Page, TestInfo, WebSocketRoute } from '@playwright/test';
@@ -33,7 +36,7 @@ function read(frame: string | Buffer): Frame {
 
 /** Holds back what confirms a result as stored until `release`, and notes what the server says. */
 async function holdConfirmations(page: Page) {
-	const seen = { finished: new Map<string, string>(), results: new Set<string>(), confirmed: new Set<string>(), refused: [] as string[] };
+	const seen = { results: new Set<string>(), refused: [] as string[] };
 	let held: (string | Buffer)[] = [];
 	// Sending again opens a new connection; what was held back goes out over the one in use.
 	let server: WebSocketRoute | undefined;
@@ -49,8 +52,6 @@ async function holdConfirmations(page: Page) {
 		});
 		own.onMessage((frame) => {
 			const { type, payload } = read(frame);
-			if (type === 'send_embed_data' && payload?.status === 'finished') seen.finished.set(String(payload.embed_id), String(payload.chat_id));
-			if (type === 'store_embed_confirmed') seen.confirmed.add(String(payload?.embed_id));
 			if (type === 'error' && String(payload?.message).startsWith('Failed to process message')) seen.refused.push(String(payload?.chat_id));
 			socket.send(frame);
 		});
@@ -72,18 +73,35 @@ async function ask(page: Page, words: string): Promise<void> {
 	await expect(field, 'the words have gone out').toHaveCount(0, { timeout: ANSWERED_MS });
 }
 
-test.describe.configure({ retries: 0 });
-
-// contract-test: tooling
-test('timeline: a question the server refuses says so and goes out with a second try', async ({ page }: { page: Page }, testInfo: TestInfo) => {
-	test.setTimeout(10 * 60_000);
-	skipWithoutCredentials(test, email, password, otpKey);
-	await page.setViewportSize({ width: 390, height: 844 });
-	const { seen, release } = await holdConfirmations(page);
-	await loginToTestAccount(page);
-	await installE2EServerContentOverrideGate(page, 'timeline-refused-question');
+async function openTimeline(page: Page): Promise<void> {
 	await page.goto('/dev/timeline?day=day&theme=light');
 	await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
+}
+
+/** The card on the timeline and the question in its opened chat both say that it was not sent. */
+async function saysSo(page: Page, chatId: string, testInfo: TestInfo, when: string): Promise<void> {
+	const card = page.locator(`[data-testid="tl-card"][data-card-id="${chatId}"]`).first();
+	await expect(card, `${when}: the card needs the person`).toHaveAttribute('data-state', 'needs_you', { timeout: 60_000 });
+	await expect(card.getByTestId('tl-hero-asks')).toContainText('Not sent yet');
+	await expect(card).toContainText(QUESTION);
+	await settled(page);
+	await testInfo.attach(`${when}-card.png`, { body: await page.screenshot(), contentType: 'image/png' });
+	await card.getByTestId('tl-hero-open').click();
+	const again = page.getByTestId('tl-msg-refused');
+	await expect(again).toHaveText('Not sent yet. Tap to try again.', { timeout: 60_000 });
+	await expect(again).toBeInViewport();
+	await expect(page.getByTestId('tl-chat-working'), 'nothing claims that an answer is coming').toHaveCount(0);
+	await settled(page);
+	await testInfo.attach(`${when}-chat.png`, { body: await page.screenshot(), contentType: 'image/png' });
+}
+
+/** Three answers wait for this device's confirmation, so the server refuses the fourth question; the card and the chat of that question say it. */
+async function refusedQuestion(page: Page, testInfo: TestInfo): Promise<Awaited<ReturnType<typeof holdConfirmations>>> {
+	const held = await holdConfirmations(page);
+	const { seen } = held;
+	await loginToTestAccount(page);
+	await installE2EServerContentOverrideGate(page, 'timeline-refused-question');
+	await openTimeline(page);
 
 	await test.step('three answers whose results are not confirmed', async () => {
 		for (const [i, words] of TRAINS.entries()) {
@@ -100,35 +118,60 @@ test('timeline: a question the server refuses says so and goes out with a second
 		await testInfo.attach('refused-on-the-timeline.png', { body: await page.screenshot(), contentType: 'image/png' });
 	});
 
+	await test.step('its card and its chat say it', () => saysSo(page, seen.refused[0], testInfo, 'refused'));
+	return held;
+}
+
+test.describe.configure({ retries: 0 });
+test.beforeEach(async ({ page }: { page: Page }) => {
+	test.setTimeout(10 * 60_000);
+	skipWithoutCredentials(test, email, password, otpKey);
+	await page.setViewportSize({ width: 390, height: 844 });
+});
+
+// contract-test: tooling
+test('timeline: a question the server refuses says so and goes out with a second try', async ({ page }: { page: Page }, testInfo: TestInfo) => {
+	const { seen, release } = await refusedQuestion(page, testInfo);
 	const again = page.getByTestId('tl-msg-refused');
-	await test.step('its chat says it below the question', async () => {
-		await page.locator(`[data-testid="tl-card"][data-card-id="${seen.refused[0]}"]`).first().click();
-		await expect(again).toHaveText('Not sent yet. Tap to try again.', { timeout: 30_000 });
-		await expect(again).toBeInViewport();
-		await expect(page.getByTestId('tl-chat-working'), 'nothing claims that an answer is coming').toHaveCount(0);
-		await settled(page);
-		await testInfo.attach('refused-in-its-chat.png', { body: await page.screenshot(), contentType: 'image/png' });
-	});
 
 	await test.step('refused once more, it says so once more', async () => {
 		await again.click();
-		await expect.poll(() => seen.refused.length, { timeout: 60_000 }).toBe(2);
+		await expect.poll(() => seen.refused.length, { timeout: 60_000 }).toBeGreaterThan(1);
 		await expect(again).toBeVisible();
 		await expect(page.getByText('Server error')).toHaveCount(0);
 	});
 
 	await test.step('a tap sends it as soon as the server can take it, and only once', async () => {
 		release();
-		// The server takes a fourth question once a chat has all its results confirmed. Two of the three must
-		// be through: those of the first chat, cut off by the new connection above, may stay unconfirmed.
-		const waiting = (): number => new Set([...seen.finished].filter(([id]) => !seen.confirmed.has(id)).map(([, chat]) => chat)).size;
-		await expect.poll(waiting, { timeout: ANSWERED_MS, message: 'chats whose results still wait' }).toBeLessThanOrEqual(1);
-		await again.click();
-		await expect(page.getByTestId('tl-msg-assistant')).toContainText('Berlin', { timeout: ANSWERED_MS });
+		// Nobody tells the page when the server has room, so it is asked as a person would: by a tap.
+		await expect(async () => {
+			if (await again.isVisible()) await again.click();
+			await expect(page.getByTestId('tl-msg-assistant')).toContainText('Berlin', { timeout: 25_000 });
+		}).toPass({ timeout: 3 * 60_000 });
 		await expect(again).toHaveCount(0);
 		await expect(page.getByTestId('tl-msg-user'), 'the question stands there once').toHaveCount(1);
 		await expect(page.getByTestId('tl-msg-assistant'), 'and has one answer').toHaveCount(1);
 		await settled(page);
 		await testInfo.attach('answered-after-all.png', { body: await page.screenshot(), contentType: 'image/png' });
+	});
+});
+
+// contract-test: tooling
+test('timeline: a refused question is still known after a reload and after signing out and in again', async ({ page }: { page: Page }, testInfo: TestInfo) => {
+	const { seen } = await refusedQuestion(page, testInfo);
+
+	await test.step('both still say it after a reload', async () => {
+		await openTimeline(page);
+		await saysSo(page, seen.refused[0], testInfo, 'reloaded');
+	});
+
+	await test.step('and after signing out and in again', async () => {
+		await page.goto('/');
+		await page.getByTestId('profile-container').click();
+		await page.getByRole('menuitem', { name: /logout|abmelden/i }).click();
+		await expect(page.locator('[data-authenticated="true"]')).toHaveCount(0, { timeout: 15_000 });
+		await loginToTestAccount(page);
+		await openTimeline(page);
+		await saysSo(page, seen.refused[0], testInfo, 'signed-in-again');
 	});
 });

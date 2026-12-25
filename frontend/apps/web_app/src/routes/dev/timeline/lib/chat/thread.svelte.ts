@@ -17,6 +17,7 @@ import { decryptArrayWithChatKey } from '@openmates/ui/src/services/cryptoServic
 import { fetchAuthenticatedChatMessageWindow } from '@openmates/ui/src/services/authenticatedChatMessageWindow';
 import { runningChatIds } from '@openmates/ui/src/stores/chatActivityStore';
 import { isBeingCreated, newestMessages, startOf, type PagePlace } from '../data/chatContent';
+import { notAsked } from './notAsked';
 import { isReadable } from './readable';
 
 export interface ThreadMessage {
@@ -152,7 +153,7 @@ async function reload(chatId: string, gen: number): Promise<void> {
 			thread.title = chat.title || meta?.title?.trim() || null;
 			thread.icon = meta?.icon ?? null;
 			thread.category = meta?.category ?? null;
-			thread.followUps = followUps;
+			thread.followUps = notAsked(followUps, thread.messages);
 		}
 		const onServer = chat?.messages_v ?? 0;
 		thread.hasOlder = olderOnServer ?? (chat?.message_window_has_more_before === true || rows.length < onServer);
