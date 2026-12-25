@@ -329,8 +329,8 @@ test('completes signup and EU card purchase from Settings billing', async ({
 	logSignupCheckpoint('Received purchase confirmation email.');
 
 	const purchaseText = purchaseEmail.text?.body || '';
-	expect(purchaseText).toMatch(/thanks for your purchase/i);
-	expect(purchaseText).toMatch(/invoice/i);
+	expect(purchaseText).toMatch(/Thank you/i);
+	expect(purchaseText).toMatch(/Your purchase of .+, invoice \S+/i);
 
 	const refundLink = extractRefundLink(purchaseEmail);
 	if (!refundLink) {

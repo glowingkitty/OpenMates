@@ -424,8 +424,8 @@ test('completes signup and Managed Payments purchase from Settings billing', asy
 	logSignupCheckpoint('Received purchase confirmation email.');
 
 	const purchaseText = purchaseEmail.text?.body || '';
-	expect(purchaseText).toMatch(/thanks for your purchase/i);
-	expect(purchaseText).toMatch(/invoice|confirmation/i);
+	expect(purchaseText).toMatch(/Thank you/i);
+	expect(purchaseText).toMatch(/Your purchase of .+, (invoice|confirmation) \S+/i);
 
 	const refundLink = extractRefundLink(purchaseEmail);
 	if (!refundLink) {
