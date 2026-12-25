@@ -61,16 +61,29 @@ test('timeline: workflows and permissions show and change real data', async ({ p
 	};
 	await shootState(page, 'L_flow', 'view=workflows', 'tl-workflows', flowCard);
 	await shootState(page, 'flow', 'view=workflows', 'tl-workflows', flowCard);
-	const row = page.locator(`[data-testid="tl-own-row"][data-workflow-id="${workflowId}"]`).filter({ hasText: FLOW_TITLE });
+	const row = page.getByTestId(`tl-own-${workflowId}`).filter({ hasText: FLOW_TITLE });
 	await shootState(page, 'own', 'view=own', 'tl-own', async () => {
 		await expect(row).toBeVisible({ timeout: 60_000 });
-		await expect(row.getByTestId('tl-own-switch')).toBeChecked();
+		await expect(row.getByTestId(`tl-own-${workflowId}-switch`)).toBeChecked();
 	});
 	await shootState(page, 'wf1', `view=workflow&workflow=${workflowId}`, 'tl-workflow', steps);
 	await shootState(page, 'L_wf', `view=workflow&workflow=${workflowId}`, 'tl-workflow', steps);
 	await shootState(page, 'wruns', `view=workflow&workflow=${workflowId}&tab=runs`, 'tl-workflow', async () => {
 		await expect(page.getByTestId('tl-workflow-run').first()).toBeVisible({ timeout: 60_000 });
 	});
+	// ── A run that has only just started has no time yet: it says so instead of a day in 1970 ──
+	const runsAddress = new RegExp(`/v1/workflows/${workflowId}/runs(\\?.*)?$`);
+	await page.route(runsAddress, async (route) => {
+		const answer = await route.fetch();
+		const body = await answer.json();
+		const [newest, ...older] = body.runs;
+		const started = { ...newest, status: 'running', started_at: null, finished_at: null, completion_notification: null };
+		await route.fulfill({ response: answer, json: { ...body, runs: [started, ...older] } });
+	});
+	await shootState(page, 'wrun-started', `view=workflow&workflow=${workflowId}&tab=runs`, 'tl-workflow', async () => {
+		await expect(page.getByTestId('tl-workflow-run').first()).toHaveText('Running', { timeout: 60_000 });
+	});
+	await page.unroute(runsAddress);
 	// ── Its planned run stands on the task board under the workflow's own name ──
 	await shootState(page, 'tasks-run', 'view=tasks', 'tl-tasks', async () => {
 		const planned = page.getByTestId('tl-task-column-todo').getByTestId('tl-task-card').filter({ hasText: FLOW_TITLE });

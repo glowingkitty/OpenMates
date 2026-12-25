@@ -13,7 +13,7 @@
 	import Chain from './Chain.svelte';
 	import { FAILED_TEXT, RUN_NOW_END } from './palette';
 	import { S } from './strings';
-	import { dayLabel, runState } from './words';
+	import { runLabel, runState } from './words';
 
 	const id = $derived(nav.workflowId);
 	const detail = $derived(id ? wf.details[id] : undefined);
@@ -151,7 +151,7 @@
 								disabled={!chat}
 							>
 								<span class="t">
-									<div><h3>{dayLabel(r.started_at ?? r.finished_at ?? 0)}</h3></div>
+									<div><h3>{runLabel(r)}</h3></div>
 									{#if st === 'done'}
 										<span class="tick"><Glyph name="ck" size={13} width={3.2} /></span>
 									{:else if st === 'running'}

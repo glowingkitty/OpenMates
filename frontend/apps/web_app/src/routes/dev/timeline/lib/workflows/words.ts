@@ -194,6 +194,13 @@ export function runState(run: WorkflowRun): RunState {
 	return 'running';
 }
 
+/** The day of a run. One that has only just started has no time yet, so its state stands there instead. */
+export function runLabel(run: WorkflowRun, now = new Date()): string {
+	const at = run.started_at || run.finished_at;
+	if (at) return dayLabel(at, now);
+	return { done: S.finished, running: S.running, failed: S.failed }[runState(run)];
+}
+
 /** The node's config as plain "Label: value" lines (internal ids are hidden by the shared helper). */
 export function fieldLines(node: WorkflowNode, depth = 0, value: unknown = node.config): string[] {
 	const lines: string[] = [];
