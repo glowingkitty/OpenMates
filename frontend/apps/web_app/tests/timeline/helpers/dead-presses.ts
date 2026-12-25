@@ -2,7 +2,8 @@
 /**
  * Timeline interface (/dev/timeline): buttons that once did nothing or led to an empty screen. The
  * profile button inside Settings, a project file whose full view does not load, the three columns
- * of Tasks, "More" of an explained word, and "Use this design" of slides. Real account, project,
+ * of Tasks, "More" of an explained word, "Use this design" of slides, the test of a workflow step
+ * that cannot be tested, and the chat pictures of a project. Real account, project,
  * chat and results. One spec per size: all sizes in one run fill the test machine's memory.
  */
 import type { Browser, Locator, Page, Route } from '@playwright/test';
@@ -13,7 +14,7 @@ const { test, expect } = require('../../helpers/cookie-audit');
 const { getTestAccount } = require('../../signup-flow-helpers');
 const { skipWithoutCredentials } = require('../../helpers/env-guard');
 const { attachShot, openTimeline } = require('./shoot-state');
-const { seedProjectsAndTasks } = require('./seed-projects-tasks-workflows');
+const { FLOW_TITLE, createWorkflow, seedProjectsAndTasks } = require('./seed-projects-tasks-workflows');
 const { storeFinishedChats } = require('./store-finished-chats');
 const { IPHONE, launchWebkit, signedInDevice } = require('./webkit-devices');
 
@@ -29,7 +30,10 @@ export async function deadPresses(first: Page, device: Device): Promise<void> {
 	// Below the runner's own 20 minutes, so a stuck press is reported with its place.
 	test.setTimeout(15 * 60_000);
 	skipWithoutCredentials(test, email, password, otpKey);
-	const { projectId } = await seedProjectsAndTasks(first);
+	let workflowId = '';
+	const { projectId } = await seedProjectsAndTasks(first, async (cli: (args: string[], step: string) => Promise<unknown>, _apiUrl: string, home: string) => {
+		workflowId = await createWorkflow(cli, home);
+	});
 	const at = Math.floor(Date.now() / 1000) - 600;
 	const designId = randomUUID();
 	const fence = '`'.repeat(3);
@@ -62,6 +66,30 @@ export async function deadPresses(first: Page, device: Device): Promise<void> {
 			await expect(page.getByTestId('tl-title')).toHaveText('Settings');
 			await expect(page.locator('[data-page="interface/language"]')).toHaveCount(0);
 			await expect(page.getByTestId('tl-set-search')).toBeVisible();
+		});
+
+		await test.step(`only a step that can be tested offers the test, ${device.name}`, async () => {
+			await openTimeline(page, `view=workflow&workflow=${workflowId}&theme=light`, 'tl-workflow');
+			await expect(page.getByTestId('tl-workflow')).toContainText(FLOW_TITLE);
+			const steps = page.getByTestId('tl-workflow-step');
+			await expect(steps).toHaveCount(4, { timeout: 60_000 });
+			for (let i = 0; i < 4; i++) {
+				await press(steps.nth(i));
+				await expect(steps.nth(i)).toHaveAttribute('aria-expanded', 'true');
+			}
+			// All four are open: the trigger, the forecast, the check and the message.
+			await expect(page.getByTestId('tl-workflow-step-test')).toHaveCount(1, { timeout: 30_000 });
+			await expect(page.locator('[data-node-id="forecast"] + .fields').getByTestId('tl-workflow-step-test')).toBeVisible();
+			await attachShot(page, `${device.name}-workflow-steps-open`);
+		});
+
+		await test.step(`the chats of a project have their picture, ${device.name}`, async () => {
+			await openTimeline(page, `view=project&project=${projectId}&theme=light`, 'tl-project');
+			const chats = page.getByTestId('tl-project-chat');
+			await expect(chats).toHaveCount(2, { timeout: 60_000 });
+			await chats.first().scrollIntoViewIfNeeded();
+			for (const chat of await chats.all()) await expect(chat.getByTestId('tl-card-pic')).toHaveAttribute('data-picture', /./, { timeout: 60_000 });
+			await attachShot(page, `${device.name}-project-chats`);
 		});
 
 		await test.step(`a file opens; one whose full view does not load says so and stays on the project, ${device.name}`, async () => {

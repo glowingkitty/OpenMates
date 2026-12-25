@@ -13,6 +13,8 @@
 		type UserTaskViewModel
 	} from '@repo/ui';
 	import { nav, openCard } from '../core/nav.svelte';
+	import { screenOf } from '../core/screenOf';
+	import { timelineCard } from '../projects/chatCards';
 	import ProjectIcon from '../core/ProjectIcon.svelte';
 	import { tasksData, startTasks, reloadTasks, taskById, columnOf, projectOf, taskPicture, titleOf, type TaskColumn } from '../data/tasks.svelte';
 	import { loadAll, wf } from '../data/workflows.svelte';
@@ -149,7 +151,7 @@
 					{@const chatId = task.primaryChatId}
 					<h2>{S.chat}</h2>
 					<div class="g">
-						<button class="c" data-testid="tl-task-chat" onclick={() => openCard(chatId)}>
+						<button class="c" data-testid="tl-task-chat" onclick={() => openCard(chatId, screenOf(timelineCard(chatId)))}>
 							{#if pic}<span class="pic" style:background-image={`url(${pic})`}></span>{/if}
 							<span class="t">
 								{#if proj}<ProjectIcon icon={proj.icon} category={proj.category} />{/if}

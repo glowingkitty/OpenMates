@@ -9,6 +9,8 @@
 	import { go, nav, openCard } from '../core/nav.svelte';
 	import Glyph from '../core/Glyph.svelte';
 	import ProjectIcon from '../core/ProjectIcon.svelte';
+	import { screenOf } from '../core/screenOf';
+	import { timelineCard } from '../projects/chatCards';
 	import { loadOne, refreshOne, runNow, setEnabled, wf } from '../data/workflows.svelte';
 	import Chain from './Chain.svelte';
 	import { FAILED_TEXT, RUN_NOW_END } from './palette';
@@ -145,7 +147,7 @@
 							{@const chat = r.completion_notification?.chat_id}
 							<button
 								class="c"
-								onclick={() => chat && openCard(chat)}
+								onclick={() => chat && openCard(chat, screenOf(timelineCard(chat)))}
 								data-testid="tl-workflow-run"
 								data-run-id={r.id}
 								disabled={!chat}

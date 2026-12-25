@@ -23,7 +23,9 @@
 	import EmbedLeaf from './EmbedLeaf.svelte';
 	import FileFullscreen from './FileFullscreen.svelte';
 	import ProjectIcon from '../core/ProjectIcon.svelte';
-	import { timelineCard } from './chatCards';
+	import { screenOf } from '../core/screenOf';
+	import CardPic from '../timeline/CardPic.svelte';
+	import { cardOfChat, timelineCard } from './chatCards';
 	import { S } from './strings';
 	import './projects.css';
 
@@ -102,16 +104,12 @@
 					<button
 						class="c"
 						class:qn={card?.state === 'needs_you'}
-						onclick={() => openCard(chat.target_id)}
+						onclick={() => openCard(chat.target_id, screenOf(card))}
 						data-testid="tl-project-chat"
 						data-chat-id={chat.target_id}
 					>
 						<span class="pw tl-glide" style:view-transition-name={cardName(chat.target_id)}>
-							{#if card?.picture?.url}
-								<span class="pic" style:background-image="url({card.picture.url})"></span>
-							{:else}
-								<span class="pic blank"><ProjectIcon icon={project.icon} category={project.category} /></span>
-							{/if}
+							<CardPic card={cardOfChat(chat.target_id, titles[chat.target_id] ?? '')} />
 						</span>
 						<span class="t">
 							<ProjectIcon icon={project.icon} category={project.category} />

@@ -62,12 +62,6 @@
 	box-shadow: inset 0 0 0 1px rgba(20, 25, 50, 0.08);
 	flex: none;
 }
-.tl-pj .pic.blank {
-	display: grid;
-	place-items: center;
-	--pi-size: 44px;
-	--pi-radius: 13px;
-}
 .tl-pj .qn .pic {
 	box-shadow: 0 0 0 3px var(--askb);
 }

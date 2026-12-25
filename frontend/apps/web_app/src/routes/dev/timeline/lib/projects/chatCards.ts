@@ -13,3 +13,8 @@ const cards: CardsModule | undefined = Object.values(modules)[0];
 export function timelineCard(chatId: string): TimelineCard | undefined {
 	return cards?.cardById(chatId);
 }
+
+/** The timeline's card of a chat; one the timeline does not list yet gets a card with its name, so its picture is found too. */
+export function cardOfChat(chatId: string, title: string): TimelineCard {
+	return timelineCard(chatId) ?? { id: chatId, chatId, source: 'chat', state: 'done', title, time: 0 };
+}

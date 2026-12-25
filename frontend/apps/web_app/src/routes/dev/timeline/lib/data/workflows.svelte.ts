@@ -14,6 +14,7 @@ import {
 } from '@repo/ui';
 import { isAskAi } from '@openmates/ui/src/components/workflows/workflowBuilder';
 import { streamWorkflowStepTest } from '@openmates/ui/src/services/workflowStepTestStream';
+import { mayTest, testableSkills, type SkillCapability } from '../workflows/stepTest';
 
 export const wf = $state<{
 	ready: boolean;
@@ -22,10 +23,12 @@ export const wf = $state<{
 	runs: Record<string, WorkflowRun[]>;
 	/** Ids of the steps edited since the workflow's page was opened, per workflow. */
 	changed: Record<string, string[]>;
+	/** Ids of the app skills whose steps may be tested; empty until the server's list is here. */
+	testable: string[];
 	error: string | null;
 	/** Changes when the app empties its workspace caches (sign-in, account or team change). */
 	generation: number;
-}>({ ready: false, list: [], details: {}, runs: {}, changed: {}, error: null, generation: 0 });
+}>({ ready: false, list: [], details: {}, runs: {}, changed: {}, testable: [], error: null, generation: 0 });
 
 let subscribed = false;
 function subscribe(): void {
@@ -78,9 +81,21 @@ function changedSteps(before: WorkflowDetail, now: WorkflowDetail): string[] {
 	return now.graph.nodes.filter((n) => old.get(n.id) !== fingerprint(n)).map((n) => n.id);
 }
 
+/** Reads once which app skills may be tested; a failed read is tried again with the next opened workflow. */
+async function loadTestable(): Promise<void> {
+	if (wf.testable.length) return;
+	try {
+		const { capabilities } = await workflowApiRequest<{ capabilities: SkillCapability[] }>('/v1/workflows/capabilities');
+		wf.testable = testableSkills(capabilities);
+	} catch (e) {
+		console.error('[timeline workflows] which steps can be tested could not be read', e);
+	}
+}
+
 /** Opens one workflow with its runs; nothing counts as changed yet. */
 export async function loadOne(id: string): Promise<void> {
 	subscribe();
+	void loadTestable();
 	opened.delete(id);
 	wf.changed[id] = [];
 	try {
@@ -154,8 +169,8 @@ const summaryText = (o: Record<string, unknown> | undefined): string => {
 		.join('\n');
 };
 
-/** Every step can be tested: AI steps through the existing streaming test, others by polling. */
-export const canTest = (_node: WorkflowNode): boolean => true;
+/** Whether a step offers the test: AI steps use the existing streaming test, others polling. */
+export const canTest = (node: WorkflowNode): boolean => mayTest(node, wf.testable);
 
 /** Tests one step through the existing request + polling API. */
 export async function testStep(workflowId: string, node: WorkflowNode): Promise<StepTestResult> {
