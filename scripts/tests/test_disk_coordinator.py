@@ -609,12 +609,20 @@ def test_worktree_expiry_runs_with_the_24_hour_inactivity_window(tmp_path, monke
         return subprocess.CompletedProcess(command, 0, payload, "")
 
     monkeypatch.setattr(disk.subprocess, "run", fake_run)
+    hold = tmp_path / "expiry-preserve-unfinished"
+    monkeypatch.setattr(disk, "PRESERVE_UNFINISHED_FLAG", hold)
     with c.leadership():
         report = c._cleanup(str(root), "worktrees")
     expire = next(cmd for cmd in seen if "expire" in cmd)
     assert expire[expire.index("--max-age-hours") + 1] == "24"
     assert "--preserve-unfinished" not in expire
     assert "error" not in report and "reconcile_error" not in report
+    # The owner hold: worktrees with unmerged or unsaved work stay in place.
+    hold.touch()
+    seen.clear()
+    with c.leadership():
+        c._cleanup(str(root), "worktrees")
+    assert "--preserve-unfinished" in next(cmd for cmd in seen if "expire" in cmd)
 
 
 def test_below_the_cleanup_target_every_kind_runs_on_the_emergency_cadence(tmp_path, monkeypatch):

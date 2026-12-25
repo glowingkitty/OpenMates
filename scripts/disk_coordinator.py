@@ -102,6 +102,7 @@ __all__ = [
 # Inactivity window applied to queued worktree expiry (24 hours, as documented
 # in CLAUDE.md and sessions.WORKTREE_INACTIVE_EXPIRY_HOURS).
 WORKTREE_EXPIRY_HOURS = 24
+PRESERVE_UNFINISHED_FLAG = Path.home() / ".local/state/openmates/expiry-preserve-unfinished"
 # Structured cleanup reports are parsed for counts only. The worktree reconcile
 # report lists every worktree and exceeded the earlier 2 MiB bound on a host
 # with ~80 worktrees, so every pass was recorded as an error.
@@ -252,6 +253,11 @@ class Coordinator(CoordinatorState):
                 str(WORKTREE_EXPIRY_HOURS),
                 "--format",
                 "json",
+                # Owner hold (25 Dec 2026, "never delete unmerged work"): while this file
+                # exists, worktrees with unmerged or unsaved work stay in place and only
+                # those with nothing to lose are removed. Remove the file to return to
+                # archive-then-remove for inactive worktrees.
+                *(["--preserve-unfinished"] if PRESERVE_UNFINISHED_FLAG.exists() else []),
             ]
         )
         environment = {

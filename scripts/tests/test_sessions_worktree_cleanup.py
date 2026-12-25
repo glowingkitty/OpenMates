@@ -1150,6 +1150,31 @@ def test_expiry_runtime_probe_checks_container_mounts_and_fails_closed(monkeypat
     assert sessions._expiry_worktree_has_runtime_references(source) is (docker_result != "unmounted")
 
 
+@pytest.mark.parametrize(("mount", "in_use"), [("filesystem", False), ("repository", False), ("all_worktrees", False),
+                                               ("worktree", True), ("inside", True), ("group", True)])
+def test_expiry_runtime_probe_ignores_mounts_of_everything(monkeypatch, tmp_path, mount, in_use):
+    """cadvisor and node-exporter mount /, the admin sidecar the repository: no single worktree is named."""
+    sessions = _real_runtime_probe()
+    proc = tmp_path / "empty-proc"
+    proc.mkdir()
+    real_iterdir = Path.iterdir
+    monkeypatch.setattr(Path, "iterdir", lambda p: real_iterdir(proc if p == Path("/proc") else p))
+    repository = tmp_path / "repository"
+    worktrees = repository / ".openmates-agent-worktrees"
+    source = worktrees / "group" / "agent-1a2b"
+    (source / "frontend").mkdir(parents=True)
+    monkeypatch.setattr(sessions, "AGENT_WORKTREES_DIR", worktrees)
+    mounted = {"filesystem": Path("/"), "repository": repository, "all_worktrees": worktrees, "worktree": source,
+               "inside": source / "frontend", "group": source.parent}[mount]
+
+    def run(cmd, **kwargs):
+        if cmd[:2] == ["docker", "ps"]:
+            return 0, "container", ""
+        return 0, json.dumps([{"Mounts": [{"Source": str(mounted)}]}]), ""
+    monkeypatch.setattr(sessions, "_run_cmd", run)
+    assert sessions._expiry_worktree_has_runtime_references(source) is in_use
+
+
 def test_expiry_runtime_probe_preserves_uninspectable_process(monkeypatch, tmp_path):
     sessions = _real_runtime_probe()
     real_iterdir = Path.iterdir

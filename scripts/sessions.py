@@ -4939,7 +4939,14 @@ def _expiry_worktree_has_runtime_references(path: Path) -> bool:
         if not candidate.is_absolute():
             return False
         candidate = candidate.resolve(strict=False)
-        return candidate.is_relative_to(path) or (ancestor and path.is_relative_to(candidate))
+        if candidate.is_relative_to(path):
+            return True
+        # A mount of the whole worktrees folder, the repository or / (cadvisor and
+        # node-exporter mount /, the admin sidecar mounts the repository) names no
+        # single worktree. Counting it marked every worktree as in use, so expiry
+        # inspected 127 and removed none while the dev disk filled (25 Dec 2026).
+        whole = AGENT_WORKTREES_DIR.resolve(strict=False).is_relative_to(candidate)
+        return ancestor and not whole and path.is_relative_to(candidate)
 
     try:
         for process in Path("/proc").iterdir():
