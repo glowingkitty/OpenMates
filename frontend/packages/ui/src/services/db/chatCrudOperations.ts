@@ -139,6 +139,12 @@ export async function deleteEmptyVoiceCallChat(
   return deleteChatConditionally(dbInstance, chatId, true, { ...guard, ciphertexts, expectedChat });
 }
 
+/** The same rows the resend after a reconnect picks up; call rows have their own outbox. */
+function waitsToBeSent(row: Message & { call_persistence_v1?: unknown }): boolean {
+  return row.role === "user" && !row.call_persistence_v1 &&
+    (row.status === "sending" || row.status === "waiting_for_internet");
+}
+
 const EMPTY_CALL_ARTIFACT_STORES = ['chat_compression_checkpoints', 'message_highlights', 'code_run_outputs', 'notebook_run_outputs', 'pending_og_metadata_updates'];
 const EMPTY_CALL_QUEUE_STORES = ['pending_sync_changes', 'pending_embed_operations', 'pending_embed_share_updates'];
 
@@ -202,7 +208,7 @@ async function deleteChatConditionally(
       const cursor = pending.result;
       if (!cursor) {
         if (requireDraftOnly) verifyDraftShell();
-        else verifyHeads();
+        else verifyNothingWaits();
         return;
       }
       const row = cursor.value as Message & Record<string, unknown>;
@@ -212,6 +218,21 @@ async function deleteChatConditionally(
       if (++scanned >= MAX_INFERRED_DELETE_PENDING_PROBE) return;
       cursor.continue();
     };
+
+    // The sealed journal is written some time after the person's message. A reload
+    // in between leaves only the message, and the resend still has to send it.
+    // Sending ends in every case with another status, and a chat that was deleted
+    // on another device is reported as deleted and never comes through here.
+    function verifyNothingWaits(): void {
+      const request = messages.index("chat_id").openCursor(IDBKeyRange.only(chatId));
+      request.onerror = () => tx.abort();
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) { verifyHeads(); return; }
+        if (waitsToBeSent(cursor.value as Message)) return;
+        cursor.continue();
+      };
+    }
 
     function verifyDraftShell(): void {
       const request = chats.get(chatId);

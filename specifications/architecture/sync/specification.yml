@@ -370,7 +370,7 @@ assertions:
     depends_on: [models.DraftMetadata]
   - id: sync.deletion.partial-window-not-authoritative
     type: invariant
-    must: A partial startup or metadata page is not deletion authority; local chats are pruned only from a complete server ID set, from explicit tombstone evidence, or from deleted, revoked or moved entries replayed gap-free from the client's cursor.
+    must: A partial startup or metadata page is not deletion authority; local chats are pruned only from a complete server ID set, from explicit tombstone evidence, or from deleted, revoked or moved entries replayed gap-free from the client's cursor. A chat that is only absent from a complete server ID set stays while it holds a message of the person that still has to be sent; explicit deletion evidence still removes it.
     depends_on: [models.DeletionAuthority, models.Phase2MetadataPayload]
   - id: sync.delta.cursor-gap-free
     type: invariant

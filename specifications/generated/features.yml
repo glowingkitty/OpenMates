@@ -25702,7 +25702,7 @@ features:
       - backend/tests/test_websocket_metadata_dispatch.py
       - frontend/packages/ui/src/services/__tests__/chatSyncServiceHandlersCoreSync.test.ts
       - frontend/packages/ui/src/services/db/__tests__/chatKeyManagement.test.ts
-      unit_test_files: 26
+      unit_test_files: 27
     apple:
       status: failing
       source: tests

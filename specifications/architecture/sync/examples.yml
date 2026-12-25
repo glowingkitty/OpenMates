@@ -112,6 +112,16 @@ deletion_authority:
     expect:
       authoritative: false
       deleted_chat_ids: []
+  - id: complete-server-set-keeps-chat-with-unsent-message
+    given:
+      total_chat_count: 2
+      server_chat_ids: [chat-1, chat-2]
+      client_extra_chat_ids: [chat-with-unsent-message]
+      unsent_message: {role: user, status: sending}
+      explicit_tombstones: []
+    expect:
+      authoritative: true
+      deleted_chat_ids: []
   - id: complete-server-set-prunes-missing-local-chat
     given:
       total_chat_count: 2

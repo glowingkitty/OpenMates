@@ -161,7 +161,7 @@ specifications:
     version: 3
     status: draft
     path: architecture/sync
-    fingerprint: 87c550cf6017dbdd8d2308f0ca379555a719894a9bced91859890622cad67629
+    fingerprint: be82a41462834c5a355a2f76f7aa48b078e04bda958e9762894d674714791f2b
     required_applies_to:
     - rest_api
     - cli
@@ -3429,7 +3429,7 @@ assertions:
     specification: architecture.sync@3
     specification_id: architecture.sync
     type: invariant
-    fingerprint: a65212c39b90a2ec0924918a9e8864e176fd3a934023d804ba7418add74fb9e1
+    fingerprint: 9652d2f6e0ecf26c360358d432fd1b7bfba873b153c29af32415984e2d8068ba
     required_applies_to:
     - rest_api
     - cli
