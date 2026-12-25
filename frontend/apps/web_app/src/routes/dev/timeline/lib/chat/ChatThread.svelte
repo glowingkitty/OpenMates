@@ -613,6 +613,13 @@
 		opening = false;
 	});
 
+	// A pressed suggestion is the person's own next question: it comes into view at once, wherever the chat stood.
+	$effect(() => {
+		if (!checking) return;
+		opening = false;
+		stuckToEnd = true;
+	});
+
 	// The field opening below makes the chat shorter, a loading picture makes a message taller.
 	$effect(() => {
 		void items.length;

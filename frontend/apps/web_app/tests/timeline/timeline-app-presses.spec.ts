@@ -258,7 +258,9 @@ test('timeline: a suggested follow-up pressed twice is sent once', async ({ page
 	test.setTimeout(6 * 60_000);
 	await signIn(first);
 	const words = 'Say it in one sentence';
-	const chat = chatOf('Capital of Germany', 'What is the capital of Germany?', 'The capital of Germany is Berlin.', { followUps: [words, 'Give me an example'] });
+	// Longer than the screen, so that the chat can stand away from its end.
+	const answer = ['The capital of Germany is Berlin.', ...Array.from({ length: 14 }, (_, i) => `Berlin fact ${i + 1}: the city has many parks, lakes and museums, and each district has a centre of its own.`)].join('\n\n');
+	const chat = chatOf('Capital of Germany', 'What is the capital of Germany?', answer, { followUps: [words, 'Give me an example'] });
 	await store(first, [chat]);
 	// Suggestions are stored after the chat itself; a new device gets both together.
 	const { context, page }: { context: { close(): Promise<void> }; page: Page } = await signedInDevice(browser, LAPTOP);
@@ -290,6 +292,10 @@ test('timeline: a suggested follow-up pressed twice is sent once', async ({ page
 		};
 		requestAnimationFrame(look);
 	});
+	// The chat stands further up, as after reading there: the words then arrive below what is seen.
+	await page.getByTestId('tl-msg-assistant').hover();
+	await page.mouse.wheel(0, -500);
+	await expect(suggestion, 'the end of the chat is out of sight').not.toBeInViewport();
 	// Both presses before the page can draw anything, as a quick double tap does.
 	await suggestion.evaluate((button: HTMLButtonElement) => {
 		button.click();
@@ -298,6 +304,7 @@ test('timeline: a suggested follow-up pressed twice is sent once', async ({ page
 	// The question leaves only after the privacy check; its words stand in the chat at once.
 	const pressed = page.getByTestId('tl-msg-pressed').filter({ hasText: words });
 	await expect(pressed.or(asked), 'the press shows at once').toBeVisible({ timeout: 1_000 });
+	await expect(pressed.or(asked), 'and can be seen, not only further down').toBeInViewport({ ratio: 0.9, timeout: 1_000 });
 	await expect(page.getByTestId('tl-follow-up'), 'the suggestions are gone at once').toHaveCount(0, { timeout: 1_000 });
 	await picture(page, testInfo, 'follow-up-pressed');
 	await expect(asked).toHaveCount(1, { timeout: 30_000 });
