@@ -16,9 +16,13 @@ const { attachShot, openTimeline, shootState } = require('./helpers/shoot-state'
 const { FLOW_TITLE, seedWorkflow } = require('./helpers/seed-projects-tasks-workflows');
 
 const { email, password, otpKey } = getTestAccount();
+/** What the workflow calls the chat of its message, with rain and without. */
+const CHAT_TITLE = /Rain today|Berlin weather/;
 
 // A retry would seed the same account a second time and prove nothing new.
 test.describe.configure({ retries: 0 });
+// The workflow runs in Berlin's time, so a device there shows its times as they were set.
+test.use({ timezoneId: 'Europe/Berlin' });
 
 // contract-test: tooling
 test('timeline: workflows and permissions show and change real data', async ({ page }: { page: Page }) => {
@@ -54,7 +58,13 @@ test('timeline: workflows and permissions show and change real data', async ({ p
 		// Trigger, forecast, check, and the message that follows the check on an unnamed edge.
 		await expect(page.getByTestId('tl-workflow-step')).toHaveCount(4, { timeout: 60_000 });
 		await expect(page.getByTestId('tl-workflow-step').last()).toBeVisible();
+		await expect(page.getByTestId('tl-title')).toHaveText('Workflow');
+		await expect(page.getByTestId('tl-title').locator('svg'), 'the word alone, as drawn').toHaveCount(0);
 		await expect(page.getByTestId('tl-workflow-step').filter({ hasText: 'Rain expected?' })).toHaveCount(1);
+		// Plain words only: what is asked for, never names and values of the machine.
+		await expect(step.nth(1).locator('em')).toHaveText('Berlin');
+		await expect(step.last()).toContainText('Berlin weather: rain summary');
+		for (const raw of ['Timezone', 'Europe/', 'Schedule:', '{{', '$nodes']) await expect(page.getByTestId('tl-workflow')).not.toContainText(raw);
 	};
 	const flowCard = async () => {
 		await expect(page.locator(`[data-testid="tl-workflow-card"][data-workflow-id="${workflowId}"]`)).toBeVisible({ timeout: 60_000 });
@@ -69,7 +79,11 @@ test('timeline: workflows and permissions show and change real data', async ({ p
 	await shootState(page, 'wf1', `view=workflow&workflow=${workflowId}`, 'tl-workflow', steps);
 	await shootState(page, 'L_wf', `view=workflow&workflow=${workflowId}`, 'tl-workflow', steps);
 	await shootState(page, 'wruns', `view=workflow&workflow=${workflowId}&tab=runs`, 'tl-workflow', async () => {
-		await expect(page.getByTestId('tl-workflow-run').first()).toBeVisible({ timeout: 60_000 });
+		// The run shows what the card of its chat shows. Nobody wrote a message there and its answer
+		// is plain sentences, so that is the title of the chat.
+		await expect(page.getByTestId('tl-workflow-run').first().getByTestId('tl-card-pic')).toHaveText(CHAT_TITLE, { timeout: 90_000 });
+		await expect(page.getByTestId('tl-workflow-run').first()).toContainText('Today');
+		await expect(page.getByTestId('tl-workflow-run-now')).toHaveCSS('background-color', 'rgb(210, 73, 12)');
 	});
 	// ── A finished run opens the chat its message arrived in ──
 	const runsAddress = new RegExp(`/v1/workflows/${workflowId}/runs(\\?.*)?$`);
@@ -89,11 +103,43 @@ test('timeline: workflows and permissions show and change real data', async ({ p
 		const answer = await route.fetch();
 		const body = await answer.json();
 		const [newest, ...older] = body.runs;
-		const started = { ...newest, status: 'running', started_at: null, finished_at: null, completion_notification: null };
+		const started = { ...newest, status: 'running', started_at: null, finished_at: null, completion_notification: null, node_runs: [], output_summary: null };
 		await route.fulfill({ response: answer, json: { ...body, runs: [started, ...older] } });
 	});
 	await shootState(page, 'wrun-started', `view=workflow&workflow=${workflowId}&tab=runs`, 'tl-workflow', async () => {
 		await expect(page.getByTestId('tl-workflow-run').first()).toHaveText('Running', { timeout: 60_000 });
+	});
+	await page.unroute(runsAddress);
+	// ── A run that failed, was stopped or still works has no tick; one whose chat is gone leads nowhere ──
+	await page.route(runsAddress, async (route) => {
+		const answer = await route.fetch();
+		const body = await answer.json();
+		const [newest] = body.runs;
+		const without = { ...newest, node_runs: [], output_summary: null, completion_notification: null };
+		const gone = (newest.node_runs as { output_summary?: { chat_id?: string } }[]).map((n) =>
+			n.output_summary?.chat_id ? { ...n, output_summary: { ...n.output_summary, chat_id: '00000000-0000-4000-8000-000000000000' } } : n
+		);
+		const runs = [
+			{ ...without, id: 'run-failed', status: 'failed', error_summary: 'Step failed (WORKFLOW_NODE_TIMEOUT)' },
+			{ ...without, id: 'run-stopped', status: 'cancelled' },
+			{ ...without, id: 'run-working', status: 'running', finished_at: null },
+			{ ...newest, id: 'run-chat-gone', node_runs: gone },
+			newest
+		];
+		await route.fulfill({ response: answer, json: { ...body, runs } });
+	});
+	await shootState(page, 'wrun-states', `view=workflow&workflow=${workflowId}&tab=runs`, 'tl-workflow', async () => {
+		const one = (id: string) => page.locator(`[data-testid="tl-workflow-run"][data-run-id="${id}"]`);
+		for (const [id, words] of [['run-failed', 'Did not finish'], ['run-stopped', 'Did not finish'], ['run-working', 'Running']]) {
+			await expect(one(id)).toContainText(words, { timeout: 60_000 });
+			await expect(one(id).locator('.tick')).toHaveCount(0);
+			await expect(one(id)).toBeDisabled();
+		}
+		await expect(page.getByTestId('tl-workflow')).not.toContainText('WORKFLOW_NODE_TIMEOUT');
+		await expect(one('run-chat-gone').locator('.tick')).toBeVisible();
+		await expect(one('run-chat-gone')).toBeDisabled();
+		await expect(one('run-chat-gone').getByTestId('tl-card-pic')).toHaveCount(0);
+		await expect(one(listed.runs[0].id).getByTestId('tl-card-pic')).toHaveText(CHAT_TITLE, { timeout: 90_000 });
 	});
 	await page.unroute(runsAddress);
 	// ── Its planned run stands on the task board under the workflow's own name ──
@@ -104,8 +150,14 @@ test('timeline: workflows and permissions show and change real data', async ({ p
 	});
 	await openTimeline(page, `view=workflow&workflow=${workflowId}`, 'tl-workflow');
 	await steps();
-	await page.getByTestId('tl-workflow-step').first().click();
-	await expect(page.getByTestId('tl-workflow-step').first()).toHaveAttribute('aria-expanded', 'true');
+	// The daily time says everything already, so that step does not open; the forecast has its test.
+	await expect(step.first()).not.toHaveAttribute('aria-expanded', /./);
+	await step.nth(1).click();
+	await expect(step.nth(1)).toHaveAttribute('aria-expanded', 'true');
+	await page.getByTestId('tl-workflow-step-test').click();
+	const outcome = page.locator('[data-node-id="forecast"] + .fields').getByRole('status');
+	await expect(outcome).toContainText('Test finished', { timeout: 120_000 });
+	await expect(outcome).not.toContainText(/\w+: (true|false|\d)/);
 	await attachShot(page, 'step-open-light');
 
 	// ── What it may do on its own: the switch is the workflow's own switch ──
@@ -116,6 +168,13 @@ test('timeline: workflows and permissions show and change real data', async ({ p
 	await openTimeline(page, `view=workflow&workflow=${workflowId}`, 'tl-workflow');
 	await steps();
 	await expect(page.getByTestId('tl-workflow-switch')).not.toBeChecked();
+
+	// ── From the list of workflows the laptop's back button names that list ──
+	await page.setViewportSize({ width: 1280, height: 800 });
+	await openTimeline(page, 'view=workflows', 'tl-workflows');
+	await page.locator(`[data-testid="tl-workflow-card"][data-workflow-id="${workflowId}"]`).click();
+	await expect(page.getByTestId('tl-workflow')).toBeVisible();
+	await expect(page.getByTestId('tl-back-label')).toHaveText('Workflows');
 
 	// ── An address without a workflow says so instead of loading for ever ──
 	await openTimeline(page, 'view=workflow', 'tl-workflow');

@@ -8,8 +8,8 @@ export const STEP_COLOR = {
 	other: '#5a5f6a'
 } as const;
 
-/** Second colour of the "Run now" button gradient (first is var(--main-a)). */
-export const RUN_NOW_END = '#5a85eb';
+/** The "Run now" button (prototype: every main action, light and dark). */
+export const RUN_NOW = '#d2490c';
 /** Outline of a step that was changed by voice or text. */
 export const CHANGED_OUTLINE = '#5b82f0';
 /** Text colour of a failed run (prototype ask text colour). */

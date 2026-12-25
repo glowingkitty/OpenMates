@@ -73,11 +73,11 @@ export async function deadPresses(first: Page, device: Device): Promise<void> {
 			await expect(page.getByTestId('tl-workflow')).toContainText(FLOW_TITLE);
 			const steps = page.getByTestId('tl-workflow-step');
 			await expect(steps).toHaveCount(4, { timeout: 60_000 });
-			for (let i = 0; i < 4; i++) {
-				await press(steps.nth(i));
-				await expect(steps.nth(i)).toHaveAttribute('aria-expanded', 'true');
-			}
-			// All four are open: the trigger, the forecast, the check and the message.
+			// Only a step with something more to show opens: here the forecast with its test.
+			const opening = page.locator('[data-testid="tl-workflow-step"][aria-expanded]');
+			await expect(opening).toHaveCount(1, { timeout: 30_000 });
+			await press(opening);
+			await expect(opening).toHaveAttribute('aria-expanded', 'true');
 			await expect(page.getByTestId('tl-workflow-step-test')).toHaveCount(1, { timeout: 30_000 });
 			await expect(page.locator('[data-node-id="forecast"] + .fields').getByTestId('tl-workflow-step-test')).toBeVisible();
 			await attachShot(page, `${device.name}-workflow-steps-open`);

@@ -16,9 +16,11 @@ import {
 	isTrigger,
 	label
 } from '@openmates/ui/src/components/workflows/workflowBuilder';
-import { readableScalar, valueEntries, valueLabel } from '@openmates/ui/src/components/workflows/workflowValuePresentation';
+import { readableScalar } from '@openmates/ui/src/components/workflows/workflowValuePresentation';
 import { S } from './strings';
 import { STEP_COLOR } from './palette';
+import { scheduleOfNode, summaryWords } from './schedule';
+import { stepText } from './stepText';
 
 export type StepKind = 'trigger' | 'app' | 'ai' | 'check' | 'message' | 'other';
 
@@ -35,32 +37,6 @@ const rec = (v: unknown): Record<string, unknown> =>
 	typeof v === 'object' && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {};
 const str = (v: unknown): string => (typeof v === 'string' ? v : '');
 
-/** "8:15" from "08:15"; other strings stay as they are. */
-const clock = (t: string): string => t.replace(/^0(\d:)/, '$1');
-
-/** Schedule of a schedule-trigger node in plain words, empty when unknown. */
-export function scheduleOfNode(node: WorkflowNode | undefined): string {
-	if (!node || node.type !== 'schedule_trigger') return '';
-	const sch = rec(node.config?.schedule);
-	const type = str(sch.type);
-	const time = clock(str(sch.time));
-	if (type === 'hourly') return S.everyHour;
-	if (type === 'daily') return time ? `${S.everyDay}${time}` : S.everyDay.replace(/, $/, '');
-	if (type === 'weekly') {
-		const day = str(sch.weekday) || str(sch.day);
-		return [S.everyWeek, [day ? label(day) : '', time].filter(Boolean).join(' ')]
-			.filter(Boolean)
-			.join(', ');
-	}
-	if (type === 'monthly') return S.everyMonth;
-	if (type === 'once' && str(sch.at)) {
-		const d = new Date(str(sch.at));
-		if (!Number.isNaN(d.getTime()))
-			return S.oncePrefix + new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short' }).format(d);
-	}
-	return '';
-}
-
 /** The pill text of a workflow: its schedule in words, else the server's summary. */
 export function whyOf(wf: WorkflowSummary, graph?: WorkflowGraph): string {
 	const trigger = graph?.nodes.find((n) => n.id === graph.trigger_node_id);
@@ -68,13 +44,7 @@ export function whyOf(wf: WorkflowSummary, graph?: WorkflowGraph): string {
 	if (fromGraph) return fromGraph;
 	const s = wf.trigger_summary;
 	if (!s || s === 'draft') return S.draft;
-	// The list has no graph; the server's summary reads "daily at 07:00".
-	const [, type, time] = /^(\w+)(?: at (\S+))?$/.exec(s) ?? [];
-	if (type === 'daily') return time ? `${S.everyDay}${clock(time)}` : S.everyDay.replace(/, $/, '');
-	if (type === 'weekly') return [S.everyWeek, time && clock(time)].filter(Boolean).join(', ');
-	if (type === 'monthly') return S.everyMonth;
-	if (type === 'hourly') return S.everyHour;
-	return label(s);
+	return summaryWords(s, wf.next_run_at) ?? label(s);
 }
 
 /** The question a check step asks, from its real condition: "Rain expected?", "Delay more than 10?". */
@@ -107,8 +77,7 @@ export function stepFace(node: WorkflowNode): StepFace {
 		};
 	}
 	if (isAskAi(node)) {
-		const input = rec(cfg.input);
-		const q = str(input.prompt) || str(input.question) || str(input.message);
+		const q = stepText(node);
 		return {
 			kind: 'ai',
 			glyph: 'sp',
@@ -125,13 +94,15 @@ export function stepFace(node: WorkflowNode): StepFace {
 			glyph: 'dn2',
 			color: STEP_COLOR.app,
 			small: `${S.useApp}${app}`,
-			main: title || label(str(cfg.skill_id))
+			main: title || label(str(cfg.skill_id)),
+			extra: stepText(node) || undefined
 		};
 	}
 	if (isCheck(node)) {
 		// "Check" as a title only repeats the kind above it.
 		const own = title.toLowerCase() === S.check.toLowerCase() ? '' : title;
-		return { kind: 'check', glyph: 'br', color: STEP_COLOR.check, small: S.check, main: own || checkQuestion(cfg) || S.check };
+		const question = checkQuestion(cfg);
+		return { kind: 'check', glyph: 'br', color: STEP_COLOR.check, small: S.check, main: own || question || S.check, extra: (own && question) || undefined };
 	}
 	if (isMessage(node)) {
 		return {
@@ -139,7 +110,8 @@ export function stepFace(node: WorkflowNode): StepFace {
 			glyph: 'ch',
 			color: STEP_COLOR.message,
 			small: S.sendMessage,
-			main: title || S.sendMessage
+			main: title || str(cfg.title).trim() || S.sendMessage,
+			extra: stepText(node) || undefined
 		};
 	}
 	return { kind: 'other', glyph: 'dn2', color: STEP_COLOR.other, small: S.otherStep, main: title || label(node.type) };
@@ -190,8 +162,14 @@ export function dayLabel(at: number, now = new Date()): string {
 export type RunState = 'done' | 'running' | 'failed';
 export function runState(run: WorkflowRun): RunState {
 	if (['completed', 'succeeded'].includes(run.status)) return 'done';
-	if (['failed', 'cancelled', 'timed_out', 'error'].includes(run.status)) return 'failed';
+	if (['failed', 'cancelled', 'skipped_by_user', 'timed_out', 'error'].includes(run.status)) return 'failed';
 	return 'running';
+}
+
+/** What stands under the day of a run that did not finish, or not yet; the tick says the rest. */
+export function runNote(run: WorkflowRun): string {
+	if (!run.started_at && !run.finished_at) return '';
+	return { done: '', running: S.running, failed: S.notDone }[runState(run)];
 }
 
 /** The day of a run. One that has only just started has no time yet, so its state stands there instead. */
@@ -199,22 +177,4 @@ export function runLabel(run: WorkflowRun, now = new Date()): string {
 	const at = run.started_at || run.finished_at;
 	if (at) return dayLabel(at, now);
 	return { done: S.finished, running: S.running, failed: S.failed }[runState(run)];
-}
-
-/** The node's config as plain "Label: value" lines (internal ids are hidden by the shared helper). */
-export function fieldLines(node: WorkflowNode, depth = 0, value: unknown = node.config): string[] {
-	const lines: string[] = [];
-	for (const [key, v] of valueEntries(value)) {
-		const pad = '  '.repeat(depth);
-		if (Array.isArray(v)) {
-			const scalars = v.filter((x) => typeof x !== 'object');
-			if (scalars.length === v.length) lines.push(`${pad}${valueLabel(key)}: ${v.map((x) => readableScalar(x, key) || String(x)).join(', ')}`);
-			else lines.push(`${pad}${valueLabel(key)}: ${v.length}`);
-		} else if (v && typeof v === 'object') {
-			lines.push(`${pad}${valueLabel(key)}:`, ...fieldLines(node, depth + 1, v));
-		} else if (v !== null && v !== undefined && v !== '') {
-			lines.push(`${pad}${valueLabel(key)}: ${readableScalar(v, key) || String(v)}`);
-		}
-	}
-	return lines;
 }

@@ -26,6 +26,7 @@ describe('whenLabel', () => {
 	it('shows the time today, weekday and time within a week, else the date', () => {
 		expect(whenLabel(at(24, 18, 30), NOW)).toBe('18:30');
 		expect(whenLabel(at(25, 17), NOW)).toBe('Fri 17:00');
+		expect(whenLabel(at(26, 7), NOW)).toBe('Sat 7:00');
 		expect(whenLabel(at(30, 23, 59), NOW)).toBe('Wed 23:59');
 		expect(whenLabel(at(31, 8), NOW)).toBe('Thu 31 Dec');
 	});
@@ -77,7 +78,7 @@ describe('nextCards', () => {
 		const cards = nextCards(from({ workflows: [workflow({})], tasks: [task({})], reminders: [reminder({})] }), NOW);
 		expect(cards.map((c) => [c.source, c.sourceId, c.when, c.origin])).toEqual([
 			['workflow_run', 'w1', 'Fri 17:00', 'Workflow, on Fridays'],
-			['task', 't1', 'Sat 09:00', 'Task'],
+			['task', 't1', 'Sat 9:00', 'Task'],
 			['reminder', 'r1', 'Mon 10:00', 'Reminder']
 		]);
 		expect(cards.every((c) => c.state === 'next')).toBe(true);
@@ -93,7 +94,7 @@ describe('nextCards', () => {
 	});
 	// contract-test: tooling
 	it('keeps an open task until the end of the day it is due', () => {
-		expect(nextCards(from({ tasks: [task({ dueAt: sec(at(24, 9)) })] }), NOW)[0].when).toBe('09:00');
+		expect(nextCards(from({ tasks: [task({ dueAt: sec(at(24, 9)) })] }), NOW)[0].when).toBe('9:00');
 	});
 	// contract-test: tooling
 	it('reads a due date stored as midnight UTC as that calendar day', () => {

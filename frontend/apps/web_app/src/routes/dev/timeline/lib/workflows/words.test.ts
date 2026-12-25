@@ -2,7 +2,7 @@
 /** A run shows its day, and never 1 January 1970 while it has no time yet. */
 import { expect, it, vi } from 'vitest';
 import type { WorkflowRun } from '@repo/ui';
-import { runLabel } from './words';
+import { runLabel, runNote, runState } from './words';
 
 // The app's real helpers: the unit tests do not know the package's own name.
 vi.mock('@openmates/ui/src/components/workflows/workflowBuilder', () => import('../../../../../../../../packages/ui/src/components/workflows/workflowBuilder'));
@@ -31,4 +31,17 @@ it.each([
 	[{ status: 'cancelled' }, 'Failed']
 ])('names the state of a run without a time: %o', (more, words) => {
 	expect(runLabel(run(more), NOW)).toBe(words);
+});
+
+it.each([
+	['completed', 'done', ''],
+	['running', 'running', 'Running'],
+	['waiting', 'running', 'Running'],
+	['cancellation_requested', 'running', 'Running'],
+	['failed', 'failed', 'Did not finish'],
+	['cancelled', 'failed', 'Did not finish'],
+	['skipped_by_user', 'failed', 'Did not finish']
+])('only a finished run counts as done: %s', (status, state, note) => {
+	const one = run({ status, started_at: at(24), error_summary: 'Step failed (WORKFLOW_NODE_TIMEOUT)' });
+	expect([runState(one), runNote(one)]).toEqual([state, note]);
 });

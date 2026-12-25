@@ -1,6 +1,8 @@
 <!--
   WorkflowView: one workflow (prototype `workflow()`): header, Run now + On switch, tabs
-  Steps / Runs. Steps walk the real graph; Runs list the real runs. Reads nav.workflowId and
+  Steps / Runs. Steps walk the real graph; Runs list the real runs, each with the picture of the
+  chat it wrote; one without a chat that can be opened (none, deleted, hidden, not readable) shows
+  the workflow's own symbol, as the header does, and is no button to press. Reads nav.workflowId and
   nav.workflowTab. Run now and the switch call the real workflow store.
 -->
 <script lang="ts">
@@ -11,12 +13,16 @@
 	import ProjectIcon from '../core/ProjectIcon.svelte';
 	import { screenOf } from '../core/screenOf';
 	import { timelineCard } from '../projects/chatCards';
+	import { timeline } from '../data/cards.svelte';
+	import { loadOlder } from '../data/source';
+	import CardPic from '../timeline/CardPic.svelte';
+	import '../timeline/timeline.css';
 	import { loadOne, refreshOne, runNow, setEnabled, wf } from '../data/workflows.svelte';
 	import Chain from './Chain.svelte';
-	import { FAILED_TEXT, RUN_NOW_END } from './palette';
+	import { FAILED_TEXT, RUN_NOW } from './palette';
 	import { S } from './strings';
 	import { chatOfRun } from './runChat';
-	import { runLabel, runState } from './words';
+	import { runLabel, runNote, runState } from './words';
 
 	const id = $derived(nav.workflowId);
 	const detail = $derived(id ? wf.details[id] : undefined);
@@ -50,6 +56,21 @@
 		if (detail) enabled = detail.enabled;
 	});
 
+	/** Pages of older chats looked through for the chats of the runs. */
+	const OLDER_PAGES = 5;
+	let pages = 0;
+	/** The timeline lists every chat that can be opened, the older ones page by page. */
+	$effect(() => {
+		if (nav.workflowTab !== 'runs' || !timeline.ready || timeline.complete || timeline.loadingOlder || pages >= OLDER_PAGES) return;
+		const missing = runs.some((r) => {
+			const chat = chatOfRun(r);
+			return chat && !timelineCard(chat);
+		});
+		if (!missing) return;
+		pages += 1;
+		void untrack(() => loadOlder({ auto: true }));
+	});
+
 	async function toggle(e: Event): Promise<void> {
 		if (!id) return;
 		const next = (e.currentTarget as HTMLInputElement).checked;
@@ -73,8 +94,10 @@
 			running = 'failed';
 			line = wf.error;
 		} else {
-			running = runState(result) === 'failed' ? 'failed' : 'done';
-			if (running === 'failed') line = result.error_summary ?? S.failed;
+			// One that still works, or waits, is neither finished nor failed.
+			const state = runState(result);
+			running = state === 'running' ? 'idle' : state;
+			if (state === 'failed') line = S.notDone;
 		}
 		setTimeout(() => (running = 'idle'), 4000);
 	}
@@ -84,18 +107,19 @@
 	}
 </script>
 
+{#snippet symbol()}
+	{#if detail}
+		<span class="pic"><ProjectIcon icon={workflowIcon(detail.title, detail.icon, detail.graph)} category={detail.category} /></span>
+	{/if}
+{/snippet}
+
 <div class="root" data-testid="tl-workflow" data-workflow-id={id}>
 	<div class="sc">
 		<div class="in">
 			{#if id && wf.error && !detail}<p class="err" role="alert">{wf.error}</p>{/if}
 			{#if detail}
 				<div class="wfh">
-					<span class="pic"
-						><ProjectIcon
-							icon={workflowIcon(detail.title, detail.icon, detail.graph)}
-							category={detail.category}
-						/></span
-					>
+					{@render symbol()}
 					<div>
 						<h1>{detail.title}</h1>
 						{#if detail.description}<p>{detail.description}</p>{/if}
@@ -104,7 +128,7 @@
 				<div class="acts2">
 					<button
 						class="b1"
-						style:--end={RUN_NOW_END}
+						style:--run={RUN_NOW}
 						onclick={run}
 						data-testid="tl-workflow-run-now"
 						disabled={running === 'running'}
@@ -145,14 +169,16 @@
 					<div class="g">
 						{#each runs as r (r.id)}
 							{@const st = runState(r)}
-							{@const chat = chatOfRun(r)}
+							{@const card = timelineCard(chatOfRun(r) ?? '')}
+							{@const note = runNote(r)}
 							<button
 								class="c"
-								onclick={() => chat && openCard(chat, screenOf(timelineCard(chat)))}
+								onclick={() => card && openCard(card.id, screenOf(card))}
 								data-testid="tl-workflow-run"
 								data-run-id={r.id}
-								disabled={!chat}
+								disabled={!card}
 							>
+								{#if card}<CardPic {card} />{:else}{@render symbol()}{/if}
 								<span class="t">
 									<div><h3>{runLabel(r)}</h3></div>
 									{#if st === 'done'}
@@ -161,8 +187,8 @@
 										<span class="dots"><i></i><i></i><i></i></span>
 									{/if}
 								</span>
-								{#if st === 'failed'}
-									<span class="fail" style:color={FAILED_TEXT}>{r.error_summary ?? S.notDone}</span>
+								{#if note}
+									<span class="fail" style:color={st === 'failed' ? FAILED_TEXT : undefined}>{note}</span>
 								{/if}
 							</button>
 						{/each}
@@ -254,7 +280,7 @@
 		font-size: 15px;
 	}
 	.acts2 .b1 {
-		background: linear-gradient(135deg, var(--main-a), var(--end));
+		background: var(--run);
 		color: white;
 	}
 	.acts2 .b1:disabled {
@@ -337,9 +363,9 @@
 		text-align: left;
 		display: block;
 		min-width: 0;
-		padding: 12px 14px;
-		border-radius: 16px;
-		background: var(--card);
+	}
+	.c .pic {
+		width: 100%;
 	}
 	.c:disabled {
 		cursor: default;
@@ -349,6 +375,7 @@
 		display: flex;
 		gap: 8px;
 		align-items: center;
+		margin-top: 8px;
 	}
 	.t > div {
 		flex: 1;
@@ -402,6 +429,7 @@
 		}
 	}
 	.fail {
+		color: var(--mut);
 		display: block;
 		margin-top: 6px;
 		font-size: 13px;

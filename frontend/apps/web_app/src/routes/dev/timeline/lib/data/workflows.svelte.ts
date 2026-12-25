@@ -14,6 +14,7 @@ import {
 } from '@repo/ui';
 import { isAskAi } from '@openmates/ui/src/components/workflows/workflowBuilder';
 import { streamWorkflowStepTest } from '@openmates/ui/src/services/workflowStepTestStream';
+import { resultText } from '../workflows/stepText';
 import { mayTest, testableSkills, type SkillCapability } from '../workflows/stepTest';
 
 export const wf = $state<{
@@ -158,17 +159,6 @@ export interface StepTestResult {
 	text: string;
 }
 
-const summaryText = (o: Record<string, unknown> | undefined): string => {
-	if (!o) return '';
-	if (typeof o.answer === 'string') return o.answer;
-	if (typeof o.summary === 'string') return o.summary;
-	return Object.entries(o)
-		.filter(([, v]) => ['string', 'number', 'boolean'].includes(typeof v))
-		.slice(0, 6)
-		.map(([k, v]) => `${k.replace(/_/g, ' ')}: ${String(v)}`)
-		.join('\n');
-};
-
 /** Whether a step offers the test: AI steps use the existing streaming test, others polling. */
 export const canTest = (node: WorkflowNode): boolean => mayTest(node, wf.testable);
 
@@ -178,7 +168,7 @@ export async function testStep(workflowId: string, node: WorkflowNode): Promise<
 	const body = { node, input: {}, upstream_outputs: {} };
 	const finish = (run: WorkflowRunDetail): StepTestResult => {
 		const result = run.node_runs?.find((r) => r.node_id === node.id);
-		if (run.status === 'completed') return { ok: true, text: summaryText(result?.output_summary ?? run.output_summary) };
+		if (run.status === 'completed') return { ok: true, text: resultText(result?.output_summary ?? run.output_summary) };
 		const err = result?.error_summary ?? run.error_summary ?? run.status;
 		console.error('[timeline workflows] step test failed', err);
 		return { ok: false, text: err };

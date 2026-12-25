@@ -1,15 +1,16 @@
 <!--
   Step: one workflow step (prototype `stp()`): coloured glyph square, kind label, main value,
-  secondary line, chevron or "Changed" badge. Tap opens its real fields inline, with a test
-  button where the existing API allows it.
+  one plain line, chevron or "Changed" badge. A step opens when there is more: a line that does not
+  fit, or the test where the server allows it. Any other step is no button and has no chevron.
 -->
 <script lang="ts">
+	import { tick } from 'svelte';
 	import type { WorkflowNode } from '@repo/ui';
 	import Glyph from '../core/Glyph.svelte';
 	import { canTest, testStep, type StepTestResult } from '../data/workflows.svelte';
 	import { CHANGED_OUTLINE } from './palette';
 	import { S } from './strings';
-	import { fieldLines, stepFace } from './words';
+	import { stepFace } from './words';
 
 	let {
 		workflowId,
@@ -18,10 +19,23 @@
 	}: { workflowId: string; node: WorkflowNode; changed?: boolean } = $props();
 
 	const face = $derived(stepFace(node));
-	const lines = $derived(fieldLines(node));
+	const testable = $derived(canTest(node));
+	/** The line is longer than its room while the step is closed. */
+	let cut = $state(false);
+	const more = $derived(testable || cut);
 	let open = $state(false);
 	let testing = $state(false);
 	let result = $state<StepTestResult | null>(null);
+
+	/** Watches whether the closed line fits; an open one always does. */
+	function fits(line: HTMLElement, _text: string): { update(): void; destroy(): void } {
+		const look = (): void => {
+			if (!open) cut = line.scrollHeight > line.clientHeight + 1;
+		};
+		const observer = new ResizeObserver(look);
+		observer.observe(line);
+		return { update: () => void tick().then(look), destroy: () => observer.disconnect() };
+	}
 
 	async function test(): Promise<void> {
 		testing = true;
@@ -32,35 +46,29 @@
 </script>
 
 <div class="wrap">
-	<button
+	<svelte:element
+		this={more ? 'button' : 'div'}
 		class="sp"
 		class:chg={changed}
 		style:--chg-outline={CHANGED_OUTLINE}
-		onclick={() => (open = !open)}
+		role={more ? 'button' : 'group'}
+		onclick={more ? () => (open = !open) : undefined}
 		data-testid="tl-workflow-step"
 		data-node-id={node.id}
 		data-changed={changed ? 'true' : 'false'}
-		aria-expanded={open}
+		aria-expanded={more ? open : undefined}
 	>
 		<i style:background={face.color}><Glyph name={face.glyph} size={22} width={2} /></i>
 		<span>
 			<small>{face.small}</small>
 			<b>{face.main}</b>
-			{#if face.extra}<em>{face.extra}</em>{/if}
+			{#if face.extra}<em class:whole={open} use:fits={face.extra}>{face.extra}</em>{/if}
 		</span>
-		{#if changed}<u>{S.changed}</u>{:else}<Glyph name="d" size={18} width={2.2} />{/if}
-	</button>
-	{#if open}
+		{#if changed}<u>{S.changed}</u>{:else if more}<Glyph name="d" size={18} width={2.2} />{/if}
+	</svelte:element>
+	{#if open && testable}
 		<div class="fields">
-			{#each lines as line, i (i)}<p>{line}</p>{/each}
-			{#if canTest(node)}
-				<button
-					class="test"
-					onclick={test}
-					data-testid="tl-workflow-step-test"
-					disabled={testing}>{testing ? S.testing : S.testStep}</button
-				>
-			{/if}
+			<button class="test" onclick={test} data-testid="tl-workflow-step-test" disabled={testing}>{testing ? S.testing : S.testStep}</button>
 			{#if result}
 				<p class="res" class:bad={!result.ok} role="status">
 					<b>{result.ok ? S.testDone : S.testFailed}</b>
@@ -106,6 +114,18 @@
 		font-size: 13.5px;
 		color: var(--mut);
 		font-style: normal;
+	}
+	.sp em {
+		display: -webkit-box;
+		-webkit-box-orient: vertical;
+		-webkit-line-clamp: 2;
+		line-clamp: 2;
+		overflow: hidden;
+		overflow-wrap: anywhere;
+	}
+	.sp em.whole {
+		-webkit-line-clamp: none;
+		line-clamp: none;
 	}
 	.sp b {
 		display: block;

@@ -3,7 +3,7 @@
   the timeline (a sub-view shows its title and a back button instead,
   which on a laptop names where it returns to), and the account's own picture top right. It
   opens Settings. Every title has its icon, except in
-  Settings (as drawn).
+  Settings and on the page of one workflow (as drawn).
 -->
 <script lang="ts">
 	import { nav, back, backPlace, go, type Place, type View } from '../core/nav.svelte';
@@ -28,7 +28,7 @@
 	const item = $derived(VIEW_ITEMS.find((v) => v.view === nav.view) ?? VIEW_ITEMS[0]);
 	const title = $derived(titleOf(nav));
 	/** Icon of a title that is not a project's own; the pages of the view menu keep the menu's. */
-	const TITLE_GLYPHS: Partial<Record<View, string>> = { months: 'dt', task: 'ta', workflow: 'wf', project: 'al', folder: 'fo' };
+	const TITLE_GLYPHS: Partial<Record<View, string>> = { months: 'dt', task: 'ta', project: 'al', folder: 'fo' };
 	/** Where the back button really goes: the last place, or the timeline when there is none. */
 	const backLabel = $derived.by(() => {
 		if (nav.view === 'settings' && pageToClose(PAGES)) {
@@ -92,7 +92,7 @@
 		<div class="ttl" data-testid="tl-title">
 			{#if (nav.view === 'project' || nav.view === 'folder') && project}
 				<ProjectIcon icon={project.icon} category={project.category} />
-			{:else if nav.view !== 'settings'}
+			{:else if nav.view !== 'settings' && nav.view !== 'workflow'}
 				<Glyph name={TITLE_GLYPHS[nav.view] ?? item.glyph} size={21} />
 			{/if}
 			{title}

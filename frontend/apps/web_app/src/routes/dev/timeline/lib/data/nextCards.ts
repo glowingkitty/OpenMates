@@ -7,6 +7,7 @@
 import type { UserTaskViewModel, WorkflowSummary } from '@repo/ui';
 import type { DrawnPicture, ProjectRef, TimelineCard } from '../core/types';
 import { sentences, shorten } from '../pictures/answer/words';
+import { clock } from './clock';
 import { S } from './nextStrings';
 
 /** One entry of GET /v1/settings/reminders. */
@@ -35,7 +36,6 @@ const DAY_S = 86_400;
 const UNREADABLE = '[Encrypted]';
 
 const LOCALE = 'en-GB';
-const CLOCK = new Intl.DateTimeFormat(LOCALE, { hour: '2-digit', minute: '2-digit' });
 const WEEKDAY_SHORT = new Intl.DateTimeFormat(LOCALE, { weekday: 'short' });
 const WEEKDAY_LONG = new Intl.DateTimeFormat(LOCALE, { weekday: 'long' });
 const DAY_MONTH = new Intl.DateTimeFormat(LOCALE, { day: 'numeric', month: 'short' });
@@ -53,8 +53,8 @@ export function whenLabel(time: number, now: number, dateOnly = false): string {
 	const days = daysAhead(time, now);
 	if (dateOnly) return days === 0 ? S.today : dateLabel(time);
 	const d = new Date(time);
-	if (days === 0) return CLOCK.format(d);
-	if (days > 0 && days < 7) return `${WEEKDAY_SHORT.format(d)} ${CLOCK.format(d)}`;
+	if (days === 0) return clock(time);
+	if (days > 0 && days < 7) return `${WEEKDAY_SHORT.format(d)} ${clock(time)}`;
 	return dateLabel(time);
 }
 
