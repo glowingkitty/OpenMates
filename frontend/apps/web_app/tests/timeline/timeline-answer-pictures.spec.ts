@@ -321,6 +321,8 @@ test('a page that arrives late is never seen in the words', async ({ page: tab }
 		await testInfo.attach('page-arrived.png', { body: await tab.screenshot(), contentType: 'image/png' });
 	});
 
+	await expect(tab.getByTestId('tl-msg-steps'), 'a page that is only the picture is no step').toHaveCount(0);
+
 	await test.step('the page of the earlier answer is its picture too, and a tap opens the page itself', async () => {
 		const earlier = tab.getByTestId('tl-answer-picture');
 		await earlier.scrollIntoViewIfNeeded();
@@ -330,5 +332,47 @@ test('a page that arrives late is never seen in the words', async ({ page: tab }
 		await earlier.click();
 		await expect(tab.getByTestId('tl-embed-full')).toBeVisible();
 		await testInfo.attach('earlier-page-open.png', { body: await tab.screenshot(), contentType: 'image/png' });
+	});
+});
+
+// contract-test: tooling
+test('Code is a step only when it was used for the question', async ({ page: tab }: { page: Page }, testInfo: TestInfo) => {
+	test.setTimeout(5 * 60_000);
+	skipWithoutCredentials(test, email, password, otpKey);
+	const [chatId, drawn, script]: string[] = [randomUUID(), randomUUID(), randomUUID()];
+	await tab.setViewportSize({ width: 390, height: 844 });
+	await loginToTestAccount(tab);
+	await storeFinishedChats(tab, [
+		{
+			id: chatId, title: 'Adding numbers', question: 'Who was Gauss?', icon: 'calculator', category: 'general_knowledge',
+			at: Math.floor(Date.now() / 1000) - 20,
+			between: [
+				{ role: 'assistant', content: withPage(drawn, 'Carl Friedrich Gauss was a mathematician, born in 1777.') },
+				{ role: 'user', content: 'Write a script that adds the numbers from 1 to 100' }
+			],
+			answer: withPage(script, 'It prints 5050.'),
+			embeds: [
+				madePage(drawn, page('1777', 'Braunschweig')),
+				{
+					id: script, type: 'code', appId: 'code', skillId: 'code',
+					content: { type: 'code', app_id: 'code', skill_id: 'code', language: 'python', code: 'print(sum(range(1, 101)))', filename: 'sum.py', status: 'finished' }
+				}
+			]
+		}
+	]);
+	await tab.goto(`/dev/timeline?day=day&card=${chatId}&mode=chat`);
+	const answers = tab.getByTestId('tl-answer-bubble');
+	const [aboutGauss, withScript] = [answers.filter({ hasText: 'mathematician' }), answers.filter({ hasText: 'It prints 5050.' })];
+
+	await test.step('the script was asked for: its step stays', async () => {
+		await expect(withScript.getByTestId('tl-steps-line')).toHaveText(/^\s*Used the Code app\s*$/i, { timeout: 60_000 });
+		await testInfo.attach('code-was-used.png', { body: await tab.screenshot(), contentType: 'image/png' });
+	});
+	await test.step('the page only stands above its answer: no step', async () => {
+		await aboutGauss.scrollIntoViewIfNeeded();
+		await expect(aboutGauss.locator('[data-made="web_page"]')).toBeVisible({ timeout: 60_000 });
+		await expect(aboutGauss.getByTestId('tl-msg-steps')).toHaveCount(0);
+		await expect(aboutGauss).not.toContainText('Used');
+		await testInfo.attach('code-only-drew.png', { body: await tab.screenshot(), contentType: 'image/png' });
 	});
 });

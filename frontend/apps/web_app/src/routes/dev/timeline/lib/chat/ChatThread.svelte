@@ -24,7 +24,7 @@
 	import { chatOfWords, plainWords, showHiddenInResults } from './hiddenInResults';
 	import { hiddenIn, onlyTells } from './hiddenMarks';
 	import { setBarSmall } from '../input/inputState.svelte';
-	import { activityLine, appName, helperChats, tellsSteps, type HelperChat } from './activity';
+	import { activityLine, appName, helperChats, type HelperChat } from './activity';
 	import { loadOlder, retryThread, thread, type ThreadMessage } from './thread.svelte';
 	import MessageActions from './MessageActions.svelte';
 	import { openResultMenu } from './resultMenu.svelte';
@@ -264,7 +264,7 @@
 	const onBare = (answer: string): void => void (bare = { ...bare, [answer]: true });
 
 	/** Something of the message stands in its bubble, besides the picture. */
-	const speaks = (m: ThreadMessage): boolean => !!answers[m.id] || !m.streaming || hasSteps(m) || tellsSteps(m);
+	const speaks = (m: ThreadMessage): boolean => !!answers[m.id] || !m.streaming || m.thinking || showsSteps(m);
 
 	/** Room above the picture for a question of two lines. */
 	const ABOVE = 112;
@@ -325,6 +325,7 @@
 	let lines = $state<Record<string, string>>({});
 	/** The same step by step, also while the answer is still being worked on. */
 	let steps = $state.raw<Record<string, StepRow[]>>({});
+	const showsSteps = (m: ThreadMessage): boolean => (steps[m.id] ? steps[m.id].length > 0 : hasSteps(m));
 	/** Changes when an answer names another step or ends, not with every word. */
 	const stepsKey = $derived(
 		thread.messages
@@ -341,11 +342,11 @@
 		let current = true;
 		for (const m of told) {
 			stepsOf(m, (app) => appName(app, t)).then(
-				(rows) => {
+				({ rows, known }) => {
 					if (!current) return;
 					const line = activityLine([...new Set(rows.map((r) => r.app))], m.thinking && !m.streaming, t);
-					if (line) lines[m.id] = line;
-					if (rows.length > 0) steps = { ...steps, [m.id]: rows };
+					if (line || known) lines[m.id] = line ?? '';
+					if (rows.length > 0 || known) steps = { ...steps, [m.id]: rows };
 				},
 				(error: unknown) => console.error('[timeline/chat] reading the steps failed', error)
 			);
@@ -670,11 +671,11 @@
 
 	<!-- Its room is there from the start, so that it pushes nothing down later. -->
 	{#snippet stepsLine(m: ThreadMessage)}
-		{#if hasSteps(m)}
+		{#if showsSteps(m)}
 			<div class="steps" data-testid="tl-msg-steps">
 				{#if steps[m.id]}<StepList steps={steps[m.id]} line={lines[m.id] ?? ''} chatId={thread.chatId ?? ''} live={m.streaming && !answers[m.id]} onToggle={letGo} />{/if}
 			</div>
-		{:else if tellsSteps(m)}
+		{:else if m.thinking}
 			<p class="sk thought" data-testid="tl-msg-steps">{lines[m.id] ?? ''}</p>
 		{/if}
 	{/snippet}

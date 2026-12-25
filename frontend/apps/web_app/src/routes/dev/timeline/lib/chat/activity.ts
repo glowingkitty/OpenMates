@@ -6,13 +6,8 @@
 import { loadSubChatPreviews } from '@openmates/ui/src/services/subChatPreviewService';
 import { appSkillsStore } from '@openmates/ui/src/stores/appSkillsStore';
 import { activitySummaryCandidates } from '@openmates/ui/src/utils/assistantActivitySummary';
-import { hasSteps } from './stepRows';
-import type { ThreadMessage } from './thread.svelte';
 
 type Translate = (key: string, values?: Record<string, string | number>) => string;
-
-/** The answer's own words already say that there is something to tell; what exactly can come later. */
-export const tellsSteps = (message: ThreadMessage): boolean => message.thinking || hasSteps(message);
 
 export function appName(id: string, t: Translate): string {
 	const app = appSkillsStore.getApp(id);

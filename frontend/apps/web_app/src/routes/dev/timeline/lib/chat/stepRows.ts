@@ -12,6 +12,8 @@ import {
 	resolveEmbedForOpen,
 	type EmbedData
 } from '@openmates/ui/src/services/embedResolver';
+import { openEmbed } from '../card/result';
+import { VISUAL_KINDS } from '../core/types';
 import { queued } from '../data/chatContent';
 import { childIds, records, text, type Content } from '../pictures/results/fields';
 import { foundOf, type StepFound } from './stepFound';
@@ -31,27 +33,36 @@ export interface StepRow {
 	content: Content;
 }
 
+export interface Steps {
+	rows: StepRow[];
+	/** Everything the answer names was read, so no rows means that it has no steps. */
+	known: boolean;
+}
+
 export interface StepFinds {
 	shown: StepFound[];
 	/** How many more there are than those shown. */
 	more: number;
 }
 
-/** App and sentence of the things an answer makes, by the first part of their kind. */
-const MADE: Record<string, { app: string; kind: MadeKind }> = {
+/** App and sentence of the things an answer makes, by the first part of their kind. `drawn`: it can be a page or chart. */
+const MADE: Record<string, { app: string; kind: MadeKind; drawn?: true }> = {
 	docs: { app: 'docs', kind: 'document' },
 	sheets: { app: 'sheets', kind: 'table' },
 	slides: { app: 'slides', kind: 'slides' },
-	code: { app: 'code', kind: 'code' },
-	diagrams: { app: 'diagrams', kind: 'diagram' }
+	code: { app: 'code', kind: 'code', drawn: true },
+	diagrams: { app: 'diagrams', kind: 'diagram', drawn: true }
 };
 
 const isCall = (type: string): boolean => /^app[-_]skill[-_]use$/.test(type);
 const madeOf = (type: string): (typeof MADE)[string] | undefined => MADE[normalizeEmbedType(type).split('-')[0]];
 
-/** The answer's own words already say that it has steps, before any of them is read. */
+/** The answer's own words already say that it has steps, before any of them is read. What may be only its picture does not count yet. */
 export const hasSteps = (message: ThreadMessage): boolean =>
-	extractEmbedReferences(message.content).some((ref) => isCall(ref.type) || !!madeOf(ref.type));
+	extractEmbedReferences(message.content).some((ref) => {
+		const made = madeOf(ref.type);
+		return isCall(ref.type) || (!!made && !made.drawn);
+	});
 
 function stateOf(status: EmbedData['status']): StepState {
 	if (status === 'processing') return 'running';
@@ -63,15 +74,29 @@ const opens = (type: string, content: Content): boolean => {
 	return !!key && hasFullscreenComponent(key);
 };
 
-/** The steps in the order the answer names them; one that is not on this device yet is left out. */
-export async function stepsOf(message: ThreadMessage, nameOf: (app: string) => string): Promise<StepRow[]> {
+/** A page, map or chart, also while it is still being written; see `embedLook.ts`. */
+async function isPage(embed: EmbedData): Promise<boolean> {
+	const opened = await openEmbed(embed.embed_id, async () => ({ ...embed, status: 'finished' }));
+	return !!opened && VISUAL_KINDS.includes(opened.kind);
+}
+
+/**
+ * The steps in the order the answer names them; one that is not on this device yet is left out. The
+ * last page, map or chart it made stands above it as its picture: that is no step.
+ */
+export async function stepsOf(message: ThreadMessage, nameOf: (app: string) => string): Promise<Steps> {
 	const rows: StepRow[] = [];
+	let known = true;
+	let picture: string | undefined;
 	const seen = new Set<string>();
 	for (const ref of extractEmbedReferences(message.content)) {
 		if (seen.has(ref.embed_id)) continue;
 		seen.add(ref.embed_id);
 		const embed = await resolveEmbed(ref.embed_id);
-		if (!embed) continue;
+		if (!embed) {
+			known = false;
+			continue;
+		}
 		const content = (await decodeToonContent(embed.content)) ?? {};
 		const state = stateOf(embed.status);
 		const row = { id: ref.embed_id, type: embed.type, state, content, opens: state === 'done' && opens(embed.type, content) };
@@ -81,9 +106,11 @@ export async function stepsOf(message: ThreadMessage, nameOf: (app: string) => s
 			continue;
 		}
 		const made = madeOf(embed.type);
-		if (made) rows.push({ ...row, app: made.app, skill: '', sentence: madeSentence(made.kind, state) });
+		if (!made) continue;
+		if (made.drawn && state !== 'failed' && (await isPage(embed))) picture = ref.embed_id;
+		rows.push({ ...row, app: made.app, skill: '', sentence: madeSentence(made.kind, state) });
 	}
-	return rows;
+	return { rows: rows.filter((row) => row.id !== picture), known };
 }
 
 /** Photos stand four in a row, videos two, anything else alone with its name beside it. */
