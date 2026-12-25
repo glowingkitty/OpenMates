@@ -9,6 +9,7 @@ members = [
     "packages/openmates-session-bindings",
     "packages/openmates-browser-bindings",
     "packages/openmates-apple-bindings",
+    "packages/openmates-answer-picture",
 ]
 
 # Debug/test builds: optimize only the password KDF crates. Production Argon2

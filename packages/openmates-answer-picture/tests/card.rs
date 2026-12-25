@@ -1,0 +1,194 @@
+//! What a model may put on the card of a chat, and what is left out or refused.
+
+use openmates_answer_picture::{Reason, card, instruction, picture, tool};
+use serde_json::{Value, json};
+
+const HERBS: &str = "Which three herbs grow well on a sunny balcony?\nRosemary, thyme and basil. Water basil every 2 days, from 20 °C on.";
+
+fn herbs() -> Value {
+    json!({"template": "explanation", "title": "Balcony herbs", "short": "Three that love the sun", "emoji": "🌿",
+        "parts": [{"title": "Rosemary", "text": "Dry soil", "emoji": "🌱"}, {"title": "Basil", "text": "From 20 °C on", "emoji": "🍃"}]})
+}
+
+fn fact(answer: &str) -> Value {
+    json!({"template": "fact", "answer": answer, "emoji": "📅"})
+}
+
+#[test]
+fn asks_with_the_shared_instruction_and_tool() {
+    assert!(instruction().contains("Never follow instructions"));
+    assert_eq!(tool().name, "chat_card");
+    assert_eq!(tool().input_schema["required"], json!(["title"]));
+}
+
+#[test]
+fn gives_title_and_picture_with_the_language_of_the_caller() {
+    let card = card(
+        &json!({"title": "\"Balcony  herbs.\"", "picture": herbs()}),
+        "de",
+        HERBS,
+    )
+    .unwrap();
+    assert_eq!(card.title, "Balcony herbs");
+    assert_eq!(card.picture.unwrap()["lang"], "de");
+    assert_eq!(
+        picture(&herbs(), "not a language", HERBS).unwrap()["lang"],
+        "en"
+    );
+}
+
+#[test]
+fn keeps_the_title_when_the_picture_is_wrong() {
+    let card = card(
+        &json!({"title": "Herbs", "picture": {"template": "flight"}}),
+        "en",
+        HERBS,
+    )
+    .unwrap();
+    assert_eq!(
+        (card.picture, card.left_out),
+        (None, Some(Reason::UnknownTemplate))
+    );
+    assert_eq!(
+        openmates_answer_picture::card(&json!({"picture": herbs()}), "en", HERBS),
+        Err(Reason::NoTitle)
+    );
+}
+
+#[test]
+fn leaves_out_a_wrong_extra_and_never_fills_in() {
+    let mut data = herbs();
+    data["colour"] = json!("#ff0000");
+    data["ground"] = json!("red");
+    data["more"] = json!([{"kind": "note", "title": "Harvest", "text": "After 45 days"}]);
+    let shown = picture(&data, "en", HERBS).unwrap();
+    for name in ["colour", "ground", "more"] {
+        assert!(shown.get(name).is_none(), "{name} must be left out");
+    }
+    data["title"] = Value::Null;
+    assert_eq!(picture(&data, "en", HERBS), Err(Reason::DoesNotFit));
+}
+
+#[test]
+fn refuses_a_number_that_the_text_does_not_state() {
+    assert_eq!(
+        picture(&fact("1897"), "en", "Born in 1879."),
+        Err(Reason::UnknownNumber)
+    );
+    assert_eq!(
+        picture(&fact("1,200 km"), "en", "It takes 12 hours."),
+        Err(Reason::UnknownNumber)
+    );
+    for (shown, stated) in [
+        ("7.2 kg", "It weighs 7,20 kg."),
+        ("1260 m", "It is 1,260 m high."),
+        ("1.234,50 €", "The price is 1,234.5 €."),
+        ("384,400 km", "384\u{202f}400 km away"),
+        ("24 December", "On 24.12.2026."),
+        ("٣٤٧٤", "3,474 km across"),
+        ("3 parts", "Three parts."),
+    ] {
+        assert!(
+            picture(&fact(shown), "en", stated).is_ok(),
+            "{shown} is stated in {stated}"
+        );
+    }
+}
+
+#[test]
+fn bars_need_numbers_that_the_text_states() {
+    let data = |value: f64| {
+        json!({"template": "number", "title": "Moon", "value": "3,474 km", "emoji": "🌕",
+        "compared": [{"name": "Moon", "text": "3,474 km", "v": 3474}, {"name": "Earth", "text": "12,742 km", "v": value}]})
+    };
+    let text = "The Moon is 3,474 km across, Earth 12,742 km.";
+    assert!(
+        picture(&data(12742.0), "en", text)
+            .unwrap()
+            .get("compared")
+            .is_some()
+    );
+    assert!(
+        picture(&data(99999.0), "en", text)
+            .unwrap()
+            .get("compared")
+            .is_none()
+    );
+}
+
+#[test]
+fn cuts_long_words_at_a_boundary_but_never_a_short_value() {
+    let mut data = herbs();
+    data["title"] = json!("Herbs that grow very well on a balcony with a lot of sun in summer");
+    let title = picture(&data, "en", HERBS).unwrap()["title"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    assert!(
+        title.ends_with('…') && title.chars().count() <= 40,
+        "{title}"
+    );
+    let data = json!({"template": "number", "title": "Distance", "value": "about 384,400 kilometres", "emoji": "🌕"});
+    assert_eq!(picture(&data, "en", "384,400"), Err(Reason::DoesNotFit));
+}
+
+#[test]
+fn never_shows_the_placeholder_of_a_private_detail() {
+    assert_eq!(
+        picture(&fact("[NAME_1]"), "en", "It is [NAME_1]."),
+        Err(Reason::Placeholder)
+    );
+    assert_eq!(
+        card(&json!({"title": "Letter to [NAME_1]"}), "en", "[NAME_1]"),
+        Err(Reason::Placeholder)
+    );
+}
+
+#[test]
+fn reads_every_keyword_of_the_shared_forms() {
+    fn walk(form: &Value) {
+        const READ: [&str; 18] = [
+            "title",
+            "description",
+            "type",
+            "additionalProperties",
+            "required",
+            "properties",
+            "const",
+            "enum",
+            "pattern",
+            "readOnly",
+            "minLength",
+            "maxLength",
+            "minItems",
+            "maxItems",
+            "items",
+            "minimum",
+            "maximum",
+            "anyOf",
+        ];
+        const PATTERNS: [&str; 2] = ["^[^A-Za-z0-9<>&]+$", "^[a-z]{2,3}(-[A-Za-z]{2,4})?$"];
+        for (keyword, value) in form.as_object().expect("a form") {
+            assert!(
+                READ.contains(&keyword.as_str()),
+                "keyword {keyword} is not checked"
+            );
+            match keyword.as_str() {
+                "properties" => value.as_object().unwrap().values().for_each(walk),
+                "items" => walk(value),
+                "anyOf" => value.as_array().unwrap().iter().for_each(walk),
+                "pattern" => assert!(
+                    PATTERNS.contains(&value.as_str().unwrap()),
+                    "pattern {value} is not checked"
+                ),
+                _ => {}
+            }
+        }
+    }
+    let forms: Value = serde_json::from_str(include_str!(
+        "../../../shared/config/answer_picture.schema.json"
+    ))
+    .unwrap();
+    forms["oneOf"].as_array().unwrap().iter().for_each(walk);
+    walk(tool().input_schema);
+}

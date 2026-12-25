@@ -3126,6 +3126,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "openmates-answer-picture"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "openmates-apple-bindings"
 version = "0.1.0"
 dependencies = [

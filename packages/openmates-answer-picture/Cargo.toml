@@ -1,0 +1,11 @@
+[package]
+name = "openmates-answer-picture"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+license = "MIT"
+description = "The data of a timeline answer picture: what a model is asked for, and the check of what it gave"
+publish = false
+
+[dependencies]
+serde_json = "1"
