@@ -66,6 +66,11 @@ PLATFORMIO_HEAVY = {"run", "test", "check", "debug", "remote"}
 TASK_RUNNERS = {"make", "gmake", "just"}
 TASK_RUNNER_OPTIONS_WITH_VALUES = {"-C", "-f", "--file", "--directory", "-j", "--jobs", "-d", "--justfile",
                                    "--working-directory", "-t", "--taskfile", "-o", "-W"}
+# A project's own build script, e.g. ops/build-vercel-preview.sh (25 Dec 2026: the guard saw only "bash").
+BUILD_SCRIPT = re.compile(r"^build(?:[-_.][\w.-]+)?\.(?:sh|bash)$", re.IGNORECASE)
+REMOTE_LAUNCHERS = ("e2b-run", "e2b.sh", "e2b_repo_run.py", "heavy_slot.py")
+VERCEL_OPTIONS_WITH_VALUES = {"--cwd", "--token", "-t", "--scope", "-S", "--team", "-T", "-A", "--local-config",
+                              "-Q", "--global-config"}
 PYTHON_TEST_RUNNERS = {"tox", "nox", "hatch", "unittest"}
 # Project wrappers such as scripts/cargo.sh or scripts/swift.sh: judged like the tool they wrap.
 WRAPPED_TOOLS = {"cargo", "rustc", "swift", "swiftc", "xcodebuild", "npm", "pnpm", "yarn", "npx", "bun", "deno",
@@ -125,6 +130,19 @@ def _script_path_reason(path: str) -> str | None:
     if BENCH_SCRIPT.search(path) or BENCH_SCRIPT.search(Path(path).name):
         return f"{path} is a local benchmark (headless browser / native load)"
     return None
+
+
+def _build_script_reason(path: str, cwd: Path | None) -> str | None:
+    """A shell script named build*.sh, unless it only hands the work to E2B itself."""
+    if not BUILD_SCRIPT.match(Path(path).name):
+        return None
+    try:
+        lines = ((cwd or Path.cwd()) / path).read_text(errors="replace").splitlines()
+    except OSError:
+        lines = []
+    if any(name in line for line in lines if not line.lstrip().startswith("#") for name in REMOTE_LAUNCHERS):
+        return None
+    return f"{path} is a build script"
 
 
 def pytest_invocation(command: str, args: list[str]) -> bool:
@@ -211,6 +229,11 @@ def heavy_reason(command: str, args: list[str], cwd: Path | None = None) -> str 
         return f"{command} builds or serves frontend code locally"
     if command == "next" and _first_non_option(args, set())[0] in {"build", "dev", "start"}:
         return "Next.js builds or serves frontend code locally"
+    # `vercel deploy` uploads a finished or remote build and stays allowed.
+    if command in {"vercel", "vc"} and _first_non_option(args, VERCEL_OPTIONS_WITH_VALUES)[0] == "build":
+        return "vercel build builds the site locally"
+    if command == "trunk" and _first_non_option(args, set())[0] in {"build", "serve", "watch"}:
+        return "trunk compiles Rust/WASM locally"
     if command == "svelte-kit" and _first_non_option(args, set())[0] == "build":
         return "svelte-kit build runs locally"
     if command == "turbo":
@@ -253,7 +276,7 @@ def heavy_reason(command: str, args: list[str], cwd: Path | None = None) -> str 
         wrapped = Path(command).name.split(".")[0]
         if wrapped in WRAPPED_TOOLS and wrapped != Path(command).name:
             return heavy_reason(wrapped, args, cwd)
-        return _script_path_reason(command)
+        return _build_script_reason(command, cwd) or _script_path_reason(command)
     return None
 
 
@@ -405,6 +428,10 @@ def command_reason(argv: list[str], cwd: Path | None = None) -> str | None:
     executable, args = unwrap_local_invocation(argv)
     if executable in SHELL_EXECUTABLES and (payload := shell_command_payload(args)):
         return shell_reason(payload, cwd or Path.cwd())
+    if executable in SHELL_EXECUTABLES:
+        script, _ = _first_non_option(args, {"-o", "+o", "-O", "+O", "--rcfile", "--init-file"})
+        # `bash -n build.sh` only checks the syntax.
+        return _build_script_reason(script, cwd) if script and "-n" not in args else None
     return heavy_reason(executable, args, cwd)
 
 
