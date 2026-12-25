@@ -120,6 +120,11 @@ function sendSteps(): string[] {
 
 /** What the send path shows when its check did not finish: the settings changed, or the check failed. */
 const UNFINISHED_CHECK = ['common.try_again', 'enter_message.pii.enhanced_scan_failed'];
+/**
+ * What it shows for a message it took back, for one that waited too long as well. Whoever sends on the
+ * timeline says that at the place itself, so this notice would only lie over the cards.
+ */
+const TAKEN_BACK = 'enter_message.send_failed';
 
 /**
  * The existing send path refuses a message whose personal-data check did not finish, and asks
@@ -135,7 +140,9 @@ const UNFINISHED_CHECK = ['common.try_again', 'enter_message.pii.enhanced_scan_f
 async function sendWithFinishedCheck(send: () => Promise<boolean>, leftField: () => boolean, sameSender: () => boolean): Promise<boolean> {
 	const once = async (): Promise<SendTry> => {
 		const settings = watchSettings();
-		const { result: accepted, said } = await quietly(UNFINISHED_CHECK.map((key) => get(text)(key)), send).finally(settings.end);
+		const takenBack = get(text)(TAKEN_BACK);
+		const { result: accepted, said: all } = await quietly([...UNFINISHED_CHECK.map((key) => get(text)(key)), takenBack], send).finally(settings.end);
+		const said = all.filter((words) => words !== takenBack);
 		const steps = sendSteps();
 		const nothingSent = !leftField() && steps[0] === 'send_guard_acquired' && !steps.includes('pii_detection_complete');
 		const unfinished = !accepted && said.length > 0 && nothingSent;

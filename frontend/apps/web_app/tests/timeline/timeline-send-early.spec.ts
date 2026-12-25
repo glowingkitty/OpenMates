@@ -14,7 +14,7 @@ const { test, expect } = require('../helpers/cookie-audit');
 const { getTestAccount, installE2EServerContentOverrideGate } = require('../signup-flow-helpers');
 const { skipWithoutCredentials } = require('../helpers/env-guard');
 const { loginToTestAccount } = require('../helpers/chat-test-helpers');
-const { CHECKED_MS, QUESTION, outcome, refused, watch, writeAndSend } = require('./helpers/early-send');
+const { CHECKED_MS, QUESTION, expectHidden, outcome, refused, watch, writeAndSend } = require('./helpers/early-send');
 
 const { email, password, otpKey } = getTestAccount();
 
@@ -81,7 +81,7 @@ test('timeline: settings that arrive during the check start it again; only witho
 		expect(await outcome(page), 'the tap sends it').toBe('sent');
 		await expect.poll(() => seen.sent).toBeGreaterThan(before);
 	});
-	expect(seen.named, 'the name has not left the device').toBe(0);
+	expectHidden(seen);
 });
 
 // contract-test: tooling
@@ -122,6 +122,7 @@ test('timeline: a message behind one that is never confirmed is not held for goo
 	await writeAndSend(page);
 	await expect(refused(page)).toHaveText('Not sent yet. Tap to try again.', { timeout: 60_000 });
 	const ms = Date.now() - from;
+	await expect(page.getByTestId('tl-notices'), 'the field says it, no notice lies over the timeline').not.toContainText('could not be sent');
 	await testInfo.attach('waited-too-long.png', { body: await page.screenshot(), contentType: 'image/png' });
 	await testInfo.attach('ends.json', { body: JSON.stringify({ ms, lost, ended }), contentType: 'application/json' });
 	await expect(page.getByTestId('tl-field'), 'the words stay').toHaveText(QUESTION);
@@ -132,5 +133,5 @@ test('timeline: a message behind one that is never confirmed is not held for goo
 	await refused(page).click();
 	expect(await outcome(page), 'the tap sends it').toBe('sent');
 	await expect.poll(() => seen.sent).toBeGreaterThan(before);
-	expect(seen.named, 'the name has not left the device').toBe(0);
+	expectHidden(seen);
 });

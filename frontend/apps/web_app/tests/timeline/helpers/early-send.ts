@@ -21,6 +21,8 @@ export const VISITS_MS = 18 * 60_000;
 export interface Watch {
 	/** Frames with the question as the server gets it: the name has to be hidden in them. */
 	sent: number;
+	/** Those of them in which a stand-in is in the place of the private name. */
+	replaced: number;
 	/** Frames that hold any part of the private name. */
 	named: number;
 	/** Checks that did not finish, by the name of their reason. */
@@ -28,11 +30,14 @@ export interface Watch {
 }
 
 export function watch(page: Page): Watch {
-	const seen: Watch = { sent: 0, named: 0, unfinished: [] };
+	const seen: Watch = { sent: 0, replaced: 0, named: 0, unfinished: [] };
 	page.on('websocket', (socket: WebSocket) =>
 		socket.on('framesent', ({ payload }: { payload: string | Buffer }) => {
 			const words = payload.toString();
-			if (words.includes('born?')) seen.sent += 1;
+			if (words.includes('born?')) {
+				seen.sent += 1;
+				if (/\[PERSON_NAME_[^\]]*\][^"]* asks about Albert Einstein/.test(words)) seen.replaced += 1;
+			}
 			if (PRIVATE.some((part) => words.includes(part))) seen.named += 1;
 		})
 	);
@@ -40,6 +45,13 @@ export function watch(page: Page): Watch {
 		if (message.text().includes('the privacy check did not finish')) seen.unfinished.push(message.text());
 	});
 	return seen;
+}
+
+/** The question has left the device, each time with a stand-in for the private name and never with a part of it. */
+export function expectHidden(seen: Watch): void {
+	expect(seen.sent, 'the question has left the device').toBeGreaterThan(0);
+	expect(seen.replaced, 'the name was replaced each time').toBe(seen.sent);
+	expect(seen.named, 'the name has not left the device').toBe(0);
 }
 
 /** Opens the page and sends as soon as the field can be used. */
@@ -125,6 +137,6 @@ export async function manyVisits(page: Page, testInfo: TestInfo, name: string, b
 	await testInfo.attach(`${name}-last.png`, { body: await page.screenshot(), contentType: 'image/png' });
 	expect(visits, 'every visit was made').toHaveLength(VISITS);
 	expect(visits.filter((v) => v.outcome !== 'sent').map((v) => v.visit), 'no visit is refused').toEqual([]);
-	expect(seen.named, 'the name has not left the device').toBe(0);
+	expectHidden(seen);
 }
 
