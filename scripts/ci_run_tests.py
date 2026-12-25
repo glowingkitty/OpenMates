@@ -182,6 +182,8 @@ MARKER_CHAT_EPOCH_SPECS = frozenset(
         "chat-saved-followup-admission.spec.ts",
         "chat-reload-followup-send.spec.ts",
         "chat-finished-turn-resend.spec.ts",
+        "timeline/timeline-for-you-iphone.spec.ts",
+        "timeline/timeline-for-you-laptop.spec.ts",
         "timeline/timeline-buttons-iphone.spec.ts",
         "timeline/timeline-buttons-ipad.spec.ts",
         "timeline/timeline-buttons-laptop.spec.ts",

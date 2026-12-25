@@ -79,7 +79,7 @@ export async function submit(content: Part[], taken: Taken): Promise<boolean> {
 	}
 }
 
-async function startNewChat(parts: Part[]): Promise<void> {
+export async function startNewChat(parts: Part[]): Promise<void> {
 	const chatId = crypto.randomUUID();
 	await sendParts(chatId, parts);
 	nav.freshCardId = chatId;

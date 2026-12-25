@@ -194,7 +194,8 @@ export async function tappedQuestion(page: Page, testInfo: TestInfo, screen: str
 	await page.goto('/dev/timeline?day=day&theme=light');
 	await expect(page.getByTestId('tl-card')).toHaveCount(2, { timeout: 90_000 });
 	await expect(page.getByTestId('tl-starter')).toHaveCount(0);
-	await expect(page.getByText('For you', { exact: true }), 'no heading without cards').toHaveCount(0);
+	await expect(page.getByTestId('tl-idea').first(), 'the ideas to ask take their place').toBeVisible({ timeout: 60_000 });
+	await expect(page.locator('h2[data-day=foryou]'), 'under one heading').toHaveCount(1);
 	for (const pic of await page.getByTestId('tl-card-pic').all()) {
 		await expect(pic, 'no card stays empty').toHaveAttribute('data-picture', /./, { timeout: 30_000 });
 	}
