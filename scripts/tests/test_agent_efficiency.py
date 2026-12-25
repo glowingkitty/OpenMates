@@ -256,6 +256,49 @@ def test_the_next_landings_check_in_advance_on_the_code_ahead_of_them(tmp_path, 
     assert len(started) == 2 and not quiet.is_alive()
 
 
+def test_content_checks_refuse_before_a_landing_takes_its_place(tmp_path, monkeypatch, capsys):
+    import scripts.deploy_admission as admission
+
+    lock = tmp_path / "lock"
+    monkeypatch.setattr(admission, "_land", lambda *args: admission.subprocess.CompletedProcess(args, 0, "", ""))
+    assert not admission.others_wait(lock)  # nobody lands: nothing runs twice
+    monkeypatch.setattr(admission, "_land", lambda *args: admission.subprocess.CompletedProcess(args, 0, "39b2\n", ""))
+    assert admission.others_wait(lock)
+
+    removed, ran = [], []
+    checkout = {"path": str(tmp_path)}
+    monkeypatch.setattr(sessions, "_run_cmd", lambda *args, **kwargs: (0, "a" * 40, ""))
+    monkeypatch.setattr(sessions, "_prepare_integration_worktree", lambda *args, **kwargs: checkout)
+    monkeypatch.setattr(sessions, "_remove_integration_worktree", removed.append)
+    monkeypatch.setattr(sessions, "_bootstrap_integration_for_files", lambda *args: None)
+    monkeypatch.setattr(sessions, "_regenerate_specification_artifacts_for_deploy", lambda *args, **kwargs: [])
+    monkeypatch.setattr(sessions, "_regenerate_rust_migration_artifacts", lambda *args: [])
+    monkeypatch.setattr(sessions, "_regenerate_agents_md", lambda *args: [])
+    for gate in ("_enforce_embed_registry_validation", "_enforce_generated_sdk_app_skills",
+                 "_enforce_rust_sdk_inventory", "_run_test_enforcement_gate", "_enforce_sdk_cleartext_gate",
+                 "_check_public_tree"):
+        monkeypatch.setattr(sessions, gate, lambda *args, _gate=gate, **kwargs: ran.append(_gate))
+
+    def specification(files, **kwargs):
+        raise RuntimeError("two test files lack the required header line")
+
+    monkeypatch.setattr(sessions, "_run_specification_gate", specification)
+    with pytest.raises(RuntimeError, match="header line"):
+        sessions._content_checks_before_the_queue("de9a", {}, ["a.spec.ts"], "patch", skip_tests_reason=None)
+    assert removed == [checkout] and len(ran) == 3  # refused at once, and its checkout is gone
+
+    monkeypatch.setattr(sessions, "_run_specification_gate", lambda files, **kwargs: None)
+    sessions._content_checks_before_the_queue("de9a", {}, ["a.spec.ts"], "patch", skip_tests_reason=None)
+    assert "PASSED" in capsys.readouterr().out and len(removed) == 2
+
+    def conflict(*args, **kwargs):
+        raise RuntimeError("the change does not apply on today's dev")
+
+    monkeypatch.setattr(sessions, "_prepare_integration_worktree", conflict)
+    sessions._content_checks_before_the_queue("de9a", {}, ["a.spec.ts"], "patch", skip_tests_reason=None)
+    assert "skipped" in capsys.readouterr().out  # left to the landing, which decides on the code of its turn
+
+
 def test_a_type_check_result_is_reused_only_for_exactly_the_same_code(tmp_path):
     import subprocess
 

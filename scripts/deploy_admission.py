@@ -76,6 +76,12 @@ def admission_lock(path, *, timeout=900, poll=0.25, session=""):
             fcntl.flock(handle, fcntl.LOCK_UN)
 
 
+def others_wait(lock_path):
+    """Whether a landing runs or waits, so that a new one would have to wait."""
+    answer = _land("ahead", str(os.getpid()))
+    return bool(running(lock_path)[1] or (answer is not None and answer.stdout.split()))
+
+
 def running_marker(lock_path):
     return Path(lock_path).with_name("openmates-landing-running")
 

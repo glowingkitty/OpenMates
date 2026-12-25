@@ -12877,6 +12877,52 @@ def _sync_deployed_files_to_source(
     return ""
 
 
+def _content_checks_before_the_queue(sid: str, worktree_metadata: dict, to_commit: list[str], patch_id: str,
+                                     *, skip_tests_reason: str | None) -> None:
+    """Run the checks that only read the files, on today's dev, before the landing takes its place.
+
+    On 25 Dec 2026 a landing waited an hour and was then refused for a missing header line in two
+    test files. These checks do not depend on who lands first, so a refusal comes at once and the
+    place in the queue is never taken. The landing runs every check again in its turn; a checkout
+    that cannot be prepared here is left to the landing as well.
+    """
+    rc, base, _stderr = _run_cmd(["git", "rev-parse", "--verify", "refs/remotes/origin/dev"],
+                                 cwd=str(CONTROL_PLANE_ROOT))
+    if rc != 0 or not base.strip():
+        return
+    try:
+        integration = _prepare_integration_worktree(sid, worktree_metadata, to_commit, patch_id, base.strip())
+    except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as error:
+        print(f"Content checks before the queue skipped: {str(error)[:200]}")
+        return
+    try:
+        checkout_root = Path(integration["path"])
+        try:
+            _bootstrap_integration_for_files(checkout_root, to_commit)
+            files = sorted(set(to_commit).union(
+                _regenerate_specification_artifacts_for_deploy(to_commit, checkout_root=checkout_root),
+                _regenerate_rust_migration_artifacts(checkout_root, to_commit),
+                _regenerate_agents_md(checkout_root),
+            ))
+        except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as error:
+            print(f"Content checks before the queue skipped: {str(error)[:200]}")
+            return
+        print("Others are landing: running the content checks before taking a place in the queue...")
+        _enforce_embed_registry_validation(files, checkout_root=checkout_root)
+        _enforce_generated_sdk_app_skills(files, checkout_root=checkout_root)
+        _enforce_rust_sdk_inventory(files, checkout_root=checkout_root)
+        _run_specification_gate(files, session_id=sid, checkout_root=checkout_root)
+        _run_test_enforcement_gate(files, skip_tests_reason, checkout_root=checkout_root)
+        _enforce_sdk_cleartext_gate(files, checkout_root=checkout_root)
+        _check_public_tree(checkout_root)
+        print("Content checks before the queue: PASSED")
+    finally:
+        try:
+            _remove_integration_worktree(integration)
+        except RuntimeError as cleanup_error:
+            print(f"Integration cleanup warning: {cleanup_error}", file=sys.stderr)
+
+
 def _landing_precheck(sid: str, worktree_metadata: dict, to_commit: list[str], patch_id: str,
                       admission_path: Path, landing, checkpoint_commit: str):
     """Start the type checks of a waiting landing on the code it expects to land, or None.
@@ -12951,6 +12997,9 @@ def _deploy_native_worktree(
         admission_path = CONTROL_PLANE_ROOT / ".git" / "openmates-deploy-admission.lock"
         admission = landing.admission_lock(admission_path, timeout=getattr(args, "lock_timeout", None) or 900,
                                            session=sid)
+        if landing.others_wait(admission_path) and landing.precheck_on(CONTROL_PLANE_ROOT):
+            _content_checks_before_the_queue(sid, worktree_metadata, to_commit, patch_id,
+                                             skip_tests_reason=skip_tests_reason)
         precheck = _landing_precheck(sid, worktree_metadata, to_commit, patch_id, admission_path, landing,
                                      review["candidate"] if review else _usable_supplied_checkpoint(
                                          str(getattr(args, "expected_checkpoint_commit", "") or ""),
