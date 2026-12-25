@@ -20,7 +20,6 @@
 	import { nav } from '../core/nav.svelte';
 	import Composer from './Composer.svelte';
 	import PlusMenu from './PlusMenu.svelte';
-	import Toast from './Toast.svelte';
 	import { input, showToast, addAttachment } from './inputState.svelte';
 	import { dictation } from './dictation.svelte';
 	import { moveFiles } from './drafts';
@@ -254,7 +253,6 @@
 	{#if input.dragging}
 		<div class="drop" aria-hidden="true">{S.dropHere}</div>
 	{/if}
-	<Toast />
 </div>
 
 <style>

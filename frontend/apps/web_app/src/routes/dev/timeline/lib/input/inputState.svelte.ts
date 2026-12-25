@@ -60,7 +60,7 @@ export const input = $state({
 	notSent: null as string | null
 });
 
-/** Shows a short message on top; Toast takes it away after its time. */
+/** Shows a short message on top; the deck of notices (notifications/) takes it away after its time. */
 export function showToast(text: string, error = false): void {
 	input.toast = { text, error };
 }

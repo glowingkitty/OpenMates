@@ -1,0 +1,210 @@
+/*
+ * The deck of notices (docs/design-concepts/timeline-2026-12/source/notifications.css). The
+ * container carries `tl-root` for the colours of the interface and takes back everything else
+ * that class sets. What is inside one form stands in its component.
+ */
+.tl-root.nst.nst {
+	position: fixed;
+	inset: max(14px, env(safe-area-inset-top)) 12px auto;
+	z-index: 10000;
+	display: block;
+	max-width: 460px;
+	height: auto;
+	margin: 0 auto;
+	overflow: visible;
+	background: none;
+	pointer-events: none;
+	view-transition-name: note;
+}
+.tl-root.nst.nst.lap {
+	top: max(16px, env(safe-area-inset-top));
+}
+.tl-root.nst.held {
+	visibility: hidden;
+}
+body.media-mode .tl-root.nst.nst {
+	display: none;
+}
+/* The deck moves by itself; a change of view behind it only keeps it on top. */
+::view-transition-group(note) {
+	z-index: 12;
+	animation: none;
+}
+::view-transition-old(note) {
+	display: none;
+}
+::view-transition-new(note) {
+	animation: none;
+}
+
+.nst .deck {
+	position: relative;
+	display: grid;
+	width: 100%;
+	margin: 0 auto;
+	transition: transform 0.55s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.nst .deck.line {
+	width: max-content;
+	max-width: 100%;
+}
+.nst .deck[data-n='2'] {
+	transform: translateY(8px);
+}
+.nst .deck[data-n='3'] {
+	transform: translateY(16px);
+}
+
+.nst .ndk {
+	grid-area: 1 / 1;
+	position: relative;
+	z-index: calc(5 - var(--d));
+	display: grid;
+	justify-items: center;
+	transform-origin: 50% 0;
+	transform: translateY(calc(var(--d) * -10px)) scale(calc(1 - var(--d) * 0.055));
+	transition:
+		transform 0.4s cubic-bezier(0.2, 0.8, 0.2, 1),
+		opacity 0.4s;
+	pointer-events: auto;
+	touch-action: none;
+	cursor: grab;
+	-webkit-user-select: none;
+	user-select: none;
+	-webkit-touch-callout: none;
+}
+.nst .ndk[aria-hidden] {
+	position: absolute;
+	inset: 0;
+	pointer-events: none;
+}
+/* The leaving one keeps its own height while the next already decides the deck's. */
+.nst .ndk.gone {
+	--w: min(460px, 100vw - 24px);
+	inset: 0 auto auto 50%;
+	z-index: 6;
+	width: var(--w);
+	margin-left: calc(var(--w) / -2);
+}
+.nst .ndk.drg {
+	transition: none;
+	cursor: grabbing;
+}
+.nst .box {
+	position: relative;
+	width: 100%;
+}
+.nst .box.ln {
+	width: max-content;
+	max-width: 100%;
+}
+.nst .ndk[aria-hidden]:not(.gone) .box {
+	width: 100%;
+	height: 100%;
+	max-width: none;
+}
+/* While the front one is dragged, the next comes forward. */
+.nst .ndk.up {
+	transform: none;
+}
+
+.nst .ntf {
+	position: relative;
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	width: 100%;
+	max-width: 460px;
+	padding: 9px;
+	border-radius: 24px;
+	background: var(--card);
+	box-shadow:
+		0 14px 40px rgba(30, 42, 90, 0.26),
+		0 1px 3px rgba(30, 42, 90, 0.14);
+}
+.nst.dark .ntf {
+	box-shadow:
+		0 14px 40px rgba(0, 0, 0, 0.6),
+		inset 0 0 0 1px var(--line);
+}
+.nst .ndk[aria-hidden]:not(.gone) .ntf {
+	width: 100%;
+	height: 100%;
+	max-width: none;
+	overflow: hidden;
+}
+/* What the front one says blends into what the next one says, as in the drawing. */
+.nst .ndk .ntf > * {
+	transition: opacity 0.55s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.nst .ndk[aria-hidden]:not(.gone, .up) .ntf > * {
+	visibility: hidden;
+	opacity: 0;
+	transition:
+		opacity 0.55s cubic-bezier(0.2, 0.8, 0.2, 1),
+		visibility 0s 0.55s;
+}
+.nst .ndk.up .ntf > * {
+	transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+	.nst .ndk .ntf > *,
+	.nst .ndk[aria-hidden]:not(.gone, .up) .ntf > * {
+		transition: none;
+	}
+}
+.nst .ndk[data-stack-depth='2'] .ntf {
+	filter: brightness(0.965);
+}
+.nst.dark .ndk[aria-hidden]:not(.gone) .ntf {
+	filter: brightness(1.22);
+}
+
+.nst .ncnt {
+	position: absolute;
+	left: -4px;
+	top: -7px;
+	z-index: 2;
+	min-width: 24px;
+	height: 24px;
+	padding: 0 7px;
+	border-radius: 12px;
+	background: var(--main-a);
+	color: var(--on-pic);
+	font: 600 13px/24px var(--tl-font);
+	text-align: center;
+}
+/* Round on the corner, with 44 px to touch. */
+.tl-root.nst .nxx.nxx {
+	position: absolute;
+	top: -9px;
+	right: -5px;
+	z-index: 3;
+	width: 28px;
+	height: 28px;
+	border-radius: 50%;
+	background: var(--card);
+	color: var(--ink);
+	box-shadow:
+		0 2px 9px rgba(30, 42, 90, 0.3),
+		inset 0 0 0 1px var(--line);
+	display: grid;
+	place-items: center;
+}
+.tl-root.nst .ln .nxx.nxx {
+	right: -7px;
+}
+.nst .nxx::after {
+	content: '';
+	position: absolute;
+	inset: -8px;
+	border-radius: 50%;
+}
+.nst .tl-notice-sr {
+	position: absolute;
+	width: 1px;
+	height: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+	white-space: nowrap;
+}

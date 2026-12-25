@@ -422,18 +422,27 @@ test('timeline: an answer raises no notice while its chat is in view', async ({ 
 	/** Of three notices only the one about the chat in view is missing. */
 	const onlyOthers = async (place: string): Promise<void> => {
 		await notify(answer(chat.id, `Rome, ${place}`), answer(randomUUID(), `Madrid, ${place}`), { type: 'error', chatId: chat.id, message: `Not saved, ${place}` });
-		await expect(stack.getByText(`Madrid, ${place}`)).toBeVisible();
 		await expect(stack.getByText(`Not saved, ${place}`)).toBeVisible();
+		await expect(stack.getByText(`Madrid, ${place}`)).toHaveCount(1);
 		await expect(stack.getByText(`Rome, ${place}`)).toHaveCount(0);
 		await picture(page, testInfo, `notices-${place}`);
+		// Only the front notice of the deck can be read; the other chat's comes forward when it goes.
+		await stack.getByTestId('notification-dismiss').click();
+		await expect(stack.getByText(`Madrid, ${place}`)).toBeVisible();
 	};
 	const card = page.getByTestId('tl-card').and(page.locator(`[data-card-id="${chat.id}"]`));
+	/** The timeline opens at Now; a finished chat above it is scrolled to, as a person does. */
+	const lookAt = async (): Promise<void> => {
+		await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 90_000 });
+		await card.scrollIntoViewIfNeeded({ timeout: 90_000 });
+		await expect(card).toBeInViewport({ ratio: 0.6 });
+	};
 
 	for (const [device, width, height] of [['phone', 390, 844], ['tablet', 820, 1180], ['laptop', 1280, 800]] as const) {
 		await test.step(`only the notice about the chat in view is missing: ${device}`, async () => {
 			await page.setViewportSize({ width, height });
 			await page.goto('/dev/timeline?day=day');
-			await expect(card).toBeInViewport({ ratio: 0.6, timeout: 90_000 });
+			await lookAt();
 			await onlyOthers(`timeline-${device}`);
 			await openChat(page, chat.id);
 			await onlyOthers(`chat-${device}`);
@@ -447,7 +456,7 @@ test('timeline: an answer raises no notice while its chat is in view', async ({ 
 		await expect(stack.getByText('Rome, from the tasks')).toBeVisible();
 		await page.getByTestId('tl-menu').click();
 		await page.getByTestId('tl-view-timeline').click();
-		await expect(card).toBeInViewport({ ratio: 0.6 });
+		await lookAt();
 		await expect(stack.getByText('Rome, from the tasks')).toHaveCount(0);
 	});
 });

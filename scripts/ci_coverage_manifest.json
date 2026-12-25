@@ -720,6 +720,7 @@
         "timeline/timeline-drawer-result.spec.ts",
         "timeline/timeline-card.spec.ts",
         "timeline/timeline-card-tools.spec.ts",
+        "timeline/timeline-notices.spec.ts",
         "draft-embed-preview.spec.ts",
         "apple-ui-contracts.spec.ts",
         "profile-image-recovery.spec.ts",
@@ -836,6 +837,7 @@
         "timeline/timeline-production-refused.spec.ts",
         "timeline/timeline-card.spec.ts",
         "timeline/timeline-card-tools.spec.ts",
+        "timeline/timeline-notices.spec.ts",
         "apple-web-interface-iphone.spec.ts",
         "timeline/timeline-next.spec.ts",
         "timeline/timeline-settings.spec.ts",
@@ -1401,6 +1403,13 @@
         "components/slides-template-embed.spec.ts",
         "components/project-timeline.spec.ts",
         "components/apple-card-renderer.spec.ts"
+      ]
+    },
+    "timeline_interface_notices_preview": {
+      "execution": "e2e",
+      "enabling_work": "Account-free Vite-only preview route of the timeline interface's notices with synthetic samples: deck, three forms, drag, waiting, light and dark at phone, tablet and laptop widths. No backend, account credentials or AI inference.",
+      "specs": [
+        "components/timeline-notifications.spec.ts"
       ]
     },
     "chat_message_timeline": {

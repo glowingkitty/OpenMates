@@ -84,8 +84,8 @@ your folder is yours.
   `input/InputBar` (ONE instance for timeline and opened card, so a draft survives opening a
   card). InputBar holds the plus menu, model menu and text field, not the handle.
 - The bottom wrapper carries `data-testid="tl-bottom"` (the drawer ends where it begins).
-- The shell renders the existing `NotificationStack` once: the voice engine asks its first-call
-  question and reports microphone errors through `notificationStore`.
+- The shell renders `notifications/NoticeDeck` once, over the app's own `notificationStore`: the voice
+  engine asks its first-call question and reports microphone errors through `notificationStore`.
 - Glow and other moving layers: no `filter: blur` on a moving element; baked soft gradients,
   motion by transform, colour change by opacity cross-fade.
 - A colour an area needs and `core/tokens.css` lacks: use `var(--name, fallback)` and tell the

@@ -3,7 +3,7 @@
 /**
  * The frame of /dev/timeline with a real signed-in account and the real stack (the answer comes
  * from the committed reply fixture): whole cards with their names, one header at a time, notices
- * below the header, and reused parts of the app follow the timeline's own dark look.
+ * centred at the top, and reused parts of the app follow the timeline's own dark look.
  */
 export {};
 import type { ConsoleMessage, Page, TestInfo } from '@playwright/test';
@@ -29,7 +29,9 @@ const TABLETS = [
 ];
 /** Always by day: in the evening and at night the page looks different by itself. */
 const TIMELINE = '/dev/timeline?day=day';
-const HEADER_BOTTOM = 74;
+/** Notices lie over the header, 14 px from the top, and are never wider than this. */
+const NOTICE_TOP = 14;
+const NOTICE_WIDTH = 460;
 
 /** Every card, small or large, shows its picture and its name, and no card lies over another one. */
 async function expectWholeCards(page: Page): Promise<void> {
@@ -225,6 +227,23 @@ async function lineAtRest(page: Page, left: string): Promise<{ x: number; y: num
 	return box;
 }
 
+/** Raises a notice through the entrance for tests. */
+async function notify(page: Page, notice: Record<string, unknown>): Promise<void> {
+	await page.waitForFunction(() => sessionStorage.getItem('openmates_e2e_notification_stack_ready') === 'true');
+	await page.evaluate((detail) => {
+		window.dispatchEvent(new CustomEvent('openmates:e2e:add-notifications', { detail: { notifications: [detail] } }));
+	}, notice);
+}
+
+/** Closes the front notice until the deck is empty; one that is leaving no longer counts. */
+async function dismissAll(page: Page): Promise<void> {
+	const front = page.locator('[data-testid="notification-stack-item"][data-stack-depth="0"]:not(.gone)');
+	await expect(async () => {
+		if (await front.count()) await front.getByTestId('notification-dismiss').click({ timeout: 2_000 });
+		await expect(page.getByTestId('notification-stack-item')).toHaveCount(0, { timeout: 1_000 });
+	}).toPass({ timeout: 30_000 });
+}
+
 /** Phone: a finger resting on the line opens its list; ends without jumping anywhere. */
 async function shootLineList(page: Page, testInfo: TestInfo, name: string): Promise<void> {
 	const line = page.getByTestId('tl-rail');
@@ -246,16 +265,20 @@ async function shootLineList(page: Page, testInfo: TestInfo, name: string): Prom
 		.evaluateAll((rows: Element[]) => rows.map((row) => row.getBoundingClientRect().height));
 	expect(Math.max(...heights)).toBeLessThanOrEqual(40.5);
 	// No notice lies over the list while it is open.
-	await expect(page.getByTestId('tl-notices')).toHaveCSS('visibility', 'hidden');
+	await notify(page, { message: 'Notice beside the list', duration: 0 });
+	const late = page.getByText('Notice beside the list');
+	await expect(late).toBeAttached();
+	await expect(late).toBeHidden();
 	await shoot(page, testInfo, name);
 	await line.dispatchEvent('pointercancel');
 	await page.mouse.up();
 	await expect(panel).toHaveCSS('opacity', '0');
-	await expect(page.getByTestId('tl-notices')).toHaveCSS('visibility', 'visible');
+	await expect(late).toBeVisible();
+	await dismissAll(page);
 }
 
 // contract-test: tooling
-test('timeline shell: one header, notices below it, dark look', async (
+test('timeline shell: one header, notices at the top, dark look', async (
 	{ page }: { page: Page },
 	testInfo: TestInfo
 ) => {
@@ -281,14 +304,14 @@ test('timeline shell: one header, notices below it, dark look', async (
 	await expect(page.getByTestId('tl-draw-error')).toHaveCount(0);
 	const card = page.getByTestId('tl-card');
 
-	await test.step('a new chat becomes a card; the notice stands below the header', async () => {
+	await test.step('a new chat becomes a card; the notice stands centred at the top', async () => {
 		const before = await card.count();
 		// Watches every change: a new chat never looks finished before its first answer, and never untitled.
 		await page.evaluate(() => {
 			const seen = window as unknown as { __untitled?: boolean; __sounds?: boolean; __runningNames: string[] };
 			seen.__runningNames = [];
 			new MutationObserver(() => {
-				if (document.querySelector('.tl-notices')?.textContent?.includes('Sounds are on')) seen.__sounds = true;
+				if (document.querySelector('[data-testid="tl-notices"]')?.textContent?.includes('Sounds are on')) seen.__sounds = true;
 				for (const el of document.querySelectorAll('[data-testid="tl-card"]')) {
 					if (/Untitled chat|New chat/.test(el.textContent ?? '') || el.hasAttribute('data-name-unread')) seen.__untitled = true;
 					const name = el.getAttribute('data-state') === 'running' ? el.querySelector('h3')?.textContent?.trim() : undefined;
@@ -310,25 +333,11 @@ test('timeline shell: one header, notices below it, dark look', async (
 		await expect(notice).toBeVisible();
 		const place = await notice.evaluate((el: Element) => {
 			const box = el.getBoundingClientRect();
-			return { top: parseFloat(getComputedStyle(el).top), centre: box.left + box.width / 2 };
+			return { top: box.top, centre: box.left + box.width / 2, width: box.width };
 		});
-		// Its first frame is replayed and measured: it must not slide in across the header.
-		const firstFrameTop = await page.getByTestId('notification-stack-item').first().evaluate((el: HTMLElement) => {
-			el.style.animation = 'none';
-			el.getBoundingClientRect();
-			el.style.animation = '';
-			const [entry] = el.getAnimations();
-			if (!entry) return null;
-			entry.pause();
-			entry.currentTime = 0;
-			const top = el.getBoundingClientRect().top;
-			entry.finish();
-			return top;
-		});
-		expect(firstFrameTop).not.toBeNull();
-		expect(firstFrameTop).toBeGreaterThanOrEqual(HEADER_BOTTOM);
 		await shoot(page, testInfo, 'notice-phone');
-		expect(place.top).toBeGreaterThanOrEqual(HEADER_BOTTOM);
+		expect(Math.abs(place.top - NOTICE_TOP)).toBeLessThanOrEqual(1);
+		expect(place.width).toBeLessThanOrEqual(NOTICE_WIDTH);
 		expect(Math.abs(place.centre - PHONE.width / 2)).toBeLessThanOrEqual(2);
 	});
 
@@ -560,12 +569,7 @@ test('timeline shell: one header, notices below it, dark look', async (
 
 	await test.step('on every tablet and split view width the cards are whole and clear of the line', async () => {
 		// The app's own notices would cover the cards in the pictures.
-		const dismiss = page.getByTestId('notification-dismiss');
-		while ((await dismiss.count()) > 0) {
-			const left = await dismiss.count();
-			await dismiss.first().click();
-			await expect.poll(() => dismiss.count()).toBeLessThan(left);
-		}
+		await dismissAll(page);
 		for (const size of [...TABLETS, ...SPLIT, PHONE]) {
 			await page.setViewportSize(size);
 			await expectInsideWindow(page);
@@ -601,12 +605,6 @@ test('timeline shell: one header, notices below it, dark look', async (
 	await test.step('a notice waits while the report form or the conversation is open and shows afterwards', async () => {
 		const stack = page.getByTestId('notification-stack');
 		const sheet = page.getByTestId('tl-report-sheet');
-		const notify = async (notice: Record<string, unknown>): Promise<void> => {
-			await page.waitForFunction(() => sessionStorage.getItem('openmates_e2e_notification_stack_ready') === 'true');
-			await page.evaluate((detail) => {
-				window.dispatchEvent(new CustomEvent('openmates:e2e:add-notifications', { detail: { notifications: [detail] } }));
-			}, notice);
-		};
 		await page.getByTestId('tl-menu').click();
 		await page.getByTestId('tl-view-timeline').click();
 		for (const [device, size] of [
@@ -619,7 +617,7 @@ test('timeline shell: one header, notices below it, dark look', async (
 			await page.getByTestId('tl-more').click();
 			await page.getByTestId('tl-menu-report').click();
 			await expect(sheet).toBeVisible();
-			await notify({ title: 'Report saved', message: `Notice on the ${device}`, duration: 2_000 });
+			await notify(page, { title: 'Report saved', message: `Notice on the ${device}`, duration: 2_000 });
 			const notice = page.getByText(`Notice on the ${device}`);
 			await expect(notice).toBeAttached();
 			await expect(notice).toBeHidden();
@@ -643,7 +641,7 @@ test('timeline shell: one header, notices below it, dark look', async (
 		const late = page.getByText('Notice beside the conversation');
 		await page.getByTestId('tl-conversation-handle').click();
 		await expect(page.getByTestId('tl-conversation')).toBeVisible();
-		await notify({ message: 'Notice beside the conversation', duration: 5_000 });
+		await notify(page, { message: 'Notice beside the conversation', duration: 5_000 });
 		await expect(late).toBeAttached();
 		await expect(late).toBeHidden();
 		await page.getByTestId('tl-conversation-grab').click();
@@ -654,7 +652,7 @@ test('timeline shell: one header, notices below it, dark look', async (
 		await page.getByTestId('tl-more').click();
 		await page.getByTestId('tl-menu-report').click();
 		await expect(sheet).toBeVisible();
-		await notify({ message: 'Question of a call', duration: 0, dedupeKey: 'voice-call-privacy' });
+		await notify(page, { message: 'Question of a call', duration: 0, dedupeKey: 'voice-call-privacy' });
 		await expect(stack.getByText('Question of a call')).toBeVisible();
 	});
 

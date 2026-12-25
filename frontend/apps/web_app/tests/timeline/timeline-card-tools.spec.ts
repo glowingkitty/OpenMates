@@ -448,7 +448,7 @@ test('timeline card: move a chat to a project and report a bad answer', async (
 		await nextSheet;
 		await expect(page.getByTestId('tl-report-sheet').getByTestId('report-issue-form')).toBeVisible();
 		const confirmation = page.getByTestId('tl-toast');
-		await expect(confirmation, 'no line on top of an open sheet').toHaveCount(0);
+		await expect(confirmation, 'no line on top of an open sheet').toBeHidden();
 		await shot(page, testInfo, 'sheet-without-line');
 		await page.getByTestId('tl-report-close').click();
 		await expect(confirmation, 'the line waited for the sheet to close').toContainText(project);

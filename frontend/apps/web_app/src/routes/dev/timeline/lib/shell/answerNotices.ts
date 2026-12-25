@@ -23,11 +23,13 @@ const OTHER_NEWS: ReadonlySet<unknown> = new Set([
 const FOLLOWS_MS = 10_000;
 /** While a notice about a chat is up, its chat can come into view by scrolling, another page or a glide. */
 const LOOK_AGAIN_MS = 300;
+/** The deck of notices itself (notifications/NoticeDeck). */
+const NOTICES = '.nst';
 
 /** The chat fills the screen, or it is the conversation while that is pulled up or a call runs. */
-function isOpen(chatId: string): boolean {
+function isOpen(chatId: string, conversationChat: string | null): boolean {
 	if (nav.open?.kind === 'card' && (nav.open.id === chatId || cardById(nav.open.id)?.chatId === chatId)) return true;
-	return (nav.inCall || nav.drawer) && conversation.chatId === chatId;
+	return (nav.inCall || nav.drawer) && conversationChat === chatId;
 }
 
 /** The middle of the chat's card can be seen; a notice itself does not count as cover. */
@@ -39,13 +41,13 @@ function onTimeline(chatId: string): boolean {
 		const box = card.getBoundingClientRect();
 		const top = document
 			.elementsFromPoint(box.left + box.width / 2, box.top + box.height / 2)
-			.find((el) => !el.closest('[data-testid="tl-notices"]'));
+			.find((el) => !el.closest(NOTICES));
 		if (top && card.contains(top)) return true;
 	}
 	return false;
 }
 
-export const inView = (chatId: string): boolean => isOpen(chatId) || onTimeline(chatId);
+export const inView = (chatId: string, conversationChat = conversation.chatId): boolean => isOpen(chatId, conversationChat) || onTimeline(chatId);
 
 const asks = (chatId: string): boolean => cardById(chatId)?.state === 'needs_you';
 
@@ -92,7 +94,7 @@ export function watchAnswerNotices(seen: (chatId: string) => boolean = inView, a
 				if (others.has(notice.id) || asking(notice.chatId) || !seen(notice.chatId)) continue;
 				if (isNew) drop(notice);
 				// A reply being written in a notice is not taken away.
-				else if (!globalThis.document?.activeElement?.closest('[data-testid="tl-notices"]')) notificationStore.removeNotification(notice.id);
+				else if (!globalThis.document?.activeElement?.closest(NOTICES)) notificationStore.removeNotification(notice.id);
 			}
 			const there = new Set(all.map((n) => n.id));
 			for (const id of known) {

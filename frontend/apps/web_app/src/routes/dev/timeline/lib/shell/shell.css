@@ -340,41 +340,6 @@
 	color: var(--color-error);
 }
 
-/* notices of the app (its own component, unchanged): below the header instead of over it */
-.tl-notices > .notification-stack.notification-stack {
-	top: max(74px, calc(env(safe-area-inset-top) + 58px));
-}
-.tl-notices.none {
-	display: none;
-}
-/* Held back while a sheet, the conversation or the line's list is open (Notices.svelte). */
-.tl-notices.held {
-	visibility: hidden;
-}
-/* They appear and leave in place: the app's long slide from the top edge would cross the header. */
-.tl-notices .notification-stack-item.notification-stack-item {
-	animation-name: tl-notice-in;
-}
-.tl-notices .notification-stack-item-exiting.notification-stack-item-exiting {
-	animation-name: tl-notice-out;
-}
-/* Gone before the next one becomes visible, so two notices never show through each other. */
-@media (prefers-reduced-motion: no-preference) {
-	.tl-notices .notification-stack-item-exiting.notification-stack-item-exiting {
-		animation-duration: 80ms;
-	}
-}
-@keyframes tl-notice-in {
-	from {
-		opacity: 0;
-	}
-}
-@keyframes tl-notice-out {
-	to {
-		opacity: 0;
-	}
-}
-
 /*
  * The app page keeps two strips at the window edges for Safari's toolbars (app.html), above
  * everything and in the app's own colour. While the timeline is shown they take its colour.
