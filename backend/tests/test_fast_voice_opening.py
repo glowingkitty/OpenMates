@@ -149,7 +149,7 @@ def test_fast_voice_cloud_default_and_operator_override(monkeypatch):
 
 @pytest.mark.parametrize("output", [
     "ALONE\nA factual answer.\nHANDOFF\nSorry, different route.",
-    "HANDOFF\nYou’re asking about more than eight words here today.",
+    "HANDOFF\nYou’re asking about many more than twelve words here today in one long sentence.",
     "HANDOFF\n[Click here](https://example.org).",
     "HANDOFF\nYou want a menu. I made it.",
     "ALONE\nHello there",
@@ -157,6 +157,12 @@ def test_fast_voice_cloud_default_and_operator_override(monkeypatch):
 # contract-test: supporting surface=gui.web assertions=video-call.chat.fast-voice-handoff
 def test_malformed_opening_is_discarded(output):
     assert opening._parse_draft(output, HAIKU) is None
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.chat.fast-voice-handoff
+def test_an_opening_a_little_over_eight_words_is_spoken():
+    draft = opening._parse_draft("HANDOFF\nYou want to know why the sky is blue.\nEND", HAIKU)
+    assert draft is not None and draft.text == "You want to know why the sky is blue."
 
 
 @pytest.mark.parametrize("provider,model", [("anthropic", HAIKU), ("inception", MERCURY)])
@@ -172,6 +178,9 @@ async def test_opening_reads_a_complete_first_sentence_without_waiting_for_provi
     async def anthropic_stream(**sent):
         # Thinking would spend the 48 tokens before the first spoken word.
         assert sent["max_tokens"] == 48 and sent["thinking"] == {"type": "disabled"}
+        # The bare question makes the model answer it instead of writing the three lines.
+        (message,) = sent["messages"]
+        assert "<caller_words>\nMake the heading blue\n</caller_words>" in message["content"]
         yield SimpleNamespace(text_stream=tokens())
 
     async def mercury_stream(_):
