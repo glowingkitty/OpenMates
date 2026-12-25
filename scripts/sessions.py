@@ -12877,6 +12877,46 @@ def _sync_deployed_files_to_source(
     return ""
 
 
+def _landing_precheck(sid: str, worktree_metadata: dict, to_commit: list[str], patch_id: str,
+                      admission_path: Path, landing, checkpoint_commit: str):
+    """Start the type checks of a waiting landing on the code it expects to land, or None.
+
+    The checkout is prepared with the same steps as the landing's own, so the same code gives the
+    same content and the landing finds the result (scripts/deploy_admission.py, lint_changed.sh).
+    """
+    flags = [flag for flag in _get_lint_flags(to_commit) if flag in ("--ts", "--svelte")]
+    if not flags or not landing.precheck_on(CONTROL_PLANE_ROOT):
+        return None
+
+    def build(base: str) -> dict:
+        integration = _prepare_integration_worktree(
+            sid, worktree_metadata, to_commit, patch_id, base, checkpoint_commit=checkpoint_commit,
+        )
+        try:
+            checkout_root = Path(integration["path"])
+            _bootstrap_integration_for_files(checkout_root, to_commit)
+            _regenerate_specification_artifacts_for_deploy(to_commit, checkout_root=checkout_root)
+            _regenerate_rust_migration_artifacts(checkout_root, to_commit)
+            _regenerate_agents_md(checkout_root)
+        except BaseException:
+            _remove_integration_worktree(integration)
+            raise
+        return integration
+
+    def check(integration: dict) -> subprocess.Popen:
+        paths = [argument for path in to_commit for argument in ("--path", path)]
+        return subprocess.Popen(
+            ["./scripts/lint_changed.sh", "--types-only", *flags, *paths], cwd=str(integration["path"]),
+            env={**os.environ, "OPENMATES_TYPE_CHECK_CACHE": "1"},
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+        )
+
+    precheck = landing.Precheck(CONTROL_PLANE_ROOT, admission_path, sid, build, check,
+                                _remove_integration_worktree)
+    precheck.start()
+    return precheck
+
+
 def _deploy_native_worktree(
     args: argparse.Namespace,
     session: dict,
@@ -12892,6 +12932,8 @@ def _deploy_native_worktree(
     integration: dict | None = None
     deploy_lock_held = False
     admission = None
+    precheck = None
+    running_published = False
     commit_hash_full = ""
     source_sync_warning = ""
 
@@ -12903,12 +12945,21 @@ def _deploy_native_worktree(
             import reviewed_deploy
     try:
         try:
-            from scripts.deploy_admission import admission_lock
+            from scripts import deploy_admission as landing
         except ModuleNotFoundError:
-            from deploy_admission import admission_lock
-        admission = admission_lock(CONTROL_PLANE_ROOT / ".git" / "openmates-deploy-admission.lock",
-                                   timeout=getattr(args, "lock_timeout", None) or 900, session=sid)
+            import deploy_admission as landing
+        admission_path = CONTROL_PLANE_ROOT / ".git" / "openmates-deploy-admission.lock"
+        admission = landing.admission_lock(admission_path, timeout=getattr(args, "lock_timeout", None) or 900,
+                                           session=sid)
+        precheck = _landing_precheck(sid, worktree_metadata, to_commit, patch_id, admission_path, landing,
+                                     review["candidate"] if review else _usable_supplied_checkpoint(
+                                         str(getattr(args, "expected_checkpoint_commit", "") or ""),
+                                         worktree_metadata))
         admission.__enter__()
+        if precheck is not None:
+            precheck.has_turn.set()
+        # The landing's own type checks look for a result of exactly this code (scripts/lint_changed.sh).
+        os.environ["OPENMATES_TYPE_CHECK_CACHE"] = "1"
         prepared_base = _fetch_origin_dev_commit()
         if review:
             reviewed_deploy.verify_current_base(CONTROL_PLANE_ROOT, review, prepared_base)
@@ -12948,6 +12999,10 @@ def _deploy_native_worktree(
                 set(to_commit).union(generated_specification_files, generated_rust_migration_files,
                                      generated_agents_files)
             )
+            # The next landings in line build on this code while its checks run.
+            running_published = landing.publish(
+                CONTROL_PLANE_ROOT, landing.RUNNING_REF + sid, checkout_root, integration["prepared_base"],
+            ) or running_published
             _run_deploy_gates(
                 commit_files,
                 checkout_root=checkout_root,
@@ -13063,6 +13118,10 @@ def _deploy_native_worktree(
     finally:
         if admission is not None:
             admission.__exit__(None, None, None)
+        if running_published:
+            landing.unpublish(CONTROL_PLANE_ROOT, landing.RUNNING_REF + sid)
+        if precheck is not None:
+            precheck.finish()
         if deploy_lock_held:
             _release_session_lock("vercel_deploy", released_by=sid)
         if integration:
