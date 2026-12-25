@@ -17,6 +17,7 @@
 	import { messageOf, pictureOf } from '../data/cardPictures.svelte';
 	import { summaryOf } from '../timeline/parts';
 	import { input } from '../input/inputState.svelte';
+	import { isStranger } from '../shell/stranger';
 	import { visitor } from '../shell/visitor.svelte';
 	import Scene from './Scene.svelte';
 	import Terms from './Terms.svelte';
@@ -31,7 +32,10 @@
 
 	const isNew = $derived(timeline.ready && timeline.all.length === 0 && timeline.total === 0 && timeline.error === null);
 	let on = $state(false);
-	let over = false;
+	let over = $state(false);
+	/** Until their chats are read the page looks as in the first drawing (shell/Frame.svelte). */
+	const stranger = isStranger();
+	const soon = $derived(stranger && visitor.here && !on && !over && timeline.error === null);
 	/** The question's chat has its card; the picture is on its way there. */
 	let leaving = $state(false);
 	let chosen = $state(-1);
@@ -183,6 +187,7 @@
 	}
 </script>
 
+{#if soon}<i class="soon" hidden></i>{/if}
 {#if on}
 	<div class="first" class:hello={!leaving} class:guest={visitor.here} class:terms class:dark={nav.dark} bind:this={screen} data-testid="tl-first" out:fade={{ duration: prefersReducedMotion.current ? 300 : 0 }}>
 		<div class="picture" bind:this={picture} aria-hidden="true">
@@ -399,6 +404,13 @@
 	:global(.tl-root:has(> .first.terms) > .bottom) {
 		margin-bottom: 40px;
 	}
+	:global(.tl-root:has(> .soon) > .bottom) {
+		margin-bottom: 40px;
+	}
+	:global(.tl-root:has(> .soon) > .top > :not(.pr)),
+	:global(.tl-root:has(> .soon) > .stage) {
+		visibility: hidden;
+	}
 	/* The empty edge of the buttons' bar reaches over the line; a tap there belongs to the links. */
 	:global(.tl-root:has(> .first.terms) > .bottom) {
 		pointer-events: none;
@@ -407,7 +419,7 @@
 		pointer-events: auto;
 	}
 	@media (min-width: 700px) {
-		:global(.tl-root:has(> .first.terms) > .bottom) {
+		:global(.tl-root:has(> :is(.first.terms, .soon)) > .bottom) {
 			margin-bottom: 20px;
 		}
 	}

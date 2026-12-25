@@ -4,6 +4,8 @@
   places the interface puts them, so nothing moves when it takes over. It may only import small
   files without data. A button that is pressed this early is handed to `onpress` and works as
   soon as the real one is there; the microphone is left out, because it never starts by itself.
+  Somebody who was never here (stranger.ts) gets the first screen, so only what both have is drawn:
+  the profile button and the three buttons, where the first screen has them.
 -->
 <script lang="ts">
 	import { getLastAuthMethod } from '@openmates/ui/src/utils/lastAuthMethod';
@@ -12,6 +14,7 @@
 	import { usualDayPart } from '../data/usualHours';
 	import { S as BAR } from '../input/strings';
 	import { S as SETTINGS } from '../settings/strings';
+	import { isStranger } from './stranger';
 	import { ALL_PROJECTS, VIEW_ITEMS } from './views';
 	import './shell.css';
 	import '../timeline/timeline.css';
@@ -25,6 +28,7 @@
 	const part = (query.get('day') as DayPart | null) ?? usualDayPart(new Date());
 	const wanted = query.get('theme') ?? document.documentElement.dataset.theme;
 	const dark = wanted === 'dark' || part === 'evening' || part === 'night' || part === 'awake';
+	const stranger = view === 'timeline' && isStranger();
 	const item = VIEW_ITEMS.find((v) => v.view === view);
 	/** An opened card or summary brings its own header; a field or a call replaces the buttons. */
 	const header = !query.has('card') && !query.has('summary');
@@ -46,6 +50,7 @@
 	class:phone={!lap}
 	class:lap
 	class:dark
+	class:stranger
 	class:eve={part === 'evening'}
 	data-theme={dark ? 'dark' : undefined}
 	data-testid="tl-frame"
@@ -107,6 +112,23 @@
 </div>
 
 <style>
+	/* Hidden, not left out: so the rest stands where it will stay. */
+	.stranger .top > :not(.pr),
+	.stranger .tlwrap {
+		visibility: hidden;
+	}
+	.stranger .top {
+		background: none;
+	}
+	/* As first/FirstScreen.svelte sets them above the line with the terms. */
+	.stranger > .bottom {
+		margin-bottom: 40px;
+	}
+	@media (min-width: 700px) {
+		.stranger > .bottom {
+			margin-bottom: 20px;
+		}
+	}
 	/* The place of the account's picture (settings/ProfilePicture.svelte), before the account is known. */
 	.face {
 		width: 44px;

@@ -17,17 +17,37 @@ const SIZES = [
 	['large-laptop', 1920, 1080]
 ] as const;
 
+/** Looks at every drawn picture from the first moment on: what only an account has, and where the buttons stand. */
+async function watchForAccount(page: Page): Promise<void> {
+	await page.addInitScript(() => {
+		const seen = new Set<string>();
+		const places: Record<string, Set<string>> = { profile: new Set(), type: new Set(), mic: new Set(), plus: new Set() };
+		Object.assign(window, { seenOfAccount: seen, buttonPlaces: places });
+		const look = (): void => {
+			for (const part of ['.pull', '.rail', '.names button', '[data-testid="tl-menu"]', '[data-testid="tl-frame-menu"]'])
+				for (const el of document.querySelectorAll(`.tl-root ${part}`)) if (el.checkVisibility({ visibilityProperty: true })) seen.add(part);
+			for (const [part, all] of Object.entries(places))
+				for (const el of document.querySelectorAll(`[data-testid="tl-frame-${part}"], [data-testid="tl-${part}"]`)) {
+					const { x, y, width } = el.getBoundingClientRect();
+					if (width) all.add([x, y].map((n) => Math.round(n)).join(' '));
+				}
+			requestAnimationFrame(look);
+		};
+		requestAnimationFrame(look);
+	});
+}
+async function expectNothingOfAnAccount(page: Page): Promise<void> {
+	const seen = await page.evaluate(() => [...(window as unknown as { seenOfAccount: Set<string> }).seenOfAccount]);
+	expect(seen, 'nothing of an account showed, not even for a moment').toEqual([]);
+	const places = await page.evaluate(() => Object.entries((window as unknown as { buttonPlaces: Record<string, Set<string>> }).buttonPlaces).map(([part, all]) => [part, ...all]));
+	for (const [part, ...all] of places) expect(all, `${part} stood in one place from the first drawing on`).toHaveLength(1);
+}
+
 // contract-test: tooling
 test('timeline: the first screen stands as corrected on every size', async ({ page }: { page: Page }, testInfo: TestInfo) => {
 	test.setTimeout(10 * 60_000);
 	await playServer(page, { free: true, asked: [] });
-	// The handle above the buttons belongs to an account; it must not show for a moment either.
-	await page.addInitScript(() => {
-		const seen = window as unknown as { handleSeen?: boolean };
-		new MutationObserver(() => {
-			if (document.querySelector('.tl-root .pull')) seen.handleSeen = true;
-		}).observe(document, { childList: true, subtree: true });
-	});
+	await watchForAccount(page);
 	for (const theme of ['light', 'dark']) {
 		for (const [name, width, height] of SIZES) {
 			await test.step(`${name}, ${theme}`, async () => {
@@ -36,7 +56,7 @@ test('timeline: the first screen stands as corrected on every size', async ({ pa
 				await expect(page.getByTestId('tl-first')).toContainText('Ask me anything', { timeout: 90_000 });
 				await expect(page.getByTestId('tl-first-name').locator('img')).toBeVisible();
 				await testInfo.attach(`look-${name}-${theme}.png`, { body: await page.screenshot(), contentType: 'image/png' });
-				expect(await page.evaluate(() => (window as unknown as { handleSeen?: boolean }).handleSeen ?? false), 'the handle never showed').toBe(false);
+				await expectNothingOfAnAccount(page);
 				await expectLook(page, { guest: true, dark: theme === 'dark' });
 			});
 		}

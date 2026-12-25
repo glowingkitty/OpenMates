@@ -70,6 +70,8 @@ for (const viewport of VIEWPORTS) {
 		testInfo: TestInfo
 	) => {
 		test.setTimeout(120_000);
+		// Somebody who has signed in here before; what a stranger sees is in timeline-first-look.
+		await page.addInitScript(() => localStorage.setItem('openmates:last-auth-method', 'email'));
 		await page.setViewportSize(viewport);
 		let release: () => void = () => undefined;
 		const held = new Promise<void>((resolve) => (release = resolve));
