@@ -261,3 +261,101 @@ def test_reminder_writer_roles_can_save_through_the_sync_triggers(database):
     for role in roles:
         for table, right in (("chat_sync_changes", "SELECT"), ("chat_sync_changes", "DELETE"), ("chat_sync_clocks", "DELETE")):
             assert psql(f"SELECT has_table_privilege('{role}', '{table}', '{right}')") == "f"
+
+
+# contract-test: supporting surface=rest_api assertions=sync.overview.cross-device
+def test_personal_draft_and_reminder_logins_only_write_sync_entries_for_the_saved_account(database):
+    """A call without an open chat first saves an empty chat; nothing may reach another account."""
+    psql = database["psql"]
+    migrations = ROOT / "backend/core/data_layer/migrations"
+    (bound,) = migrations.glob("*_account_bound_sync_writers.sql")
+    draft = "om_data_personal_chat_draft"
+    reminders = ("om_data_reminders_create", "om_data_reminders_owner_write", "om_data_reminders_system_write")
+    alice, bob = _h(str(uuid.uuid4())), _h(str(uuid.uuid4()))
+    # Service logins inherit the role, exactly as data_layer_dev.py provisions them.
+    psql(f"""
+        CREATE ROLE {draft} NOLOGIN NOINHERIT;
+        GRANT USAGE ON SCHEMA public TO {draft};
+        GRANT INSERT (id, hashed_user_id, hashed_team_id, encrypted_chat_key) ON chats TO {draft};
+        CREATE ROLE draft_login LOGIN INHERIT; GRANT {draft} TO draft_login;
+        DO $$ DECLARE r text; BEGIN FOREACH r IN ARRAY ARRAY{list(reminders)} LOOP
+            IF to_regrole(r) IS NULL THEN EXECUTE format('CREATE ROLE %I NOLOGIN NOINHERIT', r); END IF;
+            EXECUTE format('GRANT USAGE ON SCHEMA public TO %I', r); END LOOP; END $$;
+        GRANT INSERT (id, hashed_user_id, trigger_at, status) ON reminders TO {reminders[0]};
+        CREATE ROLE reminder_login LOGIN INHERIT; GRANT {reminders[0]} TO reminder_login;
+    """)
+    (reminder_grants,) = migrations.glob("*_reminder_sync_triggers.sql")
+    psql(f"BEGIN; {reminder_grants.read_text()} COMMIT;")
+
+    def as_login(login: str, sql: str, path: str = "pg_catalog, public") -> None:
+        psql(f"BEGIN; SET LOCAL ROLE {login}; SET LOCAL search_path TO {path}; {sql}; COMMIT;")
+
+    def chat(owner: str, chat_id: str) -> str:
+        return (f"INSERT INTO public.chats (id, hashed_user_id, hashed_team_id, encrypted_chat_key) "
+                f"VALUES ('{chat_id}', '{owner}', NULL, 'wrapped')")
+
+    first, second = str(uuid.uuid4()), str(uuid.uuid4())
+    with pytest.raises(AssertionError, match="function chat_sync_scope.* does not exist"):
+        as_login("draft_login", chat(alice, first), "pg_catalog")
+    with pytest.raises(AssertionError, match="permission denied for table chat_sync_clocks"):
+        as_login("draft_login", chat(alice, first))
+    psql(f"BEGIN; {bound.read_text()} COMMIT;")
+    as_login("draft_login", chat(alice, first))
+    as_login("draft_login", chat(bob, second))
+    assert _changes(psql, f"personal:{alice}") == [(1, first, 1)]
+    assert _changes(psql, f"personal:{bob}") == [(1, second, 1)]
+
+    def reminder(owner: str) -> str:
+        return (f"INSERT INTO public.reminders (id, hashed_user_id, trigger_at, status) "
+                f"VALUES ('{uuid.uuid4()}', '{owner}', 1, 'pending')")
+
+    as_login("reminder_login", reminder(alice))
+    assert _changes(psql, f"user:{alice}") == [(1, "", 512)]
+
+    def clock(scope: str) -> str:
+        return (f"INSERT INTO chat_sync_clocks (scope, revision) VALUES ('{scope}', 1) "
+                f"ON CONFLICT (scope) DO UPDATE SET revision = chat_sync_clocks.revision + 1")
+
+    def change(scope: str, chat_id: str | None) -> str:
+        ids = "NULL, NULL" if chat_id is None else f"'{chat_id}', '{_h(chat_id)}'"
+        return (f"INSERT INTO chat_sync_changes (scope, revision, chat_id, hashed_chat_id, kinds) "
+                f"VALUES ('{scope}', 99, {ids}, 1)")
+
+    mine = str(uuid.uuid4())
+    refused = (
+        ("draft_login", f"{chat(alice, mine)}; {clock('personal:' + bob)}"),
+        ("draft_login", f"{chat(alice, mine)}; {change('personal:' + bob, mine)}"),
+        ("draft_login", f"{chat(alice, mine)}; {change('personal:' + alice, second)}"),
+        ("draft_login", clock("personal:" + alice)),
+        ("draft_login", change("personal:" + alice, first)),
+        ("draft_login", f"UPDATE chat_sync_clocks SET revision = 0 WHERE scope = 'personal:{bob}'"),
+        ("draft_login", f"{chat(alice, mine)}; {clock('user:' + alice)}"),
+        ("reminder_login", f"{reminder(alice)}; {clock('user:' + bob)}"),
+        ("reminder_login", f"{reminder(alice)}; {change('user:' + bob, None)}"),
+        ("reminder_login", f"{reminder(alice)}; {change('user:' + alice, second)}"),
+        ("reminder_login", clock("user:" + alice)),
+    )
+    for login, sql in refused:
+        with pytest.raises(AssertionError, match="does not belong to the account being saved"):
+            as_login(login, sql)
+    # An entry or chat without an account is refused or leaves no entry at all.
+    with pytest.raises(AssertionError, match="does not belong to the account being saved"):
+        as_login("draft_login", f"{chat('', mine)}; {clock('personal:')}")
+    # Without the guard each of these writes goes through: the guard alone refuses them.
+    drop = "".join(f"DROP TRIGGER openmates_{kind}_account_guard ON chat_sync_{table};"
+                   for kind in ("draft", "reminder") for table in ("clocks", "changes"))
+    for login, sql in refused:
+        psql(f"BEGIN; {drop} SET LOCAL ROLE {login}; SET LOCAL search_path TO pg_catalog, public; {sql}; ROLLBACK;")
+    assert psql(f"SELECT count(*) FROM chats WHERE id = '{mine}'") == "0"
+    assert len(_changes(psql, f"personal:{alice}")) == len(_changes(psql, f"personal:{bob}")) == 1
+    assert _changes(psql, f"user:{bob}") == []
+
+    # Directus, the table owner, keeps writing as before.
+    psql(f"UPDATE chats SET title_v = 3 WHERE id = '{second}'")
+    assert len(_changes(psql, f"personal:{bob}")) == 2
+    for role in (draft, *reminders):
+        for table, right in (("chat_sync_changes", "SELECT"), ("chat_sync_changes", "UPDATE"),
+                             ("chat_sync_changes", "DELETE"), ("chat_sync_clocks", "DELETE")):
+            assert psql(f"SELECT has_table_privilege('{role}', '{table}', '{right}')") == "f"
+            if right != "DELETE":
+                assert psql(f"SELECT has_any_column_privilege('{role}', '{table}', '{right}')") == "f"

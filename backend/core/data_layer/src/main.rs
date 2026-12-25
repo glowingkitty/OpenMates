@@ -846,7 +846,7 @@ async fn run() -> Result<(), StartupError> {
             "OPENMATES_DATA_PERSONAL_CHAT_DRAFT_TOKEN",
             &mut workload_tokens,
         )?;
-        let pool = postgres::connect_write_workload(&url).await?;
+        let pool = postgres::connect_personal_draft_writer(&url).await?;
         health_pool.get_or_insert_with(|| pool.clone());
         router = router.merge(personal_chat_draft::router(pool, token));
     }

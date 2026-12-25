@@ -1104,7 +1104,7 @@
     },
     "personal-chat-draft": {
       "list_settings": {},
-      "migration_through": "0007_personal_chat_draft.sql",
+      "migration_through": "0112_account_bound_sync_writers.sql",
       "requires": null,
       "routing": {
         "directus": {
@@ -1288,7 +1288,7 @@
     },
     "reminders": {
       "list_settings": {},
-      "migration_through": "0111_reminder_sync_triggers.sql",
+      "migration_through": "0112_account_bound_sync_writers.sql",
       "requires": null,
       "routing": {
         "directus": {
@@ -2042,7 +2042,8 @@
     "0108_billing_purchase_settlement_writer.sql",
     "0109_legacy_embed_write.sql",
     "0110_project_chat_links_reader.sql",
-    "0111_reminder_sync_triggers.sql"
+    "0111_reminder_sync_triggers.sql",
+    "0112_account_bound_sync_writers.sql"
   ],
   "migrations_dir_in_image": "/migrations",
   "recreate_services": {

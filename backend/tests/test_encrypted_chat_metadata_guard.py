@@ -660,10 +660,11 @@ def test_voice_bootstrap_rejects_extra_or_missing_fields_and_never_falls_back(mo
                 "voice_call_bootstrap": True}
         variants = [dict(base, **fields) for fields in [
             {"versions": {}}, {"encrypted_title": "title"}, {"team_id": "team"},
-            {"user_id": "other"}, {"voice_call_bootstrap": False}, {"voice_call_bootstrap": 1},
+            {"user_id": "other"}, {"hashed_user_id": "other"}, {"user_id_hash": "other"},
+            {"voice_call_bootstrap": False}, {"voice_call_bootstrap": 1},
         ]]
         variants.extend({key: value for key, value in base.items() if key != missing}
-                        for missing in ["encrypted_chat_key", "voice_call_bootstrap"])
+                        for missing in ["chat_id", "encrypted_chat_key", "voice_call_bootstrap"])
         for payload in variants:
             manager = FakeManager()
             await _handle_voice_call_chat_prepare(
@@ -674,6 +675,57 @@ def test_voice_bootstrap_rejects_extra_or_missing_fields_and_never_falls_back(mo
             assert [message[0]["type"] for message in manager.personal_messages] == ["error"]
         assert calls == []
     asyncio.run(run())
+
+
+# contract-test: supporting surface=rest_api assertions=chats.persistence.client-encrypted
+def test_voice_bootstrap_owner_follows_the_session_for_identical_requests(monkeypatch):
+    async def run():
+        from backend.core.api.app.services.chat_recovery_service import ChatRecoveryService
+        owners = []
+
+        async def register(_self, **kwargs):
+            await asyncio.sleep(0)
+            owners.append(kwargs["hashed_user_id"])
+            return {"chat_id": kwargs["chat_id"], "created": True}
+
+        monkeypatch.setattr(ChatRecoveryService, "register_personal_chat_draft", register)
+        payload = {"chat_id": "draft-123", "encrypted_chat_key": "wrapped-key", "created_at": 100,
+                   "voice_call_bootstrap": True}
+        managers = [FakeManager(), FakeManager()]
+        await asyncio.gather(*(_handle_voice_call_chat_prepare(
+            manager=manager, directus_service=object(), user_id=account, user_id_hash=f"hash-{account}",
+            device_fingerprint_hash=f"device-{account}", payload=payload,
+        ) for manager, account in zip(managers, ("a", "b"))))
+        assert sorted(owners) == ["hash-a", "hash-b"]
+        for manager, account in zip(managers, ("a", "b")):
+            assert [message[1:] for message in manager.personal_messages] == [(account, f"device-{account}")]
+    asyncio.run(run())
+
+
+# contract-test: supporting surface=rest_api assertions=chats.persistence.client-encrypted
+def test_websocket_account_is_set_once_from_the_verified_session_and_reaches_the_voice_bootstrap():
+    """A client message can never replace the account the socket was authenticated for."""
+    import ast
+    from pathlib import Path
+
+    source = Path(__file__).resolve().parents[1] / "core/api/app/routes/websockets.py"
+    (endpoint,) = [node for node in ast.walk(ast.parse(source.read_text()))
+                   if isinstance(node, ast.AsyncFunctionDef)
+                   and "get_current_user_ws" in ast.unparse(node.args)]
+    calls = [node for node in ast.walk(endpoint) if isinstance(node, ast.Call)
+             and ast.unparse(node.func) == "handle_voice_call_chat_prepare"]
+    assert len(calls) == 1
+    passed = {keyword.arg: ast.unparse(keyword.value) for keyword in calls[0].keywords}
+    assert (passed["user_id"], passed["user_id_hash"]) == ("user_id", "user_id_hash")
+    for name, origin in (("user_id", "auth_data['user_id']"),
+                         ("user_id_hash", "hashlib.sha256(user_id.encode()).hexdigest()"),
+                         ("auth_data", None)):
+        # Any binding counts: assignment, loop, with, walrus or nested function argument.
+        bindings = [node for node in ast.walk(endpoint)
+                    if isinstance(node, ast.Name) and node.id == name and isinstance(node.ctx, ast.Store)]
+        values = [ast.unparse(node.value) for node in ast.walk(endpoint) if isinstance(node, ast.Assign)
+                  and [ast.unparse(target) for target in node.targets] == [name]]
+        assert (len(bindings), values) == ((0, []) if origin is None else (1, [origin])), name
 
 
 # contract-test: supporting surface=rest_api assertions=chats.persistence.client-encrypted
