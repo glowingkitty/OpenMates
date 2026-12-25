@@ -17274,7 +17274,7 @@ features:
     - platform:projects
     dev: enabled
     prod: enabled
-  assertions: 89
+  assertions: 90
   surfaces:
     web:
       status: failing
@@ -17283,9 +17283,9 @@ features:
       assertions:
         passing: 24
         failing: 14
-        not_run: 19
+        not_run: 20
         missing: 32
-        counted: 89
+        counted: 90
       failing_tests:
       - backend/tests/test_main_processor_invalid_tool_calls.py › test_mixed_project_and_web_batch_defers_web_until_file_result
       - backend/tests/test_main_processor_invalid_tool_calls.py › test_multiple_project_jobs_dispatch_only_first
@@ -17361,7 +17361,7 @@ features:
       - frontend/packages/ui/src/services/__tests__/projectReadme.test.ts
       - backend/tests/test_project_file_references.py
       - backend/tests/test_project_focus_early_routing.py
-      unit_test_files: 49
+      unit_test_files: 50
     apple:
       status: failing
       source: tests
@@ -17370,8 +17370,8 @@ features:
         passing: 17
         failing: 2
         not_run: 3
-        missing: 67
-        counted: 89
+        missing: 68
+        counted: 90
       failing_tests:
       - apple/OpenMatesUITests/DevComponentPreviewUITests.swift › testProjectsWorkspaceLandingOverviewAndFilesAtWebPhoneWidth
       key_tests: []
@@ -17406,8 +17406,8 @@ features:
         passing: 21
         failing: 0
         not_run: 17
-        missing: 51
-        counted: 89
+        missing: 52
+        counted: 90
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/cli-native-agentic-app-real.spec.ts
@@ -17456,8 +17456,8 @@ features:
         passing: 35
         failing: 0
         not_run: 21
-        missing: 33
-        counted: 89
+        missing: 34
+        counted: 90
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/jev-project-context-api.spec.ts
@@ -17477,8 +17477,8 @@ features:
         passing: 0
         failing: 0
         not_run: 6
-        missing: 83
-        counted: 89
+        missing: 84
+        counted: 90
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -17494,8 +17494,8 @@ features:
         passing: 0
         failing: 0
         not_run: 5
-        missing: 84
-        counted: 89
+        missing: 85
+        counted: 90
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -18205,6 +18205,7 @@ features:
       once on Specification approval, manual edits locked, older Projects backfilled once by the client
     assertion_ids:
     - projects.presentation.backfill
+    - projects.presentation.colour-family
     - projects.presentation.creation-same-call
     - projects.presentation.dominant-category
     - projects.presentation.encrypted
@@ -18221,9 +18222,9 @@ features:
         assertions:
           passing: 0
           failing: 0
-          not_run: 5
+          not_run: 6
           missing: 4
-          counted: 9
+          counted: 10
       apple:
         status: unverified
         source: intent
@@ -18232,8 +18233,8 @@ features:
           passing: 0
           failing: 0
           not_run: 0
-          missing: 9
-          counted: 9
+          missing: 10
+          counted: 10
       cli:
         status: unverified
         source: intent
@@ -18242,8 +18243,8 @@ features:
           passing: 0
           failing: 0
           not_run: 0
-          missing: 9
-          counted: 9
+          missing: 10
+          counted: 10
       tui:
         status: unverified
         source: intent
@@ -18262,8 +18263,8 @@ features:
           passing: 1
           failing: 0
           not_run: 3
-          missing: 5
-          counted: 9
+          missing: 6
+          counted: 10
       sdk_npm:
         status: unverified
         source: intent
@@ -18272,8 +18273,8 @@ features:
           passing: 0
           failing: 0
           not_run: 0
-          missing: 9
-          counted: 9
+          missing: 10
+          counted: 10
       sdk_pypi:
         status: unverified
         source: intent
@@ -18282,8 +18283,8 @@ features:
           passing: 0
           failing: 0
           not_run: 0
-          missing: 9
-          counted: 9
+          missing: 10
+          counted: 10
   - id: project-timeline
     name: Project Timeline tab
     description: Newest-first commits and file activity of a Project with restore of files to a commit as new versions (web,

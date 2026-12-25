@@ -306,6 +306,8 @@ export interface ProjectViewModel {
   icon: string;
   /** Category id whose chat gradient the Project tile uses; empty when unset. */
   category?: string;
+  /** Stored colour word; read it through `projectFamily`, most Projects hold none. */
+  color?: string;
   /** Decrypted presentation state; null for a Project from before TASK-1807. */
   presentationState?: Record<string, unknown> | null;
   projectKey: Uint8Array;
@@ -383,6 +385,7 @@ export async function decryptProject(record: EncryptedProjectRecord, teamId = ge
     description: await decryptOptional(record.encrypted_description, projectKey),
     icon: await decryptOptional(record.encrypted_icon, projectKey),
     category: await decryptOptional(record.encrypted_category, projectKey),
+    color: await decryptOptional(record.encrypted_color, projectKey),
     presentationState: parsePresentationState(await decryptOptional(record.encrypted_presentation_state, projectKey)),
     projectKey,
     encrypted: record,

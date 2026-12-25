@@ -1106,6 +1106,14 @@ assertions:
     values and never stores or logs it.
   depends_on:
   - examples.project_presentation
+- id: projects.presentation.colour-family
+  type: behavior
+  must: Every Project has one of eight colour families (blue, berry, green, amber, violet, teal, orange, slate). A stored
+    word is kept only encrypted with the Project key. A Project without a stored word, or with any other stored text,
+    has the family nearest to the gradient of its category, blue without a category; reading it writes nothing. Two
+    Projects may share a family, so a colour never stands without the Project's name.
+  depends_on:
+  - examples.project_presentation
 - id: projects.presentation.normalised
   type: invariant
   must: A proposed description is one line of at most 140 characters, cut at a word boundary; an icon is a kebab-case

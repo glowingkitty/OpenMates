@@ -901,6 +901,12 @@ project_presentation:
   when: Ben opens the Projects workspace.
   then: The tile is filled once with a short description and a fitting icon and takes the maker colours of the three
     building chats. Opening the workspace again changes nothing.
+- id: older-project-has-a-colour-family
+  assertion_ids:
+  - projects.presentation.colour-family
+  given: Ben has a finance Project from before colour families and a finance Project with violet stored.
+  when: His app reads both.
+  then: The first one is green and the second one violet, and nothing is written to either.
 project_application_files:
 - id: member-edits-file-directly
   assertion_ids:
