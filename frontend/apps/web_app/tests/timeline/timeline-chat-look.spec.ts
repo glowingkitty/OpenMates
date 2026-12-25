@@ -215,6 +215,11 @@ test('timeline: an opened chat reads like a normal chat', async ({ page }: { pag
 		await expect(page.getByTestId('tl-step-found')).toContainText('09:14 – 12:02');
 		await expect(page.getByTestId('tl-step-found')).toContainText('2h 48m, 1 change');
 		await expect(page.getByTestId('tl-step-more')).toHaveText('+2');
+		// The price stands at the end of the detail line: it has to be in sight on the phone as well.
+		const detail = page.getByTestId('tl-step-found').getByText('2h 48m, 1 change');
+		await expect(detail).toContainText('39');
+		const cut = await detail.evaluate((el: Element) => [el.scrollWidth - el.clientWidth, el.scrollHeight - el.clientHeight]);
+		expect(Math.max(...cut), 'the detail line with its price is whole').toBeLessThanOrEqual(1);
 		expect(Math.abs((await top()) - before), 'the line stays where it was tapped').toBeLessThanOrEqual(1);
 		await looks(page, testInfo, 'steps-open');
 		await page.setViewportSize(SIZES[0][1]);

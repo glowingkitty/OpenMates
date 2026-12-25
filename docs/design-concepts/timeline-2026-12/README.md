@@ -270,4 +270,4 @@ For A, send a real screen recording from dev (phone and laptop) plus pictures at
 - Rail (50 x 32) for a chat without a picture: no words, only the filled speech bubble icon, 19 px, `#5a7be0` on `#eef2fd` (dark `#9fb3ff` on `#262d47`): `<path d="M4 5h16v11h-9l-4 4v-4H4z" fill="currentColor"/>`.
 - Finished answer while the morning or evening summary has the large place: the summary keeps its place. The answer stands as the small card directly above it, where a running chat stands, with a tick. The heading is "Just finished" when only finished ones are there, "Running" as soon as one is running. "Stays large" applies outside these hours.
 - "Moves on" means: the person opens another card or summary, goes to another page, asks something new, reloads, or comes back after 30 minutes away. Opening the answer itself is not moving on. The small "Now" jump button stays.
-- Result detail line on the phone: two rows, so the price is never cut.
+- Result detail line on the phone: two rows, so the price is never cut. Below 700 px width the 14 px line under a result in the step list wraps once (line height 1.3) and the row keeps its 68 px; on wider screens it stays one row.

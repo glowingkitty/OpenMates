@@ -250,6 +250,16 @@
 		line-height: 1.3;
 		color: var(--mut);
 	}
+	/* On the phone the detail takes a second row, so its end, the price, is not cut. */
+	@media (max-width: 699px) {
+		.words small {
+			display: -webkit-box;
+			-webkit-box-orient: vertical;
+			-webkit-line-clamp: 2;
+			line-clamp: 2;
+			white-space: normal;
+		}
+	}
 	.bpc {
 		flex: 1;
 		min-width: 0;
