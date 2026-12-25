@@ -1,0 +1,65 @@
+/**
+ * Which results have a page of their own in the frame (design "What was done for an answer") and what
+ * stands on it: picture, title, one line, up to three facts, content, and the main button. Everything
+ * is read from the stored result; what it does not have is left out. Kinds that are not listed keep
+ * the current app's full view. Pure, so that every kind can be tested.
+ */
+import type { Component } from 'svelte';
+import { foundOf, type StepFound } from '../chat/stepFound';
+import { text, type Content } from '../pictures/results/fields';
+import { S } from './strings';
+import WebsiteText from './WebsiteText.svelte';
+
+export interface MainButton {
+	label: string;
+	/** A page that opens in a new tab. */
+	href: string;
+}
+
+export interface ResultPage {
+	/** App whose name and symbol stand in the header. */
+	app: string;
+	/** Own picture, or the icon it falls back to. */
+	picture: Omit<StepFound, 'embedId' | 'type'>;
+	title: string;
+	source: string;
+	facts: [value: string, name: string][];
+	/** What the pen offers: the text marker and the colours, or only the colours. */
+	pen: 'text' | 'colours';
+	go?: MainButton;
+	body: Component<{ content: Content; used: string }>;
+	content: Content;
+	/** The words the answer refers to; marked in blue. */
+	used: string;
+}
+
+/** Only addresses of web pages become a button. */
+const pageAddress = (content: Content): string => {
+	const url = text(content, 'url');
+	return /^https?:\/\//i.test(url) && URL.canParse(url) ? url : '';
+};
+
+function website(content: Content, used: string): ResultPage | null {
+	const href = pageAddress(content);
+	const picture = foundOf('web', 'search', content);
+	if (!href || !picture) return null;
+	return {
+		app: 'web',
+		picture,
+		title: picture.title,
+		source: new URL(href).hostname.replace(/^www\./, ''),
+		facts: [],
+		pen: 'text',
+		go: { label: S.openWebsite, href },
+		body: WebsiteText,
+		content,
+		used
+	};
+}
+
+const PAGES: Record<string, (content: Content, used: string) => ResultPage | null> = {
+	'web-website': website
+};
+
+/** `key`: name of the embed in the app's registry. Null: the current app's view is shown. */
+export const resultPage = (key: string, content: Content, used = ''): ResultPage | null => PAGES[key]?.(content, used.trim()) ?? null;

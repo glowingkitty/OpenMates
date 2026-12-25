@@ -7,5 +7,14 @@ export const S = {
 	next: 'Next',
 	closeMenu: 'Close the menu',
 	report: 'Report a problem',
+	openWebsite: 'Open the website',
+	pen: 'Mark or draw',
+	markWords: 'Mark words',
+	undo: 'Undo',
+	penDone: 'Done',
+	talk: 'Talk about this',
+	showAgain: 'Show it large',
+	letGo: 'Stop talking about this',
+	marksFailed: 'Your marks could not be added to the message',
 	nothingHere: 'Nothing to do here'
 } as const;

@@ -7,6 +7,7 @@ const input = vi.hoisted(() => ({
 	onTheWay: [] as string[],
 	notSent: null as string | null,
 	overResult: false,
+	about: null as { cardId: string; embedId: string; type: string; app: string } | null,
 	plusOpen: false,
 	modelOpen: false
 }));
@@ -66,7 +67,7 @@ beforeEach(() => {
 	vi.clearAllMocks();
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 	closed();
-	Object.assign(input, { attachments: [], onTheWay: [], notSent: null });
+	Object.assign(input, { attachments: [], onTheWay: [], notSent: null, about: null });
 	nav.open = { kind: 'card', id: crypto.randomUUID() };
 	moveFiles();
 	openField();
@@ -181,4 +182,54 @@ test('a drawing that lands in the field while its message is leaving is not left
 	first.left();
 	expect(await sent).toBe(true);
 	expect(html).toBe('');
+});
+
+const aboutIn = (cardId: string) => ({ cardId, embedId: crypto.randomUUID(), type: 'website', app: 'web' });
+
+test('a question about a result names it once, the next question does not', async () => {
+	const about = (input.about = aboutIn(place));
+	html = 'Which one is open late?';
+	await send();
+	expect(sendPartsToCard).toHaveBeenLastCalledWith(place, ['Which one is open late?', about]);
+	html = 'Thank you';
+	await send();
+	expect(sendPartsToCard).toHaveBeenLastCalledWith(place, ['Thank you']);
+});
+
+test('refused, then sent again: the result still goes along, once', async () => {
+	const first = underWay();
+	const about = (input.about = aboutIn(place));
+	html = 'Which one is open late?';
+	const sent = send();
+	await started(1);
+	first.refused();
+	expect(await sent).toBe(false);
+	expect(input.about).toEqual(about);
+	expect(await send()).toBe(true);
+	expect(sendPartsToCard).toHaveBeenLastCalledWith(place, ['Which one is open late?', about]);
+	expect(input.about).toBeNull();
+});
+
+test('the result belongs to the press and to its chat', async () => {
+	const about = (input.about = aboutIn(place));
+	const from = place;
+	html = 'Which one is open late?';
+	const sent = send();
+	// The result is closed and another one is asked about while this message is still on its way.
+	const next = (input.about = aboutIn(from));
+	await sent;
+	expect(sendPartsToCard).toHaveBeenLastCalledWith(from, ['Which one is open late?', about]);
+	expect(input.about).toEqual(next);
+	goTo(crypto.randomUUID());
+	html = 'Something else';
+	await send();
+	expect(sendPartsToCard).toHaveBeenLastCalledWith(place, ['Something else']);
+});
+
+test('a result that was closed before sending does not go along', async () => {
+	input.about = aboutIn(place);
+	input.about = null;
+	html = 'Something else';
+	await send();
+	expect(sendPartsToCard).toHaveBeenLastCalledWith(place, ['Something else']);
 });

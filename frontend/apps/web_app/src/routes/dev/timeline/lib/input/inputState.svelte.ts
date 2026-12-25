@@ -17,7 +17,18 @@ export interface Attachment {
 	fromDrawing?: boolean;
 }
 
+/** The opened result a question is about. */
+export interface About {
+	/** The chat it is asked in; another chat's message never takes it along. */
+	cardId: string;
+	embedId: string;
+	type: string;
+	app: string;
+}
+
 export const input = $state({
+	/** The next message names this result; taken away once it is sent. */
+	about: null as About | null,
 	/** Plus menu open (only the choices; the field comes after picking). */
 	plusOpen: false,
 	/** Model menu above the field open. */

@@ -40,6 +40,8 @@ export async function submit(content: Part[], taken: Taken): Promise<boolean> {
 		const parts = routed(content);
 		const open = nav.open?.kind === 'card' ? nav.open : null;
 		const overResult = input.overResult;
+		// Read at the press, as all of the above: the person may have moved on before it leaves.
+		const about = open && input.about?.cardId === open.id ? input.about : null;
 		const drawn = ink.handedOff;
 		const conversation = await loadConversation();
 		const [words, ...more] = parts;
@@ -47,7 +49,9 @@ export async function submit(content: Part[], taken: Taken): Promise<boolean> {
 		const elsewhere = open && conversation && !drawn && more.length === 0 && typeof words === 'string'
 			&& (await namesAnotherCard(words, open.id));
 		if (open && !elsewhere) {
-			await sendPartsToCard(open.id, parts);
+			await sendPartsToCard(open.id, about ? [...parts, about] : parts);
+			// Only once: after that the chat itself knows what it is about.
+			if (about && input.about === about) input.about = null;
 		} else {
 			if (conversation) {
 				const words = parts.filter((p): p is string => typeof p === 'string').join('\n\n');

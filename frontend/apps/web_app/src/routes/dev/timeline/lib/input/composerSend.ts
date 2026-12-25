@@ -15,6 +15,7 @@ import { getActiveTeamContextSnapshot, isActiveTeamContext } from '@openmates/ui
 import { PATIENCE_MS, sendUntilChecked, type SendTry } from './checkAgain';
 import './finishedBefore';
 import { sharedIds } from './privateDetails.svelte';
+import type { About } from './inputState.svelte';
 import { quietly } from './quietNotices';
 import { afresh, settingsReady, tellChecking, watchSettings } from './settingsRest';
 import { S } from './strings';
@@ -36,8 +37,8 @@ export class CannotAddError extends Error {
 	}
 }
 
-/** Text and files in the order they sit in the field. */
-export type Part = string | File;
+/** Text and files in the order they sit in the field; a result the message is about stands behind them. */
+export type Part = string | File | About;
 
 export interface SendHooks {
 	/** The message as the existing path saved it, before the server has answered. */
@@ -182,6 +183,12 @@ function appendText(editor: EditorType, text: string): void {
 	});
 }
 
+/** Names a result that is already stored, the way the current app does for a follow-up question. */
+function appendAbout(editor: EditorType, { embedId, type, app }: About): void {
+	const attrs = { id: embedId, type, status: 'finished', contentRef: `embed:${embedId}`, referenceOnly: true, app_id: app };
+	editor.commands.insertContentAt(editor.state.doc.content.size, { type: 'paragraph', content: [{ type: 'embed', attrs }] });
+}
+
 /** Tells later whether account and team are still those of now. */
 function senderNow(): () => boolean {
 	const user = get(userProfile).user_id;
@@ -212,6 +219,10 @@ export async function sendParts(chatId: string, parts: Part[], hooks: SendHooks 
 		for (const part of parts) {
 			if (typeof part === 'string') {
 				appendText(editor, part);
+				continue;
+			}
+			if (!(part instanceof File)) {
+				appendAbout(editor, part);
 				continue;
 			}
 			const before = embedStates(editor).length;

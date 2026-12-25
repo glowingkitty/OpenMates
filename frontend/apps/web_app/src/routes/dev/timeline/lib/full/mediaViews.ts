@@ -4,10 +4,15 @@
  * the same values the current app passes.
  */
 import type { Component } from 'svelte';
+import type { ResultPage } from './resultPages';
 import { loadFullscreenComponent } from '@openmates/ui/src/services/embedFullscreenResolver';
 
 export interface OpenView {
 	embedId: string;
+	/** Kind of the embed, for a question about it. */
+	type?: string;
+	/** The result's own page in the frame; without it the current app's view is shown. */
+	page?: ResultPage | null;
 	load: () => Promise<Component | null>;
 	props: Record<string, unknown>;
 }

@@ -2,10 +2,10 @@
   EmbedOverlay: a result or an embed in the chat, tapped to see all of it. The existing embed
   previews announce the tap as the document event "embedfullscreen" (pictures, PDFs and
   recordings with their own events, ../full/mediaViews.ts); the existing full view for that type is shown in the common full screen frame (../full/FullFrame.svelte), growing out
-  of what was tapped, and closes back to it.
+  of what was tapped, and closes back to it. A result with a page of its own (../full/resultPages.ts)
+  can be talked about: it stays in view, small above the chat, on a wide screen beside it.
 -->
 <script lang="ts">
-	import { onMount } from 'svelte';
 	import { normalizeEmbedType } from '@openmates/ui/src/data/embedRegistry.generated';
 	import type { EmbedFullscreenDispatchDetail } from '@openmates/ui/src/services/embedFullscreenController';
 	import {
@@ -14,26 +14,39 @@
 		resolveRegistryKey
 	} from '@openmates/ui/src/services/embedFullscreenResolver';
 	import { decodeToonContent, resolveEmbed } from '@openmates/ui/src/services/embedResolver';
+	import { nav, openChatOf } from '../core/nav.svelte';
 	import FullFrame from '../full/FullFrame.svelte';
+	import TalkPin from '../full/TalkPin.svelte';
+	import { resultPage } from '../full/resultPages';
 	import { watchMedia, type OpenView } from '../full/mediaViews';
 	import { watchPresses } from '../full/origin';
 	import { watchResultTaps } from '../full/tapResult';
-	import { showToast } from '../input/inputState.svelte';
+	import { input, showToast } from '../input/inputState.svelte';
 	import { S } from './strings';
 
 	let {
 		title,
 		icon,
+		listening = true,
 		onReport
 	}: {
 		/** The card's title, until the view names itself. */
 		title: string;
 		icon: { icon?: string | null; category?: string | null } | null;
+		/** Whether taps on results open here; what is open already stays open. */
+		listening?: boolean;
 		onReport?: () => void;
 	} = $props();
 
 	let shown = $state.raw<OpenView | null>(null);
 	let frame = $state<FullFrame>();
+	/** The person asks about this result; it stays in view meanwhile. */
+	let talking = $state(false);
+	/** The chat it is asked in. */
+	let askedIn = $state('');
+	/** Chat and page side by side need this much; an upright iPad shows the result small on top, as a phone does. */
+	const BOTH = 1100;
+	let width = $state(0);
 
 	async function show(detail: EmbedFullscreenDispatchDetail): Promise<void> {
 		const embedId = String(detail.embedId ?? '').replace(/^embed:/, '');
@@ -43,10 +56,14 @@
 				(detail.decodedContent as Record<string, unknown> | null | undefined) ??
 				(embed ? await decodeToonContent(embed.content) : null) ??
 				{};
-			const key = resolveRegistryKey(normalizeEmbedType(detail.embedType || embed?.type || ''), content);
+			const type = normalizeEmbedType(detail.embedType || embed?.type || '');
+			const key = resolveRegistryKey(type, content);
 			if (!key || !hasFullscreenComponent(key)) return showToast(S.noFullView);
+			talking = false;
 			shown = {
 				embedId,
+				type,
+				page: resultPage(key, content, detail.highlightQuoteText ?? ''),
 				load: () => loadFullscreenComponent(key),
 				props: { data: { decodedContent: content, attrs: detail.attrs, embedData: detail.embedData ?? embed ?? undefined } }
 			};
@@ -56,14 +73,18 @@
 		}
 	}
 
-	onMount(() => {
+	$effect(() => {
+		if (!listening) return;
 		const onOpen = (e: Event): void => {
 			void show((e as CustomEvent<EmbedFullscreenDispatchDetail>).detail);
 		};
 		document.addEventListener('embedfullscreen', onOpen);
 		const stopPresses = watchPresses();
 		const stopTaps = watchResultTaps();
-		const stopMedia = watchMedia((view) => (shown = view));
+		const stopMedia = watchMedia((view) => {
+			talking = false;
+			shown = view;
+		});
 		return () => {
 			stopPresses();
 			stopTaps();
@@ -74,20 +95,52 @@
 
 	function done(): void {
 		shown = null;
+		talking = false;
 	}
+
+	/** Only a card has a chat of its own to ask in; the drawer over it is the conversation already. */
+	const talkable = $derived(nav.open?.kind === 'card' && !nav.drawer && !talking);
+
+	function talk(): void {
+		const open = nav.open;
+		if (open?.kind !== 'card') return;
+		talking = true;
+		askedIn = open.id;
+		if (open.mode !== 'chat') openChatOf(open.id);
+	}
+
+	// The next question names the result, so the answer is about exactly this one.
+	$effect(() => {
+		if (!talking || !shown?.page || !shown.embedId || !shown.type) return;
+		input.about = { cardId: askedIn, embedId: shown.embedId, type: shown.type, app: shown.page.app };
+		return () => (input.about = null);
+	});
+	// Leaving the chat, also with Back, ends it.
+	$effect(() => {
+		if (talking && !(nav.open?.kind === 'card' && nav.open.id === askedIn && nav.open.mode === 'chat')) done();
+	});
 
 	/** One step back inside the full view; true when there was one (Escape). */
 	export function close(): boolean {
 		if (!shown) return false;
+		if (talking) {
+			done();
+			return true;
+		}
 		if (frame) frame.back();
 		else done();
 		return true;
 	}
 </script>
 
+<svelte:window bind:innerWidth={width} />
+
 {#if shown}
 	{@const s = shown}
-	<FullFrame bind:this={frame} {title} {icon} {onReport} embedId={s.embedId} testId="tl-embed-full" onClose={done}>
+	{#if talking && s.page && width < BOTH}
+		<TalkPin page={s.page} onShow={() => (talking = false)} onClose={done} />
+	{:else}
+	<FullFrame bind:this={frame} page={s.page} beside={talking} onTalk={talkable ? talk : undefined} {title} {icon} {onReport} embedId={s.embedId} testId="tl-embed-full" onClose={done}>
 		{#await s.load() then Full}
 			{#if Full}
 				<Full {...s.props} embedId={s.embedId || undefined} onClose={done} showChatButton={false} />
@@ -98,6 +151,7 @@
 			<p role="alert">{S.openFailed}: {String(error)}</p>
 		{/await}
 	</FullFrame>
+	{/if}
 {/if}
 
 <style>

@@ -65,7 +65,7 @@ test('a result in the conversation opens from the drawer and closes back to it',
 		await glideOver(page);
 		await preview.click();
 		await expect(full, 'exactly one full view opens').toHaveCount(1, { timeout: 30_000 });
-		await expect(full.getByTestId('tl-full-title')).toHaveText(TITLE, { timeout: 30_000 });
+		await expect(full.getByTestId('tl-page-title')).toHaveText(TITLE, { timeout: 30_000 });
 		// A real click has to reach it: nothing, not even the drawer, lies on top.
 		await full.getByTestId('tl-full-title').click({ trial: true });
 	};

@@ -1,0 +1,306 @@
+<!--
+  PageView: one frame for every result (drawings l01 and following, `.skfv`): picture, title, one
+  line, up to three facts, the content, and one line of buttons that is always in view: pen, main
+  button, chat. Marks lie on top of the page and never change it; they go into the text field as a
+  picture as soon as that opens.
+-->
+<script lang="ts">
+	import { untrack } from 'svelte';
+	import Glyph from '../core/Glyph.svelte';
+	import { nav } from '../core/nav.svelte';
+	import { addAttachment, input, showToast } from '../input/inputState.svelte';
+	import { letterAt, linePath, PageMarks, wholeWords, wordBoxes, type Box, type Mark } from './marks.svelte';
+	import { markedPicture } from './markedPicture';
+	import PagePicture from './PagePicture.svelte';
+	import PenRow from './PenRow.svelte';
+	import type { ResultPage } from './resultPages';
+	import { S } from './strings';
+
+	let { page, onTalk }: { page: ResultPage; /** Ask about exactly this result. */ onTalk?: () => void } = $props();
+
+	const marks = new PageMarks();
+	let sheet = $state<HTMLElement>();
+	let width = $state(0);
+	let height = $state(0);
+	const Body = $derived(page.body);
+
+	const words = $derived.by((): Box[] => {
+		// The words move when the page changes its size.
+		void width;
+		void height;
+		const el = sheet;
+		return el ? marks.list.flatMap((m) => (m.kind === 'words' ? wordBoxes(m.range, el) : [])) : [];
+	});
+
+	/** Closes the pen; false when it was closed already (one step back). */
+	export function closePen(): boolean {
+		if (!marks.tool) return false;
+		marks.tool = null;
+		return true;
+	}
+
+	let from: ReturnType<typeof letterAt> = null;
+	let making = false;
+
+	const place = (e: PointerEvent, el: HTMLElement): [number, number] => {
+		const r = el.getBoundingClientRect();
+		return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height];
+	};
+
+	function down(e: PointerEvent): void {
+		if (!marks.tool || !sheet || !e.isPrimary) return;
+		e.preventDefault();
+		if (marks.tool === 'words') {
+			from = letterAt(e.clientX, e.clientY, sheet);
+			if (!from) return;
+			marks.add({ kind: 'words', range: wholeWords(from, from) });
+		} else marks.add({ kind: 'line', colour: marks.tool, points: [place(e, sheet)] });
+		making = true;
+		sheet.setPointerCapture(e.pointerId);
+	}
+
+	function move(e: PointerEvent): void {
+		const last = marks.list.at(-1);
+		if (!making || !sheet || !last) return;
+		if (last.kind === 'line') return marks.change({ ...last, points: [...last.points, place(e, sheet)] });
+		const to = letterAt(e.clientX, e.clientY, sheet);
+		if (from && to) marks.change({ kind: 'words', range: wholeWords(from, to) });
+	}
+
+	function up(): void {
+		making = false;
+		from = null;
+	}
+
+	/** The marks that are in the field already, and the file they became. */
+	let given: { list: Mark[]; file: string } | null = null;
+
+	async function give(el: HTMLElement, list: Mark[]): Promise<void> {
+		const style = getComputedStyle(el);
+		const file = await markedPicture(el, list, style.getPropertyValue('--bg').trim(), style.getPropertyValue('--marker-ink').trim());
+		if (given?.list === list) given.file = addAttachment(file).id;
+	}
+
+	/** Puts what is marked into the field, once, in place of an earlier picture of it. */
+	async function handOver(): Promise<void> {
+		const el = sheet;
+		const list = marks.list;
+		marks.tool = null;
+		if (!el || !list.length || given?.list === list) return;
+		const old = given?.file;
+		if (old) input.attachments = input.attachments.filter((a) => a.id !== old);
+		given = { list, file: '' };
+		try {
+			await give(el, list);
+		} catch (error) {
+			given = null;
+			console.error('[timeline/full] the marks could not go along', error);
+			showToast(S.marksFailed, true);
+		}
+	}
+
+	$effect(() => {
+		if (nav.typing) untrack(() => void handOver());
+	});
+
+	/** The page may close for the chat, so the marks go along first. */
+	async function talk(): Promise<void> {
+		await handOver();
+		onTalk?.();
+	}
+
+	// Sent or taken out of the field: the marks are done.
+	$effect(() => {
+		const there = input.attachments.map((a) => a.id);
+		untrack(() => {
+			if (!given?.file || there.includes(given.file)) return;
+			given = null;
+			marks.clear();
+		});
+	});
+</script>
+
+<div class="page" data-testid="tl-page" data-app={page.app}>
+	<div class="sc" class:still={!!marks.tool} data-testid="tl-page-scroll">
+		<!-- Marking is a way to show something; everything can be said in words as well. -->
+		<!-- svelte-ignore a11y_no_static_element_interactions -->
+		<div class="in" bind:this={sheet} bind:clientWidth={width} bind:clientHeight={height} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
+			<svg class="words" aria-hidden="true">
+				{#each words as b, i (i)}<rect x={b.x - 1} y={b.y} width={b.width + 2} height={b.height} rx="4" data-testid="tl-page-marked" />{/each}
+			</svg>
+			<PagePicture picture={page.picture} app={page.app} />
+			<h1 data-testid="tl-page-title">{page.title}</h1>
+			<p class="line" data-testid="tl-page-source">{page.source}</p>
+			{#if page.facts.length}
+				<div class="facts" data-testid="tl-page-facts">
+					{#each page.facts.slice(0, 3) as [value, name] (name)}<span><b>{value}</b><small>{name}</small></span>{/each}
+				</div>
+			{/if}
+			<div data-testid="tl-page-body"><Body content={page.content} used={page.used} /></div>
+			<svg class="lines" aria-hidden="true">
+				{#each marks.list as m, i (i)}{#if m.kind === 'line'}<path d={linePath(m.points, width, height)} stroke={m.colour} data-testid="tl-page-line" />{/if}{/each}
+			</svg>
+		</div>
+	</div>
+	{#if !nav.typing}
+		<div class="ga" data-testid="tl-page-buttons">
+			<PenRow {marks} words={page.pen === 'text'} />
+			{#if !marks.tool}
+				{#if page.go}
+					<a class="go" href={page.go.href} target="_blank" rel="noopener noreferrer" data-testid="tl-page-go">
+						<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 5h6v6M19 5l-9 9M17 14v4a1.500 1.500 0 01-1.500 1.500h-9A1.500 1.500 0 015 18V9a1.500 1.500 0 011.500-1.500H10" /></svg>
+						<span>{page.go.label}</span>
+					</a>
+				{/if}
+				{#if onTalk}<button class="talk" aria-label={S.talk} data-testid="tl-page-talk" onclick={talk}><Glyph name="ch" size={24} /></button>{/if}
+			{/if}
+		</div>
+	{/if}
+</div>
+
+<style>
+	.page {
+		/* Drawn colours: blue is what the answer used, yellow is the person's own mark. */
+		--used: #d5defc;
+		--on-used: #17191e;
+		--marker: #ffd84d;
+		--on-marker: #2b2300;
+		--marker-edge: #d99a00;
+		--marker-ink: #ffd84d;
+		flex: 1;
+		min-height: 0;
+		display: flex;
+		flex-direction: column;
+		background: var(--bg);
+	}
+	:global([data-theme='dark']) .page {
+		--marker-ink: #7a6212;
+	}
+	.sc {
+		flex: 1;
+		min-height: 0;
+		overflow: hidden auto;
+		overscroll-behavior: contain;
+	}
+	.still {
+		overflow: hidden;
+	}
+	.in {
+		position: relative;
+		isolation: isolate;
+		box-sizing: border-box;
+		max-width: 560px;
+		margin: 0 auto;
+		padding: 6px 24px 22px;
+	}
+	.still .in {
+		touch-action: none;
+		user-select: none;
+		-webkit-user-select: none;
+		cursor: crosshair;
+	}
+	svg.words,
+	svg.lines {
+		position: absolute;
+		inset: 0;
+		width: 100%;
+		height: 100%;
+		pointer-events: none;
+		overflow: visible;
+	}
+	svg.words {
+		z-index: -1;
+	}
+	rect {
+		fill: var(--marker-ink);
+	}
+	path[data-testid] {
+		fill: none;
+		stroke-width: 5px;
+		stroke-linecap: round;
+		stroke-linejoin: round;
+	}
+	h1 {
+		font-size: 27px;
+		font-weight: 600;
+		line-height: 1.18;
+		margin: 18px 0 0;
+		color: var(--ink);
+		overflow-wrap: anywhere;
+	}
+	.line {
+		color: var(--mut);
+		font-size: 15.5px;
+		font-weight: 400;
+		margin: 4px 0 16px;
+		overflow-wrap: anywhere;
+	}
+	.facts {
+		display: flex;
+		gap: 9px;
+		margin-bottom: 18px;
+	}
+	.facts span {
+		flex: 1;
+		min-width: 0;
+		background: var(--btn);
+		border-radius: 18px;
+		padding: 12px 14px;
+	}
+	.facts b {
+		display: block;
+		font-size: 17px;
+		font-weight: 600;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	.facts small {
+		font-size: 13.5px;
+		color: var(--mut);
+	}
+	.ga {
+		flex: none;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 10px;
+		padding: 8px 16px 4px;
+		min-height: 62px;
+	}
+	.go {
+		height: 54px;
+		border-radius: 27px;
+		padding: 0 21px 0 17px;
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 9px;
+		min-width: 0;
+		max-width: 272px;
+		box-sizing: border-box;
+		background: var(--act, #d2490c);
+		color: var(--on-pic);
+		font-weight: 600;
+		font-size: 16px;
+		text-decoration: none;
+	}
+	.go svg {
+		flex: none;
+	}
+	.go span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.talk {
+		width: 52px;
+		height: 52px;
+		border-radius: 50%;
+		background: var(--btn);
+		color: var(--bi);
+		display: grid;
+		place-items: center;
+		flex: none;
+	}
+</style>

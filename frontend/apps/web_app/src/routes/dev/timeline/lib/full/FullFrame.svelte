@@ -5,6 +5,9 @@
   "Ask a follow-up" field are not shown, because this header, this menu and the three buttons
   below do the same. It lies in the stage like the card, so the three buttons stay usable.
 
+  A result with a page of its own (resultPages.ts) is drawn by PageView instead, and the header names
+  its app. The existing view then lies unseen behind the page: More still offers its actions.
+
   Use:  <FullFrame title={…} icon={…} embedId={…} onClose={…} onReport={…}> <TheView … /> </FullFrame>
   Call `back()` on Escape: it closes a result lying on top first, then the view.
 -->
@@ -14,7 +17,12 @@
 	import Glyph from '../core/Glyph.svelte';
 	import { nav } from '../core/nav.svelte';
 	import ProjectIcon from '../core/ProjectIcon.svelte';
+	import AppDot from '../chat/AppDot.svelte';
+	import { appName } from '../chat/activity';
+	import { text } from '@repo/ui';
 	import { grow, pressedPlace } from './origin';
+	import PageView from './PageView.svelte';
+	import type { ResultPage } from './resultPages';
 	import { S } from './strings';
 	import {
 		closeNested,
@@ -34,6 +42,9 @@
 		icon = null,
 		embedId = '',
 		testId = 'tl-full',
+		page = null,
+		beside = false,
+		onTalk,
 		onClose,
 		onReport,
 		children
@@ -43,6 +54,12 @@
 		icon?: { icon?: string | null; category?: string | null } | null;
 		embedId?: string;
 		testId?: string;
+		/** The result's own page; without it the existing view is shown. */
+		page?: ResultPage | null;
+		/** On a wide screen the page stands beside the chat about it. */
+		beside?: boolean;
+		/** Asks about this result in its chat; without it there is no such button. */
+		onTalk?: () => void;
 		onClose: () => void;
 		/** Opens the page's own problem report; without it the entry is left out. */
 		onReport?: () => void;
@@ -64,7 +81,8 @@
 	let steps = $state.raw<Steps>({ previous: false, next: false });
 	let actions = $state.raw<ViewAction[] | null>(null);
 
-	const name = $derived(view.title || title);
+	const name = $derived(page ? appName(page.app, $text) : view.title || title);
+	let pageView = $state<PageView>();
 
 	onMount(() => {
 		const el = host;
@@ -99,6 +117,7 @@
 	/** One step back: the menu, a result on top, then this view. */
 	export function back(): void {
 		if (actions) actions = null;
+		else if (pageView?.closePen()) return;
 		else if (!host || !closeNested(host)) onClose();
 	}
 
@@ -121,6 +140,7 @@
 
 <div
 	class="full"
+	class:beside
 	data-testid={testId}
 	data-full-frame
 	data-theme={nav.dark ? 'dark' : undefined}
@@ -131,10 +151,11 @@
 			<Glyph name="ba" size={23} width={2.4} />{#if nav.device === 'laptop'}{S.back}{/if}
 		</button>
 		<div class="ti">
-			{#if icon}<ProjectIcon icon={icon.icon} category={icon.category} />{/if}
+			{#if page}<AppDot app={page.app} size={26} />
+			{:else if icon}<ProjectIcon icon={icon.icon} category={icon.category} />{/if}
 			<b data-testid="tl-full-title">{name}</b>
 		</div>
-		{#if view.save}
+		{#if view.save && !page}
 			<button class="save" disabled={view.save === 'busy'} data-testid="tl-full-save" onclick={() => host && pressSave(host)}
 				>{S.save}</button
 			>
@@ -150,14 +171,15 @@
 		</button>
 	</header>
 
-	<div class="view" bind:this={host} data-testid="tl-full-view">{@render children()}</div>
+	<div class="view" class:behind={!!page} inert={!!page} bind:this={host} data-testid="tl-full-view">{@render children()}</div>
+	{#if page}<PageView bind:this={pageView} {page} {onTalk} />{/if}
 
-	{#if steps.previous}
+	{#if steps.previous && !page}
 		<button class="chv l" aria-label={S.previous} data-testid="tl-full-previous" onclick={() => host && pressStep(host, 'previous', flushSync)}
 			><Glyph name="cl" size={26} width={2.4} /></button
 		>
 	{/if}
-	{#if steps.next}
+	{#if steps.next && !page}
 		<button class="chv r" aria-label={S.next} data-testid="tl-full-next" onclick={() => host && pressStep(host, 'next', flushSync)}
 			><Glyph name="cr" size={26} width={2.4} /></button
 		>
@@ -250,6 +272,26 @@
 		position: relative;
 		/* The existing views bring high layers of their own; they stay below the menu and the arrows. */
 		isolation: isolate;
+	}
+	/* Kept whole and in its size, unseen: More presses its buttons. */
+	.behind {
+		position: absolute;
+		inset: 0;
+		visibility: hidden;
+		pointer-events: none;
+	}
+	.behind :global(*) {
+		visibility: hidden !important;
+	}
+	.beside {
+		left: 420px;
+		border-left: 1px solid var(--line);
+	}
+	/* The chat keeps the column it has beside a picture, so nothing in it moves then. */
+	:global([data-testid='tl-card-screen']:has(> .beside) > header),
+	:global([data-testid='tl-card-screen']:has(> .beside) > .room:not(:has(> .split))) {
+		box-sizing: border-box;
+		width: 420px;
 	}
 	.chv {
 		position: absolute;
