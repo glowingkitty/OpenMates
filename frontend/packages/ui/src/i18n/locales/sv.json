@@ -22500,6 +22500,32 @@
       "text": "Lagkamrater"
     }
   },
+  "timeline_first_screen": {
+    "title": {
+      "text": "Fråga mig vad som helst"
+    },
+    "line": {
+      "text": "Tryck på knappen och prata, eller skriv."
+    },
+    "question_moon": {
+      "text": "Hur stor är månen?"
+    },
+    "question_cook": {
+      "text": "Vad kan jag laga ikväll?"
+    },
+    "ask": {
+      "text": "Fråga:"
+    },
+    "question_train": {
+      "text": "Tåg till Hamburg i morgon?"
+    },
+    "question_present": {
+      "text": "En present till min pappa?"
+    },
+    "question_umbrella": {
+      "text": "Behöver jag ett paraply?"
+    }
+  },
   "video": {
     "playback_progress": {
       "text": "Videouppspelningsförlopp"

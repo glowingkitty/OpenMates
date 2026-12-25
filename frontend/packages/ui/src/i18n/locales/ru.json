@@ -22500,6 +22500,32 @@
       "text": "Коллеги"
     }
   },
+  "timeline_first_screen": {
+    "title": {
+      "text": "Спроси меня о чём угодно"
+    },
+    "line": {
+      "text": "Нажми кнопку и говори или напиши."
+    },
+    "question_moon": {
+      "text": "Насколько большая Луна?"
+    },
+    "question_cook": {
+      "text": "Что приготовить на ужин?"
+    },
+    "ask": {
+      "text": "Спроси:"
+    },
+    "question_train": {
+      "text": "Поезда в Гамбург на завтра?"
+    },
+    "question_present": {
+      "text": "Что подарить папе?"
+    },
+    "question_umbrella": {
+      "text": "Мне нужен зонт?"
+    }
+  },
   "video": {
     "playback_progress": {
       "text": "Прогресс воспроизведения видео"

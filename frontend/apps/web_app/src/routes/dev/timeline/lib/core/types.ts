@@ -165,6 +165,8 @@ export interface TimelineSections {
 	now?: TimelineCard;
 	next: TimelineCard[];
 	forYou: TimelineCard[];
+	/** A new account: the questions to start with stand under For you (first/starters.svelte.ts). */
+	starters?: boolean;
 }
 
 /**

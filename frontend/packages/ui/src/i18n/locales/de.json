@@ -28574,6 +28574,32 @@
       "text": "Kollegen"
     }
   },
+  "timeline_first_screen": {
+    "title": {
+      "text": "Frag mich alles"
+    },
+    "line": {
+      "text": "Tippe auf den Knopf und sprich, oder schreib."
+    },
+    "question_moon": {
+      "text": "Wie groß ist der Mond?"
+    },
+    "question_cook": {
+      "text": "Was kann ich heute Abend kochen?"
+    },
+    "ask": {
+      "text": "Frag:"
+    },
+    "question_train": {
+      "text": "Züge nach Hamburg morgen?"
+    },
+    "question_present": {
+      "text": "Ein Geschenk für meinen Papa?"
+    },
+    "question_umbrella": {
+      "text": "Brauche ich einen Regenschirm?"
+    }
+  },
   "video": {
     "playback_progress": {
       "text": "Video-Wiedergabefortschritt"

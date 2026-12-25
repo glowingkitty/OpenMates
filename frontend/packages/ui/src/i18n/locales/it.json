@@ -22527,6 +22527,32 @@
       "text": "Compagni"
     }
   },
+  "timeline_first_screen": {
+    "title": {
+      "text": "Chiedimi quello che vuoi"
+    },
+    "line": {
+      "text": "Tocca il pulsante e parla, oppure scrivi."
+    },
+    "question_moon": {
+      "text": "Quanto è grande la Luna?"
+    },
+    "question_cook": {
+      "text": "Cosa cucino stasera?"
+    },
+    "ask": {
+      "text": "Chiedi:"
+    },
+    "question_train": {
+      "text": "Treni per Amburgo domani?"
+    },
+    "question_present": {
+      "text": "Un regalo per mio papà?"
+    },
+    "question_umbrella": {
+      "text": "Mi serve l'ombrello?"
+    }
+  },
   "video": {
     "playback_progress": {
       "text": "Avanzamento riproduzione video"

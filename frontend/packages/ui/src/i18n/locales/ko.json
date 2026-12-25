@@ -22500,6 +22500,32 @@
       "text": "팀원"
     }
   },
+  "timeline_first_screen": {
+    "title": {
+      "text": "무엇이든 물어보세요"
+    },
+    "line": {
+      "text": "버튼을 눌러 말하거나 입력하세요."
+    },
+    "question_moon": {
+      "text": "달은 얼마나 커요?"
+    },
+    "question_cook": {
+      "text": "오늘 저녁에 뭘 요리할까요?"
+    },
+    "ask": {
+      "text": "질문:"
+    },
+    "question_train": {
+      "text": "내일 함부르크행 기차는?"
+    },
+    "question_present": {
+      "text": "아빠 선물로 뭐가 좋을까요?"
+    },
+    "question_umbrella": {
+      "text": "우산이 필요할까요?"
+    }
+  },
   "video": {
     "playback_progress": {
       "text": "동영상 재생 진행률"

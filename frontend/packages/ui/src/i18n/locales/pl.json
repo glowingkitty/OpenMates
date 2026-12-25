@@ -22500,6 +22500,32 @@
       "text": "Koledzy"
     }
   },
+  "timeline_first_screen": {
+    "title": {
+      "text": "Zapytaj mnie o cokolwiek"
+    },
+    "line": {
+      "text": "Dotknij przycisku i mów albo napisz."
+    },
+    "question_moon": {
+      "text": "Jak duży jest Księżyc?"
+    },
+    "question_cook": {
+      "text": "Co ugotować na kolację?"
+    },
+    "ask": {
+      "text": "Zapytaj:"
+    },
+    "question_train": {
+      "text": "Pociągi do Hamburga jutro?"
+    },
+    "question_present": {
+      "text": "Prezent dla mojego taty?"
+    },
+    "question_umbrella": {
+      "text": "Czy potrzebuję parasola?"
+    }
+  },
   "video": {
     "playback_progress": {
       "text": "Postęp odtwarzania wideo"

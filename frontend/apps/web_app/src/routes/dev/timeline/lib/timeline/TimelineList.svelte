@@ -13,6 +13,7 @@
 	import { cardName, nav, openCard, openChatOf, opening } from '../core/nav.svelte';
 	import { screenOf } from '../core/screenOf';
 	import Glyph from '../core/Glyph.svelte';
+	import StarterCards from '../first/StarterCards.svelte';
 	import CardPic from './CardPic.svelte';
 	import PlanCard from './PlanCard.svelte';
 	import { closingOf, runningLabel } from './closing';
@@ -222,12 +223,16 @@
 		<h2 class="big" data-day="foryou" data-label="For you">
 			<span class="hi"><Glyph name="sp" size={19} /></span>For you
 		</h2>
-		{#if forYouError()}<p class="status" role="alert" data-testid={current ? 'tl-foryou-error' : undefined}>{forYouError()}</p>{/if}
-		<div class="g fy">
-			{#each sections.forYou as c (c.id)}
-				{#if c.forYouKind === 'idea' && IdeaCard}<IdeaCard card={c} {current} name={vt(c)} />{:else}<PlanCard card={c} {current} name={vt(c)} />{/if}
-			{/each}
-		</div>
+		{#if forYouError() && !sections.starters}<p class="status" role="alert" data-testid={current ? 'tl-foryou-error' : undefined}>{forYouError()}</p>{/if}
+		{#if sections.starters}
+			<StarterCards {current} />
+		{:else}
+			<div class="g fy">
+				{#each sections.forYou as c (c.id)}
+					{#if c.forYouKind === 'idea' && IdeaCard}<IdeaCard card={c} {current} name={vt(c)} />{:else}<PlanCard card={c} {current} name={vt(c)} />{/if}
+				{/each}
+			</div>
+		{/if}
 	{/if}
 	{#if lap}<div class="tail"></div>{/if}
 </div>

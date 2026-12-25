@@ -22500,6 +22500,32 @@
       "text": "เพื่อนร่วมทีม"
     }
   },
+  "timeline_first_screen": {
+    "title": {
+      "text": "ถามฉันได้ทุกเรื่อง"
+    },
+    "line": {
+      "text": "แตะปุ่มแล้วพูด หรือพิมพ์"
+    },
+    "question_moon": {
+      "text": "ดวงจันทร์ใหญ่แค่ไหน?"
+    },
+    "question_cook": {
+      "text": "เย็นนี้ทำอะไรกินดี?"
+    },
+    "ask": {
+      "text": "ถาม:"
+    },
+    "question_train": {
+      "text": "พรุ่งนี้มีรถไฟไปฮัมบูร์กไหม?"
+    },
+    "question_present": {
+      "text": "ซื้อของขวัญอะไรให้พ่อดี?"
+    },
+    "question_umbrella": {
+      "text": "ต้องพกร่มไหม?"
+    }
+  },
   "video": {
     "playback_progress": {
       "text": "ความคืบหน้าการเล่นวิดีโอ"

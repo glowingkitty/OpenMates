@@ -22500,6 +22500,32 @@
       "text": "Kolegové"
     }
   },
+  "timeline_first_screen": {
+    "title": {
+      "text": "Zeptej se mě na cokoli"
+    },
+    "line": {
+      "text": "Klepni na tlačítko a mluv, nebo piš."
+    },
+    "question_moon": {
+      "text": "Jak velký je Měsíc?"
+    },
+    "question_cook": {
+      "text": "Co dnes večer uvařit?"
+    },
+    "ask": {
+      "text": "Zeptej se:"
+    },
+    "question_train": {
+      "text": "Vlaky do Hamburku zítra?"
+    },
+    "question_present": {
+      "text": "Dárek pro mého tátu?"
+    },
+    "question_umbrella": {
+      "text": "Potřebuju deštník?"
+    }
+  },
   "video": {
     "playback_progress": {
       "text": "Průběh přehrávání videa"

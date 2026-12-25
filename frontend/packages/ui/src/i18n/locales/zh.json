@@ -22500,6 +22500,32 @@
       "text": "团队伙伴"
     }
   },
+  "timeline_first_screen": {
+    "title": {
+      "text": "有问题尽管问我"
+    },
+    "line": {
+      "text": "点按按钮说话，或直接输入。"
+    },
+    "question_moon": {
+      "text": "月亮有多大？"
+    },
+    "question_cook": {
+      "text": "今晚可以做什么菜？"
+    },
+    "ask": {
+      "text": "问："
+    },
+    "question_train": {
+      "text": "明天去汉堡的火车？"
+    },
+    "question_present": {
+      "text": "送爸爸什么礼物？"
+    },
+    "question_umbrella": {
+      "text": "我需要带伞吗？"
+    }
+  },
   "video": {
     "playback_progress": {
       "text": "视频播放进度"

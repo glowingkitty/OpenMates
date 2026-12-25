@@ -22500,6 +22500,32 @@
       "text": "Teamgenoten"
     }
   },
+  "timeline_first_screen": {
+    "title": {
+      "text": "Vraag me wat je wilt"
+    },
+    "line": {
+      "text": "Tik op de knop en praat, of typ."
+    },
+    "question_moon": {
+      "text": "Hoe groot is de maan?"
+    },
+    "question_cook": {
+      "text": "Wat kan ik vanavond koken?"
+    },
+    "ask": {
+      "text": "Vraag:"
+    },
+    "question_train": {
+      "text": "Treinen naar Hamburg morgen?"
+    },
+    "question_present": {
+      "text": "Een cadeau voor mijn vader?"
+    },
+    "question_umbrella": {
+      "text": "Heb ik een paraplu nodig?"
+    }
+  },
   "video": {
     "playback_progress": {
       "text": "Voortgang video-afspelen"

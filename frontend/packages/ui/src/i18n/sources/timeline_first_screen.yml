@@ -1,0 +1,192 @@
+title:
+  context: Large heading on the first screen of an account that has no chat yet
+  en: Ask me anything
+  de: Frag mich alles
+  zh: 有问题尽管问我
+  es: Pregúntame lo que quieras
+  fr: Demande-moi tout ce que tu veux
+  pt: Pergunta-me o que quiseres
+  ru: Спроси меня о чём угодно
+  ja: 何でも聞いてください
+  ko: 무엇이든 물어보세요
+  it: Chiedimi quello che vuoi
+  tr: Bana her şeyi sorabilirsin
+  vi: Hỏi mình bất cứ điều gì
+  id: Tanyakan apa saja
+  pl: Zapytaj mnie o cokolwiek
+  nl: Vraag me wat je wilt
+  ar: اسألني عن أي شيء
+  hi: मुझसे कुछ भी पूछें
+  th: ถามฉันได้ทุกเรื่อง
+  cs: Zeptej se mě na cokoli
+  sv: Fråga mig vad som helst
+  he: אפשר לשאול אותי הכול
+  verified_by_human: []
+line:
+  context: Below the heading of the first screen; the button is the large microphone button at the bottom
+  en: Tap the button and talk, or type.
+  de: Tippe auf den Knopf und sprich, oder schreib.
+  zh: 点按按钮说话，或直接输入。
+  es: Toca el botón y habla, o escribe.
+  fr: Touche le bouton et parle, ou écris.
+  pt: Toca no botão e fala, ou escreve.
+  ru: Нажми кнопку и говори или напиши.
+  ja: ボタンをタップして話すか、入力してください。
+  ko: 버튼을 눌러 말하거나 입력하세요.
+  it: Tocca il pulsante e parla, oppure scrivi.
+  tr: Düğmeye dokunup konuş ya da yaz.
+  vi: Chạm vào nút rồi nói, hoặc gõ chữ.
+  id: Ketuk tombol lalu bicara, atau ketik.
+  pl: Dotknij przycisku i mów albo napisz.
+  nl: Tik op de knop en praat, of typ.
+  ar: اضغط على الزر وتحدث، أو اكتب.
+  hi: बटन दबाकर बोलें, या लिखें।
+  th: แตะปุ่มแล้วพูด หรือพิมพ์
+  cs: Klepni na tlačítko a mluv, nebo piš.
+  sv: Tryck på knappen och prata, eller skriv.
+  he: אפשר להקיש על הכפתור ולדבר, או להקליד.
+  verified_by_human: []
+question_moon:
+  context: First of two example questions; a tap sends exactly these words as the first message
+  en: How big is the moon?
+  de: Wie groß ist der Mond?
+  zh: 月亮有多大？
+  es: ¿Qué tamaño tiene la Luna?
+  fr: Quelle est la taille de la Lune ?
+  pt: Qual é o tamanho da Lua?
+  ru: Насколько большая Луна?
+  ja: 月の大きさは？
+  ko: 달은 얼마나 커요?
+  it: Quanto è grande la Luna?
+  tr: Ay ne kadar büyük?
+  vi: Mặt trăng lớn cỡ nào?
+  id: Seberapa besar bulan?
+  pl: Jak duży jest Księżyc?
+  nl: Hoe groot is de maan?
+  ar: ما حجم القمر؟
+  hi: चाँद कितना बड़ा है?
+  th: ดวงจันทร์ใหญ่แค่ไหน?
+  cs: Jak velký je Měsíc?
+  sv: Hur stor är månen?
+  he: מה הגודל של הירח?
+  verified_by_human: []
+question_cook:
+  context: Second of two example questions; a tap sends exactly these words as the first message
+  en: What can I cook tonight?
+  de: Was kann ich heute Abend kochen?
+  zh: 今晚可以做什么菜？
+  es: ¿Qué puedo cocinar esta noche?
+  fr: Que cuisiner ce soir ?
+  pt: O que posso cozinhar esta noite?
+  ru: Что приготовить на ужин?
+  ja: 今夜は何を作ろう？
+  ko: 오늘 저녁에 뭘 요리할까요?
+  it: Cosa cucino stasera?
+  tr: Bu akşam ne pişirebilirim?
+  vi: Tối nay nấu món gì?
+  id: Masak apa malam ini?
+  pl: Co ugotować na kolację?
+  nl: Wat kan ik vanavond koken?
+  ar: ماذا أطبخ الليلة؟
+  hi: आज रात क्या पकाऊँ?
+  th: เย็นนี้ทำอะไรกินดี?
+  cs: Co dnes večer uvařit?
+  sv: Vad kan jag laga ikväll?
+  he: מה אפשר לבשל הערב?
+  verified_by_human: []
+ask:
+  context: Stands in bold in front of an example question on a card and ends with a colon; a tap on the card asks the question
+  en: 'Ask:'
+  de: 'Frag:'
+  zh: '问：'
+  es: 'Pregunta:'
+  fr: 'Demande :'
+  pt: 'Pergunta:'
+  ru: 'Спроси:'
+  ja: '質問：'
+  ko: '질문:'
+  it: 'Chiedi:'
+  tr: 'Sor:'
+  vi: 'Hỏi:'
+  id: 'Tanya:'
+  pl: 'Zapytaj:'
+  nl: 'Vraag:'
+  ar: 'اسأل:'
+  hi: 'पूछें:'
+  th: 'ถาม:'
+  cs: 'Zeptej se:'
+  sv: 'Fråga:'
+  he: 'לשאול:'
+  verified_by_human: []
+question_train:
+  context: Example question on a card; a tap sends exactly these words as a new message
+  en: Trains to Hamburg tomorrow?
+  de: Züge nach Hamburg morgen?
+  zh: 明天去汉堡的火车？
+  es: ¿Trenes a Hamburgo mañana?
+  fr: Des trains pour Hambourg demain ?
+  pt: Comboios para Hamburgo amanhã?
+  ru: Поезда в Гамбург на завтра?
+  ja: 明日のハンブルク行きの電車は？
+  ko: 내일 함부르크행 기차는?
+  it: Treni per Amburgo domani?
+  tr: Yarın Hamburg'a tren var mı?
+  vi: Ngày mai có tàu đi Hamburg không?
+  id: Kereta ke Hamburg besok?
+  pl: Pociągi do Hamburga jutro?
+  nl: Treinen naar Hamburg morgen?
+  ar: قطارات إلى هامبورغ غدًا؟
+  hi: कल हैम्बर्ग के लिए ट्रेनें?
+  th: พรุ่งนี้มีรถไฟไปฮัมบูร์กไหม?
+  cs: Vlaky do Hamburku zítra?
+  sv: Tåg till Hamburg i morgon?
+  he: רכבות להמבורג מחר?
+  verified_by_human: []
+question_present:
+  context: Example question on a card; a tap sends exactly these words as a new message
+  en: A present for my dad?
+  de: Ein Geschenk für meinen Papa?
+  zh: 送爸爸什么礼物？
+  es: ¿Un regalo para mi padre?
+  fr: Un cadeau pour mon père ?
+  pt: Um presente para o meu pai?
+  ru: Что подарить папе?
+  ja: 父へのプレゼントは？
+  ko: 아빠 선물로 뭐가 좋을까요?
+  it: Un regalo per mio papà?
+  tr: Babama ne hediye alabilirim?
+  vi: Tặng quà gì cho bố?
+  id: Hadiah untuk ayahku?
+  pl: Prezent dla mojego taty?
+  nl: Een cadeau voor mijn vader?
+  ar: هدية لأبي؟
+  hi: पापा के लिए कोई तोहफ़ा?
+  th: ซื้อของขวัญอะไรให้พ่อดี?
+  cs: Dárek pro mého tátu?
+  sv: En present till min pappa?
+  he: מתנה לאבא שלי?
+  verified_by_human: []
+question_umbrella:
+  context: Example question on a card; a tap sends exactly these words as a new message
+  en: Do I need an umbrella?
+  de: Brauche ich einen Regenschirm?
+  zh: 我需要带伞吗？
+  es: ¿Necesito paraguas?
+  fr: Ai-je besoin d'un parapluie ?
+  pt: Preciso de guarda-chuva?
+  ru: Мне нужен зонт?
+  ja: 傘は必要？
+  ko: 우산이 필요할까요?
+  it: Mi serve l'ombrello?
+  tr: Şemsiyeye ihtiyacım var mı?
+  vi: Mình có cần mang ô không?
+  id: Apakah aku perlu payung?
+  pl: Czy potrzebuję parasola?
+  nl: Heb ik een paraplu nodig?
+  ar: هل أحتاج إلى مظلة؟
+  hi: क्या मुझे छाते की ज़रूरत है?
+  th: ต้องพกร่มไหม?
+  cs: Potřebuju deštník?
+  sv: Behöver jag ett paraply?
+  he: צריך מטרייה?
+  verified_by_human: []

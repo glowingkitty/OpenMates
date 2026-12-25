@@ -22500,6 +22500,32 @@
       "text": "Đồng Đội"
     }
   },
+  "timeline_first_screen": {
+    "title": {
+      "text": "Hỏi mình bất cứ điều gì"
+    },
+    "line": {
+      "text": "Chạm vào nút rồi nói, hoặc gõ chữ."
+    },
+    "question_moon": {
+      "text": "Mặt trăng lớn cỡ nào?"
+    },
+    "question_cook": {
+      "text": "Tối nay nấu món gì?"
+    },
+    "ask": {
+      "text": "Hỏi:"
+    },
+    "question_train": {
+      "text": "Ngày mai có tàu đi Hamburg không?"
+    },
+    "question_present": {
+      "text": "Tặng quà gì cho bố?"
+    },
+    "question_umbrella": {
+      "text": "Mình có cần mang ô không?"
+    }
+  },
   "video": {
     "playback_progress": {
       "text": "Tiến trình phát video"

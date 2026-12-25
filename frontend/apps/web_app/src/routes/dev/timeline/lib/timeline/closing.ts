@@ -20,6 +20,6 @@ export function closingOf(sections: TimelineSections, all: boolean, part: DayPar
 	if (sections.now || (all && summaryOf(part))) out.push({ key: 'now', label: 'Now' });
 	if (all && part === 'evening' && QuietSection) out.push({ key: 'quiet', label: 'Quiet hours' });
 	if (sections.next.length > 0 || (all && nextError())) out.push({ key: 'next', label: 'Next' });
-	if (all && (sections.forYou.length > 0 || forYouError())) out.push({ key: 'foryou', label: 'For you' });
+	if (all && (sections.starters || sections.forYou.length > 0 || forYouError())) out.push({ key: 'foryou', label: 'For you' });
 	return out;
 }

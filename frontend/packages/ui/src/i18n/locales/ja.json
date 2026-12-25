@@ -22500,6 +22500,32 @@
       "text": "チームメイト"
     }
   },
+  "timeline_first_screen": {
+    "title": {
+      "text": "何でも聞いてください"
+    },
+    "line": {
+      "text": "ボタンをタップして話すか、入力してください。"
+    },
+    "question_moon": {
+      "text": "月の大きさは？"
+    },
+    "question_cook": {
+      "text": "今夜は何を作ろう？"
+    },
+    "ask": {
+      "text": "質問："
+    },
+    "question_train": {
+      "text": "明日のハンブルク行きの電車は？"
+    },
+    "question_present": {
+      "text": "父へのプレゼントは？"
+    },
+    "question_umbrella": {
+      "text": "傘は必要？"
+    }
+  },
   "video": {
     "playback_progress": {
       "text": "動画再生の進行状況"

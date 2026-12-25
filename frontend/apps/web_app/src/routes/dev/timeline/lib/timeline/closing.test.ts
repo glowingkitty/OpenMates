@@ -21,6 +21,12 @@ describe('the headings below the past', () => {
 		expect(labels(sections([], card('bread', 'done')), true, 'day')).toEqual(['Now']);
 	});
 	// contract-test: tooling
+	it('have For you for the questions of a new account, on the page of all projects only', () => {
+		const fresh = { ...sections([], card('moon', 'running')), starters: true };
+		expect(labels(fresh, true, 'day')).toEqual(['Now', 'For you']);
+		expect(labels(fresh, false, 'day')).toEqual(['Now']);
+	});
+	// contract-test: tooling
 	it('say "Just finished" beside the summary until one of the cards runs', () => {
 		expect(labels(sections([card('bread', 'done')]), true, 'evening')).toEqual(['Just finished', 'Now']);
 		expect(labels(sections([card('gift', 'running'), card('bread', 'done')]), true, 'evening')).toEqual(['Running', 'Now']);

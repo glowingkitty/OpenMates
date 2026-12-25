@@ -16,6 +16,7 @@
 	import Rail from './Rail.svelte';
 	import { closingOf } from './closing';
 	import { forYouCards, nextCards, summaryOf } from './parts';
+	import { starters } from '../first/starters.svelte';
 	import { nowOffset, scrollToEl, topIn } from './jump';
 	import { holdOf, nowTop, restore, type Hold } from './hold';
 	import { keepPlaces } from './keepPlaces';
@@ -40,7 +41,7 @@
 			const base = kept(sectionsOf(timeline.all.filter((c) => c.project?.id === p.id)), keep);
 			return { ...base, next: nextCards().filter((c) => c.project?.id === p.id) };
 		}
-		const plans = { next: nextCards(), forYou: forYouCards() };
+		const plans = { next: nextCards(), forYou: forYouCards(), starters: starters.list.length > 0 };
 		if (summaryOf(nav.dayPart)) {
 			// The summary stands in the place of the large card, which joins the running ones above it. A
 			// chat that has just finished stays there as well until the person moves on.

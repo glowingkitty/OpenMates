@@ -22500,6 +22500,32 @@
       "text": "Rekan Tim"
     }
   },
+  "timeline_first_screen": {
+    "title": {
+      "text": "Tanyakan apa saja"
+    },
+    "line": {
+      "text": "Ketuk tombol lalu bicara, atau ketik."
+    },
+    "question_moon": {
+      "text": "Seberapa besar bulan?"
+    },
+    "question_cook": {
+      "text": "Masak apa malam ini?"
+    },
+    "ask": {
+      "text": "Tanya:"
+    },
+    "question_train": {
+      "text": "Kereta ke Hamburg besok?"
+    },
+    "question_present": {
+      "text": "Hadiah untuk ayahku?"
+    },
+    "question_umbrella": {
+      "text": "Apakah aku perlu payung?"
+    }
+  },
   "video": {
     "playback_progress": {
       "text": "Kemajuan pemutaran video"

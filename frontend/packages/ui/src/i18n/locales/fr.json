@@ -22527,6 +22527,32 @@
       "text": "Collègues"
     }
   },
+  "timeline_first_screen": {
+    "title": {
+      "text": "Demande-moi tout ce que tu veux"
+    },
+    "line": {
+      "text": "Touche le bouton et parle, ou écris."
+    },
+    "question_moon": {
+      "text": "Quelle est la taille de la Lune ?"
+    },
+    "question_cook": {
+      "text": "Que cuisiner ce soir ?"
+    },
+    "ask": {
+      "text": "Demande :"
+    },
+    "question_train": {
+      "text": "Des trains pour Hambourg demain ?"
+    },
+    "question_present": {
+      "text": "Un cadeau pour mon père ?"
+    },
+    "question_umbrella": {
+      "text": "Ai-je besoin d'un parapluie ?"
+    }
+  },
   "video": {
     "playback_progress": {
       "text": "Progression de lecture vidéo"

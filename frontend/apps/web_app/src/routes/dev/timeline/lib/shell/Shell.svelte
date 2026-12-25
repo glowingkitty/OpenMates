@@ -33,6 +33,7 @@
 	import WorkflowView from '../workflows/WorkflowView.svelte';
 	import SettingsView from '../settings/SettingsView.svelte';
 	import CardScreen from '../card/CardScreen.svelte';
+	import FirstScreen from '../first/FirstScreen.svelte';
 	import SummaryScreen from '../summary/SummaryScreen.svelte';
 	import NightScreen from '../night/NightScreen.svelte';
 	import InputBar from '../input/InputBar.svelte';
@@ -225,6 +226,7 @@
 			<Handle />
 			{#if nav.inCall && calls}<CallBar />{:else}<InputBar />{/if}
 		</div>
+		<FirstScreen />
 		<ConversationDrawer />
 	{/if}
 </div>

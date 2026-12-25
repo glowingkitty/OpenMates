@@ -22500,6 +22500,32 @@
       "text": "Takım Arkadaşları"
     }
   },
+  "timeline_first_screen": {
+    "title": {
+      "text": "Bana her şeyi sorabilirsin"
+    },
+    "line": {
+      "text": "Düğmeye dokunup konuş ya da yaz."
+    },
+    "question_moon": {
+      "text": "Ay ne kadar büyük?"
+    },
+    "question_cook": {
+      "text": "Bu akşam ne pişirebilirim?"
+    },
+    "ask": {
+      "text": "Sor:"
+    },
+    "question_train": {
+      "text": "Yarın Hamburg'a tren var mı?"
+    },
+    "question_present": {
+      "text": "Babama ne hediye alabilirim?"
+    },
+    "question_umbrella": {
+      "text": "Şemsiyeye ihtiyacım var mı?"
+    }
+  },
   "video": {
     "playback_progress": {
       "text": "Video oynatma ilerleme durumu"

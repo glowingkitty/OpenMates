@@ -22500,6 +22500,32 @@
       "text": "חברי צוות"
     }
   },
+  "timeline_first_screen": {
+    "title": {
+      "text": "אפשר לשאול אותי הכול"
+    },
+    "line": {
+      "text": "אפשר להקיש על הכפתור ולדבר, או להקליד."
+    },
+    "question_moon": {
+      "text": "מה הגודל של הירח?"
+    },
+    "question_cook": {
+      "text": "מה אפשר לבשל הערב?"
+    },
+    "ask": {
+      "text": "לשאול:"
+    },
+    "question_train": {
+      "text": "רכבות להמבורג מחר?"
+    },
+    "question_present": {
+      "text": "מתנה לאבא שלי?"
+    },
+    "question_umbrella": {
+      "text": "צריך מטרייה?"
+    }
+  },
   "video": {
     "playback_progress": {
       "text": "התקדמות הפעלת הווידאו"

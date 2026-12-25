@@ -22527,6 +22527,32 @@
       "text": "Colegas"
     }
   },
+  "timeline_first_screen": {
+    "title": {
+      "text": "Pergunta-me o que quiseres"
+    },
+    "line": {
+      "text": "Toca no botão e fala, ou escreve."
+    },
+    "question_moon": {
+      "text": "Qual é o tamanho da Lua?"
+    },
+    "question_cook": {
+      "text": "O que posso cozinhar esta noite?"
+    },
+    "ask": {
+      "text": "Pergunta:"
+    },
+    "question_train": {
+      "text": "Comboios para Hamburgo amanhã?"
+    },
+    "question_present": {
+      "text": "Um presente para o meu pai?"
+    },
+    "question_umbrella": {
+      "text": "Preciso de guarda-chuva?"
+    }
+  },
   "video": {
     "playback_progress": {
       "text": "Progresso de reprodução de vídeo"

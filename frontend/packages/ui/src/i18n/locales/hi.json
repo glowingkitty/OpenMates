@@ -22500,6 +22500,32 @@
       "text": "टीम साथी"
     }
   },
+  "timeline_first_screen": {
+    "title": {
+      "text": "मुझसे कुछ भी पूछें"
+    },
+    "line": {
+      "text": "बटन दबाकर बोलें, या लिखें।"
+    },
+    "question_moon": {
+      "text": "चाँद कितना बड़ा है?"
+    },
+    "question_cook": {
+      "text": "आज रात क्या पकाऊँ?"
+    },
+    "ask": {
+      "text": "पूछें:"
+    },
+    "question_train": {
+      "text": "कल हैम्बर्ग के लिए ट्रेनें?"
+    },
+    "question_present": {
+      "text": "पापा के लिए कोई तोहफ़ा?"
+    },
+    "question_umbrella": {
+      "text": "क्या मुझे छाते की ज़रूरत है?"
+    }
+  },
   "video": {
     "playback_progress": {
       "text": "वीडियो प्लेबैक प्रगति"

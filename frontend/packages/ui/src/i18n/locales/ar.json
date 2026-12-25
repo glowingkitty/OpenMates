@@ -22500,6 +22500,32 @@
       "text": "زملاء الفريق"
     }
   },
+  "timeline_first_screen": {
+    "title": {
+      "text": "اسألني عن أي شيء"
+    },
+    "line": {
+      "text": "اضغط على الزر وتحدث، أو اكتب."
+    },
+    "question_moon": {
+      "text": "ما حجم القمر؟"
+    },
+    "question_cook": {
+      "text": "ماذا أطبخ الليلة؟"
+    },
+    "ask": {
+      "text": "اسأل:"
+    },
+    "question_train": {
+      "text": "قطارات إلى هامبورغ غدًا؟"
+    },
+    "question_present": {
+      "text": "هدية لأبي؟"
+    },
+    "question_umbrella": {
+      "text": "هل أحتاج إلى مظلة؟"
+    }
+  },
   "video": {
     "playback_progress": {
       "text": "تقدم تشغيل الفيديو"
