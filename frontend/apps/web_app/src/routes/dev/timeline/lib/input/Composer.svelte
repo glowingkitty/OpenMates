@@ -17,6 +17,7 @@
 	import { dictation } from './dictation.svelte';
 	import { draftPlace, fieldOpened, goesAlong, inField, keepWords, moveFiles, wordsOf } from './drafts';
 	import { submit } from './send';
+	import { closesAfterSending } from './closesAfterSending';
 	import { markPrivate, openAt } from './privateDetails.svelte';
 	import PrivateLine from './PrivateLine.svelte';
 	import PrivateMarks from './PrivateMarks.svelte';
@@ -264,9 +265,7 @@
 		const from = place;
 		const taken = { html: ed.innerHTML, files: input.attachments.map((a) => a.id) };
 		if (!(await submit(parts, taken))) return;
-		// Opening the card of the new question on the way leaves this same field there, with nothing in it.
-		const leftOver = here && empty && !dictation.active;
-		if (inField(from) || leftOver) nav.typing = false;
+		if (closesAfterSending({ samePlace: inField(from), stillOpen: here, empty, dictating: dictation.active })) nav.typing = false;
 	}
 
 	function toggleDictation(): void {

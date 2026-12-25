@@ -274,6 +274,21 @@ test('timeline: a suggested follow-up pressed twice is sent once', async ({ page
 				.filter((f) => /^chat_turn_(admit|preflight)$/.test(f.type) && JSON.stringify(f.payload.inference_request ?? '').includes(words))
 				.map((f) => f.payload.turn_id)
 		).size;
+	// Looks at every drawn frame: what belongs to the answer before must never stand below the new question.
+	await page.evaluate(() => {
+		const seen = { asked: 0, wrong: 0 };
+		(window as unknown as { __order: typeof seen }).__order = seen;
+		const all = (id: string): Element[] => [...document.querySelectorAll(`[data-testid="${id}"]`)];
+		const look = (): void => {
+			const question = all('tl-msg-user')[1];
+			if (question && all('tl-msg-assistant').length < 2) {
+				seen.asked += 1;
+				if (all('tl-msg-copy').length + all('tl-follow-up').length > 0) seen.wrong += 1;
+			}
+			requestAnimationFrame(look);
+		};
+		requestAnimationFrame(look);
+	});
 	// Both presses before the page can draw anything, as a quick double tap does.
 	await suggestion.evaluate((button: HTMLButtonElement) => {
 		button.click();
@@ -286,6 +301,16 @@ test('timeline: a suggested follow-up pressed twice is sent once', async ({ page
 	await picture(page, testInfo, 'follow-up-once');
 	await expect(asked).toHaveCount(1);
 	expect(turns(), 'and only once').toBe(1);
+	const order = await page.evaluate(() => (window as unknown as { __order: { asked: number; wrong: number } }).__order);
+	expect(order.asked, 'the question was seen before its answer').toBeGreaterThan(0);
+	expect(order.wrong, 'the buttons and suggestions of the answer before are gone').toBe(0);
+	// The shade behind a sheet reaches the lower edge, also behind the three buttons.
+	await page.getByTestId('tl-msg-bad').click();
+	await expect(page.getByTestId('tl-report-sheet')).toBeVisible();
+	const [veil, height] = [await page.getByTestId('tl-report-veil').boundingBox(), await page.evaluate(() => window.innerHeight)];
+	expect(veil && veil.y === 0 && Math.abs(veil.height - height) <= 1, 'the shade covers the whole window').toBe(true);
+	await picture(page, testInfo, 'report-shade');
+	await page.getByTestId('tl-report-close').click();
 	await openChat(page, chat.id);
 	await expect(asked, 'and it is stored once').toHaveCount(1);
 	await context.close();

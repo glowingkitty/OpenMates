@@ -24,8 +24,9 @@
 
 <style>
 	/* Not named "veil": the shell styles that class globally, below the menus. */
+	/* The whole window, also behind the buttons below the card. */
 	.sveil {
-		position: absolute;
+		position: fixed;
 		inset: 0;
 		z-index: 39;
 		background: var(--veil);

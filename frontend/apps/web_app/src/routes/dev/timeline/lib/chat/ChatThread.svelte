@@ -297,6 +297,8 @@
 
 	const newestAnswer = $derived(thread.messages.findLast((m) => m.role === 'assistant'));
 	const busy = $derived(thread.typing || thread.messages.some((m) => m.streaming));
+	/** A question was sent and nothing has come back yet: what belongs to the answer before it is over. */
+	const asking = $derived(thread.messages.at(-1)?.role === 'user');
 
 	/** What was done for each answer, by message id. */
 	let lines = $state<Record<string, string>>({});
@@ -686,7 +688,7 @@
 								<Glyph name="gl" size={16} width={2} />{source.name}
 							</a>
 						{/if}
-						{#if m.id === newestAnswer?.id && !busy}<MessageActions message={m} />{/if}
+						{#if m.id === newestAnswer?.id && !busy && !asking}<MessageActions message={m} />{/if}
 					</div>
 				{/if}
 			</div>
@@ -736,7 +738,7 @@
 			{/if}
 		{/if}
 
-		{#if !busy && thread.followUps.length > 0}
+		{#if !busy && !asking && thread.followUps.length > 0}
 			<div class="fu" data-testid="tl-follow-ups">
 				{#each thread.followUps as f (f)}
 					<button data-testid="tl-follow-up" onclick={() => onFollowUp(f)}>{f}</button>
