@@ -50,6 +50,7 @@ SANDBOX_CPUS = 8
 SANDBOX_MEMORY_MB = 8192
 # A run at 90% of sandbox memory, or with a kernel OOM kill, is reported to the owner.
 MEMORY_ALERT_MB = int(SANDBOX_MEMORY_MB * 0.9)
+MEMORY_LOST_MB = int(SANDBOX_MEMORY_MB * 0.8)  # a lost machine this full most likely ran out of memory
 ALERT_WEBHOOK_KEYS = ("DISCORD_WEBHOOK_DEV_NIGHTLY", "DISCORD_WEBHOOK_DAILY_MEETING")
 RUNNER_DIR = "/home/user/actions-runner"
 READY_WAIT_SECONDS = 20
@@ -358,8 +359,8 @@ def run_launch(args: argparse.Namespace, *, create_sandbox=None, now=time.monoto
                 if current < deadline and current - last_probe < PROBE_TIMEOUT_GRACE_SECONDS:
                     continue
                 final = "timeout"
-                reason = "deadline passed" if current >= deadline else "runner monitoring timed out repeatedly"
-                write_state(label, reason=reason)
+                reason = "deadline passed" if current >= deadline else lost_machine_reason(peak_mb)
+                write_state(label, reason=reason, peak_memory_mb=peak_mb)
                 break
             last_probe = now()
             peak_mb = max(peak_mb, probe["used_mb"])
@@ -406,6 +407,17 @@ def run_launch(args: argparse.Namespace, *, create_sandbox=None, now=time.monoto
                             monitor_probe_timeouts=probe_timeouts, ended=time.time())
         report_memory(label, state)
     return 0 if final == "done" else 1
+
+
+def lost_machine_reason(peak_mb: int) -> str:
+    """Why a run ended when its machine stopped answering: says how full the memory was.
+
+    A machine that runs out of memory often cannot answer the monitoring probe any more and leaves no
+    out-of-memory record, so the run ended with a bare timeout and no hint (25 Dec 2026: at least 14
+    browser runs lost at 7.1 to 7.8 of 8 GB)."""
+    cause = "probably out of memory" if peak_mb >= MEMORY_LOST_MB else "memory was not the cause"
+    return (f"machine lost: it stopped answering, memory last seen at {peak_mb} of {SANDBOX_MEMORY_MB} MB "
+            f"({cause}); a machine fault, not a test failure")
 
 
 def memory_alert(state: dict) -> str | None:

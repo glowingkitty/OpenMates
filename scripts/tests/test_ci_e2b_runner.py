@@ -147,6 +147,7 @@ def test_launch_cleans_up(tmp_path, env, probes, final):
 @pytest.mark.parametrize("probes,final,timeouts", [
     (["run worker 900", TimeoutError(), "exit worker 1200"], "done", 1),
     (["run worker 900", TimeoutError(), TimeoutError()], "timeout", 2),
+    (["run worker 7600", TimeoutError(), TimeoutError()], "timeout", 2),
 ])
 def test_monitoring_timeout_grace(tmp_path, env, probes, final, timeouts):
     box = FakeSandbox(probes)
@@ -157,7 +158,11 @@ def test_monitoring_timeout_grace(tmp_path, env, probes, final, timeouts):
     assert state["state"] == final and state["monitor_probe_timeouts"] == timeouts
     assert (code == 0) == (final == "done")
     if final == "timeout":
-        assert state["reason"] == "runner monitoring timed out repeatedly"
+        seen = int(probes[0].split()[-1])
+        cause = "probably out of memory" if seen == 7600 else "memory was not the cause"
+        assert state["reason"] == (f"machine lost: it stopped answering, memory last seen at {seen} of 8192 MB "
+                                   f"({cause}); a machine fault, not a test failure")
+        assert state["peak_memory_mb"] == seen
     assert box.killed and env["deleted"] == [7] and env["slot"].released
 
 
