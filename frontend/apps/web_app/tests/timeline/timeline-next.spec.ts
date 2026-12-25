@@ -93,7 +93,9 @@ test('timeline: Next shows what is really planned and leads there', async ({ pag
 			expect(w.wide, `"${w.text}" is not cut at the side`).toBeLessThanOrEqual(0);
 		}
 		// The steps are read after the workflow itself.
-		await expect(flow.getByTestId('tl-drawn')).toContainText('Forecast', { timeout: 30_000 });
+		// The picture of the title fades into the one with the steps, so for a moment there are two.
+		await expect(flow.getByTestId('tl-drawn').filter({ hasText: 'Forecast' })).toBeVisible({ timeout: 30_000 });
+		await expect(flow.getByTestId('tl-drawn')).toHaveCount(1);
 		// So do the points of a page: those without room are not shown.
 		const points = await all.evaluateAll((els: Element[]) =>
 			els.flatMap((el) => {

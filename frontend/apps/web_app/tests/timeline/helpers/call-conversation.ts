@@ -14,7 +14,7 @@ export const DEVICES = [
 ] as const;
 
 export async function openTimeline(page: Page, theme: 'light' | 'dark'): Promise<void> {
-	await page.goto(`/dev/timeline?theme=${theme}`, { waitUntil: 'domcontentloaded' });
+	await page.goto(`/dev/timeline?day=day&theme=${theme}`, { waitUntil: 'domcontentloaded' });
 	await expect(page.getByTestId('tl-conversation-handle')).toBeVisible({ timeout: 45_000 });
 }
 

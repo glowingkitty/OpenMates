@@ -158,6 +158,7 @@
 	class:lap={nav.device === 'laptop'}
 	class:dark={nav.dark}
 	class:eve={nav.dayPart === 'evening'}
+	class:sumo={nav.open?.kind === 'summary'}
 	class:nite={night && (!nav.open || opening.ahead)}
 	class:ahead={opening.ahead}
 	style:--tl-bar-room={opening.ahead && stage ? `${stage.offsetTop}px` : undefined}

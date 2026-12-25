@@ -353,14 +353,21 @@ test('timeline shell: one header, notices below it, dark look', async (
 		expect(unread).toEqual([]);
 	});
 
-	await test.step('no link leads to the unbuilt summary, night or call', async () => {
-		for (const link of ['day=day&summary=morning', 'day=day&summary=evening', 'day=night', 'day=morning', 'day=evening', 'day=day&call=1']) {
+	await test.step('no link leads to the unbuilt night or call', async () => {
+		for (const link of ['day=night', 'day=morning', 'day=evening', 'day=day&call=1']) {
 			await page.goto(`/dev/timeline?${link}`);
 			await expect(card.first(), link).toBeVisible({ timeout: 60_000 });
 			await expect(page.getByTestId('tl-not-built'), link).toHaveCount(0);
 			await expect(page.getByTestId('tl-profile'), link).toBeVisible();
 			await expect(page.getByTestId('tl-mic'), link).toBeVisible();
-			await expect(page, link).not.toHaveURL(/summary=/);
+		}
+		for (const which of ['morning', 'evening']) {
+			await page.goto(`/dev/timeline?day=day&summary=${which}`);
+			await expect(page.getByTestId('tl-summary'), which).toHaveAttribute('data-which', which, { timeout: 60_000 });
+			await expect(page.getByTestId('tl-not-built'), which).toHaveCount(0);
+			await page.getByTestId('tl-summary-back').click();
+			await expect(page.getByTestId('tl-summary'), which).toHaveCount(0);
+			await expect(card.first(), which).toBeVisible({ timeout: 60_000 });
 		}
 		await page.goto(TIMELINE);
 		await expect(card.first()).toBeVisible({ timeout: 60_000 });

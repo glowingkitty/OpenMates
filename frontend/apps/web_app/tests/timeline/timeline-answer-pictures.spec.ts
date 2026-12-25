@@ -133,7 +133,7 @@ test('an answer keeps its own picture, whatever is asked later', async ({ page }
 	await page.setViewportSize({ width: 820, height: 1180 });
 	await page.emulateMedia({ colorScheme: 'light' });
 	await loginToTestAccount(page);
-	await page.goto('/dev/timeline');
+	await page.goto('/dev/timeline?day=day');
 	await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
 	const chatId = randomUUID();
 	const helper = await page.context().newPage();
@@ -198,7 +198,7 @@ test('an answer keeps its own picture, whatever is asked later', async ({ page }
 	await test.step('opened again: the same pictures, made only near the screen, and nothing moves', async () => {
 		// Low, so that the first answer is more than a screen away.
 		await page.setViewportSize({ width: 390, height: 480 });
-		await page.goto(`/dev/timeline?card=${chatId}&mode=chat`);
+		await page.goto(`/dev/timeline?day=day&card=${chatId}&mode=chat`);
 		await expect(page.getByTestId('tl-chat-picture'), 'the newest picture').toHaveAttribute('data-answer', made[1].answer, { timeout: 60_000 });
 		await expect(page.getByTestId('tl-answer-picture')).toHaveCount(1);
 		await answered(page, 5);
@@ -295,7 +295,7 @@ test('a page that arrives late is never seen in the words', async ({ page: tab }
 	await test.step('while the page is under way only its place and the words are there', async () => {
 		// Only what the timeline itself asks for counts from here.
 		held = [];
-		await tab.goto(`/dev/timeline?card=${chatId}&mode=chat`);
+		await tab.goto(`/dev/timeline?day=day&card=${chatId}&mode=chat`);
 		await expect(tab.getByTestId('tl-msg-assistant').last()).toBeVisible({ timeout: 60_000 });
 		await startWatching(tab);
 		await expect.poll(() => held?.length ?? 0, { timeout: 30_000, message: 'the missing page is asked for' }).toBeGreaterThan(0);

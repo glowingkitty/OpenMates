@@ -70,14 +70,14 @@ async function signIn(page: Page): Promise<void> {
 
 async function store(page: Page, chats: FinishedChat[], afterwards?: (apiUrl: string, home: string) => Promise<void>): Promise<void> {
 	const helper = await page.context().newPage();
-	await helper.goto('/dev/timeline');
+	await helper.goto('/dev/timeline?day=day');
 	await expect(helper.getByTestId('tl-ready')).toBeVisible({ timeout: 90_000 });
 	await storeFinishedChats(helper, chats, afterwards);
 	await helper.close();
 }
 
 async function openChat(page: Page, chatId: string): Promise<void> {
-	await page.goto(`/dev/timeline?card=${chatId}&mode=chat`);
+	await page.goto(`/dev/timeline?day=day&card=${chatId}&mode=chat`);
 	await expect(page.getByTestId('tl-card-screen')).toHaveAttribute('data-card-id', chatId, { timeout: 90_000 });
 	await expect(page.getByTestId('tl-msg-assistant').first()).toBeVisible({ timeout: 90_000 });
 	await settled(page);
@@ -425,7 +425,7 @@ test('timeline: an answer raises no notice while its chat is in view', async ({ 
 	for (const [device, width, height] of [['phone', 390, 844], ['tablet', 820, 1180], ['laptop', 1280, 800]] as const) {
 		await test.step(`only the notice about the chat in view is missing: ${device}`, async () => {
 			await page.setViewportSize({ width, height });
-			await page.goto('/dev/timeline');
+			await page.goto('/dev/timeline?day=day');
 			await expect(card).toBeInViewport({ ratio: 0.6, timeout: 90_000 });
 			await onlyOthers(`timeline-${device}`);
 			await openChat(page, chat.id);
@@ -434,7 +434,7 @@ test('timeline: an answer raises no notice while its chat is in view', async ({ 
 	}
 
 	await test.step('a notice goes when its chat comes into view', async () => {
-		await page.goto('/dev/timeline?view=tasks');
+		await page.goto('/dev/timeline?day=day&view=tasks');
 		await expect(page.getByTestId('tl-tasks')).toBeVisible({ timeout: 90_000 });
 		await notify(answer(chat.id, 'Rome, from the tasks'));
 		await expect(stack.getByText('Rome, from the tasks')).toBeVisible();

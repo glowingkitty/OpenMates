@@ -68,7 +68,7 @@ test('timeline: a well-known name is sent as typed, a private name and number ar
 		picture: string,
 		whileWaiting: () => Promise<void> = async () => {}
 	): Promise<string> => {
-		await page.goto('/dev/timeline');
+		await page.goto('/dev/timeline?day=day');
 		await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 90_000 });
 		await page.getByTestId('tl-type').click();
 		await expect(page.getByTestId('tl-field')).toBeFocused();

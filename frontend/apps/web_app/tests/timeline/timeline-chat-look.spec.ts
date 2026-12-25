@@ -168,7 +168,7 @@ test('timeline: an opened chat reads like a normal chat', async ({ page }: { pag
 	const helper = await page.context().newPage();
 	await storeFinishedChats(helper, CHATS);
 	await helper.close();
-	await page.goto('/dev/timeline');
+	await page.goto('/dev/timeline?day=day');
 	await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
 
 	const [plan, long, skill] = CHATS;

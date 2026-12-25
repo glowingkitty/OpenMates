@@ -34,6 +34,10 @@
 .tl-root.eve {
 	background: var(--tl-eve-bg);
 }
+/* An open summary stands on one even ground, the buttons below it included. */
+.tl-root.eve.sumo {
+	background: var(--bg);
+}
 
 /* top bar */
 .tl-root .top {
@@ -394,6 +398,10 @@ html body:has(.tl-root.dark) .safari-browser-tint-sampler {
 html body:has(.tl-root.eve) .safari-browser-tint-sampler {
 	--tl-edge-top: #141935;
 	--tl-edge-bottom: #5a4368;
+}
+html body:has(.tl-root.eve.sumo) .safari-browser-tint-sampler {
+	--tl-edge-top: #1a2040;
+	--tl-edge-bottom: #1a2040;
 }
 html body:has(.tl-root.nite) .safari-browser-tint-sampler {
 	--tl-edge-top: #0c1020;

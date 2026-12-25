@@ -187,7 +187,7 @@ test('timeline card: open, read, follow up, attach, answer a question', async (
 	await page.setViewportSize(LAPTOP);
 	await page.emulateMedia({ colorScheme: 'light' });
 	await loginToTestAccount(page);
-	await page.goto('/dev/timeline');
+	await page.goto('/dev/timeline?day=day');
 	await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
 
 	let capital = '';
@@ -210,7 +210,7 @@ test('timeline card: open, read, follow up, attach, answer a question', async (
 	});
 
 	await test.step('answers stay readable when only the timeline is dark, as in the evening', async () => {
-		await page.goto(`/dev/timeline?card=${capital}&mode=chat&theme=dark`);
+		await page.goto(`/dev/timeline?day=day&card=${capital}&mode=chat&theme=dark`);
 		const words = page.getByTestId('tl-msg-assistant').getByText('Berlin').first();
 		await expect(words).toBeVisible({ timeout: 60_000 });
 		await expect(page.locator('html')).not.toHaveAttribute('data-theme', 'dark');
@@ -223,7 +223,7 @@ test('timeline card: open, read, follow up, attach, answer a question', async (
 				return (r + g + b) / 3;
 			});
 		expect(brightness, 'light words on the dark background').toBeGreaterThan(180);
-		await page.goto(`/dev/timeline?card=${capital}`);
+		await page.goto(`/dev/timeline?day=day&card=${capital}`);
 		// The address asks for a result; this chat has only words, so it is the chat.
 		await expect(page.getByTestId('tl-msg-assistant')).toContainText('Berlin', { timeout: 60_000 });
 		await expect(page.getByTestId('tl-result')).toHaveCount(0);
@@ -342,7 +342,7 @@ test('timeline card: open, read, follow up, attach, answer a question', async (
 		await expect(page.getByTestId('tl-msg-assistant')).toHaveCount(1, { timeout: 90_000 });
 		await expect(page.getByTestId('tl-chat-working')).toBeHidden({ timeout: 60_000 });
 		await expectAnswerStored(page, quiz);
-		await page.goto(`/dev/timeline?card=${quiz}`);
+		await page.goto(`/dev/timeline?day=day&card=${quiz}`);
 		await page.setViewportSize(LAPTOP);
 		await expect(page.getByTestId('tl-question')).toBeVisible({ timeout: 90_000 });
 		await capture(page, testInfo, 'question');
@@ -362,7 +362,7 @@ test('timeline card: open, read, follow up, attach, answer a question', async (
 
 	await test.step('a chat opened while it is being answered says so', async () => {
 		// Leaving the card and coming back: the start of the answer was announced before.
-		await page.goto('/dev/timeline');
+		await page.goto('/dev/timeline?day=day');
 		await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
 		// Settings that keep arriving let no check finish, so the message is refused in the end.
 		await syncSettingsDuringChecks(page, true);
@@ -390,12 +390,12 @@ test('timeline card: open, read, follow up, attach, answer a question', async (
 	});
 
 	await test.step('the opened address can show the menus', async () => {
-		await page.goto(`/dev/timeline?card=${capital}&more=1`);
+		await page.goto(`/dev/timeline?day=day&card=${capital}&more=1`);
 		await expect(page.getByTestId('tl-card-menu')).toBeVisible({ timeout: 60_000 });
 		await capture(page, testInfo, 'result-menu');
-		await page.goto('/dev/timeline?plus=1');
+		await page.goto('/dev/timeline?day=day&plus=1');
 		await expect(page.getByTestId('tl-plus-menu')).toBeVisible({ timeout: 60_000 });
-		await page.goto('/dev/timeline?models=1');
+		await page.goto('/dev/timeline?day=day&models=1');
 		await expect(page.getByTestId('tl-model-menu')).toBeVisible({ timeout: 60_000 });
 	});
 
@@ -425,14 +425,14 @@ test('timeline card: open, read, follow up, attach, answer a question', async (
 						{ timeout: 60_000, message: 'the earlier messages come on scrolling up' }
 					)
 					.toBe(questions);
-			await reader.goto('/dev/timeline');
+			await reader.goto('/dev/timeline?day=day');
 			await reader.locator(`[data-testid="tl-card"][data-card-id="${weekend}"]`).first().click({ timeout: 60_000 });
 			await expect(reader.getByTestId('tl-msg-assistant'), 'by tapping the card').toHaveCount(1, { timeout: 60_000 });
 			// The answer is taller than the screen, so its question comes on scrolling up.
 			await readBackTo(1);
 			await expect(reader.getByTestId('tl-msg-user')).toContainText('Plan a quiet weekend by the sea');
 			console.log(`[timeline-card] asked after the tap: ${asked.join()}`);
-			await reader.goto(`/dev/timeline?card=${capital}&mode=chat`);
+			await reader.goto(`/dev/timeline?day=day&card=${capital}&mode=chat`);
 			await expect(reader.getByTestId('tl-msg-assistant').last(), 'by address').toBeVisible({ timeout: 60_000 });
 			await readBackTo(3);
 			await expect(reader.getByTestId('tl-msg-user').first()).toContainText('capital of Germany');
@@ -474,7 +474,7 @@ test('timeline card on a phone: a made page is opened whole, a small table stand
 	await page.setViewportSize(LAPTOP);
 	await page.emulateMedia({ colorScheme: 'light' });
 	await loginToTestAccount(page);
-	await page.goto('/dev/timeline');
+	await page.goto('/dev/timeline?day=day');
 	await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
 
 	const [made, code, trains]: string[] = Array.from({ length: 3 }, () => randomUUID());
@@ -498,7 +498,7 @@ test('timeline card on a phone: a made page is opened whole, a small table stand
 	};
 
 	await test.step('the made page is whole', async () => {
-		await page.goto(`/dev/timeline?card=${made}`);
+		await page.goto(`/dev/timeline?day=day&card=${made}`);
 		const place = page.getByTestId('tl-result-page');
 		await expect(place).toBeVisible({ timeout: 60_000 });
 		// The page runs in a frame of its own inside the guarded one.
@@ -516,7 +516,7 @@ test('timeline card on a phone: a made page is opened whole, a small table stand
 	});
 
 	await test.step('the small table is in the middle of the picture above its answer', async () => {
-		await page.goto(`/dev/timeline?card=${trains}&mode=chat`);
+		await page.goto(`/dev/timeline?day=day&card=${trains}&mode=chat`);
 		const place = page.getByTestId('tl-chat-picture');
 		await expect(place).toHaveAttribute('data-made', 'drawn', { timeout: 60_000 });
 		const table = place.getByTestId('tl-drawn').last();

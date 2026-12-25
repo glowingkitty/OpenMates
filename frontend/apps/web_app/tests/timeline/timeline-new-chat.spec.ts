@@ -25,7 +25,7 @@ const SCREENS = [
 const QUESTION = 'What is the capital of Germany?';
 
 async function openTimeline(page: Page): Promise<void> {
-	await page.goto('/dev/timeline');
+	await page.goto('/dev/timeline?day=day');
 	await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 90_000 });
 }
 

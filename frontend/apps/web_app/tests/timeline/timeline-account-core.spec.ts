@@ -24,7 +24,7 @@ const cardIds = (page: Page): Promise<string[]> =>
 	);
 
 async function openTimeline(page: Page): Promise<void> {
-	await page.goto('/dev/timeline');
+	await page.goto('/dev/timeline?day=day');
 	await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
 	await expect(page.getByTestId('tl-timeline')).toHaveAttribute('data-ready', 'true', { timeout: 60_000 });
 	await expect(page.getByTestId('tl-error')).toHaveCount(0);
@@ -74,7 +74,7 @@ test('timeline opened directly binds the encryption core to the account', async 
 		await page.getByTestId('profile-container').click();
 		await page.getByRole('menuitem', { name: /logout|abmelden/i }).click();
 		await expect(page.locator('[data-authenticated="true"]')).toHaveCount(0, { timeout: 15_000 });
-		await page.goto('/dev/timeline');
+		await page.goto('/dev/timeline?day=day');
 		await expect(page.getByTestId('tl-signed-out')).toBeVisible({ timeout: 60_000 });
 		expect(await boundMarks(page)).toBe(0);
 	});

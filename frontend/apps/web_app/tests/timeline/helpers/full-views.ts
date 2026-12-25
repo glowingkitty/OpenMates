@@ -83,7 +83,7 @@ export async function fullViewsOpenOn(device: Device, first: Page, testInfo: Tes
 	test.setTimeout(30 * 60_000);
 	skipWithoutCredentials(test, email, password, otpKey);
 	await loginToTestAccount(first);
-	await first.goto('/dev/timeline');
+	await first.goto('/dev/timeline?day=day');
 	await expect(first.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
 
 	const cases: Case[] = [];
@@ -116,7 +116,7 @@ export async function fullViewsOpenOn(device: Device, first: Page, testInfo: Tes
 		page.on('pageerror', (error) => console.log(`[page error] ${String(error).slice(0, 300)}`));
 		for (const { name, chatId, title, action, asPicture } of cases) {
 			await test.step(`${name} on ${device.name}`, async () => {
-				await page.goto(`${BASE}/dev/timeline?card=${chatId}&mode=chat`);
+				await page.goto(`${BASE}/dev/timeline?day=day&card=${chatId}&mode=chat`);
 				const inWords = page.getByTestId('tl-msg-assistant').locator('[data-embed-id], [data-testid="embed-preview"]').first();
 				// A page is the picture above its answer, not a tile in the words as well.
 				const preview = asPicture ? page.getByTestId('tl-chat-picture') : inWords;

@@ -19,7 +19,7 @@ const VIEWPORTS = [
 ];
 
 const open = (page: Page) =>
-	page.goto(`${process.env.PLAYWRIGHT_TEST_BASE_URL || ''}/dev/timeline`, { waitUntil: 'commit' });
+	page.goto(`${process.env.PLAYWRIGHT_TEST_BASE_URL || ''}/dev/timeline?day=day`, { waitUntil: 'commit' });
 
 /** Lets every script through except the one that holds the interface, which goes to `onShell`. */
 async function interceptShell(page: Page, onShell: (route: Route) => Promise<void>): Promise<() => number> {

@@ -218,7 +218,7 @@ const firstLooks = (page: Page): Promise<FirstLooks> =>
 	});
 
 async function openTimeline(page: Page): Promise<void> {
-	await page.goto('/dev/timeline');
+	await page.goto('/dev/timeline?day=day');
 	await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 90_000 });
 	await expect(page.getByTestId('tl-card').first()).toBeVisible({ timeout: 30_000 });
 }

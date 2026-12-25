@@ -99,7 +99,7 @@ test('timeline: which messages of an old chat are missing after scrolling up', a
 			// The way a user comes to it: the timeline first, whose cards read a few messages.
 			await page.goto(`${BASE}/dev/timeline?day=day`);
 			await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 90_000 });
-			await page.goto(`${BASE}/dev/timeline?card=${chat.id}&mode=chat`);
+			await page.goto(`${BASE}/dev/timeline?day=day&card=${chat.id}&mode=chat`);
 			await expect(messages(page).first()).toBeVisible({ timeout: 60_000 });
 			await state('opened');
 			try {

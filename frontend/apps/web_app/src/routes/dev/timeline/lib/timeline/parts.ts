@@ -7,6 +7,7 @@ import type { Component } from 'svelte';
 import type { DayPart } from '../core/nav.svelte';
 import type { TimelineCard } from '../core/types';
 import { findCardsAlsoIn } from '../data/cards.svelte';
+import { usualDayPart } from '../data/usualHours';
 
 interface CardList {
 	readonly ready: boolean;
@@ -54,8 +55,8 @@ export function summaryOf(part: DayPart): 'morning' | 'evening' | null {
 	return (myDays?.[part].length ?? 0) > 0 ? part : null;
 }
 
-/** Morning, day, evening or night by the user's quiet hours; always day until that part is there. */
-export const dayPartOf = (now: Date): DayPart => dayPartAt?.(now) ?? 'day';
+/** Morning, day, evening or night by the user's quiet hours; by the usual hours until that part is there. */
+export const dayPartOf = (now: Date): DayPart => (dayPartAt ?? usualDayPart)(now);
 
 // An opened card of these sections is found like one of a chat.
 findCardsAlsoIn(() => [...nextCards(), ...forYouCards()]);

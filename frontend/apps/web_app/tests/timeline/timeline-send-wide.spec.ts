@@ -38,7 +38,7 @@ for (const device of DEVICES) {
 		await page.setViewportSize(device.size);
 		await loginToTestAccount(page);
 		await installE2EServerContentOverrideGate(page, 'timeline-send-wide');
-		await page.goto('/dev/timeline?theme=light');
+		await page.goto('/dev/timeline?day=day&theme=light');
 		await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 90_000 });
 
 		const ids = (): Promise<(string | null)[]> =>

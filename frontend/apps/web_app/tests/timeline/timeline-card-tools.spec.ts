@@ -50,7 +50,7 @@ async function shot(page: Page, testInfo: TestInfo, name: string): Promise<void>
 }
 
 async function openTimeline(page: Page): Promise<void> {
-	await page.goto('/dev/timeline');
+	await page.goto('/dev/timeline?day=day');
 	await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
 }
 
