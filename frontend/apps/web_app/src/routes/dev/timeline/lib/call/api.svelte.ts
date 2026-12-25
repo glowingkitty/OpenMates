@@ -68,8 +68,6 @@ export const call = $state<{
 	cameraStream: MediaStream | null;
 	cameraFacing: 'user' | 'environment';
 	cameraPending: boolean;
-	/** Whole seconds since the call went live, for the clock. */
-	elapsed: number;
 }>({
 	status: 'idle',
 	said: [],
@@ -80,8 +78,7 @@ export const call = $state<{
 	error: null,
 	cameraStream: null,
 	cameraFacing: 'environment',
-	cameraPending: false,
-	elapsed: 0
+	cameraPending: false
 });
 
 /** Public error codes the engine reports; anything else reads as "call unavailable". */
@@ -174,8 +171,6 @@ function take(state: VoiceCallState): void {
 	call.cameraStream = state.cameraStream;
 	call.cameraFacing = state.cameraFacing;
 	call.cameraPending = state.cameraPending;
-	// The whole call, silences included; the engine's active seconds are only what is billed.
-	call.elapsed = Math.floor(state.elapsedSeconds || 0);
 	noteCameraError(state.cameraError);
 	call.error = state.error ? errorText(state.error) : cameraErrorText;
 
@@ -240,7 +235,6 @@ function refuse(reason: string): void {
 	refused = true;
 	call.status = 'error';
 	call.error = reason;
-	call.elapsed = 0;
 	call.mood = 'calm';
 	nav.inCall = true;
 	leaveSoon();

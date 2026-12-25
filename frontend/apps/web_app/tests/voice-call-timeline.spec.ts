@@ -27,10 +27,13 @@ const press = (target: Locator, device: { name: string }): Promise<void> => (dev
 
 const heightOf = (line: Locator): Promise<number> => line.evaluate((el: HTMLElement) => el.getBoundingClientRect().height);
 
-const clockSeconds = async (page: Page): Promise<number> => {
-	const [minutes, seconds] = (await page.getByTestId('tl-call-clock').innerText()).split(':').map(Number);
-	return minutes * 60 + seconds;
-};
+/** How far the words may run: the free space between their right end and the content edge of the bar. */
+const freeRightOfWords = (page: Page): Promise<number> =>
+	page.getByTestId('tl-call-bar').evaluate((bar: HTMLElement) => {
+		const lines = bar.querySelector('.lines');
+		if (!lines) throw new Error('the call bar has no lines');
+		return bar.getBoundingClientRect().right - parseFloat(getComputedStyle(bar).paddingRight) - lines.getBoundingClientRect().right;
+	});
 
 /** The words shown fit into the two lines, and a part that does not begin the message says so. */
 const newestWordsAreWhole = (page: Page): Promise<boolean> =>
@@ -143,6 +146,8 @@ for (const device of [...DEVICES, IPAD]) {
 			await expect(bar.getByRole('button').filter({ visible: true }), 'handle, words, camera, hang up: no file button while calls take no files').toHaveCount(4);
 			const emptyHeight = await heightOf(line);
 			expect(emptyHeight).toBeCloseTo(47, 0);
+			await expect(bar, 'no time in the bar').not.toContainText(/\d:\d\d/);
+			expect(await freeRightOfWords(page), 'the words use the whole width').toBeCloseTo(0, 0);
 
 			// Camera on and off again: it fills the page above the bar, the call goes on.
 			await press(page.getByTestId('tl-call-camera-toggle'), device);
@@ -152,10 +157,8 @@ for (const device of [...DEVICES, IPAD]) {
 			await press(page.getByTestId('tl-call-camera-toggle'), device);
 			await expect(page.getByTestId('tl-call-camera')).toHaveCount(0);
 			// The call engine gives up after five seconds without the shared core: outlast that.
-			const before = await clockSeconds(page);
 			// playwright-determinism: allow (the time itself is tested: longer than the five seconds after which the engine gives up)
 			await page.waitForTimeout(6_000);
-			expect((await clockSeconds(page)) - before, 'the clock runs on while nobody speaks').toBeGreaterThanOrEqual(5);
 			await expect(bar).toHaveAttribute('data-status', 'live');
 			await expect(line).toContainText('Listening');
 
@@ -174,6 +177,7 @@ for (const device of [...DEVICES, IPAD]) {
 			await expect(said).toContainText('noodles', { timeout: 30_000 });
 			await expect.poll(() => newestWordsAreWhole(page), { message: 'the newest words are in view' }).toBe(true);
 			expect(await heightOf(line), 'the same as before the first word').toBe(emptyHeight);
+			await expect(bar, 'no time in the bar').not.toContainText(/\d:\d\d/);
 			await picture(page, testInfo, `call-answer-${suffix}`);
 
 			await press(line, device);

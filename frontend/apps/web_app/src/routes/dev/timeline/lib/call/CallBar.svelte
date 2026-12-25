@@ -1,7 +1,8 @@
 <!--
   CallBar: the call while it runs (prototype `callbar()`, pictures cans, tkcall, cam, cfile,
-  tcall, L_call). The message being spoken, at a fixed height of two lines; clock; camera, hang
-  up; the glow underneath. Pull the bar up, tap the handle or tap the message to read the
+  tcall, L_call). The message being spoken, at a fixed height of two lines and over the whole
+  width: no clock (owner's decision of 25 December 2026, the pictures still show one). Camera,
+  hang up; the glow underneath. Pull the bar up, tap the handle or tap the message to read the
   conversation. Mounted by the shell while `nav.inCall`; takes no props.
 -->
 <script lang="ts">
@@ -21,8 +22,6 @@
 	let suppressClick = false;
 	/** A press that began on this bar. */
 	let pressedHere = false;
-
-	const clock = $derived(`${Math.floor(call.elapsed / 60)}:${String(call.elapsed % 60).padStart(2, '0')}`);
 
 	// Answers that stream into the conversation while OpenMates speaks add to the words.
 	$effect(() => {
@@ -111,7 +110,6 @@
 			<Transcript said={call.said.at(-1)} empty={call.status === 'connecting' ? S.connecting : S.listening} />
 		{/if}
 	</div>
-	<span class="clk" data-testid="tl-call-clock">{clock}</span>
 	<div class="bar">
 		<button
 			type="button"
@@ -184,7 +182,6 @@
 	}
 	.said {
 		height: 47px;
-		margin-right: 46px;
 		position: relative;
 		z-index: 2;
 		cursor: pointer;
@@ -199,15 +196,6 @@
 		visibility: hidden;
 		height: 14px;
 		overflow: hidden;
-	}
-	.clk {
-		position: absolute;
-		right: 20px;
-		top: 22px;
-		font-size: 14px;
-		color: var(--mut);
-		z-index: 2;
-		font-variant-numeric: tabular-nums;
 	}
 	.bar {
 		display: flex;
