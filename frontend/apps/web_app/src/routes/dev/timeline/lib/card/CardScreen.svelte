@@ -26,6 +26,7 @@
 	import { input, setBarSmall, showToast } from '../input/inputState.svelte';
 	import { latestAnswer } from '../data/chatContent';
 	import { dayLabel } from '../data/days';
+	import { session } from '../shell/session.svelte';
 	import { loadQuery } from '../shell/urlState';
 	import ArticleOverlay from './ArticleOverlay.svelte';
 	import EmbedOverlay from './EmbedOverlay.svelte';
@@ -527,7 +528,8 @@
 			</div>
 		{/if}
 
-		{#if menu && thread.chat}
+		<!-- Renaming, sharing and deleting wait until the server has confirmed the sign-in. -->
+		{#if menu && thread.chat && session.confirmed}
 			<MoreMenu
 				chat={thread.chat}
 				mode={mode === 'chat' ? 'chat' : 'result'}
@@ -543,7 +545,8 @@
 			{onReport}
 		/>
 		<ArticleOverlay bind:this={article} cardId={card.id} hasChat={!!thread.chat} {onReport} />
-		{#if sheet.open?.kind === 'share'}<ShareSheet chat={sheet.open.chat} title={card.title} />
+		{#if !session.confirmed}<!-- as the menu -->
+		{:else if sheet.open?.kind === 'share'}<ShareSheet chat={sheet.open.chat} title={card.title} />
 		{:else if sheet.open?.kind === 'move'}<MoveSheet chat={sheet.open.chat} />
 		{:else if sheet.open?.kind === 'report'}<ReportSheet />{/if}
 	</section>

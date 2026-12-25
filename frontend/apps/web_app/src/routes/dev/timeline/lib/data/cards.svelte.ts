@@ -27,7 +27,7 @@ import { PROJECTS_CHANGED_EVENT } from '@openmates/ui/src/services/projectBrowse
 import { pickNow, type CardMeta, type TimelineCard, type TimelineSections } from '../core/types';
 import { landed, nav } from '../core/nav.svelte';
 import { visitor } from '../shell/visitor.svelte';
-import { projectOfChat, loadProjects } from './projectList.svelte';
+import { forgetProjects, projectOfChat, loadProjects } from './projectList.svelte';
 import { hashId } from './projectListLinks';
 import { dayKeyOf, dayLabel } from './days';
 import { inSteps, stillGood } from './cardsKept';
@@ -353,17 +353,20 @@ const READ_FAILED = T.chatsUnread;
 /** Shows paged-in chats whose key opens now; locked hidden chats stay out, as in the chat list. */
 async function openLocked(): Promise<void> {
 	for (const [id, chat] of lockedFromServer) {
-		if (await opens(chat)) {
-			lockedFromServer.delete(id);
-			fromServer.set(id, await rowOf(chat));
-		}
+		if (!(await opens(chat))) continue;
+		const row = await rowOf(chat);
+		if (lockedFromServer.get(id) !== chat) continue;
+		lockedFromServer.delete(id);
+		fromServer.set(id, row);
 	}
 }
 
 /** Asks again for the name of paged-in chats that have one but could not show it yet (late key). */
 async function nameLate(): Promise<void> {
 	for (const [id, row] of fromServer) {
-		if (nameless(row)) fromServer.set(id, await rowOf(row.chat));
+		if (!nameless(row)) continue;
+		const again = await rowOf(row.chat);
+		if (fromServer.get(id) === row) fromServer.set(id, again);
 	}
 }
 
@@ -485,6 +488,7 @@ export async function loadOlder(opts: { auto?: boolean } = {}): Promise<void> {
 	if (opts.auto && (!online || Date.now() < olderBlockedUntil)) return;
 	timeline.loadingOlder = true;
 	const offset = serverOffset;
+	const during = run;
 	try {
 		const detail = await new Promise<LoadMoreDetail>((resolve, reject) => {
 			if (!online) {
@@ -509,7 +513,9 @@ export async function loadOlder(opts: { auto?: boolean } = {}): Promise<void> {
 		if (detail.error) throw new Error(detail.error);
 		for (const chat of (detail.chats ?? []).filter(keep)) {
 			if (fromDb.has(chat.chat_id)) continue;
-			if (await opens(chat)) fromServer.set(chat.chat_id, await rowOf(chat));
+			const row = (await opens(chat)) ? await rowOf(chat) : null;
+			if (during !== run) return;
+			if (row) fromServer.set(chat.chat_id, row);
 			else lockedFromServer.set(chat.chat_id, chat);
 		}
 		serverOffset = offset + Math.max(detail.chats?.length ?? 0, SERVER_PAGE_SIZE);
@@ -519,6 +525,7 @@ export async function loadOlder(opts: { auto?: boolean } = {}): Promise<void> {
 		olderBlockedUntil = 0;
 		timeline.error = null;
 	} catch (error) {
+		if (during !== run) return;
 		console.error('[timeline] loading older chats failed:', error);
 		timeline.error = T.olderFailed;
 		olderBlockedUntil = Date.now() + OLDER_RETRY_MS;
@@ -586,6 +593,30 @@ async function loadProjectsCalmly(force: boolean): Promise<void> {
 	await connected();
 	await new Promise((resolve) => setTimeout(resolve, PROJECTS_RETRY_MS));
 	if (started) await reloadProjects();
+}
+
+/** Everything of the account that is held in memory goes: names, cards, projects. Call after stopping. */
+export function forgetTimeline(): void {
+	for (const known of [fromDb, fromServer, lockedFromServer, renamed]) known.clear();
+	hasRun.clear();
+	running = new Set();
+	ranBefore = new Set();
+	serverOffset = SERVER_PAGE_START;
+	serverHasMore = true;
+	scopeTotal = null;
+	firstSyncDone = false;
+	if (debounce) clearTimeout(debounce);
+	debounce = null;
+	forgetProjects();
+	timeline.sections = { past: [], running: [], next: [], forYou: [] };
+	timeline.all = [];
+	timeline.total = null;
+	timeline.error = null;
+	timeline.unread = new Set();
+	timeline.unnamed = new Set();
+	timeline.fresh = null;
+	timeline.complete = false;
+	timeline.ready = false;
 }
 
 /** Starts reading after sign-in; returns a stop function. Safe to call once per mount. */

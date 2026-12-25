@@ -9,6 +9,7 @@ import {
 	startAudioRealtimeTranscription,
 	type AudioRealtimeTranscriptionHandle
 } from '@openmates/ui/src/services/audioRealtimeTranscription';
+import { signInConfirmed } from '../shell/confirmed';
 import { input, showToast } from './inputState.svelte';
 import { S } from './strings';
 
@@ -37,6 +38,8 @@ export const dictation = $state({
 		starting = (async () => {
 			try {
 				stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+				// No sound leaves the device before the server has confirmed the sign-in.
+				if (!(await signInConfirmed())) this.active = false;
 				if (!this.active) {
 					stopStream();
 					return;

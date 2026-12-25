@@ -13,6 +13,7 @@ import { chatSyncService } from '@repo/ui';
 import { NeedsAccountError, visitor } from '../shell/visitor.svelte';
 import { notificationStore, text, userProfile, type Message } from '@repo/ui';
 import { nav } from '../core/nav.svelte';
+import { signInConfirmed } from '../shell/confirmed';
 import { getActiveTeamContextSnapshot, isActiveTeamContext } from '@openmates/ui/src/stores/teamStore';
 import { PATIENCE_MS, sendUntilChecked, type SendTry } from './checkAgain';
 import './finishedBefore';
@@ -250,6 +251,8 @@ export async function sendParts(chatId: string, parts: Part[], hooks: SendHooks 
 	});
 	let over: Promise<unknown> = Promise.resolve();
 	try {
+		// The cards show before the server has confirmed the sign-in; words and files wait for it.
+		if (!(await signInConfirmed())) throw new NotSentError();
 		for (const part of parts) {
 			if (typeof part === 'string') {
 				appendText(editor, part);

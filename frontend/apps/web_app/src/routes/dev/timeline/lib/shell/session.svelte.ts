@@ -2,7 +2,8 @@
  * Sign-in and start of /dev/timeline, self-contained (the main page `routes/+page.svelte` is
  * not mounted here). Mirrors its boot order without changing it:
  *   with a master key the choices kept on this device (`readDeviceChoices`), before anything connects;
- *   local master key + profile -> optimistic auth, then the server check (`checkAuth`);
+ *   local master key + profile -> optimistic auth, the stored cards show, then the server check
+ *   (`checkAuth`), which confirms them or signs out as in the app; what is sent waits for it;
  *   otherwise `initialize()`; IndexedDB + chat keys (`cryptoReady`) in parallel.
  * The WebSocket connects by itself once `authStore.isAuthenticated` is true, and
  * `chatSyncService` starts the phased sync when it connects, so nothing here re-implements
@@ -16,6 +17,8 @@ import {
 	initialize,
 	cryptoReady,
 	getKeyFromStorage,
+	checkAndClearMasterKeyOnLoad,
+	loadUserProfileFromDB,
 	userProfile,
 	setAuthenticatedState,
 	forcedLogoutInProgress,
@@ -23,12 +26,14 @@ import {
 	chatSyncService
 } from '@repo/ui';
 import { bindAccountCore } from './accountCore';
+import { askServer } from './confirmed';
 import { CHOICES_UNREAD, enterTimeline, holdQuestions, readDeviceChoices } from './deviceChoices';
 import { visitor } from './visitor.svelte';
 
 export type Phase = 'checking' | 'signedOut' | 'visiting' | 'signedIn';
 
-export const session = $state<{ phase: Phase; error: string | null }>({ phase: 'checking', error: null });
+/** `confirmed`: the server has said who this is. Until then only what is stored here is shown. */
+export const session = $state<{ phase: Phase; error: string | null; confirmed: boolean }>({ phase: 'checking', error: null, confirmed: false });
 
 // Referenced so the sync service is created before the socket opens (it listens for "open").
 void chatSyncService;
@@ -45,7 +50,10 @@ function watchAuth(): void {
 	unsubscribe?.();
 	unsubscribe = authStore.subscribe((auth) => {
 		if (!auth.isInitialized || auth.isAuthenticated) return;
-		if (session.phase === 'signedIn') session.phase = 'signedOut';
+		if (session.phase === 'signedIn') {
+			session.phase = 'signedOut';
+			session.confirmed = false;
+		}
 		// The next person's choices are not known yet.
 		holdQuestions();
 	});
@@ -69,25 +77,52 @@ export function askLogin(): void {
 	visitor.here = false;
 }
 
+/** Shows what is stored on this device while the server is still asked; `boot` itself reports a failure. */
+function showStored(): void {
+	void cryptoReady.then(
+		() => {
+			if (session.phase === 'checking' && get(authStore).isAuthenticated) session.phase = 'signedIn';
+		},
+		() => undefined
+	);
+}
+
 export async function boot(): Promise<void> {
 	enterTimeline();
 	session.phase = 'checking';
 	session.error = null;
+	session.confirmed = false;
 	visitor.here = false;
+	const answered = askServer();
 	try {
-		if ((await getKeyFromStorage()) && !(await readDeviceChoices())) return refuse();
+		// A key that was not meant to be kept goes first, so nothing of its account shows.
+		await checkAndClearMasterKeyOnLoad();
+		if (await getKeyFromStorage()) {
+			if (!(await readDeviceChoices())) {
+				answered(false);
+				return refuse();
+			}
+			await loadUserProfileFromDB();
+		}
 		const local = await hasLocalAuth();
 		if (local) {
 			if (get(forcedLogoutInProgress)) resetForcedLogoutInProgress();
 			authStore.update((s) => ({ ...s, isAuthenticated: true, isInitialized: true }));
 		}
+		// Before the answer, so that a refused sign-in takes the cards away at that moment.
+		if (local) watchAuth();
 		const auth = local ? checkAuth(undefined, true, true) : initialize();
+		if (local) showStored();
 		const [ok] = await Promise.all([auth, local ? cryptoReady : Promise.resolve()]);
 		// A session without the master key on this device cannot decrypt anything: sign in again.
 		const signedIn = ok && (await hasLocalAuth());
 		if (signedIn) await cryptoReady;
 		visitor.here = !signedIn && !ok && (await (await import('./mayVisit')).mayVisit());
 		session.phase = signedIn ? 'signedIn' : visitor.here ? 'visiting' : 'signedOut';
+		session.confirmed = signedIn || visitor.here;
+		answered(signedIn);
+		// What waited was meant for an account; from here on a visitor asks as one.
+		if (visitor.here) askServer()(true);
 		if (signedIn) bindCore();
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
@@ -95,6 +130,8 @@ export async function boot(): Promise<void> {
 		visitor.here = false;
 		session.error = `Sign-in could not be checked: ${message}`;
 		session.phase = 'signedOut';
+		session.confirmed = false;
+		answered(false);
 	}
 	watchAuth();
 }
@@ -123,5 +160,7 @@ export async function loginSucceeded(detail: LoginSuccessDetail): Promise<void> 
 	setAuthenticatedState();
 	await cryptoReady;
 	session.phase = 'signedIn';
+	session.confirmed = true;
+	askServer()(true);
 	bindCore();
 }

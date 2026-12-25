@@ -49,6 +49,20 @@ function toRef(p: ProjectViewModel): ProjectRef {
 }
 
 let loading: Promise<boolean> | null = null;
+/** Counts sign-outs: a load that began before one must not bring anything back. */
+let visit = 0;
+
+/** After a sign-out: no name of a project stays in memory. */
+export function forgetProjects(): void {
+	visit += 1;
+	loading = null;
+	chatProject = new Map();
+	linked = new Map();
+	projectList.items = [];
+	projectList.ready = false;
+	projectList.error = null;
+	projectIndex.version++;
+}
 
 /**
  * Loads projects, then which chat belongs to which project. The names show as soon as they are
@@ -58,21 +72,26 @@ let loading: Promise<boolean> | null = null;
  */
 export function loadProjects(force = false, say = true): Promise<boolean> {
 	if (loading && !force) return loading;
-	loading = (async () => {
+	const during = visit;
+	const mine = (async () => {
 		try {
 			const projects = await listProjects({ force });
+			if (during !== visit) return false;
 			const refs = projects.map(toRef);
 			projectList.items = [...refs].sort((a, b) => a.name.localeCompare(b.name));
 			projectList.ready = true;
 			const team = get(activeTeamId) ?? null;
 			const links = await readChatLinks(team);
 			if (links && team === (get(activeTeamId) ?? null)) {
-				linked = await byProject(links, refs);
+				const found = await byProject(links, refs);
+				if (during !== visit) return false;
+				linked = found;
 				chatProject = new Map();
 				projectList.error = null;
 				return true;
 			}
 			const chats = await Promise.allSettled(projects.map(chatIdsOfProject));
+			if (during !== visit) return false;
 			const map = new Map<string, ProjectRef>();
 			refs.forEach((ref, i) => {
 				const read = chats[i];
@@ -88,14 +107,18 @@ export function loadProjects(force = false, say = true): Promise<boolean> {
 			projectList.error = null;
 			return true;
 		} catch (error) {
+			if (during !== visit) return false;
 			console.error('[timeline] loading projects failed:', error);
 			if (say) projectList.error = T.projectsFailed;
 			return false;
 		} finally {
-			projectList.ready = true;
-			projectIndex.version++;
-			loading = null;
+			if (during === visit) {
+				projectList.ready = true;
+				projectIndex.version++;
+				loading = null;
+			}
 		}
 	})();
-	return loading;
+	loading = mine;
+	return mine;
 }

@@ -814,6 +814,7 @@
         "timeline/timeline-conversation-touch-webkit.spec.ts",
         "timeline/timeline-first-paint.spec.ts",
         "timeline/timeline-frame.spec.ts",
+        "timeline/timeline-stored-first.spec.ts",
         "timeline/timeline-shell.spec.ts",
         "timeline/timeline-for-you-iphone.spec.ts",
         "timeline/timeline-for-you-laptop.spec.ts",

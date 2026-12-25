@@ -16,7 +16,7 @@
 	import { readUrl, writeUrl, pending, type Overrides } from './urlState';
 	import { projectList } from '../data/projectList.svelte';
 	import { timeline } from '../data/cards.svelte';
-	import { startTimeline } from '../data/source';
+	import { forgetTimeline, startTimeline } from '../data/source';
 	import { startForYou } from '../data/forYou.svelte';
 	import { VIEW_ITEMS } from './views';
 	import TopBar from './TopBar.svelte';
@@ -94,6 +94,18 @@
 	});
 
 	let stopTimeline: (() => void) | null = null;
+	let stopParts: (() => void) | null = null;
+	$effect(() => {
+		if (session.phase === 'signedIn' || !stopTimeline) return;
+		// Signed out, also by the server's answer to cards that were already shown: nothing of them stays.
+		untrack(() => {
+			stopTimeline?.();
+			stopTimeline = null;
+			stopParts?.();
+			stopParts = null;
+			forgetTimeline();
+		});
+	});
 	$effect(() => {
 		// What it reads while starting must not start it again.
 		if (!visiting) return;
@@ -105,8 +117,11 @@
 	});
 	$effect(() => {
 		if (session.phase !== 'signedIn' || stopTimeline) return;
-		const stops = [startTimeline(), startParts()];
-		stopTimeline = () => stops.forEach((stop) => stop());
+		stopTimeline = startTimeline();
+	});
+	// Next and For you may ask the server for something new, so they wait until it knows the person.
+	$effect(() => {
+		if (session.phase === 'signedIn' && session.confirmed) stopParts ??= startParts();
 	});
 
 	// Load-only deep-link requests that need real data first.
@@ -149,6 +164,8 @@
 			window.removeEventListener('resize', onResize);
 			clearInterval(ticking);
 			leaveTimeline();
+			stopParts?.();
+			stopParts = null;
 			stopTimeline?.();
 			stopTimeline = null;
 		};
@@ -193,6 +210,7 @@
 	data-theme={nav.dark ? 'dark' : undefined}
 	data-testid={inside && timeline.ready ? 'tl-ready' : 'tl-root'}
 	data-phase={session.phase}
+	data-confirmed={session.confirmed}
 	data-view={nav.view}
 	role="presentation"
 	ontouchstart={touchStart}
@@ -227,6 +245,9 @@
 					{#if night}<NightScreen />{/if}
 			{:else if nav.view === 'months'}
 				<MonthsView />
+			<!-- What can change something on the server waits until it has said who this is. -->
+			{:else if !session.confirmed}
+				<span class="waiting" role="status" aria-label="Loading"></span>
 			{:else if nav.view === 'projects'}
 				<ProjectsView />
 			{:else if nav.view === 'project'}
@@ -250,10 +271,10 @@
 
 		<div class="bottom" data-testid="tl-bottom">
 			{#if !visiting}<Handle />{/if}
-			{#if nav.inCall && calls && !visiting}<CallBar />{:else}<InputBar />{/if}
+			{#if nav.inCall && calls && !visiting && session.confirmed}<CallBar />{:else}<InputBar />{/if}
 		</div>
 		<FirstScreen />
-		{#if !visiting}<ConversationDrawer />{/if}
+		{#if !visiting && session.confirmed}<ConversationDrawer />{/if}
 	{/if}
 </div>
 
@@ -265,7 +286,7 @@
 	</div>
 {/if}
 
-{#if inside}<AppEvents />{/if}
+{#if inside && session.confirmed}<AppEvents />{/if}
 
 <!-- Outside the root: its own overlay styles, as on the main page, but below the header. -->
 <Notices />

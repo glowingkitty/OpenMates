@@ -5,7 +5,7 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const app = vi.hoisted(() => {
 	vi.stubGlobal('$state', <T>(value: T): T => value);
-	return { order: [] as string[], saved: null as unknown, key: true as boolean, guests: false as boolean, wrote: 0 };
+	return { order: [] as string[], saved: null as unknown, key: true as boolean, guests: false as boolean, leaves: false as boolean, wrote: 0, answer: null as Promise<boolean> | null };
 });
 const profile = writable<Record<string, unknown>>({});
 const auth = writable({ isInitialized: true, isAuthenticated: true });
@@ -35,6 +35,10 @@ vi.mock('./accountCore', () => ({ bindAccountCore: vi.fn() }));
 vi.mock('@repo/ui', () => {
 	const signIn = async () => {
 		app.order.push('sign-in');
+		if (app.answer && !(await app.answer)) {
+			auth.set({ isInitialized: true, isAuthenticated: false });
+			return false;
+		}
 		if (app.key) profile.update((now) => ({ ...now, username: 'sam' }));
 		return app.key;
 	};
@@ -46,6 +50,10 @@ vi.mock('@repo/ui', () => {
 		initialize: signIn,
 		cryptoReady: Promise.resolve(),
 		getKeyFromStorage: async () => (app.key ? {} : null),
+		checkAndClearMasterKeyOnLoad: async () => {
+			if (app.leaves) app.key = false;
+		},
+		loadUserProfileFromDB: async () => profile.update((now) => ({ ...now, ...(app.saved as object) })),
 		get userProfile() {
 			return profile;
 		},
@@ -58,6 +66,7 @@ vi.mock('@repo/ui', () => {
 
 import { modelRoutingRestrictionsForTurn } from '../../../../../../../../packages/ui/src/services/modelRoutingRestrictions';
 import { CHOICES_UNREAD, enterTimeline, leaveTimeline, readDeviceChoices } from './deviceChoices';
+import { signInConfirmed } from './confirmed';
 import { askLogin, boot, loginSucceeded, session } from './session.svelte';
 import { visitor } from './visitor.svelte';
 
@@ -74,6 +83,8 @@ beforeEach(() => {
 	app.saved = { ...CHOICES, username: 'old name', credits: 5 };
 	app.key = true;
 	app.guests = false;
+	app.answer = null;
+	app.leaves = false;
 	profile.set({});
 	vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
@@ -196,4 +207,51 @@ it('the current app gets back what was there, and is never held later', async ()
 	expect(get(profile).disabled_ai_models).toBeUndefined();
 	expect(rules().disabled_ai_models).toEqual([]);
 	expect(app.wrote).toBe(0);
+});
+
+it.each([true, false])('shows what is stored here before the server has answered, then follows its answer (%s)', async (known) => {
+	let say: (known: boolean) => void = () => undefined;
+	app.answer = new Promise((resolve) => (say = resolve));
+	const started = boot();
+	await vi.waitFor(() => expect(session.phase).toBe('signedIn'));
+	expect(session.confirmed).toBe(false);
+	let asked: boolean | null = null;
+	const waiting = signInConfirmed().then((confirmed) => (asked = confirmed));
+	await new Promise((resolve) => setTimeout(resolve, 5));
+	expect(asked).toBeNull();
+	say(known);
+	await Promise.all([started, waiting]);
+	expect(asked).toBe(known);
+	expect(session).toMatchObject({ phase: known ? 'signedIn' : 'signedOut', confirmed: known });
+});
+
+it('a question that waited for a refused account does not go out as a visitor', async () => {
+	let say: (known: boolean) => void = () => undefined;
+	app.answer = new Promise((resolve) => (say = resolve));
+	app.guests = true;
+	const started = boot();
+	await vi.waitFor(() => expect(session.phase).toBe('signedIn'));
+	const waited = signInConfirmed();
+	say(false);
+	await started;
+	expect(await waited).toBe(false);
+	expect(session).toMatchObject({ phase: 'visiting', confirmed: true });
+	expect(await signInConfirmed()).toBe(true);
+});
+
+it.each([
+	['a key', { key: false }],
+	['a key that is meant to be kept', { leaves: true }],
+	['a name in the saved profile', { saved: CHOICES }]
+])('without %s on this device nothing shows before the answer', async (_what, stored) => {
+	let say: (known: boolean) => void = () => undefined;
+	app.answer = new Promise((resolve) => (say = resolve));
+	Object.assign(app, stored);
+	const started = boot();
+	await vi.waitFor(() => expect(app.order).toContain('sign-in'));
+	await new Promise((resolve) => setTimeout(resolve, 5));
+	expect(session).toMatchObject({ phase: 'checking', confirmed: false });
+	say(false);
+	await started;
+	expect(session.phase).toBe('signedOut');
 });

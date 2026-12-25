@@ -17,6 +17,7 @@
 	import Glyph from '../core/Glyph.svelte';
 	import { namesFrom } from '../data/hiddenNames';
 	import { showToast } from '../input/inputState.svelte';
+	import { signInConfirmed } from '../shell/confirmed';
 	import { thread, type ThreadMessage } from './thread.svelte';
 	import { S } from './strings';
 
@@ -45,6 +46,7 @@
 		if (busy || !chatId) return;
 		busy = true;
 		try {
+			if (!(await signInConfirmed())) return;
 			await toggleMessageBookmark(chatId, message.id, 'account');
 		} catch (error) {
 			console.error('[timeline/chat] bookmark failed', error);
