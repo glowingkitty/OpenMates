@@ -56,7 +56,7 @@ MAX_UPLOAD_FILE_BYTES = 50 * 2**20
 # only the files that differ from HEAD (TASK-790: packing every file of the checkout in Python
 # for every run cost a full core per upload on the dev host).
 BASE_CACHE = Path.home() / ".cache" / "openmates-e2b-run"
-BASE_CACHE_KEEP = 2  # newest archives kept per repository
+BASE_CACHE_KEEP = 3  # newest archives kept per repository, shared by all its worktrees
 MAX_PULL_BYTES = 300 * 2**20
 RUNS_LOG = Path.home() / ".local/state/devhost/e2b-runs.jsonl"
 UNAVAILABLE = 75
@@ -121,6 +121,19 @@ def _archive_altered(root: Path, names: set[str]) -> set[str]:
             if out[index + 2] not in (b"unspecified", b"unset")}
 
 
+def cache_name(root: Path) -> str:
+    """One name for a repository and all its worktrees, so equal commits are packed only once.
+
+    Named after the worktree before: 13 copies of 290 MB on the dev disk, several of them
+    byte for byte the same commit (25 Dec 2026).
+    """
+    common = subprocess.run(["git", "-C", str(root), "rev-parse", "--path-format=absolute", "--git-common-dir"],
+                            capture_output=True, text=True, check=True).stdout.strip()
+    folder = Path(common)
+    name = folder.parent.name if folder.name == ".git" else folder.name
+    return re.sub(r"[^A-Za-z0-9._-]", "_", name)
+
+
 def split_upload(root: Path, files: list[str]) -> tuple[Path | None, list[str], list[str]]:
     """(cached HEAD archive or None, files that differ from HEAD, HEAD files to delete after unpacking).
 
@@ -139,14 +152,23 @@ def split_upload(root: Path, files: list[str]) -> tuple[Path | None, list[str], 
     overlay = [rel for rel in files if rel not in head_files or rel in changed]
     remove = sorted(rel for rel in head_files if rel not in wanted)
     BASE_CACHE.mkdir(parents=True, exist_ok=True)
-    base = BASE_CACHE / f"{re.sub(r'[^A-Za-z0-9._-]', '_', root.name)}-{head}.tar.gz"
+    name = cache_name(root)
+    base = BASE_CACHE / f"{name}-{head}.tar.gz"
     if not base.is_file():
         partial = base.with_suffix(f".{os.getpid()}.tmp")
         subprocess.run(["git", "-C", str(root), "-c", "core.compression=1", "archive", "--format=tar.gz",
                         "-o", str(partial), head], check=True)
         partial.replace(base)
-        siblings = sorted(BASE_CACHE.glob(f"{base.name.rsplit('-', 1)[0]}-*.tar.gz"),
-                          key=lambda path: path.stat().st_mtime, reverse=True)
+        # Exact name match: the archives of "shop-refined" are not archives of "shop".
+        own = re.compile(rf"{re.escape(name)}-[0-9a-f]{{40,64}}\.tar\.gz")
+        siblings = []
+        for path in BASE_CACHE.iterdir():
+            try:
+                if own.fullmatch(path.name):
+                    siblings.append((path.stat().st_mtime, path))
+            except FileNotFoundError:
+                continue  # another worktree's run removed it in the meantime
+        siblings = [path for _, path in sorted(siblings, reverse=True)]
         for old in siblings[BASE_CACHE_KEEP:]:
             old.unlink(missing_ok=True)
     else:
@@ -245,6 +267,8 @@ def run(root: Path, rel_cwd: Path, command: str, timeout: int, pull: bool) -> in
     for rel in large:
         say(f"not uploaded (over {MAX_UPLOAD_FILE_BYTES // 2**20} MB): {rel}")
     base, overlay, remove = split_upload(root, files)
+    # Opened now: a run of another worktree may remove the file while this one waits for a slot.
+    base_file = base.open("rb") if base is not None else None
     archive = pack(root, overlay)
     remote_root = f"{REMOTE_BASE}/{root.name}"
     remote_cwd = str(Path(remote_root) / rel_cwd)
@@ -263,8 +287,9 @@ def run(root: Path, rel_cwd: Path, command: str, timeout: int, pull: bool) -> in
         try:
             quoted = shlex.quote(remote_root)
             unpack = f"mkdir -p {quoted}"
-            if base is not None:
-                sbx.files.write(f"{STAGING}/e2b-run-base.tgz", base.read_bytes())
+            if base_file is not None:
+                with base_file:
+                    sbx.files.write(f"{STAGING}/e2b-run-base.tgz", base_file.read())
                 unpack += f" && tar -xzf {STAGING}/e2b-run-base.tgz -C {quoted}"
             sbx.files.write(f"{STAGING}/e2b-run-src.tgz", archive)
             unpack += f" && tar -xzf {STAGING}/e2b-run-src.tgz -C {quoted}"

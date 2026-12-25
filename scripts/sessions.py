@@ -3086,6 +3086,14 @@ def _integration_checkout_landed(path: Path, target_ref: str) -> bool:
     return integration_checkout_landed(path, target_ref)
 
 
+def _deploy_scaffolding_only(path: Path, ignored: list[str]) -> bool:
+    try:
+        from scripts.integration_checkout_expiry import deploy_scaffolding_only
+    except ModuleNotFoundError:
+        from integration_checkout_expiry import deploy_scaffolding_only
+    return deploy_scaffolding_only(path, ignored, ENV_FILE)
+
+
 def _is_integration_worktree_path(path: Path) -> bool:
     """Return whether path is a direct managed disposable integration checkout."""
     if ".." in path.parts:
@@ -5110,12 +5118,14 @@ def _hard_expiry_record_is_safely_disposable(record: dict) -> tuple[bool, str]:
             landed = _is_integration_worktree_path(path) and _integration_checkout_landed(path, target_ref)
             if not landed:
                 return False, "unique_changes"
-        if any(
-            Path(name).name not in WORKTREE_EXPIRY_REPRODUCIBLE_DIRS
+        unique = [
+            name for name in _expiry_ignored_roots(path)
+            if Path(name).name not in WORKTREE_EXPIRY_REPRODUCIBLE_DIRS
             or not (path / name).is_dir()
             or (path / name).is_symlink()
-            for name in _expiry_ignored_roots(path)
-        ):
+        ]
+        # The deploy's own links and generated files in a landed checkout are not work.
+        if unique and not (landed and _deploy_scaffolding_only(path, unique)):
             return False, "unique_ignored_files"
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
         return False, "inspection_failed"

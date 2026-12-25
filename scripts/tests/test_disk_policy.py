@@ -69,6 +69,7 @@ def test_dev_engines_take_their_numbers_from_the_policy(dev):
     assert host_disk_cleanup.TMP_MAX_AGE_DAYS == rule("tmp-scratch")["max_age_days"]
     assert host_disk_cleanup.RECOVERY_MAX_AGE_DAYS == rule("recovery-archives")["max_age_days"]
     assert host_disk_cleanup.RUST_IDLE_HOURS == rule("rust-idle")["max_age_hours"]
+    assert host_disk_cleanup.AI_TEST_USER_MEDIA_MAX_AGE_DAYS == rule("ai-test-user-media")["max_age_days"]
     caps = host_disk_usage.caps(ROOT.parent)
     assert caps["rust"] == rule("rust-budget")["budget_gb"] * 1000 ** 3
     assert caps["worktrees"] == rule("worktree-rebuildables-budget")["budget_gb"] * 1000 ** 3

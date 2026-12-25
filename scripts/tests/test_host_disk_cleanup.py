@@ -218,6 +218,26 @@ def test_packed_checkout_copies_of_e2b_run_go_after_two_hours(tmp_path):
     assert fresh.exists() and uploads.is_dir()
 
 
+def test_old_recordings_of_ai_test_users_go_and_reports_stay(tmp_path):
+    runs = tmp_path / ".openmates/ai-test-users"
+    old = _make(runs / "20261120-143143/prod/traveller", cleanup.AI_TEST_USER_MEDIA_MAX_AGE_DAYS + 1)
+    video = old / "video.webm"
+    (old / "data.bin").rename(video)
+    report_file = old / "result.json"
+    report_file.write_text("{}")
+    os.utime(report_file, (1, 1))
+    recent = _make(runs / "20261224-143143", 1) / "video.webm"
+    (recent.parent / "data.bin").rename(recent)
+    outside = _make(runs / "secrets", 90) / "code.png"
+    (outside.parent / "data.bin").rename(outside)
+
+    report = cleanup.run(tmp_path / "tmp", tmp_path / "recovery", apply=True,
+                         repository=tmp_path / "repo", cache_root=tmp_path / ".cache")
+    assert [(Path(item["path"]), item["category"]) for item in report["deleted"]] == [
+        (video, "ai_test_user_media")]
+    assert report_file.exists() and recent.exists() and outside.exists()
+
+
 def test_sibling_recovery_archive_folder_follows_recovery_retention(tmp_path):
     recovery = tmp_path / ".openmates-worktree-recovery"
     recovery.mkdir()

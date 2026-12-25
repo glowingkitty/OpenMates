@@ -89,6 +89,12 @@ def inspect_references() -> set[str]:
     return found
 
 
+def container_references(docker_root: Path) -> set[str]:
+    """Container layer folders of the layer store, without its image layers."""
+    return {value for entry in (docker_root / "image/overlay2/layerdb/mounts").glob("*")
+            for name in ("mount-id", "init-id") if (value := _read(entry / name))}
+
+
 def buildkit_references(docker_root: Path, names: set[str]) -> set[str]:
     """Layer folder names that BuildKit's metadata (databases, executor state) mentions.
 
@@ -137,12 +143,23 @@ def _newest_mtime(folder: Path) -> float:
 
 
 def _tree_bytes(path: Path) -> int:
+    """Blocks used under path on its own filesystem.
+
+    A running container's layers are mounted again at overlay2/<id>/merged; following
+    that mount counted every running image twice (about 18 GB, 25 Dec 2026).
+    """
+    try:
+        device = path.lstat().st_dev
+    except OSError:
+        return 0
     total, pending = 0, [path]
     while pending:
         current = pending.pop()
         try:
             info = current.lstat()
         except OSError:
+            continue
+        if info.st_dev != device:
             continue
         total += info.st_blocks * 512
         if stat.S_ISDIR(info.st_mode):
@@ -202,9 +219,16 @@ def run(apply: bool, docker_root: Path = DOCKER_ROOT, now: float | None = None,
     now = time.time() if now is None else now
     names = {entry.name for entry in (docker_root / "overlay2").iterdir()
              if entry.name != "l" and entry.is_dir()}
+    kept_only_by: dict[str, set[str]] = {}
     if references is None:
-        references = layerdb_references(docker_root) | inspect_references()
-        references |= buildkit_references(docker_root, names)
+        used = inspect_references() | container_references(docker_root)
+        listed, built = layerdb_references(docker_root), buildkit_references(docker_root, names)
+        references = used | listed | built
+        # Folders no image or container uses, by what still names them. Reported only: Docker
+        # may hold a listed layer in memory, and BuildKit's files can name deleted snapshots.
+        idle = names - with_lower_layers(docker_root, used)
+        listed, built = (with_lower_layers(docker_root, found) & idle for found in (listed, built))
+        kept_only_by = {"layer_store": listed - built, "buildkit": built - listed, "both": listed & built}
     references = with_lower_layers(docker_root, references)
     if not references:
         raise RuntimeError("No referenced Docker layers found; refusing to treat every layer as orphaned")
@@ -215,6 +239,10 @@ def run(apply: bool, docker_root: Path = DOCKER_ROOT, now: float | None = None,
     report = {"apply": apply, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now)),
               "layer_folders": total, "referenced": len(references),
               "orphans": len(orphans), "orphan_bytes": sum(item["bytes"] for item in orphans),
+              "kept_without_image_or_container": {
+                  source: {"layers": len(found),
+                           "bytes": sum(_tree_bytes(docker_root / "overlay2" / name) for name in found)}
+                  for source, found in kept_only_by.items()},
               "removed_layers": 0, "removed_bytes": 0, "failures": [],
               "logs": oversized_logs(docker_root), "journal": None}
     if apply:

@@ -26,6 +26,7 @@ from pathlib import Path
 # Commits searched for a matching patch after the checkout's HEAD.
 PATCH_SEARCH_LIMIT = 600
 GIT_TIMEOUT = 120
+GENERATED_TOKENS = "frontend/packages/ui/src/tokens/generated"
 
 
 def _git(cwd: Path, *args: str, stdin: bytes | None = None) -> tuple[int, bytes]:
@@ -55,6 +56,28 @@ def _patch_id(cwd: Path, diff: bytes) -> str:
         return ""
     _code, out = _git(cwd, "patch-id", "--stable", stdin=diff)
     return out.decode().split()[0] if out.split() else ""
+
+
+def deploy_scaffolding_only(path: Path, ignored: list[str], env_file: Path) -> bool:
+    """True when the ignored entries are only what the deploy itself puts into its checkout.
+
+    These are the link to the shared .env, a logs/ folder that holds nothing but links, and
+    the generated design tokens. Expiry counted them as unique files, so no landed deploy
+    checkout ever left the dev disk (0.6 GB each, 25 Dec 2026).
+    """
+    for name in ignored:
+        entry = path / name
+        if name == ".env":
+            if not entry.is_symlink() or entry.resolve() != env_file.resolve():
+                return False
+        elif name == "logs":
+            if entry.is_symlink() or any(
+                not item.is_symlink() and not item.is_dir() for item in entry.rglob("*")
+            ):
+                return False
+        elif name != GENERATED_TOKENS or entry.is_symlink():
+            return False
+    return True
 
 
 def source_lane(path: Path) -> Path | None:

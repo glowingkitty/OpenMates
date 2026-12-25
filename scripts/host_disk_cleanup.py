@@ -21,6 +21,8 @@ Also applies the approved retention rule (age by mtime, never while in use):
     use. Shared tool caches (pip, uv, ms-playwright, ...) are never touched.
   * packed checkout copies that e2b-run keeps in ~/.cache/openmates-e2b-run,
     untouched for E2B_UPLOAD_MAX_AGE_HOURS; the next run packs them again.
+  * videos and pictures of AI test user runs in ~/.openmates/ai-test-users older than
+    AI_TEST_USER_MEDIA_MAX_AGE_DAYS; reports, run records and secrets stay.
   * generated product-runtime translations older than one day, preserving the
     runtime checkout's commit and every container bind mount.
 
@@ -61,6 +63,8 @@ RUST_IDLE_HOURS = disk_policy.rule(_POLICY, "rust-idle")["max_age_hours"]
 CACHE_SCRATCH_MAX_AGE_DAYS = disk_policy.rule(_POLICY, "session-cache-scratch")["max_age_days"]
 E2B_UPLOAD_MAX_AGE_HOURS = disk_policy.rule(_POLICY, "e2b-run-uploads")["max_age_hours"]
 E2B_UPLOAD_CACHE = "openmates-e2b-run"
+AI_TEST_USER_MEDIA_MAX_AGE_DAYS = disk_policy.rule(_POLICY, "ai-test-user-media")["max_age_days"]
+AI_TEST_USER_RUN_RE = re.compile(r"^[0-9]{8}-[0-9]{6}(?:-[A-Za-z0-9._-]+)?$")
 TRANSLATION_MAX_AGE_DAYS = disk_policy.rule(_POLICY, "runtime-translations")["max_age_days"]
 TRANSLATION_ARTIFACT_RE = re.compile(r"([0-9a-f]{40})-v[0-9]+")
 SESSION_SCRATCH_RE = re.compile(r"^[0-9a-f]{4}-[A-Za-z0-9._-]+$")
@@ -246,6 +250,18 @@ def _retention_candidates(repository: Path, cache_root: Path, now: float,
     return found
 
 
+def _ai_test_user_media(runs: Path, now: float) -> list[tuple[Path, str, float, None]]:
+    """Recordings inside dated run folders only; every other file there is left alone."""
+    if not runs.is_dir() or runs.is_symlink():
+        return []
+    cutoff = now - AI_TEST_USER_MEDIA_MAX_AGE_DAYS * 86400
+    return [(path, "ai_test_user_media", cutoff, None)
+            for run_dir in sorted(runs.iterdir())
+            if AI_TEST_USER_RUN_RE.match(run_dir.name) and run_dir.is_dir() and not run_dir.is_symlink()
+            for path in sorted(run_dir.rglob("*"))
+            if path.suffix.lower() in PROOF_MEDIA_SUFFIXES and path.is_file() and not path.is_symlink()]
+
+
 def _scan(path: Path, cutoff: float) -> tuple[bool, int]:
     """Return (stale, bytes). Stops at the first entry newer than cutoff."""
     total = 0
@@ -309,8 +325,9 @@ def run(tmp_root: Path, recovery_root: Path, *, apply: bool, now: float | None =
         if references is None:
             report["skipped"]["queue_unreadable"] = 1
         cargo = _cargo_paths(uid) if cargo_paths is None else cargo_paths
-        jobs = _retention_candidates(repository, cache_root or Path.home() / ".cache",
-                                     now, references)
+        cache = cache_root or Path.home() / ".cache"
+        jobs = _retention_candidates(repository, cache, now, references)
+        jobs += _ai_test_user_media(cache.parent / ".openmates/ai-test-users", now)
     work = [(p, c, cut, None) for p, c, cut in _candidates(tmp_root, recovery_root, now, uid)]
     if repository is not None:
         jobs = _translation_candidates(repository, now) + jobs

@@ -4,6 +4,7 @@
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 import tarfile
@@ -103,3 +104,31 @@ def test_upload_is_cached_head_archive_plus_changed_files(tmp_path, monkeypatch)
     stamp = base.stat().st_mtime_ns
     assert e2b_run.split_upload(root, files)[0] == base and base.stat().st_mtime_ns >= stamp
     assert len(list((tmp_path / "cache").glob("*.tar.gz"))) == 1
+
+
+# contract-test: tooling
+def test_worktrees_of_a_repository_share_one_packed_copy_and_the_newest_stay(tmp_path, monkeypatch):
+    cache = tmp_path / "cache"
+    monkeypatch.setattr(e2b_run, "BASE_CACHE", cache)
+    root = tmp_path / "repo"
+    root.mkdir()
+    git = ["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@example.org"]
+    subprocess.run(["git", "init", "-q", str(root)], check=True)
+    (root / "a.txt").write_text("0")
+    subprocess.run([*git, "add", "-A"], check=True)
+    subprocess.run([*git, "commit", "-qm", "base"], check=True)
+    lane = tmp_path / "agent-1a2b"
+    subprocess.run([*git, "worktree", "add", "-q", "--detach", str(lane)], check=True)
+    base = e2b_run.split_upload(root, ["a.txt"])[0]
+    assert e2b_run.split_upload(lane, ["a.txt"])[0] == base
+    assert [path.name for path in cache.iterdir()] == [base.name]
+    other = cache / f"repo-other-{'a' * 40}.tar.gz"
+    other.write_bytes(b"another repository")
+    os.utime(other, (1, 1))
+    for number in range(1, e2b_run.BASE_CACHE_KEEP + 2):
+        os.utime(base, (number, number))
+        (root / "a.txt").write_text(str(number))
+        subprocess.run([*git, "commit", "-qam", str(number)], check=True)
+        base = e2b_run.split_upload(root, ["a.txt"])[0]
+    assert base.exists() and other.exists()
+    assert len(list(cache.iterdir())) == e2b_run.BASE_CACHE_KEEP + 1

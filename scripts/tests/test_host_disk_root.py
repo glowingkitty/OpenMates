@@ -168,3 +168,39 @@ def test_lower_chain_of_kept_layers_is_kept(tmp_path):
     (top / "lower").write_text("l/BBB")
     (root / "overlay2" / _name("b") / "lower").write_text("l/AAA")
     assert tool.with_lower_layers(root, {_name("c")}) == {_name("a"), _name("b"), _name("c")}
+
+
+def test_layers_kept_without_image_or_container_are_reported_by_source(tmp_path, monkeypatch):
+    root = _docker_root(tmp_path)
+    for char, chain in (("a", "used"), ("b", "leaked")):
+        _layer(root, _name(char), OLD)
+        entry = root / "image/overlay2/layerdb/sha256" / chain
+        entry.mkdir(parents=True)
+        (entry / "cache-id").write_text(_name(char))
+    _layer(root, _name("c"), OLD)
+    (root / "buildkit").mkdir()
+    (root / "buildkit/metadata_v2.db").write_bytes(b"old " + _name("c").encode())
+    monkeypatch.setattr(tool, "inspect_references", lambda: {_name("a")})
+    monkeypatch.setattr(tool.subprocess, "run", lambda *_args, **_: _Done())
+    report = tool.run(True, root, NOW)
+    kept = report["kept_without_image_or_container"]
+    assert {source: item["layers"] for source, item in kept.items()} == {
+        "layer_store": 1, "buildkit": 1, "both": 0}
+    assert kept["layer_store"]["bytes"] > 0 and kept["buildkit"]["bytes"] > 0
+    assert report["orphans"] == 0
+    assert all((root / "overlay2" / _name(char)).is_dir() for char in "abc")
+
+
+def test_sizes_stay_on_the_filesystem_of_the_measured_folder(tmp_path, monkeypatch):
+    folder = _layer(_docker_root(tmp_path), _name("a"), OLD)
+    alone = tool._tree_bytes(folder)
+    (folder / "merged").mkdir()
+    (folder / "merged" / "file").write_bytes(b"x" * 65536)
+    real = Path.lstat
+
+    class Mounted:
+        def __init__(self, info):
+            self.st_dev, self.st_blocks, self.st_mode = info.st_dev + 1, info.st_blocks, info.st_mode
+
+    monkeypatch.setattr(Path, "lstat", lambda path: Mounted(real(path)) if "merged" in path.parts else real(path))
+    assert tool._tree_bytes(folder) == alone
