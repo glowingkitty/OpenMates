@@ -4,8 +4,11 @@
 // serves one built web app (adapter-static output) on the CI runner under the
 // app's own host name, so the unmodified Debug app in the simulator loads it with
 // its service worker exactly as it loads the dev web app. The runner's /etc/hosts
-// points the OpenMates host names here, so nothing reaches a real server: API
-// calls get 503 (a signed-out start screen needs no API).
+// points the OpenMates host names here, so nothing reaches a real server. Three API
+// questions of a signed-out start are answered as the official server answers them:
+// nobody is signed in, and free questions are available. Without these the main page
+// rightly opens the login instead of the start screen this check measures. Every
+// other API call gets 503.
 //
 // Usage: node apple_real_app_start_server.mjs <site-dir-or-symlink> <cert.pem> <key.pem> [port]
 // The site directory is resolved on every request, so the script switches the
@@ -45,7 +48,39 @@ const TYPES = {
 	'.mp4': 'video/mp4'
 };
 
+const FREE_USAGE = {
+	active: true,
+	can_send_text: true,
+	reset_at: '2099-01-01T00:00:00Z',
+	cta: 'signup',
+	daily_remaining_percent: 100
+};
+/** What a signed-out start asks the API: method, path and the official server's answer. */
+const API_ANSWERS = {
+	'POST /v1/auth/session': { success: false, message: 'Not logged in', token_refresh_needed: false, require_invite_code: false },
+	'GET /v1/settings/server-status': {
+		is_self_hosted: false,
+		payment_enabled: true,
+		server_edition: 'development',
+		domain: WEB_HOST,
+		ai_models_configured: true,
+		anonymous_free_usage: FREE_USAGE
+	},
+	'GET /v1/anonymous/free-usage/status': FREE_USAGE
+};
+
 let requests = 0;
+
+/** The page and the API have different host names, so the browser needs these on every answer. */
+function crossOrigin(req) {
+	return {
+		'Access-Control-Allow-Origin': req.headers.origin ?? `https://${WEB_HOST}`,
+		'Access-Control-Allow-Credentials': 'true',
+		'Access-Control-Allow-Methods': 'GET, POST, OPTIONS',
+		'Access-Control-Allow-Headers': req.headers['access-control-request-headers'] ?? 'Content-Type',
+		Vary: 'Origin'
+	};
+}
 
 function send(res, status, file) {
 	const type = TYPES[extname(file).toLowerCase()] ?? 'application/octet-stream';
@@ -68,6 +103,16 @@ createServer({ cert: readFileSync(cert), key: readFileSync(key) }, (req, res) =>
 		console.log(`${new Date(began).toISOString()} ${res.statusCode} ${Date.now() - began}ms ${host} ${path}`);
 	});
 	if (host !== WEB_HOST || path.startsWith('/v1/')) {
+		const asked = req.method === 'OPTIONS' ? req.headers['access-control-request-method'] : req.method;
+		const answer = API_ANSWERS[`${asked} ${path}`];
+		if (answer) {
+			req.resume();
+			const headers = { ...crossOrigin(req), 'Cache-Control': 'no-store' };
+			if (req.method === 'OPTIONS') return res.writeHead(204, headers).end();
+			res.writeHead(200, { ...headers, 'Content-Type': 'application/json' });
+			res.end(JSON.stringify(answer));
+			return;
+		}
 		res.writeHead(503, { 'Content-Type': 'text/plain' });
 		res.end('runner-local start check: no backend');
 		return;
