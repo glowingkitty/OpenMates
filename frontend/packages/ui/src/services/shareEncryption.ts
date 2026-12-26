@@ -26,6 +26,7 @@ import { rustDecryptShareKeyBlob, rustGenerateShareKeyBlob } from "./rustCore/cr
 export type ShareDuration =
   | 0
   | 60
+  | 600
   | 3600
   | 86400
   | 604800

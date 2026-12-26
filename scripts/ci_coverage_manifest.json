@@ -919,6 +919,7 @@
         "pii-slow-detector-send.spec.ts",
         "pii-placeholder-rewrite.spec.ts",
         "share-chat-flow.spec.ts",
+        "share-chat-stop.spec.ts",
         "source-quote-verification.spec.ts",
         "stop-new-chat-draft.spec.ts",
         "tasks-chat-settings-parity.spec.ts",

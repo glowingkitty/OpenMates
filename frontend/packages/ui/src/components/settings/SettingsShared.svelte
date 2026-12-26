@@ -19,6 +19,8 @@
     import { activeChatStore } from '../../stores/activeChatStore';
     import { chatMetadataCache, type DecryptedChatMetadata } from '../../services/chatMetadataCache';
     import { chatSyncService } from '../../services/chatSyncService';
+    import { stopChatSharing } from '../../services/stopChatSharing';
+    import { notificationStore } from '../../stores/notificationStore';
     import { get } from 'svelte/store';
     import type { Chat } from '../../types/chat';
 
@@ -145,44 +147,8 @@
         try {
             console.debug('[SettingsShared] Unsharing chat:', chatId);
             
-            // Update IndexedDB: set is_private = true and is_shared = false
-            const chat = await chatDB.getChat(chatId);
-            if (chat) {
-                // Update chat with new sharing status
-                await chatDB.updateChat({
-                    ...chat,
-                    is_private: true,
-                    is_shared: false
-                });
-                console.debug('[SettingsShared] Updated chat in IndexedDB:', chatId);
-            }
-            
-            // Send request to server to set is_private = true and is_shared = false
-            const { getApiEndpoint } = await import('../../config/api');
-            const response = await fetch(getApiEndpoint('/v1/share/chat/unshare'), {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'Accept': 'application/json',
-                    'Origin': window.location.origin
-                },
-                body: JSON.stringify({
-                    chat_id: chatId
-                }),
-                credentials: 'include'
-            });
-            
-            if (!response.ok) {
-                const errorData = await response.json().catch(() => ({ detail: 'Unknown error' }));
-                console.error('[SettingsShared] Failed to unshare chat on server:', errorData);
-                // Still remove from list locally even if server request fails
-            } else {
-                const data = await response.json();
-                if (data.success) {
-                    console.debug('[SettingsShared] Successfully unshared chat on server:', chatId);
-                }
-            }
-            
+            await stopChatSharing(chatId);
+
             // Invalidate metadata cache for this chat
             chatMetadataCache.invalidateChat(chatId);
             
@@ -199,6 +165,7 @@
             console.debug('[SettingsShared] Chat unshared:', chatId);
         } catch (error) {
             console.error('[SettingsShared] Error unsharing chat:', error);
+            notificationStore.error($text('settings.share.stop_sharing_failed'));
         }
     }
     

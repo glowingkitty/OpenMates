@@ -18514,6 +18514,9 @@
       "untitled_chat": {
         "text": "Cuộc trò chuyện chưa có tiêu đề"
       },
+      "stop_sharing_failed": {
+        "text": "Không thể ngừng chia sẻ. Liên kết có thể vẫn hoạt động. Vui lòng thử lại."
+      },
       "unshare": {
         "text": "Ngừng chia sẻ"
       },

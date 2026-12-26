@@ -92,6 +92,10 @@ assertions:
     type: behavior
     must: Shared-chat viewers see read-only chat settings that hide owner-only community, password, expiration, and stop-sharing controls while preserving explicit copy, QR, URL reveal, and download actions where the original link is available.
     depends_on: [models.SharedViewerControls, examples.shared_viewer]
+  - id: chat-share-settings.stop-sharing-closes-link
+    type: behavior
+    must: Stop sharing closes the link on the server first, so it no longer opens for anyone; only after the server confirmed is the chat shown as not shared. When the server does not confirm, the owner is told and the chat stays shown as shared. No waiting share update may open the link again.
+    depends_on: [models.ShareGeneratedControls, examples.stop_sharing]
   - id: chat-share-settings.shared-link-open
     type: behavior
     must: Valid shared chat links open readable shared chat content for logged-out or recipient users, including application preview handoff where present, while stale or invalid shared links show an invalid-link error instead of decrypted dummy content.
@@ -118,4 +122,4 @@ applies_to:
 
 examples:
   file: examples.yml
-  required_groups: [shell_navigation, generated_controls, shared_viewer, shared_link_open]
+  required_groups: [shell_navigation, generated_controls, stop_sharing, shared_viewer, shared_link_open]

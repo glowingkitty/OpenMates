@@ -24165,6 +24165,9 @@
       "untitled_chat": {
         "text": "Untitled chat"
       },
+      "stop_sharing_failed": {
+        "text": "Sharing could not be stopped. The link may still work. Please try again."
+      },
       "unshare": {
         "text": "Unshare"
       },

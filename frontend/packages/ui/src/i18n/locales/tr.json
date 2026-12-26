@@ -18514,6 +18514,9 @@
       "untitled_chat": {
         "text": "Başlıksız sohbet"
       },
+      "stop_sharing_failed": {
+        "text": "Paylaşım durdurulamadı. Bağlantı hâlâ çalışıyor olabilir. Lütfen tekrar dene."
+      },
       "unshare": {
         "text": "Paylaşmayı durdur"
       },

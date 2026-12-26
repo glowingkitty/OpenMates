@@ -18514,6 +18514,9 @@
       "untitled_chat": {
         "text": "Chat zonder titel"
       },
+      "stop_sharing_failed": {
+        "text": "Delen kon niet worden gestopt. De link werkt mogelijk nog. Probeer het opnieuw."
+      },
       "unshare": {
         "text": "Stoppen met delen"
       },

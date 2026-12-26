@@ -18541,6 +18541,9 @@
       "untitled_chat": {
         "text": "Chat sans titre"
       },
+      "stop_sharing_failed": {
+        "text": "Impossible d’arrêter le partage. Le lien fonctionne peut-être encore. Réessaie."
+      },
       "unshare": {
         "text": "Ne plus partager"
       },

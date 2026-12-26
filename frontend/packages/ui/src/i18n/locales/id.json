@@ -18514,6 +18514,9 @@
       "untitled_chat": {
         "text": "Obrolan tanpa judul"
       },
+      "stop_sharing_failed": {
+        "text": "Berbagi tidak dapat dihentikan. Tautan mungkin masih berfungsi. Silakan coba lagi."
+      },
       "unshare": {
         "text": "Berhenti berbagi"
       },

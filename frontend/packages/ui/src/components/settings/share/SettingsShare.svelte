@@ -34,6 +34,7 @@
     import { embedPreviewRegistry } from '../../../services/embedPreviewRegistry';
     import { copyToClipboard } from '../../../utils/clipboardUtils';
     import { getApiEndpoint } from '../../../config/api';
+    import { notificationStore } from '../../../stores/notificationStore';
     import { getSharedChatUrl } from '../../../services/sharedChatKeyStorage';
     import {
         generateShortUrlParts,
@@ -1000,25 +1001,15 @@
         if (!chatId || isEmbedSharing) return;
 
         try {
-            const { chatDB } = await import('../../../services/db');
-            const chat = await chatDB.getChat(chatId);
-            if (!chat) return;
-
-            await chatDB.updateChat({
-                ...chat,
-                is_shared: false,
-                is_private: true,
-                share_pii: false,
-                share_highlights: false,
-                encrypted_shared_short_url: null,
-            });
+            const { stopChatSharing } = await import('../../../services/stopChatSharing');
+            await stopChatSharing(chatId);
             resetGeneratedState();
             currentChatId = chatId;
             autoRestoreSuppressedChatId = chatId;
-            window.dispatchEvent(new CustomEvent('chatSharingStopped', { detail: { chat_id: chatId } }));
             console.debug('[SettingsShare] Stopped sharing chat:', chatId);
         } catch (error) {
             console.error('[SettingsShare] Error stopping chat sharing:', error);
+            notificationStore.error($text('settings.share.stop_sharing_failed'));
         }
     }
 

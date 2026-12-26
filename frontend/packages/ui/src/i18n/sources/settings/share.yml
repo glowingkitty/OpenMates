@@ -727,6 +727,31 @@ untitled_chat:
   he: "צ'אט ללא כותרת"
   verified_by_human: []
 
+stop_sharing_failed:
+  context: Error message shown when the server did not confirm that a shared link was closed
+  en: Sharing could not be stopped. The link may still work. Please try again.
+  de: Das Teilen konnte nicht beendet werden. Der Link funktioniert möglicherweise noch. Bitte versuche es erneut.
+  zh: 无法停止共享。链接可能仍然有效。请重试。
+  es: No se pudo dejar de compartir. Es posible que el enlace siga funcionando. Inténtalo de nuevo.
+  fr: Impossible d’arrêter le partage. Le lien fonctionne peut-être encore. Réessaie.
+  pt: Não foi possível parar de compartilhar. O link ainda pode funcionar. Tente novamente.
+  ru: Не удалось прекратить общий доступ. Ссылка может всё ещё работать. Попробуйте ещё раз.
+  ja: 共有を停止できませんでした。リンクはまだ有効な可能性があります。もう一度お試しください。
+  ko: 공유를 중지하지 못했습니다. 링크가 아직 작동할 수 있습니다. 다시 시도해 주세요.
+  it: Impossibile interrompere la condivisione. Il link potrebbe funzionare ancora. Riprova.
+  tr: Paylaşım durdurulamadı. Bağlantı hâlâ çalışıyor olabilir. Lütfen tekrar dene.
+  vi: Không thể ngừng chia sẻ. Liên kết có thể vẫn hoạt động. Vui lòng thử lại.
+  id: Berbagi tidak dapat dihentikan. Tautan mungkin masih berfungsi. Silakan coba lagi.
+  pl: Nie udało się zakończyć udostępniania. Link może nadal działać. Spróbuj ponownie.
+  nl: Delen kon niet worden gestopt. De link werkt mogelijk nog. Probeer het opnieuw.
+  ar: تعذّر إيقاف المشاركة. قد يظل الرابط يعمل. يُرجى المحاولة مرة أخرى.
+  hi: साझाकरण बंद नहीं किया जा सका। लिंक अब भी काम कर सकता है। कृपया फिर से प्रयास करें।
+  th: ไม่สามารถหยุดแชร์ได้ ลิงก์อาจยังใช้งานได้ โปรดลองอีกครั้ง
+  cs: Sdílení se nepodařilo ukončit. Odkaz může stále fungovat. Zkuste to prosím znovu.
+  sv: Det gick inte att sluta dela. Länken kan fortfarande fungera. Försök igen.
+  he: לא ניתן היה להפסיק את השיתוף. ייתכן שהקישור עדיין פועל. נסו שוב.
+  verified_by_human: []
+
 unshare:
   context: Button/action to unshare a chat
   en: Unshare

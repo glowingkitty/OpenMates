@@ -774,7 +774,7 @@ specifications:
     version: 1
     status: draft
     path: features/chat-share-settings
-    fingerprint: d91acce2502d2c65846a0a4cf99e69d523d650598f79be93c215183752f3b64f
+    fingerprint: c2fa483685db4c25bf28648755bf415cac661a963bb1330dc23ad7bfb2a56ff5
     required_applies_to:
     - gui.web
     - gui.apple
@@ -10905,6 +10905,14 @@ assertions:
     specification_id: feature.chat-share-settings
     type: behavior
     fingerprint: 49d50a7b9924b2f1c4a0ae009371cb1131ca313e27210fdd89168a479d38bf3d
+    required_applies_to:
+    - gui.web
+    - gui.apple
+  chat-share-settings.stop-sharing-closes-link:
+    specification: feature.chat-share-settings@1
+    specification_id: feature.chat-share-settings
+    type: behavior
+    fingerprint: 0e046fe48240d65c35bfaf8677b7434cbab7fb0ca4a3e832b5a58283ce0d5d4a
     required_applies_to:
     - gui.web
     - gui.apple

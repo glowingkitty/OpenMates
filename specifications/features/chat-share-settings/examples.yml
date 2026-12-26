@@ -22,6 +22,14 @@ generated_controls:
     given: {chat_type: private_owned, action: show_qr_code}
     expect: {qr_region_focused: true, qr_region_near_viewport_center: true}
 
+stop_sharing:
+  - id: stopped-link-closed-for-visitors
+    given: {chat_type: private_owned, state: share_link_generated, action: stop_sharing, server_confirms: true}
+    expect: {link_opens_for_visitor: false, chat_shown_as_shared: false}
+  - id: unconfirmed-stop-is-shown
+    given: {chat_type: private_owned, state: share_link_generated, action: stop_sharing, server_confirms: false}
+    expect: {error_visible: true, chat_shown_as_shared: true}
+
 shared_viewer:
   - id: read-only-shared-viewer-share-tab
     given: {chat_type: shared_by_other_user, original_link_available: true}

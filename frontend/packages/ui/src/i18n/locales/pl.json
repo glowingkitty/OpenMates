@@ -18514,6 +18514,9 @@
       "untitled_chat": {
         "text": "Czat bez tytułu"
       },
+      "stop_sharing_failed": {
+        "text": "Nie udało się zakończyć udostępniania. Link może nadal działać. Spróbuj ponownie."
+      },
       "unshare": {
         "text": "Przestań udostępniać"
       },

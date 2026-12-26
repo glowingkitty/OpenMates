@@ -23186,6 +23186,9 @@
       "untitled_chat": {
         "text": "Unbenannter Chat"
       },
+      "stop_sharing_failed": {
+        "text": "Das Teilen konnte nicht beendet werden. Der Link funktioniert möglicherweise noch. Bitte versuche es erneut."
+      },
       "unshare": {
         "text": "Teilen beenden"
       },

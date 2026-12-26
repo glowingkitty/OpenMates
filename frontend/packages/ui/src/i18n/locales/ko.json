@@ -18514,6 +18514,9 @@
       "untitled_chat": {
         "text": "제목 없는 채팅"
       },
+      "stop_sharing_failed": {
+        "text": "공유를 중지하지 못했습니다. 링크가 아직 작동할 수 있습니다. 다시 시도해 주세요."
+      },
       "unshare": {
         "text": "공유 중지"
       },

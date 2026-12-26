@@ -18514,6 +18514,9 @@
       "untitled_chat": {
         "text": "Chatt utan titel"
       },
+      "stop_sharing_failed": {
+        "text": "Det gick inte att sluta dela. Länken kan fortfarande fungera. Försök igen."
+      },
       "unshare": {
         "text": "Sluta dela"
       },

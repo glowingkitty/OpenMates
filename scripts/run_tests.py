@@ -362,6 +362,7 @@ REVIEWED_BROAD_CHAT_SPECS = frozenset({
     "reminder-same-chat.spec.ts",
     "seo-demo-chat.spec.ts",
     "share-chat-flow.spec.ts",
+    "share-chat-stop.spec.ts",
     "shared-chat-embed-assets.spec.ts",
     "shared-chat-open.spec.ts",
     "show-more-chats-flow.spec.ts",

@@ -18514,6 +18514,9 @@
       "untitled_chat": {
         "text": "未命名聊天"
       },
+      "stop_sharing_failed": {
+        "text": "无法停止共享。链接可能仍然有效。请重试。"
+      },
       "unshare": {
         "text": "取消共享"
       },
