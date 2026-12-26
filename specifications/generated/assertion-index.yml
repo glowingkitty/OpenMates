@@ -25878,7 +25878,7 @@ assertions:
       surface: rest_api
     - &id3315
       path: frontend/packages/ui/src/legal/__tests__/germanLegalCopy.test.ts
-      line: 26
+      line: 27
       name: ${name} has German copy without an English prose fallback
       surface: gui.web
     - &id3316

@@ -469,6 +469,13 @@ provider_groups:
           display; Revolut notifies us of the received transfer via a signed
           webhook containing only transaction metadata.
 
+      apple_in_app_purchases:
+        privacy_policy: https://www.apple.com/legal/privacy/
+        location: provider-selected regions
+        used_for:
+          - verifying in-app credit purchases made in the Apple app
+        data_shared:
+          - Transaction identifier sent to Apple for verification; OpenMates receives the product, the amount and the status
   # =====================================================================
   # Group C — AI model providers. Only used when you pick a model that
   # routes through them. You can always see which provider a model uses
@@ -527,8 +534,9 @@ provider_groups:
           - realtime voice-recording transcription via Mistral Voxtral
           - batch transcription of uploaded recordings via Mistral Voxtral
           - text recognition (OCR) of scanned or image-only PDF pages
+          - hosting some open models from other companies (such as DeepSeek) when one of them is used
         data_shared:
-          - Chat messages with PII placeholders substituted client-side
+          - Chat messages with recognised personal data replaced by placeholders on the device
           - Current speakable assistant-message segment and curated voice settings for message playback
           - Realtime audio chunks or the decrypted recording file, plus language and transcription settings
           - Only the PDF pages that have no usable text layer, as small page-range PDF files, without OpenMates user identifiers; pages with a readable text layer are never sent
@@ -539,17 +547,17 @@ provider_groups:
         company_location: US
         server_location: EU (Frankfurt region)
         used_for:
-          - Anthropic Claude model inference (primary path when you select Claude)
+          - Anthropic Claude inference for some older Claude models, and open models (such as GPT-OSS and GLM) in the Frankfurt EU region
         data_shared:
-          - Chat messages with PII placeholders substituted client-side
+          - Chat messages with recognised personal data replaced by placeholders on the device
       anthropic_direct:
         privacy_policy: https://www.anthropic.com/legal/privacy
         location: US
         used_for:
-          - Anthropic Claude model inference (fallback path used if AWS Bedrock is unreachable)
+          - Anthropic Claude model inference (the current Claude models, and the fallback path for older Claude models if AWS Bedrock is unreachable)
           - Brief opening for signed-in voice calls when fast voice is enabled
         data_shared:
-          - Chat messages with PII placeholders substituted client-side
+          - Chat messages with recognised personal data replaced by placeholders on the device
           - Provisional or final utterance and opening instructions for fast voice fallback
       openai:
         privacy_policy: https://openai.com/policies/privacy-policy
@@ -558,16 +566,16 @@ provider_groups:
           - GPT-family model inference (when you select an OpenAI model)
           - GPT Image generation or editing when that image model is selected
         data_shared:
-          - Chat messages with PII placeholders substituted client-side
+          - Chat messages with recognised personal data replaced by placeholders on the device
           - Image prompts, generation settings, and reference images when using GPT Image
       openrouter:
         privacy_policy: https://openrouter.ai/privacy
         location: US
         used_for:
-          - routing LLM requests to Cerebras and other third-party model hosts
+          - hosting some models (for example DeepSeek V4 and GLM 5.2) and last fallback for many other models, including Claude, Gemini, Mistral and Kimi, when the direct provider fails; OpenRouter chooses the host, so the processing location is not fixed
           - fallback routing to TypeSafe Jev when direct TypeSafe credentials are unavailable or direct authentication, transport, or transient service failures occur
         data_shared:
-          - Chat messages with PII placeholders substituted client-side
+          - Chat messages with recognised personal data replaced by placeholders on the device
           - On text-only TypeSafe Jev fallback, the same minimized recent-message context, decision candidate metadata, optional public-search relevance data, or caller-supplied ai.decide state and questions sent on the direct path; image requests do not fall back to OpenRouter
       typesafe:
         privacy_policy: https://typesafe.ai/legal/privacy-policy  # verified 2026-10-19
@@ -583,12 +591,13 @@ provider_groups:
           - caller-requested ai.decide judgments over supplied state, questions, and optional inline PNG/JPEG images
           - PDF processing: deciding whether a page's text layer is complete, scoring each page's text for hidden prompt-injection instructions, ranking search results inside a PDF, finding the contents page, and judging whether PDF page images are safe to show
         data_shared:
-          - Bounded recent chat context with PII placeholders substituted client-side
+          - Bounded recent chat context with recognised personal data replaced by placeholders on the device
           - External text being checked for prompt injection, without OpenMates user identifiers
           - Requested speech text and stock voice settings for user-authored speech and composed video narration
           - Prompts and prepared reference or generated images for image generation safety, and named-person request text for picture or video review
           - Exact source-backed links and bounded text needed for URL safety, plus imported chat messages selected for safety scanning
           - Short raw transcript parts and the detected language when available, without the recording audio or OpenMates user identifiers. Transcript parts can contain personal data. The dictation check uses TypeSafe directly.
+          - During voice calls, the words spoken so far (and the sentence before them when a correction is judged) as raw transcript text without placeholder replacement, to decide whether you have finished, want the assistant to wait or ask it to repeat; the same text can also be sent in parallel through OpenRouter, which forwards it to TypeSafe Jev
           - User-stated relevance criteria, search parameters, and minimized public result metadata, without OpenMates user identifiers
           - Caller-supplied ai.decide state, instructions, criteria, and inline image content; send only information needed for the decision, since image bytes and raw API inputs are not protected by typed-message placeholder substitution
           - These inline decisions create no saved chat, embed, or stored upload in OpenMates; transient processing does not promise zero retention by TypeSafe
@@ -601,9 +610,11 @@ provider_groups:
         privacy_policy: https://www.cerebras.ai/privacy-policy
         location: US
         used_for:
-          - LLM inference served via OpenRouter (when you select a Cerebras-hosted model)
+          - inference for Cerebras-hosted fast models (such as Qwen and Gemma) when you select one of them
+          - primary generator of learning questions and related topics for the Wikipedia panel
         data_shared:
-          - Chat messages with PII placeholders substituted client-side
+          - Chat messages with recognised personal data replaced by placeholders on the device
+          - Selected public Wikipedia article text, language and title without OpenMates user identifiers
       google_gemini:
         privacy_policy: https://policies.google.com/privacy
         location: US
@@ -617,7 +628,7 @@ provider_groups:
           - bounded image generation safety fallback through Google's Decisions API
           - structured extraction of contents and glossary entries from selected uploaded PDF pages
         data_shared:
-          - Chat messages with PII placeholders substituted client-side
+          - Chat messages with recognised personal data replaced by placeholders on the device
           - Raw voice transcript and language hint for transcript correction; the audio itself is not sent to Google for this step
           - Raw microphone audio, submitted call text, and permitted chat context for Gemini Live voice calls
           - Image or video prompts, generation settings, and reference images when those features are used
@@ -630,51 +641,51 @@ provider_groups:
         privacy_policy: https://cloud.google.com/terms/cloud-privacy-notice
         location: US
         used_for:
-          - hosting third-party open models on Google Vertex AI Model-as-a-Service. This is separate from Google Gemini; the model weights are third-party but the inference runs on Google infrastructure via an OpenAI-compatible endpoint.
+          - not used: no model is currently served through Google Vertex AI Model-as-a-Service
         data_shared:
-          - Chat messages with PII placeholders substituted client-side
+          - none
       together_ai:
         privacy_policy: https://www.together.ai/privacy
         location: US
         used_for:
-          - inference for models hosted on Together AI (for example Kimi K2.6)
+          - inference for models hosted on Together AI (Kimi K2.6, K2.7 and K3), and fallback host for DeepSeek
         data_shared:
-          - Chat messages with PII placeholders substituted client-side
+          - Chat messages with recognised personal data replaced by placeholders on the device
       groq:
         privacy_policy: https://groq.com/privacy-policy
         location: US
         used_for:
-          - fallback generation of questions and related topics for the Wikipedia learning panel
+          - fallback generation of questions and related topics for the Wikipedia learning panel when the primary generator (Cerebras) is unavailable
         data_shared:
           - Selected public Wikipedia article text, language and title without OpenMates user identifiers
       alibaba:
         privacy_policy: https://www.alibabacloud.com/help/en/legal/latest/alibaba-cloud-international-website-privacy-policy
-        location: Hong Kong
+        location: none (OpenMates sends no data to this company)
         used_for:
-          - Qwen-family model inference when an Alibaba-hosted model is selected
+          - none: the Qwen models are developed by this company but run by Cerebras, as listed in this policy
         data_shared:
-          - Chat messages with PII placeholders substituted client-side
+          - none
       deepseek:
         privacy_policy: https://cdn.deepseek.com/policies/en-US/deepseek-privacy-policy.html
-        location: China
+        location: none (OpenMates sends no data to this company)
         used_for:
-          - DeepSeek-family model inference when a DeepSeek model is selected
+          - none: the DeepSeek models are developed by this company but run by Mistral, Together AI or OpenRouter, as listed in this policy
         data_shared:
-          - Chat messages with PII placeholders substituted client-side
+          - none
       moonshot:
         privacy_policy: https://platform.kimi.ai/docs/agreement/userprivacy
-        location: China
+        location: none (OpenMates sends no data to this company)
         used_for:
-          - Kimi-family model inference when a Moonshot AI model is selected
+          - none: the Kimi models are developed by this company but run by Together AI (OpenRouter as fallback), as listed in this policy
         data_shared:
-          - Chat messages with PII placeholders substituted client-side
+          - none
       zai:
         privacy_policy: https://docs.z.ai/legal-agreement/privacy-policy
-        location: China
+        location: none (OpenMates sends no data to this company)
         used_for:
-          - GLM-family model inference when a Z.ai model is selected
+          - none: the GLM models are developed by this company but run by AWS Bedrock or OpenRouter, as listed in this policy
         data_shared:
-          - Chat messages with PII placeholders substituted client-side
+          - none
 
   # =====================================================================
   # Group D — Image generation and editing. Only used when you invoke an
@@ -899,6 +910,16 @@ provider_groups:
         data_shared:
           - Public video identifiers and requested metadata fields
           - Note: Requests are sent server-side without OpenMates user identifiers or chat contents
+      nominatim:
+        privacy_policy: https://osmfoundation.org/wiki/Privacy_Policy
+        location: provider-selected regions
+        used_for:
+          - converting a place name or coordinates you enter into an address or location (server-side)
+          - map tiles loaded by your browser when you view a map
+        data_shared:
+          - Place name or coordinates, without an OpenMates user identifier (geocoding)
+          - Your IP address and the viewed map area (tiles, sent from your browser)
+
   # =====================================================================
   # Group G — Travel. Only used when you invoke a travel skill.
   # =====================================================================
@@ -988,6 +1009,23 @@ provider_groups:
           - Figma account ID, handle, and email address shown as the connected-account label
           - Figma file keys and the file content (frames, layers, text, styles) you request
           - Note: Figma already stores the connected files; OpenMates reads only the data covered by the scopes you authorize
+
+      gmail:
+        privacy_policy: https://policies.google.com/privacy
+        location: US / provider-selected regions
+        used_for:
+          - searching and reading the mail threads you ask about, with read-only access, after you connect Gmail
+          - creating drafts with compose access; OpenMates has no function to send mail
+        data_shared:
+          - Search terms, identifiers of the threads you ask about, and the text of drafts you create
+          - Note: Mail content that a skill returns becomes part of your chat and goes to the AI provider handling it, without placeholder replacement
+      revolut_business_accounts:
+        privacy_policy: https://www.revolut.com/en-LT/legal/privacy/
+        location: EU
+        used_for:
+          - reading account balances and transactions of a Revolut Business account you connect, read-only, with a short-lived access token you authorized
+        data_shared:
+          - Read requests to Revolut's API; the returned account data becomes part of your chat and goes to the AI provider handling it, without placeholder replacement
 
   # =====================================================================
   # Group J3 — Public company data. Only used for an explicit company
@@ -1191,6 +1229,41 @@ provider_groups:
         data_shared:
           - Mastodon profile identifiers or public profile URLs
           - Note: Shared without user identifiers
+
+  # =====================================================================
+  # Group Q — Push notifications. Only used when you enable push notifications.
+  # =====================================================================
+  notifications:
+    description: >
+      These services are only used when you turn on push notifications. If you
+      never enable them, none of your data is shared with them.
+    providers:
+      push_services:
+        privacy_policy: https://policies.google.com/privacy
+        location: provider-selected regions
+        used_for:
+          - delivering each notification through the push service of your browser or device maker (for example Google, Mozilla, Microsoft or Apple Push Notification service)
+        data_shared:
+          - The notification, with its content encrypted for your device
+          - Note: The push service sees your device's push address, your IP address, the size and the time of each notification, but not its text
+
+  # =====================================================================
+  # Group R — Wellbeing support. Only used when the safety check finds that
+  # a message may point to a crisis.
+  # =====================================================================
+  wellbeing:
+    description: >
+      This provider is only used when our safety check finds that a message may
+      point to a crisis. If that never happens, none of your data is shared with it.
+    providers:
+      throughline:
+        privacy_policy: https://developer.throughlinecare.com
+        location: US
+        used_for:
+          - looking up local helplines
+        data_shared:
+          - Your country (derived from your interface language), the language and the topic "crisis"
+          - Note: Shared without your message and without an OpenMates user identifier
 
 # ==========================================================================
 # Section 5 — Specific data processing notes

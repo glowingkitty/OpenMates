@@ -12801,6 +12801,14 @@
             "description": {
               "text": "Stripe procesa compras de crédito únicas y suscripciones de recarga automática mensual. Enviamos a Stripe tu dirección de correo electrónico, un método de pago tokenizado (nunca vemos tu número de tarjeta), la dirección de facturación y la información del IVA cuando sea necesario para la facturación, y los metadatos de la transacción."
             }
+          },
+          "apple": {
+            "heading": {
+              "text": "Apple (compras dentro de la app)"
+            },
+            "description": {
+              "text": "Si compras créditos en la app de Apple, Apple procesa el pago conforme a sus propios términos y a su política de privacidad. OpenMates envía a Apple el identificador de la transacción para verificar la compra y recibe el producto, el importe y el estado."
+            }
           }
         },
         "heading": {
@@ -12898,18 +12906,18 @@
           },
           "aws_bedrock": {
             "heading": {
-              "text": "AWS Bedrock (región de la UE, ruta principal de Claude)"
+              "text": "AWS Bedrock (región de la UE)"
             },
             "description": {
-              "text": "AWS Bedrock aloja modelos Anthropic Claude en su región de la UE en Frankfurt. Esta es la ruta principal para las solicitudes de Claude. AWS recibe tus mensajes de chat con los marcadores de PII ya sustituidos en el lado del cliente."
+              "text": "AWS Bedrock aloja algunos modelos Claude anteriores y algunos modelos abiertos (como GPT-OSS y GLM) en su región de la UE en Frankfurt. AWS recibe tus mensajes de chat con los datos personales reconocidos ya sustituidos por marcadores en tu dispositivo."
             }
           },
           "anthropic": {
             "heading": {
-              "text": "Anthropic (EE. UU., ruta de respaldo de Claude)"
+              "text": "Anthropic (US)"
             },
             "description": {
-              "text": "La API directa de Anthropic se utiliza como ruta de respaldo para los modelos Claude cuando AWS Bedrock no está disponible. Anthropic tiene su sede en EE. UU. y recibe tus mensajes de chat con los marcadores de PII ya sustituidos en el lado del cliente."
+              "text": "La API directa de Anthropic procesa las solicitudes de los modelos Claude actuales, que no se ofrecen a través de AWS Bedrock, y es la ruta de respaldo para los modelos Claude anteriores cuando AWS Bedrock no está disponible. Anthropic tiene su sede en EE. UU. y recibe tus mensajes de chat con los datos personales reconocidos ya sustituidos por marcadores en tu dispositivo."
             }
           },
           "openai": {
@@ -12923,14 +12931,17 @@
           "openrouter": {
             "heading": {
               "text": "OpenRouter (EE. UU., agregador de enrutamiento)"
+            },
+            "description": {
+              "text": "OpenRouter aloja algunos modelos (por ejemplo, DeepSeek V4 y GLM 5.2) y es el último recurso de respaldo para muchos otros modelos, incluidos Claude, Gemini, Mistral y Kimi, cuando falla el proveedor directo. Recibe tus mensajes de chat con los datos personales reconocidos ya sustituidos por marcadores en tu dispositivo y los transmite a un anfitrión que OpenRouter elige, por lo que la ubicación del procesamiento no es fija. Si no hay credenciales directas de TypeSafe disponibles, o si se producen fallos de autenticación directa, de transporte o fallos transitorios del servicio, OpenRouter también puede enrutar decisiones de TypeSafe Jev solo de texto con las mismas entradas de decisión minimizadas que se describen más abajo. En las decisiones de texto de ai.decide solicitadas por el llamante, esto incluye el estado, las instrucciones y los criterios proporcionados. Las decisiones sobre imágenes no recurren a OpenRouter como respaldo."
             }
           },
           "cerebras": {
             "heading": {
-              "text": "Cerebras (EE. UU., vía OpenRouter)"
+              "text": "Cerebras (US)"
             },
             "description": {
-              "text": "Cerebras aloja algunos de los modelos de alta velocidad enrutados a través de OpenRouter. Solo se utiliza cuando seleccionas un modelo alojado en Cerebras."
+              "text": "Cerebras aloja algunos modelos rápidos (como Qwen y Gemma) y recibe tus mensajes de chat con los datos personales reconocidos ya sustituidos por marcadores en tu dispositivo cuando seleccionas uno de ellos. También recibe el texto del artículo público de Wikipedia seleccionado, el idioma y el título para generar preguntas de aprendizaje, sin identificadores de usuario de OpenMates."
             }
           },
           "google_gemini": {
@@ -12954,39 +12965,44 @@
               "text": "Together AI (EE. UU.)"
             },
             "description": {
-              "text": "Together AI aloja modelos de terceros como Kimi K2.6 en un endpoint compatible con OpenAI. Solo se utiliza cuando seleccionas un modelo alojado en Together. Together recibe tus mensajes de chat con los marcadores de PII ya sustituidos en el lado del cliente."
+              "text": "Together AI aloja modelos de terceros como Kimi K2.6, K2.7 y K3 en un endpoint compatible con OpenAI y es un anfitrión de respaldo para DeepSeek. Together recibe tus mensajes de chat con los datos personales reconocidos ya sustituidos por marcadores en tu dispositivo cuando se utiliza uno de estos modelos."
+            }
+          },
+          "groq": {
+            "description": {
+              "text": "Groq puede generar preguntas de aprendizaje y temas relacionados para el panel de Wikipedia cuando el generador principal (Cerebras) no está disponible. Recibe el texto del artículo público seleccionado, el idioma y el título, sin identificadores de usuario de OpenMates."
             }
           },
           "alibaba": {
             "heading": {
-              "text": "Alibaba Cloud (modelos Qwen)"
+              "text": "Modelos Qwen (Alibaba)"
             },
             "description": {
-              "text": "Alibaba Cloud aloja los modelos de la familia Qwen. Alibaba recibe tus mensajes de chat con marcadores de posición de PII ya sustituidos en el lado del cliente solo cuando seleccionas un modelo alojado en Alibaba."
+              "text": "Alibaba desarrolla los modelos Qwen. OpenMates no envía datos a Alibaba: estos modelos los ejecuta Cerebras, como se indica en esta política, y solo ese anfitrión recibe tus mensajes de chat."
             }
           },
           "deepseek": {
             "heading": {
-              "text": "DeepSeek (modelos de razonamiento)"
+              "text": "Modelos DeepSeek"
             },
             "description": {
-              "text": "DeepSeek proporciona modelos de razonamiento de la familia DeepSeek. DeepSeek recibe tus mensajes de chat con marcadores de posición de PII ya sustituidos en el lado del cliente solo cuando seleccionas un modelo de DeepSeek."
+              "text": "DeepSeek desarrolla los modelos DeepSeek. OpenMates no envía datos a DeepSeek: estos modelos los ejecutan Mistral, Together AI u OpenRouter, como se indica en esta política, y solo ese anfitrión recibe tus mensajes de chat."
             }
           },
           "moonshot": {
             "heading": {
-              "text": "Moonshot AI / Kimi (modelos de lenguaje)"
+              "text": "Modelos Kimi (Moonshot AI)"
             },
             "description": {
-              "text": "Moonshot AI proporciona modelos de la familia Kimi. Moonshot recibe tus mensajes de chat con marcadores de posición de PII ya sustituidos en el lado del cliente solo cuando seleccionas un modelo Kimi alojado en Moonshot."
+              "text": "Moonshot AI desarrolla los modelos Kimi. OpenMates no envía datos a Moonshot AI: estos modelos los ejecuta Together AI (con OpenRouter como respaldo), como se indica en esta política, y solo ese anfitrión recibe tus mensajes de chat."
             }
           },
           "zai": {
             "heading": {
-              "text": "Z.ai (modelos GLM)"
+              "text": "Modelos GLM (Z.ai)"
             },
             "description": {
-              "text": "Z.ai proporciona modelos de la familia GLM. Z.ai recibe tus mensajes de chat con marcadores de posición de PII ya sustituidos en el lado del cliente solo cuando seleccionas un modelo de Z.ai."
+              "text": "Z.ai desarrolla los modelos GLM. OpenMates no envía datos a Z.ai: estos modelos los ejecutan AWS Bedrock u OpenRouter, como se indica en esta política, y solo ese anfitrión recibe tus mensajes de chat."
             }
           }
         },
@@ -13148,6 +13164,14 @@
             "description": {
               "text": "Para obtener metadatos públicos de vídeos y canales, OpenMates envía identificadores de vídeos y canales a la API oficial YouTube Data API. YouTube recibe estos identificadores y la información de red de nuestro servidor, sin un identificador de usuario de OpenMates."
             }
+          },
+          "nominatim": {
+            "heading": {
+              "text": "OpenStreetMap (búsqueda de lugares y teselas de mapa)"
+            },
+            "description": {
+              "text": "Cuando buscas un lugar o usas una ubicación en el mapa, nuestro servidor envía el nombre del lugar o las coordenadas al servicio de geocodificación Nominatim de la Fundación OpenStreetMap, sin un identificador de usuario de OpenMates. Cuando ves un mapa, tu navegador carga las teselas del mapa directamente desde los servidores de OpenStreetMap, que ven tu dirección IP y la zona del mapa que visualizas."
+            }
           }
         },
         "travel": {
@@ -13262,6 +13286,56 @@
             },
             "description": {
               "text": "JobTech recibe palabras clave de empleo, lugar indicado, preferencia por trabajo remoto, intervalo de publicación y número de resultados para buscar vacantes suecas."
+            }
+          }
+        },
+        "connected_services": {
+          "gmail": {
+            "heading": {
+              "text": "Gmail (Google)"
+            },
+            "description": {
+              "text": "Después de conectar Gmail, OpenMates usa acceso de solo lectura para buscar y leer los hilos de correo sobre los que preguntas, y acceso de redacción para crear borradores. Google recibe tus términos de búsqueda, los identificadores de los hilos sobre los que preguntas y el texto de los borradores que creas. OpenMates no tiene ninguna función para enviar correo. El contenido del correo que devuelve una habilidad pasa a formar parte de tu chat y llega al proveedor de IA que gestiona ese chat, sin sustitución por marcadores."
+            }
+          },
+          "revolut_business": {
+            "heading": {
+              "text": "Revolut Business (lectura de la cuenta)"
+            },
+            "description": {
+              "text": "Después de conectar una cuenta de Revolut Business, OpenMates lee los saldos y las transacciones de tu cuenta a través de la API de Revolut con acceso de solo lectura y un token de acceso de corta duración que has autorizado. Revolut recibe estas solicitudes de lectura. Los datos de la cuenta que devuelve pasan a formar parte de tu chat y llegan al proveedor de IA que gestiona ese chat, sin sustitución por marcadores."
+            }
+          }
+        },
+        "notifications": {
+          "heading": {
+            "text": "Notificaciones push (solo si las activas)"
+          },
+          "description": {
+            "text": "Estos servicios solo se utilizan cuando activas las notificaciones push. Si nunca las activas, no se comparte ninguno de tus datos con ellos."
+          },
+          "push": {
+            "heading": {
+              "text": "Servicios push de tu navegador o dispositivo"
+            },
+            "description": {
+              "text": "Si activas las notificaciones push, OpenMates envía cada notificación, con su contenido cifrado para tu dispositivo, a través del servicio push de tu navegador o del fabricante de tu dispositivo (por ejemplo, Google, Mozilla, Microsoft o el Apple Push Notification service). Ese servicio ve la dirección push de tu dispositivo, tu dirección IP, el tamaño y la hora de cada notificación, pero no su texto."
+            }
+          }
+        },
+        "wellbeing": {
+          "heading": {
+            "text": "Apoyo al bienestar (solo en una situación de crisis)"
+          },
+          "description": {
+            "text": "Este proveedor solo se utiliza cuando nuestra comprobación de seguridad detecta que un mensaje podría indicar una crisis. Si eso nunca ocurre, no se comparte ninguno de tus datos con él."
+          },
+          "throughline": {
+            "heading": {
+              "text": "Throughline (búsqueda de líneas de ayuda)"
+            },
+            "description": {
+              "text": "En ese caso, OpenMates puede pedir a Throughline líneas de ayuda locales. Throughline recibe tu país (derivado del idioma de tu interfaz), el idioma y el tema «crisis», sin tu mensaje y sin un identificador de usuario de OpenMates."
             }
           }
         }
@@ -13798,6 +13872,11 @@
           },
           "answer": {
             "text": "Si tienes requisitos de privacidad muy altos, considera autoalojar OpenMates y usar modelos de IA locales u offline en lugar de proveedores externos. Esto te da más control sobre infraestructura, elección de modelo, registros, copias de seguridad y exposición a proveedores. Requiere experiencia técnica, mantenimiento continuo, administración segura del servidor y hardware suficiente para inferencia local útil. Autoalojar no hace que todo sea privado automáticamente: aún debes proteger servidor, copias, secretos, acceso de red, registros y cualquier proveedor externo que actives."
+          }
+        },
+        "voice_calls": {
+          "answer": {
+            "text": "Durante una llamada de voz, el audio del micrófono viaja por TLS a través de OpenMates hasta Mistral Voxtral para su transcripción en tiempo real. El audio sin procesar del micrófono no recibe sustitución de datos personales por marcadores. Las transcripciones completadas del usuario y el texto enviado entran en el flujo normal de chat cifrado de OpenMates, con las protecciones de privacidad del texto que correspondan, el enrutamiento automático de IA, las habilidades y los permisos. Cuando la voz rápida está activada, Inception Mercury o su respaldo, Anthropic Claude Haiku, puede recibir una transcripción provisional e instrucciones para redactar un breve comienzo. Se descarta un borrador basado en palabras que cambian. El proveedor de voz que pronuncia las respuestas, AssemblyAI o ElevenLabs v4 Turbo (se selecciona uno y el otro es el respaldo), recibe el texto pronunciable de las respuestas del asistente y ajustes de voz seleccionados para generar las respuestas habladas; en esta ruta no recibe audio del micrófono. Los mensajes del usuario y los mensajes enriquecidos del asistente se cifran antes de su sincronización o almacenamiento duraderos. El audio generado de la llamada se transmite de forma transitoria y no se guarda como recurso de audio de OpenMates; las llamadas de voz no guardan una grabación del micrófono. OpenMates no conserva de forma duradera el audio de las llamadas ni las transcripciones en texto sin cifrar. Mistral, AssemblyAI, ElevenLabs, Inception y los proveedores de IA seleccionados por el enrutamiento normal pueden conservar los datos de las solicitudes de la API según sus propias políticas. En la app de Apple, tu parte de la llamada se transcribe de forma predeterminada en tu dispositivo con Voz, de Desert Ant Labs; el audio del micrófono no se envía a OpenMates ni a Mistral, solo el texto resultante entra en la llamada y no se cobran créditos de transcripción. La ruta del servidor se usa hasta que se descarga el modelo de voz, para los idiomas que no cubre o cuando activas la transcripción en la nube en los ajustes de privacidad. Mientras hablas, las palabras que has dicho hasta ahora (y la frase anterior, cuando se valora una corrección) se envían como texto sin procesar, sin sustitución por marcadores, a TypeSafe Jev para decidir si has terminado, si quieres que el asistente espere o si le pides que repita; el mismo texto también puede enviarse en paralelo a través de OpenRouter, que lo reenvía a TypeSafe Jev."
           }
         },
         "deletion_v3": {
@@ -22767,14 +22846,17 @@
     }
   },
   "voicecall": {
+    "provider": {
+      "text": "Transcripción de Mistral · voz de AssemblyAI o ElevenLabs · enrutamiento de IA normal"
+    },
     "privacy_description": {
-      "text": "Mistral transcribe el audio de tu micrófono; ElevenLabs v4 Turbo genera la voz del asistente a partir del texto de respuesta y los ajustes de voz. La conversación usa el enrutamiento de IA y las habilidades habituales de OpenMates. Los proveedores pueden conservar datos de las solicitudes según sus políticas."
+      "text": "Mistral transcribe el audio de tu micrófono; AssemblyAI o ElevenLabs v4 Turbo genera la voz del asistente a partir del texto de respuesta y los ajustes de voz. Con la voz rápida activada, Inception (o Anthropic como respaldo) puede recibir una transcripción provisional de tus palabras para redactar un breve comienzo. La conversación usa el enrutamiento de IA y las habilidades habituales de OpenMates. Los proveedores pueden conservar datos de las solicitudes según sus políticas."
     },
     "privacy_terms": {
       "text": "Política de privacidad de OpenMates"
     },
     "privacy_description_on_device": {
-      "text": "Este dispositivo transcribe el audio de tu micrófono; solo el texto llega a OpenMates (Mistral solo si activas la transcripción en la nube). ElevenLabs v4 Turbo genera la voz del asistente a partir del texto de respuesta y los ajustes de voz. La conversación usa el enrutamiento de IA y las habilidades habituales de OpenMates. Los proveedores pueden conservar datos de las solicitudes según sus políticas."
+      "text": "Este dispositivo transcribe el audio de tu micrófono; solo el texto llega a OpenMates (Mistral solo si activas la transcripción en la nube). AssemblyAI o ElevenLabs v4 Turbo genera la voz del asistente a partir del texto de respuesta y los ajustes de voz. Con la voz rápida activada, Inception (o Anthropic como respaldo) puede recibir una transcripción provisional de tus palabras para redactar un breve comienzo. La conversación usa el enrutamiento de IA y las habilidades habituales de OpenMates. Los proveedores pueden conservar datos de las solicitudes según sus políticas."
     }
   },
   "waiting_list": {

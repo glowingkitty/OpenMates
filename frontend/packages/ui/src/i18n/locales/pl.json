@@ -12774,6 +12774,14 @@
             "description": {
               "text": "Stripe przetwarza jednorazowe zakupy kredytów i miesięczne subskrypcje automatycznego doładowania. Przesyłamy do Stripe Twój adres e-mail, ztokenizowaną metodę płatności (nigdy nie widzimy numeru Twojej karty), adres rozliczeniowy i dane NIP, gdy są wymagane do wystawienia faktury, oraz metadane transakcji."
             }
+          },
+          "apple": {
+            "heading": {
+              "text": "Apple (zakupy w aplikacji)"
+            },
+            "description": {
+              "text": "Jeśli kupujesz kredyty w aplikacji Apple, Apple przetwarza płatność zgodnie z własnymi warunkami i polityką prywatności. OpenMates wysyła Apple identyfikator transakcji, aby zweryfikować zakup, i otrzymuje produkt, kwotę i status."
+            }
           }
         },
         "heading": {
@@ -12871,18 +12879,18 @@
           },
           "aws_bedrock": {
             "heading": {
-              "text": "AWS Bedrock (region UE, główna ścieżka Claude)"
+              "text": "AWS Bedrock (region UE)"
             },
             "description": {
-              "text": "AWS Bedrock hostuje modele Anthropic Claude w regionie UE (Frankfurt). Jest to główna ścieżka dla żądań Claude. AWS otrzymuje Twoje wiadomości czatu z symbolami zastępczymi PII podstawionymi już po stronie klienta."
+              "text": "AWS Bedrock hostuje niektóre starsze modele Claude i niektóre otwarte modele (takie jak GPT-OSS i GLM) w regionie UE (Frankfurt). AWS otrzymuje Twoje wiadomości czatu, w których rozpoznane dane osobowe zostały już na Twoim urządzeniu zastąpione symbolami zastępczymi."
             }
           },
           "anthropic": {
             "heading": {
-              "text": "Anthropic (USA, zapasowa ścieżka Claude)"
+              "text": "Anthropic (US)"
             },
             "description": {
-              "text": "Bezpośrednie API Anthropic jest używane jako ścieżka zapasowa dla modeli Claude, gdy AWS Bedrock jest nieosiągalny. Anthropic ma siedzibę w USA i otrzymuje Twoje wiadomości czatu z symbolami zastępczymi PII podstawionymi już po stronie klienta."
+              "text": "Bezpośrednie API Anthropic obsługuje żądania dla aktualnych modeli Claude, które nie są oferowane przez AWS Bedrock, i jest ścieżką zapasową dla starszych modeli Claude, gdy AWS Bedrock jest nieosiągalny. Anthropic ma siedzibę w USA i otrzymuje Twoje wiadomości czatu, w których rozpoznane dane osobowe zostały już na Twoim urządzeniu zastąpione symbolami zastępczymi."
             }
           },
           "openai": {
@@ -12896,14 +12904,17 @@
           "openrouter": {
             "heading": {
               "text": "OpenRouter (USA, agregator routingu)"
+            },
+            "description": {
+              "text": "OpenRouter hostuje niektóre modele (na przykład DeepSeek V4 i GLM 5.2) i jest ostatnią ścieżką zapasową dla wielu innych modeli, w tym Claude, Gemini, Mistral i Kimi, gdy bezpośredni dostawca zawodzi. Otrzymuje Twoje wiadomości czatu, w których rozpoznane dane osobowe zostały już na Twoim urządzeniu zastąpione symbolami zastępczymi, i przekazuje je hostowi wybranemu przez OpenRouter, więc lokalizacja przetwarzania nie jest stała. Jeśli bezpośrednie dane uwierzytelniające TypeSafe są niedostępne albo wystąpią błędy bezpośredniego uwierzytelniania, transportu lub przejściowe awarie usługi, OpenRouter może także kierować tekstowe decyzje TypeSafe Jev z tymi samymi zminimalizowanymi danymi wejściowymi, opisanymi poniżej. W przypadku tekstowych decyzji ai.decide żądanych przez wywołującego obejmuje to przekazany stan, instrukcje i kryteria. Decyzje dotyczące obrazów nie są kierowane awaryjnie przez OpenRouter."
             }
           },
           "cerebras": {
             "heading": {
-              "text": "Cerebras (USA, przez OpenRouter)"
+              "text": "Cerebras (US)"
             },
             "description": {
-              "text": "Cerebras hostuje niektóre z szybkich modeli routowanych przez OpenRouter. Używane tylko po wybraniu modelu hostowanego przez Cerebras."
+              "text": "Cerebras hostuje niektóre szybkie modele (takie jak Qwen i Gemma) i otrzymuje Twoje wiadomości czatu, w których rozpoznane dane osobowe zostały już na Twoim urządzeniu zastąpione symbolami zastępczymi, gdy wybierzesz jeden z nich. Otrzymuje też tekst, język i tytuł wybranego publicznego artykułu z Wikipedia, aby generować pytania edukacyjne, bez identyfikatorów użytkowników OpenMates."
             }
           },
           "google_gemini": {
@@ -12927,39 +12938,44 @@
               "text": "Together AI (USA)"
             },
             "description": {
-              "text": "Together AI hostuje modele zewnętrzne, takie jak Kimi K2.6, na punkcie końcowym zgodnym z OpenAI. Używane tylko po wybraniu modelu hostowanego przez Together. Together otrzymuje Twoje wiadomości czatu z symbolami zastępczymi PII podstawionymi już po stronie klienta."
+              "text": "Together AI hostuje modele zewnętrzne, takie jak Kimi K2.6, K2.7 i K3, na punkcie końcowym zgodnym z OpenAI i jest zapasowym hostem dla DeepSeek. Together otrzymuje Twoje wiadomości czatu, w których rozpoznane dane osobowe zostały już na Twoim urządzeniu zastąpione symbolami zastępczymi, gdy używany jest jeden z tych modeli."
+            }
+          },
+          "groq": {
+            "description": {
+              "text": "Groq może generować pytania edukacyjne i powiązane tematy dla panelu Wikipedia, gdy główny generator (Cerebras) jest niedostępny. Otrzymuje tekst, język i tytuł wybranego publicznego artykułu bez identyfikatorów użytkowników OpenMates."
             }
           },
           "alibaba": {
             "heading": {
-              "text": "Alibaba Cloud (modele Qwen)"
+              "text": "Modele Qwen (Alibaba)"
             },
             "description": {
-              "text": "Alibaba Cloud hostuje modele z rodziny Qwen. Alibaba otrzymuje Twoje wiadomości czatu z zastąpionymi symbolami zastępczymi PII (wyłącznie po stronie klienta) tylko wtedy, gdy wybierzesz model hostowany przez Alibaba."
+              "text": "Alibaba tworzy modele Qwen. OpenMates nie wysyła danych do Alibaba: modele te są uruchamiane przez Cerebras, zgodnie z wykazem w tej polityce, i tylko ten host otrzymuje Twoje wiadomości czatu."
             }
           },
           "deepseek": {
             "heading": {
-              "text": "DeepSeek (modele rozumujące)"
+              "text": "Modele DeepSeek"
             },
             "description": {
-              "text": "DeepSeek dostarcza modele rozumujące z rodziny DeepSeek. DeepSeek otrzymuje Twoje wiadomości czatu z zastąpionymi symbolami zastępczymi PII (wyłącznie po stronie klienta) tylko wtedy, gdy wybierzesz model DeepSeek."
+              "text": "DeepSeek tworzy modele DeepSeek. OpenMates nie wysyła danych do DeepSeek: modele te są uruchamiane przez Mistral, Together AI lub OpenRouter, zgodnie z wykazem w tej polityce, i tylko ten host otrzymuje Twoje wiadomości czatu."
             }
           },
           "moonshot": {
             "heading": {
-              "text": "Moonshot AI / Kimi (modele językowe)"
+              "text": "Modele Kimi (Moonshot AI)"
             },
             "description": {
-              "text": "Moonshot AI dostarcza modele z rodziny Kimi. Moonshot otrzymuje Twoje wiadomości czatu z zastąpionymi symbolami zastępczymi PII (wyłącznie po stronie klienta) tylko wtedy, gdy wybierzesz model Kimi hostowany przez Moonshot."
+              "text": "Moonshot AI tworzy modele Kimi. OpenMates nie wysyła danych do Moonshot AI: modele te są uruchamiane przez Together AI (z OpenRouter jako ścieżką zapasową), zgodnie z wykazem w tej polityce, i tylko ten host otrzymuje Twoje wiadomości czatu."
             }
           },
           "zai": {
             "heading": {
-              "text": "Z.ai (modele GLM)"
+              "text": "Modele GLM (Z.ai)"
             },
             "description": {
-              "text": "Z.ai dostarcza modele z rodziny GLM. Z.ai otrzymuje Twoje wiadomości czatu z zastąpionymi symbolami zastępczymi PII (wyłącznie po stronie klienta) tylko wtedy, gdy wybierzesz model Z.ai."
+              "text": "Z.ai tworzy modele GLM. OpenMates nie wysyła danych do Z.ai: modele te są uruchamiane przez AWS Bedrock lub OpenRouter, zgodnie z wykazem w tej polityce, i tylko ten host otrzymuje Twoje wiadomości czatu."
             }
           }
         },
@@ -13121,6 +13137,14 @@
             "description": {
               "text": "Aby pobrać publiczne metadane filmów i kanałów, OpenMates wysyła ich identyfikatory do oficjalnego YouTube Data API. YouTube otrzymuje te identyfikatory i informacje sieciowe naszego serwera, bez identyfikatora użytkownika OpenMates."
             }
+          },
+          "nominatim": {
+            "heading": {
+              "text": "OpenStreetMap (wyszukiwanie miejsc i kafelki map)"
+            },
+            "description": {
+              "text": "Gdy wyszukujesz miejsce lub korzystasz z lokalizacji na mapie, nasz serwer wysyła nazwę miejsca lub współrzędne do usługi geokodowania Nominatim należącej do OpenStreetMap Foundation, bez identyfikatora użytkownika OpenMates. Gdy oglądasz mapę, Twoja przeglądarka pobiera kafelki mapy bezpośrednio z serwerów OpenStreetMap, które widzą Twój adres IP i oglądany przez Ciebie obszar mapy."
+            }
           }
         },
         "travel": {
@@ -13235,6 +13259,56 @@
             },
             "description": {
               "text": "JobTech otrzymuje wybrane słowa kluczowe, wskazaną lokalizację, preferencję pracy zdalnej, okres publikacji i liczbę wyników do wyszukiwania ofert w Szwecji."
+            }
+          }
+        },
+        "connected_services": {
+          "gmail": {
+            "heading": {
+              "text": "Gmail (Google)"
+            },
+            "description": {
+              "text": "Po połączeniu Gmaila OpenMates korzysta z dostępu tylko do odczytu, aby wyszukiwać i czytać wątki poczty, o które prosisz, oraz z dostępu do tworzenia, aby tworzyć wersje robocze. Google otrzymuje Twoje wyszukiwane hasła, identyfikatory wątków, o które prosisz, i tekst tworzonych przez Ciebie wersji roboczych. OpenMates nie ma funkcji wysyłania poczty. Treść poczty zwrócona przez umiejętność staje się częścią Twojego czatu i trafia do dostawcy AI obsługującego ten czat, bez zastępowania symbolami zastępczymi."
+            }
+          },
+          "revolut_business": {
+            "heading": {
+              "text": "Revolut Business (odczyt kont)"
+            },
+            "description": {
+              "text": "Po połączeniu konta Revolut Business OpenMates odczytuje salda i transakcje na Twoich kontach przez API Revolut, z dostępem tylko do odczytu i krótkotrwałym tokenem dostępu, który zatwierdzasz. Revolut otrzymuje te żądania odczytu. Zwrócone dane konta stają się częścią Twojego czatu i trafiają do dostawcy AI obsługującego ten czat, bez zastępowania symbolami zastępczymi."
+            }
+          }
+        },
+        "notifications": {
+          "heading": {
+            "text": "Powiadomienia push (tylko jeśli je włączysz)"
+          },
+          "description": {
+            "text": "Te usługi są używane tylko po włączeniu powiadomień push. Jeśli nigdy ich nie włączysz, żadne Twoje dane nie są z nimi udostępniane."
+          },
+          "push": {
+            "heading": {
+              "text": "Usługi push Twojej przeglądarki lub urządzenia"
+            },
+            "description": {
+              "text": "Jeśli włączysz powiadomienia push, OpenMates wysyła każde powiadomienie, z treścią zaszyfrowaną dla Twojego urządzenia, przez usługę push Twojej przeglądarki lub producenta urządzenia (na przykład Google, Mozilla, Microsoft lub Apple Push Notification service). Usługa ta widzi adres push Twojego urządzenia, Twój adres IP oraz rozmiar i czas każdego powiadomienia, ale nie jego tekst."
+            }
+          }
+        },
+        "wellbeing": {
+          "heading": {
+            "text": "Wsparcie dobrostanu (tylko w sytuacji kryzysowej)"
+          },
+          "description": {
+            "text": "Ten dostawca jest używany tylko wtedy, gdy nasza kontrola bezpieczeństwa uzna, że wiadomość może wskazywać na kryzys. Jeśli to się nigdy nie zdarzy, żadne Twoje dane nie są z nim udostępniane."
+          },
+          "throughline": {
+            "heading": {
+              "text": "Throughline (wyszukiwanie linii pomocy)"
+            },
+            "description": {
+              "text": "W takim przypadku OpenMates może zapytać Throughline o lokalne linie pomocy. Throughline otrzymuje Twój kraj (ustalony na podstawie języka interfejsu), język i temat \"kryzys\", bez Twojej wiadomości i bez identyfikatora użytkownika OpenMates."
             }
           }
         }
@@ -13771,6 +13845,11 @@
           },
           "answer": {
             "text": "Jeśli masz bardzo wysokie wymagania prywatności, rozważ samodzielne hostowanie OpenMates i używanie lokalnych lub offline modeli AI zamiast zewnętrznych dostawców. Daje to większą kontrolę nad infrastrukturą, wyborem modeli, logami, kopiami zapasowymi i ekspozycją na dostawców. Wymaga doświadczenia technicznego, stałej konserwacji, bezpiecznej administracji serwerem i wystarczającego sprzętu do użytecznej lokalnej inferencji AI. Self-hosting nie czyni wszystkiego automatycznie prywatnym: nadal musisz zabezpieczyć serwer, kopie, sekrety, dostęp sieciowy, logi i wszystkich zewnętrznych dostawców, których włączysz."
+          }
+        },
+        "voice_calls": {
+          "answer": {
+            "text": "Podczas rozmowy głosowej dźwięk z mikrofonu jest przesyłany przez TLS, za pośrednictwem OpenMates, do Mistral Voxtral w celu transkrypcji w czasie rzeczywistym. Surowy dźwięk z mikrofonu nie podlega zastępowaniu danych osobowych symbolami zastępczymi. Zakończone transkrypcje użytkownika i przesłany tekst trafiają do zwykłego szyfrowanego potoku czatu OpenMates, w tym do właściwych ochron prywatności tekstu, automatycznego kierowania AI, umiejętności i uprawnień. Gdy włączony jest szybki głos, Inception Mercury lub jego zapasowy model Anthropic Claude Haiku może otrzymać wstępną transkrypcję i instrukcje, aby przygotować krótkie otwarcie. Wersja robocza oparta na słowach, które się zmieniają, jest odrzucana. Dostawca mowy, który wypowiada odpowiedzi, AssemblyAI lub ElevenLabs v4 Turbo (jeden jest wybrany, drugi jest zapasowy), otrzymuje nadający się do odczytania tekst odpowiedzi asystenta i wyselekcjonowane ustawienia głosu, aby generować odpowiedzi mówione; na tej ścieżce nie otrzymuje dźwięku z mikrofonu. Wiadomości użytkownika i rozbudowane wiadomości asystenta są szyfrowane przed trwałą synchronizacją lub zapisem. Wygenerowany dźwięk rozmowy jest przesyłany strumieniowo tylko tymczasowo i nie jest zapisywany jako zasób audio OpenMates; rozmowy głosowe nie zapisują nagrania z mikrofonu. OpenMates nie przechowuje trwale dźwięku rozmowy ani transkrypcji w postaci niezaszyfrowanej. Mistral, AssemblyAI, ElevenLabs, Inception oraz dostawcy AI wybrani przez zwykłe kierowanie mogą przechowywać dane żądań API zgodnie z własnymi zasadami. W aplikacji Apple Twoja strona rozmowy jest domyślnie transkrybowana na Twoim urządzeniu za pomocą Voz firmy Desert Ant Labs; dźwięk z mikrofonu nie jest wysyłany do OpenMates ani do Mistral, do rozmowy trafia tylko wynikowy tekst i nie są naliczane żadne kredyty za transkrypcję. Ścieżka serwerowa jest używana, dopóki model mowy nie zostanie pobrany, dla języków, których nie obsługuje, lub gdy w ustawieniach prywatności włączysz transkrypcję w chmurze. Gdy mówisz, dotychczas wypowiedziane słowa (oraz zdanie poprzedzające je, gdy oceniana jest poprawka) są wysyłane jako surowy tekst, bez zastępowania symbolami zastępczymi, do TypeSafe Jev, aby ustalić, czy skończyłeś mówić, czy chcesz, by asystent poczekał, czy prosisz go o powtórzenie; ten sam tekst może być też wysyłany równolegle przez OpenRouter, który przekazuje go do TypeSafe Jev."
           }
         },
         "deletion_v3": {
@@ -22740,14 +22819,17 @@
     }
   },
   "voicecall": {
+    "provider": {
+      "text": "Transkrypcja Mistral · głos AssemblyAI lub ElevenLabs · zwykły routing AI"
+    },
     "privacy_description": {
-      "text": "Mistral transkrybuje dźwięk mikrofonu; ElevenLabs v4 Turbo generuje głos asystenta z tekstu odpowiedzi i ustawień głosu. Rozmowa korzysta ze zwykłego routingu AI i umiejętności OpenMates. Dostawcy mogą przechowywać dane żądań zgodnie ze swoimi zasadami."
+      "text": "Mistral transkrybuje dźwięk z mikrofonu. AssemblyAI lub ElevenLabs v4 Turbo generuje głos asystenta z tekstu odpowiedzi i ustawień głosu. Przy włączonym szybkim głosie Inception (lub Anthropic jako rozwiązanie zapasowe) może otrzymać wstępną transkrypcję Twoich słów, aby przygotować krótkie otwarcie. Rozmowa korzysta ze zwykłego routingu AI i umiejętności OpenMates. Dostawcy mogą przechowywać dane żądań zgodnie ze swoimi zasadami."
     },
     "privacy_terms": {
       "text": "Polityka prywatności OpenMates"
     },
     "privacy_description_on_device": {
-      "text": "To urządzenie transkrybuje dźwięk z mikrofonu; do OpenMates trafia tylko tekst (Mistral tylko wtedy, gdy włączysz transkrypcję w chmurze). ElevenLabs v4 Turbo generuje głos asystenta z tekstu odpowiedzi i ustawień głosu. Rozmowa korzysta ze zwykłego kierowania AI i umiejętności OpenMates. Dostawcy mogą przechowywać dane żądań zgodnie ze swoimi zasadami."
+      "text": "To urządzenie transkrybuje dźwięk z mikrofonu; do OpenMates trafia tylko tekst (Mistral tylko wtedy, gdy włączysz transkrypcję w chmurze). AssemblyAI lub ElevenLabs v4 Turbo generuje głos asystenta z tekstu odpowiedzi i ustawień głosu. Przy włączonym szybkim głosie Inception (lub Anthropic jako rozwiązanie zapasowe) może otrzymać wstępną transkrypcję Twoich słów, aby przygotować krótkie otwarcie. Rozmowa korzysta ze zwykłego kierowania AI i umiejętności OpenMates. Dostawcy mogą przechowywać dane żądań zgodnie ze swoimi zasadami."
     }
   },
   "waiting_list": {

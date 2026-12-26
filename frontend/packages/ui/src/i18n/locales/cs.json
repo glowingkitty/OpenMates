@@ -12774,6 +12774,14 @@
             "description": {
               "text": "Stripe zpracovává jednorázové nákupy kreditů a měsíční předplatné automatického dobíjení. Službě Stripe zasíláme tvou e-mailovou adresu, tokenizovanou platební metodu (nikdy nevidíme číslo tvé karty), fakturační adresu a údaje o DPH, pokud jsou vyžadovány pro fakturaci, a metadata transakce."
             }
+          },
+          "apple": {
+            "heading": {
+              "text": "Apple (nákupy v aplikaci)"
+            },
+            "description": {
+              "text": "Pokud si v aplikaci Apple koupíš kredity, Apple platbu zpracuje podle vlastních podmínek a zásad ochrany osobních údajů. OpenMates posílá Apple identifikátor transakce k ověření nákupu a přijímá produkt, částku a stav."
+            }
           }
         },
         "heading": {
@@ -12871,18 +12879,18 @@
           },
           "aws_bedrock": {
             "heading": {
-              "text": "AWS Bedrock (region EU, primární cesta pro Claude)"
+              "text": "AWS Bedrock (region EU)"
             },
             "description": {
-              "text": "AWS Bedrock hostuje modely Anthropic Claude ve svém regionu EU (Frankfurt). Toto je primární cesta pro požadavky na Claude. AWS přijímá tvé zprávy s osobními údaji (PII) již nahrazenými zástupnými symboly na straně klienta."
+              "text": "AWS Bedrock hostuje některé starší modely Claude a některé otevřené modely (například GPT-OSS a GLM) ve svém regionu EU ve Frankfurtu. AWS přijímá tvé zprávy v chatu, v nichž jsou rozpoznané osobní údaje již na tvém zařízení nahrazeny zástupnými symboly."
             }
           },
           "anthropic": {
             "heading": {
-              "text": "Anthropic (USA, záložní cesta pro Claude)"
+              "text": "Anthropic (US)"
             },
             "description": {
-              "text": "Přímé API Anthropic se používá jako záložní cesta pro modely Claude, když je AWS Bedrock nedostupný. Anthropic sídlí v USA a přijímá tvé zprávy s osobními údaji (PII) již nahrazenými zástupnými symboly na straně klienta."
+              "text": "Přímé API Anthropic zpracovává požadavky na aktuální modely Claude, které se nenabízejí přes AWS Bedrock, a je záložní cestou pro starší modely Claude, když je AWS Bedrock nedostupný. Anthropic sídlí v USA a přijímá tvé zprávy v chatu, v nichž jsou rozpoznané osobní údaje již na tvém zařízení nahrazeny zástupnými symboly."
             }
           },
           "openai": {
@@ -12896,14 +12904,17 @@
           "openrouter": {
             "heading": {
               "text": "OpenRouter (USA, agregátor směrování)"
+            },
+            "description": {
+              "text": "OpenRouter hostuje některé modely (například DeepSeek V4 a GLM 5.2) a je poslední záložní cestou pro mnoho dalších modelů, včetně Claude, Gemini, Mistral a Kimi, když selže přímý poskytovatel. Přijímá tvé zprávy v chatu, v nichž jsou rozpoznané osobní údaje již na tvém zařízení nahrazeny zástupnými symboly, a předává je hostiteli, kterého OpenRouter vybere, takže místo zpracování není pevně dané. Pokud nejsou k dispozici přímé přístupové údaje TypeSafe, nebo pokud nastane chyba přímého ověření, přenosu či přechodná chyba služby, může OpenRouter také směrovat pouze textová rozhodnutí TypeSafe Jev se stejnými minimalizovanými vstupy rozhodnutí, které jsou popsány níže. U textových rozhodnutí ai.decide vyžádaných volajícím to zahrnuje dodaný stav, pokyny a kritéria. Rozhodnutí o obrázcích se na OpenRouter nepřesměrovávají."
             }
           },
           "cerebras": {
             "heading": {
-              "text": "Cerebras (USA, přes OpenRouter)"
+              "text": "Cerebras (US)"
             },
             "description": {
-              "text": "Cerebras hostuje některé z vysokorychlostních modelů směrovaných přes OpenRouter. Používá se pouze tehdy, když si vybereš model hostovaný společností Cerebras."
+              "text": "Cerebras hostuje některé rychlé modely (například Qwen a Gemma) a přijímá tvé zprávy v chatu, v nichž jsou rozpoznané osobní údaje již na tvém zařízení nahrazeny zástupnými symboly, když si některý z nich vybereš. Přijímá také text vybraného veřejného článku Wikipedie, jeho jazyk a název k vytváření výukových otázek, bez identifikátorů uživatelů OpenMates."
             }
           },
           "google_gemini": {
@@ -12927,39 +12938,44 @@
               "text": "Together AI (USA)"
             },
             "description": {
-              "text": "Together AI hostuje modely třetích stran, jako je Kimi K2.6, na koncovém bodu kompatibilním s OpenAI. Používá se pouze tehdy, když si vybereš model hostovaný společností Together. Together přijímá tvé zprávy s osobními údaji (PII) již nahrazenými zástupnými symboly na straně klienta."
+              "text": "Together AI hostuje modely třetích stran, jako jsou Kimi K2.6, K2.7 a K3, na koncovém bodu kompatibilním s OpenAI a je záložním hostitelem pro DeepSeek. Together přijímá tvé zprávy v chatu, v nichž jsou rozpoznané osobní údaje již na tvém zařízení nahrazeny zástupnými symboly, když je některý z těchto modelů použit."
+            }
+          },
+          "groq": {
+            "description": {
+              "text": "Groq může vytvářet výukové otázky a související témata pro panel Wikipedie, když je primární generátor (Cerebras) nedostupný. Přijímá text vybraného veřejného článku, jazyk a název bez identifikátorů uživatelů OpenMates."
             }
           },
           "alibaba": {
             "heading": {
-              "text": "Alibaba Cloud (modely Qwen)"
+              "text": "Modely Qwen (Alibaba)"
             },
             "description": {
-              "text": "Alibaba Cloud hostuje modely z rodiny Qwen. Alibaba obdrží tvé zprávy chatu se zástupnými symboly pro osobní údaje (PII) nahrazenými již na straně klienta pouze tehdy, když zvolíš model hostovaný u Alibaby."
+              "text": "Alibaba vyvíjí modely Qwen. OpenMates neposílá Alibabě žádná data: tyto modely provozuje Cerebras, jak je uvedeno v těchto zásadách, a pouze tento hostitel přijímá tvé zprávy v chatu."
             }
           },
           "deepseek": {
             "heading": {
-              "text": "DeepSeek (uvažující modely)"
+              "text": "Modely DeepSeek"
             },
             "description": {
-              "text": "DeepSeek poskytuje uvažující modely z rodiny DeepSeek. DeepSeek obdrží tvé zprávy chatu se zástupnými symboly pro osobní údaje (PII) nahrazenými již na straně klienta pouze tehdy, když zvolíš model DeepSeek."
+              "text": "DeepSeek vyvíjí modely DeepSeek. OpenMates neposílá společnosti DeepSeek žádná data: tyto modely provozuje Mistral, Together AI nebo OpenRouter, jak je uvedeno v těchto zásadách, a pouze tento hostitel přijímá tvé zprávy v chatu."
             }
           },
           "moonshot": {
             "heading": {
-              "text": "Moonshot AI / Kimi (jazykové modely)"
+              "text": "Modely Kimi (Moonshot AI)"
             },
             "description": {
-              "text": "Moonshot AI poskytuje modely z rodiny Kimi. Moonshot obdrží tvé zprávy chatu se zástupnými symboly pro osobní údaje (PII) nahrazenými již na straně klienta pouze tehdy, když zvolíš model Kimi hostovaný u Moonshot."
+              "text": "Moonshot AI vyvíjí modely Kimi. OpenMates neposílá společnosti Moonshot AI žádná data: tyto modely provozuje Together AI (s OpenRouter jako zálohou), jak je uvedeno v těchto zásadách, a pouze tento hostitel přijímá tvé zprávy v chatu."
             }
           },
           "zai": {
             "heading": {
-              "text": "Z.ai (modely GLM)"
+              "text": "Modely GLM (Z.ai)"
             },
             "description": {
-              "text": "Z.ai poskytuje modely z rodiny GLM. Z.ai obdrží tvé zprávy chatu se zástupnými symboly pro osobní údaje (PII) nahrazenými již na straně klienta pouze tehdy, když zvolíš model Z.ai."
+              "text": "Z.ai vyvíjí modely GLM. OpenMates neposílá společnosti Z.ai žádná data: tyto modely provozuje AWS Bedrock nebo OpenRouter, jak je uvedeno v těchto zásadách, a pouze tento hostitel přijímá tvé zprávy v chatu."
             }
           }
         },
@@ -13121,6 +13137,14 @@
             "description": {
               "text": "Pro získání veřejných metadat videí a kanálů odesílá OpenMates jejich identifikátory do oficiálního YouTube Data API. YouTube obdrží tyto identifikátory a síťové informace našeho serveru, nikoli identifikátor uživatele OpenMates."
             }
+          },
+          "nominatim": {
+            "heading": {
+              "text": "OpenStreetMap (vyhledávání míst a mapové dlaždice)"
+            },
+            "description": {
+              "text": "Když vyhledáváš místo nebo používáš polohu na mapě, náš server odešle název místa nebo souřadnice geokódovací službě Nominatim nadace OpenStreetMap Foundation, bez identifikátoru uživatele OpenMates. Když si zobrazíš mapu, tvůj prohlížeč načítá mapové dlaždice přímo ze serverů OpenStreetMap, které vidí tvou IP adresu a oblast mapy, kterou si prohlížíš."
+            }
           }
         },
         "travel": {
@@ -13235,6 +13259,56 @@
             },
             "description": {
               "text": "JobTech dostává vybraná pracovní klíčová slova, zadané místo, preferenci práce na dálku, období zveřejnění a počet výsledků pro hledání švédských nabídek."
+            }
+          }
+        },
+        "connected_services": {
+          "gmail": {
+            "heading": {
+              "text": "Gmail (Google)"
+            },
+            "description": {
+              "text": "Po připojení Gmailu OpenMates používá přístup pouze pro čtení k vyhledávání a čtení e-mailových vláken, na která se ptáš, a přístup pro psaní k vytváření konceptů. Google přijímá tvé hledané výrazy, identifikátory vláken, na která se ptáš, a text konceptů, které vytvoříš. OpenMates nemá žádnou funkci pro odesílání e-mailů. Obsah e-mailů, který dovednost vrátí, se stane součástí tvého chatu a putuje k poskytovateli AI, který tento chat zpracovává, bez nahrazení zástupnými symboly."
+            }
+          },
+          "revolut_business": {
+            "heading": {
+              "text": "Revolut Business (čtení účtu)"
+            },
+            "description": {
+              "text": "Po připojení účtu Revolut Business OpenMates čte zůstatky a transakce na tvém účtu přes API společnosti Revolut s přístupem pouze pro čtení a krátkodobým přístupovým tokenem, který jsi autorizoval. Revolut tyto požadavky na čtení přijímá. Údaje o účtu, které vrátí, se stanou součástí tvého chatu a putují k poskytovateli AI, který tento chat zpracovává, bez nahrazení zástupnými symboly."
+            }
+          }
+        },
+        "notifications": {
+          "heading": {
+            "text": "Push oznámení (pouze pokud je zapneš)"
+          },
+          "description": {
+            "text": "Tyto služby se používají jen tehdy, když zapneš push oznámení. Pokud je nikdy nezapneš, nesdílí se s nimi žádná tvá data."
+          },
+          "push": {
+            "heading": {
+              "text": "Push služby tvého prohlížeče nebo zařízení"
+            },
+            "description": {
+              "text": "Pokud zapneš push oznámení, OpenMates odešle každé oznámení s obsahem zašifrovaným pro tvé zařízení přes push službu tvého prohlížeče nebo výrobce zařízení (například Google, Mozilla, Microsoft nebo Apple Push Notification service). Tato služba vidí push adresu tvého zařízení, tvou IP adresu, velikost a čas každého oznámení, ale ne jeho text."
+            }
+          }
+        },
+        "wellbeing": {
+          "heading": {
+            "text": "Podpora duševní pohody (pouze v krizové situaci)"
+          },
+          "description": {
+            "text": "Tento poskytovatel se používá jen tehdy, když naše bezpečnostní kontrola zjistí, že zpráva může poukazovat na krizi. Pokud k tomu nikdy nedojde, nesdílí se s ním žádná tvá data."
+          },
+          "throughline": {
+            "heading": {
+              "text": "Throughline (vyhledání linek pomoci)"
+            },
+            "description": {
+              "text": "V takovém případě může OpenMates požádat Throughline o místní linky pomoci. Throughline přijímá tvou zemi (odvozenou z jazyka rozhraní), jazyk a téma „krize“, bez tvé zprávy a bez identifikátoru uživatele OpenMates."
             }
           }
         }
@@ -13771,6 +13845,11 @@
           },
           "answer": {
             "text": "Pokud máte velmi vysoké požadavky na soukromí, zvažte vlastní hostování OpenMates a použití místních nebo offline modelů AI místo externích poskytovatelů AI. Získáte větší kontrolu nad infrastrukturou, výběrem modelů, logy, zálohami a expozicí vůči poskytovatelům. Vyžaduje to technické zkušenosti, průběžnou údržbu, bezpečnou správu serveru a dostatečný hardware pro užitečnou lokální AI inferenci. Vlastní hostování automaticky neudělá vše soukromým: stále musíte zabezpečit server, zálohy, tajemství, síťový přístup, logy a všechny externí poskytovatele, které povolíte."
+          }
+        },
+        "voice_calls": {
+          "answer": {
+            "text": "Během hlasového hovoru putuje zvuk z mikrofonu přes TLS skrze OpenMates do Mistral Voxtral k přepisu v reálném čase. Surový zvuk z mikrofonu neprochází nahrazováním osobních údajů zástupnými symboly. Dokončené přepisy uživatele a odeslaný text vstupují do běžného šifrovaného chatového procesu OpenMates, včetně vhodných ochran soukromí textu, automatického směrování AI, dovedností a oprávnění. Je-li zapnutý rychlý hlas, může Inception Mercury nebo jeho záloha Anthropic Claude Haiku obdržet předběžný přepis a pokyny k sestavení krátkého úvodu. Návrh založený na slovech, která se změní, se zahodí. Poskytovatel řeči, který odpovědi vyslovuje, AssemblyAI nebo ElevenLabs v4 Turbo (jeden je vybrán, druhý je záloha), přijímá vyslovitelný text odpovědi asistenta a vybraná nastavení hlasu k vytváření mluvených odpovědí; na této cestě nepřijímá zvuk z mikrofonu. Zprávy uživatele a bohaté zprávy asistenta se před trvalou synchronizací či uložením šifrují. Vygenerovaný zvuk hovoru se streamuje přechodně a neukládá se jako zvukový soubor OpenMates; hlasové hovory neukládají nahrávku z mikrofonu. OpenMates trvale neuchovává zvuk ani přepisy hovorů v prostém textu. Mistral, AssemblyAI, ElevenLabs, Inception a poskytovatelé AI vybraní běžným směrováním mohou data požadavků API uchovávat podle vlastních zásad. V aplikaci Apple se tvá strana hovoru ve výchozím nastavení přepisuje na tvém zařízení pomocí Voz od Desert Ant Labs; zvuk z mikrofonu se neodesílá do OpenMates ani Mistral, do hovoru vstupuje pouze výsledný text a neúčtují se žádné kredity za přepis. Cesta přes server se používá, dokud se nestáhne řečový model, pro jazyky, které nepokrývá, nebo když v nastavení soukromí zapneš cloudový přepis. Zatímco mluvíš, jsou dosud vyslovená slova (a věta před nimi, když se posuzuje oprava) odesílána jako surový text, bez nahrazení zástupnými symboly, do TypeSafe Jev, aby rozhodl, zda jsi domluvil, zda chceš, aby asistent počkal, nebo zda ho žádáš o zopakování; stejný text může jít také paralelně přes OpenRouter, který jej předává do TypeSafe Jev."
           }
         },
         "deletion_v3": {
@@ -22740,14 +22819,17 @@
     }
   },
   "voicecall": {
+    "provider": {
+      "text": "Přepis Mistral · hlas AssemblyAI nebo ElevenLabs · běžné směrování AI"
+    },
     "privacy_description": {
-      "text": "Mistral přepisuje zvuk mikrofonu; ElevenLabs v4 Turbo vytváří hlas asistenta z textu odpovědi a nastavení hlasu. Konverzace používá běžné směrování AI a dovednosti OpenMates. Poskytovatelé mohou uchovávat údaje požadavků podle svých zásad."
+      "text": "Mistral přepisuje zvuk mikrofonu; AssemblyAI nebo ElevenLabs v4 Turbo vytváří hlas asistenta z textu odpovědi a nastavení hlasu. Při zapnutém rychlém hlasu může Inception (nebo Anthropic jako její záloha) obdržet předběžný přepis tvých slov, aby sestavila krátký úvod. Konverzace používá běžné směrování AI a dovednosti OpenMates. Poskytovatelé mohou uchovávat údaje požadavků podle svých zásad."
     },
     "privacy_terms": {
       "text": "Zásady ochrany soukromí OpenMates"
     },
     "privacy_description_on_device": {
-      "text": "Toto zařízení přepisuje zvuk z mikrofonu; do OpenMates jde jen text (Mistral jen tehdy, když zapneš přepis v cloudu). ElevenLabs v4 Turbo vytváří hlas asistenta z textu odpovědi a nastavení hlasu. Rozhovor používá běžné směrování AI a dovednosti OpenMates. Poskytovatelé mohou data požadavků uchovávat podle svých zásad."
+      "text": "Toto zařízení přepisuje zvuk z mikrofonu; do OpenMates jde jen text (Mistral jen tehdy, když zapneš přepis v cloudu). AssemblyAI nebo ElevenLabs v4 Turbo vytváří hlas asistenta z textu odpovědi a nastavení hlasu. Při zapnutém rychlém hlasu může Inception (nebo Anthropic jako její záloha) obdržet předběžný přepis tvých slov, aby sestavila krátký úvod. Rozhovor používá běžné směrování AI a dovednosti OpenMates. Poskytovatelé mohou data požadavků uchovávat podle svých zásad."
     }
   },
   "waiting_list": {

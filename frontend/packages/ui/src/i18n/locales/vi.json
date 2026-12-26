@@ -12774,6 +12774,14 @@
             "description": {
               "text": "Stripe xử lý các giao dịch mua tín dụng một lần và đăng ký tự động nạp tiền hàng tháng. Chúng tôi gửi cho Stripe địa chỉ email của bạn, phương thức thanh toán được mã hóa mã thông báo (chúng tôi không bao giờ thấy số thẻ của bạn), địa chỉ thanh toán và thông tin VAT khi cần để lập hóa đơn, cùng siêu dữ liệu giao dịch."
             }
+          },
+          "apple": {
+            "heading": {
+              "text": "Apple (mua trong ứng dụng)"
+            },
+            "description": {
+              "text": "Nếu bạn mua tín dụng trong ứng dụng Apple, Apple xử lý khoản thanh toán theo điều khoản và chính sách quyền riêng tư của chính họ. OpenMates gửi cho Apple mã định danh giao dịch để xác minh giao dịch mua và nhận lại sản phẩm, số tiền và trạng thái."
+            }
           }
         },
         "heading": {
@@ -12871,18 +12879,18 @@
           },
           "aws_bedrock": {
             "heading": {
-              "text": "AWS Bedrock (Khu vực EU, luồng Claude chính)"
+              "text": "AWS Bedrock (Khu vực EU)"
             },
             "description": {
-              "text": "AWS Bedrock lưu trữ các mô hình Anthropic Claude tại khu vực Frankfurt EU. Đây là luồng chính cho các yêu cầu Claude. AWS nhận tin nhắn trò chuyện của bạn với các trình giữ chỗ PII đã được thay thế ở phía máy khách."
+              "text": "AWS Bedrock lưu trữ một số mô hình Claude cũ hơn và một số mô hình mở (như GPT-OSS và GLM) tại khu vực Frankfurt EU. AWS nhận tin nhắn trò chuyện của bạn với dữ liệu cá nhân được nhận dạng đã được thay bằng trình giữ chỗ ngay trên thiết bị của bạn."
             }
           },
           "anthropic": {
             "heading": {
-              "text": "Anthropic (Hoa Kỳ, luồng Claude dự phòng)"
+              "text": "Anthropic (US)"
             },
             "description": {
-              "text": "API trực tiếp của Anthropic được sử dụng làm luồng dự phòng cho các mô hình Claude khi không thể kết nối với AWS Bedrock. Anthropic có trụ sở tại Hoa Kỳ và nhận tin nhắn trò chuyện của bạn với các trình giữ chỗ PII đã được thay thế ở phía máy khách."
+              "text": "API trực tiếp của Anthropic xử lý các yêu cầu cho các mô hình Claude hiện tại, vốn không được cung cấp qua AWS Bedrock, và là luồng dự phòng cho các mô hình Claude cũ hơn khi không thể kết nối với AWS Bedrock. Anthropic có trụ sở tại Hoa Kỳ và nhận tin nhắn trò chuyện của bạn với dữ liệu cá nhân được nhận dạng đã được thay bằng trình giữ chỗ ngay trên thiết bị của bạn."
             }
           },
           "openai": {
@@ -12896,14 +12904,17 @@
           "openrouter": {
             "heading": {
               "text": "OpenRouter (Hoa Kỳ, bộ tổng hợp định tuyến)"
+            },
+            "description": {
+              "text": "OpenRouter lưu trữ một số mô hình (ví dụ DeepSeek V4 và GLM 5.2) và là luồng dự phòng cuối cùng cho nhiều mô hình khác, gồm Claude, Gemini, Mistral và Kimi, khi nhà cung cấp trực tiếp gặp lỗi. OpenRouter nhận tin nhắn trò chuyện của bạn với dữ liệu cá nhân được nhận dạng đã được thay bằng trình giữ chỗ ngay trên thiết bị của bạn và chuyển chúng cho một máy chủ do OpenRouter chọn, vì vậy nơi xử lý không cố định. Nếu không có thông tin xác thực TypeSafe trực tiếp, hoặc xảy ra lỗi xác thực trực tiếp, lỗi truyền tải hay lỗi dịch vụ tạm thời, OpenRouter cũng có thể định tuyến các quyết định TypeSafe Jev chỉ dùng văn bản với cùng dữ liệu đầu vào quyết định đã được tối giản như mô tả bên dưới. Với các quyết định văn bản ai.decide do bên gọi yêu cầu, điều này bao gồm trạng thái, hướng dẫn và tiêu chí được cung cấp. Các quyết định về hình ảnh không dự phòng sang OpenRouter."
             }
           },
           "cerebras": {
             "heading": {
-              "text": "Cerebras (Hoa Kỳ, qua OpenRouter)"
+              "text": "Cerebras (US)"
             },
             "description": {
-              "text": "Cerebras lưu trữ một số mô hình tốc độ cao được định tuyến qua OpenRouter. Chỉ được sử dụng khi bạn chọn một mô hình do Cerebras lưu trữ."
+              "text": "Cerebras lưu trữ một số mô hình tốc độ cao (như Qwen và Gemma) và nhận tin nhắn trò chuyện của bạn với dữ liệu cá nhân được nhận dạng đã được thay bằng trình giữ chỗ ngay trên thiết bị của bạn khi bạn chọn một trong số đó. Cerebras cũng nhận văn bản, ngôn ngữ và tiêu đề của bài viết Wikipedia công khai được chọn để tạo câu hỏi học tập, không kèm mã định danh người dùng OpenMates."
             }
           },
           "google_gemini": {
@@ -12927,39 +12938,44 @@
               "text": "Together AI (Hoa Kỳ)"
             },
             "description": {
-              "text": "Together AI lưu trữ các mô hình bên thứ ba như Kimi K2.6 trên một điểm cuối tương thích với OpenAI. Chỉ được sử dụng khi bạn chọn một mô hình do Together lưu trữ. Together nhận tin nhắn trò chuyện của bạn với các trình giữ chỗ PII đã được thay thế ở phía máy khách."
+              "text": "Together AI lưu trữ các mô hình bên thứ ba như Kimi K2.6, K2.7 và K3 trên một điểm cuối tương thích với OpenAI và là máy chủ dự phòng cho DeepSeek. Together nhận tin nhắn trò chuyện của bạn với dữ liệu cá nhân được nhận dạng đã được thay bằng trình giữ chỗ ngay trên thiết bị của bạn khi một trong các mô hình này được sử dụng."
+            }
+          },
+          "groq": {
+            "description": {
+              "text": "Groq có thể tạo câu hỏi học tập và các chủ đề liên quan cho bảng Wikipedia khi trình tạo chính (Cerebras) không khả dụng. Groq nhận văn bản, ngôn ngữ và tiêu đề của bài viết công khai được chọn, không kèm mã định danh người dùng OpenMates."
             }
           },
           "alibaba": {
             "heading": {
-              "text": "Alibaba Cloud (mô hình Qwen)"
+              "text": "Mô hình Qwen (Alibaba)"
             },
             "description": {
-              "text": "Alibaba Cloud lưu trữ các mô hình thuộc dòng Qwen. Alibaba nhận các tin nhắn chat của bạn với các trình giữ chỗ PII đã được thay thế ở phía máy khách chỉ khi bạn chọn một mô hình do Alibaba lưu trữ."
+              "text": "Alibaba phát triển các mô hình Qwen. OpenMates không gửi dữ liệu đến Alibaba: các mô hình này do Cerebras vận hành, như được liệt kê trong chính sách này, và chỉ máy chủ đó nhận tin nhắn trò chuyện của bạn."
             }
           },
           "deepseek": {
             "heading": {
-              "text": "DeepSeek (mô hình suy luận)"
+              "text": "Mô hình DeepSeek"
             },
             "description": {
-              "text": "DeepSeek cung cấp các mô hình suy luận thuộc dòng DeepSeek. DeepSeek nhận các tin nhắn chat của bạn với các trình giữ chỗ PII đã được thay thế ở phía máy khách chỉ khi bạn chọn một mô hình DeepSeek."
+              "text": "DeepSeek phát triển các mô hình DeepSeek. OpenMates không gửi dữ liệu đến DeepSeek: các mô hình này do Mistral, Together AI hoặc OpenRouter vận hành, như được liệt kê trong chính sách này, và chỉ máy chủ đó nhận tin nhắn trò chuyện của bạn."
             }
           },
           "moonshot": {
             "heading": {
-              "text": "Moonshot AI / Kimi (mô hình ngôn ngữ)"
+              "text": "Mô hình Kimi (Moonshot AI)"
             },
             "description": {
-              "text": "Moonshot AI cung cấp các mô hình thuộc dòng Kimi. Moonshot nhận các tin nhắn chat của bạn với các trình giữ chỗ PII đã được thay thế ở phía máy khách chỉ khi bạn chọn một mô hình Kimi do Moonshot lưu trữ."
+              "text": "Moonshot AI phát triển các mô hình Kimi. OpenMates không gửi dữ liệu đến Moonshot AI: các mô hình này do Together AI (với OpenRouter làm dự phòng) vận hành, như được liệt kê trong chính sách này, và chỉ máy chủ đó nhận tin nhắn trò chuyện của bạn."
             }
           },
           "zai": {
             "heading": {
-              "text": "Z.ai (mô hình GLM)"
+              "text": "Mô hình GLM (Z.ai)"
             },
             "description": {
-              "text": "Z.ai cung cấp các mô hình thuộc dòng GLM. Z.ai nhận các tin nhắn chat của bạn với các trình giữ chỗ PII đã được thay thế ở phía máy khách chỉ khi bạn chọn một mô hình Z.ai."
+              "text": "Z.ai phát triển các mô hình GLM. OpenMates không gửi dữ liệu đến Z.ai: các mô hình này do AWS Bedrock hoặc OpenRouter vận hành, như được liệt kê trong chính sách này, và chỉ máy chủ đó nhận tin nhắn trò chuyện của bạn."
             }
           }
         },
@@ -13121,6 +13137,14 @@
             "description": {
               "text": "Để lấy siêu dữ liệu công khai của video và kênh, OpenMates gửi mã định danh video và kênh đến YouTube Data API chính thức. YouTube nhận các mã này và thông tin mạng của máy chủ chúng tôi, nhưng không nhận mã định danh người dùng OpenMates."
             }
+          },
+          "nominatim": {
+            "heading": {
+              "text": "OpenStreetMap (tìm kiếm địa điểm và ô bản đồ)"
+            },
+            "description": {
+              "text": "Khi bạn tìm một địa điểm hoặc dùng vị trí trên bản đồ, máy chủ của chúng tôi gửi tên địa điểm hoặc tọa độ đến dịch vụ mã hóa địa lý Nominatim của OpenStreetMap Foundation, không kèm mã định danh người dùng OpenMates. Khi bạn xem bản đồ, trình duyệt của bạn tải các ô bản đồ trực tiếp từ máy chủ OpenStreetMap, nơi thấy địa chỉ IP của bạn và khu vực bản đồ bạn đang xem."
+            }
           }
         },
         "travel": {
@@ -13235,6 +13259,56 @@
             },
             "description": {
               "text": "JobTech nhận từ khóa việc làm, địa điểm được nêu, tùy chọn làm việc từ xa, khoảng thời gian đăng tin và số lượng kết quả để tìm việc tại Thụy Điển."
+            }
+          }
+        },
+        "connected_services": {
+          "gmail": {
+            "heading": {
+              "text": "Gmail (Google)"
+            },
+            "description": {
+              "text": "Sau khi bạn kết nối Gmail, OpenMates dùng quyền chỉ đọc để tìm kiếm và đọc các chuỗi thư bạn hỏi đến, và quyền soạn thảo để tạo bản nháp. Google nhận các từ khóa tìm kiếm của bạn, mã định danh của các chuỗi thư bạn hỏi đến và nội dung các bản nháp bạn tạo. OpenMates không có chức năng gửi thư. Nội dung thư mà một kỹ năng trả về trở thành một phần của cuộc trò chuyện và được chuyển đến nhà cung cấp AI xử lý cuộc trò chuyện đó, không được thay bằng trình giữ chỗ."
+            }
+          },
+          "revolut_business": {
+            "heading": {
+              "text": "Revolut Business (đọc tài khoản)"
+            },
+            "description": {
+              "text": "Sau khi bạn kết nối tài khoản Revolut Business, OpenMates đọc số dư và giao dịch tài khoản của bạn qua API của Revolut với quyền chỉ đọc và một mã truy cập có thời hạn ngắn mà bạn đã cấp phép. Revolut nhận các yêu cầu đọc này. Dữ liệu tài khoản mà Revolut trả về trở thành một phần của cuộc trò chuyện và được chuyển đến nhà cung cấp AI xử lý cuộc trò chuyện đó, không được thay bằng trình giữ chỗ."
+            }
+          }
+        },
+        "notifications": {
+          "heading": {
+            "text": "Thông báo đẩy (chỉ khi bạn bật)"
+          },
+          "description": {
+            "text": "Các dịch vụ này chỉ được sử dụng khi bạn bật thông báo đẩy. Nếu bạn không bao giờ bật, dữ liệu của bạn sẽ không được chia sẻ với họ."
+          },
+          "push": {
+            "heading": {
+              "text": "Dịch vụ đẩy của trình duyệt hoặc thiết bị của bạn"
+            },
+            "description": {
+              "text": "Nếu bạn bật thông báo đẩy, OpenMates gửi từng thông báo, với nội dung được mã hóa cho thiết bị của bạn, qua dịch vụ đẩy của trình duyệt hoặc nhà sản xuất thiết bị của bạn (ví dụ Google, Mozilla, Microsoft hoặc Apple Push Notification service). Dịch vụ đó thấy địa chỉ đẩy của thiết bị bạn, địa chỉ IP của bạn, kích thước và thời điểm của từng thông báo, nhưng không thấy nội dung văn bản."
+            }
+          }
+        },
+        "wellbeing": {
+          "heading": {
+            "text": "Hỗ trợ sức khỏe tinh thần (chỉ trong tình huống khủng hoảng)"
+          },
+          "description": {
+            "text": "Nhà cung cấp này chỉ được sử dụng khi bước kiểm tra an toàn của chúng tôi phát hiện một tin nhắn có thể cho thấy tình trạng khủng hoảng. Nếu điều đó không bao giờ xảy ra, dữ liệu của bạn sẽ không được chia sẻ với nhà cung cấp này."
+          },
+          "throughline": {
+            "heading": {
+              "text": "Throughline (tra cứu đường dây hỗ trợ)"
+            },
+            "description": {
+              "text": "Trong trường hợp đó, OpenMates có thể hỏi Throughline về các đường dây hỗ trợ tại địa phương. Throughline nhận quốc gia của bạn (suy ra từ ngôn ngữ giao diện), ngôn ngữ và chủ đề \"khủng hoảng\", không kèm tin nhắn của bạn và không kèm mã định danh người dùng OpenMates."
             }
           }
         }
@@ -13771,6 +13845,11 @@
           },
           "answer": {
             "text": "Nếu bạn có yêu cầu riêng tư rất cao, hãy cân nhắc tự host OpenMates và dùng mô hình AI cục bộ hoặc offline thay vì nhà cung cấp AI bên thứ ba. Điều này cho bạn nhiều quyền kiểm soát hơn với hạ tầng, lựa chọn mô hình, nhật ký, bản sao lưu và mức lộ với nhà cung cấp. Nó đòi hỏi kinh nghiệm kỹ thuật, bảo trì liên tục, quản trị máy chủ an toàn và phần cứng đủ mạnh cho suy luận AI cục bộ hữu ích. Tự host không tự động làm mọi thứ riêng tư: bạn vẫn cần bảo vệ máy chủ, bản sao lưu, bí mật, truy cập mạng, nhật ký và mọi nhà cung cấp bên ngoài bạn bật."
+          }
+        },
+        "voice_calls": {
+          "answer": {
+            "text": "Trong cuộc gọi thoại, âm thanh micrô đi qua TLS thông qua OpenMates đến Mistral Voxtral để chuyển thành văn bản theo thời gian thực. Âm thanh micrô thô không được thay dữ liệu cá nhân bằng trình giữ chỗ. Bản ghi lời hoàn chỉnh của người dùng và văn bản đã gửi đi vào quy trình trò chuyện được mã hóa thông thường của OpenMates, gồm các biện pháp bảo vệ quyền riêng tư văn bản áp dụng được, định tuyến AI tự động, kỹ năng và quyền. Khi bật giọng nói nhanh, Inception Mercury hoặc phương án dự phòng Anthropic Claude Haiku có thể nhận bản ghi lời tạm thời và hướng dẫn để soạn một câu mở đầu ngắn. Bản nháp dựa trên những từ đã thay đổi sẽ bị loại bỏ. Nhà cung cấp giọng nói đọc các câu trả lời, AssemblyAI hoặc ElevenLabs v4 Turbo (một bên được chọn, bên kia là dự phòng), nhận văn bản trả lời của trợ lý có thể đọc thành tiếng và các cài đặt giọng nói đã chọn lọc để tạo câu trả lời bằng giọng nói; ở luồng này họ không nhận âm thanh micrô. Tin nhắn của người dùng và tin nhắn đầy đủ của trợ lý được mã hóa trước khi đồng bộ hoặc lưu trữ lâu dài. Âm thanh cuộc gọi được tạo ra chỉ được phát trực tuyến tạm thời và không được lưu thành tài sản âm thanh của OpenMates; cuộc gọi thoại không lưu bản ghi âm micrô. OpenMates không lưu giữ lâu dài âm thanh cuộc gọi hay bản ghi lời ở dạng văn bản thuần chưa mã hóa. Mistral, AssemblyAI, ElevenLabs, Inception và các nhà cung cấp AI được chọn qua định tuyến thông thường có thể lưu dữ liệu yêu cầu API theo chính sách riêng của họ. Trong ứng dụng Apple, phần của bạn trong cuộc gọi mặc định được chuyển thành văn bản ngay trên thiết bị của bạn bằng Voz của Desert Ant Labs; âm thanh micrô không được gửi đến OpenMates hay Mistral, chỉ văn bản kết quả đi vào cuộc gọi và không tính tín dụng chuyển văn bản. Luồng máy chủ được dùng cho đến khi mô hình giọng nói được tải xuống, với những ngôn ngữ mà mô hình không hỗ trợ, hoặc khi bạn bật chuyển văn bản trên đám mây trong cài đặt quyền riêng tư. Trong lúc bạn nói, những từ bạn đã nói cho đến lúc đó (và câu đứng trước, khi một chỗ sửa được đánh giá) được gửi dưới dạng văn bản thô, không thay bằng trình giữ chỗ, đến TypeSafe Jev để quyết định bạn đã nói xong chưa, có muốn trợ lý chờ không hay đang yêu cầu trợ lý nhắc lại; cùng văn bản đó cũng có thể được gửi song song qua OpenRouter, nơi chuyển tiếp nó đến TypeSafe Jev."
           }
         },
         "deletion_v3": {
@@ -22740,14 +22819,17 @@
     }
   },
   "voicecall": {
+    "provider": {
+      "text": "Chuyển văn bản bằng Mistral · giọng nói AssemblyAI hoặc ElevenLabs · định tuyến AI thông thường"
+    },
     "privacy_description": {
-      "text": "Mistral chuyển âm thanh micrô của bạn thành văn bản; ElevenLabs v4 Turbo tạo giọng trợ lý từ văn bản trả lời và cài đặt giọng nói. Cuộc trò chuyện dùng cơ chế định tuyến AI và kỹ năng thông thường của OpenMates. Nhà cung cấp có thể lưu dữ liệu yêu cầu theo chính sách của họ."
+      "text": "Mistral chuyển âm thanh micrô của bạn thành văn bản; AssemblyAI hoặc ElevenLabs v4 Turbo tạo giọng trợ lý từ văn bản trả lời và cài đặt giọng nói. Khi bật giọng nói nhanh, Inception (hoặc Anthropic làm dự phòng) có thể nhận bản ghi lời tạm thời những gì bạn nói để soạn một câu mở đầu ngắn. Cuộc trò chuyện dùng cơ chế định tuyến AI và kỹ năng thông thường của OpenMates. Nhà cung cấp có thể lưu dữ liệu yêu cầu theo chính sách của họ."
     },
     "privacy_terms": {
       "text": "Chính sách quyền riêng tư của OpenMates"
     },
     "privacy_description_on_device": {
-      "text": "Thiết bị này chuyển âm thanh micro của bạn thành văn bản; chỉ văn bản được gửi tới OpenMates (chỉ dùng Mistral nếu bạn bật chuyển văn bản trên đám mây). ElevenLabs v4 Turbo tạo giọng trợ lý từ văn bản trả lời và cài đặt giọng. Cuộc trò chuyện dùng định tuyến AI và kỹ năng thông thường của OpenMates. Nhà cung cấp có thể lưu dữ liệu yêu cầu theo chính sách của họ."
+      "text": "Thiết bị này chuyển âm thanh micro của bạn thành văn bản; chỉ văn bản được gửi tới OpenMates (chỉ dùng Mistral nếu bạn bật chuyển văn bản trên đám mây). AssemblyAI hoặc ElevenLabs v4 Turbo tạo giọng trợ lý từ văn bản trả lời và cài đặt giọng. Khi bật giọng nói nhanh, Inception (hoặc Anthropic làm dự phòng) có thể nhận bản ghi lời tạm thời những gì bạn nói để soạn một câu mở đầu ngắn. Cuộc trò chuyện dùng định tuyến AI và kỹ năng thông thường của OpenMates. Nhà cung cấp có thể lưu dữ liệu yêu cầu theo chính sách của họ."
     }
   },
   "waiting_list": {

@@ -12774,6 +12774,14 @@
             "description": {
               "text": "Stripe, tek seferlik kredi satın alımlarını ve aylık otomatik yükleme aboneliklerini işler. Stripe'a e-posta adresini, simgeleştirilmiş bir ödeme yöntemini (kart numaranı asla görmeyiz), faturalandırma için gerektiğinde fatura adresini ve KDV bilgilerini ve işlem meta verilerini göndeririz."
             }
+          },
+          "apple": {
+            "heading": {
+              "text": "Apple (uygulama içi satın alma)"
+            },
+            "description": {
+              "text": "Apple uygulamasında kredi satın alırsan Apple ödemeyi kendi koşulları ve gizlilik politikası kapsamında işler. OpenMates, satın almayı doğrulamak için Apple'a işlem tanımlayıcısını gönderir ve ürünü, tutarı ve durumu alır."
+            }
           }
         },
         "heading": {
@@ -12871,18 +12879,18 @@
           },
           "aws_bedrock": {
             "heading": {
-              "text": "AWS Bedrock (AB bölgesi, birincil Claude yolu)"
+              "text": "AWS Bedrock (AB bölgesi)"
             },
             "description": {
-              "text": "AWS Bedrock, Anthropic Claude modellerini Frankfurt AB bölgesinde barındırır. Bu, Claude istekleri için birincil yoldur. AWS, sohbet mesajlarını PII yer tutucuları istemci tarafında değiştirilmiş olarak alır."
+              "text": "AWS Bedrock, Frankfurt AB bölgesinde bazı eski Claude modellerini ve bazı açık modelleri (GPT-OSS ve GLM gibi) barındırır. AWS, sohbet mesajlarını, tanınan kişisel veriler cihazında zaten yer tutucularla değiştirilmiş olarak alır."
             }
           },
           "anthropic": {
             "heading": {
-              "text": "Anthropic (ABD, yedek Claude yolu)"
+              "text": "Anthropic (US)"
             },
             "description": {
-              "text": "Anthropic'in doğrudan API'si, AWS Bedrock'a ulaşılamadığında Claude modelleri için yedek yol olarak kullanılır. Anthropic ABD merkezlidir ve sohbet mesajlarını PII yer tutucuları istemci tarafında değiştirilmiş olarak alır."
+              "text": "Anthropic'in doğrudan API'si, AWS Bedrock üzerinden sunulmayan güncel Claude modelleri için istekleri işler ve AWS Bedrock'a ulaşılamadığında eski Claude modelleri için yedek yoldur. Anthropic ABD merkezlidir ve sohbet mesajlarını, tanınan kişisel veriler cihazında zaten yer tutucularla değiştirilmiş olarak alır."
             }
           },
           "openai": {
@@ -12896,14 +12904,17 @@
           "openrouter": {
             "heading": {
               "text": "OpenRouter (ABD, yönlendirme toplayıcı)"
+            },
+            "description": {
+              "text": "OpenRouter bazı modelleri (örneğin DeepSeek V4 ve GLM 5.2) barındırır ve doğrudan sağlayıcı başarısız olduğunda Claude, Gemini, Mistral ve Kimi dahil diğer birçok model için son yedek yoldur. Sohbet mesajlarını, tanınan kişisel veriler cihazında zaten yer tutucularla değiştirilmiş olarak alır ve OpenRouter'ın seçtiği bir ev sahibine iletir; bu nedenle işleme konumu sabit değildir. Doğrudan TypeSafe kimlik bilgileri kullanılamıyorsa veya doğrudan kimlik doğrulama, aktarım ya da geçici hizmet hataları oluşursa OpenRouter, aşağıda açıklanan aynı en aza indirilmiş karar girdileriyle yalnızca metin tabanlı TypeSafe Jev kararlarını da yönlendirebilir. Çağıranın istediği ai.decide metin kararlarında bu, sağlanan durumu, talimatları ve ölçütleri içerir. Görsel kararları OpenRouter'a yedek olarak yönlendirilmez."
             }
           },
           "cerebras": {
             "heading": {
-              "text": "Cerebras (ABD, OpenRouter aracılığıyla)"
+              "text": "Cerebras (US)"
             },
             "description": {
-              "text": "Cerebras, OpenRouter üzerinden yönlendirilen bazı yüksek hızlı modellere ev sahipliği yapar. Yalnızca Cerebras tarafından barındırılan bir model seçtiğinde kullanılır."
+              "text": "Cerebras bazı hızlı modelleri (Qwen ve Gemma gibi) barındırır ve bunlardan birini seçtiğinde sohbet mesajlarını, tanınan kişisel veriler cihazında zaten yer tutucularla değiştirilmiş olarak alır. Ayrıca öğrenme soruları oluşturmak için seçilen herkese açık Wikipedia makalesinin metnini, dilini ve başlığını OpenMates kullanıcı tanımlayıcıları olmadan alır."
             }
           },
           "google_gemini": {
@@ -12927,39 +12938,44 @@
               "text": "Together AI (ABD)"
             },
             "description": {
-              "text": "Together AI, Kimi K2.6 gibi üçüncü taraf modellere OpenAI uyumlu bir uç noktada ev sahipliği yapar. Yalnızca Together tarafından barındırılan bir model seçtiğinde kullanılır. Together, sohbet mesajlarını PII yer tutucuları istemci tarafında değiştirilmiş olarak alır."
+              "text": "Together AI, Kimi K2.6, K2.7 ve K3 gibi üçüncü taraf modelleri OpenAI uyumlu bir uç noktada barındırır ve DeepSeek için yedek ev sahibidir. Bu modellerden biri kullanıldığında Together, sohbet mesajlarını, tanınan kişisel veriler cihazında zaten yer tutucularla değiştirilmiş olarak alır."
+            }
+          },
+          "groq": {
+            "description": {
+              "text": "Birincil üretici (Cerebras) kullanılamadığında Groq, Wikipedia paneli için öğrenme soruları ve ilgili konular üretebilir. Seçilen herkese açık makalenin metnini, dilini ve başlığını OpenMates kullanıcı tanımlayıcıları olmadan alır."
             }
           },
           "alibaba": {
             "heading": {
-              "text": "Alibaba Cloud (Qwen modelleri)"
+              "text": "Qwen modelleri (Alibaba)"
             },
             "description": {
-              "text": "Alibaba Cloud, Qwen ailesi modellerini barındırır. Alibaba, sohbet mesajlarını yalnızca bir Alibaba barındırmalı model seçtiğinde, kişisel veriler (PII) istemci tarafında yer tutucularla değiştirilmiş şekilde alır."
+              "text": "Alibaba, Qwen modellerini geliştirir. OpenMates, Alibaba'ya veri göndermez: bu modeller bu politikada listelendiği gibi Cerebras tarafından çalıştırılır ve sohbet mesajlarını yalnızca bu ev sahibi alır."
             }
           },
           "deepseek": {
             "heading": {
-              "text": "DeepSeek (akıl yürütme modelleri)"
+              "text": "DeepSeek modelleri"
             },
             "description": {
-              "text": "DeepSeek, DeepSeek ailesi akıl yürütme modellerini sağlar. DeepSeek, sohbet mesajlarını yalnızca bir DeepSeek modeli seçtiğinde, kişisel veriler (PII) istemci tarafında yer tutucularla değiştirilmiş şekilde alır."
+              "text": "DeepSeek, DeepSeek modellerini geliştirir. OpenMates, DeepSeek'e veri göndermez: bu modeller bu politikada listelendiği gibi Mistral, Together AI veya OpenRouter tarafından çalıştırılır ve sohbet mesajlarını yalnızca bu ev sahibi alır."
             }
           },
           "moonshot": {
             "heading": {
-              "text": "Moonshot AI / Kimi (dil modelleri)"
+              "text": "Kimi modelleri (Moonshot AI)"
             },
             "description": {
-              "text": "Moonshot AI, Kimi ailesi modellerini sağlar. Moonshot, sohbet mesajlarını yalnızca Moonshot tarafından barındırılan bir Kimi modeli seçtiğinde, kişisel veriler (PII) istemci tarafında yer tutucularla değiştirilmiş şekilde alır."
+              "text": "Moonshot AI, Kimi modellerini geliştirir. OpenMates, Moonshot AI'a veri göndermez: bu modeller bu politikada listelendiği gibi Together AI (yedek olarak OpenRouter ile) tarafından çalıştırılır ve sohbet mesajlarını yalnızca bu ev sahibi alır."
             }
           },
           "zai": {
             "heading": {
-              "text": "Z.ai (GLM modelleri)"
+              "text": "GLM modelleri (Z.ai)"
             },
             "description": {
-              "text": "Z.ai, GLM ailesi modellerini sağlar. Z.ai, sohbet mesajlarını yalnızca bir Z.ai modeli seçtiğinde, kişisel veriler (PII) istemci tarafında yer tutucularla değiştirilmiş şekilde alır."
+              "text": "Z.ai, GLM modellerini geliştirir. OpenMates, Z.ai'ye veri göndermez: bu modeller bu politikada listelendiği gibi AWS Bedrock veya OpenRouter tarafından çalıştırılır ve sohbet mesajlarını yalnızca bu ev sahibi alır."
             }
           }
         },
@@ -13121,6 +13137,14 @@
             "description": {
               "text": "Herkese açık video ve kanal meta verilerini almak için OpenMates, video ve kanal tanımlayıcılarını resmî YouTube Data API’ye gönderir. YouTube bu tanımlayıcıları ve sunucumuzun ağ bilgilerini alır; OpenMates kullanıcı tanımlayıcısı almaz."
             }
+          },
+          "nominatim": {
+            "heading": {
+              "text": "OpenStreetMap (yer arama ve harita karoları)"
+            },
+            "description": {
+              "text": "Bir yer aradığında veya harita konumunu kullandığında sunucumuz, yer adını veya koordinatları OpenMates kullanıcı tanımlayıcısı olmadan OpenStreetMap Foundation'ın Nominatim coğrafi kodlama hizmetine gönderir. Bir haritayı görüntülediğinde tarayıcın harita karolarını doğrudan OpenStreetMap sunucularından yükler; bu sunucular IP adresini ve görüntülediğin harita alanını görür."
+            }
           }
         },
         "travel": {
@@ -13235,6 +13259,56 @@
             },
             "description": {
               "text": "JobTech, İsveç iş ilanlarını aramak için seçilen anahtar sözcükleri, belirtilen konumu, uzaktan çalışma tercihini, yayın aralığını ve sonuç sayısını alır."
+            }
+          }
+        },
+        "connected_services": {
+          "gmail": {
+            "heading": {
+              "text": "Gmail (Google)"
+            },
+            "description": {
+              "text": "Gmail'i bağladıktan sonra OpenMates, sorduğun posta konuşmalarını aramak ve okumak için salt okunur erişimi, taslak oluşturmak için de oluşturma erişimini kullanır. Google; arama terimlerini, sorduğun konuşmaların tanımlayıcılarını ve oluşturduğun taslakların metnini alır. OpenMates'in e-posta gönderme işlevi yoktur. Bir becerinin döndürdüğü e-posta içeriği sohbetinin bir parçası olur ve yer tutucularla değiştirilmeden o sohbeti işleyen yapay zekâ sağlayıcısına gider."
+            }
+          },
+          "revolut_business": {
+            "heading": {
+              "text": "Revolut Business (hesap okuma)"
+            },
+            "description": {
+              "text": "Bir Revolut Business hesabını bağladıktan sonra OpenMates, hesap bakiyelerini ve işlemlerini Revolut'un API'si üzerinden, salt okunur erişimle ve senin yetkilendirdiğin kısa ömürlü bir erişim jetonuyla okur. Revolut bu okuma isteklerini alır. Döndürdüğü hesap verileri sohbetinin bir parçası olur ve yer tutucularla değiştirilmeden o sohbeti işleyen yapay zekâ sağlayıcısına gider."
+            }
+          }
+        },
+        "notifications": {
+          "heading": {
+            "text": "Anlık bildirimler (yalnızca etkinleştirirsen)"
+          },
+          "description": {
+            "text": "Bu hizmetler yalnızca anlık bildirimleri açtığında kullanılır. Hiç etkinleştirmezsen verilerin bunlarla paylaşılmaz."
+          },
+          "push": {
+            "heading": {
+              "text": "Tarayıcının veya cihazının anlık bildirim hizmetleri"
+            },
+            "description": {
+              "text": "Anlık bildirimleri etkinleştirirsen OpenMates her bildirimi, içeriği cihazın için şifrelenmiş olarak, tarayıcının veya cihaz üreticisinin anlık bildirim hizmeti (örneğin Google, Mozilla, Microsoft veya Apple Push Notification service) üzerinden gönderir. Bu hizmet cihazının anlık bildirim adresini, IP adresini, her bildirimin boyutunu ve zamanını görür ancak metnini görmez."
+            }
+          }
+        },
+        "wellbeing": {
+          "heading": {
+            "text": "Esenlik desteği (yalnızca kriz durumunda)"
+          },
+          "description": {
+            "text": "Bu sağlayıcı yalnızca güvenlik kontrolümüz bir mesajın krize işaret edebileceğini tespit ettiğinde kullanılır. Bu hiç olmazsa verilerin bu sağlayıcıyla paylaşılmaz."
+          },
+          "throughline": {
+            "heading": {
+              "text": "Throughline (yardım hattı arama)"
+            },
+            "description": {
+              "text": "Böyle bir durumda OpenMates, Throughline'dan yerel yardım hatlarını isteyebilir. Throughline; ülkeni (arayüz dilinden türetilir), dili ve \"kriz\" konusunu alır; mesajını ve OpenMates kullanıcı tanımlayıcısını almaz."
             }
           }
         }
@@ -13771,6 +13845,11 @@
           },
           "answer": {
             "text": "Çok yüksek gizlilik gereksinimleriniz varsa, üçüncü taraf AI sağlayıcıları yerine OpenMates'i kendiniz barındırmayı ve yerel veya çevrimdışı AI modelleri kullanmayı değerlendirin. Bu altyapı, model seçimi, günlükler, yedekler ve sağlayıcı maruziyeti üzerinde daha fazla kontrol sağlar. Teknik deneyim, sürekli bakım, güvenli sunucu yönetimi ve yararlı yerel AI çıkarımı için yeterli donanım gerektirir. Kendi barındırma her şeyi otomatik olarak özel yapmaz: sunucuyu, yedekleri, sırları, ağ erişimini, günlükleri ve etkinleştirdiğiniz harici sağlayıcıları yine güvence altına almalısınız."
+          }
+        },
+        "voice_calls": {
+          "answer": {
+            "text": "Sesli görüşme sırasında mikrofon sesi, gerçek zamanlı yazıya dökme için TLS üzerinden OpenMates aracılığıyla Mistral Voxtral'a iletilir. Ham mikrofon sesinde kişisel veriler yer tutucularla değiştirilmez. Tamamlanan kullanıcı dökümleri ve gönderilen metin, geçerli metin gizlilik korumaları, otomatik yapay zekâ yönlendirmesi, beceriler ve izinler dahil olmak üzere OpenMates'in normal şifreli sohbet hattına girer. Hızlı ses etkinken Inception Mercury veya yedeği Anthropic Claude Haiku, kısa bir açılış taslağı hazırlamak için geçici bir döküm ve talimatlar alabilir. Değişen sözcüklere dayanan bir taslak atılır. Yanıtları seslendiren konuşma sağlayıcısı, AssemblyAI veya ElevenLabs v4 Turbo (biri seçilir, diğeri yedektir), sesli yanıtlar üretmek için asistanın seslendirilebilir yanıt metnini ve seçilmiş ses ayarlarını alır; bu yolda mikrofon sesini almaz. Kullanıcı mesajları ve zengin asistan mesajları, kalıcı eşitlemeden veya depolamadan önce şifrelenir. Oluşturulan görüşme sesi geçici olarak akış halinde iletilir ve bir OpenMates ses varlığı olarak kaydedilmez; sesli görüşmeler mikrofon kaydı saklamaz. OpenMates, görüşme sesini ve dökümleri şifresiz metin olarak kalıcı biçimde saklamaz. Mistral, AssemblyAI, ElevenLabs, Inception ve normal yönlendirmeyle seçilen yapay zekâ sağlayıcıları, API istek verilerini kendi politikalarına göre saklayabilir. Apple uygulamasında görüşmedeki senin tarafın varsayılan olarak cihazında Desert Ant Labs'in Voz'u ile yazıya dökülür; mikrofon sesi OpenMates'e veya Mistral'a gönderilmez, görüşmeye yalnızca ortaya çıkan metin girer ve yazıya dökme için kredi alınmaz. Konuşma modeli indirilene kadar, kapsamadığı diller için veya gizlilik ayarlarında bulutta yazıya dökmeyi açtığında sunucu yolu kullanılır. Sen konuşurken şimdiye kadar söylediğin sözcükler (ve bir düzeltme değerlendirilirken ondan önceki cümle) yer tutucularla değiştirilmeden, ham metin olarak TypeSafe Jev'e gönderilir; böylece konuşmanı bitirip bitirmediğin, asistanın beklemesini isteyip istemediğin veya tekrar etmesini isteyip istemediğin belirlenir; aynı metin OpenRouter üzerinden paralel olarak da gönderilebilir ve OpenRouter bunu TypeSafe Jev'e iletir."
           }
         },
         "deletion_v3": {
@@ -22740,14 +22819,17 @@
     }
   },
   "voicecall": {
+    "provider": {
+      "text": "Mistral ile yazıya dökme · AssemblyAI veya ElevenLabs sesi · normal yapay zekâ yönlendirmesi"
+    },
     "privacy_description": {
-      "text": "Mistral mikrofon sesini yazıya döker; ElevenLabs v4 Turbo yanıt metni ve ses ayarlarından asistan sesini üretir. Görüşme, OpenMates’in normal yapay zekâ yönlendirmesini ve becerilerini kullanır. Sağlayıcılar istek verilerini kendi politikalarına göre saklayabilir."
+      "text": "Mistral mikrofon sesini yazıya döker; AssemblyAI veya ElevenLabs v4 Turbo yanıt metninden ve ses ayarlarından asistan sesini üretir. Hızlı ses açıkken Inception (veya yedek olarak Anthropic), kısa bir açılış taslağı hazırlamak için sözlerinin geçici bir dökümünü alabilir. Görüşme, OpenMates’in normal yapay zekâ yönlendirmesini ve becerilerini kullanır. Sağlayıcılar istek verilerini kendi politikalarına göre saklayabilir."
     },
     "privacy_terms": {
       "text": "OpenMates gizlilik politikası"
     },
     "privacy_description_on_device": {
-      "text": "Bu cihaz mikrofon sesini yazıya döker; OpenMates'e yalnızca metin gider (Mistral yalnızca bulutta yazıya dökmeyi açarsan kullanılır). ElevenLabs v4 Turbo, asistan sesini yanıt metninden ve ses ayarlarından üretir. Sohbetin OpenMates'in normal yapay zekâ yönlendirmesini ve becerilerini kullanır. Sağlayıcılar istek verilerini kendi politikalarına göre saklayabilir."
+      "text": "Bu cihaz mikrofon sesini yazıya döker; OpenMates'e yalnızca metin gider (Mistral yalnızca bulutta yazıya dökmeyi açarsan kullanılır). AssemblyAI veya ElevenLabs v4 Turbo, asistan sesini yanıt metninden ve ses ayarlarından üretir. Hızlı ses açıkken Inception (veya yedek olarak Anthropic), kısa bir açılış taslağı hazırlamak için sözlerinin geçici bir dökümünü alabilir. Sohbetin OpenMates'in normal yapay zekâ yönlendirmesini ve becerilerini kullanır. Sağlayıcılar istek verilerini kendi politikalarına göre saklayabilir."
     }
   },
   "waiting_list": {

@@ -12774,6 +12774,14 @@
             "description": {
               "text": "Stripe는 일회성 크레딧 구매 및 월간 자동 충전 구독을 처리합니다. 당사는 Stripe에 이메일 주소, 토큰화된 결제 수단(카드 번호는 당사에 노출되지 않음), 청구서 발행에 필요한 경우 청구 주소 및 부가세 정보, 거래 메타데이터를 전송합니다."
             }
+          },
+          "apple": {
+            "heading": {
+              "text": "Apple (앱 내 구입)"
+            },
+            "description": {
+              "text": "Apple 앱에서 크레딧을 구매하면 Apple이 자체 약관과 개인정보 처리방침에 따라 결제를 처리합니다. OpenMates는 구매를 확인하기 위해 Apple에 거래 식별자를 보내고, 상품, 금액 및 상태를 수신합니다."
+            }
           }
         },
         "heading": {
@@ -12871,18 +12879,18 @@
           },
           "aws_bedrock": {
             "heading": {
-              "text": "AWS Bedrock (EU 지역, 기본 Claude 경로)"
+              "text": "AWS Bedrock (EU 지역)"
             },
             "description": {
-              "text": "AWS Bedrock은 프랑크푸르트 EU 지역에서 Anthropic Claude 모델을 호스팅합니다. 이는 Claude 요청을 위한 기본 경로입니다. AWS는 클라이언트 측에서 PII 자리표시자가 이미 대체된 상태로 채팅 메시지를 수신합니다."
+              "text": "AWS Bedrock은 프랑크푸르트 EU 지역에서 일부 이전 Claude 모델과 일부 오픈 모델(예: GPT-OSS, GLM)을 호스팅합니다. AWS는 기기에서 인식된 개인정보가 이미 자리표시자로 대체된 상태의 채팅 메시지를 수신합니다."
             }
           },
           "anthropic": {
             "heading": {
-              "text": "Anthropic (미국, 보조 Claude 경로)"
+              "text": "Anthropic (US)"
             },
             "description": {
-              "text": "Anthropic의 직접 API는 AWS Bedrock에 연결할 수 없을 때 Claude 모델을 위한 보조 경로로 사용됩니다. Anthropic은 미국에 기반을 두고 있으며, 클라이언트 측에서 PII 자리표시자가 이미 대체된 상태로 채팅 메시지를 수신합니다."
+              "text": "Anthropic의 직접 API는 AWS Bedrock을 통해 제공되지 않는 현재 Claude 모델의 요청을 처리하며, AWS Bedrock에 연결할 수 없을 때 이전 Claude 모델을 위한 보조 경로이기도 합니다. Anthropic은 미국에 기반을 두고 있으며, 기기에서 인식된 개인정보가 이미 자리표시자로 대체된 상태의 채팅 메시지를 수신합니다."
             }
           },
           "openai": {
@@ -12896,14 +12904,17 @@
           "openrouter": {
             "heading": {
               "text": "OpenRouter (미국, 라우팅 애그리게이터)"
+            },
+            "description": {
+              "text": "OpenRouter는 일부 모델(예: DeepSeek V4, GLM 5.2)을 호스팅하며, 직접 제공업체가 실패할 때 Claude, Gemini, Mistral, Kimi를 비롯한 다른 많은 모델의 마지막 보조 경로가 됩니다. OpenRouter는 기기에서 인식된 개인정보가 이미 자리표시자로 대체된 상태의 채팅 메시지를 수신하여 OpenRouter가 선택하는 호스트로 전달하므로, 처리 위치가 고정되어 있지 않습니다. 직접 TypeSafe 자격 증명을 사용할 수 없거나 직접 인증, 전송 또는 일시적인 서비스 오류가 발생하면, OpenRouter는 아래에 설명된 것과 동일한 최소화된 결정 입력으로 텍스트 전용 TypeSafe Jev 결정도 라우팅할 수 있습니다. 호출자가 요청한 ai.decide 텍스트 결정의 경우 여기에는 제공된 상태, 지침 및 기준이 포함됩니다. 이미지 결정은 OpenRouter로 대체되지 않습니다."
             }
           },
           "cerebras": {
             "heading": {
-              "text": "Cerebras (미국, OpenRouter 경유)"
+              "text": "Cerebras (US)"
             },
             "description": {
-              "text": "Cerebras는 OpenRouter를 통해 라우팅되는 일부 고속 모델을 호스팅합니다. Cerebras 호스팅 모델을 선택한 경우에만 사용됩니다."
+              "text": "Cerebras는 일부 고속 모델(예: Qwen, Gemma)을 호스팅하며, 그중 하나를 선택하면 기기에서 인식된 개인정보가 이미 자리표시자로 대체된 상태의 채팅 메시지를 수신합니다. 또한 학습 질문을 생성하기 위해 선택한 공개 Wikipedia 문서의 텍스트, 언어 및 제목을 OpenMates 사용자 식별자 없이 수신합니다."
             }
           },
           "google_gemini": {
@@ -12927,39 +12938,44 @@
               "text": "Together AI (미국)"
             },
             "description": {
-              "text": "Together AI는 OpenAI 호환 엔드포인트에서 Kimi K2.6와 같은 서드파티 모델을 호스팅합니다. Together 호스팅 모델을 선택한 경우에만 사용됩니다. Together는 클라이언트 측에서 PII 자리표시자가 이미 대체된 상태로 채팅 메시지를 수신합니다."
+              "text": "Together AI는 OpenAI 호환 엔드포인트에서 Kimi K2.6, K2.7, K3와 같은 서드파티 모델을 호스팅하며 DeepSeek의 보조 호스트입니다. 이러한 모델 중 하나가 사용될 때 Together는 기기에서 인식된 개인정보가 이미 자리표시자로 대체된 상태의 채팅 메시지를 수신합니다."
+            }
+          },
+          "groq": {
+            "description": {
+              "text": "기본 생성기(Cerebras)를 사용할 수 없을 때 Groq가 Wikipedia 패널의 학습 질문과 관련 주제를 생성할 수 있습니다. Groq는 선택한 공개 문서의 텍스트, 언어 및 제목을 OpenMates 사용자 식별자 없이 수신합니다."
             }
           },
           "alibaba": {
             "heading": {
-              "text": "Alibaba Cloud (Qwen 모델)"
+              "text": "Qwen 모델 (Alibaba)"
             },
             "description": {
-              "text": "Alibaba Cloud는 Qwen 계열 모델을 호스팅합니다. Alibaba 호스팅 모델을 선택한 경우에만, 클라이언트 측에서 개인정보(PII) 자리표시자가 이미 대체된 상태의 채팅 메시지가 Alibaba로 전송됩니다."
+              "text": "Alibaba는 Qwen 모델을 개발합니다. OpenMates는 Alibaba에 데이터를 보내지 않습니다. 이 모델들은 이 정책에 나열된 대로 Cerebras가 실행하며, 해당 호스트만 채팅 메시지를 수신합니다."
             }
           },
           "deepseek": {
             "heading": {
-              "text": "DeepSeek (추론 모델)"
+              "text": "DeepSeek 모델"
             },
             "description": {
-              "text": "DeepSeek는 DeepSeek 계열 추론 모델을 제공합니다. DeepSeek 모델을 선택한 경우에만, 클라이언트 측에서 개인정보(PII) 자리표시자가 이미 대체된 상태의 채팅 메시지가 DeepSeek로 전송됩니다."
+              "text": "DeepSeek는 DeepSeek 모델을 개발합니다. OpenMates는 DeepSeek에 데이터를 보내지 않습니다. 이 모델들은 이 정책에 나열된 대로 Mistral, Together AI 또는 OpenRouter가 실행하며, 해당 호스트만 채팅 메시지를 수신합니다."
             }
           },
           "moonshot": {
             "heading": {
-              "text": "Moonshot AI / Kimi (언어 모델)"
+              "text": "Kimi 모델 (Moonshot AI)"
             },
             "description": {
-              "text": "Moonshot AI는 Kimi 계열 모델을 제공합니다. Moonshot 호스팅 Kimi 모델을 선택한 경우에만, 클라이언트 측에서 개인정보(PII) 자리표시자가 이미 대체된 상태의 채팅 메시지가 Moonshot으로 전송됩니다."
+              "text": "Moonshot AI는 Kimi 모델을 개발합니다. OpenMates는 Moonshot AI에 데이터를 보내지 않습니다. 이 모델들은 이 정책에 나열된 대로 Together AI(보조 경로는 OpenRouter)가 실행하며, 해당 호스트만 채팅 메시지를 수신합니다."
             }
           },
           "zai": {
             "heading": {
-              "text": "Z.ai (GLM 모델)"
+              "text": "GLM 모델 (Z.ai)"
             },
             "description": {
-              "text": "Z.ai는 GLM 계열 모델을 제공합니다. Z.ai 모델을 선택한 경우에만, 클라이언트 측에서 개인정보(PII) 자리표시자가 이미 대체된 상태의 채팅 메시지가 Z.ai로 전송됩니다."
+              "text": "Z.ai는 GLM 모델을 개발합니다. OpenMates는 Z.ai에 데이터를 보내지 않습니다. 이 모델들은 이 정책에 나열된 대로 AWS Bedrock 또는 OpenRouter가 실행하며, 해당 호스트만 채팅 메시지를 수신합니다."
             }
           }
         },
@@ -13121,6 +13137,14 @@
             "description": {
               "text": "공개 동영상 및 채널 메타데이터를 가져오기 위해 OpenMates는 동영상 및 채널 식별자를 공식 YouTube Data API로 전송합니다. YouTube는 이러한 식별자와 서버의 네트워크 정보를 받으며 OpenMates 사용자 식별자는 받지 않습니다."
             }
+          },
+          "nominatim": {
+            "heading": {
+              "text": "OpenStreetMap (장소 검색 및 지도 타일)"
+            },
+            "description": {
+              "text": "장소를 검색하거나 지도 위치를 사용하면 당사 서버가 장소 이름 또는 좌표를 OpenMates 사용자 식별자 없이 OpenStreetMap Foundation의 Nominatim 지오코딩 서비스로 보냅니다. 지도를 볼 때는 브라우저가 OpenStreetMap 서버에서 지도 타일을 직접 불러오며, 해당 서버는 사용자의 IP 주소와 보고 있는 지도 영역을 확인합니다."
+            }
           }
         },
         "travel": {
@@ -13235,6 +13259,56 @@
             },
             "description": {
               "text": "JobTech는 스웨덴 채용 정보 검색을 위해 선택한 키워드, 지정한 위치, 원격 근무 선호도, 게시 기간과 결과 수를 받습니다."
+            }
+          }
+        },
+        "connected_services": {
+          "gmail": {
+            "heading": {
+              "text": "Gmail (Google)"
+            },
+            "description": {
+              "text": "Gmail을 연결하면 OpenMates는 사용자가 요청한 메일 스레드를 검색하고 읽기 위해 읽기 전용 권한을, 초안을 만들기 위해 작성 권한을 사용합니다. Google은 사용자의 검색어, 사용자가 요청한 스레드의 식별자, 그리고 사용자가 만든 초안의 텍스트를 수신합니다. OpenMates에는 메일을 보내는 기능이 없습니다. 스킬이 반환한 메일 내용은 채팅의 일부가 되어, 자리표시자 대체 없이 해당 채팅을 처리하는 AI 제공업체로 전송됩니다."
+            }
+          },
+          "revolut_business": {
+            "heading": {
+              "text": "Revolut Business (계정 조회)"
+            },
+            "description": {
+              "text": "Revolut Business 계정을 연결하면 OpenMates는 사용자가 승인한 단기 액세스 토큰과 읽기 전용 권한으로 Revolut의 API를 통해 계정 잔액과 거래 내역을 읽습니다. Revolut은 이러한 읽기 요청을 수신합니다. 반환된 계정 데이터는 채팅의 일부가 되어, 자리표시자 대체 없이 해당 채팅을 처리하는 AI 제공업체로 전송됩니다."
+            }
+          }
+        },
+        "notifications": {
+          "heading": {
+            "text": "푸시 알림 (켠 경우에만)"
+          },
+          "description": {
+            "text": "이 서비스들은 푸시 알림을 켠 경우에만 사용됩니다. 한 번도 켜지 않으면 사용자의 데이터는 이들과 공유되지 않습니다."
+          },
+          "push": {
+            "heading": {
+              "text": "브라우저 또는 기기의 푸시 서비스"
+            },
+            "description": {
+              "text": "푸시 알림을 켜면 OpenMates는 각 알림을, 내용을 사용자의 기기용으로 암호화한 상태로, 브라우저 또는 기기 제조사의 푸시 서비스(예: Google, Mozilla, Microsoft 또는 Apple Push Notification service)를 통해 보냅니다. 해당 서비스는 기기의 푸시 주소, IP 주소, 각 알림의 크기와 시간을 확인하지만 텍스트는 확인하지 못합니다."
+            }
+          }
+        },
+        "wellbeing": {
+          "heading": {
+            "text": "웰빙 지원 (위기 상황에서만)"
+          },
+          "description": {
+            "text": "이 제공업체는 안전 점검에서 메시지가 위기 상황을 나타낼 수 있다고 판단한 경우에만 사용됩니다. 그런 일이 없다면 사용자의 데이터는 이 제공업체와 공유되지 않습니다."
+          },
+          "throughline": {
+            "heading": {
+              "text": "Throughline (상담 전화 조회)"
+            },
+            "description": {
+              "text": "이 경우 OpenMates는 Throughline에 현지 상담 전화를 문의할 수 있습니다. Throughline은 국가(인터페이스 언어에서 도출), 언어, 그리고 주제 \"위기\"를 수신하며, 사용자의 메시지와 OpenMates 사용자 식별자는 수신하지 않습니다."
             }
           }
         }
@@ -13771,6 +13845,11 @@
           },
           "answer": {
             "text": "매우 높은 개인정보 보호 요구가 있다면 타사 AI 제공업체 대신 OpenMates를 직접 호스팅하고 로컬 또는 오프라인 AI 모델을 사용하는 것을 고려하세요. 이를 통해 인프라, 모델 선택, 로그, 백업 및 제공업체 노출을 더 많이 제어할 수 있습니다. 기술 경험, 지속적인 유지관리, 안전한 서버 관리, 유용한 로컬 AI 추론을 위한 충분한 하드웨어가 필요합니다. 셀프호스팅이 모든 것을 자동으로 비공개로 만들지는 않습니다. 서버, 백업, 비밀 값, 네트워크 접근, 로그 및 활성화한 외부 제공업체를 계속 보호해야 합니다."
+          }
+        },
+        "voice_calls": {
+          "answer": {
+            "text": "음성 통화 중 마이크 오디오는 TLS를 통해 OpenMates를 거쳐 실시간 전사를 위해 Mistral Voxtral로 전송됩니다. 원본 마이크 오디오에는 개인정보 자리표시자 대체가 적용되지 않습니다. 완료된 사용자 전사본과 제출된 텍스트는 해당되는 텍스트 개인정보 보호 기능, 자동 AI 라우팅, 스킬 및 권한을 포함하여 일반적인 OpenMates 암호화 채팅 파이프라인으로 들어갑니다. 빠른 음성이 켜져 있으면 Inception Mercury 또는 그 보조 모델인 Anthropic Claude Haiku가 임시 전사본과 짧은 도입부를 작성하기 위한 지침을 수신할 수 있습니다. 바뀐 단어를 바탕으로 한 초안은 폐기됩니다. 답변을 음성으로 들려주는 음성 제공업체인 AssemblyAI 또는 ElevenLabs v4 Turbo(하나가 선택되고 다른 하나는 보조)는 음성 답변을 생성하기 위해 읽어 줄 수 있는 어시스턴트 답변 텍스트와 선별된 음성 설정을 수신하며, 이 경로에서는 마이크 오디오를 수신하지 않습니다. 사용자 메시지와 리치 어시스턴트 메시지는 영구 동기화 또는 저장 전에 암호화됩니다. 생성된 통화 오디오는 일시적으로 스트리밍되며 OpenMates 오디오 자산으로 저장되지 않습니다. 음성 통화는 마이크 녹음을 저장하지 않습니다. OpenMates는 암호화되지 않은 통화 오디오나 전사본을 영구적으로 보관하지 않습니다. Mistral, AssemblyAI, ElevenLabs, Inception 및 일반 라우팅으로 선택된 AI 제공업체는 각자의 정책에 따라 API 요청 데이터를 보관할 수 있습니다. Apple 앱에서는 통화에서 사용자 쪽 음성이 기본적으로 Desert Ant Labs의 Voz로 기기에서 전사됩니다. 마이크 오디오는 OpenMates나 Mistral로 전송되지 않고 그 결과 텍스트만 통화에 입력되며, 전사 크레딧은 차감되지 않습니다. 음성 모델이 다운로드되기 전, 모델이 지원하지 않는 언어, 또는 개인정보 설정에서 클라우드 전사를 켠 경우에는 서버 경로가 사용됩니다. 말씀하시는 동안 지금까지 말한 단어(수정을 판단할 때는 그 앞 문장도)는 자리표시자 대체 없이 원본 텍스트로 TypeSafe Jev에 전송되어, 말을 마쳤는지, 어시스턴트가 기다리기를 원하는지, 아니면 다시 말해 달라고 요청하는지를 판단하는 데 쓰입니다. 같은 텍스트가 OpenRouter를 통해 병렬로 전송될 수도 있으며, OpenRouter는 이를 TypeSafe Jev로 전달합니다."
           }
         },
         "deletion_v3": {
@@ -22740,14 +22819,17 @@
     }
   },
   "voicecall": {
+    "provider": {
+      "text": "Mistral 전사 · AssemblyAI 또는 ElevenLabs 음성 · 일반 AI 라우팅"
+    },
     "privacy_description": {
-      "text": "Mistral은 마이크 오디오를 전사하고, ElevenLabs v4 Turbo는 응답 텍스트와 음성 설정으로 어시스턴트 음성을 생성합니다. 대화에는 일반 OpenMates AI 라우팅과 스킬이 사용됩니다. 제공업체는 각자의 정책에 따라 요청 데이터를 보관할 수 있습니다."
+      "text": "Mistral이 마이크 오디오를 전사합니다. AssemblyAI 또는 ElevenLabs v4 Turbo가 답변 텍스트와 음성 설정으로 어시스턴트 음성을 생성합니다. 빠른 음성을 켜면 Inception(또는 보조로 Anthropic)이 짧은 도입부를 작성하기 위해 사용자가 한 말의 임시 전사본을 수신할 수 있습니다. 대화에는 일반 OpenMates AI 라우팅과 스킬이 사용됩니다. 제공업체는 각자의 정책에 따라 요청 데이터를 보관할 수 있습니다."
     },
     "privacy_terms": {
       "text": "OpenMates 개인정보 처리방침"
     },
     "privacy_description_on_device": {
-      "text": "이 기기가 마이크 오디오를 전사하며 OpenMates에는 텍스트만 전송됩니다(클라우드 전사를 켠 경우에만 Mistral 사용). ElevenLabs v4 Turbo는 답변 텍스트와 음성 설정으로 어시스턴트 음성을 생성합니다. 대화에는 OpenMates의 일반 AI 라우팅과 스킬이 사용됩니다. 제공업체는 자체 정책에 따라 요청 데이터를 보관할 수 있습니다."
+      "text": "이 기기가 마이크 오디오를 전사하며 OpenMates에는 텍스트만 전송됩니다(클라우드 전사를 켠 경우에만 Mistral 사용). AssemblyAI 또는 ElevenLabs v4 Turbo가 답변 텍스트와 음성 설정으로 어시스턴트 음성을 생성합니다. 빠른 음성을 켜면 Inception(또는 보조로 Anthropic)이 짧은 도입부를 작성하기 위해 사용자가 한 말의 임시 전사본을 수신할 수 있습니다. 대화에는 OpenMates의 일반 AI 라우팅과 스킬이 사용됩니다. 제공업체는 자체 정책에 따라 요청 데이터를 보관할 수 있습니다."
     }
   },
   "waiting_list": {

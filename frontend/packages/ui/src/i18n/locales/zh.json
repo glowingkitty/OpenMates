@@ -12774,6 +12774,14 @@
             "description": {
               "text": "Stripe 处理单次额度购买和每月自动充值订阅。我们会向 Stripe 发送你的电子邮件地址、令牌化的支付方式（我们从未看到你的卡号）、开具发票所需的账单地址和增值税信息，以及交易元数据。"
             }
+          },
+          "apple": {
+            "heading": {
+              "text": "Apple (应用内购买)"
+            },
+            "description": {
+              "text": "如果你在 Apple 应用中购买积分，Apple 会根据其自身的条款和隐私政策处理付款。OpenMates 向 Apple 发送交易标识符以验证购买，并接收商品、金额和状态。"
+            }
           }
         },
         "heading": {
@@ -12871,18 +12879,18 @@
           },
           "aws_bedrock": {
             "heading": {
-              "text": "AWS Bedrock (欧盟区域，主要 Claude 路径)"
+              "text": "AWS Bedrock (欧盟区域)"
             },
             "description": {
-              "text": "AWS Bedrock 在其法兰克福欧盟区域托管 Anthropic Claude 模型。这是处理 Claude 请求的主要路径。AWS 接收您的聊天消息时，其中的 PII（个人身份信息）占位符已在客户端完成替换。"
+              "text": "AWS Bedrock 在其法兰克福欧盟区域托管部分较旧的 Claude 模型和部分开放模型（如 GPT-OSS 和 GLM）。AWS 接收您的聊天消息时，其中已识别出的个人数据已在您的设备上用占位符替换。"
             }
           },
           "anthropic": {
             "heading": {
-              "text": "Anthropic (美国，备选 Claude 路径)"
+              "text": "Anthropic (US)"
             },
             "description": {
-              "text": "当 AWS Bedrock 无法访问时，Anthropic 的直接 API 将作为 Claude 模型的备选路径。Anthropic 总部位于美国，接收您的聊天消息时，其中的 PII（个人身份信息）占位符已在客户端完成替换。"
+              "text": "Anthropic 的直接 API 处理当前 Claude 模型的请求（这些模型不通过 AWS Bedrock 提供），并且在 AWS Bedrock 无法访问时作为较旧 Claude 模型的备选路径。Anthropic 总部位于美国，接收您的聊天消息时，其中已识别出的个人数据已在您的设备上用占位符替换。"
             }
           },
           "openai": {
@@ -12896,14 +12904,17 @@
           "openrouter": {
             "heading": {
               "text": "OpenRouter (美国，路由聚合器)"
+            },
+            "description": {
+              "text": "OpenRouter 托管部分模型（例如 DeepSeek V4 和 GLM 5.2），并在直接提供商出现故障时，作为包括 Claude、Gemini、Mistral 和 Kimi 在内的许多其他模型的最后备选路径。它接收你的聊天消息，其中已识别出的个人数据已在你的设备上用占位符替换，并将消息转交给 OpenRouter 选择的主机，因此处理地点并不固定。如果无法使用直接的 TypeSafe 凭据，或者直接认证、传输或临时服务出现故障，OpenRouter 还可能使用下文所述相同的最小化决策输入来路由纯文本的 TypeSafe Jev 决策。对于调用方请求的 ai.decide 文本决策，这包括所提供的状态、指令和标准。图像决策不会回退到 OpenRouter。"
             }
           },
           "cerebras": {
             "heading": {
-              "text": "Cerebras (美国，通过 OpenRouter)"
+              "text": "Cerebras (US)"
             },
             "description": {
-              "text": "Cerebras 托管了一些通过 OpenRouter 路由的高速模型。仅在您选择由 Cerebras 托管的模型时使用。"
+              "text": "Cerebras 托管部分高速模型（如 Qwen 和 Gemma），当你选择其中之一时，它会接收你的聊天消息，其中已识别出的个人数据已在你的设备上用占位符替换。它还会接收所选公开 Wikipedia 文章的文本、语言和标题，用于生成学习问题，不含 OpenMates 用户标识符。"
             }
           },
           "google_gemini": {
@@ -12927,39 +12938,44 @@
               "text": "Together AI (美国)"
             },
             "description": {
-              "text": "Together AI 在兼容 OpenAI 的端点上托管第三方模型（如 Kimi K2.6）。仅在您选择由 Together 托管的模型时使用。Together 接收您的聊天消息时，其中的 PII（个人身份信息）占位符已在客户端完成替换。"
+              "text": "Together AI 在兼容 OpenAI 的端点上托管第三方模型，例如 Kimi K2.6、K2.7 和 K3，并且是 DeepSeek 的备选主机。当使用这些模型之一时，Together 接收您的聊天消息，其中已识别出的个人数据已在您的设备上用占位符替换。"
+            }
+          },
+          "groq": {
+            "description": {
+              "text": "当主要生成器 (Cerebras) 不可用时，Groq 可能为 Wikipedia 面板生成学习问题和相关主题。它会接收所选公开文章的文本、语言和标题，不含 OpenMates 用户标识符。"
             }
           },
           "alibaba": {
             "heading": {
-              "text": "阿里云 (通义千问 Qwen 模型)"
+              "text": "Qwen 模型 (Alibaba)"
             },
             "description": {
-              "text": "阿里云托管 Qwen 系列模型。只有当你选择阿里云托管的模型时，阿里云才会收到你的聊天消息，且其中的个人身份信息 (PII) 占位符已在客户端完成替换。"
+              "text": "Alibaba 开发 Qwen 模型。OpenMates 不向 Alibaba 发送数据：这些模型由 Cerebras 运行（如本政策所列），只有该主机会接收你的聊天消息。"
             }
           },
           "deepseek": {
             "heading": {
-              "text": "DeepSeek (推理模型)"
+              "text": "DeepSeek 模型"
             },
             "description": {
-              "text": "DeepSeek 提供 DeepSeek 系列推理模型。只有当你选择 DeepSeek 模型时，DeepSeek 才会收到你的聊天消息，且其中的个人身份信息 (PII) 占位符已在客户端完成替换。"
+              "text": "DeepSeek 开发 DeepSeek 模型。OpenMates 不向 DeepSeek 发送数据：这些模型由 Mistral、Together AI 或 OpenRouter 运行（如本政策所列），只有该主机会接收你的聊天消息。"
             }
           },
           "moonshot": {
             "heading": {
-              "text": "月之暗面 Moonshot AI / Kimi (语言模型)"
+              "text": "Kimi 模型 (Moonshot AI)"
             },
             "description": {
-              "text": "Moonshot AI 提供 Kimi 系列模型。只有当你选择 Moonshot 托管的 Kimi 模型时，Moonshot 才会收到你的聊天消息，且其中的个人身份信息 (PII) 占位符已在客户端完成替换。"
+              "text": "Moonshot AI 开发 Kimi 模型。OpenMates 不向 Moonshot AI 发送数据：这些模型由 Together AI 运行（OpenRouter 作为备选，如本政策所列），只有该主机会接收你的聊天消息。"
             }
           },
           "zai": {
             "heading": {
-              "text": "智谱 Z.ai (GLM 模型)"
+              "text": "GLM 模型 (Z.ai)"
             },
             "description": {
-              "text": "Z.ai 提供 GLM 系列模型。只有当你选择 Z.ai 模型时，Z.ai 才会收到你的聊天消息，且其中的个人身份信息 (PII) 占位符已在客户端完成替换。"
+              "text": "Z.ai 开发 GLM 模型。OpenMates 不向 Z.ai 发送数据：这些模型由 AWS Bedrock 或 OpenRouter 运行（如本政策所列），只有该主机会接收你的聊天消息。"
             }
           }
         },
@@ -13121,6 +13137,14 @@
             "description": {
               "text": "为获取公开的视频和频道元数据，OpenMates 会将视频和频道标识符发送至官方 YouTube Data API。YouTube 会收到这些标识符和我们服务器的网络信息，但不会收到 OpenMates 用户标识符。"
             }
+          },
+          "nominatim": {
+            "heading": {
+              "text": "OpenStreetMap (地点搜索和地图瓦片)"
+            },
+            "description": {
+              "text": "当你搜索地点或使用地图位置时，我们的服务器会将地点名称或坐标发送给 OpenStreetMap Foundation 的 Nominatim 地理编码服务，不含 OpenMates 用户标识符。当你查看地图时，你的浏览器会直接从 OpenStreetMap 服务器加载地图瓦片，这些服务器能看到你的 IP 地址和你查看的地图区域。"
+            }
           }
         },
         "travel": {
@@ -13235,6 +13259,56 @@
             },
             "description": {
               "text": "JobTech 会收到所选职位关键词、地点名称、远程工作偏好、发布日期范围和结果数量，用于搜索瑞典职位。"
+            }
+          }
+        },
+        "connected_services": {
+          "gmail": {
+            "heading": {
+              "text": "Gmail (Google)"
+            },
+            "description": {
+              "text": "连接 Gmail 后，OpenMates 使用只读权限来搜索和读取你询问的邮件会话，并使用撰写权限来创建草稿。Google 会接收你的搜索词、你询问的会话的标识符以及你创建的草稿的文本。OpenMates 没有发送邮件的功能。技能返回的邮件内容会成为你聊天的一部分，并在不经占位符替换的情况下发送给处理该聊天的 AI 提供商。"
+            }
+          },
+          "revolut_business": {
+            "heading": {
+              "text": "Revolut Business (账户读取)"
+            },
+            "description": {
+              "text": "连接 Revolut Business 账户后，OpenMates 通过 Revolut 的 API，以只读权限和你授权的短期访问令牌读取你的账户余额和交易。Revolut 会接收这些读取请求。它返回的账户数据会成为你聊天的一部分，并在不经占位符替换的情况下发送给处理该聊天的 AI 提供商。"
+            }
+          }
+        },
+        "notifications": {
+          "heading": {
+            "text": "推送通知 (仅在你启用时)"
+          },
+          "description": {
+            "text": "这些服务仅在你开启推送通知时使用。如果你从不启用，你的任何数据都不会与它们共享。"
+          },
+          "push": {
+            "heading": {
+              "text": "你的浏览器或设备的推送服务"
+            },
+            "description": {
+              "text": "如果你启用推送通知，OpenMates 会通过你的浏览器或设备制造商的推送服务（例如 Google、Mozilla、Microsoft 或 Apple Push Notification service）发送每条通知，其内容已为你的设备加密。该服务能看到你设备的推送地址、你的 IP 地址以及每条通知的大小和时间，但看不到通知的文本。"
+            }
+          }
+        },
+        "wellbeing": {
+          "heading": {
+            "text": "心理健康支持 (仅在危机情况下)"
+          },
+          "description": {
+            "text": "只有当我们的安全检查发现某条消息可能表明处于危机中时，才会使用此提供商。如果从未发生这种情况，你的任何数据都不会与其共享。"
+          },
+          "throughline": {
+            "heading": {
+              "text": "Throughline (求助热线查询)"
+            },
+            "description": {
+              "text": "在这种情况下，OpenMates 可以向 Throughline 查询当地求助热线。Throughline 会接收你的国家（根据你的界面语言推断）、语言和主题\"危机\"，不含你的消息，也不含 OpenMates 用户标识符。"
             }
           }
         }
@@ -13771,6 +13845,11 @@
           },
           "answer": {
             "text": "如果你有非常高的隐私要求，可以考虑自行托管 OpenMates，并使用本地或离线 AI 模型，而不是第三方 AI 提供商。这让你对基础设施、模型选择、日志、备份和提供商暴露有更多控制。它需要技术经验、持续维护、安全的服务器管理，以及足够的硬件来进行有用的本地 AI 推理。自托管不会自动让一切变得私密：你仍需保护服务器、备份、密钥、网络访问、日志和任何启用的外部提供商。"
+          }
+        },
+        "voice_calls": {
+          "answer": {
+            "text": "在语音通话期间，麦克风音频通过 TLS 经由 OpenMates 传送到 Mistral Voxtral 进行实时转录。原始麦克风音频不会进行个人数据占位符替换。已完成的用户转录和提交的文本会进入 OpenMates 常规的加密聊天流程，包括适用的文本隐私保护、自动 AI 路由、技能和权限。启用快速语音时，Inception Mercury 或其备选 Anthropic Claude Haiku 可能会接收临时转录和指令，以起草一句简短的开场白。基于已发生变化的词语所起草的内容会被丢弃。朗读回复的语音提供商 AssemblyAI 或 ElevenLabs v4 Turbo（选用其中一个，另一个作为备选）会接收可朗读的助手回复文本和精选的语音设置，以生成语音回复；在此路径上它不会接收麦克风音频。用户消息和助手的富消息在持久同步或存储之前会被加密。生成的通话音频仅以临时方式流式传输，不会保存为 OpenMates 音频资源；语音通话不会保存麦克风录音。OpenMates 不会以明文形式持久保留通话音频或转录。Mistral、AssemblyAI、ElevenLabs、Inception 以及通过常规路由选择的 AI 提供商可能会按照各自的政策保留 API 请求数据。在 Apple 应用中，你这一方的通话内容默认通过 Desert Ant Labs 的 Voz 在你的设备上转录；麦克风音频不会发送到 OpenMates 或 Mistral，只有转录得到的文本会进入通话，也不会收取转录积分。在语音模型下载完成之前、对于它不支持的语言，或者当你在隐私设置中开启云端转录时，会使用服务器路径。 在你说话时，你到目前为止所说的词语（以及在判断更正时它之前的那句话）会以原始文本形式、不进行占位符替换，发送给 TypeSafe Jev，以判断你是否已经说完、是否希望助手等待，或是否要求助手重复；同一文本也可能通过 OpenRouter 并行发送，OpenRouter 会将其转发给 TypeSafe Jev。"
           }
         },
         "deletion_v3": {
@@ -22740,14 +22819,17 @@
     }
   },
   "voicecall": {
+    "provider": {
+      "text": "Mistral 转录 · AssemblyAI 或 ElevenLabs 语音 · 常规 AI 路由"
+    },
     "privacy_description": {
-      "text": "Mistral 转录你的麦克风音频；ElevenLabs v4 Turbo 根据回复文本和语音设置生成助手语音。对话使用 OpenMates 的常规 AI 路由和技能。提供商可能根据各自政策保留请求数据。"
+      "text": "Mistral 转录你的麦克风音频；AssemblyAI 或 ElevenLabs v4 Turbo 根据回复文本和语音设置生成助手语音。开启快速语音后，Inception（或作为备选的 Anthropic）可能会接收你所说内容的临时转录，以起草一句简短的开场白。对话使用 OpenMates 的常规 AI 路由和技能。提供商可能根据各自政策保留请求数据。"
     },
     "privacy_terms": {
       "text": "OpenMates 隐私政策"
     },
     "privacy_description_on_device": {
-      "text": "这台设备会转录你的麦克风音频；只有文字会发送到 OpenMates（仅在你开启云端转写时才使用 Mistral）。ElevenLabs v4 Turbo 根据回复文本和语音设置生成助手语音。对话使用 OpenMates 的常规 AI 路由和技能。提供商可能根据各自政策保留请求数据。"
+      "text": "这台设备会转录你的麦克风音频；只有文字会发送到 OpenMates（仅在你开启云端转写时才使用 Mistral）。AssemblyAI 或 ElevenLabs v4 Turbo 根据回复文本和语音设置生成助手语音。开启快速语音后，Inception（或作为备选的 Anthropic）可能会接收你所说内容的临时转录，以起草一句简短的开场白。对话使用 OpenMates 的常规 AI 路由和技能。提供商可能根据各自政策保留请求数据。"
     }
   },
   "waiting_list": {

@@ -15517,6 +15517,14 @@
             "description": {
               "text": "Stripe wickelt einmalige Credit-Käufe und Abonnements für das monatliche automatische Aufladen ab. Wir übermitteln an Stripe deine E-Mail-Adresse, eine tokenisierte Zahlungsmethode (wir sehen deine Kartennummer nie), die Rechnungsadresse und USt-Informationen, sofern für die Rechnungsstellung erforderlich, sowie Transaktions-Metadaten."
             }
+          },
+          "apple": {
+            "heading": {
+              "text": "Apple (In-App-Käufe)"
+            },
+            "description": {
+              "text": "Wenn du in der Apple-App Credits kaufst, verarbeitet Apple die Zahlung nach seinen eigenen Bedingungen und seiner eigenen Datenschutzerklärung. OpenMates sendet Apple die Transaktionskennung, um den Kauf zu überprüfen, und erhält Produkt, Betrag und Status."
+            }
           }
         },
         "heading": {
@@ -15622,18 +15630,18 @@
           },
           "aws_bedrock": {
             "heading": {
-              "text": "AWS Bedrock (EU-Region, primärer Claude-Pfad)"
+              "text": "AWS Bedrock (EU-Region)"
             },
             "description": {
-              "text": "AWS Bedrock hostet Anthropic Claude-Modelle in seiner EU-Region Frankfurt. Dies ist der primäre Pfad für Claude-Anfragen. AWS erhält deine Chat-Nachrichten mit bereits clientseitig ersetzten PII-Platzhaltern."
+              "text": "AWS Bedrock hostet einige ältere Claude-Modelle und einige offene Modelle (wie GPT-OSS und GLM) in seiner EU-Region Frankfurt. AWS erhält deine Chat-Nachrichten, in denen erkannte personenbezogene Daten bereits auf deinem Gerät durch Platzhalter ersetzt wurden."
             }
           },
           "anthropic": {
             "heading": {
-              "text": "Anthropic (USA, Fallback-Claude-Pfad)"
+              "text": "Anthropic (US)"
             },
             "description": {
-              "text": "Die direkte API von Anthropic wird als Fallback-Pfad für Claude-Modelle verwendet, wenn AWS Bedrock nicht erreichbar ist. Anthropic hat seinen Sitz in den USA und erhält deine Chat-Nachrichten mit bereits clientseitig ersetzten PII-Platzhaltern."
+              "text": "Die direkte API von Anthropic verarbeitet Anfragen für die aktuellen Claude-Modelle, die nicht über AWS Bedrock angeboten werden, und ist der Fallback-Pfad für ältere Claude-Modelle, wenn AWS Bedrock nicht erreichbar ist. Anthropic hat seinen Sitz in den USA und erhält deine Chat-Nachrichten, in denen erkannte personenbezogene Daten bereits auf deinem Gerät durch Platzhalter ersetzt wurden."
             }
           },
           "openai": {
@@ -15649,7 +15657,7 @@
               "text": "OpenRouter (USA, Routing-Aggregator)"
             },
             "description": {
-              "text": "OpenRouter leitet Anfragen an mehrere Modelle anderer Anbieter weiter, darunter bei Cerebras betriebene Modelle. Dabei erhält OpenRouter Chatnachrichten, in denen personenbezogene Angaben clientseitig durch Platzhalter ersetzt wurden, und leitet sie an den Modellbetreiber weiter. Fehlen direkte TypeSafe-Zugangsdaten oder treten bei der direkten Verbindung Authentifizierungs-, Transport- oder vorübergehende Dienstfehler auf, kann OpenRouter auch reine Textentscheidungen von TypeSafe Jev mit den unten beschriebenen minimierten Eingaben weiterleiten. Bei selbst angeforderten ai.decide-Textentscheidungen gehören dazu der übergebene Zustand, die Anweisungen und die Kriterien. Bildentscheidungen werden nicht ersatzweise über OpenRouter weitergeleitet."
+              "text": "OpenRouter hostet einige Modelle (zum Beispiel DeepSeek V4 und GLM 5.2) und ist die letzte Ausweichstelle für viele weitere Modelle, darunter Claude, Gemini, Mistral und Kimi, wenn der direkte Anbieter ausfällt. Dabei erhält OpenRouter deine Chat-Nachrichten, in denen erkannte personenbezogene Daten bereits auf deinem Gerät durch Platzhalter ersetzt wurden, und leitet sie an einen Betreiber weiter, den OpenRouter auswählt, sodass der Verarbeitungsort nicht feststeht. Fehlen direkte TypeSafe-Zugangsdaten oder treten bei der direkten Verbindung Authentifizierungs-, Transport- oder vorübergehende Dienstfehler auf, kann OpenRouter auch reine Textentscheidungen von TypeSafe Jev mit den unten beschriebenen minimierten Eingaben weiterleiten. Bei selbst angeforderten ai.decide-Textentscheidungen gehören dazu der übergebene Zustand, die Anweisungen und die Kriterien. Bildentscheidungen werden nicht ersatzweise über OpenRouter weitergeleitet."
             }
           },
           "typesafe": {
@@ -15657,7 +15665,7 @@
               "text": "TypeSafe Jev (USA)"
             },
             "description": {
-              "text": "OpenMates sendet begrenzte Entscheidungsanfragen überwiegend direkt an TypeSafe Jev auf in den USA betriebenen Diensten. Jev erhält begrenzte Ausschnitte des jüngsten Chatverlaufs und Metadaten zu möglichen Optionen, um interne Entscheidungen zu Routing, Modellstufe, Skills, Fokusmodi, Sprache und Sicherheit zu treffen. Außerdem prüft Jev externe Texte und ausgewählte importierte Chatnachrichten auf Prompt-Injection. Für Sicherheitsprüfungen kann Jev angeforderte Sprechtexte und Stimmeinstellungen, Texte zu Bild- oder Videoanfragen mit namentlich genannten Personen, vorbereitete Referenzbilder oder erzeugte Bilder mit den zugehörigen Eingaben sowie Quellenlinks und zugehörigen Antworttext erhalten. Beim Diktieren im Texteingabefeld prüft TypeSafe kurze Transkriptabschnitte auf Korrekturbedarf. TypeSafe erhält den Rohtext, der personenbezogene Daten enthalten kann, und die erkannte Sprache, sofern verfügbar. Die Audiodaten und OpenMates-Nutzerkennungen werden dabei nicht übermittelt. Diese Prüfung läuft direkt über TypeSafe. Für die optionale Relevanzsortierung öffentlicher Suchergebnisse erhält es die angegebenen Relevanzkriterien, Suchparameter und minimierte Daten möglicher Treffer. Für den optionalen visuellen Produktvergleich erhält TypeSafe nur dann Bilder, wenn Referenzbilder angegeben werden: bis zu drei autorisierte, von Nutzern hochgeladene oder vom Assistenten erzeugte Referenzbilder sowie eine begrenzte Auswahl öffentlicher Produktfotos. Die Bilder werden auf höchstens 336 Pixel in der längsten Abmessung verkleinert und ohne Metadaten in JPEG umgewandelt; sichtbare Bildinhalte können weiterhin personenbezogene Daten enthalten. Diese internen Entscheidungsanfragen enthalten keine OpenMates-Nutzerkennungen. Jev gibt typisierte Entscheidungen statt erzeugter Chattexte zurück. Wenn du ai.decide aufrufst, erhält TypeSafe den von dir übergebenen Zustand, die Anweisungen, Kriterien und gegebenenfalls direkt mitgesendete PNG-/JPEG-Bildinhalte; übergib nur die für die Entscheidung nötigen Angaben. Rohe API-Eingaben und Bildbytes werden nicht durch die Platzhalterersetzung getippter Nachrichten geschützt. OpenMates legt für diese direkten Entscheidungen keinen gespeicherten Chat, kein Embed und keinen gespeicherten Upload an. Die vorübergehende Verarbeitung durch OpenMates garantiert jedoch keine speicherfreie Verarbeitung bei TypeSafe. OpenRouter wird nur für reine Textanfragen als Ausweichanbieter verwendet, wenn direkte Zugangsdaten fehlen oder Authentifizierungs-, Transport- oder vorübergehende Dienstfehler auftreten; es erhält dieselben minimierten Entscheidungseingaben und leitet sie an TypeSafe Jev weiter. Bildanfragen verwenden ausschließlich die direkte TypeSafe-Verbindung und werden niemals ersatzweise über OpenRouter geleitet."
+              "text": "OpenMates sendet begrenzte Entscheidungsanfragen überwiegend direkt an TypeSafe Jev auf in den USA betriebenen Diensten. Jev erhält begrenzte Ausschnitte des jüngsten Chatverlaufs und Metadaten zu möglichen Optionen, um interne Entscheidungen zu Routing, Modellstufe, Skills, Fokusmodi, Sprache und Sicherheit zu treffen. Außerdem prüft Jev externe Texte und ausgewählte importierte Chatnachrichten auf Prompt-Injection. Für Sicherheitsprüfungen kann Jev angeforderte Sprechtexte und Stimmeinstellungen, Texte zu Bild- oder Videoanfragen mit namentlich genannten Personen, vorbereitete Referenzbilder oder erzeugte Bilder mit den zugehörigen Eingaben sowie Quellenlinks und zugehörigen Antworttext erhalten. Beim Diktieren im Texteingabefeld prüft TypeSafe kurze Transkriptabschnitte auf Korrekturbedarf. TypeSafe erhält den Rohtext, der personenbezogene Daten enthalten kann, und die erkannte Sprache, sofern verfügbar. Die Audiodaten und OpenMates-Nutzerkennungen werden dabei nicht übermittelt. Diese Prüfung läuft direkt über TypeSafe. Für die optionale Relevanzsortierung öffentlicher Suchergebnisse erhält es die angegebenen Relevanzkriterien, Suchparameter und minimierte Daten möglicher Treffer. Für den optionalen visuellen Produktvergleich erhält TypeSafe nur dann Bilder, wenn Referenzbilder angegeben werden: bis zu drei autorisierte, von Nutzern hochgeladene oder vom Assistenten erzeugte Referenzbilder sowie eine begrenzte Auswahl öffentlicher Produktfotos. Die Bilder werden auf höchstens 336 Pixel in der längsten Abmessung verkleinert und ohne Metadaten in JPEG umgewandelt; sichtbare Bildinhalte können weiterhin personenbezogene Daten enthalten. Diese internen Entscheidungsanfragen enthalten keine OpenMates-Nutzerkennungen. Jev gibt typisierte Entscheidungen statt erzeugter Chattexte zurück. Wenn du ai.decide aufrufst, erhält TypeSafe den von dir übergebenen Zustand, die Anweisungen, Kriterien und gegebenenfalls direkt mitgesendete PNG-/JPEG-Bildinhalte; übergib nur die für die Entscheidung nötigen Angaben. Rohe API-Eingaben und Bildbytes werden nicht durch die Platzhalterersetzung getippter Nachrichten geschützt. OpenMates legt für diese direkten Entscheidungen keinen gespeicherten Chat, kein Embed und keinen gespeicherten Upload an. Die vorübergehende Verarbeitung durch OpenMates garantiert jedoch keine speicherfreie Verarbeitung bei TypeSafe. OpenRouter wird nur für reine Textanfragen als Ausweichanbieter verwendet, wenn direkte Zugangsdaten fehlen oder Authentifizierungs-, Transport- oder vorübergehende Dienstfehler auftreten; es erhält dieselben minimierten Entscheidungseingaben und leitet sie an TypeSafe Jev weiter. Bildanfragen verwenden ausschließlich die direkte TypeSafe-Verbindung und werden niemals ersatzweise über OpenRouter geleitet. Bei Sprachanrufen erhält TypeSafe Jev außerdem die bisher gesprochenen Wörter und, wenn eine Korrektur beurteilt wird, den Satz davor, als Rohtext des Transkripts ohne Platzhalterersetzung, der personenbezogene Daten enthalten kann. Jev nutzt sie, um zu entscheiden, ob du fertig gesprochen hast, der Assistent warten soll oder du ihn bittest, etwas zu wiederholen. Derselbe Text kann auch parallel über OpenRouter gesendet werden, das ihn an TypeSafe Jev weiterleitet."
             },
             "data_handling": {
               "text": "TypeSafe erklärt, eingereichte Inhalte nicht zum Training oder zur Feinabstimmung von Modellen zu verwenden. Die [Verarbeitungsbedingungen]({data_processing_url}) richten die Aufbewahrung nach dem Verarbeitungszweck und geltendem Recht aus, ohne eine feste maximale Aufbewahrungsfrist zu nennen. [Zero Data Retention]({legal_url}) wird Unternehmenskunden gesondert angeboten; OpenMates garantiert auf dem regulären TypeSafe-Weg keine Verarbeitung ohne anschließende Aufbewahrung. Ein Ausschluss des Modelltrainings bedeutet nicht, dass die Daten sofort gelöscht werden."
@@ -15665,10 +15673,10 @@
           },
           "cerebras": {
             "heading": {
-              "text": "Cerebras (USA, via OpenRouter)"
+              "text": "Cerebras (US)"
             },
             "description": {
-              "text": "Cerebras hostet einige der Hochgeschwindigkeitsmodelle, die über OpenRouter geroutet werden. Wird nur verwendet, wenn du ein von Cerebras gehostetes Modell auswählst."
+              "text": "Cerebras hostet einige schnelle Modelle (wie Qwen und Gemma) und erhält deine Chat-Nachrichten, in denen erkannte personenbezogene Daten bereits auf deinem Gerät durch Platzhalter ersetzt wurden, wenn du eines davon auswählst. Außerdem erhält Cerebras den Text des ausgewählten öffentlichen Wikipedia-Artikels, die Sprache und den Titel, um Lernfragen zu erstellen, ohne OpenMates-Benutzerkennungen."
             }
           },
           "google_gemini": {
@@ -15692,7 +15700,7 @@
               "text": "Together AI (USA)"
             },
             "description": {
-              "text": "Together AI hostet Drittanbieter-Modelle wie Kimi K2.6 auf einem OpenAI-kompatiblen Endpunkt. Wird nur verwendet, wenn du ein von Together gehostetes Modell auswählst. Together erhält deine Chat-Nachrichten mit bereits clientseitig ersetzten PII-Platzhaltern."
+              "text": "Together AI hostet Drittanbieter-Modelle wie Kimi K2.6, K2.7 und K3 auf einem OpenAI-kompatiblen Endpunkt und ist ein Ausweich-Host für DeepSeek. Together erhält deine Chat-Nachrichten, in denen erkannte personenbezogene Daten bereits auf deinem Gerät durch Platzhalter ersetzt wurden, wenn eines dieser Modelle verwendet wird."
             }
           },
           "groq": {
@@ -15700,39 +15708,39 @@
               "text": "Groq (USA)"
             },
             "description": {
-              "text": "Wenn der primäre Anbieter nicht verfügbar ist, kann Groq Lernfragen und verwandte Themen für die Wikipedia-Ansicht erstellen. Groq erhält den ausgewählten öffentlichen Artikeltext, die Sprache und den Titel ohne OpenMates-Benutzerkennungen."
+              "text": "Wenn der primäre Anbieter (Cerebras) nicht verfügbar ist, kann Groq Lernfragen und verwandte Themen für die Wikipedia-Ansicht erstellen. Groq erhält den ausgewählten öffentlichen Artikeltext, die Sprache und den Titel ohne OpenMates-Benutzerkennungen."
             }
           },
           "alibaba": {
             "heading": {
-              "text": "Alibaba Cloud (Qwen-Modelle)"
+              "text": "Qwen-Modelle (Alibaba)"
             },
             "description": {
-              "text": "Alibaba Cloud hostet Modelle der Qwen-Familie. Alibaba erhält deine Chat-Nachrichten mit bereits clientseitig ersetzten PII-Platzhaltern nur dann, wenn du ein von Alibaba gehostetes Modell auswählst."
+              "text": "Alibaba entwickelt die Qwen-Modelle. OpenMates sendet keine Daten an Alibaba: Diese Modelle werden von Cerebras betrieben, wie in dieser Erklärung aufgeführt, und nur dieser Betreiber erhält deine Chat-Nachrichten."
             }
           },
           "deepseek": {
             "heading": {
-              "text": "DeepSeek (Reasoning-Modelle)"
+              "text": "DeepSeek-Modelle"
             },
             "description": {
-              "text": "DeepSeek bietet Reasoning-Modelle der DeepSeek-Familie an. DeepSeek erhält deine Chat-Nachrichten mit bereits clientseitig ersetzten PII-Platzhaltern nur dann, wenn du ein DeepSeek-Modell auswählst."
+              "text": "DeepSeek entwickelt die DeepSeek-Modelle. OpenMates sendet keine Daten an DeepSeek: Diese Modelle werden von Mistral, Together AI oder OpenRouter betrieben, wie in dieser Erklärung aufgeführt, und nur dieser Betreiber erhält deine Chat-Nachrichten."
             }
           },
           "moonshot": {
             "heading": {
-              "text": "Moonshot AI / Kimi (Sprachmodelle)"
+              "text": "Kimi-Modelle (Moonshot AI)"
             },
             "description": {
-              "text": "Moonshot AI bietet Modelle der Kimi-Familie an. Moonshot erhält deine Chat-Nachrichten mit bereits clientseitig ersetzten PII-Platzhaltern nur dann, wenn du ein von Moonshot gehostetes Kimi-Modell auswählst."
+              "text": "Moonshot AI entwickelt die Kimi-Modelle. OpenMates sendet keine Daten an Moonshot AI: Diese Modelle werden von Together AI (mit OpenRouter als Ausweichlösung) betrieben, wie in dieser Erklärung aufgeführt, und nur dieser Betreiber erhält deine Chat-Nachrichten."
             }
           },
           "zai": {
             "heading": {
-              "text": "Z.ai (GLM-Modelle)"
+              "text": "GLM-Modelle (Z.ai)"
             },
             "description": {
-              "text": "Z.ai bietet Modelle der GLM-Familie an. Z.ai erhält deine Chat-Nachrichten mit bereits clientseitig ersetzten PII-Platzhaltern nur dann, wenn du ein Z.ai-Modell auswählst."
+              "text": "Z.ai entwickelt die GLM-Modelle. OpenMates sendet keine Daten an Z.ai: Diese Modelle werden von AWS Bedrock oder OpenRouter betrieben, wie in dieser Erklärung aufgeführt, und nur dieser Betreiber erhält deine Chat-Nachrichten."
             }
           },
           "description_v2": {
@@ -15743,7 +15751,7 @@
               "text": "Mistral AI"
             },
             "description": {
-              "text": "Mistral erhält den aktuellen vorlesbaren Abschnitt der Assistentennachricht und die kuratierten Stimmeinstellungen, wenn du Vorlesen auswählst oder außerhalb von Sprachanrufen gesprochene Antworten aktivierst. Mistral verarbeitet geeignete Chatnachrichten, wenn die normale KI-Auswahl ein Mistral-Modell bestimmt, sowie Echtzeit- oder hochgeladenes Sprachaudio zur Transkription, einschließlich Mikrofon-Audio während Sprachanrufen. Sprachaudio kann personenbezogene oder sensible Informationen enthalten und erhält nicht die Platzhalterersetzung für eingetippte Nachrichten. Abgeschlossene Anruftranskripte durchlaufen die normale verschlüsselte Chat-Verarbeitung mit den jeweils geltenden Text-Datenschutzfunktionen; Anrufantworten nutzen die normale KI-Auswahl und Skills. Laut Mistral können gewöhnliche API-Eingaben und -Ausgaben für einen gleitenden Zeitraum von 30 Tagen zur Missbrauchsüberwachung aufbewahrt werden, sofern die Null-Datenaufbewahrung nicht aktiviert ist; OpenMates verspricht für diesen Verarbeitungspfad keine Null-Datenaufbewahrung."
+              "text": "Mistral erhält den aktuellen vorlesbaren Abschnitt der Assistentennachricht und die kuratierten Stimmeinstellungen, wenn du Vorlesen auswählst oder außerhalb von Sprachanrufen gesprochene Antworten aktivierst. Mistral verarbeitet geeignete Chatnachrichten, wenn die normale KI-Auswahl ein Mistral-Modell bestimmt, sowie Echtzeit- oder hochgeladenes Sprachaudio zur Transkription, einschließlich Mikrofon-Audio während Sprachanrufen. Sprachaudio kann personenbezogene oder sensible Informationen enthalten und erhält nicht die Platzhalterersetzung für eingetippte Nachrichten. Abgeschlossene Anruftranskripte durchlaufen die normale verschlüsselte Chat-Verarbeitung mit den jeweils geltenden Text-Datenschutzfunktionen; Anrufantworten nutzen die normale KI-Auswahl und Skills. Laut Mistral können gewöhnliche API-Eingaben und -Ausgaben für einen gleitenden Zeitraum von 30 Tagen zur Missbrauchsüberwachung aufbewahrt werden, sofern die Null-Datenaufbewahrung nicht aktiviert ist; OpenMates verspricht für diesen Verarbeitungspfad keine Null-Datenaufbewahrung. Mistral hostet außerdem einige offene Modelle anderer Unternehmen (wie DeepSeek) und erhält deine Chat-Nachrichten, in denen erkannte personenbezogene Daten bereits auf deinem Gerät durch Platzhalter ersetzt wurden, wenn eines davon verwendet wird."
             }
           },
           "openai_v2": {
@@ -15953,6 +15961,14 @@
             "description": {
               "text": "Wenn du ein Transkript von media.ccc.de anforderst, ruft OpenMates veröffentlichte Untertitel von media.ccc.de und dessen Untertitel-CDN-Spiegelservern ab. Diese Dienste erhalten die öffentliche Vortragskennung, die ausgewählte Untertitel-URL und Netzwerkinformationen unseres Servers, ohne deine OpenMates-Kennung, Chattexte, Cookies oder deine IP-Adresse."
             }
+          },
+          "nominatim": {
+            "heading": {
+              "text": "OpenStreetMap (Ortssuche und Kartenkacheln)"
+            },
+            "description": {
+              "text": "Wenn du nach einem Ort suchst oder einen Kartenstandort verwendest, sendet unser Server den Ortsnamen oder die Koordinaten ohne OpenMates-Benutzerkennung an den Geocoding-Dienst Nominatim der OpenStreetMap Foundation. Wenn du eine Karte ansiehst, lädt dein Browser die Kartenkacheln direkt von den OpenStreetMap-Servern, die deine IP-Adresse und den von dir angezeigten Kartenausschnitt sehen."
+            }
           }
         },
         "travel": {
@@ -16084,6 +16100,22 @@
             "description": {
               "text": "Nachdem du Figma verbunden hast, tauscht OpenMates den OAuth-Autorisierungscode ein und speichert das Refresh-Token verschlüsselt auf deinen Geräten. Deine Figma-Konto-ID, dein Handle und deine E-Mail-Adresse dienen als Kontobezeichnung. Autorisierte Aktionen lesen nur die Figma-Dateiinhalte, die du anforderst, im Rahmen der Leseberechtigungen, die du autorisierst. OpenMates bearbeitet deine Figma-Dateien nie."
             }
+          },
+          "gmail": {
+            "heading": {
+              "text": "Gmail (Google)"
+            },
+            "description": {
+              "text": "Nachdem du Gmail verbunden hast, nutzt OpenMates einen Nur-Lese-Zugriff, um die Mail-Threads zu durchsuchen und zu lesen, nach denen du fragst, sowie einen Verfassen-Zugriff, um Entwürfe zu erstellen. Google erhält deine Suchbegriffe, die Kennungen der Threads, nach denen du fragst, und den Text der Entwürfe, die du erstellst. OpenMates hat keine Funktion zum Senden von E-Mails. E-Mail-Inhalte, die ein Skill zurückgibt, werden Teil deines Chats und gehen ohne Platzhalterersetzung an den KI-Anbieter, der diesen Chat verarbeitet."
+            }
+          },
+          "revolut_business": {
+            "heading": {
+              "text": "Revolut Business (Kontolesezugriff)"
+            },
+            "description": {
+              "text": "Nachdem du ein Revolut-Business-Konto verbunden hast, liest OpenMates deine Kontostände und Transaktionen über die API von Revolut mit Nur-Lese-Zugriff und einem kurzlebigen Zugriffstoken, das du autorisiert hast. Revolut erhält diese Leseanfragen. Die Kontodaten, die zurückkommen, werden Teil deines Chats und gehen ohne Platzhalterersetzung an den KI-Anbieter, der diesen Chat verarbeitet."
+            }
           }
         },
         "business_data": {
@@ -16177,6 +16209,38 @@
           },
           "license_link": {
             "text": "Lizenz von Desert Ant Labs (einschließlich Lizenztelemetrie)"
+          }
+        },
+        "notifications": {
+          "heading": {
+            "text": "Push-Benachrichtigungen (nur wenn du sie aktivierst)"
+          },
+          "description": {
+            "text": "Diese Dienste werden nur verwendet, wenn du Push-Benachrichtigungen einschaltest. Wenn du sie nie aktivierst, werden keine deiner Daten mit ihnen geteilt."
+          },
+          "push": {
+            "heading": {
+              "text": "Push-Dienste deines Browsers oder Geräts"
+            },
+            "description": {
+              "text": "Wenn du Push-Benachrichtigungen aktivierst, sendet OpenMates jede Benachrichtigung, deren Inhalt für dein Gerät verschlüsselt ist, über den Push-Dienst deines Browsers oder Geräteherstellers (zum Beispiel Google, Mozilla, Microsoft oder den Apple Push Notification Service). Dieser Dienst sieht die Push-Adresse deines Geräts, deine IP-Adresse sowie Größe und Zeitpunkt jeder Benachrichtigung, aber nicht deren Text."
+            }
+          }
+        },
+        "wellbeing": {
+          "heading": {
+            "text": "Unterstützung für das Wohlbefinden (nur in einer Krisensituation)"
+          },
+          "description": {
+            "text": "Dieser Anbieter wird nur verwendet, wenn unsere Sicherheitsprüfung feststellt, dass eine Nachricht auf eine Krise hindeuten könnte. Passiert das nie, werden keine deiner Daten mit ihm geteilt."
+          },
+          "throughline": {
+            "heading": {
+              "text": "Throughline (Suche nach Hilfetelefonen)"
+            },
+            "description": {
+              "text": "In einem solchen Fall kann OpenMates bei Throughline nach lokalen Hilfetelefonen fragen. Throughline erhält dein Land (abgeleitet aus deiner Oberflächensprache), die Sprache und das Thema „Krise“, ohne deine Nachricht und ohne OpenMates-Benutzerkennung."
+            }
           }
         }
       },
@@ -16753,7 +16817,7 @@
             "text": "Was passiert während eines Sprachanrufs?"
           },
           "answer": {
-            "text": "Während eines Sprachanrufs wird Mikrofon-Audio über TLS durch OpenMates an Mistral Voxtral zur Echtzeit-Transkription übertragen. Bei rohem Mikrofon-Audio erfolgt keine Ersetzung personenbezogener Daten durch Platzhalter. Abgeschlossene Nutzertranskripte und gesendeter Text durchlaufen die normale verschlüsselte Chat-Verarbeitung von OpenMates, einschließlich geeigneter Text-Datenschutzfunktionen, automatischer KI-Auswahl, Skills und Berechtigungen. Bei aktivierter schneller Sprachverarbeitung kann Inception Mercury oder ersatzweise Anthropic Claude Haiku ein vorläufiges Transkript und Anweisungen für eine kurze Eröffnung erhalten. Ändert sich der Wortlaut, wird der Entwurf verworfen. ElevenLabs v4 Turbo erhält vorlesbaren Assistententext und kuratierte Stimmeinstellungen zur Erzeugung gesprochener Antworten; Mikrofon-Audio erhält ElevenLabs auf diesem Verarbeitungspfad nicht. Nutzer- und vollständige Assistentennachrichten werden vor der dauerhaften Synchronisierung oder Speicherung verschlüsselt. Erzeugtes Anrufaudio wird vorübergehend gestreamt und nicht als OpenMates-Audiodatei gespeichert; Sprachanrufe speichern keine Mikrofonaufnahme. OpenMates speichert Anrufaudio und Transkripte nicht dauerhaft im Klartext. Mistral, ElevenLabs und die durch die normale KI-Auswahl bestimmten Anbieter können API-Anfragedaten gemäß ihren eigenen Richtlinien aufbewahren. In der Apple-App wird deine Seite des Anrufs standardmäßig mit Voz von Desert Ant Labs auf deinem Gerät transkribiert; Mikrofon-Audio wird weder an OpenMates noch an Mistral gesendet, nur der erkannte Text geht in den Anruf ein, und es werden keine Credits für die Transkription berechnet. Der Serverweg wird genutzt, bis das Sprachmodell heruntergeladen ist, für nicht unterstützte Sprachen oder wenn du in den Datenschutzeinstellungen die Cloud-Transkription einschaltest."
+            "text": "Während eines Sprachanrufs wird Mikrofon-Audio über TLS durch OpenMates an Mistral Voxtral zur Echtzeit-Transkription übertragen. Bei rohem Mikrofon-Audio erfolgt keine Ersetzung personenbezogener Daten durch Platzhalter. Abgeschlossene Nutzertranskripte und gesendeter Text durchlaufen die normale verschlüsselte Chat-Verarbeitung von OpenMates, einschließlich geeigneter Text-Datenschutzfunktionen, automatischer KI-Auswahl, Skills und Berechtigungen. Bei aktivierter schneller Sprachverarbeitung kann Inception Mercury oder ersatzweise Anthropic Claude Haiku ein vorläufiges Transkript und Anweisungen für eine kurze Eröffnung erhalten. Ändert sich der Wortlaut, wird der Entwurf verworfen. Der Sprachanbieter, der die Antworten spricht, AssemblyAI oder ElevenLabs v4 Turbo (einer ist ausgewählt, der andere dient als Ersatz), erhält vorlesbaren Assistententext und kuratierte Stimmeinstellungen, um gesprochene Antworten zu erzeugen; Mikrofon-Audio erhält er auf diesem Verarbeitungspfad nicht. Nutzer- und vollständige Assistentennachrichten werden vor der dauerhaften Synchronisierung oder Speicherung verschlüsselt. Erzeugtes Anrufaudio wird vorübergehend gestreamt und nicht als OpenMates-Audiodatei gespeichert; Sprachanrufe speichern keine Mikrofonaufnahme. OpenMates speichert Anrufaudio und Transkripte nicht dauerhaft im Klartext. Mistral, AssemblyAI, ElevenLabs, Inception und die durch die normale KI-Auswahl bestimmten Anbieter können API-Anfragedaten gemäß ihren eigenen Richtlinien aufbewahren. In der Apple-App wird deine Seite des Anrufs standardmäßig mit Voz von Desert Ant Labs auf deinem Gerät transkribiert; Mikrofon-Audio wird weder an OpenMates noch an Mistral gesendet, nur der erkannte Text geht in den Anruf ein, und es werden keine Credits für die Transkription berechnet. Der Serverweg wird genutzt, bis das Sprachmodell heruntergeladen ist, für nicht unterstützte Sprachen oder wenn du in den Datenschutzeinstellungen die Cloud-Transkription einschaltest. Während du sprichst, werden die bisher gesprochenen Wörter (und der Satz davor, wenn eine Korrektur beurteilt wird) als Rohtext ohne Platzhalterersetzung an TypeSafe Jev gesendet, um zu entscheiden, ob du fertig bist, der Assistent warten soll oder du ihn bittest, etwas zu wiederholen; derselbe Text kann auch parallel über OpenRouter gehen, das ihn an TypeSafe Jev weiterleitet."
           }
         },
         "storage_protection_v2": {
@@ -29001,7 +29065,7 @@
       "text": "Sprachanruf"
     },
     "provider": {
-      "text": "Mistral-Transkription · ElevenLabs-Stimme · normale KI-Auswahl"
+      "text": "Mistral-Transkription · AssemblyAI- oder ElevenLabs-Stimme · normale KI-Auswahl"
     },
     "start": {
       "text": "Sprachanruf starten"
@@ -29139,7 +29203,7 @@
       "text": "Vor deinem ersten Sprachanruf"
     },
     "privacy_description": {
-      "text": "Mistral transkribiert dein Mikrofon-Audio; ElevenLabs v4 Turbo erzeugt die Assistentenstimme aus Antworttext und Stimmeinstellungen. Dein Gespräch nutzt die normale KI-Auswahl und Skills von OpenMates. Anbieter können Anfragedaten gemäß ihren Richtlinien aufbewahren."
+      "text": "Mistral transkribiert dein Mikrofon-Audio; AssemblyAI oder ElevenLabs v4 Turbo erzeugt die Assistentenstimme aus Antworttext und Stimmeinstellungen. Bei aktivierter schneller Sprachverarbeitung kann Inception (oder Anthropic als Ersatz) ein vorläufiges Transkript deiner Worte erhalten, um eine kurze Eröffnung zu entwerfen. Dein Gespräch nutzt die normale KI-Auswahl und Skills von OpenMates. Anbieter können Anfragedaten gemäß ihren Richtlinien aufbewahren."
     },
     "privacy_terms": {
       "text": "OpenMates-Datenschutzerklärung"
@@ -29226,7 +29290,7 @@
       "text": "Die Bildschirmfreigabe ist nicht verfügbar. Bitte versuche es erneut."
     },
     "privacy_description_on_device": {
-      "text": "Dieses Gerät transkribiert dein Mikrofon-Audio; nur der Text geht an OpenMates (Mistral nur, wenn du die Cloud-Transkription einschaltest). ElevenLabs v4 Turbo erzeugt die Assistentenstimme aus Antworttext und Stimmeinstellungen. Dein Gespräch nutzt die normale KI-Auswahl und Skills von OpenMates. Anbieter können Anfragedaten gemäß ihren Richtlinien aufbewahren."
+      "text": "Dieses Gerät transkribiert dein Mikrofon-Audio; nur der Text geht an OpenMates (Mistral nur, wenn du die Cloud-Transkription einschaltest). AssemblyAI oder ElevenLabs v4 Turbo erzeugt die Assistentenstimme aus Antworttext und Stimmeinstellungen. Bei aktivierter schneller Sprachverarbeitung kann Inception (oder Anthropic als Ersatz) ein vorläufiges Transkript deiner Worte erhalten, um eine kurze Eröffnung zu entwerfen. Dein Gespräch nutzt die normale KI-Auswahl und Skills von OpenMates. Anbieter können Anfragedaten gemäß ihren Richtlinien aufbewahren."
     }
   },
   "waiting_list": {

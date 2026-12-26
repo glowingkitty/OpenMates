@@ -287,6 +287,7 @@ export function buildPrivacyPolicyContent(
   lines.push("");
   renderProvider("legal.privacy.providers.payments.stripe", privacyPolicyLinks.stripe);
   renderProvider("legal.privacy.providers.payments.revolut_business", privacyPolicyLinks.revolutBusiness);
+  renderProvider("legal.privacy.providers.payments.apple", privacyPolicyLinks.apple);
 
   // Group C — AI models
   lines.push(`### ${t("legal.privacy.providers.ai_models.heading")}`);
@@ -310,7 +311,6 @@ export function buildPrivacyPolicyContent(
   renderProvider("legal.privacy.providers.ai_models.baseten", privacyPolicyLinks.baseten);
   renderProvider("legal.privacy.providers.ai_models.cerebras", privacyPolicyLinks.cerebras);
   renderProvider("legal.privacy.providers.ai_models.google_gemini_v2", privacyPolicyLinks.googleGemini);
-  renderProvider("legal.privacy.providers.ai_models.google_vertex_maas", privacyPolicyLinks.googleVertexMaas);
   renderProvider("legal.privacy.providers.ai_models.together", privacyPolicyLinks.together);
   renderProvider("legal.privacy.providers.ai_models.groq", privacyPolicyLinks.groq);
   renderProvider("legal.privacy.providers.ai_models.alibaba", privacyPolicyLinks.alibaba);
@@ -368,6 +368,7 @@ export function buildPrivacyPolicyContent(
   lines.push("");
   renderProvider("legal.privacy.providers.web_and_search.google_maps", privacyPolicyLinks.googleMaps);
   renderProvider("legal.privacy.providers.web_and_search.geoapify", privacyPolicyLinks.geoapify);
+  renderProvider("legal.privacy.providers.web_and_search.nominatim", privacyPolicyLinks.openStreetMap);
   renderProvider("legal.privacy.providers.web_and_search.wikimedia", privacyPolicyLinks.wikimedia);
   renderProvider("legal.privacy.providers.web_and_search.youtube", privacyPolicyLinks.youtube);
   renderProvider("legal.privacy.providers.web_and_search.media_ccc", privacyPolicyLinks.mediaCCC);
@@ -404,6 +405,8 @@ export function buildPrivacyPolicyContent(
   lines.push("");
   renderProvider("legal.privacy.providers.connected_services.google_calendar", privacyPolicyLinks.googleCalendar);
   renderProvider("legal.privacy.providers.connected_services.figma", privacyPolicyLinks.figma);
+  renderProvider("legal.privacy.providers.connected_services.gmail", privacyPolicyLinks.google);
+  renderProvider("legal.privacy.providers.connected_services.revolut_business", privacyPolicyLinks.revolutBusiness);
 
   // Group J3 — Public company data
   lines.push(`### ${t("legal.privacy.providers.business_data.heading")}`);
@@ -464,6 +467,24 @@ export function buildPrivacyPolicyContent(
   renderProvider("legal.privacy.providers.community.discord", privacyPolicyLinks.discord);
   lines.push(t("legal.privacy.providers.community.discord.admin_access"));
   lines.push("");
+
+  // Group O2 — Push notifications (only when enabled). Several push vendors
+  // are possible, so this entry carries no single vendor link.
+  lines.push(`### ${t("legal.privacy.providers.notifications.heading")}`);
+  lines.push("");
+  lines.push(t("legal.privacy.providers.notifications.description"));
+  lines.push("");
+  lines.push(`### ${t("legal.privacy.providers.notifications.push.heading")}`);
+  lines.push("");
+  lines.push(t("legal.privacy.providers.notifications.push.description"));
+  lines.push("");
+
+  // Group O3 — Wellbeing support (only in a crisis situation)
+  lines.push(`### ${t("legal.privacy.providers.wellbeing.heading")}`);
+  lines.push("");
+  lines.push(t("legal.privacy.providers.wellbeing.description"));
+  lines.push("");
+  renderProvider("legal.privacy.providers.wellbeing.throughline", privacyPolicyLinks.throughline);
 
   // Group P — Social media
   lines.push(`### ${t("legal.privacy.providers.social_media.heading")}`);

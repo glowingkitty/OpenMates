@@ -12774,6 +12774,14 @@
             "description": {
               "text": "Stripe memproses pembelian kredit satu kali dan langganan pengisian otomatis bulanan. Kami mengirimkan alamat emailmu, metode pembayaran yang ditokenisasi (kami tidak pernah melihat nomor kartumu), alamat penagihan, dan informasi PPN jika diperlukan untuk penagihan, serta metadata transaksi ke Stripe."
             }
+          },
+          "apple": {
+            "heading": {
+              "text": "Apple (pembelian dalam aplikasi)"
+            },
+            "description": {
+              "text": "Jika kamu membeli kredit di aplikasi Apple, Apple memproses pembayaran sesuai syarat dan kebijakan privasinya sendiri. OpenMates mengirim pengenal transaksi ke Apple untuk memverifikasi pembelian dan menerima produk, jumlah, dan statusnya."
+            }
           }
         },
         "heading": {
@@ -12871,18 +12879,18 @@
           },
           "aws_bedrock": {
             "heading": {
-              "text": "AWS Bedrock (wilayah UE, jalur utama Claude)"
+              "text": "AWS Bedrock (wilayah UE)"
             },
             "description": {
-              "text": "AWS Bedrock menghosting model Anthropic Claude di wilayah Frankfurt UE. Ini adalah jalur utama untuk permintaan Claude. AWS menerima pesan obrolanmu dengan placeholder PII yang sudah diganti di sisi klien."
+              "text": "AWS Bedrock menghosting beberapa model Claude yang lebih lama dan beberapa model terbuka (seperti GPT-OSS dan GLM) di wilayah Frankfurt UE. AWS menerima pesan obrolanmu dengan data pribadi yang dikenali sudah diganti dengan placeholder di perangkatmu."
             }
           },
           "anthropic": {
             "heading": {
-              "text": "Anthropic (AS, jalur cadangan Claude)"
+              "text": "Anthropic (US)"
             },
             "description": {
-              "text": "API langsung Anthropic digunakan sebagai jalur cadangan untuk model Claude saat AWS Bedrock tidak dapat dijangkau. Anthropic berbasis di AS dan menerima pesan obrolanmu dengan placeholder PII yang sudah diganti di sisi klien."
+              "text": "API langsung Anthropic memproses permintaan untuk model Claude terbaru, yang tidak ditawarkan melalui AWS Bedrock, dan menjadi jalur cadangan untuk model Claude yang lebih lama saat AWS Bedrock tidak dapat dijangkau. Anthropic berbasis di AS dan menerima pesan obrolanmu dengan data pribadi yang dikenali sudah diganti dengan placeholder di perangkatmu."
             }
           },
           "openai": {
@@ -12896,14 +12904,17 @@
           "openrouter": {
             "heading": {
               "text": "OpenRouter (AS, agregator perutean)"
+            },
+            "description": {
+              "text": "OpenRouter menghosting beberapa model (misalnya DeepSeek V4 dan GLM 5.2) dan menjadi cadangan terakhir untuk banyak model lain, termasuk Claude, Gemini, Mistral, dan Kimi, saat penyedia langsung gagal. OpenRouter menerima pesan obrolanmu dengan data pribadi yang dikenali sudah diganti dengan placeholder di perangkatmu dan meneruskannya ke host yang dipilih OpenRouter, sehingga lokasi pemrosesan tidak tetap. Jika kredensial TypeSafe langsung tidak tersedia, atau terjadi kegagalan autentikasi langsung, transport, atau gangguan layanan sementara, OpenRouter juga dapat merutekan keputusan TypeSafe Jev khusus teks dengan masukan keputusan yang diminimalkan yang sama seperti dijelaskan di bawah. Untuk keputusan teks ai.decide yang diminta pemanggil, ini mencakup status, instruksi, dan kriteria yang diberikan. Keputusan gambar tidak dialihkan ke OpenRouter sebagai cadangan."
             }
           },
           "cerebras": {
             "heading": {
-              "text": "Cerebras (AS, via OpenRouter)"
+              "text": "Cerebras (US)"
             },
             "description": {
-              "text": "Cerebras menghosting beberapa model berkecepatan tinggi yang dirutekan melalui OpenRouter. Hanya digunakan saat kamu memilih model yang dihosting Cerebras."
+              "text": "Cerebras menghosting beberapa model cepat (seperti Qwen dan Gemma) dan menerima pesan obrolanmu dengan data pribadi yang dikenali sudah diganti dengan placeholder di perangkatmu saat kamu memilih salah satunya. Cerebras juga menerima teks artikel Wikipedia publik yang dipilih, bahasa, dan judulnya untuk membuat pertanyaan belajar, tanpa pengenal pengguna OpenMates."
             }
           },
           "google_gemini": {
@@ -12927,39 +12938,44 @@
               "text": "Together AI (AS)"
             },
             "description": {
-              "text": "Together AI menghosting model pihak ketiga seperti Kimi K2.6 pada endpoint yang kompatibel dengan OpenAI. Hanya digunakan saat kamu memilih model yang dihosting Together. Together menerima pesan obrolanmu dengan placeholder PII yang sudah diganti di sisi klien."
+              "text": "Together AI menghosting model pihak ketiga seperti Kimi K2.6, K2.7, dan K3 pada endpoint yang kompatibel dengan OpenAI dan menjadi host cadangan untuk DeepSeek. Together menerima pesan obrolanmu dengan data pribadi yang dikenali sudah diganti dengan placeholder di perangkatmu saat salah satu model ini digunakan."
+            }
+          },
+          "groq": {
+            "description": {
+              "text": "Groq dapat membuat pertanyaan belajar dan topik terkait untuk panel Wikipedia saat generator utama (Cerebras) tidak tersedia. Groq menerima teks artikel publik yang dipilih, bahasa, dan judulnya tanpa pengenal pengguna OpenMates."
             }
           },
           "alibaba": {
             "heading": {
-              "text": "Alibaba Cloud (model Qwen)"
+              "text": "Model Qwen (Alibaba)"
             },
             "description": {
-              "text": "Alibaba Cloud menayangkan model keluarga Qwen. Alibaba menerima pesan chat-mu dengan placeholder PII yang sudah diganti di sisi klien hanya saat kamu memilih model yang di-host Alibaba."
+              "text": "Alibaba mengembangkan model Qwen. OpenMates tidak mengirim data ke Alibaba: model ini dijalankan oleh Cerebras, seperti tercantum dalam kebijakan ini, dan hanya host tersebut yang menerima pesan obrolanmu."
             }
           },
           "deepseek": {
             "heading": {
-              "text": "DeepSeek (model penalaran)"
+              "text": "Model DeepSeek"
             },
             "description": {
-              "text": "DeepSeek menyediakan model penalaran keluarga DeepSeek. DeepSeek menerima pesan chat-mu dengan placeholder PII yang sudah diganti di sisi klien hanya saat kamu memilih model DeepSeek."
+              "text": "DeepSeek mengembangkan model DeepSeek. OpenMates tidak mengirim data ke DeepSeek: model ini dijalankan oleh Mistral, Together AI, atau OpenRouter, seperti tercantum dalam kebijakan ini, dan hanya host tersebut yang menerima pesan obrolanmu."
             }
           },
           "moonshot": {
             "heading": {
-              "text": "Moonshot AI / Kimi (model bahasa)"
+              "text": "Model Kimi (Moonshot AI)"
             },
             "description": {
-              "text": "Moonshot AI menyediakan model keluarga Kimi. Moonshot menerima pesan chat-mu dengan placeholder PII yang sudah diganti di sisi klien hanya saat kamu memilih model Kimi yang di-host Moonshot."
+              "text": "Moonshot AI mengembangkan model Kimi. OpenMates tidak mengirim data ke Moonshot AI: model ini dijalankan oleh Together AI (dengan OpenRouter sebagai cadangan), seperti tercantum dalam kebijakan ini, dan hanya host tersebut yang menerima pesan obrolanmu."
             }
           },
           "zai": {
             "heading": {
-              "text": "Z.ai (model GLM)"
+              "text": "Model GLM (Z.ai)"
             },
             "description": {
-              "text": "Z.ai menyediakan model keluarga GLM. Z.ai menerima pesan chat-mu dengan placeholder PII yang sudah diganti di sisi klien hanya saat kamu memilih model Z.ai."
+              "text": "Z.ai mengembangkan model GLM. OpenMates tidak mengirim data ke Z.ai: model ini dijalankan oleh AWS Bedrock atau OpenRouter, seperti tercantum dalam kebijakan ini, dan hanya host tersebut yang menerima pesan obrolanmu."
             }
           }
         },
@@ -13121,6 +13137,14 @@
             "description": {
               "text": "Untuk mengambil metadata publik video dan kanal, OpenMates mengirim pengenal video dan kanal ke YouTube Data API resmi. YouTube menerima pengenal tersebut dan informasi jaringan server kami, tanpa pengenal pengguna OpenMates."
             }
+          },
+          "nominatim": {
+            "heading": {
+              "text": "OpenStreetMap (pencarian tempat dan ubin peta)"
+            },
+            "description": {
+              "text": "Saat kamu mencari tempat atau menggunakan lokasi peta, server kami mengirim nama tempat atau koordinat ke layanan geokode Nominatim milik OpenStreetMap Foundation, tanpa pengenal pengguna OpenMates. Saat kamu melihat peta, browsermu memuat ubin peta langsung dari server OpenStreetMap, yang melihat alamat IP-mu dan area peta yang kamu lihat."
+            }
           }
         },
         "travel": {
@@ -13235,6 +13259,56 @@
             },
             "description": {
               "text": "JobTech menerima kata kunci pekerjaan, lokasi yang disebutkan, preferensi kerja jarak jauh, rentang tanggal publikasi, dan jumlah hasil untuk mencari lowongan Swedia."
+            }
+          }
+        },
+        "connected_services": {
+          "gmail": {
+            "heading": {
+              "text": "Gmail (Google)"
+            },
+            "description": {
+              "text": "Setelah kamu menghubungkan Gmail, OpenMates menggunakan akses hanya-baca untuk mencari dan membaca utas email yang kamu tanyakan, serta akses penyusunan untuk membuat draf. Google menerima kata kunci pencarianmu, pengenal utas yang kamu tanyakan, dan teks draf yang kamu buat. OpenMates tidak memiliki fungsi untuk mengirim email. Isi email yang dikembalikan sebuah skill menjadi bagian dari obrolanmu dan diteruskan ke penyedia AI yang menangani obrolan tersebut, tanpa penggantian placeholder."
+            }
+          },
+          "revolut_business": {
+            "heading": {
+              "text": "Revolut Business (membaca akun)"
+            },
+            "description": {
+              "text": "Setelah kamu menghubungkan akun Revolut Business, OpenMates membaca saldo dan transaksi akunmu melalui API Revolut dengan akses hanya-baca dan token akses berumur pendek yang kamu otorisasi. Revolut menerima permintaan baca ini. Data akun yang dikembalikannya menjadi bagian dari obrolanmu dan diteruskan ke penyedia AI yang menangani obrolan tersebut, tanpa penggantian placeholder."
+            }
+          }
+        },
+        "notifications": {
+          "heading": {
+            "text": "Notifikasi push (hanya jika kamu mengaktifkannya)"
+          },
+          "description": {
+            "text": "Layanan ini hanya digunakan saat kamu menyalakan notifikasi push. Jika kamu tidak pernah mengaktifkannya, tidak ada datamu yang dibagikan kepada mereka."
+          },
+          "push": {
+            "heading": {
+              "text": "Layanan push dari browser atau perangkatmu"
+            },
+            "description": {
+              "text": "Jika kamu mengaktifkan notifikasi push, OpenMates mengirim setiap notifikasi, dengan isinya yang dienkripsi untuk perangkatmu, melalui layanan push dari browser atau pembuat perangkatmu (misalnya Google, Mozilla, Microsoft, atau Apple Push Notification service). Layanan itu melihat alamat push perangkatmu, alamat IP-mu, serta ukuran dan waktu setiap notifikasi, tetapi tidak teksnya."
+            }
+          }
+        },
+        "wellbeing": {
+          "heading": {
+            "text": "Dukungan kesejahteraan (hanya dalam situasi krisis)"
+          },
+          "description": {
+            "text": "Penyedia ini hanya digunakan saat pemeriksaan keamanan kami menemukan bahwa sebuah pesan mungkin menunjukkan situasi krisis. Jika itu tidak pernah terjadi, tidak ada datamu yang dibagikan kepadanya."
+          },
+          "throughline": {
+            "heading": {
+              "text": "Throughline (pencarian layanan bantuan)"
+            },
+            "description": {
+              "text": "Dalam kasus seperti itu, OpenMates dapat meminta layanan bantuan lokal dari Throughline. Throughline menerima negaramu (diturunkan dari bahasa antarmukamu), bahasa, dan topik \"krisis\", tanpa pesanmu dan tanpa pengenal pengguna OpenMates."
             }
           }
         }
@@ -13771,6 +13845,11 @@
           },
           "answer": {
             "text": "Jika Anda memiliki persyaratan privasi sangat tinggi, pertimbangkan self-hosting OpenMates dan menggunakan model AI lokal atau offline alih-alih penyedia AI pihak ketiga. Ini memberi Anda lebih banyak kendali atas infrastruktur, pilihan model, log, cadangan, dan paparan penyedia. Ini memerlukan pengalaman teknis, pemeliharaan berkelanjutan, administrasi server yang aman, dan perangkat keras yang cukup untuk inferensi AI lokal yang berguna. Self-hosting tidak otomatis membuat semuanya privat: Anda tetap perlu mengamankan server, cadangan, rahasia, akses jaringan, log, dan penyedia eksternal apa pun yang Anda aktifkan."
+          }
+        },
+        "voice_calls": {
+          "answer": {
+            "text": "Selama panggilan suara, audio mikrofon melewati TLS melalui OpenMates ke Mistral Voxtral untuk transkripsi waktu nyata. Audio mikrofon mentah tidak mendapat penggantian data pribadi dengan placeholder. Transkrip pengguna yang sudah selesai dan teks yang dikirim masuk ke alur obrolan terenkripsi OpenMates yang biasa, termasuk perlindungan privasi teks yang berlaku, perutean AI otomatis, skill, dan izin. Saat suara cepat diaktifkan, Inception Mercury atau cadangannya, Anthropic Claude Haiku, dapat menerima transkrip sementara dan instruksi untuk menyusun pembuka singkat. Draf yang didasarkan pada kata-kata yang berubah dibuang. Penyedia ucapan yang melafalkan balasan, AssemblyAI atau ElevenLabs v4 Turbo (salah satunya dipilih, yang lain menjadi cadangan), menerima teks balasan asisten yang dapat diucapkan dan pengaturan suara pilihan untuk menghasilkan balasan lisan; penyedia ini tidak menerima audio mikrofon pada jalur ini. Pesan pengguna dan pesan asisten yang kaya dienkripsi sebelum sinkronisasi atau penyimpanan permanen. Audio panggilan yang dihasilkan dialirkan sementara dan tidak disimpan sebagai aset audio OpenMates; panggilan suara tidak menyimpan rekaman mikrofon. OpenMates tidak menyimpan audio panggilan atau transkrip dalam teks biasa secara permanen. Mistral, AssemblyAI, ElevenLabs, Inception, dan penyedia AI yang dipilih oleh perutean normal dapat menyimpan data permintaan API sesuai kebijakan mereka sendiri. Di aplikasi Apple, bagianmu dalam panggilan ditranskripsikan di perangkatmu secara default dengan Voz oleh Desert Ant Labs; audio mikrofon tidak dikirim ke OpenMates atau Mistral, hanya teks hasilnya yang masuk ke panggilan, dan tidak ada kredit transkripsi yang dikenakan. Jalur server digunakan sampai model ucapan diunduh, untuk bahasa yang tidak dicakupnya, atau saat kamu mengaktifkan transkripsi cloud di pengaturan privasi. Saat kamu berbicara, kata-kata yang sudah kamu ucapkan sejauh ini (dan kalimat sebelumnya, ketika koreksi dinilai) dikirim sebagai teks mentah, tanpa penggantian dengan placeholder, ke TypeSafe Jev untuk menentukan apakah kamu sudah selesai, ingin asisten menunggu, atau memintanya mengulang; teks yang sama juga dapat dikirim secara paralel melalui OpenRouter, yang meneruskannya ke TypeSafe Jev."
           }
         },
         "deletion_v3": {
@@ -22740,14 +22819,17 @@
     }
   },
   "voicecall": {
+    "provider": {
+      "text": "Transkripsi Mistral · suara AssemblyAI atau ElevenLabs · perutean AI normal"
+    },
     "privacy_description": {
-      "text": "Mistral mentranskripsikan audio mikrofonmu; ElevenLabs v4 Turbo menghasilkan suara asisten dari teks balasan dan pengaturan suara. Percakapan memakai perutean AI dan keterampilan OpenMates seperti biasa. Penyedia dapat menyimpan data permintaan sesuai kebijakan mereka."
+      "text": "Mistral mentranskripsikan audio mikrofonmu; AssemblyAI atau ElevenLabs v4 Turbo menghasilkan suara asisten dari teks balasan dan pengaturan suara. Saat suara cepat aktif, Inception (atau Anthropic sebagai cadangannya) dapat menerima transkrip sementara dari kata-katamu untuk menyusun pembuka singkat. Percakapan memakai perutean AI dan keterampilan OpenMates seperti biasa. Penyedia dapat menyimpan data permintaan sesuai kebijakan mereka."
     },
     "privacy_terms": {
       "text": "Kebijakan privasi OpenMates"
     },
     "privacy_description_on_device": {
-      "text": "Perangkat ini mentranskripsi audio mikrofonmu; hanya teks yang dikirim ke OpenMates (Mistral hanya jika kamu mengaktifkan transkripsi cloud). ElevenLabs v4 Turbo membuat suara asisten dari teks balasan dan pengaturan suara. Percakapanmu memakai perutean AI dan skill OpenMates seperti biasa. Penyedia dapat menyimpan data permintaan sesuai kebijakan mereka."
+      "text": "Perangkat ini mentranskripsi audio mikrofonmu; hanya teks yang dikirim ke OpenMates (Mistral hanya jika kamu mengaktifkan transkripsi cloud). AssemblyAI atau ElevenLabs v4 Turbo membuat suara asisten dari teks balasan dan pengaturan suara. Saat suara cepat aktif, Inception (atau Anthropic sebagai cadangannya) dapat menerima transkrip sementara dari kata-katamu untuk menyusun pembuka singkat. Percakapanmu memakai perutean AI dan skill OpenMates seperti biasa. Penyedia dapat menyimpan data permintaan sesuai kebijakan mereka."
     }
   },
   "waiting_list": {
