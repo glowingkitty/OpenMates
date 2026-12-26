@@ -277,7 +277,7 @@ assertions:
     depends_on: [models.TierModelPreference, models.PreferenceBucket, models.ProviderTierCatalog, examples.tier_preferences]
   - id: ai-model-routing.catalog.capability-recommendation-variants
     type: behavior
-    must: Every selectable model variant exposes one provider-independent low, medium, high, or max capability indicator; every visible provider identifies one recommended eligible model for each request tier; and provider-specific reasoning variants appear as distinct models only when the provider supports a meaningful stable configuration.
+    must: Every selectable model variant exposes one provider-independent low, medium, high, or max capability indicator, in the current app and in the timeline interface wherever a model is chosen or shown as chosen; every visible provider identifies one recommended eligible model for each request tier; and provider-specific reasoning variants appear as distinct models only when the provider supports a meaningful stable configuration.
     depends_on: [models.ModelCatalogEntry, models.ProviderTierCatalog, examples.catalog]
   - id: ai-model-routing.catalog.public-read-only
     type: security

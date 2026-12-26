@@ -2,23 +2,25 @@
   ModelList: "Choose a model", all models with prices, from the existing model data and the
   same filter as the current composer's picker (ComposerModelSelector: ai.ask models, the
   user's disabled models and servers, healthy providers). Prices are the existing credit
-  rates (tokens per credit). Picking one routes the next messages to it (modelChoice.ts).
+  rates (tokens per credit); the strength bars and the flag of the country where the text is
+  processed are the ones of that picker. Picking one routes the next messages to it (modelChoice.ts).
   Styled like the prototype's model menu (`.mm`); the prototype has no picture of the list.
 -->
 <script lang="ts">
 	import { modelsMetadata, type AIModelMetadata } from '@openmates/ui/src/data/modelsMetadata';
-	import { getProviderIconUrl } from '@openmates/ui/src/data/providerIcons';
 	import { isProviderHealthy } from '@openmates/ui/src/stores/appHealthStore';
 	import { userProfile } from '@openmates/ui/src/stores/userProfile';
 	import {
 		compareAiModels,
 		compareAiProviders,
 		getAiProviderDisplay,
+		getModelServerFlag,
 		isEligibleLegacyAiModel
 	} from '@openmates/ui/src/utils/aiModelDisplay';
 	import { aiModelSelectionValue } from '@openmates/ui/src/utils/aiModelSelection';
 	import { formatTokensPerCredit } from '@openmates/ui/src/utils/tokenRateFormat';
 	import Glyph from '../core/Glyph.svelte';
+	import ModelSign from './ModelSign.svelte';
 	import { input } from './inputState.svelte';
 	import { chooseModel } from './modelChoice';
 	import { S } from './strings';
@@ -43,6 +45,8 @@
 			.map((list) => list.sort(compareAiModels))
 			.sort((a, b) => compareAiProviders(a[0], b[0]));
 	});
+
+	const servers = $derived($userProfile.server_region_preference === 'global' ? 'global' : 'eu');
 
 	function price(m: AIModelMetadata): string {
 		const i = m.pricing?.input_tokens_per_credit;
@@ -71,8 +75,8 @@
 				{#each list as m (m.id)}
 					{@const sel = input.model === 'chosen' && input.chosenModelId === aiModelSelectionValue(m)}
 					<button data-testid="tl-model-item" aria-pressed={sel} onclick={() => pick(m)}>
-						<img class="lg" src={getProviderIconUrl(m.logo_svg)} alt="" />
-						<span><b>{m.name}</b><small>{price(m)}</small></span>
+						<ModelSign model={m} />
+						<span><b>{m.name} <i data-testid="tl-model-flag">{getModelServerFlag(m, servers)}</i></b><small>{price(m)}</small></span>
 						{#if sel}<Glyph name="ck" size={20} width={2.8} />{/if}
 					</button>
 				{/each}
@@ -129,6 +133,9 @@
 		padding: 10px 14px;
 		border-radius: 18px;
 	}
+	i {
+		font-style: normal;
+	}
 	button span {
 		flex: 1;
 	}
@@ -143,11 +150,5 @@
 	small {
 		font-size: 13.5px;
 		color: var(--mut);
-	}
-	.lg {
-		width: 26px;
-		height: 26px;
-		border-radius: 8px;
-		flex: none;
 	}
 </style>

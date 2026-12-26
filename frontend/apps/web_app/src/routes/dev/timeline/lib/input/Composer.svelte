@@ -12,6 +12,9 @@
 	import ModelMenu from './ModelMenu.svelte';
 	import ModelList from './ModelList.svelte';
 	import ModelBars from './ModelBars.svelte';
+	import ModelSign from './ModelSign.svelte';
+	import { modelsMetadata } from '@openmates/ui/src/data/modelsMetadata';
+	import { aiModelSelectionValue } from '@openmates/ui/src/utils/aiModelSelection';
 	import PlusMenu from './PlusMenu.svelte';
 	import { input, addAttachment, removeAttachment } from './inputState.svelte';
 	import { dictation } from './dictation.svelte';
@@ -41,6 +44,9 @@
 
 	/** The message of this place is on its way; its words stay here until it has left. */
 	const busy = $derived(input.onTheWay.includes(draftPlace()));
+	const chosenModel = $derived(
+		input.model === 'chosen' ? modelsMetadata.find((m) => aiModelSelectionValue(m) === input.chosenModelId) : undefined
+	);
 	const modelLabel = $derived(
 		input.model === 'auto'
 			? S.model.auto[0]
@@ -378,7 +384,9 @@
 			data-testid="tl-model"
 			aria-expanded={input.modelOpen}
 		>
-			{#if input.model === 'auto' || input.model === 'chosen'}
+			{#if chosenModel}
+				<span class="sign"><ModelSign model={chosenModel} size={22} /></span>
+			{:else if input.model === 'auto' || input.model === 'chosen'}
 				<Glyph name={input.model === 'auto' ? 'sp' : 'li'} size={19} width={2} />
 			{:else}
 				<ModelBars n={input.model === 'fast' ? 1 : 3} small />
@@ -559,6 +567,12 @@
 		gap: 5px;
 		align-items: center;
 		max-width: 46%;
+	}
+	/* The bars stand over the corner of the logo. */
+	.sign {
+		display: inline-flex;
+		flex: none;
+		margin-right: 7px;
 	}
 	.ml {
 		white-space: nowrap;

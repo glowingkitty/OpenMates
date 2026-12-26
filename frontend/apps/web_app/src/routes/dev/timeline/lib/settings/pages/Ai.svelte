@@ -6,25 +6,28 @@
 	import { modelsMetadata } from '@openmates/ui/src/data/modelsMetadata';
 	import { userProfile } from '@openmates/ui/src/stores/userProfile';
 	import { aiModelSelectionValue } from '@openmates/ui/src/utils/aiModelSelection';
+	import ModelSign from '../../input/ModelSign.svelte';
 	import SettingGroup from '../SettingGroup.svelte';
 	import SettingRow from '../SettingRow.svelte';
 	import { saveAiSwitch, saveEuServers } from '../save';
 	import { S } from '../strings';
 
-	const modelName = (value: string | null | undefined): string =>
-		value ? (modelsMetadata.find((m) => aiModelSelectionValue(m) === value)?.name ?? value) : S.ai.auto;
+	const modelOf = (value: string | null | undefined) => (value ? modelsMetadata.find((m) => aiModelSelectionValue(m) === value) : undefined);
 	const tiers = $derived([
-		{ id: 'simple', name: S.ai.simple, note: S.ai.simpleNote, height: 34, model: modelName($userProfile.default_ai_model_simple) },
-		{ id: 'complex', name: S.ai.complex, note: S.ai.complexNote, height: 62, model: modelName($userProfile.default_ai_model_complex) },
-		{ id: 'most', name: S.ai.most, note: S.ai.mostNote, height: 90, model: modelName($userProfile.default_ai_model_most_demanding) }
+		{ id: 'simple', name: S.ai.simple, note: S.ai.simpleNote, height: 34, value: $userProfile.default_ai_model_simple },
+		{ id: 'complex', name: S.ai.complex, note: S.ai.complexNote, height: 62, value: $userProfile.default_ai_model_complex },
+		{ id: 'most', name: S.ai.most, note: S.ai.mostNote, height: 90, value: $userProfile.default_ai_model_most_demanding }
 	]);
 </script>
 
 <h1 class="hx">{S.ai.heading}</h1>
 <div class="scl">
 	{#each tiers as tier (tier.id)}
+		{@const model = modelOf(tier.value)}
 		<div data-testid="tl-set-tier-{tier.id}">
-			<i style:height="{tier.height}px"></i><b>{tier.name}</b><small>{tier.note}</small><em>{tier.model}</em>
+			<i style:height="{tier.height}px"></i><b>{tier.name}</b><small>{tier.note}</small>
+			{#if model}<span class="sign"><ModelSign {model} /></span>{/if}
+			<em>{model?.name ?? (tier.value || S.ai.auto)}</em>
 		</div>
 	{/each}
 </div>
@@ -79,6 +82,9 @@
 		color: #574c6e;
 		font-size: 12.5px;
 		line-height: 1.25;
+	}
+	.sign {
+		margin: 0 8px 14px 0;
 	}
 	.scl em {
 		max-width: 100%;

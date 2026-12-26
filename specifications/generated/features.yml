@@ -270,6 +270,7 @@ features:
       - frontend/apps/web_app/tests/real-inference-events-question.spec.ts
       - frontend/apps/web_app/tests/real-inference-image-model.spec.ts
       - frontend/apps/web_app/tests/storage-capacity-replay.spec.ts
+      - frontend/apps/web_app/tests/timeline/timeline-model-strength.spec.ts
       - frontend/apps/web_app/tests/unauthenticated-app-load.spec.ts
       - frontend/apps/web_app/tests/voice-call.spec.ts
       key_unit_tests:

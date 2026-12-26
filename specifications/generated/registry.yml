@@ -191,7 +191,7 @@ specifications:
     version: 15
     status: approved
     path: features/ai-model-routing
-    fingerprint: 88f83a4c1d4f14238b0ed356af33db8baa2fe65a36fb82eecc488897df18bd4b
+    fingerprint: 5c4f9418b700e06f2479b2e49d695b290825fc9a551165336f9f8234eb55945e
     required_applies_to:
     - rest_api
     - cli
@@ -3753,7 +3753,7 @@ assertions:
     specification: feature.ai-model-routing@15
     specification_id: feature.ai-model-routing
     type: behavior
-    fingerprint: 0bfe00d161d7e136da0c1879d4ecd463aab85455c4f9b7d3f803526ce56ae14e
+    fingerprint: 2f9b56efb10e0e18768785e56b0d2efe9f97c97a55f99a8ce83ca24848aec4d4
     required_applies_to:
     - rest_api
     - cli

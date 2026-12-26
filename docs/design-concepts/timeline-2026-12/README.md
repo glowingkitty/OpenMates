@@ -137,6 +137,7 @@ Own address on the development server so it opens on real devices. The dev API a
 - Source: `source/p14/set.css`, `set.js`, `set.html`. The profile button top right opens it through `sett()`.
 - Names and numbers in the drawing (Sam, 2,480 and so on) are examples and are never shipped.
 - The fonts Figtree and Atkinson are not embedded in the prototype; they fall back to the embedded Lexend.
+- Strength of a model (owner, 26 Dec 2026): wherever a model is chosen, its logo carries the strength bars of the current app (the same component): in "Choose a model", with the flag of the country where the text is processed, on the button beside the field once a model is chosen, and above a default model in Settings / AI.
 - A link of the documentation can bring the beginning of a message (owner, 26 Dec 2026): it stands in the field with the caret behind it; above it, in the quiet style of "Checking your message", "Finish the sentence, or tap the microphone and say it."
 - Group "Together" (owner, 26 Dec 2026): teams, projects and shared chats. No row "Mates"; the drawing still shows one.
 - Icons: every card title, list row, section heading and main button has its icon, in the whole new interface
