@@ -563,7 +563,7 @@
 		/>
 		<ArticleOverlay bind:this={article} cardId={card.id} hasChat={!!thread.chat} {onReport} />
 		{#if !session.confirmed}<!-- as the menu -->
-		{:else if sheet.open?.kind === 'share'}<ShareSheet chat={sheet.open.chat} title={card.title} />
+		{:else if sheet.open?.kind === 'share'}<ShareSheet chat={sheet.open.chat} title={card.title} {tint} answerId={sheet.open.answerId} />
 		{:else if sheet.open?.kind === 'move'}<MoveSheet chat={sheet.open.chat} />
 		{:else if sheet.open?.kind === 'report'}<ReportSheet />{/if}
 	</section>

@@ -30,6 +30,25 @@ stop_sharing:
     given: {chat_type: private_owned, state: share_link_generated, action: stop_sharing, server_confirms: false}
     expect: {error_visible: true, chat_shown_as_shared: true}
 
+timeline_sheet:
+  - id: opened-and-closed-without-sharing
+    given: {surface: timeline, answer: flight_search, action: open_sheet_change_options_save_image_close}
+    expect: {share_requests: 0, image_made_on_device: true}
+  - id: private-details-in-the-image
+    given: {surface: timeline, answer: email_with_hidden_name}
+    expect: {name_absent: true, stand_in_code_absent: true, dots_visible: true}
+  - id: embed-stop-not-confirmed
+    given: {surface: timeline, state: embed_shared, server_confirms_stop: false}
+    expect: {error_visible: true, shown_as_shared: true}
+
+general_preview:
+  - id: shared-answer-in-a-messenger
+    given: {surface: timeline, shared: embed}
+    expect: {title: general_sentence, image: general_openmates_picture, readable_content_on_server: false}
+  - id: stopped-or-expired-link-in-a-messenger
+    given: {link_state: stopped_or_expired}
+    expect: {title: general_sentence, image: general_openmates_picture}
+
 shared_viewer:
   - id: read-only-shared-viewer-share-tab
     given: {chat_type: shared_by_other_user, original_link_available: true}

@@ -2923,7 +2923,8 @@ features:
 - id: chat-share-settings
   name: Chat Share Settings
   kind: core
-  description: Chat-specific settings and zero-knowledge share links in Settings / Chats.
+  description: Chat-specific settings and zero-knowledge share links in Settings / Chats, and the share sheet of the timeline
+    interface with a general link preview.
   specifications:
   - id: feature.chat-share-settings
     status: draft
@@ -2935,7 +2936,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 5
+  assertions: 7
   surfaces:
     web:
       status: failing
@@ -2944,9 +2945,9 @@ features:
       assertions:
         passing: 1
         failing: 3
-        not_run: 1
+        not_run: 3
         missing: 0
-        counted: 5
+        counted: 7
       failing_tests:
       - frontend/apps/web_app/tests/chat-settings-flow.spec.ts › chat Share opens Settings / Chats and supports tab deep links
       - frontend/apps/web_app/tests/report-issue-flow.spec.ts › Report issue form submits successfully and shows confirmation
@@ -2963,6 +2964,7 @@ features:
       - frontend/apps/web_app/tests/share-chat-stop.spec.ts
       - frontend/apps/web_app/tests/shared-chat-embed-assets.spec.ts
       - frontend/apps/web_app/tests/shared-chat-open.spec.ts
+      - frontend/apps/web_app/tests/timeline/timeline-share.spec.ts
       - frontend/apps/web_app/tests/web-rust-core-crypto.spec.ts
       key_unit_tests:
       - frontend/apps/web_app/src/routes/share/chat/shareChatEmbedUtils.test.ts
@@ -2979,8 +2981,8 @@ features:
         passing: 2
         failing: 0
         not_run: 2
-        missing: 1
-        counted: 5
+        missing: 3
+        counted: 7
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/ChatManagementSharingParityUITests.swift
@@ -9872,11 +9874,13 @@ features:
     name: Chat share settings
     description: Chat settings share controls (other spec)
     assertion_ids:
+    - chat-share-settings.general-preview
     - chat-share-settings.generated-link-controls
     - chat-share-settings.readonly-viewer-controls
     - chat-share-settings.shared-link-open
     - chat-share-settings.shell-navigation
     - chat-share-settings.stop-sharing-closes-link
+    - chat-share-settings.timeline-sheet
     surfaces:
       web:
         status: failing
@@ -9885,9 +9889,9 @@ features:
         assertions:
           passing: 1
           failing: 3
-          not_run: 1
+          not_run: 3
           missing: 0
-          counted: 5
+          counted: 7
         failing_tests:
         - frontend/apps/web_app/tests/chat-settings-flow.spec.ts › chat Share opens Settings / Chats and supports tab deep
           links
@@ -9901,8 +9905,8 @@ features:
           passing: 2
           failing: 0
           not_run: 2
-          missing: 1
-          counted: 5
+          missing: 3
+          counted: 7
       watchos:
         status: tested
         source: tests

@@ -68,7 +68,7 @@
 		data-testid="tl-msg-bookmark"><Glyph name="bm" size={20} /></button
 	>
 	{#if mayShare(thread.chat)}
-		<button aria-label={S.share} data-testid="tl-msg-share" onclick={() => thread.chat && openSheet('share', thread.chat)}
+		<button aria-label={S.share} data-testid="tl-msg-share" onclick={() => thread.chat && openSheet('share', thread.chat, message.id)}
 			><Glyph name="up2" size={20} /></button
 		>
 	{/if}

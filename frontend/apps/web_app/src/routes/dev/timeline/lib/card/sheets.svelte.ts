@@ -10,7 +10,10 @@ import { reportIssueStore } from '@openmates/ui/src/stores/reportIssueStore';
 
 export type SheetKind = 'share' | 'move' | 'report';
 
-export const sheet = $state<{ open: { kind: SheetKind; chat: Chat } | null }>({ open: null });
+export const sheet = $state<{
+	/** `answerId`: the answer whose share button was tapped. */
+	open: { kind: SheetKind; chat: Chat; answerId?: string } | null;
+}>({ open: null });
 
 export function mayShare(chat: Chat | null): boolean {
 	return canShareChat(chat, get(authStore).isAuthenticated);
@@ -21,8 +24,8 @@ export function mayMove(chat: Chat): boolean {
 	return get(authStore).isAuthenticated && !chat.is_incognito && !chat.is_shared_by_others;
 }
 
-export function openSheet(kind: SheetKind, chat: Chat): void {
-	sheet.open = { kind, chat };
+export function openSheet(kind: SheetKind, chat: Chat, answerId?: string): void {
+	sheet.open = { kind, chat, answerId };
 }
 
 /** Opens the app's report form, with a first line already written when one is given. */

@@ -13,10 +13,13 @@ scope:
     - Web and Apple Settings / Chats dynamic route opened from chat header controls or application deep links.
     - Chat settings header title, total known credits, scroll-collapsed title presentation, tabs, and root-back behavior.
     - Chat Share tab generated-link, copy, QR, URL reveal, stop-sharing, public example static-link, and shared-viewer read-only states.
+    - The share sheet of the timeline interface for an answer (embed) or its whole chat, and the general link preview for everything that stores nothing readable.
     - Opening valid and invalid shared chat links on web and in the anonymous Apple recipient viewer.
   excludes:
-    - Embed sharing, which remains on the existing SettingsShare embed flow.
+    - Embed sharing outside the timeline interface, which remains on the existing SettingsShare embed flow.
     - New backend share APIs, Directus schema changes, SDKs, and CLI.
+    - A readable preview picture of the answer in the link ("This answer") with its option row, and a visitor page with an own question; both are decided later.
+    - The Apple Watch. Planned there - a tap on share shows the code at once, white and as large as the round corners allow; scrolling shows Embed/Chat and one Send. Showing the code creates the link but stores no readable preview copy.
     - Exact pixel values, animation durations, and OS clipboard success guarantees.
 
 models:
@@ -79,6 +82,34 @@ models:
       required: true
       constraints: {shows_invalid_link_error: true, dummy_decrypted_content_absent: true}
 
+  TimelineShareSheet:
+    sides:
+      type: array
+      required: true
+      constraints: {values: [embed, chat], embed_only_when_the_answer_has_an_embed_with_a_picture: true}
+    fixed_parts:
+      type: array
+      required: true
+      constraints: {top: [title, close, side_switch], bottom: [copy_link, send, save], middle_scrolls_and_fades: true, maximum_height: 86_percent}
+    options:
+      type: array
+      required: true
+      constraints: {embed: [link_duration, password], chat: [link_duration, password, private_details], private_details_default: hidden}
+    after_sharing:
+      type: array
+      required: true
+      constraints: {values: [small_picture, link_state, large_qr_code, send_again, change_options, stop_sharing], code_is_dark_on_white: always}
+
+  GeneralLinkPreview:
+    embed:
+      type: behavior
+      required: true
+      constraints: {title_and_line: general_sentence, image: general_openmates_picture}
+    chat:
+      type: behavior
+      required: true
+      constraints: {title: "A chat for you", line: "Shared with OpenMates", image: drawn_from_the_general_sentence_only}
+
 assertions:
   - id: chat-share-settings.shell-navigation
     type: behavior
@@ -101,6 +132,15 @@ assertions:
     must: Valid shared chat links open readable shared chat content for logged-out or recipient users, including application preview handoff where present, while stale or invalid shared links show an invalid-link error instead of decrypted dummy content.
     depends_on: [models.SharedChatOpen, examples.shared_link_open]
 
+  - id: chat-share-settings.timeline-sheet
+    type: behavior
+    must: In the timeline interface, opening the share sheet, changing its options and saving the image or file share and upload nothing; only sending, copying and replacing a shared link do. The image that is sent or saved is made on the device and shows private details as dots. Changed options of a shared link make a new link after the earlier one is closed on the server.
+    depends_on: [models.TimelineShareSheet, examples.timeline_sheet]
+  - id: chat-share-settings.general-preview
+    type: privacy
+    must: A link shared from the timeline interface stores no title, summary, topic or picture of its content readable on the server. Its preview, and that of every expired, stopped or unknown link, is a general picture with a general sentence and never bare text.
+    depends_on: [models.GeneralLinkPreview, examples.general_preview]
+
 applies_to:
   rest_api:
     required: false
@@ -122,4 +162,4 @@ applies_to:
 
 examples:
   file: examples.yml
-  required_groups: [shell_navigation, generated_controls, stop_sharing, shared_viewer, shared_link_open]
+  required_groups: [shell_navigation, generated_controls, stop_sharing, timeline_sheet, general_preview, shared_viewer, shared_link_open]

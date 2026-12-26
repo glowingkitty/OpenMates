@@ -130,9 +130,11 @@ const { readFileSync } = require('node:fs');
 		for (const embed of chat.embeds) {
 			const key = keys.get(embed.parentId || embed.id);
 			if (!key) throw Error(chat.title + ': a result without its parent');
+			const found = chat.embeds.filter((e) => e.parentId === embed.id).map((e) => e.id);
 			const stored = await send('store_embed', 'store_embed_confirmed', {
 				embed_id: embed.id, chat_id: chat.id, team_id: null, app_id: embed.appId, skill_id: embed.skillId,
 				...(embed.parentId ? { parent_embed_id: embed.parentId } : {}),
+				...(found.length ? { embed_ids: found } : {}),
 				encrypted_content: await encrypt(typeof embed.content === 'string' ? embed.content : JSON.stringify(embed.content), key),
 				encrypted_type: await encrypt(embed.type, key), status: 'finished',
 				hashed_chat_id: hash(chat.id), hashed_message_id: hash(assistantId), hashed_user_id: hash(owner.id),
