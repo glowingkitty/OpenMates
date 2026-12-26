@@ -330,6 +330,30 @@ async def _dispatch_fixture_memory_writes(
         logger.info("[MOCK] Fixture memory write status=%s", result.get("status"))
 
 
+async def _dispatch_fixture_task_creates(
+    fixture_data: Dict[str, Any], request_data: AskSkillRequest, **services: Any,
+) -> None:
+    """Hand the fixture's `task_creates` (openmates_task blocks) to the real Task job protocol.
+
+    Mock replay streams finished text and never closes a task block, so without this no
+    client could receive a task_update_job. A refused block fails the test turn visibly.
+    """
+    from backend.apps.ai.processing.task_runtime_tools import TASK_TOOL_CREATE
+    from backend.apps.ai.tasks import task_fence_runtime as fences
+    for block in fixture_data.get("task_creates") or []:
+        checked = fences._checked(json.dumps(block), request_data, allow_done=False)
+        if checked.status != "valid" or not checked.model:
+            raise RuntimeError(f"[MOCK] Fixture task block is invalid: {checked.errors}")
+        staged, refused = await fences._stage(
+            TASK_TOOL_CREATE, {**fences._task_args(checked.model), "link_to_chat": True},
+            fences._task_context(request_data), request_data=request_data, **services,
+        )
+        if refused:
+            raise RuntimeError(f"[MOCK] Fixture task block was refused: {refused}")
+        await fences._publish_job(staged, cache_service=services["cache_service"], request_data=request_data)
+        logger.info("[MOCK] Fixture task create status=%s", staged.get("status"))
+
+
 def _fixture_memory_request_key(
     fixture_data: Dict[str, Any], request_data: AskSkillRequest,
 ) -> Optional[str]:
@@ -549,6 +573,11 @@ async def replay_fixture(
 
     # --- 2b. Assistant Memory writes (save_memory) the fixture declares ---
     await _dispatch_fixture_memory_writes(fixture_data, request_data, cache_service)
+    # --- 2c. Tasks the fixture declares, through the same steps as a live task block ---
+    await _dispatch_fixture_task_creates(
+        fixture_data, request_data, cache_service=cache_service, directus_service=directus_service,
+        encryption_service=encryption_service, user_vault_key_id=user_vault_key_id,
+    )
 
     # --- 3. Build skill event schedule ---
     skill_events_by_fraction = _build_skill_event_schedule(fixture_data)
