@@ -122,6 +122,9 @@ assertions:
     ordinary chat reasoning provider.
     A targeted call metadata refresh verifies the exact saved chat and its encrypted key wrapper
     without submitting the chat as part of a bulk inventory reconciliation.
+    When the app's connection is missing or replaced before the server has confirmed that chat, the start waits
+    up to ten seconds in total for the next connection and sends the same request with the same chat ID again;
+    a refusal by the server is never repeated. One tap never starts two calls.
   depends_on:
   - examples.launch
 - id: video-call.chat.fixed-binding

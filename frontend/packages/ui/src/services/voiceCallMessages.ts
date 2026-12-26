@@ -57,6 +57,9 @@ export class VoiceCallContextError extends Error {
 }
 const RECEIPT_TIMEOUT_MS = 15_000;
 const MAX_SEND_ATTEMPTS = 3;
+/** How long the start of a call waits in total for the app's connection when that is missing or replaced. */
+const START_CONNECTION_WAIT_MS = 10_000;
+const CONNECTION_LOST = "voice_call_connection_lost";
 const messageQueues = new Map<string, Promise<unknown>>();
 export interface CallMessagePersistenceProof { revision: number; ciphertext: string }
 type CallAttribution = Pick<Message, "encrypted_category" | "encrypted_model_name" | "encrypted_sender_name">;
@@ -122,7 +125,7 @@ function awaitReceipt(type: "encrypted_metadata_stored" | "call_message_confirme
         if (status === "connected") wasConnected = true;
         else if (wasConnected) {
           cleanup();
-          reject(new Error("Call message socket disconnected before confirmation"));
+          reject(Object.assign(new Error("Call message socket disconnected before confirmation"), { code: CONNECTION_LOST }));
         }
       });
     }
@@ -132,6 +135,34 @@ function awaitReceipt(type: "encrypted_metadata_stored" | "call_message_confirme
   // now to avoid an interim unhandled rejection.
   void promise.catch(() => {});
   return { promise, cancel };
+}
+
+/** The open connection, once it is another one than `previous`; null when none opens before the deadline. */
+function nextConnection(previous: object | null, deadline: number): Promise<object | null> {
+  const open = () => {
+    const connection = webSocketService.getConnectionForSend();
+    return connection && connection !== previous ? connection : null;
+  };
+  return new Promise((resolve) => {
+    let stop = () => {};
+    const done = (connection: object | null) => {
+      clearTimeout(timer);
+      resolve(connection);
+      // The store calls back while subscribing, before `stop` is known.
+      queueMicrotask(() => stop());
+    };
+    const timer = setTimeout(() => done(null), Math.max(0, deadline - Date.now()));
+    stop = websocketStatus.subscribe(() => {
+      const connection = open();
+      if (connection) done(connection);
+    });
+  });
+}
+
+/** The connection went away before the server's answer; the server itself refused nothing. */
+function isConnectionLost(error: unknown): boolean {
+  const code = (error as { code?: unknown } | null)?.code;
+  return code === CONNECTION_LOST || code === "websocket_receipt_connection_changed";
 }
 
 /** Atomically create or confirm the same encrypted personal chat before admission. */
@@ -144,7 +175,9 @@ export async function prepareVoiceCallChat(existingChatId?: string, transportOnl
     }
   };
   assertCurrent();
-  const expectedConnection = webSocketService.getConnectionForSend();
+  const deadline = Date.now() + START_CONNECTION_WAIT_MS;
+  let expectedConnection = webSocketService.getConnectionForSend() ?? await nextConnection(null, deadline);
+  assertCurrent();
   if (!expectedConnection) throw new Error("Voice call bootstrap requires a connected authenticated socket");
   const profile = await userDB.getUserProfile();
   assertCurrent();
@@ -209,19 +242,26 @@ export async function prepareVoiceCallChat(existingChatId?: string, transportOnl
       || (latest.user_id && latest.user_id !== profile.user_id) || wrapper !== encryptedChatKey
       || getPendingChatDeletionsSet().has(chatId)) throw new Error("Voice call chat changed during preparation");
   };
-  await assertChatCurrent();
-  const stored = awaitReceipt("encrypted_metadata_stored", (event) => event.chat_id === chatId && event.voice_call_bootstrap === true, true);
-  try {
-    await webSocketService.sendMessage("voice_call_chat_prepare", {
-      chat_id: chatId, encrypted_chat_key: encryptedChatKey, created_at: createdAt, voice_call_bootstrap: true,
-      ...(cleanupAttemptId ? { cleanup_attempt_id: cleanupAttemptId } : {}),
-    }, { expectedConnection });
-    const receipt = await stored.promise;
-    if (cleanupAttemptId && receipt.cleanup_attempt_id === cleanupAttemptId) verifiedCleanupAttemptId = cleanupAttemptId;
+  // The app replaces its connection while it starts. The request only registers this one chat under
+  // its own ID, before any call exists, so the same request may go out again on the next connection.
+  for (;;) {
     await assertChatCurrent();
-  } catch (error) {
-    stored.cancel();
-    throw error;
+    const stored = awaitReceipt("encrypted_metadata_stored", (event) => event.chat_id === chatId && event.voice_call_bootstrap === true, true);
+    try {
+      await webSocketService.sendMessage("voice_call_chat_prepare", {
+        chat_id: chatId, encrypted_chat_key: encryptedChatKey, created_at: createdAt, voice_call_bootstrap: true,
+        ...(cleanupAttemptId ? { cleanup_attempt_id: cleanupAttemptId } : {}),
+      }, { expectedConnection });
+      const receipt = await stored.promise;
+      if (cleanupAttemptId && receipt.cleanup_attempt_id === cleanupAttemptId) verifiedCleanupAttemptId = cleanupAttemptId;
+      await assertChatCurrent();
+      break;
+    } catch (error) {
+      stored.cancel();
+      const next = isConnectionLost(error) ? await nextConnection(expectedConnection, deadline) : null;
+      if (!next) throw error;
+      expectedConnection = next;
+    }
   }
   if (!existingChatId) await emitChatUpdate(chatId);
   assertCurrent();
