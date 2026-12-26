@@ -26,6 +26,9 @@ const { email, password, otpKey } = getTestAccount();
 const PHONE = { width: 390, height: 844 };
 const SIZES = [['phone', PHONE], ['small-phone', { width: 375, height: 667 }], ['tablet', { width: 820, height: 1180 }], ['laptop', { width: 1280, height: 800 }]] as const;
 const visitor = declareTestState({ auth: 'none', browserStorage: 'fresh', account: 'none', chat: 'opened by its shared link only', notifications: 'none', securityReminders: 'none' });
+const recipient = declareTestState({ auth: 'login', browserStorage: 'fresh', account: 'second account, not the owner', chat: 'opened by its shared link only', notifications: 'none', securityReminders: 'none' });
+/** What the page of a link says that no longer opens. */
+const CLOSED = /no longer available|link (is|may be) invalid|expired|not found|could not/i;
 
 const MAIL_ID = randomUUID();
 const [NAME_CODE, MAIL_CODE] = ['[PERSON_NAME_1_77ca0b1d]', '[EMAIL_1_org]'];
@@ -134,12 +137,11 @@ function visitorWay(page: Page, way: string[]): void {
 	});
 }
 
-/** The link gives a visitor everything that was shared: each result the server sends can be read with the key in the link. */
-async function givesEverything(way: string[], who: string, results?: number): Promise<void> {
-	const sent = () => Number(way.map((line) => /^server: (\d+) results/.exec(line)?.[1]).find(Boolean) ?? 0);
-	await expect.poll(sent, { message: `${who}: the server sends results`, timeout: 60_000 }).toBeGreaterThan(1);
-	if (results) expect(sent(), `${who}: all of them`).toBe(results);
-	await expect.poll(() => way.filter((line) => /Child embed id verified/.test(line)).length, { message: `${who}: all of them are readable`, timeout: 60_000 }).toBe(sent());
+/** As many results as the server sent stand on the page in the end. */
+async function allArrive(way: string[], who: string): Promise<void> {
+	const count = (words: RegExp) => Number(way.map((line) => words.exec(line)?.[1]).findLast(Boolean) ?? 0);
+	await expect.poll(() => count(/^server: (\d+) results/), { message: `${who}: the server sends results`, timeout: 60_000 }).toBeGreaterThan(1);
+	await expect.poll(() => count(/Finished loading (\d+) child embeds/), { message: `${who}: all of them arrive`, timeout: 60_000 }).toBe(count(/^server: (\d+) results/));
 }
 
 /** Opens `link` as somebody without an account and gives back the long link behind a short one. */
@@ -196,9 +198,11 @@ test('timeline: an answer and its chat are shared by a link, opened by a visitor
 	if (!flight || !meetups) throw new Error('A chat with results is missing');
 	let link = '';
 	let long = '';
+	let again = '';
+	let longAgain = '';
 	const dead = async (address: string) =>
 		asVisitor(browser, address, async (guest) => {
-			await expect(guest.getByText(/no longer available|link (is|may be) invalid|expired|not found|could not/i).first()).toBeVisible({ timeout: 60_000 });
+			await expect(guest.getByText(CLOSED).first()).toBeVisible({ timeout: 60_000 });
 			await expect(guest.getByText(/BKK|Bangkok/)).toHaveCount(0);
 			await expect(guest.getByTestId('message-user')).toHaveCount(0);
 		}, false);
@@ -253,7 +257,18 @@ test('timeline: an answer and its chat are shared by a link, opened by a visitor
 		await expect(page.getByTestId('tl-share-code-full')).toHaveCount(0);
 		await expect(page.getByTestId('tl-share-done')).toBeVisible();
 		expect(await previewOf(page, link, testInfo, 'preview-embed')).toEqual({ title: 'Shared Embed - OpenMates', line: 'View this shared content on OpenMates' });
-		long = await asVisitor(browser, link, async (_guest, way) => givesEverything(way, 'the flights', 5));
+		// Several new visitors: once only one of the five flights had arrived on the page.
+		for (let visit = 1; visit <= 5; visit++) {
+			long = await asVisitor(browser, link, async (guest, way) => {
+				await expect.soft(guest.getByText(/BKK|Bangkok/).first(), 'the visitor sees the search').toBeVisible({ timeout: 60_000 });
+				await settled(guest);
+				await testInfo.attach(`visitor-embed-${visit}.png`, { body: await guest.screenshot(), contentType: 'image/png' });
+				expect(way.find((line) => line.startsWith('server')), `visit ${visit}: the server sends all five flights`).toContain('5 results');
+				// Soft: a visit that falls short fails the test, and the closing of the links is still checked.
+				await expect.soft(guest.getByTestId('search-template-grid').getByRole('group'), `visit ${visit}: the visitor sees them`).toHaveCount(5, { timeout: 30_000 });
+				await testInfo.attach(`visitor-way-${visit}.txt`, { body: way.join('\n'), contentType: 'text/plain' });
+			});
+		}
 	});
 
 	await test.step('an unconfirmed stop is shown, a confirmed one closes the link', async () => {
@@ -286,13 +301,73 @@ test('timeline: an answer and its chat are shared by a link, opened by a visitor
 		await dead(long);
 	});
 
-	await test.step('another kind of result is given whole as well', async () => {
+	await test.step('another kind of result arrives whole as well', async () => {
 		await openShare(page, meetups.id);
 		const other = await copyLink(page);
-		await asVisitor(browser, other, async (_guest, way) => givesEverything(way, 'the meetups'));
+		for (let visit = 1; visit <= 3; visit++) {
+			await asVisitor(browser, other, async (guest, way) => {
+				await allArrive(way, `meetups, visit ${visit}`);
+				await settled(guest);
+				await testInfo.attach(`visitor-meetups-${visit}.png`, { body: await guest.screenshot(), contentType: 'image/png' });
+			});
+		}
 		await page.getByTestId('tl-share-stop').click();
 		await expect(page.getByTestId('tl-share-note')).toContainText('Sharing is stopped', { timeout: 30_000 });
 		await dead(other);
+	});
+
+	// Last, so that a fault here never hides whether stopped links are closed.
+	await test.step('somebody who is signed in sees the whole shared answer too', async () => {
+		again = await copyLink(page);
+		const own = await page.context().newPage();
+		const way: string[] = [];
+		visitorWay(own, way);
+		own.on('console', (message) => {
+			if (message.type() === 'warning' || message.type() === 'error') way.push(message.text().replace(/[0-9a-f]{8}-[0-9a-f-]{27}|[A-Za-z0-9+/_=-]{24,}/g, 'id').slice(0, 160));
+		});
+		own.on('framenavigated', (frame) => {
+			if (/\/share\/embed\/[^#]+#key=/.test(frame.url())) longAgain = frame.url();
+		});
+		await own.goto(again, { waitUntil: 'domcontentloaded' });
+		try {
+			await allArrive(way, 'signed in');
+		} finally {
+			way.push(`it stands at ${new URL(own.url()).pathname.replace(/[0-9a-f-]{36}/, 'id')}`);
+			await testInfo.attach('signed-in-way.txt', { body: way.join('\n'), contentType: 'text/plain' });
+			await testInfo.attach('signed-in-embed.png', { body: await own.screenshot(), contentType: 'image/png' });
+		}
+		await own.close();
+	});
+
+	await test.step('somebody else with an account sees it whole, and nothing after sharing has stopped', async () => {
+		const other = getTestAccount(2);
+		expect(other.email, 'a second account').toBeTruthy();
+		expect(other.email).not.toBe(email);
+		const context: BrowserContext = await createIsolatedBrowserContext(browser, recipient, { viewport: PHONE });
+		try {
+			const guest = await context.newPage();
+			await loginToTestAccount(guest, undefined, undefined, { credentials: other });
+			const way: string[] = [];
+			visitorWay(guest, way);
+			const started = Date.now();
+			await guest.goto(again, { waitUntil: 'domcontentloaded' });
+			await allArrive(way, 'another account');
+			expect(Date.now() - started, 'it opens without a long wait').toBeLessThan(30_000);
+			await settled(guest);
+			await testInfo.attach('other-account-embed.png', { body: await guest.screenshot(), contentType: 'image/png' });
+			await page.getByTestId('tl-share-stop').click();
+			await expect(page.getByTestId('tl-share-note')).toContainText('Sharing is stopped', { timeout: 30_000 });
+			await dead(again);
+			for (const address of [again, longAgain]) {
+				const late = await context.newPage();
+				await late.goto(address, { waitUntil: 'domcontentloaded' });
+				await expect(late.getByText(CLOSED).first()).toBeVisible({ timeout: 60_000 });
+				await expect(late.getByTestId('search-template-grid')).toHaveCount(0);
+				await late.close();
+			}
+		} finally {
+			await context.close();
+		}
 	});
 });
 

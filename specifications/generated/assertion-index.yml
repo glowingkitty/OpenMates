@@ -107183,7 +107183,7 @@ assertions:
       surface: gui.web
     - &id13310
       path: frontend/apps/web_app/tests/timeline/timeline-share.spec.ts
-      line: 182
+      line: 184
       name: 'timeline: an answer and its chat are shared by a link, opened by a visitor
         and stopped again'
       surface: gui.web
@@ -107992,13 +107992,13 @@ assertions:
     direct_tests:
     - &id13420
       path: frontend/apps/web_app/tests/timeline/timeline-share.spec.ts
-      line: 182
+      line: 184
       name: 'timeline: an answer and its chat are shared by a link, opened by a visitor
         and stopped again'
       surface: gui.web
     - &id13421
       path: frontend/apps/web_app/tests/timeline/timeline-share.spec.ts
-      line: 300
+      line: 375
       name: 'timeline: private details stay hidden in what is shared, and '
       surface: gui.web
     supporting_tests: []
@@ -108018,7 +108018,7 @@ assertions:
     direct_tests:
     - &id13422
       path: frontend/apps/web_app/tests/timeline/timeline-share.spec.ts
-      line: 182
+      line: 184
       name: 'timeline: an answer and its chat are shared by a link, opened by a visitor
         and stopped again'
       surface: gui.web
