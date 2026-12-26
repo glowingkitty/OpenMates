@@ -21,7 +21,7 @@ from fastapi import APIRouter, Query, Response, HTTPException, Request
 
 from ..services.cache_service import cache_service
 from ..services.fetch_service import fetch_service, FetchError
-from ..services.image_service import image_service
+from ..services.image_service import IMAGE_SECURITY_HEADERS, image_service
 
 logger = logging.getLogger(__name__)
 
@@ -97,6 +97,7 @@ async def get_favicon(
                 return Response(
                     status_code=304,
                     headers={
+                        **IMAGE_SECURITY_HEADERS,
                         "Cache-Control": "public, max-age=604800, immutable",
                         "ETag": etag,
                         "X-Cache": "HIT"
@@ -108,6 +109,7 @@ async def get_favicon(
                 content=favicon_bytes,
                 media_type=content_type,
                 headers={
+                    **IMAGE_SECURITY_HEADERS,
                     "Cache-Control": "public, max-age=604800, immutable",  # 7 days, immutable
                     "ETag": etag,
                     "X-Cache": "HIT"
@@ -148,6 +150,7 @@ async def get_favicon(
             content=processed_bytes,
             media_type=output_content_type,
             headers={
+                **IMAGE_SECURITY_HEADERS,
                 "Cache-Control": "public, max-age=604800, immutable",  # 7 days, immutable for better client caching
                 "ETag": etag,
                 "X-Cache": "MISS",

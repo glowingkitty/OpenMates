@@ -94,7 +94,8 @@ class YouTubeService:
         """Initialize YouTube service with HTTP client."""
         self._client = httpx.AsyncClient(
             timeout=httpx.Timeout(10.0),
-            follow_redirects=True
+            # Only the fixed API host is called and it does not redirect.
+            follow_redirects=False
         )
         
         if not settings.youtube_api_key:

@@ -9,6 +9,7 @@ Handles fetching external resources (images, favicons, HTML) with:
 - Browser-like headers for better compatibility
 """
 
+import asyncio
 import logging
 import ipaddress
 import socket
@@ -47,10 +48,18 @@ class FetchService:
         ipaddress.ip_network("192.168.0.0/16"),
         ipaddress.ip_network("127.0.0.0/8"),
         ipaddress.ip_network("169.254.0.0/16"),  # Link-local
+        ipaddress.ip_network("0.0.0.0/8"),  # "This host"
+        ipaddress.ip_network("100.64.0.0/10"),  # Carrier-grade NAT
+        ipaddress.ip_network("224.0.0.0/4"),  # Multicast
+        ipaddress.ip_network("240.0.0.0/4"),  # Reserved and broadcast
+        ipaddress.ip_network("::/128"),  # IPv6 unspecified
         ipaddress.ip_network("::1/128"),  # IPv6 localhost
         ipaddress.ip_network("fc00::/7"),  # IPv6 private
         ipaddress.ip_network("fe80::/10"),  # IPv6 link-local
+        ipaddress.ip_network("ff00::/8"),  # IPv6 multicast
     ]
+    # NAT64 prefix: the low 32 bits carry an IPv4 address.
+    NAT64_RANGE = ipaddress.ip_network("64:ff9b::/96")
     
     BROWSER_HEADERS = {"User-Agent": settings.user_agent, "Accept": "*/*"}
 
@@ -61,7 +70,9 @@ class FetchService:
             timeout=httpx.Timeout(settings.request_timeout_seconds),
             follow_redirects=True,
             max_redirects=5,
-            headers=self.BROWSER_HEADERS
+            headers=self.BROWSER_HEADERS,
+            # httpx runs request hooks for the first request and for every redirect hop.
+            event_hooks={"request": [self._check_request_address]},
         )
         
     async def close(self):
@@ -81,6 +92,12 @@ class FetchService:
         """
         try:
             ip = ipaddress.ip_address(ip_str)
+            # Judge an IPv6 address that carries an IPv4 address by that IPv4 address.
+            if ip.version == 6:
+                if ip in self.NAT64_RANGE:
+                    ip = ipaddress.IPv4Address(int(ip) & 0xFFFFFFFF)
+                else:
+                    ip = ip.ipv4_mapped or ip
             for private_range in self.PRIVATE_IP_RANGES:
                 if ip in private_range:
                     return True
@@ -89,6 +106,33 @@ class FetchService:
             # Invalid IP address format
             return True  # Block by default
     
+    async def _check_host(self, hostname: str) -> None:
+        """
+        Resolve a hostname and refuse it if any address is private/internal.
+
+        Raises:
+            FetchError: If the host does not resolve or is private/internal
+        """
+        if not settings.block_private_ips:
+            return
+        try:
+            addr_info = await asyncio.get_running_loop().getaddrinfo(hostname, None)
+        except (socket.gaierror, UnicodeError) as e:
+            logger.warning(f"[FetchService] DNS resolution failed for {hostname}: {e}")
+            raise FetchError(f"Cannot resolve hostname: {hostname}", 400)
+        for info in addr_info:
+            ip = info[4][0]
+            if self._is_private_ip(ip):
+                logger.warning(
+                    f"[FetchService] SSRF blocked: {hostname} resolves to private IP {ip}"
+                )
+                raise FetchError("Access to internal/private networks is not allowed", 403)
+
+    async def _check_request_address(self, request: httpx.Request) -> None:
+        """Request hook: apply the address check to each request, redirects included."""
+        # raw_host is the encoded name httpx connects to; url.host is a decoded form.
+        await self._check_host(request.url.raw_host.decode("ascii"))
+
     async def _validate_url(self, url: str) -> str:
         """
         Validate and sanitize URL for fetching.
@@ -125,24 +169,13 @@ class FetchService:
             raise FetchError("Missing hostname in URL", 400)
         
         # SSRF protection: resolve hostname and check if it's a private IP
-        if settings.block_private_ips:
-            try:
-                # Get all IPs for the hostname
-                addr_info = socket.getaddrinfo(parsed.hostname, None)
-                for info in addr_info:
-                    ip = info[4][0]
-                    if self._is_private_ip(ip):
-                        logger.warning(
-                            f"[FetchService] SSRF blocked: {parsed.hostname} "
-                            f"resolves to private IP {ip}"
-                        )
-                        raise FetchError(
-                            "Access to internal/private networks is not allowed",
-                            403
-                        )
-            except socket.gaierror as e:
-                logger.warning(f"[FetchService] DNS resolution failed for {parsed.hostname}: {e}")
-                raise FetchError(f"Cannot resolve hostname: {parsed.hostname}", 400)
+        # Take the host from httpx, so the checked name is the one it connects to.
+        try:
+            hostname = httpx.URL(url).raw_host.decode("ascii")
+        except httpx.InvalidURL as e:
+            logger.warning(f"[FetchService] Invalid URL: {e}")
+            raise FetchError(f"Invalid URL format: {e}", 400)
+        await self._check_host(hostname)
         
         return url
     
