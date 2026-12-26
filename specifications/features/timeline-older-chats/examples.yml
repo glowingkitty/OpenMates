@@ -95,4 +95,5 @@ answer:
   given: Alice asks how much water one cup of rice needs, and the answer is two cups.
   when: The answer is finished and its picture is on its way.
   then: The card goes on showing her question as her message. Then it says "2 cups of water" at the same place and size,
-    without a reload. When no picture can be made, it shows the beginning of the answer as a message of OpenMates.
+    without a reload. When no picture can be made, the device draws the number itself; an answer without a
+    number, steps, or a yes or no shows its beginning as a message of OpenMates.

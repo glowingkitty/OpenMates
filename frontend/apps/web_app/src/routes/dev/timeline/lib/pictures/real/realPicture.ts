@@ -83,7 +83,7 @@ async function measured(svg: string): Promise<Measured | undefined> {
 		dots = context.getImageData(0, 0, canvas.width, canvas.height).data;
 	} catch (error) {
 		// A browser that does not let a drawn page be read shows it as it is.
-		if (error instanceof DOMException && error.name === 'SecurityError') return { reach: 1, tooWide: false };
+		if (error instanceof DOMException && error.name === 'SecurityError') return { reach: 1, content: 1, tooWide: false };
 		throw error;
 	}
 	return measure(dots, canvas.width, canvas.height, Math.round(MEASURED / WIDER));
@@ -92,7 +92,8 @@ async function measured(svg: string): Promise<Measured | undefined> {
 /**
  * A page the assistant wrote, laid out from its own HTML and CSS. As a picture nothing in it can
  * run or load anything. A page that is low for its width is laid out narrower, so that it fills the
- * card. Pages that never do, or that build themselves with a script, have no picture.
+ * card. A coloured page whose words never do is drawn at its full width. Pages that show nothing
+ * further down, or that build themselves with a script, have no picture.
  */
 async function drawPage(html: string): Promise<LoadedPicture | undefined> {
 	const doc = new DOMParser().parseFromString(html, 'text/html');
@@ -104,6 +105,7 @@ async function drawPage(html: string): Promise<LoadedPicture | undefined> {
 	}
 	const base = doc.createElement('style');
 	doc.head.prepend(base);
+	let ground: string | undefined;
 	for (const width of PAGE_WIDTHS) {
 		const height = width / RATIO;
 		base.textContent = `html{background:#fff;color:#000}body{min-height:${height}px;box-sizing:border-box}`;
@@ -117,13 +119,17 @@ async function drawPage(html: string): Promise<LoadedPicture | undefined> {
 		const seen = await measured(picture(WIDER));
 		if (!seen) return undefined;
 		// Laid out narrower, something would be cut off at the side.
-		if (width < PAGE.width && seen.tooWide) return undefined;
+		if (width < PAGE.width && seen.tooWide) break;
 		if (seen.reach < FILLS) continue;
+		if (seen.content < FILLS) {
+			ground ??= picture(1);
+			continue;
+		}
 		const from = height * seen.reach - 1;
 		const rest = seen.colour && `<rect y="${from}" width="${width}" height="${height - from}" fill="${seen.colour}"/>`;
 		return drawn(picture(1, rest));
 	}
-	return undefined;
+	return ground ? drawn(ground) : undefined;
 }
 
 let diagrams = 0;

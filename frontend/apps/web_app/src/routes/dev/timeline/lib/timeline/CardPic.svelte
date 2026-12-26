@@ -73,7 +73,7 @@
 		{#key shownKey}
 			<span class="layer" in:fade={softly()} out:fade={{ ...softly(), delay: softly().duration / 2 }}>
 				{#if picture?.url}
-					<span class="shot" class:page style:background-image={`url("${picture.url}")`}></span>
+					<span class="shot" class:page data-testid="tl-card-shot" style:background-image={`url("${picture.url}")`}></span>
 					{#if picture.source}<span class="from" data-testid="tl-card-pic-source">{picture.source}</span>{/if}
 				{:else if message}
 					<MessageBubble from="me" words={message} />

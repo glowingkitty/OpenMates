@@ -31,6 +31,11 @@ export const MAX_PHOTOS = 24;
 const MAX_CHARS = 12000;
 /** Raised when the way pictures are made changes; older entries are then made again. */
 const FORMAT = 14;
+/**
+ * Raised when the way a card shows the mere words of an answer changes: only such cards are made
+ * again then. 2: a number, steps and a yes or no are drawn, before the answer is shown as a message.
+ */
+const WORDS_RULE = 2;
 /** Entries decrypted at once when a page starts: about what one screen and its neighbours show. */
 const AT_ONCE = 24;
 
@@ -65,6 +70,8 @@ interface Row {
 	photo?: true;
 	/** It was asked for one answer. */
 	asked?: true;
+	/** The `WORDS_RULE` it was made by. */
+	words?: number;
 }
 
 let opening: Promise<IDBDatabase> | null = null;
@@ -109,10 +116,13 @@ export const mayKeep = (chat: Chat | null | undefined): boolean =>
 
 /**
  * A finished answer no longer shows its question, nor a list of its points on paper (owner's rule for
- * cards, 26 Dec). What was kept so before is made again.
+ * cards, 26 Dec). What was kept so before is made again, and so are words shown by an older rule.
  */
-const isOutdated = (picture: KeptPicture): boolean =>
-	'message' in picture ? !picture.unanswered && !picture.failed : 'drawn' in picture && !!picture.drawn.titled;
+const isOutdated = (picture: KeptPicture, row: Row): boolean =>
+	'message' in picture
+		? !picture.unanswered && !picture.failed
+		: 'drawn' in picture &&
+			((!!picture.drawn.titled && picture.drawn.layout !== 'steps') || ((!!picture.drawn.titled || picture.drawn.layout === 'answer') && row.words !== WORDS_RULE));
 
 const versionOf = (version: number): string => `${FORMAT}:${version}`;
 
@@ -132,7 +142,7 @@ export async function keptPicture(chatId: string, version: number): Promise<{ pi
 		return undefined;
 	}
 	const picture = JSON.parse(plain) as KeptPicture;
-	if (isOutdated(picture)) {
+	if (isOutdated(picture, row)) {
 		rows.delete(chatId);
 		return undefined;
 	}
@@ -156,7 +166,7 @@ export async function eachKept(show: (chatId: string, picture: KeptPicture) => v
 		if (epoch !== getWorkspaceCacheEpoch()) return;
 		plain.forEach((text, i) => {
 			const picture = text ? (JSON.parse(text) as KeptPicture) : undefined;
-			if (picture && !isOutdated(picture)) show(some[i].id, picture);
+			if (picture && !isOutdated(picture, some[i])) show(some[i].id, picture);
 		});
 	}
 }
@@ -199,7 +209,7 @@ export async function keepPicture(chatId: string, version: number, picture: Kept
 	if (gone()) return;
 	if (instead && ((await done(rows.get(chatId))) as Row | undefined)?.data !== instead) return;
 	if (gone()) return;
-	rows.put({ id: chatId, version: versionOf(version), used: Date.now(), data, ...(copy ? { photo: true as const } : {}), ...(picture.answer ? { asked: true as const } : {}) } satisfies Row);
+	rows.put({ id: chatId, version: versionOf(version), used: Date.now(), data, words: WORDS_RULE, ...(copy ? { photo: true as const } : {}), ...(picture.answer ? { asked: true as const } : {}) } satisfies Row);
 	if (copy) {
 		const photos = ((await done(rows.index('used').getAll())) as Row[]).filter((row) => row.photo);
 		for (const { id } of photos.slice(0, Math.max(0, photos.length - MAX_PHOTOS))) rows.delete(id);

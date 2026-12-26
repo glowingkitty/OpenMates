@@ -1,8 +1,8 @@
 // contract-test-file: tooling
-/** A card without a picture made for it begins the answer in a bubble; a table and code are drawn. Never a title, never a list. */
+/** A card without a picture made for it shows what the device can draw (number, steps, yes or no, table, code), else the beginning of the answer in a bubble. Never a title, never a list. */
 import { describe, expect, it } from 'vitest';
 import { EVERYDAY_ANSWERS } from '../../../../../../../tests/timeline/helpers/everyday-answers';
-import { cardAnswer, saidBy } from './cardAnswer';
+import { beginning, cardAnswer, saidBy } from './cardAnswer';
 import { plain } from './blocks';
 
 const TABLE = '| Day | Price |\n|---|---|\n| Monday | 12 € |\n| Tuesday | 14 € |';
@@ -17,15 +17,14 @@ describe('Which three herbs grow well on a sunny balcony?', () => {
 		expect(big(`These grow well:\n\n${LIST}`)).toBe('These grow well: Rosemary loves full sun, Thyme stays small, Sage wants a deep pot');
 		expect(big('- Rosemary\n- Thyme'), 'without a lead').toBe('Rosemary, Thyme');
 		expect(big('### 1. Rosemary\nIt loves full sun.\n\n### 2. Thyme\nIt stays small.')).toBe('It loves full sun');
-		expect(everyday('Tip for dinner').layout, 'nor its figure').toBe('answer');
 	});
 	it('leaves out the title an answer gives itself, also above a table and code', () => {
 		expect(big(`## Prices of the week\n\n${TABLE}`)).toBeUndefined();
 		expect(everyday('Meeting notes').heading).toBe('We start on 3 March with two videos');
 	});
-	it.each(EVERYDAY_ANSWERS.map((answer) => [answer.name, answer.markdown] as const))('%s: words of the answer, a table or code', (_, markdown) => {
+	it.each(EVERYDAY_ANSWERS.map((answer) => [answer.name, answer.markdown] as const))('%s: what the device can draw, else words of the answer', (_, markdown) => {
 		const picture = cardAnswer([markdown], 't')!;
-		expect(['answer', 'table', 'code']).toContain(picture.layout);
+		expect(['answer', 'table', 'code', 'number', 'steps', 'results']).toContain(picture.layout);
 		if (picture.layout !== 'answer') return;
 		const source = ` ${letters(plain(markdown.replace(/^\s*\d+\.\s|\[[ x]\]/gm, '').replace(/\n/g, ' ').replace(/[|#]/g, ' ')))} `;
 		expect(source).toContain(letters(picture.heading!.replace(/…$/, '')));
@@ -39,6 +38,45 @@ describe('Which three herbs grow well on a sunny balcony?', () => {
 		expect(big('**[Basil](wiki:Basil)** likes a warm place.')).toBe('Basil likes a warm place');
 		expect(big('"Most of the plan is done. The rest follows in May."'), 'a quote that goes on').toBe('Most of the plan is done');
 		expect(big('"Most of the plan is done."')).toBe('"Most of the plan is done."');
+	});
+});
+
+describe('what the device draws by itself comes before the message', () => {
+	const steps = (...answers: string[]) => {
+		const picture = cardAnswer(answers, 't');
+		return picture?.layout === 'steps' ? picture.rows?.map((row) => row.cells.join(' | ')) : undefined;
+	};
+	it('one number stands large', () => {
+		expect(cardAnswer(['The Moon is about 384,400 km away from Earth.'], 't')).toMatchObject({ layout: 'number', figure: '384,400 km' });
+		expect(everyday('Distance to the Moon')).toMatchObject({ layout: 'number', figure: '384,400 km' });
+		expect(everyday('Tip for dinner')).toMatchObject({ layout: 'number', figure: '12.60 €' });
+	});
+	it('what to do stands there as numbered steps, and how many more there are', () => {
+		const pasta = 'Here is how:\n\n1. Boil 200 g pasta\n2. Fry 250 g mushrooms until golden\n3. Add garlic and cream\n4. Mix it all and serve';
+		expect(steps(pasta)).toEqual(['Boil 200 g pasta', 'Fry 250 g mushrooms until golden', 'Add garlic and cream']);
+		expect(cardAnswer([pasta], 't')).toMatchObject({ titled: true, total: 4 });
+		expect(cardAnswer([pasta], 't')?.heading, 'no title stands above them').toBeUndefined();
+		expect(steps('1. **Unplug the power cable**: It is the black one at the back.\n2. **Wait for half a minute**: Then all lights are off.')).toEqual(['Unplug the power cable', 'Wait for half a minute']);
+		expect(steps('### Step 1: Unplug it\nThe black cable.\n\n### Step 2: Wait\nHalf a minute.')).toEqual(['Step 1 | Unplug it', 'Step 2 | Wait']);
+		expect(everyday('Reset the router').layout).toBe('steps');
+		expect(steps(`## Ingredients\n- 200 g pasta\n- 250 g mushrooms\n- Cream\n\n## Method\n${pasta}`), 'not the list of what is needed').toHaveLength(3);
+	});
+	it('no step is cut or left out in between', () => {
+		const long = 'Keep going without any pause and on and on for ever and never ending because there is so much to be told here about it';
+		expect(steps(`1. Open the back door\n2. Pull out the plug\n3. ${long}\n4. Close the back door`)).toEqual(['Open the back door', 'Pull out the plug']);
+		expect(cardAnswer([`1. Open the back door\n2. ${long}\n3. Close the back door`], 't')?.layout, 'one alone is not the way').toBe('answer');
+	});
+	it('names are no steps, also when they are numbered', () => {
+		for (const names of ['1. Rosemary\n2. Thyme\n3. Sage', '1. **Rosemary**: It loves full sun.\n2. **Lemon balm (Melissa)**: It wants some shade.']) expect(cardAnswer([names], 't')?.layout, names).toBe('answer');
+	});
+	it('a yes or no stands large with all of its reason, or not at all', () => {
+		expect(cardAnswer(['Yes, you can freeze fresh bread.'], 't')).toEqual({ layout: 'results', info: { template: 'yesno', answer: 'Yes', reason: 'You can freeze fresh bread' }, tint: 't' });
+		expect(cardAnswer(['Nein. Der Laden hat sonntags zu.'], 't')?.info).toMatchObject({ answer: 'Nein', reason: 'Der Laden hat sonntags zu' });
+		expect(everyday('Short yes').layout, 'its "but" has no room').toBe('answer');
+		expect(cardAnswer(['No trains run on Sunday.'], 't')?.layout).toBe('answer');
+	});
+	it('the thing an answer made is not a number in it', () => {
+		expect(beginning('It counts 25 minutes.', 't')).toEqual({ layout: 'answer', heading: 'It counts 25 minutes', tint: 't' });
 	});
 });
 

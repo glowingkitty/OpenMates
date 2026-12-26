@@ -26,7 +26,7 @@ import { answersNewestFirst, embedIdsOf, isVisual, openEmbed, wordsOf, type Answ
 import { writtenEmbeds } from '../chat/words';
 import { askPictures } from '../core/screenOf';
 import type { CardPicture, DrawnPicture, TimelineCard } from '../core/types';
-import { cardAnswer, saidBy } from '../pictures/answer/cardAnswer';
+import { beginning, cardAnswer, saidBy } from '../pictures/answer/cardAnswer';
 import { imageAddress, imageSource } from '../pictures/foundImage';
 import { APP, isMade, isOfTheWords, madeFirst, STITCHES } from '../pictures/made';
 import { loadPicture, type LoadedPicture, type PictureOwner } from '../pictures/real/realPicture';
@@ -307,7 +307,7 @@ async function check(url: string): Promise<void> {
 /** Pages and diagrams drawn from their own source need no request and no turn in the queue. A stitch pattern has a stored picture. */
 const madeHere = (embed: OpenedEmbed): boolean => typeof embed.content.code === 'string' || (embed.kind === 'chart' && embed.key !== STITCHES);
 
-const says = (p: Drawn | null | undefined): p is Drawn => !!p && !!(p.heading || p.rows?.length || p.figure || p.code);
+const says = (p: Drawn | null | undefined): p is Drawn => !!p && !!(p.info || p.heading || p.rows?.length || p.figure || p.code);
 
 /** Beginning of the server's own sentence for an answer that failed (preprocessing_history.py). */
 const FAILED = 'The AI service encountered an error while processing your request.';
@@ -586,7 +586,7 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 		/** What it makes has no picture yet: the question stays while it is being made, then the answer begins on the card until one is there. */
 		const waitFor = async (messages: AnswerMessage[], answer: AnswerMessage): Promise<void> => {
 			later = true;
-			const begins = making.size > 0 ? undefined : cardAnswer([wordsOf(named(answer.content))].filter(Boolean), chatId);
+			const begins = making.size > 0 ? undefined : beginning(wordsOf(named(answer.content)), chatId);
 			if (begins) return useDrawn(begins, true);
 			const asked = messages.slice(0, messages.indexOf(answer)).findLast((m) => m.role === 'user');
 			const words = (asked && firstOf([named(asked.content)])) || firstWords.get(chatId) || firstOf((await ownMessages(chatId, signal, canWait)).messages);

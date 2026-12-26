@@ -3,10 +3,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 type Handler = (() => void) | null;
-type Row = { id: string; version: string; used: number; data: string };
+type Row = { id: string; version: string; used: number; data: string; words?: number };
 
 const world = vi.hoisted(() => ({
-	rows: new Map<string, { id: string; version: string; used: number; data: string }>(),
+	rows: new Map<string, { id: string; version: string; used: number; data: string; words?: number }>(),
 	chats: new Map<string, Record<string, unknown>>(),
 	epoch: 0,
 	key: true,
@@ -256,6 +256,17 @@ describe('kept card pictures', () => {
 			expect(world.rows.size).toBe(0);
 		}
 		expect(seen).toEqual([]);
+	});
+
+	it('makes the words of an answer again that an older rule showed, and keeps the ones of today', async () => {
+		const bubble = { drawn: { layout: 'answer' as const, heading: 'The Moon is about 384,400 km away' } };
+		const steps = { drawn: { layout: 'steps' as const, titled: true, rows: [{ cells: ['Boil the pasta'] }, { cells: ['Fry the mushrooms'] }] } };
+		for (const kept of [bubble, steps]) {
+			await keepPicture('own', 3, kept);
+			expect((await keptPicture('own', 3))?.picture).toEqual(kept);
+			delete world.rows.get('own')!.words;
+			expect(await keptPicture('own', 3)).toBeUndefined();
+		}
 	});
 
 	it('removes the picture asked for an answer when that answer is gone, also after a time without this page', async () => {

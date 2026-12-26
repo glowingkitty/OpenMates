@@ -202,6 +202,12 @@
 		color: var(--ink);
 	}
 
+	/* Around a part that stays in view nothing may be a scrolling box. The picture cannot ask for its own width, so this holds for every width. */
+	.large:has(:global(.stays)),
+	.large :global(.band.stays) {
+		overflow: clip;
+	}
+
 	@container (min-width: 700px) {
 		.large .sheet {
 			--u: clamp(0.8px, min(calc(100cqw / 860), calc(var(--ip-room, 100000px) / 620)), 1.3px);
@@ -219,11 +225,7 @@
 			align-content: start;
 			padding-top: calc(var(--u) * 48);
 		}
-		/* The dish and its name stay in view while the other half scrolls. Nothing on the way may be a scrolling box of its own. */
-		.large:has(:global(.stays)),
-		.large :global(.band.stays) {
-			overflow: clip;
-		}
+		/* The dish and its name stay in view while the other half scrolls. */
 		.large :global(.band.first.stays) {
 			display: block;
 		}

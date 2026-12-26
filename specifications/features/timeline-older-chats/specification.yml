@@ -221,7 +221,8 @@ assertions:
     stands in the text, small ones too, and the bar has the length of its number; otherwise the picture has no bars. While a new answer is made, and until its picture is there, the card
     shows the question as a message of
     the person. The question stands there only while an answer is made. When no picture comes, and on a device that does
-    not have it, a finished answer shows what it made or found itself, such as its table, else the beginning of the
+    not have it, a finished answer shows what it made or found itself, such as its table, or the picture the
+    device draws of it without asking, which is one big number, steps to follow or a yes or no, else the beginning of the
     answer as a message of OpenMates, never a list of its points on paper. A table on a card has fewer rows or columns
     rather than cut words. A mere thank-you leaves the picture the chat
     had. A picture is paid for once. Only the device that sent the answer may ask for it anew, when it failed or its

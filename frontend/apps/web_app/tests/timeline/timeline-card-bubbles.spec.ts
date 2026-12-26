@@ -3,10 +3,11 @@
 /**
  * What a card shows without a picture of its own: an open question as the person's message, with its
  * tip at the lower right, and the beginning of a plain answer as a message of OpenMates, with its tip
- * at the lower left and another colour. A list and a table show their points. The title of a chat is
+ * at the lower left and another colour. A number, steps, a yes or no and a table are drawn instead of
+ * a message. The title of a chat is
  * never in its picture, and long words end after a whole one. The answer about rice is there as
  * typed and as spoken in a call (a stored call answer; no call is made here). Screens of a phone,
- * an iPad and a laptop, light and dark, are attached.
+ * an iPad and a laptop, light and dark, are attached. A page made for an answer fills its card.
  */
 export {};
 import type { Locator, Page, TestInfo } from '@playwright/test';
@@ -43,6 +44,9 @@ const CHATS: { title: string; question: string; answer: string; shown: Shown }[]
 	{ title: 'Rice in a call', question: 'How much water for a cup of rice?', answer: 'You want to know how much water you need for one cup of rice. Use two cups of water for one cup of white rice.', shown: { from: 'openmates', says: 'Use two cups of water' } },
 	{ title: 'Keeping bread fresh', question: 'How do I keep sourdough bread fresh?', answer: LONG, shown: { from: 'openmates', says: 'Sourdough bread keeps best' } },
 	{ title: 'Herbs for the balcony', question: 'Which three herbs grow well on a sunny balcony?', answer: 'These grow well:\n\n- Rosemary\n- Thyme\n- Sage', shown: { from: 'openmates', says: 'These grow well: Rosemary, Thyme, Sage' } },
+	{ title: 'Distance to the Moon', question: 'How far away is the Moon?', answer: 'The Moon is about 384,400 km away from Earth.', shown: { layout: 'number', says: '384,400' } },
+	{ title: 'Pasta with mushrooms', question: 'How do I cook pasta with mushrooms?', answer: '1. Boil 200 g pasta\n2. Fry 250 g mushrooms until golden\n3. Add garlic and cream\n4. Mix it all and serve', shown: { layout: 'steps', says: 'Boil 200 g pasta' } },
+	{ title: 'Bread in the freezer', question: 'Can I freeze fresh bread?', answer: 'Yes, you can freeze fresh bread.', shown: { layout: 'yesno', says: 'Yes' } },
 	{ title: 'Worktops compared', question: 'Oak or stone for the kitchen?', answer: '| Property | Oak | Stone |\n|---|---|---|\n| Price | 180 € | 320 € |\n| Care | Oil twice a year | Seal once |', shown: { layout: 'table', says: '180 €' } },
 	{ title: 'Kinds of rice', question: 'Compare the water for three kinds of rice', answer: `| Type of rice | Water per 1 cup of uncooked rice | Notes |\n|---|---|---|\n${['White rice', 'Brown rice', 'Basmati'].map((kind) => `| ${kind} | 2 cups | a little less water when the grains were rinsed or soaked before (e.g. for half an hour) |`).join('\n')}`, shown: { layout: 'table', says: 'Water per 1 cup of uncooked rice' } }
 ];
@@ -102,7 +106,8 @@ test('timeline: a card without a picture shows the question or the answer as a m
 				await testInfo.attach(`${device}-${theme}-${chat.title.toLowerCase().replaceAll(' ', '-')}.png`, { body: await card.screenshot(), contentType: 'image/png' });
 				if (!chat.shown.from) {
 					await expect(pic, where).toHaveAttribute('data-drawn', chat.shown.layout ?? '');
-					await expect(pic, `no word of the table is cut: ${where}`).not.toContainText('…');
+					// Only what is seen: the one line for the narrow list is in the page too, hidden.
+					expect(await pic.innerText(), `no word is cut: ${where}`).not.toContain('…');
 					continue;
 				}
 				const bubble = pic.getByTestId('tl-card-bubble');
@@ -142,5 +147,58 @@ test('timeline: the line that belongs to a number stands below it', async ({ pag
 			expect(below?.y ?? 0, `${set}, ${size}`).toBeGreaterThanOrEqual((number?.y ?? Infinity) + (number?.height ?? 0) - 6);
 		}
 		await testInfo.attach(`number-${set}.png`, { body: await example.screenshot(), contentType: 'image/png' });
+	}
+});
+
+/** A small scene in the middle of a coloured page, as an answer draws it: below it the page is empty. */
+const SCENE = `<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;padding:16px;background:#faf9f6;font-family:sans-serif;text-align:center}
+.stage{position:relative;width:420px;height:250px;margin:12px auto 0;background:#fff;border:1px solid #ddd;border-radius:8px}
+.bowl{position:absolute;left:70px;top:90px;width:280px;height:110px;background:#8a3b1c;border-radius:0 0 140px 140px}p{position:absolute;bottom:4px;width:100%;margin:0}</style></head>
+<body><div class="stage"><div class="bowl"></div><p>The dough rises</p></div></body></html>`;
+
+/** How much of the picture's width and height the bowl takes. */
+const bowlSize = async (shot: Element): Promise<{ width: number; height: number; bottom: number }> => {
+	const image = new Image();
+	image.src = /^url\("(.*)"\)$/.exec(getComputedStyle(shot).backgroundImage)?.[1] ?? '';
+	await image.decode();
+	const canvas = document.createElement('canvas');
+	[canvas.width, canvas.height] = [160, 100];
+	const context = canvas.getContext('2d')!;
+	context.drawImage(image, 0, 0, 160, 100);
+	const { data } = context.getImageData(0, 0, 160, 100);
+	const [xs, ys]: [number[], number[]] = [[], []];
+	for (let i = 0; i < data.length; i += 4)
+		if (data[i] > 110 && data[i] < 165 && data[i + 1] < 90) [xs, ys].forEach((all, axis) => all.push(axis ? Math.floor(i / 640) : (i / 4) % 160));
+	return { width: (Math.max(...xs) - Math.min(...xs)) / 160, height: (Math.max(...ys) - Math.min(...ys)) / 100, bottom: Math.max(...ys) / 100 };
+};
+
+// contract-test: tooling
+test('timeline: a page made for an answer fills its card, also on a coloured ground', async ({ page }: { page: Page }, testInfo: TestInfo) => {
+	test.setTimeout(6 * 60_000);
+	skipWithoutCredentials(test, email, password, otpKey);
+	await loginToTestAccount(page);
+	const [id, code]: string[] = [randomUUID(), randomUUID()];
+	await storeFinishedChats(page, [
+		{
+			id, title: 'Bread science', question: 'Why does bread dough rise?', at: Math.floor(Date.now() / 1000) - 20, icon: 'search', category: 'general_knowledge',
+			answer: `${'```'}json\n${JSON.stringify({ type: 'code', embed_id: code })}\n${'```'}\n\nYeast makes gas, and the dough holds it.`,
+			embeds: [{ id: code, type: 'code', appId: 'code', skillId: 'code', content: { type: 'code', app_id: 'code', skill_id: 'code', language: 'html', code: SCENE, filename: 'dough.html', status: 'finished' } }]
+		}
+	]);
+	for (const [device, size] of DEVICES) {
+		await page.setViewportSize(size);
+		const pic = page.locator(`[data-testid="tl-card"][data-card-id="${id}"]`).first().getByTestId('tl-card-pic').first();
+		await page.goto('/dev/timeline?day=day');
+		await expect(pic).toHaveAttribute('data-picture', 'web_page', { timeout: 90_000 });
+		// The kept copy of the picture can be read point by point; it stands there from the second visit on.
+		await expect(async () => {
+			await page.goto('/dev/timeline?day=day');
+			await expect(pic.getByTestId('tl-card-shot')).toHaveCSS('background-image', /^url\("data:image\//, { timeout: 15_000 });
+		}).toPass({ timeout: 90_000 });
+		await settled(page);
+		await testInfo.attach(`page-${device}.png`, { body: await pic.screenshot(), contentType: 'image/png' });
+		const bowl = await pic.getByTestId('tl-card-shot').evaluate(bowlSize);
+		expect(bowl.width, `the scene is large: ${device}, ${JSON.stringify(bowl)}`).toBeGreaterThan(0.4);
+		expect(bowl.bottom, `and whole: ${device}`).toBeLessThan(0.95);
 	}
 });

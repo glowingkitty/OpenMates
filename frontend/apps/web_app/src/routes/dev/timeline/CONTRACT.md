@@ -175,8 +175,9 @@ Nothing is made up."
   photo is deleted; after the first sync the server is asked whether each one still exists.
 - Pictures come through the existing loaders and preview addresses. No new outside service.
 - While an answer is made: the question as the person's message, until its picture is there. A
-  finished answer without one: what it made or found itself, such as a table, else its beginning
-  as a message of OpenMates, never a list of points on paper. The title stands below the picture, never in it. Never a stand-in picture.
+  finished answer without one: what it made or found itself, such as a table, or what the device can
+  draw of it (a big number, steps, a yes or no), else its beginning as a message of OpenMates,
+  never a list of points on paper. The title stands below the picture, never in it. Never a stand-in picture.
 
 ## Rules
 
