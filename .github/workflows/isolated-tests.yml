@@ -541,6 +541,9 @@ jobs:
                 --reason runtime_manifest_rejected
               python3 ../tooling/scripts/ci_runtime_images.py restore "${upload_args[@]}"
             fi
+            # The images are in Docker now. Their archives (over 2 GB for a changed API
+            # image) would leave too little disk for the object storage volumes.
+            rm -f test-results/ci-preparation-download/images/*.tar
           else
             python3 ../tooling/scripts/ci_runtime_images.py restore "${upload_args[@]}"
           fi

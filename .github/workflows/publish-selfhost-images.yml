@@ -79,7 +79,9 @@ on:
 
 concurrency:
   group: publish-selfhost-images-${{ github.ref }}-${{ inputs.dev_image_request || 'release' }}
-  cancel-in-progress: true
+  # A dev build finishes even when the next push arrives; only the waiting one is
+  # replaced. Frequent pushes otherwise keep a changed API image from ever being published.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/dev' }}
 
 permissions:
   contents: read
