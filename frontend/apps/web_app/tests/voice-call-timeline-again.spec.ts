@@ -11,7 +11,7 @@ const { expect, test: auditedTest } = require('./helpers/cookie-audit');
 const { withProofAudio, proofAudioLaunchArgs } = require('./helpers/proof-audio');
 const { loginToTestAccount } = require('./helpers/chat-test-helpers');
 import { installNativeVoiceInput, nativeVoiceInput } from './helpers/voice-call-test-helpers';
-import { DEVICES, openTimeline, picture, acknowledgeVoice } from './timeline/helpers/call-conversation';
+import { DEVICES, askCapital, openTimeline, picture, acknowledgeVoice } from './timeline/helpers/call-conversation';
 import type { Page, TestInfo } from '@playwright/test';
 
 const test = withProofAudio(auditedTest);
@@ -73,6 +73,12 @@ test('a second call starts without the words of the first', async ({ page }: { p
 	};
 
 	await watchMoods(page);
+	// The account's own cards, or the picture of an empty account, appear a moment after the page itself.
+	const older = page.getByTestId('tl-card').first();
+	const empty = page.getByTestId('tl-first');
+	await expect(older.or(empty).first()).toBeVisible({ timeout: 45_000 });
+	if (await empty.isVisible()) await askCapital(page);
+	await expect(older).toBeVisible({ timeout: 90_000 });
 	const before = await cardsShown(page);
 	await call();
 	// playwright-determinism: allow (nobody speaks, so no card may appear and there is nothing to wait for)
