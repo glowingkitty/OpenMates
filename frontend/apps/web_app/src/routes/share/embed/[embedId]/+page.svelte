@@ -19,6 +19,7 @@ import { storageArchiveFetch } from "@repo/ui";
 
     import { authoredSharedChildMatches, selectedSharedChildren, selectedSharedKeyWrappers, sharedEmbedType } from '../sharedEmbedGraph';
     import { onMount } from 'svelte';
+    import { get } from 'svelte/store';
     import { page } from '$app/stores';
     import { browser } from '$app/environment';
     import { goto } from '$app/navigation';
@@ -301,6 +302,15 @@ import { storageArchiveFetch } from "@repo/ui";
             if (!rootType) throw new Error('Shared embed type is unavailable');
             const selectedChildren = selectedSharedChildren(fetchedEmbed, decodedRoot, fetchedChildEmbeds);
             const childKeys = new Map<string, Uint8Array>();
+
+            // Somebody who is signed in: saving needs the account and the loader that binds the core to it.
+            // Only the start page brings both; without them every result waits 15 seconds in vain.
+            const { loadUserProfileFromDB, userProfile } = await import('@repo/ui');
+            if (!get(userProfile).user_id) await loadUserProfileFromDB();
+            // Same build condition as the start page; importing the loader registers its binder, nothing more.
+            if (import.meta.env.VITE_OPENMATES_RUST_CORE === '1' && get(userProfile).user_id) {
+                await import('$lib/rustCore/rustCoreLoader');
+            }
 
             // Store embed in IndexedDB
             // Since we've already decrypted the content, we can store it as plaintext content
