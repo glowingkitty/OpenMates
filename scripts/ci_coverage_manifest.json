@@ -573,7 +573,6 @@
         "components/ui-compare-preview.spec.ts",
         "components/iphone-server-picker-proposal.spec.ts",
         "components/share-sheet-composer-proposal.spec.ts",
-        "components/share-password-page-proposal.spec.ts",
         "components/apple-app-beta.spec.ts",
         "components/privacy-settings.spec.ts",
         "components/figma-connected-accounts.spec.ts",

@@ -774,7 +774,7 @@ specifications:
     version: 1
     status: draft
     path: features/chat-share-settings
-    fingerprint: ce5c7e262fefbc46182abf803256aff0b134c72e5fc79ede6462f2333c9df218
+    fingerprint: 0eb493e00c2e5315a6587b7e10560fb5a715bda0e791d9a3824de11ebade7b98
     required_applies_to:
     - gui.web
     - gui.apple
@@ -10941,7 +10941,7 @@ assertions:
     specification: feature.chat-share-settings@1
     specification_id: feature.chat-share-settings
     type: behavior
-    fingerprint: 410d771e1f3b38d7f95f05be1f3ff5589f3d9e07f163d8a30f704945dec01e42
+    fingerprint: 7d7dbee462d9c600fcea6d9c24c56b6795e527c71e25860bf0d44b09943561f3
     required_applies_to:
     - gui.web
     - gui.apple

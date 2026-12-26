@@ -2962,6 +2962,7 @@ features:
       - frontend/apps/web_app/tests/report-issue-flow.spec.ts
       - frontend/apps/web_app/tests/share-chat-flow.spec.ts
       - frontend/apps/web_app/tests/share-chat-stop.spec.ts
+      - frontend/apps/web_app/tests/share-password-flow.spec.ts
       - frontend/apps/web_app/tests/shared-chat-embed-assets.spec.ts
       - frontend/apps/web_app/tests/shared-chat-open.spec.ts
       - frontend/apps/web_app/tests/timeline/timeline-share.spec.ts

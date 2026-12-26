@@ -83,6 +83,27 @@ async function generateProtectedShareBlob(
 	return encryptAesGcmUrlSafe(params.toString(), idKey);
 }
 
+/** On a small phone the field, the button and the page itself stay inside the screen, and the button can be seen. */
+async function expectPasswordPageFits(page: any, kind: 'chat' | 'embed') {
+	const before = page.viewportSize();
+	await page.setViewportSize({ width: 360, height: 740 });
+	for (const part of ['input', 'submit']) {
+		const box = await page.getByTestId(`shared-${kind}-password-${part}`).boundingBox();
+		expect(box, `${part} is on the page`).not.toBeNull();
+		expect(box.x, `${part} starts inside the screen`).toBeGreaterThanOrEqual(0);
+		expect(box.x + box.width, `${part} ends inside the screen`).toBeLessThanOrEqual(360);
+	}
+	const buttonHasBackground = await page.getByTestId(`shared-${kind}-password-submit`).evaluate((button: HTMLElement) => {
+		const style = getComputedStyle(button);
+		return style.backgroundImage !== 'none' || style.backgroundColor !== 'rgba(0, 0, 0, 0)';
+	});
+	expect(buttonHasBackground, 'the white words of the button stand on a colour').toBe(true);
+	expect(await page.evaluate(() => document.documentElement.scrollWidth), 'nothing is wider than the screen').toBeLessThanOrEqual(360);
+	await page.screenshot({ path: test.info().outputPath(`password-${kind}-phone.png`) });
+	if (before) await page.setViewportSize(before);
+}
+
+// contract-test: direct surface=gui.web assertions=chat-share-settings.shared-link-open
 test('password-protected shared chat requires the right password before opening', async ({ page }: { page: any }) => {
 	const chatId = 'pw-chat-e2e';
 	const chatKey = randomKey();
@@ -100,6 +121,7 @@ test('password-protected shared chat requires the right password before opening'
 
 	await page.goto(`/share/chat/${chatId}#key=${blob}`);
 	await expect(page.getByTestId('shared-chat-password-form')).toBeVisible({ timeout: 15000 });
+	await expectPasswordPageFits(page, 'chat');
 
 	await page.getByTestId('shared-chat-password-input').fill(WRONG_PASSWORD);
 	await page.getByTestId('shared-chat-password-submit').click();
@@ -110,6 +132,7 @@ test('password-protected shared chat requires the right password before opening'
 	await expect(page).toHaveURL(new RegExp(`#chat-id=${chatId}`), { timeout: 30000 });
 });
 
+// contract-test: direct surface=gui.web assertions=chat-share-settings.shared-link-open
 test('password-protected shared embed requires the right password before opening', async ({ page }: { page: any }) => {
 	const embedId = 'pw-embed-e2e';
 	const embedKey = randomKey();
@@ -137,6 +160,7 @@ test('password-protected shared embed requires the right password before opening
 
 	await page.goto(`/share/embed/${embedId}#key=${blob}`);
 	await expect(page.getByTestId('shared-embed-password-form')).toBeVisible({ timeout: 15000 });
+	await expectPasswordPageFits(page, 'embed');
 
 	await page.getByTestId('shared-embed-password-input').fill(WRONG_PASSWORD);
 	await page.getByTestId('shared-embed-password-submit').click();

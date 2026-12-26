@@ -1031,7 +1031,8 @@
 	.loading-container,
 	.error-container,
 	.password-container {
-		max-width: 500px;
+		box-sizing: border-box;
+		max-width: 580px;
 		width: 100%;
 		text-align: center;
 		padding: 40px;
@@ -1091,7 +1092,8 @@
 
 	button {
 		padding: 12px 24px;
-		background-color: var(--color-primary, #6b46c1);
+		/* --color-primary is a gradient, which background-color would drop */
+		background: var(--color-primary, #6b46c1);
 		color: white;
 		border: none;
 		border-radius: 8px;
@@ -1113,6 +1115,7 @@
 	}
 
 	input[type='password'] {
+		box-sizing: border-box;
 		padding: 12px;
 		border: 2px solid var(--color-grey-30, #d0d0d0);
 		border-radius: 8px;

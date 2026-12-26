@@ -129,7 +129,7 @@ assertions:
     depends_on: [models.ShareGeneratedControls, examples.stop_sharing]
   - id: chat-share-settings.shared-link-open
     type: behavior
-    must: Valid shared chat links open readable shared chat content for logged-out or recipient users, including application preview handoff where present, while stale or invalid shared links show an invalid-link error instead of decrypted dummy content.
+    must: Valid shared chat links open readable shared chat content for logged-out or recipient users, including application preview handoff where present, while stale or invalid shared links show an invalid-link error instead of decrypted dummy content. The password page of a protected link stays inside the screen, also on a phone 360 px wide, and its button is visible without touching it.
     depends_on: [models.SharedChatOpen, examples.shared_link_open]
 
   - id: chat-share-settings.timeline-sheet
