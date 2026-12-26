@@ -346,6 +346,13 @@ describe("logout cleanup completeness", () => {
   });
 
   // contract-test: supporting surface=gui.web assertions=auth.secrets.lifecycle
+  it("removes the yes to the timeline conversation from this device", async () => {
+    localStorage.setItem("openmates_orchestrator_consent_chat", "conversation");
+    await logout();
+    expect(localStorage.getItem("openmates_orchestrator_consent_chat")).toBeNull();
+  });
+
+  // contract-test: supporting surface=gui.web assertions=auth.secrets.lifecycle
   it("starts chat and user database deletion together", async () => {
     let releaseUserDatabaseDelete = () => {};
     userDatabaseDeleteGate = new Promise<void>((resolve) => {

@@ -70,6 +70,12 @@ call_sorted:
   when: She says "Find me a pasta recipe", at once "How large is the moon?", and then "The recipe for four people, please".
   then: Two new cards stand in the timeline, one for the recipe and one for the moon. The third sentence is in the card
     of the recipe, and none of the three is in the conversation.
+- id: repeated-turn
+  assertion_ids:
+  - conversation-routing.call.once
+  given: The connection drops while Alice's sentence is being sent.
+  when: The call hands over the same turn again.
+  then: The chat has her sentence once.
 call_ready:
 - id: said-when-ready
   assertion_ids:

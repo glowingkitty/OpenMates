@@ -27,6 +27,9 @@ export const setConsent: (
 	orchestratorChatId: string
 ) => Promise<ConsentRecord | null> = setOrchestratorConsent;
 
-/** Calls the listener when the decision changes, also on another device; returns the stop function. */
-export const onConsentChanged: (listener: (record: ConsentRecord) => void) => () => void =
+/**
+ * Calls the listener when the decision changes, also on another device; `null` when the server part
+ * is off or cannot say. Returns the stop function.
+ */
+export const onConsentChanged: (listener: (record: ConsentRecord | null) => void) => () => void =
 	onOrchestratorConsent;

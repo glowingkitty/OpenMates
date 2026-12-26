@@ -610,8 +610,14 @@ export async function scanComposerTextForSend(
  * before the message is sent. Null while the privacy settings are still loading.
  */
 export async function redactTextForRouting(markdown: string): Promise<string | null> {
+  return (await redactForRouting(markdown))?.markdown ?? null;
+}
+
+/** The same, with what was replaced. The originals stay on the device. */
+export async function redactForRouting(markdown: string): Promise<{ markdown: string; mappings: PIIMapping[] } | null> {
   if (!get(personalDataStore.enhancementReady) || !get(authStore).isAuthenticated) return null;
-  return (await redactTextForSend(markdown, captureSendPrivacy(new Set()), false)).markdown;
+  const { markdown: safe, mappings } = await redactTextForSend(markdown, captureSendPrivacy(new Set()), false);
+  return { markdown: safe, mappings };
 }
 
 async function redactTextForSend(markdown: string, privacy: SendPrivacySnapshot, reportFailure = true) {

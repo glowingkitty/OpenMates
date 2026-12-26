@@ -1,5 +1,5 @@
 /**
- * Which card a typed sentence belongs to, and sending it there. The rules live in the Rust core
+ * Which card a typed or spoken sentence belongs to, and sending it there. The rules live in the Rust core
  * (packages/openmates-rust/src/client/orchestrator_moment.rs, orchestrator_route.rs); this file
  * collects what the device knows, asks once, and carries the route out.
  *
@@ -7,7 +7,7 @@
  * sentence, card or project name leaves the device for a decision, and nothing here changes anything.
  */
 import { listProjects } from '@openmates/ui/src/services/projectService';
-import { redactTextForRouting } from '@openmates/ui/src/components/enter_message/handlers/sendHandlers';
+import { redactForRouting } from '@openmates/ui/src/components/enter_message/handlers/sendHandlers';
 import {
 	orchestratorNamesAnotherCard,
 	orchestratorRoute,
@@ -93,9 +93,22 @@ const momentCard = (card: TimelineCard): MomentCard => ({
 	project_id: card.project?.id ?? null
 });
 
-/** The open card, else the one in Now. */
-function cardInNow(now: NowModule | null): MomentCard | null {
-	const id = nav.open?.kind === 'card' ? nav.open.id : now ? now.nowCard()?.id : nav.freshCardId;
+const openCardId = (): string | null => (nav.open?.kind === 'card' ? nav.open.id : null);
+
+/** The card a call talked about last, and which card was open on the screen at that moment. */
+let talkedAbout: { card: MomentCard; openThen: string | null } | null = null;
+
+/**
+ * The open card, else the one in Now. In a call it is the card talked about last, until the person
+ * opens or starts another one on the screen.
+ */
+function cardInNow(now: NowModule | null, spoken: boolean): MomentCard | null {
+	if (spoken && talkedAbout && talkedAbout.openThen === openCardId() && nav.freshCardId === talkedAbout.card.chat_id) {
+		const card = cardById(talkedAbout.card.chat_id);
+		// A chat started a moment ago has no row or no title yet: the words that started it stand in.
+		return card?.title ? momentCard(card) : talkedAbout.card;
+	}
+	const id = openCardId() ?? (now ? now.nowCard()?.id : nav.freshCardId);
 	const card = id ? cardById(id) : undefined;
 	return card ? momentCard(card) : null;
 }
@@ -113,7 +126,7 @@ async function otherCards(conversationId: string, words: string): Promise<Moment
 }
 
 /** What this device knows, in the person's real words: it stays here. Only `safeMoment` may be asked about. */
-async function momentOf(words: string, conversationId: string): Promise<OrchestratorMoment> {
+async function momentOf(words: string, conversationId: string, spoken: boolean): Promise<OrchestratorMoment> {
 	const [now, cards, projects] = await Promise.all([
 		first(nowModules),
 		otherCards(conversationId, words),
@@ -126,8 +139,9 @@ async function momentOf(words: string, conversationId: string): Promise<Orchestr
 	return {
 		message: words,
 		safe_message: '',
-		open_card: cardInNow(now),
-		chat_open: nav.open?.kind === 'card',
+		open_card: cardInNow(now, spoken),
+		// What is typed into an open chat never starts a new one; what is said in a call may.
+		chat_open: !spoken && openCardId() !== null,
 		cards,
 		projects: projects.map((project) => ({ id: project.project_id, name: project.name })),
 		picked_project: now?.pickedProject() ?? null
@@ -137,7 +151,8 @@ async function momentOf(words: string, conversationId: string): Promise<Orchestr
 /**
  * The same moment as it may leave the device: private details are replaced in the sentence, in every
  * title and in every project name; the cards' lines stay here. All of it is checked in one pass, one
- * text per line, so that two people never get the same stand-in. Null when that did not work, and
+ * text per line, so that two people never get the same stand-in. What was replaced goes along to the
+ * core, which hides it in every text of the question and sends none of it. Null when that did not work, and
  * then nothing may be asked.
  */
 export async function safeMoment(moment: OrchestratorMoment): Promise<OrchestratorMoment | null> {
@@ -145,23 +160,43 @@ export async function safeMoment(moment: OrchestratorMoment): Promise<Orchestrat
 	const cards = [...(moment.open_card ? [moment.open_card] : []), ...moment.cards];
 	const names = [...cards.map((card) => card.title), ...moment.projects.map((project) => project.name)];
 	const said = [...names.map((name) => name.replace(/\s+/g, ' ')), moment.message].join('\n');
-	const lines = (await redactTextForRouting(said))?.split('\n');
+	const checked = await redactForRouting(said);
+	const lines = checked?.markdown.split('\n');
 	// A detail found across two lines took the line break with it: nobody knows any more whose text is whose.
-	if (!lines || lines.length !== said.split('\n').length) return null;
+	if (!checked || !lines || lines.length !== said.split('\n').length) return null;
 	const safeCards = cards.map((card, index) => ({ ...card, title: lines[index], line: null }));
 	return {
 		...moment,
 		safe_message: lines.slice(names.length).join('\n'),
 		open_card: moment.open_card ? safeCards[0] : null,
 		cards: moment.open_card ? safeCards.slice(1) : safeCards,
-		projects: moment.projects.map((project, index) => ({ ...project, name: lines[cards.length + index] }))
+		projects: moment.projects.map((project, index) => ({ ...project, name: lines[cards.length + index] })),
+		hidden: checked.mappings.map(({ placeholder, original }) => ({ stand_in: placeholder, original }))
 	};
 }
 
+/** A sentence on its way to its card. */
+interface Said {
+	/** The person's words, with the chosen model in front of them. */
+	text: string;
+	files: File[];
+	/** The conversation the consent was given in. */
+	conversationId: string;
+	sameSender: () => boolean;
+	/** The turn of the call; null for typed words. */
+	turnId: string | null;
+}
+
+/** The chosen route, and the moment it was chosen in. */
+interface Decided {
+	route: OrchestratorRoute;
+	moment: OrchestratorMoment;
+}
+
 /** The route of a sentence, or null when it cannot be asked for here. */
-async function decide(words: string, conversationId: string, sameSender: () => boolean): Promise<OrchestratorRoute | null> {
+async function decide(words: string, said: Said): Promise<Decided | null> {
 	try {
-		return await askForRoute(words, conversationId, sameSender);
+		return await askForRoute(words, said);
 	} catch (error) {
 		// The sentence goes the way it went before there was routing, which reports its own errors.
 		console.error('[timeline/routing] no route for this sentence', error);
@@ -169,23 +204,26 @@ async function decide(words: string, conversationId: string, sameSender: () => b
 	}
 }
 
-async function askForRoute(words: string, conversationId: string, sameSender: () => boolean): Promise<OrchestratorRoute | null> {
+async function askForRoute(words: string, said: Said): Promise<Decided | null> {
+	const { conversationId, sameSender } = said;
 	// Read again for every sentence: a consent withdrawn on another device while this one was
 	// offline has not been reported here.
-	const [stored, moment] = await Promise.all([readConsent(), momentOf(words, conversationId)]);
+	const [stored, moment] = await Promise.all([readConsent(), momentOf(words, conversationId, said.turnId !== null)]);
 	if (stored?.state !== 'granted' || stored.orchestratorChatId !== conversationId) return null;
 	const safe = await safeMoment(moment);
 	// The privacy settings are not loaded yet, or the check failed: nothing may be sent for a decision.
 	if (!safe) return null;
 	const question = await orchestratorRouteQuestion(safe);
-	if (!question) return orchestratorRoute(moment, null);
+	// The core asks back when a hidden name fits two cards; that is judged here, on the real titles.
+	const known = { ...moment, hidden: safe.hidden };
+	if (!question) return { route: await orchestratorRoute(known, null), moment };
 	// It may be withdrawn at any moment: checked last before anything leaves the device, and again
 	// before the answer is used.
 	if (!routing.consent) return null;
 	stopIfChanged(sameSender);
 	const answer = await askWhere(conversationId, question);
 	if (answer.state === 'unavailable' || !routing.consent) return null;
-	return orchestratorRoute(moment, answer.state === 'answered' ? answer.answers : null);
+	return { route: await orchestratorRoute(known, answer.state === 'answered' ? answer.answers : null), moment };
 }
 
 /** The chosen model stands in front of the words (existing mention routing) and is no part of them. */
@@ -198,16 +236,20 @@ function splitModel(text: string): { model: string; words: string } {
 let unplaced: string | null = null;
 /** The sentence before this one, in case the person says that it went to the wrong card. */
 let previous: Part[] = [];
-/** What is left of a sentence whose first request went out and whose second one failed. */
-let unfinished: { text: string; left: Outgoing[]; done: RoutedPart[]; messageId: string | null } | null = null;
+/**
+ * What is left of a sentence whose first request went out and whose second one failed, by the turn
+ * of the call. Typed words have no turn: they are known by the words themselves.
+ */
+const unfinished = new Map<string | null, { text: string; left: Outgoing[]; done: RoutedPart[]; messageId: string | null }>();
 /** Whether the account and team that said the three things above are still the active ones. */
 let saidBySame: (() => boolean) | null = null;
 
 function forget(): void {
 	unplaced = null;
 	previous = [];
-	unfinished = null;
+	unfinished.clear();
 	saidBySame = null;
+	talkedAbout = null;
 }
 
 interface Outgoing {
@@ -229,11 +271,11 @@ function outgoing(parts: RoutePart[], model: string, files: File[]): Outgoing[] 
 async function sendPart(
 	part: RoutePart,
 	content: Part[],
-	sameSender: () => boolean
+	{ sameSender, turnId }: Said
 ): Promise<{ routed: RoutedPart; messageId: string | null }> {
 	let messageId: string | null = null;
 	const cardId = part.card_id ?? crypto.randomUUID();
-	if (part.card_id && nav.open?.kind === 'card' && part.change === 'stays') {
+	if (part.card_id && openCardId() && part.change === 'stays' && turnId === null) {
 		await sendPartsToCard(part.card_id, content, sameSender);
 	} else {
 		await sendParts(cardId, content, {
@@ -255,8 +297,103 @@ function show(parts: RoutedPart[]): void {
 	if (nav.open) go({ open: null, view: 'timeline' });
 }
 
+/** A card said to be meant, for the question "the logo or the website?". */
+export interface CardChoice {
+	cardId: string;
+	/** The real title: private details are not replaced in it. */
+	title: string;
+}
+
+/** `unknown`: there is no consent or nobody decides here, so the sentence goes the way it always went. */
+type Placed =
+	| { kind: 'unknown' }
+	| { kind: 'conversation' }
+	| { kind: 'ask'; candidates: CardChoice[] }
+	| { kind: 'placed'; parts: RoutedPart[]; messageId: string | null };
+
+/** Finds the card of a sentence and sends it there. */
+async function place(said: Said): Promise<Placed> {
+	const { text, files, sameSender, turnId } = said;
+	if (saidBySame && !saidBySame()) forget();
+	stopIfChanged(sameSender);
+	if (!routing.consent) {
+		forget();
+		return { kind: 'unknown' };
+	}
+	// The same words again after a failure: only what did not go out yet, without a new decision.
+	const rest = unfinished.get(turnId);
+	if (rest?.text === text) return sendAll(said, rest.left, rest.done, rest.messageId);
+	unfinished.delete(turnId);
+	const { model, words } = splitModel(text);
+	tell('deciding');
+	const decided = await decide(words, said);
+	stopIfChanged(sameSender);
+	if (!decided) {
+		routing.last = null;
+		return { kind: 'unknown' };
+	}
+	const { route, moment } = decided;
+	if (route.kind === 'ask') {
+		unplaced = unplaced ? `${unplaced}\n\n${words}` : words;
+		saidBySame = sameSender;
+		tell('asking');
+		const known = [...(moment.open_card ? [moment.open_card] : []), ...moment.cards];
+		return {
+			kind: 'ask',
+			candidates: route.candidates.flatMap((id) => {
+				const card = known.find((one) => one.chat_id === id);
+				return card ? [{ cardId: id, title: card.title }] : [];
+			})
+		};
+	}
+	if (route.parts[0].target === 'conversation') {
+		tell('routed', [{ target: 'conversation', cardId: null, projectId: null, change: 'stays' }]);
+		return { kind: 'conversation' };
+	}
+	return sendAll(said, outgoing(route.parts, model, files), [], null);
+}
+
+async function sendAll(
+	said: Said,
+	all: Outgoing[],
+	before: RoutedPart[],
+	firstId: string | null
+): Promise<Extract<Placed, { kind: 'placed' }>> {
+	const { text, sameSender, turnId } = said;
+	const done = [...before];
+	let messageId = firstId;
+	saidBySame = sameSender;
+	for (const [index, { part, content }] of all.entries()) {
+		try {
+			stopIfChanged(sameSender);
+			const sent = await sendPart(part, content, said);
+			done.push(sent.routed);
+			messageId ??= sent.messageId;
+			// The sentence that waited for its card went out with the first part.
+			unplaced = null;
+		} catch (error) {
+			if (done.length) unfinished.set(turnId, { text, left: all.slice(index), done, messageId });
+			throw error;
+		}
+	}
+	unfinished.delete(turnId);
+	previous = all.flatMap((entry) => entry.content);
+	if (turnId === null) show(done);
+	else talkAbout(done[done.length - 1], all[all.length - 1].part);
+	tell('routed', done, messageId);
+	return { kind: 'placed', parts: done, messageId };
+}
+
+/** In a call the card comes into Now, and what is open on the screen stays open. */
+function talkAbout({ cardId, projectId }: RoutedPart, { text }: RoutePart): void {
+	if (!cardId) return;
+	nav.freshCardId = cardId;
+	const title = cardById(cardId)?.title || text;
+	talkedAbout = { card: { chat_id: cardId, title, line: null, project_id: projectId }, openThen: openCardId() };
+}
+
 /**
- * Sends a sentence to the card it belongs to. False means that the caller keeps it: the
+ * Sends a typed sentence to the card it belongs to. False means that the caller keeps it: the
  * conversation answers itself, has to ask which card is meant, or there is no consent.
  * `sameSender` is taken when the person sends the words (`rememberSender`). Once the account or
  * team changed, nothing more is sent, and nothing said before is used for the next one.
@@ -267,68 +404,50 @@ export async function routeSaid(
 	conversationId: string,
 	sameSender: () => boolean
 ): Promise<boolean> {
-	if (saidBySame && !saidBySame()) forget();
-	stopIfChanged(sameSender);
-	if (!routing.consent) {
-		forget();
-		return false;
-	}
-	const openId = nav.open?.kind === 'card' ? nav.open.id : null;
-	// The same words again after a failure: only what did not go out yet, without a new decision.
-	if (unfinished?.text === text) {
-		return sendAll(text, unfinished.left, unfinished.done, unfinished.messageId, sameSender);
-	}
-	unfinished = null;
-	const { model, words } = splitModel(text);
-	tell('deciding');
-	const route = await decide(words, conversationId, sameSender);
-	stopIfChanged(sameSender);
-	if (!route) {
-		routing.last = null;
-		if (!openId) return false;
-		await sendPartsToCard(openId, text ? [text, ...files] : files, sameSender);
-		return true;
-	}
-	if (route.kind === 'ask') {
-		unplaced = words;
-		saidBySame = sameSender;
-		tell('asking');
-		return false;
-	}
-	if (route.parts[0].target === 'conversation') {
-		tell('routed', [{ target: 'conversation', cardId: null, projectId: null, change: 'stays' }]);
-		return false;
-	}
-	return sendAll(text, outgoing(route.parts, model, files), [], null, sameSender);
+	const openId = routing.consent ? openCardId() : null;
+	const placed = await place({ text, files, conversationId, sameSender, turnId: null });
+	if (placed.kind === 'placed') return true;
+	if (placed.kind !== 'unknown' || !openId) return false;
+	await sendPartsToCard(openId, text ? [text, ...files] : files, sameSender);
+	return true;
 }
 
-async function sendAll(
+/** Where a sentence of a call went; `call` means that the call answers it itself, as without sorting. */
+export type SpokenRoute =
+	| { kind: 'call' }
+	| { kind: 'placed'; parts: RoutedPart[]; messageId: string | null }
+	| { kind: 'ask'; candidates: CardChoice[] };
+
+/** Turns whose result is remembered, so that a repeated one is not sent twice. */
+const MAX_TURNS = 50;
+const turns = new Map<string, Promise<SpokenRoute>>();
+/** Sentences of a call are placed one after the other: the next one may refer to the one before. */
+let lastTurn: Promise<unknown> = Promise.resolve();
+
+/**
+ * Sends a finished sentence of a call to the card it belongs to. The same `turnId` gets the same
+ * result again; after a failure it is tried again, and only what did not go out yet is sent.
+ * After `ask` the next sentence is taken as the answer and sent together with this one.
+ * `conversationId` is the conversation of the consent, not the chat of the call. Throws when
+ * sending failed or the account or team changed. It never opens or closes anything on the screen.
+ */
+export function routeSpoken(
 	text: string,
-	all: Outgoing[],
-	before: RoutedPart[],
-	firstId: string | null,
-	sameSender: () => boolean
-): Promise<true> {
-	const done = [...before];
-	let messageId = firstId;
-	saidBySame = sameSender;
-	for (const [index, { part, content }] of all.entries()) {
-		try {
-			stopIfChanged(sameSender);
-			const sent = await sendPart(part, content, sameSender);
-			done.push(sent.routed);
-			messageId ??= sent.messageId;
-		} catch (error) {
-			if (done.length) unfinished = { text, left: all.slice(index), done, messageId };
-			throw error;
-		}
+	{ turnId, conversationId, sameSender }: { turnId: string; conversationId: string; sameSender: () => boolean }
+): Promise<SpokenRoute> {
+	const known = turns.get(turnId);
+	if (known) return known;
+	const turn = lastTurn.then(async (): Promise<SpokenRoute> => {
+		const placed = await place({ text, files: [], conversationId, sameSender, turnId });
+		return placed.kind === 'placed' || placed.kind === 'ask' ? placed : { kind: 'call' };
+	});
+	turns.set(turnId, turn);
+	lastTurn = turn.catch(() => turns.delete(turnId));
+	for (const old of turns.keys()) {
+		if (turns.size <= MAX_TURNS) break;
+		turns.delete(old);
 	}
-	unfinished = null;
-	unplaced = null;
-	previous = all.flatMap((entry) => entry.content);
-	show(done);
-	tell('routed', done, messageId);
-	return true;
+	return turn;
 }
 
 /**

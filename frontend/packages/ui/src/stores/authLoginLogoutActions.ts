@@ -32,6 +32,7 @@ import { webSocketService } from "../services/websocketService";
 import { chatListCache } from "../services/chatListCache";
 import { invalidateWorkspaceCaches } from "../services/workspaceCacheLifecycle";
 import { chatMetadataCache } from "../services/chatMetadataCache";
+import { removeConsentMark } from "../services/orchestratorConsentMark";
 import { clearAllSharedChatKeys } from "../services/sharedChatKeyStorage";
 import { clearAllSessionStorageDrafts } from "../services/drafts/sessionStorageDraftService";
 import { clearProjectFilePrivacyStorage } from "../services/projectFilePrivacyStorage";
@@ -164,6 +165,7 @@ export function resetLocalLogoutState(): void {
   chatMetadataCache.clearAll();
   clearAllChatRecommendations();
   clearAllSessionStorageDrafts();
+  removeConsentMark();
   if (typeof window !== "undefined") {
     // Invitation fragment keys are tab-local secrets and must not cross logout.
     try {
@@ -847,6 +849,7 @@ export async function logout(callbacks?: LogoutCallbacks): Promise<boolean> {
       chatListCache.clear();
       invalidateWorkspaceCaches();
       chatMetadataCache.clearAll();
+      removeConsentMark();
       chatDB.clearAllChatKeys();
       // The Worker hidden vault (secret, master-key handle, lockout) belongs to this
       // account and is dropped even while a lockout is active.

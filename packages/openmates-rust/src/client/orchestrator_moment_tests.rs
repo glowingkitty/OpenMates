@@ -27,6 +27,7 @@ fn moment(message: &str) -> Moment {
             name: "Corner shop".into(),
         }],
         picked_project: None,
+        hidden: Vec::new(),
     }
 }
 
@@ -70,6 +71,91 @@ fn an_answer_means_the_card_the_question_named() {
 }
 
 // contract-test: supporting surface=gui.web assertions=conversation-routing.privacy.question
+fn hidden(stand_in: &str, original: &str) -> Hidden {
+    Hidden {
+        stand_in: stand_in.into(),
+        original: original.into(),
+    }
+}
+
+/// The check found the name in two titles, numbered it twice and missed it in the sentence.
+#[test]
+fn a_name_hidden_once_is_hidden_everywhere_behind_the_same_stand_in() {
+    let mut said = moment("Back to Einstein, and Einsteins prize");
+    said.cards = vec![
+        card("id-life", "[NAME_1] [NAME_2]", None),
+        card("id-prize", "[NAME_3] and the prize", Some("id-shop")),
+    ];
+    said.projects[0].name = "About Einstein".into();
+    said.hidden = vec![
+        hidden("[NAME_1]", "Albert"),
+        hidden("[NAME_2]", "Einstein"),
+        hidden("[NAME_3]", "Einstein"),
+    ];
+    let question = asked(&said);
+    assert_eq!(
+        question["sentence"],
+        "Back to [NAME_2], and [NAME_2]s prize"
+    );
+    assert_eq!(question["cards"][0]["title"], "[NAME_1] [NAME_2]");
+    assert_eq!(question["cards"][1]["title"], "[NAME_2] and the prize");
+    assert_eq!(question["projects"], json!(["About [NAME_2]"]));
+    assert!(!question.to_string().contains("Einstein"));
+    assert!(!format!("{said:?}").contains("Albert"));
+    // The card still gets the person's own words.
+    let part = only(route(&said, Some(&decision("card-1", 0.9))));
+    assert_eq!(part.text, "Back to Einstein, and Einsteins prize");
+}
+
+/// Ann Miller's and Tom Miller's cards, as the device knows them.
+fn two_millers(message: &str) -> Moment {
+    let mut said = moment(message);
+    said.cards = vec![
+        card("id-ann", "Birthday of Ann Miller", None),
+        card("id-tom", "Invoice for Tom Miller", None),
+    ];
+    said.hidden = vec![
+        hidden("[NAME_1]", "Ann"),
+        hidden("[NAME_2]", "Miller"),
+        hidden("[NAME_3]", "Tom"),
+        hidden("[NAME_4]", "Miller"),
+    ];
+    said
+}
+
+#[test]
+fn a_name_that_fits_two_cards_is_asked_and_never_guessed() {
+    let to =
+        |message: &str, target: &str| route(&two_millers(message), Some(&decision(target, 0.95)));
+    assert_eq!(
+        to("Back to Miller", "card-1"),
+        Route::Ask {
+            candidates: vec!["id-ann".into(), "id-tom".into()]
+        }
+    );
+    // The first name or another word of the title settles it.
+    assert_eq!(
+        only(to("Back to Ann Miller", "card-1")).card_id.as_deref(),
+        Some("id-ann")
+    );
+    assert_eq!(
+        only(to("Send the invoice to Miller", "card-2"))
+            .card_id
+            .as_deref(),
+        Some("id-tom")
+    );
+    // The decision took the wrong one of the two.
+    assert!(matches!(
+        to("Back to Tom Miller", "card-1"),
+        Route::Ask { .. }
+    ));
+    // A card that no name leads to is left to the decision.
+    assert_eq!(
+        only(to("How far is it?", "current")).card_id.as_deref(),
+        Some("id-moon")
+    );
+}
+
 #[test]
 fn replaced_personal_data_is_never_asked_and_the_card_gets_the_own_words() {
     let mut said = moment("Write to Ann Lee and tell me how large the moon is");
@@ -116,4 +202,93 @@ fn only_all_telling_words_of_another_title_count_as_named() {
     assert!(named("Make the logo on the bakery page bigger"));
     assert!(!named("Make the logo bigger"));
     assert!(!named("What is the size of the moon?"));
+}
+
+/// One invented sentence as it left the device, with the real decision model's answers, recorded
+/// by the second test of `real-inference-timeline-route.spec.ts`. Titles stand for chat ids.
+#[derive(serde::Deserialize)]
+struct Measured {
+    open: Option<String>,
+    say: String,
+    want: String,
+    card: Option<String>,
+    cards: Vec<String>,
+    /// What the device's own check found in these texts.
+    #[serde(default)]
+    hidden: Vec<Hidden>,
+    /// The question that was put to the decision model.
+    #[serde(default)]
+    asked: Value,
+    answers: Decision,
+}
+
+// contract-test: supporting surface=gui.web assertions=conversation-routing.target.belongs,conversation-routing.target.no-guess-writes,conversation-routing.target.amends-last,conversation-routing.privacy.question
+#[test]
+fn recorded_sentences_reach_their_card_and_never_a_wrong_one() {
+    let all: Vec<Measured> = serde_json::from_str(include_str!("orchestrator_route_measured.json"))
+        .expect("recorded answers");
+    let (mut missed, mut wrong) = (Vec::new(), Vec::new());
+    for said in &all {
+        let titled = |title: &String| MomentCard {
+            line: None,
+            ..card(title, title, None)
+        };
+        let moment = Moment {
+            message: said.say.clone(),
+            safe_message: said.say.clone(),
+            open_card: said.open.as_ref().map(titled),
+            chat_open: false,
+            cards: said.cards.iter().map(titled).collect(),
+            projects: Vec::new(),
+            picked_project: None,
+            hidden: said.hidden.clone(),
+        };
+        if !said.asked.is_null() {
+            let core = asked(&moment);
+            for part in ["sentence", "open_card", "cards"] {
+                assert_eq!(
+                    said.asked[part], core[part],
+                    "{:?} was asked otherwise",
+                    said.say
+                );
+            }
+        }
+        let wanted = match said.want.as_str() {
+            "card" | "corrected" => said.card.as_deref(),
+            "current" | "amends" => said.open.as_deref(),
+            _ => None,
+        };
+        let (right, reached) = match route(&moment, Some(&said.answers)) {
+            Route::Ask { .. } => (said.want == "ask", None),
+            Route::Send { parts } => {
+                let part = &parts[0];
+                let kind = match said.want.as_str() {
+                    "new" => part.target == Target::New,
+                    "conversation" => part.target == Target::Conversation,
+                    "corrected" => part.change == Change::Corrected,
+                    "ask" => false,
+                    _ => part.target == Target::Card && part.change != Change::Corrected,
+                };
+                let reached = part.card_id.clone();
+                (kind && reached.as_deref() == wanted, reached)
+            }
+        };
+        if !right {
+            missed.push(&said.say);
+            if reached.is_some() {
+                wrong.push((&said.say, reached));
+            }
+        }
+    }
+    assert!(
+        wrong.is_empty(),
+        "in a wrong existing card: {wrong:?}, missed: {missed:?}"
+    );
+    // A miss is a needless new card or question. With names hidden the model recognises less.
+    assert!(
+        missed.len() <= all.len() / 7,
+        "{} of {} missed: {missed:?}",
+        missed.len(),
+        all.len()
+    );
 }

@@ -33,6 +33,8 @@ export interface OrchestratorMoment {
   cards: MomentCard[];
   projects: { id: string; name: string }[];
   picked_project: string | null;
+  /** What the check replaced; the core hides each of them in every text of the question. */
+  hidden?: { stand_in: string; original: string }[];
 }
 
 export interface RoutePart {
@@ -42,7 +44,7 @@ export interface RoutePart {
   project_id: string | null;
   change: 'stays' | 'moves' | 'started' | 'corrected';
 }
-export type OrchestratorRoute = { kind: 'send'; parts: RoutePart[] } | { kind: 'ask' };
+export type OrchestratorRoute = { kind: 'send'; parts: RoutePart[] } | { kind: 'ask'; /** Chat ids that may be meant, the likelier first; at most two. */ candidates: string[] };
 
 async function call<T>(op: WebCryptoOp, ...args: unknown[]): Promise<T> {
   const client = rustWebCrypto();

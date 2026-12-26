@@ -116,6 +116,7 @@ pub mod chat_orchestration;
 /// Which card a sentence of the orchestrator conversation belongs to.
 pub mod orchestrator_route;
 /// What the device asks about a sentence and what it makes of the answer.
+mod orchestrator_hidden;
 pub mod orchestrator_moment;
 /// Ranks the chats an orchestrator turn may name (`feature.conversation-routing`).
 pub mod orchestrator_rank;

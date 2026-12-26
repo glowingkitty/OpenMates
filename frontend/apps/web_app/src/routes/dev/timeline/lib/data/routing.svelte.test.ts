@@ -19,12 +19,16 @@ const h = vi.hoisted(() => ({
 	consent: vi.fn(),
 	projects: vi.fn(async (): Promise<{ project_id: string; name: string }[]> => []),
 	safe: vi.fn(async (words: string): Promise<string | null> => words),
+	mappings: [] as { placeholder: string; original: string; type: string }[],
 	question: vi.fn(async (moment: { safe_message: string }) => ({ sentence: moment.safe_message }))
 }));
 
 vi.mock('@openmates/ui/src/services/projectService', () => ({ listProjects: h.projects }));
 vi.mock('@openmates/ui/src/components/enter_message/handlers/sendHandlers', () => ({
-	redactTextForRouting: h.safe
+	redactForRouting: async (words: string) => {
+		const markdown = await h.safe(words);
+		return markdown === null ? null : { markdown, mappings: h.mappings };
+	}
 }));
 vi.mock('@openmates/ui/src/services/rustCore/crypto/orchestratorRouteOps', () => ({
 	orchestratorRoute: h.route,
@@ -174,7 +178,7 @@ describe('routeSaid', () => {
 
 	// contract-test: supporting surface=gui.web assertions=conversation-routing.target.no-guess-writes
 	it('asks one question and then sends both sentences to the named card', async () => {
-		h.route.mockResolvedValueOnce({ kind: 'ask' });
+		h.route.mockResolvedValueOnce({ kind: 'ask', candidates: [] });
 		expect(await routeSaid('Make the logo bigger', [], 'talk')).toBe(false);
 		expect(routing.last?.phase).toBe('asking');
 		h.route.mockResolvedValueOnce({ kind: 'send', parts: [part('The bakery one', { card_id: 'bakery' })] });
@@ -253,7 +257,7 @@ describe('a change of account or team', () => {
 
 	// contract-test: supporting surface=gui.web assertions=conversation-routing.target.no-guess-writes
 	it('after an open question: the next account does not send the words before it', async () => {
-		h.route.mockResolvedValueOnce({ kind: 'ask' });
+		h.route.mockResolvedValueOnce({ kind: 'ask', candidates: [] });
 		await routeSaid('Make the logo bigger', [], 'talk');
 		switchTo('ben');
 		h.route.mockResolvedValueOnce({ kind: 'send', parts: [part('The bakery one', { card_id: 'bakery' })] });
@@ -291,13 +295,17 @@ describe('safeMoment', () => {
 	// contract-test: supporting surface=gui.web assertions=conversation-routing.privacy.question
 	it('lets no name, phone number or address of a title, line or project name leave the device', async () => {
 		h.safe.mockImplementationOnce(replaced);
+		h.mappings = [{ placeholder: '[NAME_1]', original: 'Ann Miller', type: 'PERSON_NAME' }];
 		const safe = await safeMoment(moment);
+		h.mappings = [];
 		expect(h.safe).toHaveBeenCalledTimes(1);
 		expect(safe?.safe_message).toBe('Move it to Friday\nand tell [NAME_1]');
 		expect(safe?.open_card).toMatchObject({ chat_id: 'open', title: 'Dinner with [NAME_1]', line: null });
 		expect(safe?.cards.map(({ title, line }) => [title, line])).toEqual([['Call [PHONE_1]', null], ['The moon', null]]);
 		expect(safe?.projects.map(({ name }) => name)).toEqual(['House [ADDRESS_1]', 'Work']);
-		const leaves = JSON.stringify({ ...safe, message: '' });
+		// The core hides them everywhere in the question; like the own words they are no part of it.
+		expect(safe?.hidden).toEqual([{ stand_in: '[NAME_1]', original: 'Ann Miller' }]);
+		const leaves = JSON.stringify({ ...safe, message: '', hidden: [] });
 		for (const detail of Object.keys(PRIVATE)) expect(leaves).not.toContain(detail);
 	});
 

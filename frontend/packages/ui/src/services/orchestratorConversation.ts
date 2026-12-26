@@ -15,6 +15,7 @@ import { runningChatIds } from '../stores/chatActivityStore';
 import type { Chat } from '../types/chat';
 import { chatDB } from './db';
 import { chatMetadataCache } from './chatMetadataCache';
+import { consentMark, removeConsentMark, setConsentMark } from './orchestratorConsentMark';
 import { webSocketService } from './websocketService';
 import {
   orchestratorRankChats, type OrchestratorChatCandidate, type OrchestratorChatRecord,
@@ -22,8 +23,6 @@ import {
 
 const CONSENT_MESSAGE = 'orchestrator_consent';
 const ANSWER_TIMEOUT_MS = 5000;
-/** Holds a chat id only. A chat id belongs to one user, so another account never matches it. */
-const LOCAL_MARK_KEY = 'openmates_orchestrator_consent_chat';
 
 /** The decision as the server stores it. */
 export interface OrchestratorConsent {
@@ -43,17 +42,13 @@ function parseConsent(payload: unknown): OrchestratorConsent | null {
   return { state: value.state, orchestratorChatId: value.orchestrator_chat_id, decidedAt: value.decided_at };
 }
 
-function localMark(): string | null {
-  return localStorage.getItem(LOCAL_MARK_KEY);
-}
-
 /**
  * A grant the user did not give on this device reads as "not decided yet", so they are asked here.
  * It keeps the conversation's id: this device then opens the one conversation instead of starting
  * a second one. The id unlocks nothing, only the user's own yes here does.
  */
 function asSeenHere(consent: OrchestratorConsent): OrchestratorConsent {
-  return consent.state === 'granted' && consent.orchestratorChatId !== localMark()
+  return consent.state === 'granted' && consent.orchestratorChatId !== consentMark()
     ? { ...UNDECIDED, orchestratorChatId: consent.orchestratorChatId } : consent;
 }
 
@@ -92,24 +87,25 @@ export async function setOrchestratorConsent(
   decision: 'granted' | 'declined', chatId: string,
 ): Promise<OrchestratorConsent | null> {
   // Withdrawn here first: it holds on this device even when the server cannot be reached.
-  if (decision === 'declined') localStorage.removeItem(LOCAL_MARK_KEY);
+  if (decision === 'declined') removeConsentMark();
   const consent = await askServer(
     'orchestrator_consent_set', { decision, orchestrator_chat_id: chatId },
     (stored) => stored.state === decision && stored.orchestratorChatId === chatId,
   );
-  if (consent && decision === 'granted') localStorage.setItem(LOCAL_MARK_KEY, chatId);
+  if (consent && decision === 'granted') setConsentMark(chatId);
   return consent;
 }
 
 /**
  * Reports decisions, also those made on another device. The stored decision is asked for again on
  * every new connection: a page opens before it is connected, and a change made while this device
- * was offline is not sent later. Returns the function that stops it.
+ * was offline is not sent later. `null`: the server part is off or cannot say, which counts as no.
+ * Returns the function that stops it.
  */
-export function onOrchestratorConsent(listener: (consent: OrchestratorConsent) => void): () => void {
+export function onOrchestratorConsent(listener: (consent: OrchestratorConsent | null) => void): () => void {
   const handler = (payload: unknown) => {
     const consent = parseConsent(payload);
-    if (consent) listener(asSeenHere(consent));
+    listener(consent && asSeenHere(consent));
   };
   const onOpen = () => {
     webSocketService.sendMessage('orchestrator_consent_get', {}).catch((error) => {
@@ -126,7 +122,7 @@ export function onOrchestratorConsent(listener: (consent: OrchestratorConsent) =
 
 /** The conversation that may reach other chats right now: allowed on this device AND still granted. */
 export async function consentedOrchestratorChatId(): Promise<string | null> {
-  const mark = localMark();
+  const mark = consentMark();
   if (!mark) return null;
   const consent = await askServer('orchestrator_consent_get', {});
   return consent?.state === 'granted' && consent.orchestratorChatId === mark ? mark : null;
@@ -154,7 +150,7 @@ async function candidate(chat: Chat, running: ReadonlySet<string>): Promise<Orch
 export async function orchestratorRoutingContext(
   chatId: string, message: string,
 ): Promise<{ orchestrator_chat_records?: OrchestratorChatRecord[] }> {
-  if (localMark() !== chatId) return {};
+  if (consentMark() !== chatId) return {};
   try {
     if (await consentedOrchestratorChatId() !== chatId) return {};
     const chats = (await chatDB.getAllChats(undefined, { teamId: null, rootsOnly: true })).filter((chat) =>

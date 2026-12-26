@@ -64,6 +64,19 @@ models:
       constraints:
         maximum: 3
         empty_when: personal data was replaced in the sentence
+  SpokenTurn:
+    turn_id:
+      type: id
+      required: true
+      constraints:
+        repeated: gets the first result again; after a failure only what did not go out is sent
+    result:
+      type: enum
+      values:
+      - call
+      - placed
+      - ask
+      required: true
   Route:
     kind:
       type: enum
@@ -89,7 +102,10 @@ assertions:
 - id: conversation-routing.target.no-guess-writes
   type: invariant
   must: An answer below its confidence limit, an unknown option, a misshapen answer or no answer never selects an
-    existing card other than the one in Now. When a wrong choice would change existing work, the conversation asks one
+    existing card; without any answer only a clear follow-up stays in the card in Now. An earlier card that the model
+    calls named is taken only when the sentence says a word of its title, and a sentence that names
+    hidden people or places of which the card in Now has none does not stay there, unless it changes the request just
+    made. The device checks both with the real words. When a wrong choice would change existing work, the conversation asks one
     short question and nothing is sent to a card. Otherwise the sentence starts a new card.
   depends_on:
   - models.Route
@@ -135,6 +151,13 @@ assertions:
   depends_on:
   - models.Route
   - examples.call_sorted
+- id: conversation-routing.call.once
+  type: invariant
+  must: Sentences of a call are placed one after the other. A repeated turn gets the result of the first try and is never
+    sent twice, also while the first try is running. After a failure only the part that did not go out is sent.
+  depends_on:
+  - models.SpokenTurn
+  - examples.call_sorted
 - id: conversation-routing.call.ready
   type: behavior
   must: When the answer to a sentence of the running call is complete on its card, the call says so once and briefly, with
@@ -170,12 +193,16 @@ assertions:
   type: privacy
   must: The question holds only the sentence, title and project name of the card in Now and of at most eight cards, and
     project names. Personal data is replaced on the device in every one of these texts, in one check together with the
-    sentence. When that check is not ready or fails, no question leaves the device. The cards' lines stay on the device.
+    sentence. A detail replaced in one of them is replaced in all of them, always by the same stand-in,
+    and the stand-ins are numbered afresh for every question. When a hidden name fits two cards equally well, one
+    short question is asked. When that check
+    is not ready or fails, no question leaves the device. The cards' lines stay on the device.
     It holds no ids and no message of any chat. Without the user's
     clear stored consent for this conversation no question leaves the device, and the words go into the conversation as
     without this feature. The server reads the stored consent for every question and refuses it when the consent is
-    missing, withdrawn or cannot be read. A withdrawn consent counts at once. Our server asks one provider only, with
-    no second one as a fallback, and neither stores nor logs anything of it.
+    missing, withdrawn or cannot be read. A withdrawn consent counts at once, and signing out takes the yes off the
+    device. Our server asks one provider only, with no second one as a fallback, and neither stores nor logs anything
+    of it.
   depends_on:
   - models.RouteQuestion
   - examples.privacy

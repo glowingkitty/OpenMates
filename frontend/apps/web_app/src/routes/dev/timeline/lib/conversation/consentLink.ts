@@ -16,8 +16,8 @@ interface ConsentModule {
 	readConsent(): Promise<ConsentRecord | null>;
 	/** `null`: nothing was stored. */
 	setConsent(decision: 'granted' | 'declined', orchestratorChatId: string): Promise<ConsentRecord | null>;
-	/** Changes made on another device or in the settings. */
-	onConsentChanged(listener: (record: ConsentRecord) => void): () => void;
+	/** Changes made on another device or in the settings; `null`: off or not known, which counts as no. */
+	onConsentChanged(listener: (record: ConsentRecord | null) => void): () => void;
 }
 
 const modules = import.meta.glob<ConsentModule>('../data/consent.svelte.ts');
@@ -41,6 +41,6 @@ export async function sendConsent(
 	return module ? module.setConsent(decision, orchestratorChatId) : null;
 }
 
-export async function watchConsent(listener: (record: ConsentRecord) => void): Promise<void> {
+export async function watchConsent(listener: (record: ConsentRecord | null) => void): Promise<void> {
 	(await load())?.onConsentChanged(listener);
 }

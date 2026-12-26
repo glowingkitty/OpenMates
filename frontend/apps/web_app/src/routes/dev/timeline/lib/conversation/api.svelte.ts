@@ -362,7 +362,14 @@ export async function say(text: string, attachments: File[] = []): Promise<void>
 	}
 }
 
-function applyConsent(record: ConsentRecord): void {
+function applyConsent(record: ConsentRecord | null): void {
+	if (!record) {
+		// Off or not known: an earlier yes no longer counts on this page.
+		conversation.consentAvailable = false;
+		if (conversation.consent === 'granted') conversation.consent = 'unknown';
+		routing.consent = null;
+		return;
+	}
 	conversation.consentAvailable = true;
 	conversation.consent = record.state;
 	routing.consent = record.state === 'granted';

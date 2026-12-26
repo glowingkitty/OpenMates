@@ -5,6 +5,7 @@ fn choice(choice: &str, confidence: f64) -> Choice {
     Choice {
         choice: choice.into(),
         confidence,
+        probabilities: BTreeMap::new(),
     }
 }
 
@@ -15,6 +16,7 @@ fn decision(target: &str, confidence: f64) -> Decision {
         project: choice("none", 0.9),
         changes_work: Noul { noul: 0.0 },
         correction: Noul { noul: 0.0 },
+        amends: None,
         split: None,
         halves: BTreeMap::new(),
     }
@@ -24,6 +26,7 @@ fn card(id: &str, project: Option<&str>) -> RouteCard {
     RouteCard {
         chat_id: id.into(),
         project_id: project.map(str::to_owned),
+        named: true,
     }
 }
 
@@ -34,13 +37,21 @@ fn context(message: &str) -> RouteContext {
         cards: vec![card("einstein", None), card("bakery", Some("shop"))],
         projects: vec!["shop".into(), "house".into()],
         picked_project: None,
+        names_others: false,
     }
 }
 
 fn parts(route: Route) -> Vec<RoutePart> {
     match route {
         Route::Send { parts } => parts,
-        Route::Ask => panic!("expected parts, got a question"),
+        Route::Ask { .. } => panic!("expected parts, got a question"),
+    }
+}
+
+fn asks(route: Route) -> Vec<String> {
+    match route {
+        Route::Ask { candidates } => candidates,
+        Route::Send { parts } => panic!("expected a question, got {parts:?}"),
     }
 }
 
@@ -78,6 +89,89 @@ fn an_earlier_subject_moves_its_card_and_project_to_now() {
     assert_eq!(part.project_id.as_deref(), Some("shop"));
 }
 
+// contract-test: supporting surface=gui.web assertions=conversation-routing.target.belongs
+#[test]
+fn a_named_earlier_card_wins_over_a_new_one() {
+    let mut back = decision("new", 0.7);
+    back.correct_target = choice("card-1", 0.65);
+    let part = only(resolve(
+        &context("Einstein again, had he children?"),
+        Some(&back),
+    ));
+    assert_eq!(part.card_id.as_deref(), Some("einstein"));
+    assert_eq!(part.change, Change::Moves);
+
+    // Hardly named: a new card, which is easy to correct.
+    back.correct_target = choice("card-1", 0.55);
+    let part = only(resolve(&context("Who else won it?"), Some(&back)));
+    assert_eq!(part.target, Target::New);
+
+    // The open card and the conversation itself keep what is theirs.
+    for (target, expected) in [
+        ("current", Target::Card),
+        ("conversation", Target::Conversation),
+    ] {
+        let mut own = decision(target, 0.9);
+        own.correct_target = choice("card-1", 0.9);
+        let part = only(resolve(&context("And his wife?"), Some(&own)));
+        assert_eq!(part.target, expected);
+        assert_ne!(part.card_id.as_deref(), Some("einstein"));
+    }
+}
+
+// contract-test: supporting surface=gui.web assertions=conversation-routing.target.no-guess-writes
+#[test]
+fn a_card_whose_title_was_not_said_is_no_named_card() {
+    let mut who = decision("new", 0.6);
+    who.correct_target = choice("card-1", 0.95);
+    let mut other = context("Who was Marie Curie?");
+    other.cards[0].named = false;
+    assert_eq!(only(resolve(&other, Some(&who))).target, Target::New);
+    who.changes_work.noul = 0.9;
+    asks(resolve(&other, Some(&who)));
+}
+
+// contract-test: supporting surface=gui.web assertions=conversation-routing.target.no-guess-writes
+#[test]
+fn a_sentence_that_hardly_follows_up_leaves_the_open_card() {
+    let mut weak = decision("current", 0.55);
+    let weather = context("What will the weather be like tomorrow?");
+    assert_eq!(only(resolve(&weather, Some(&weak))).target, Target::New);
+    weak.changes_work.noul = 0.9;
+    asks(resolve(&context("Make it modern"), Some(&weak)));
+}
+
+// contract-test: supporting surface=gui.web assertions=conversation-routing.target.no-guess-writes,conversation-routing.target.amends-last
+#[test]
+fn a_sentence_about_someone_else_leaves_the_open_card_unless_it_changes_the_request() {
+    let mut paris = context("How many people live in Paris?");
+    paris.names_others = true;
+    let mut stays = decision("current", 0.95);
+    assert_eq!(only(resolve(&paris, Some(&stays))).target, Target::New);
+    stays.amends = Some(Noul { noul: 0.9 });
+    let part = only(resolve(&paris, Some(&stays)));
+    assert_eq!(part.card_id.as_deref(), Some("moon"));
+}
+
+// contract-test: supporting surface=gui.web assertions=conversation-routing.target.no-guess-writes
+#[test]
+fn changing_a_named_card_needs_more_than_naming_it() {
+    let mut change = decision("new", 0.6);
+    change.changes_work = Noul { noul: 0.9 };
+    change.correct_target = choice("card-2", 0.85);
+    let part = only(resolve(
+        &context("Make the bakery logo blue"),
+        Some(&change),
+    ));
+    assert_eq!(part.card_id.as_deref(), Some("bakery"));
+
+    change.correct_target = choice("card-2", 0.7);
+    asks(resolve(
+        &context("Make the bakery thing modern"),
+        Some(&change),
+    ));
+}
+
 // contract-test: supporting surface=gui.web assertions=conversation-routing.target.no-guess-writes
 #[test]
 fn a_guess_never_writes_into_another_card() {
@@ -88,8 +182,8 @@ fn a_guess_never_writes_into_another_card() {
     );
     guess.changes_work.noul = 0.9;
     assert_eq!(
-        resolve(&context("Make it bigger"), Some(&guess)),
-        Route::Ask
+        asks(resolve(&context("Make it bigger"), Some(&guess))),
+        ["bakery"]
     );
 }
 
@@ -101,7 +195,7 @@ fn changing_another_card_needs_more_certainty_than_opening_it() {
     assert_eq!(opened.card_id.as_deref(), Some("bakery"));
     likely.changes_work.noul = 0.9;
     let change = context("The bakery one should look modern");
-    assert_eq!(resolve(&change, Some(&likely)), Route::Ask);
+    assert_eq!(asks(resolve(&change, Some(&likely))), ["bakery"]);
     likely.target.confidence = 0.75;
     let changed = only(resolve(&change, Some(&likely)));
     assert_eq!(changed.card_id.as_deref(), Some("bakery"));
@@ -116,10 +210,71 @@ fn an_unclear_sentence_asks_only_when_work_would_change() {
         Target::New
     );
     unclear.changes_work.noul = 0.9;
+    assert!(asks(resolve(&context("Make it blue"), Some(&unclear))).is_empty());
+}
+
+// contract-test: supporting surface=gui.web assertions=conversation-routing.target.no-guess-writes
+#[test]
+fn a_question_names_the_two_likeliest_cards_and_nothing_else() {
+    let mut unclear = decision("unclear", 0.4);
+    unclear.changes_work.noul = 0.9;
+    unclear.target.probabilities = [
+        ("unclear", 0.4),
+        ("card-2", 0.25),
+        ("current", 0.2),
+        ("card-1", 0.11),
+        ("card-9", 0.3),
+        ("new", 0.35),
+    ]
+    .map(|(key, sure)| (key.to_owned(), sure))
+    .into();
+    let blue = context("Make it blue");
+    assert_eq!(asks(resolve(&blue, Some(&unclear))), ["bakery", "moon"]);
+    unclear.target.probabilities.insert("card-2".into(), 0.05);
+    assert_eq!(asks(resolve(&blue, Some(&unclear))), ["moon", "einstein"]);
+}
+
+// contract-test: supporting surface=gui.web assertions=conversation-routing.target.amends-last
+#[test]
+fn a_changed_request_stays_with_the_request_it_changes() {
+    let people = context("No, for four people");
+    let mut amend = decision("new", 0.9);
+    amend.amends = Some(Noul { noul: 0.8 });
+    amend.changes_work.noul = 0.9;
+    // The model may take the "no" for a wrong card, too.
+    amend.correction.noul = 0.75;
+    let part = only(resolve(&people, Some(&amend)));
     assert_eq!(
-        resolve(&context("Make it blue"), Some(&unclear)),
-        Route::Ask
+        (part.card_id.as_deref(), part.change, part.text.as_str()),
+        (Some("moon"), Change::Stays, "No, for four people")
     );
+    amend.target = choice("unclear", 0.9);
+    let part = only(resolve(&people, Some(&amend)));
+    assert_eq!(part.card_id.as_deref(), Some("moon"));
+}
+
+// contract-test: supporting surface=gui.web assertions=conversation-routing.target.amends-last
+#[test]
+fn a_changed_request_never_overrules_a_named_card_or_a_wrong_card() {
+    let mut amend = decision("card-2", 0.9);
+    amend.amends = Some(Noul { noul: 0.8 });
+    let part = only(resolve(&context("The logo in blue, please"), Some(&amend)));
+    assert_eq!(part.card_id.as_deref(), Some("bakery"));
+
+    amend.target = choice("current", 0.9);
+    amend.correct_target = choice("card-1", 0.9);
+    amend.correction.noul = 0.75;
+    let part = only(resolve(&context("No, for Einstein"), Some(&amend)));
+    assert_eq!(
+        (part.card_id.as_deref(), part.change),
+        (Some("einstein"), Change::Corrected)
+    );
+
+    let mut first = context("No, for four people");
+    first.open_card = None;
+    let mut alone = decision("new", 0.9);
+    alone.amends = Some(Noul { noul: 0.9 });
+    assert_eq!(only(resolve(&first, Some(&alone))).target, Target::New);
 }
 
 // contract-test: supporting surface=gui.web assertions=conversation-routing.target.no-guess-writes
@@ -261,9 +416,13 @@ fn reads_the_models_raw_answers_and_refuses_misshapen_ones() {
     });
     let decision: Decision = serde_json::from_value(raw.clone()).expect("valid fixture");
     assert!(decision.split.is_none() && decision.halves.is_empty());
+    assert_eq!(decision.target.probabilities["new"], 0.8);
+    assert!(decision.amends.is_none());
+    raw["amends"] = serde_json::json!({"type": "noul", "noul": 0.4});
     raw["first-split-1"] = raw["target"].clone();
     let decision: Decision = serde_json::from_value(raw.clone()).expect("valid fixture");
     assert_eq!(decision.halves["first-split-1"].choice, "new");
+    assert_eq!(decision.amends, Some(Noul { noul: 0.4 }));
     raw["target"] = serde_json::json!({"noul": 1.0});
     assert!(serde_json::from_value::<Decision>(raw).is_err());
 }

@@ -16760,7 +16760,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 13
+  assertions: 14
   surfaces:
     web:
       status: not_run
@@ -16769,9 +16769,9 @@ features:
       assertions:
         passing: 0
         failing: 0
-        not_run: 9
+        not_run: 10
         missing: 4
-        counted: 13
+        counted: 14
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/real-inference-timeline-route.spec.ts
@@ -16780,9 +16780,10 @@ features:
       - frontend/apps/web_app/tests/voice-call-timeline-again.spec.ts
       key_unit_tests:
       - frontend/apps/web_app/src/routes/dev/timeline/lib/data/routing.svelte.test.ts
+      - frontend/apps/web_app/src/routes/dev/timeline/lib/data/routeSpoken.test.ts
       - frontend/packages/ui/src/services/__tests__/orchestratorConversation.test.ts
       - frontend/apps/web_app/src/routes/dev/timeline/lib/conversation/openChatDirect.test.ts
-      unit_test_files: 3
+      unit_test_files: 4
     apple:
       status: not_planned
       source: intent
@@ -16837,8 +16838,8 @@ features:
         passing: 3
         failing: 0
         not_run: 0
-        missing: 10
-        counted: 13
+        missing: 11
+        counted: 14
       key_tests: []
       e2e_tests: []
       key_unit_tests:

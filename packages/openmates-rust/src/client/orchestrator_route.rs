@@ -14,9 +14,17 @@ use std::collections::BTreeMap;
 pub const MAX_SPLITS: usize = 3;
 /// Below this confidence a choice of an existing card counts as a guess.
 const SURE_CARD: f64 = 0.5;
+/// A sentence stays in the card in Now only from here on. With hidden names a different subject
+/// can look a little like a follow-up; a needless new card is easier to correct.
+const SURE_STAYS: f64 = 0.7;
 /// Changing a card other than the open one needs more: asking once costs a second, a change in
 /// the wrong card costs trust. Measured with sentences that fit two cards equally well.
 const SURE_CHANGE_ELSEWHERE: f64 = 0.7;
+/// The model leans towards a new card when a sentence comes back to an earlier subject. Asked
+/// which card the sentence names, it is reliable; from here on that name decides.
+const SURE_NAMED: f64 = 0.6;
+/// The same for a sentence that changes the named card. Below it one question is asked.
+const SURE_NAMED_CHANGE: f64 = 0.8;
 /// A sentence is only split when the model is this sure that it holds two subjects.
 const SURE_SPLIT: f64 = 0.6;
 /// A project is a harmless choice (it can be changed later), so a weaker answer is enough.
@@ -24,6 +32,12 @@ const SURE_PROJECT: f64 = 0.3;
 const CHANGES_WORK: f64 = 0.6;
 /// High, because a correction takes the previous sentence out of its card.
 const IS_CORRECTION: f64 = 0.7;
+/// A changed request stays with the request it changes. Below this it is judged like any sentence.
+const AMENDS_LAST: f64 = 0.6;
+/// Most cards one short question names ("The logo or the website?").
+const MAX_CANDIDATES: usize = 2;
+/// A card the model finds less likely than this is not worth naming in a question.
+const WORTH_ASKING: f64 = 0.1;
 /// A follow-up refers back early ("When was he born?"). Later in a sentence the same word
 /// often refers to something named in the sentence itself ("Who was Newton, when did he ...").
 const REFERENCE_WITHIN_WORDS: usize = 4;
@@ -50,6 +64,9 @@ pub struct Choice {
     pub choice: String,
     /// How sure the model is, 0 to 1.
     pub confidence: f64,
+    /// How likely each option is; used only to name the cards of a question.
+    #[serde(default)]
+    pub probabilities: BTreeMap<String, f64>,
 }
 
 /// How strongly the model says yes to a question, 0 to 1.
@@ -67,7 +84,8 @@ pub struct Noul {
 pub struct Decision {
     /// Where the sentence belongs.
     pub target: Choice,
-    /// Which card a correction names.
+    /// Which of the other cards the sentence names: the right one of a correction, or the
+    /// earlier subject it comes back to.
     pub correct_target: Choice,
     /// Project of new work: `project-N`, `none`, or `general` for a question of general
     /// knowledge, which is never filed in a project.
@@ -76,6 +94,10 @@ pub struct Decision {
     pub changes_work: Noul,
     /// How strongly the sentence says that the previous one went to the wrong card.
     pub correction: Noul,
+    /// How strongly the sentence changes the request made just before it ("no, for four people").
+    /// Absent when no card was open, or from a server that does not ask it.
+    #[serde(default)]
+    pub amends: Option<Noul>,
     /// `one` or `split-N`; absent when the sentence has no place to split.
     #[serde(default)]
     pub split: Option<Choice>,
@@ -92,6 +114,10 @@ pub struct RouteCard {
     /// Project of the chat, when known.
     #[serde(default)]
     pub project_id: Option<String>,
+    /// True when the sentence says a telling word of the card's title. Judged on the device with
+    /// the real words: the model may see only stand-ins, which look alike for two people.
+    #[serde(default)]
+    pub named: bool,
 }
 
 /// What the device knows about the moment the sentence was said.
@@ -111,6 +137,10 @@ pub struct RouteContext {
     /// The project the person picked by hand; the default for new work.
     #[serde(default)]
     pub picked_project: Option<String>,
+    /// True when the sentence names hidden people or places and none of them belongs to the card
+    /// in Now. Only the device can tell: to the model one stand-in looks much like another.
+    #[serde(default)]
+    pub names_others: bool,
 }
 
 /// Kind of place a part goes to.
@@ -164,7 +194,10 @@ pub enum Route {
         parts: Vec<RoutePart>,
     },
     /// Ask one short question: a wrong choice would change existing work.
-    Ask,
+    Ask {
+        /// Chat ids of the cards that may be meant, the likelier one first; empty when none stands out.
+        candidates: Vec<String>,
+    },
 }
 
 /// Where one request belongs, before project and wording are added.
@@ -185,13 +218,14 @@ fn numbered<'a, T>(key: &str, prefix: &str, list: &'a [T]) -> Option<&'a T> {
 /// Reads one answer. An option that does not exist counts as unsure, never as some card.
 fn place<'a>(choice: &Choice, context: &'a RouteContext, changes_work: bool) -> Place<'a> {
     let sure = choice.confidence >= SURE_CARD;
+    let stays = choice.confidence >= SURE_STAYS;
     match choice.choice.as_str() {
         "new" => Place::New,
         "conversation" => Place::Conversation,
         "current" => match &context.open_card {
-            Some(_) if changes_work && !sure => Place::Unsure,
-            Some(card) => Place::Open(card),
-            None => Place::New,
+            Some(card) if stays && !context.names_others => Place::Open(card),
+            Some(_) if changes_work => Place::Unsure,
+            _ => Place::New,
         },
         key => match numbered(key, "card-", &context.cards) {
             Some(card) if sure && (!changes_work || choice.confidence >= SURE_CHANGE_ELSEWHERE) => {
@@ -202,6 +236,68 @@ fn place<'a>(choice: &Choice, context: &'a RouteContext, changes_work: bool) -> 
             _ => Place::New,
         },
     }
+}
+
+/// Where the whole sentence belongs. An earlier card that the sentence names wins over a new one.
+fn sentence_place<'a>(
+    decision: &Decision,
+    context: &'a RouteContext,
+    changes_work: bool,
+) -> Place<'a> {
+    let chosen = place(&decision.target, context, changes_work);
+    let named = &decision.correct_target;
+    let card = numbered(&named.choice, "card-", &context.cards);
+    let (Place::New | Place::Unsure, Some(card)) = (chosen, card) else {
+        return chosen;
+    };
+    let enough = if changes_work {
+        SURE_NAMED_CHANGE
+    } else {
+        SURE_NAMED
+    };
+    if card.named && named.confidence >= enough {
+        Place::Other(card)
+    } else if changes_work && named.confidence >= SURE_CARD {
+        Place::Unsure
+    } else {
+        chosen
+    }
+}
+
+/// Asks which card is meant, naming those the model found likely.
+fn ask(choice: &Choice, context: &RouteContext) -> Route {
+    let chosen = (choice.choice.clone(), choice.confidence);
+    let mut likely: Vec<(String, f64)> = if choice.probabilities.is_empty() {
+        vec![chosen]
+    } else {
+        choice.probabilities.clone().into_iter().collect()
+    };
+    likely.sort_by(|a, b| b.1.total_cmp(&a.1));
+    let candidates = likely
+        .iter()
+        .filter(|(_, sure)| *sure >= WORTH_ASKING)
+        .filter_map(|(key, _)| match key.as_str() {
+            "current" => context.open_card.as_ref(),
+            key => numbered(key, "card-", &context.cards),
+        })
+        .take(MAX_CANDIDATES)
+        .map(|card| card.chat_id.clone())
+        .collect();
+    Route::Ask { candidates }
+}
+
+/// The card of the request that this sentence changes, unless the sentence names another card.
+fn amended_card<'a>(decision: &Decision, context: &'a RouteContext) -> Option<&'a RouteCard> {
+    let amends = decision.amends?.noul;
+    let other = |found| matches!(found, Place::Other(_));
+    let wrong_card = decision.correction.noul >= IS_CORRECTION
+        && (decision.correction.noul > amends
+            || other(place(&decision.correct_target, context, true)));
+    let elsewhere = other(sentence_place(decision, context, true));
+    if amends < AMENDS_LAST || wrong_card || elsewhere {
+        return None;
+    }
+    context.open_card.as_ref()
 }
 
 fn project_of_new_work(decision: &Decision, context: &RouteContext) -> Option<String> {
@@ -256,13 +352,17 @@ fn two_parts(decision: &Decision, context: &RouteContext, changes_work: bool) ->
     let at = *numbered(&split.choice, "split-", &split_points(&context.message))?;
     let (first, second) = halves(&context.message, at)?;
     let answer = |half: &str| decision.halves.get(&format!("{half}-{}", split.choice));
-    let first_place = place(answer("first")?, context, changes_work);
-    let second_place = place(answer("second")?, context, changes_work);
+    let (first_answer, second_answer) = (answer("first")?, answer("second")?);
+    let first_place = place(first_answer, context, changes_work);
+    let second_place = place(second_answer, context, changes_work);
     if first_place == second_place && first_place != Place::New {
         return None;
     }
-    if first_place == Place::Unsure || second_place == Place::Unsure {
-        return Some(Route::Ask);
+    if first_place == Place::Unsure {
+        return Some(ask(first_answer, context));
+    }
+    if second_place == Place::Unsure {
+        return Some(ask(second_answer, context));
     }
     let project = project_of_new_work(decision, context);
     let parts = [(first_place, first), (second_place, second)]
@@ -300,7 +400,8 @@ pub fn resolve(context: &RouteContext, decision: Option<&Decision>) -> Route {
         return send(part(place, message, context.picked_project.clone(), false));
     };
     let project = project_of_new_work(decision, context);
-    if decision.correction.noul >= IS_CORRECTION {
+    let amended = amended_card(decision, context);
+    if amended.is_none() && decision.correction.noul >= IS_CORRECTION {
         return send(part(
             corrected_place(decision, context),
             message,
@@ -312,9 +413,12 @@ pub fn resolve(context: &RouteContext, decision: Option<&Decision>) -> Route {
     if let Some(route) = two_parts(decision, context, changes_work) {
         return route;
     }
-    let place = place(&decision.target, context, changes_work);
+    if let Some(card) = amended {
+        return send(part(Place::Open(card), message, None, false));
+    }
+    let place = sentence_place(decision, context, changes_work);
     if place == Place::Unsure {
-        return Route::Ask;
+        return ask(&decision.target, context);
     }
     send(part(place, message, project, false))
 }

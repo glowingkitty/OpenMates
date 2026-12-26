@@ -104,6 +104,20 @@ describe('orchestrator conversation', () => {
   });
 
   // contract-test: supporting surface=gui.web assertions=chat-awareness.consent.no-implicit-discovery
+  it('tells an open page that an earlier yes no longer counts when the server cannot say', () => {
+    localStorage.setItem('openmates_orchestrator_consent_chat', 'conversation');
+    const seen: unknown[] = [];
+    const stop = onOrchestratorConsent((consent) => seen.push(consent));
+    const tell = (payload: unknown) => {
+      for (const handler of [...(mocks.handlers.get('orchestrator_consent') ?? [])]) handler(payload);
+    };
+    tell(granted());
+    tell({ state: 'unavailable', orchestrator_chat_id: null, decided_at: null });
+    expect(seen).toEqual([{ state: 'granted', orchestratorChatId: 'conversation', decidedAt: 5 }, null]);
+    stop();
+  });
+
+  // contract-test: supporting surface=gui.web assertions=chat-awareness.consent.no-implicit-discovery
   it('keeps a stored yes when the answer to a read arrives first', async () => {
     mocks.answer = { state: 'unknown', orchestrator_chat_id: null, decided_at: null };
     const storing = setOrchestratorConsent('granted', 'conversation');
