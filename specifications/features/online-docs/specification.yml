@@ -16,7 +16,7 @@ scope:
     - Raw Markdown of every page and one index for agents.
     - Old addresses of the documentation lead to the new pages.
   excludes:
-    - The look of the API reference at /docs/api. Its program comes with the app, and it sends only the part of a key before the dot.
+    - The look of the API reference at /docs/api. Its program comes with the app, and it sends only the part of a key before the dot. The page always has light colours, because the forms have no dark version.
     - Documents for people who work on the code; they stay in the repository and are not online.
 
 assertions:

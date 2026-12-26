@@ -37,7 +37,7 @@ test.describe('Documentation page links', () => {
 
 test.describe('Forms for the REST interface', () => {
 	// contract-test: direct surface=gui.web assertions=online-docs.claims.from-code
-	test('only the first part of a key is sent, and no other server is asked for the forms', async ({ page }) => {
+	test('only the first part of a key is sent, and no other server is asked for the forms', async ({ page }, testInfo) => {
 		const elsewhere: string[] = [];
 		const sent: string[] = [];
 		page.on('request', (request) => {
@@ -60,7 +60,10 @@ test.describe('Forms for the REST interface', () => {
 			if (key) sent.push(key);
 			await route.fulfill({ json: {}, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
 		});
+		await page.emulateMedia({ colorScheme: 'dark' });
 		await page.goto('/docs/api');
+		await expect(page.getByRole('heading', { name: 'API Reference' })).toHaveCSS('color', 'rgb(17, 24, 39)');
+		await expect(page.getByTestId('api-forms')).toHaveCSS('background-color', 'rgb(255, 255, 255)');
 		const forms = page.locator('#swagger-container');
 		await forms.getByRole('button', { name: 'Authorize' }).first().click();
 		await forms.locator('.modal-ux input').fill('first-part.second-part'); // playwright-determinism: allow (Swagger UI has no test ids)
@@ -70,6 +73,7 @@ test.describe('Forms for the REST interface', () => {
 		await forms.getByRole('button', { name: 'Try it out' }).click();
 		await forms.getByRole('button', { name: 'Execute' }).click();
 		await expect.poll(() => sent).toEqual(['Bearer first-part']);
+		await testInfo.attach('forms-dark', { body: await page.screenshot(), contentType: 'image/png' });
 		expect(elsewhere).toEqual([]);
 	});
 });

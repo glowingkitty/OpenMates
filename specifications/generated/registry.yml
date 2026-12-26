@@ -1034,7 +1034,7 @@ specifications:
     version: 1
     status: draft
     path: features/online-docs
-    fingerprint: 96d37c409d9b497baca53a557bf720c2b152b23234fdf4acae03ccb38bae6cd2
+    fingerprint: 3824976a2b4bfd16d5241a705c209f814039ba6e4b4415ce334cb0a51aa430b2
     required_applies_to:
     - gui.web
   feature.pdf-processing:
