@@ -10,7 +10,7 @@ export {};
  */
 
 const { test, expect } = require('./helpers/cookie-audit');
-const { openSignupInterface } = require('./helpers/chat-test-helpers');
+const { openTimelineLogin } = require('./helpers/timeline-signup');
 const { getE2EDebugUrl, setToggleChecked } = require('./signup-flow-helpers');
 
 type FreeTestingPromotion = {
@@ -52,7 +52,7 @@ async function openSignupBasics(page: any, path: string = '/') {
     });
     await page.goto(getE2EDebugUrl(path));
 	await page.waitForLoadState('load');
-	await openSignupInterface(page, 30000);
+	await openTimelineLogin(page);
 
 	const loginTabs = page.getByTestId('login-tabs');
 	await expect(loginTabs).toBeVisible({ timeout: 10000 });
@@ -73,8 +73,8 @@ test('signup basics shows Free credits for testing while promotion is active', a
 
 	await openSignupBasics(page);
 
-	await expect(page.getByText('Free credits for testing')).toBeVisible();
-	await expect(page.getByText('Pay per use')).toHaveCount(0);
+	await expect(page.getByTestId('signup-modal').getByText('Free credits for testing')).toBeVisible();
+	await expect(page.getByTestId('signup-modal').getByText('Pay per use')).toHaveCount(0);
 });
 
 // contract-test: supporting surface=gui.web assertions=billing.purchase.provider-routing
@@ -83,8 +83,8 @@ test('signup basics falls back to Pay per use when promotion is inactive', async
 
 	await openSignupBasics(page);
 
-	await expect(page.getByText('Pay per use')).toBeVisible();
-	await expect(page.getByText('Free credits for testing')).toHaveCount(0);
+	await expect(page.getByTestId('signup-modal').getByText('Pay per use')).toBeVisible();
+	await expect(page.getByTestId('signup-modal').getByText('Free credits for testing')).toHaveCount(0);
 });
 
 // contract-test: supporting surface=gui.web assertions=billing.purchase.provider-routing,auth.password.versioned-protection
@@ -130,8 +130,8 @@ test('gift-card signup hides Free credits claim and sends pending code to passwo
 
 	await openSignupBasics(page, `/#gift-card=${giftCardCode}`);
 
-	await expect(page.getByText('Pay per use')).toBeVisible();
-	await expect(page.getByText('Free credits for testing')).toHaveCount(0);
+	await expect(page.getByTestId('signup-modal').getByText('Pay per use')).toBeVisible();
+	await expect(page.getByTestId('signup-modal').getByText('Free credits for testing')).toHaveCount(0);
 	await expect
 		.poll(() => page.evaluate(() => sessionStorage.getItem('pending_gift_card_code')), { timeout: 5000 })
 		.toBe(giftCardCode);

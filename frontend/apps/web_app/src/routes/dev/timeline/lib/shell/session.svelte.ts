@@ -25,6 +25,7 @@ import {
 	resetForcedLogoutInProgress,
 	chatSyncService
 } from '@repo/ui';
+import { giftCodeOf, keepGiftCode } from './giftLink';
 import { signupStepOf } from './signupLink';
 import { currentSignupStep, getStepFromPath, isInSignupProcess, isSignupPath, primeSignupLocation } from '@openmates/ui/src/stores/signupState';
 import { bindAccountCore } from './accountCore';
@@ -115,6 +116,8 @@ async function finishSignup(): Promise<void> {
 	if (!(await readDeviceChoices())) return refuse();
 	await cryptoReady;
 	if (session.phase === 'signedIn') return;
+	// The sign-up redeems the gift card it was opened with; its link would offer the used card again.
+	if (giftCodeOf(location.hash)) history.replaceState(history.state, '', location.pathname + location.search);
 	session.error = null;
 	visitor.here = false;
 	session.phase = 'signedIn';
@@ -139,6 +142,8 @@ async function resumeSignup(lastOpened: string | undefined): Promise<boolean> {
 export async function boot(): Promise<void> {
 	watchSignup();
 	enterTimeline();
+	// Kept before the sign-up can be opened: it shows what a gift card changes and redeems it.
+	keepGiftCode(location.hash);
 	session.phase = 'checking';
 	session.error = null;
 	session.confirmed = false;

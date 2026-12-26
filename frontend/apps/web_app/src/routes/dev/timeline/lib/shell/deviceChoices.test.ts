@@ -7,7 +7,7 @@ const app = vi.hoisted(() => {
 	vi.stubGlobal('$state', <T>(value: T): T => value);
 	// The start reads the address of the page; here it names nothing.
 	vi.stubGlobal('location', { hash: '', pathname: '/', search: '' });
-	return { order: [] as string[], saved: null as unknown, key: true as boolean, guests: false as boolean, leaves: false as boolean, wrote: 0, answer: null as Promise<boolean> | null };
+	return { order: [] as string[], saved: null as unknown, key: true as boolean, guests: false as boolean, leaves: false as boolean, wrote: 0, answer: null as Promise<boolean> | null, gift: vi.fn(), address: vi.fn() };
 });
 const profile = writable<Record<string, unknown>>({});
 const auth = writable({ isInitialized: true, isAuthenticated: true });
@@ -32,6 +32,7 @@ vi.mock('@openmates/ui/src/services/userDB', () => ({
 	}
 }));
 vi.mock('@openmates/ui/src/stores/signupState', () => ({ isInSignupProcess: writable(false) }));
+vi.mock('@openmates/ui/src/stores/serverStatusStore', () => ({ markPendingGiftCardRedemption: app.gift }));
 vi.mock('./mayVisit', () => ({ mayVisit: async () => app.guests }));
 vi.mock('./accountCore', () => ({ bindAccountCore: vi.fn() }));
 vi.mock('@repo/ui', () => {
@@ -90,6 +91,10 @@ beforeEach(() => {
 	app.leaves = false;
 	profile.set({});
 	isInSignupProcess.set(false);
+	location.hash = '';
+	app.gift.mockClear();
+	app.address.mockClear();
+	vi.stubGlobal('history', { state: null, replaceState: app.address });
 	vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
 
@@ -208,6 +213,28 @@ it('after a sign-up nobody gets in while the choices cannot be read', async () =
 	await vi.waitFor(() => expect(session.error).toBe(CHOICES_UNREAD));
 	expect(session.phase).toBe('signedOut');
 	expect(rules).toThrow();
+});
+
+it('a gift card is kept before the sign-up, whose end takes its link out of the address', async () => {
+	location.hash = '#gift-card=AB23-CDEF-4567';
+	await signingUp();
+	expect(app.gift).toHaveBeenCalledExactlyOnceWith('AB23-CDEF-4567');
+	expect(app.address).not.toHaveBeenCalled();
+	isInSignupProcess.set(false);
+	signIn();
+	await vi.waitFor(() => expect(session.phase).toBe('signedIn'));
+	expect(app.address).toHaveBeenCalledExactlyOnceWith(null, '', '/');
+});
+
+it('a login leaves the link of a gift card in the address, where the page for redeeming finds it', async () => {
+	location.hash = '#gift-card=AB23-CDEF-4567';
+	app.key = false;
+	await boot();
+	app.key = true;
+	await loginSucceeded({ user: { id: 'u' } });
+	expect(session.phase).toBe('signedIn');
+	expect(app.gift).toHaveBeenCalledOnce();
+	expect(app.address).not.toHaveBeenCalled();
 });
 
 it('with an account nobody is a visitor', async () => {

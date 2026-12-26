@@ -23,6 +23,7 @@
 	import { readLink } from '../input/linkDraft.svelte';
 	import { prefillOutput, prefillWords } from '../input/prefill';
 	import { askLogin, session } from './session.svelte';
+	import { keepGiftCode } from './giftLink';
 	import { follow, openProject, openSettings, targetOf } from './links';
 	import { watchMenuScroll, type MenuScroll } from './menuScroll';
 
@@ -72,8 +73,9 @@
 		}
 		const target = targetOf(location.hash);
 		if (!target) return;
-		// A pairing link waits in the address until an account is signed in; it opens then.
-		if (target.kind === 'pair' && session.phase !== 'signedIn') {
+		// A pairing link and a gift card wait in the address until an account is signed in; they open then.
+		if ((target.kind === 'pair' || target.kind === 'gift') && session.phase !== 'signedIn') {
+			keepGiftCode(location.hash);
 			// A visitor is asked to sign in; the link stays in the address and opens after it.
 			if (session.phase === 'visiting') askLogin();
 			return;

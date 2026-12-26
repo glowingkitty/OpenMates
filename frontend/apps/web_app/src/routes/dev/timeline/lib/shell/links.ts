@@ -5,13 +5,13 @@
  * says so in one line.
  */
 import { parseDeepLink } from '@openmates/ui/src/services/deepLinkHandler';
-import { markPendingGiftCardRedemption } from '@openmates/ui/src/stores/serverStatusStore';
 import { pendingPairToken } from '@openmates/ui/src/stores/pairSessionStore';
 import { go, openChatOf } from '../core/nav.svelte';
 import { openAppPage } from '../settings/appPage';
 import { findPage } from '../settings/pageList';
 import { PAGES } from '../settings/pages/list';
 import { settingsPlace } from '../settings/place.svelte';
+import { giftCodeOf, keepGiftCode } from './giftLink';
 import { runPlace } from '../workflows/runPlace.svelte';
 
 export type Target =
@@ -26,9 +26,6 @@ export type Target =
 	| { kind: 'pair'; token: string }
 	/** An address that names nothing that can be opened (a gift card code that is none): said in one line. */
 	| { kind: 'none' };
-
-/** The code of a gift card as it is printed: three groups of four, without 0, 1, I, O. */
-const GIFT_CODE = /^[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}-[A-HJ-NP-Z2-9]{4}$/;
 
 const param = (hash: string, name: string): string | null => new URLSearchParams(hash.replace(/^#\/?/, '')).get(name);
 
@@ -50,10 +47,8 @@ export function targetOf(hash: string): Target | undefined {
 	if (plain === '#running-chats') return { kind: 'view', view: 'timeline' };
 	// What the apps workspace of the old app showed is the Apps page of Settings here.
 	if (/^#apps(\/|&|$)/.test(plain)) return { kind: 'settings', page: 'apps' };
-	if (plain.startsWith('#gift-card=')) {
-		const code = decodeURIComponent(plain.slice('#gift-card='.length).split('&')[0]).toUpperCase();
-		return GIFT_CODE.test(code) ? { kind: 'gift', code } : { kind: 'none' };
-	}
+	const gift = giftCodeOf(plain);
+	if (gift !== undefined) return gift ? { kind: 'gift', code: gift } : { kind: 'none' };
 	const link = parseDeepLink(plain);
 	if (link?.type === 'settings') return { kind: 'settings', page: String(link.data.path) };
 	if (link?.type === 'pair') return { kind: 'pair', token: String(link.data.token) };
@@ -94,7 +89,7 @@ export function follow(target: Target): void {
 	} else if (target.kind === 'view') go({ view: target.view, open: null });
 	else if (target.kind === 'task') go({ view: 'task', taskId: target.id, open: null });
 	else if (target.kind === 'gift') {
-		markPendingGiftCardRedemption(target.code);
+		keepGiftCode(`#gift-card=${target.code}`);
 		openSettings('billing/gift-cards/redeem');
 	} else if (target.kind === 'pair') {
 		// The person still presses "allow" and passes the second check on that page; nothing is allowed here.
