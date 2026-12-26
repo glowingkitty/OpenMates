@@ -162,6 +162,8 @@
 		margin-bottom: calc(var(--u) * 8);
 	}
 	.ip :global(.emoji) {
+		/* Else a device may take a symbol from a font that has only its outline: a full moon was an empty circle. */
+		font-family: 'Apple Color Emoji', 'Segoe UI Emoji', 'Noto Color Emoji', var(--font-primary), sans-serif;
 		font-size: calc(var(--u) * var(--fs, 60));
 		line-height: 1.1;
 		letter-spacing: 0;

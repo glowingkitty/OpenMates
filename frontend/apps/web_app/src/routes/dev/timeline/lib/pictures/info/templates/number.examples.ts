@@ -48,6 +48,15 @@ export const tightUnit: NumberInfo = {
 	emoji: '🏔️'
 };
 
+/** A symbol that some fonts have only as an outline. */
+export const tightMoon: NumberInfo = {
+	template: 'number',
+	lang: 'en',
+	title: 'Distance to the Moon',
+	value: '384,400 km',
+	emoji: '🌕'
+};
+
 /** In the order of time: the number that was asked for is the last one. */
 export const tightMonths: NumberInfo = {
 	template: 'number',

@@ -131,6 +131,34 @@ test('words of the usual length stand whole on the small cards', async ({ page }
 });
 
 // contract-test: tooling
+test('a symbol is a coloured picture, never the outline a plain font has for it', async ({ page }, testInfo) => {
+	await page.setViewportSize({ width: 1130, height: 900 });
+	await page.goto('/dev/timeline/pictures?template=number&set=tightMoon');
+	const example = page.locator('[data-example]').first();
+	await expect(example).toBeVisible({ timeout: 120_000 });
+	await page.evaluate(() => document.fonts.ready.then(() => undefined));
+	await testInfo.attach('symbol-moon', { body: await example.screenshot(), contentType: 'image/png' });
+	// Written in red: a symbol from a plain font has no other colour then.
+	const plain = await page.evaluate(() => {
+		const symbol = document.querySelector('[data-testid=tl-info] .emoji');
+		if (!symbol) return ['no symbol'];
+		const family = getComputedStyle(symbol).fontFamily;
+		return [symbol.textContent ?? '', '\u2600', '\u2764', '\u2708'].filter((sign) => {
+			const canvas = document.createElement('canvas');
+			canvas.width = canvas.height = 90;
+			const pen = canvas.getContext('2d');
+			if (!pen) return true;
+			pen.font = `60px ${family}`;
+			pen.fillStyle = '#f00';
+			pen.fillText(sign, 5, 65);
+			const dots = pen.getImageData(0, 0, 90, 90).data;
+			return !dots.some((_, i) => i % 4 === 0 && dots[i + 3] > 200 && dots[i + 1] + dots[i + 2] > 60);
+		});
+	});
+	expect(plain).toEqual([]);
+});
+
+// contract-test: tooling
 test('the first words of every large picture are seen whole in the height of a usual laptop', async ({ page }, testInfo) => {
 	test.setTimeout(240_000);
 	// Between the title and the buttons, at 1440 by 900 and at 1280 by 800; the last 130 px of it fade.
