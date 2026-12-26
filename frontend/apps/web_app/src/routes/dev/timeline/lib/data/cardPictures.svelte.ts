@@ -20,6 +20,7 @@ import { chatDB, chatSyncService } from '@repo/ui';
 import { isRawChatErrorMessage } from '@openmates/ui/src/components/chatHistoryFocusMerge';
 import { createImageUrlOwner } from '@openmates/ui/src/components/embeds/images/imageEmbedCrypto';
 import { resolveEmbed, resolveEmbedForOpen } from '@openmates/ui/src/services/embedResolver';
+import type { AIMessageUpdatePayload } from '@openmates/ui/src/types/chat';
 import { MAX_WIDTH_PREVIEW_THUMBNAIL, proxyImage } from '@openmates/ui/src/utils/imageProxy';
 import { answersNewestFirst, embedIdsOf, isVisual, openEmbed, wordsOf, type AnswerMessage, type EmbedReader, type OpenedEmbed } from '../card/result';
 import { writtenEmbeds } from '../chat/words';
@@ -797,6 +798,11 @@ function listen(): void {
 	if (listening) return;
 	listening = true;
 	for (const name of ['embedUpdated', 'chatUpdated']) chatSyncService.addEventListener(name, arrived);
+	chatSyncService.addEventListener('aiMessageChunk', (event) => {
+		if (import.meta.env.VITE_TIMELINE_CARDS !== '1') return;
+		const chunk = (event as CustomEvent<AIMessageUpdatePayload>).detail;
+		import('./checkAhead').then(({ checkAhead }) => checkAhead(chunk)).catch((error) => console.warn('[timeline] The early check could not be loaded', error));
+	});
 }
 
 const observers = new WeakMap<Element | Document, IntersectionObserver>();

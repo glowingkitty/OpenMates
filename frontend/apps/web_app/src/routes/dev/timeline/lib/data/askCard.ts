@@ -54,13 +54,15 @@ export const cardsSwitchedOn = (): boolean => import.meta.env.VITE_TIMELINE_CARD
 
 type Stopped = Extract<CardReply, { status: 'stopped' }>;
 type Kind = 'new_answer' | 'older_chat';
-const kindOf = (question: CardQuestion): Kind => (question.answerId ? 'new_answer' : 'older_chat');
+const kindOf = (question: Pick<CardQuestion, 'answerId'>): Kind => (question.answerId ? 'new_answer' : 'older_chat');
 /** Set once the server said that there are no more at all. */
 let stopped: Stopped | null = null;
 /** The kinds whose own limit is reached, or that are off for this account. */
 const reached = new Map<Kind, Stopped>();
 /** The kinds the server makes for this account; asked once per account and kind, without any text. */
 const allowed = new Set<Kind>();
+/** The same for a check that begins early (checkAhead.ts); null until it is asked, or when nobody answered. */
+let made: Promise<boolean> | null = null;
 let olderAskedAt = -Infinity;
 /** Changes with the account; what was asked for another one is dropped. */
 let account = 0;
@@ -72,6 +74,7 @@ function begin(): void {
 	stopped = null;
 	reached.clear();
 	allowed.clear();
+	made = null;
 	olderAskedAt = -Infinity;
 	running.abort();
 	running = new AbortController();
@@ -98,6 +101,39 @@ export function askCard(question: CardQuestion, signal: AbortSignal): Promise<Ca
 	});
 	queue = turn.catch(() => undefined);
 	return turn;
+}
+
+/**
+ * Whether the server makes cards of new answers for this account, asked without any text and once per
+ * account. For what is only worth doing then; every request is still answered on its own.
+ */
+export function cardsAreMade(question: Omit<CardQuestion, 'messages'> & { answerId: string }): Promise<boolean> {
+	if (made) return made;
+	const mine = account;
+	const { signal } = running;
+	const gone = (): boolean => signal.aborted || mine !== account;
+	const turn = queue.then(async (): Promise<boolean | null> => {
+		if (gone() || !cardsSwitchedOn() || stopped) return false;
+		if (allowed.has(kindOf(question))) return true;
+		const connection = webSocketService.getConnectionForSend();
+		if (!connection) return null;
+		const reply = await askFirst({ ...question, messages: [] }, connection, signal, gone);
+		// A chat that has just begun may be unknown to the server yet; that says nothing about the account.
+		return !reply || reply.status === 'skipped' ? !gone() : reply.status === 'failed' ? null : false;
+	});
+	queue = turn.catch(() => undefined);
+	const answer = turn.then(
+		(known) => {
+			if (known === null && made === answer) made = null;
+			return known === true;
+		},
+		(error) => {
+			if (made === answer) made = null;
+			throw error;
+		}
+	);
+	made = answer;
+	return answer;
 }
 
 /** Newest first until the server's limits are reached; what is too long alone loses its end. */
@@ -173,31 +209,40 @@ async function pauseForOlderChats(signal: AbortSignal): Promise<void> {
 	olderAskedAt = performance.now();
 }
 
+const unsent: Extract<CardReply, { status: 'failed' }> = { status: 'failed', reason: 'unavailable', retry: true, left: null };
+
+const frameOf = ({ chatId, answerId, language, retry }: CardQuestion, requestId: string, sent: CardText[], receipt?: PrivacySendReceipt): Record<string, unknown> => ({
+	request_id: requestId,
+	chat_id: chatId,
+	...(answerId ? { answer_id: answerId } : {}),
+	...(receipt ? { turn_id: requestId, privacy_receipt_id: receipt.receiptId, privacy_generation: receipt.generation } : {}),
+	retry: retry === true,
+	language,
+	messages: sent
+});
+
+/** The first question of an account, without any text; null when the text may follow. */
+async function askFirst(question: CardQuestion, connection: object, signal: AbortSignal, gone: () => boolean): Promise<CardReply | null> {
+	const first = await exchange(frameOf(question, crypto.randomUUID(), []), connection, signal, FIRST_ANSWER_TIMEOUT_MS);
+	if (gone()) return skipped('cancelled');
+	if (!first && webSocketService.getConnectionForSend() !== connection) return unsent;
+	if (!first) return remember(question, { status: 'stopped', reason: 'not_there', left: null });
+	const reply = readReply(first, question.chatId);
+	if (reply.status !== 'skipped') return remember(question, reply);
+	// Every other reason is about this chat, such as one that is shared.
+	if (reply.reason !== 'no_text') return reply;
+	allowed.add(kindOf(question));
+	return null;
+}
+
 async function ask(question: CardQuestion, signal: AbortSignal, gone: () => boolean): Promise<CardReply> {
-	const { chatId, answerId, messages, language, retry } = question;
-	const frame = (requestId: string, sent: CardText[], receipt?: PrivacySendReceipt): Record<string, unknown> => ({
-		request_id: requestId,
-		chat_id: chatId,
-		...(answerId ? { answer_id: answerId } : {}),
-		...(receipt ? { turn_id: requestId, privacy_receipt_id: receipt.receiptId, privacy_generation: receipt.generation } : {}),
-		retry: retry === true,
-		language,
-		messages: sent
-	});
-	const unsent: CardReply = { status: 'failed', reason: 'unavailable', retry: true, left: null };
+	const { chatId, answerId, messages } = question;
 	const connection = webSocketService.getConnectionForSend();
 	if (!connection) return unsent;
 	try {
 		if (!allowed.has(kindOf(question))) {
-			const first = await exchange(frame(crypto.randomUUID(), []), connection, signal, FIRST_ANSWER_TIMEOUT_MS);
-			if (gone()) return skipped('cancelled');
-			if (!first && webSocketService.getConnectionForSend() !== connection) return unsent;
-			if (!first) return remember(question, { status: 'stopped', reason: 'not_there', left: null });
-			const reply = readReply(first, chatId);
-			if (reply.status !== 'skipped') return remember(question, reply);
-			// Every other reason is about this chat, such as one that is shared.
-			if (reply.reason !== 'no_text') return reply;
-			allowed.add(kindOf(question));
+			const reply = await askFirst(question, connection, signal, gone);
+			if (reply) return reply;
 		}
 		if (!answerId) await pauseForOlderChats(signal);
 	} catch (error) {
@@ -221,7 +266,7 @@ async function ask(question: CardQuestion, signal: AbortSignal, gone: () => bool
 	if (gone()) return skipped('cancelled');
 
 	try {
-		const answer = await exchange(frame(requestId, sent, safe.receipt), safe.receipt.connection, signal);
+		const answer = await exchange(frameOf(question, requestId, sent, safe.receipt), safe.receipt.connection, signal);
 		if (gone()) return skipped('cancelled');
 		return answer ? remember(question, readReply(answer, chatId)) : { ...unsent, lost: true };
 	} catch (error) {

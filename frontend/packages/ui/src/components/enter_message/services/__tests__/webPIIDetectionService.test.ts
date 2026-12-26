@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'svelte/store';
-import { createWebPIIDocumentScanContext, createWebPIIScanContext, WEB_PII_DOCUMENT_BUDGET_MS, WEB_PII_MAX_ENHANCED_CHARS, WEB_PII_PREVIEW_STALL_MS, WEB_PII_SCAN_BUDGET_MS, detectPIIForWeb, WebPIIResetError, WebPIISupersededError, isWebPIIModelSupported, isWebPIIModelEnabled, preloadWebPIIDetector, resetWebPIIDetector, webPIIDetectorState } from '../webPIIDetectionService';
+import { checkWindowsAhead, createWebPIIDocumentScanContext, createWebPIIScanContext, WEB_PII_DOCUMENT_BUDGET_MS, WEB_PII_MAX_ENHANCED_CHARS, WEB_PII_PREVIEW_STALL_MS, WEB_PII_SCAN_BUDGET_MS, detectPIIForWeb, WebPIIResetError, WebPIISupersededError, isWebPIIModelSupported, isWebPIIModelEnabled, preloadWebPIIDetector, resetWebPIIDetector, webPIIDetectorState } from '../webPIIDetectionService';
 import * as basicDetector from '../piiDetectionService';
 import { buildWebPIIWindows } from '../webPIIWindows';
 
@@ -458,6 +458,150 @@ describe('browser PII runtime lifecycle', () => {
     worker.respond(1, { items: [{ label: 'GIVEN_NAME', original: 'Amina', start: 0, end: 5, confidence: 1 }] });
     expect((await refreshed!)[0].match).toBe('Amina');
     unsubscribe();
+  });
+
+  // contract-test: supporting surface=gui.web assertions=pii.web.local-bounded-inference
+  it('scans a growing text early and gives the same matches, looking only at the windows that are left', async () => {
+    const words = Array.from({ length: 40 }, (_, i) => i === 10 ? 'Amina' : `wort${i}`);
+    const text = words.join(' ');
+    const sliceOf = (window: { start: number; end: number }) => text.slice(window.start, window.end);
+    const windows = buildWebPIIWindows(text).map(sliceOf);
+    const loaded = preloadWebPIIDetector();
+    const worker = FakeWorker.workers[0];
+    await tick(); worker.respond(0); await loaded;
+    /** Answers everything the model is asked, like the model: only by the words of the window. */
+    let answered = 1;
+    const answerAll = async () => {
+      for (await tick(); answered < worker.messages.length; await tick()) {
+        const at = worker.messages[answered].text!.indexOf('Amina');
+        worker.respond(answered++, { items: at < 0 ? [] : [{ label: 'GIVEN_NAME', original: 'Amina', start: at, end: at + 5, confidence: 1 }] });
+      }
+    };
+    // Cut in the middle of a word: that window is not final and is left alone.
+    const early = checkWindowsAhead(['Hallo'], text.slice(0, text.indexOf('wort30') + 3));
+    await answerAll(); await early;
+    const scanned = () => worker.messages.filter(message => message.kind === 'scan').map(message => message.text);
+    expect(scanned()).toEqual(['Hallo', windows[0], windows[1]]);
+
+    const scan = detectPIIForWeb(text);
+    await answerAll();
+    expect((await scan).map(match => [match.match, match.startIndex])).toEqual([['Amina', text.indexOf('Amina')]]);
+    expect(scanned()).toEqual(['Hallo', ...windows]);
+
+    // Nothing is kept beyond a reset, such as signing out.
+    resetWebPIIDetector();
+    const again = detectPIIForWeb(windows[0]);
+    const next = FakeWorker.workers[1];
+    await tick(); next.respond(0); await tick();
+    expect(next.messages[1]).toMatchObject({ kind: 'scan', text: windows[0] });
+    next.respond(1);
+    await again;
+  });
+
+  // contract-test: supporting surface=gui.web assertions=pii.composer.detect-redact-exclude,pii.web.local-bounded-inference
+  it('finds the same details after an early scan, wherever the early text was cut and whatever changed since', async () => {
+    const names = ['Anna Maria Muster', 'Ada Example'];
+    /** Like the model: finds a name only when the window holds all of it. */
+    vi.spyOn(FakeWorker.prototype, 'postMessage').mockImplementation(function (this: FakeWorker, message) {
+      this.messages.push(message);
+      const items = names.flatMap(name => {
+        const at = message.text?.indexOf(name) ?? -1;
+        return at < 0 ? [] : [{ label: 'GIVEN_NAME', original: name, start: at, end: at + name.length, confidence: 1 }];
+      });
+      queueMicrotask(() => this.onmessage?.({ data: { id: message.id, items } }));
+    });
+    const found = async (text: string) => (await detectPIIForWeb(text)).map(match => [match.type, match.match, match.startIndex]);
+    const filler = (from: number, to: number) => Array.from({ length: to - from }, (_, i) => `wort${from + i}`).join(' ');
+    // Every place of the name relative to the windows, which begin every 8 words and are 16 long.
+    for (let place = 1; place < 26; place++) {
+      const text = `${filler(0, place)} ${names[0]} ${filler(place, 30)} ${names[1]}`;
+      resetWebPIIDetector();
+      const plain = await found(text);
+      expect(plain.map(match => match[1])).toEqual(names);
+      const at = text.indexOf(names[0]);
+      const cuts = [at + 2, at + 4, at + 7, at + 11, at + names[0].length, at + names[0].length + 3, text.length - 4, text.length];
+      for (const cut of cuts) {
+        resetWebPIIDetector();
+        await preloadWebPIIDetector();
+        await checkWindowsAhead([], text.slice(0, cut));
+        expect(await found(text)).toEqual(plain);
+      }
+      // The name was not there yet when the text was scanned early.
+      resetWebPIIDetector();
+      await preloadWebPIIDetector();
+      await checkWindowsAhead([], text.replace(names[0], 'eins zwei drei'));
+      expect(await found(text)).toEqual(plain);
+    }
+  });
+
+  // contract-test: supporting surface=gui.web assertions=pii.web.local-bounded-inference
+  it.each([
+    ['sign-out or another account', () => { preferences.ready(false); preferences.ready(true); }],
+    ['protection switched off and on', () => {
+      preferences.set({ masterEnabled: false, enhancedEnabled: true });
+      preferences.set({ masterEnabled: true, enhancedEnabled: true });
+    }],
+  ])('forgets everything scanned early after %s, also while it is still running', async (_, change) => {
+    let silent = false;
+    vi.spyOn(FakeWorker.prototype, 'postMessage').mockImplementation(function (this: FakeWorker, message) {
+      this.messages.push(message);
+      if (!silent || message.kind === 'load') queueMicrotask(() => this.onmessage?.({ data: { id: message.id, items: [] } }));
+    });
+    const text = Array.from({ length: 40 }, (_, i) => `wort${i}`).join(' ');
+    const windows = buildWebPIIWindows(text).length;
+    const scans = (worker: number) => FakeWorker.workers[worker].messages.filter(message => message.kind === 'scan').length;
+    await preloadWebPIIDetector();
+    await checkWindowsAhead([text], '');
+    expect(scans(0)).toBe(windows);
+    // Another early check is waiting for the model when the change happens.
+    silent = true;
+    const running = checkWindowsAhead([`andere ${text}`], '');
+    await tick();
+    expect(scans(0)).toBe(windows + 1);
+    change();
+    silent = false;
+    await preloadWebPIIDetector();
+    await running;
+    expect(scans(1)).toBe(0);
+    await detectPIIForWeb(text);
+    expect(scans(1)).toBe(windows);
+  });
+
+  // contract-test: supporting surface=gui.web assertions=pii.web.local-bounded-inference
+  it('remembers nothing of an ordinary check: the same text is scanned window by window every time', async () => {
+    vi.spyOn(FakeWorker.prototype, 'postMessage').mockImplementation(function (this: FakeWorker, message) {
+      this.messages.push(message);
+      queueMicrotask(() => this.onmessage?.({ data: { id: message.id, items: [] } }));
+    });
+    const text = Array.from({ length: 40 }, (_, i) => `wort${i}`).join(' ');
+    const windows = buildWebPIIWindows(text).map(({ start, end }) => text.slice(start, end));
+    for (let time = 0; time < 3; time++) await detectPIIForWeb(text);
+    const messages = FakeWorker.workers[0].messages.map(({ kind, text }) => kind === 'scan' ? text : kind);
+    expect(messages).toEqual(['load', ...windows, ...windows, ...windows]);
+  });
+
+  // contract-test: supporting surface=gui.web assertions=pii.composer.detect-redact-exclude,pii.web.local-bounded-inference
+  it('uses nothing scanned early once other details are asked for, and applies the own entries of the moment', async () => {
+    vi.spyOn(FakeWorker.prototype, 'postMessage').mockImplementation(function (this: FakeWorker, message) {
+      this.messages.push(message);
+      const asksForOrganisations = (message as { labels?: string[] }).labels?.includes('ORG');
+      const at = message.text?.indexOf('Musterwerk') ?? -1;
+      const items = asksForOrganisations && at >= 0 ? [{ label: 'ORG', original: 'Musterwerk', start: at, end: at + 10, confidence: 1 }] : [];
+      queueMicrotask(() => this.onmessage?.({ data: { id: message.id, items } }));
+    });
+    const text = Array.from({ length: 40 }, (_, i) => i === 12 ? 'Musterwerk' : `wort${i}`).join(' ');
+    const windows = buildWebPIIWindows(text).length;
+    const scans = () => FakeWorker.workers[0].messages.filter(message => message.kind === 'scan').length;
+    const own = { personalDataEntries: [{ id: 'own', textToHide: 'wort7', replaceWith: 'MY_WORD' }] };
+    await preloadWebPIIDetector();
+    await checkWindowsAhead([text], '');
+    expect(scans()).toBe(windows);
+
+    expect((await detectPIIForWeb(text, own)).map(match => match.match)).toEqual(['wort7']);
+    expect(scans()).toBe(windows);
+    preferences.set({ masterEnabled: true, enhancedEnabled: true, categories: { organisations: true } });
+    expect((await detectPIIForWeb(text, own)).map(match => match.match)).toEqual(['wort7', 'Musterwerk']);
+    expect(scans()).toBe(2 * windows);
   });
 
   // contract-test: supporting surface=gui.web assertions=pii.composer.detect-redact-exclude,pii.web.local-bounded-inference

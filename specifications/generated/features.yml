@@ -8463,6 +8463,7 @@ features:
       - frontend/apps/web_app/tests/components/audio-recording-compact-send.spec.ts
       - frontend/apps/web_app/tests/components/composer-local-pii.spec.ts
       - frontend/apps/web_app/tests/components/notification-grouping.spec.ts
+      - frontend/apps/web_app/tests/components/privacy-early-check.spec.ts
       - frontend/apps/web_app/tests/components/privacy-enhanced-pii.spec.ts
       - frontend/apps/web_app/tests/components/privacy-settings.spec.ts
       - frontend/apps/web_app/tests/components/read-only-message-pii-labels.spec.ts

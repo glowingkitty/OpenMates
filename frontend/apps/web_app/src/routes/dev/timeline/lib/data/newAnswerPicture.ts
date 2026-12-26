@@ -56,7 +56,7 @@ const worthAnother = (reply: CardReply, mine: boolean): boolean =>
 	(reply.status === 'failed' && reply.retry) || (mine && reply.status === 'skipped' && reply.reason === 'already_done');
 
 /** Whether the chat may be asked for at all, as far as this device knows; the server checks again. */
-async function mayAsk(chatId: string): Promise<boolean> {
+export async function mayAsk(chatId: string): Promise<boolean> {
 	const chat = await chatDB.getChat(chatId);
 	return mayKeep(chat) && !chat?.is_shared;
 }

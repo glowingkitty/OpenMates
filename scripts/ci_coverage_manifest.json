@@ -109,6 +109,7 @@
       "enabling_work": "Account-free bare composer and Privacy settings; real pinned local inference, persisted enhanced opt-out/basic fallback, brokered content-free licensing, self-hosted verified assets, native worker CSP network denial, offline warm inference and download recovery. No OpenMates chat inference, paid provider, backend or account credentials.",
       "specs": [
         "components/composer-local-pii.spec.ts",
+        "components/privacy-early-check.spec.ts",
         "components/privacy-enhanced-pii.spec.ts"
       ]
     },

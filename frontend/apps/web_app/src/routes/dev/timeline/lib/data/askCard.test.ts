@@ -32,7 +32,7 @@ vi.mock('@openmates/ui/src/services/preparedPrivacyForSend', () => ({
 vi.mock('../shell/environment', () => ({ usesProductionApi: h.production }));
 vi.mock('./accountScope', () => ({ onAccountChange: (forget: () => void) => void (h.accountChanged.run = forget) }));
 
-import { askCard, MAX_CHARACTERS, MAX_MESSAGES, OLDER_CHAT_PAUSE_MS, type CardQuestion } from './askCard';
+import { askCard, cardsAreMade, MAX_CHARACTERS, MAX_MESSAGES, OLDER_CHAT_PAUSE_MS, type CardQuestion } from './askCard';
 
 const CHAT = '11111111-1111-4111-8111-111111111111';
 const ANSWER = '22222222-2222-4222-8222-222222222222';
@@ -262,5 +262,32 @@ describe('what comes back', () => {
 		await one;
 		expect(await two).toMatchObject({ status: 'ready' });
 		expect(sent[1]).not.toHaveProperty('answer_id');
+	});
+});
+
+describe('whether pictures are made for the account', () => {
+	const { chatId, language } = question();
+	const about = { chatId, answerId: ANSWER, language };
+	it('is asked once and without text, and the next request needs no first question', async () => {
+		expect(await Promise.all([cardsAreMade(about), cardsAreMade(about)])).toEqual([true, true]);
+		expect(h.send).toHaveBeenCalledTimes(1);
+		expect(sent).toHaveLength(0);
+		expect(await askCard(question(), never)).toMatchObject({ status: 'ready' });
+		expect(h.send).toHaveBeenCalledTimes(2);
+	});
+	it('is no when the server makes none, and nothing more is asked', async () => {
+		first = { status: 'stopped', reason: 'switched_off' };
+		expect(await cardsAreMade(about)).toBe(false);
+		expect(await askCard(question(), never)).toMatchObject({ status: 'stopped' });
+		expect(h.send).toHaveBeenCalledTimes(1);
+	});
+	it('is asked again when nobody could be asked, and for another account', async () => {
+		h.connection.now = null;
+		expect(await cardsAreMade(about)).toBe(false);
+		h.connection.now = {};
+		expect(await cardsAreMade(about)).toBe(true);
+		h.accountChanged.run();
+		expect(await cardsAreMade(about)).toBe(true);
+		expect(h.send).toHaveBeenCalledTimes(2);
 	});
 });
