@@ -10,6 +10,7 @@ vi.mock('$app/navigation', () => ({ goto: vi.fn(), replaceState: vi.fn() }));
 // The runner does not find a file of the package by its name alone; this is the real one.
 vi.mock('@openmates/ui/src/services/deepLinkHandler', () => import('../../../../../../../../packages/ui/src/services/deepLinkHandler'));
 vi.mock('../core/nav.svelte', () => ({ go: h.go, openChatOf: h.openChatOf, glide: vi.fn() }));
+vi.mock('@openmates/ui/src/stores/serverStatusStore', () => ({ markPendingGiftCardRedemption: vi.fn() }));
 vi.mock('../settings/appPage', () => ({ openAppPage: h.openAppPage }));
 
 const { follow, openSettings, runTargetOf, targetOf } = await import('./links');
@@ -22,12 +23,22 @@ describe('the target of a link', () => {
 		expect(targetOf('#project-id=p%201')).toEqual({ kind: 'project', id: 'p 1' });
 		expect(targetOf('#settings/privacy')).toEqual({ kind: 'settings', page: 'privacy' });
 	});
-	it('leaves the chat of a team and the apps to the current app', () => {
-		expect(targetOf('#chat-id=c1&team-id=t1')?.kind).toBe('app');
-		expect(targetOf('#apps/all')?.kind).toBe('app');
+	it('opens the chat of a team and the apps here, never in the old app', () => {
+		expect(targetOf('#chat-id=c1&team-id=t1')).toEqual({ kind: 'chat', id: 'c1' });
+		expect(targetOf('#apps/all')).toEqual({ kind: 'settings', page: 'apps' });
+		expect(targetOf('#gift-card=nonsense')).toEqual({ kind: 'none' });
+		expect(targetOf('#gift-card=ABCD-EFGH-2345')).toEqual({ kind: 'gift', code: 'ABCD-EFGH-2345' });
+	});
+	it('knows the places of projects, tasks and workflows', () => {
+		expect(targetOf('#projects&quick-create=doc')).toEqual({ kind: 'view', view: 'projects' });
+		expect(targetOf('#tasks')).toEqual({ kind: 'view', view: 'tasks' });
+		expect(targetOf('#task-id=t1')).toEqual({ kind: 'task', id: 't1' });
+		expect(targetOf('#workflows')).toEqual({ kind: 'view', view: 'workflows' });
+		expect(targetOf('#workflow-id=w1&workflow-tab=runs&run-id=r1')).toEqual({ kind: 'run', workflowId: 'w1', runId: 'r1' });
+		expect(targetOf('#workflow-id=w1')).toEqual({ kind: 'workflow', id: 'w1' });
 	});
 	it('is nothing for any other address', () => {
-		expect(['', '#', '#top', '#signup/basics', '#pair=ABC123'].map(targetOf)).toEqual(Array(5).fill(undefined));
+		expect(['', '#', '#top'].map(targetOf)).toEqual(Array(3).fill(undefined));
 	});
 });
 
@@ -51,11 +62,13 @@ describe('following it', () => {
 		follow({ kind: 'project', id: 'p1' });
 		expect(h.go).toHaveBeenCalledWith({ view: 'project', projectId: 'p1', open: null });
 	});
-	it('opens the page of Settings that is here, every other one in the current app', () => {
+	it('opens a page of Settings in the new frame, every page of the current app included', () => {
 		openSettings('interface/font');
 		expect(h.go).toHaveBeenCalledWith({ view: 'settings', open: null }, expect.anything());
 		expect(h.openAppPage).not.toHaveBeenCalled();
+		h.go.mockClear();
 		openSettings('billing/buy-credits');
-		expect(h.openAppPage).toHaveBeenCalledWith('billing/buy-credits');
+		expect(h.go).toHaveBeenCalledWith({ view: 'settings', open: null }, expect.anything());
+		expect(h.openAppPage).not.toHaveBeenCalled();
 	});
 });

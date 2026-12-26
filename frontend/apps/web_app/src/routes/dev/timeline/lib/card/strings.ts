@@ -28,6 +28,7 @@ export const S = {
 	delete: 'Delete',
 	deleteConfirm: 'Delete this chat? This cannot be undone.',
 	actionFailed: 'That did not work',
+	notFound: 'This page does not exist.',
 	closeMenu: 'Close the menu',
 	share: 'Share',
 	closeSheet: 'Close',

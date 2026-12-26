@@ -64,10 +64,15 @@
 
 	function onHash(): void {
 		if (readLink(location.hash)) return;
+		if (location.hash.startsWith('#404=')) {
+			replaceState(location.pathname + location.search, page.state);
+			return showToast(S.notFound, true);
+		}
 		const target = targetOf(location.hash);
 		if (!target) return;
 		// Taken out of the address, so that the same link works a second time.
 		replaceState(location.pathname + location.search, page.state);
+		if (target.kind === 'none') return showToast(S.notFound, true);
 		follow(target);
 	}
 
@@ -103,7 +108,8 @@
 		);
 		on<{ text: string }>(window, 'docsMessagePrefill', ({ text }) => prefillWords(text));
 		on<{ output?: string }>(window, 'codeRunOutputFollowup', ({ output }) => prefillOutput(output ?? ''));
-		readLink(location.hash);
+		// A link that opened the page (mail, notification, shared page) is read once the interface stands.
+		onHash();
 		window.addEventListener('hashchange', onHash);
 		window.addEventListener('keydown', onKey, true);
 		// What was asked for before this page opened is not a press on it.
