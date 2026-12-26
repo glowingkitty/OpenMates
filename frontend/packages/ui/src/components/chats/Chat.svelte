@@ -2230,15 +2230,14 @@
           <div class="chat-content">
             <!-- Demo chats use plaintext title, regular chats use cached decrypted title -->
             <!-- CRITICAL: Never show "Untitled chat": generated title, else first message, else "Processing..." -->
-            <!-- Using {@html} to render HTML styling (e.g., OpenMates branding) -->
+            <!-- Shown as plain text -->
              <div class="chat-title-wrapper">
               {#if highlightedTitle}
                 <!-- Search result mode: use pre-highlighted HTML title (has <mark> tags for matched text) -->
                 <!-- eslint-disable-next-line svelte/no-at-html-tags -->
                 <span class="chat-title" data-testid="chat-title">{@html highlightedTitle}</span>
               {:else if displayChatTitle}
-                <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-                <span class="chat-title" data-testid="chat-title">{@html displayChatTitle}</span>
+                <span class="chat-title" data-testid="chat-title">{displayChatTitle}</span>
               {:else if isWaitingForTitle}
                 <!-- Show "Processing..." as title when waiting for metadata -->
                 <span class="chat-title processing-title" data-testid="chat-title">{$text('common.processing')}</span>

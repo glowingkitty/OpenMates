@@ -15,6 +15,7 @@ import {
   isLocalCodeDocPreviewRef,
   type EmbedData,
 } from "../../../../services/embedResolver";
+import { setCleanHtml } from "../../../../utils/cleanHtml";
 import { isExampleChat, resolveExampleFullscreenTarget } from "../../../../demo_chats/exampleChatStore";
 import {
   dispatchEmbedFullscreen,
@@ -815,7 +816,7 @@ export class GroupRenderer implements EmbedRenderer {
         decodedContent,
       );
       disposeEmbedTree(content, false);
-      content.innerHTML = itemHtml;
+      setCleanHtml(content, itemHtml);
       this.appendLearningModeShortenedNotice(content, decodedContent);
       return;
     }
@@ -976,7 +977,7 @@ export class GroupRenderer implements EmbedRenderer {
 
     console.debug("[GroupRenderer] Final HTML:", finalHtml);
     disposeEmbedTree(content, false);
-    content.innerHTML = finalHtml;
+    setCleanHtml(content, finalHtml);
     const groupWrapper = content.querySelector<HTMLElement>(
       `.${CSS.escape(baseType)}-preview-group`,
     );
@@ -3856,7 +3857,7 @@ export class GroupRenderer implements EmbedRenderer {
         decodedContent,
       );
       disposeEmbedTree(target, false);
-      target.innerHTML = fallbackHtml;
+      setCleanHtml(target, fallbackHtml);
       this.appendLearningModeShortenedNotice(target, decodedContent);
     }
   }
@@ -3989,7 +3990,7 @@ export class GroupRenderer implements EmbedRenderer {
         decodedContent,
       );
       disposeEmbedTree(target, false);
-      target.innerHTML = fallbackHtml;
+      setCleanHtml(target, fallbackHtml);
       this.appendLearningModeShortenedNotice(target, decodedContent);
     }
   }
@@ -4057,7 +4058,7 @@ export class GroupRenderer implements EmbedRenderer {
       console.error("[GroupRenderer] Error mounting NotebookEmbedPreview component:", error);
       const fallbackHtml = await this.renderNotebookItem(item, resolvedEmbedData, resolvedContent);
       disposeEmbedTree(target, false);
-      target.innerHTML = fallbackHtml;
+      setCleanHtml(target, fallbackHtml);
       this.appendLearningModeShortenedNotice(target, resolvedContent);
     }
   }
@@ -4179,7 +4180,7 @@ export class GroupRenderer implements EmbedRenderer {
         decodedContent,
       );
       disposeEmbedTree(content, false);
-      content.innerHTML = fallbackHtml;
+      setCleanHtml(content, fallbackHtml);
     }
   }
 
@@ -4225,7 +4226,7 @@ export class GroupRenderer implements EmbedRenderer {
     } catch (error) {
       console.error("[GroupRenderer] Error mounting CodeRepoEmbedPreview component:", error);
       disposeEmbedTree(content, false);
-      content.innerHTML = await this.renderCodeRepoItem(item, embedData, decodedContent);
+      setCleanHtml(content, await this.renderCodeRepoItem(item, embedData, decodedContent));
     }
   }
 
@@ -4300,7 +4301,7 @@ export class GroupRenderer implements EmbedRenderer {
           </div>
           <div class="embed-extended-preview">
             <div class="website-preview">
-              ${imageUrl ? `<img class="og-image" src="${imageUrl}" alt="Website preview" loading="lazy" onerror="this.style.display='none'" />` : ""}
+              ${imageUrl ? `<img class="og-image" src="${imageUrl}" alt="Website preview" loading="lazy" data-hide-on-error />` : ""}
               <div class="og-description">${displayDescription}</div>
             </div>
           </div>
@@ -4499,7 +4500,7 @@ export class GroupRenderer implements EmbedRenderer {
         decodedContent,
       );
       disposeEmbedTree(content, false);
-      content.innerHTML = fallbackHtml;
+      setCleanHtml(content, fallbackHtml);
     }
   }
 
@@ -4652,7 +4653,7 @@ export class GroupRenderer implements EmbedRenderer {
         decodedContent,
       );
       disposeEmbedTree(content, false);
-      content.innerHTML = fallbackHtml;
+      setCleanHtml(content, fallbackHtml);
     }
   }
 
@@ -4768,11 +4769,11 @@ export class GroupRenderer implements EmbedRenderer {
         error,
       );
       disposeEmbedTree(content, false);
-      content.innerHTML = await this.renderApplicationItem(
+      setCleanHtml(content, await this.renderApplicationItem(
         item,
         embedData,
         decodedContent,
-      );
+      ));
     }
   }
 
@@ -4874,7 +4875,7 @@ export class GroupRenderer implements EmbedRenderer {
         decodedContent,
       );
       disposeEmbedTree(content, false);
-      content.innerHTML = fallbackHtml;
+      setCleanHtml(content, fallbackHtml);
     }
   }
 
@@ -4978,7 +4979,7 @@ export class GroupRenderer implements EmbedRenderer {
         decodedContent,
       );
       disposeEmbedTree(content, false);
-      content.innerHTML = fallbackHtml;
+      setCleanHtml(content, fallbackHtml);
     }
   }
 
@@ -5167,7 +5168,7 @@ export class GroupRenderer implements EmbedRenderer {
         decodedContent,
       );
       disposeEmbedTree(target, false);
-      target.innerHTML = fallbackHtml;
+      setCleanHtml(target, fallbackHtml);
       this.appendLearningModeShortenedNotice(target, decodedContent);
     }
   }
@@ -5212,7 +5213,7 @@ export class GroupRenderer implements EmbedRenderer {
         <div class="embed-extended-preview">
           <div class="video-preview">
             <img class="video-thumbnail" src="${thumbnailUrl}" alt="Video thumbnail" loading="lazy" 
-                onerror="this.style.display='none'" />
+                data-hide-on-error />
             <div class="video-play-button">▶</div>
           </div>
         </div>
@@ -5445,7 +5446,7 @@ export class GroupRenderer implements EmbedRenderer {
         decodedContent,
       );
       disposeEmbedTree(content, false);
-      content.innerHTML = fallbackHtml;
+      setCleanHtml(content, fallbackHtml);
     }
   }
 
@@ -5752,7 +5753,7 @@ export class GroupRenderer implements EmbedRenderer {
           decodedContent,
         );
         disposeEmbedTree(content, false);
-        content.innerHTML = fallbackHtml;
+        setCleanHtml(content, fallbackHtml);
       }
     }
   }
@@ -5895,7 +5896,7 @@ export class GroupRenderer implements EmbedRenderer {
           decodedContent,
         );
         disposeEmbedTree(content, false);
-        content.innerHTML = fallbackHtml;
+        setCleanHtml(content, fallbackHtml);
       }
     }
   }
@@ -5976,11 +5977,11 @@ export class GroupRenderer implements EmbedRenderer {
     if (status === "processing") {
       // Show plain HTML skeleton while loading — EventEmbedPreview requires a full EventResult
       disposeEmbedTree(content, false);
-      content.innerHTML = await this.renderEventItem(
+      setCleanHtml(content, await this.renderEventItem(
         item,
         embedData,
         decodedContent,
-      );
+      ));
       return;
     }
 
@@ -6012,11 +6013,11 @@ export class GroupRenderer implements EmbedRenderer {
       );
       if (content.isConnected) {
         disposeEmbedTree(content, false);
-        content.innerHTML = await this.renderEventItem(
+        setCleanHtml(content, await this.renderEventItem(
           item,
           embedData,
           decodedContent,
-        );
+        ));
       }
     }
   }
@@ -6099,11 +6100,11 @@ export class GroupRenderer implements EmbedRenderer {
       console.error("[GroupRenderer] Error mounting FitnessResultEmbedPreview:", error);
       if (content.isConnected) {
         disposeEmbedTree(content, false);
-        content.innerHTML = await this.renderFitnessResultItem(
+        setCleanHtml(content, await this.renderFitnessResultItem(
           item,
           embedData,
           decodedContent,
-        );
+        ));
       }
     }
   }
@@ -6228,11 +6229,11 @@ export class GroupRenderer implements EmbedRenderer {
       );
       if (content.isConnected) {
         disposeEmbedTree(content, false);
-        content.innerHTML = await this.renderMapsPlaceItem(
+        setCleanHtml(content, await this.renderMapsPlaceItem(
           item,
           embedData,
           decodedContent,
-        );
+        ));
       }
     }
   }
@@ -6350,11 +6351,11 @@ export class GroupRenderer implements EmbedRenderer {
       );
       if (content.isConnected) {
         disposeEmbedTree(content, false);
-        content.innerHTML = await this.renderImageResultItem(
+        setCleanHtml(content, await this.renderImageResultItem(
           item,
           embedData,
           decodedContent,
-        );
+        ));
       }
     }
   }
@@ -6453,11 +6454,11 @@ export class GroupRenderer implements EmbedRenderer {
       );
       if (content.isConnected) {
         disposeEmbedTree(content, false);
-        content.innerHTML = await this.renderModel3DResultItem(
+        setCleanHtml(content, await this.renderModel3DResultItem(
           item,
           embedData,
           decodedContent,
-        );
+        ));
       }
     }
   }
@@ -6554,11 +6555,11 @@ export class GroupRenderer implements EmbedRenderer {
       );
       if (content.isConnected) {
         disposeEmbedTree(content, false);
-        content.innerHTML = await this.renderBusinessCompanyFinancialResultItem(
+        setCleanHtml(content, await this.renderBusinessCompanyFinancialResultItem(
           item,
           embedData,
           decodedContent,
-        );
+        ));
       }
     }
   }
@@ -6660,11 +6661,11 @@ export class GroupRenderer implements EmbedRenderer {
 
     if (status === "processing") {
       disposeEmbedTree(content, false);
-      content.innerHTML = await this.renderHealthAppointmentItem(
+      setCleanHtml(content, await this.renderHealthAppointmentItem(
         item,
         embedData,
         decodedContent,
-      );
+      ));
       return;
     }
 
@@ -6705,11 +6706,11 @@ export class GroupRenderer implements EmbedRenderer {
       );
       if (content.isConnected) {
         disposeEmbedTree(content, false);
-        content.innerHTML = await this.renderHealthAppointmentItem(
+        setCleanHtml(content, await this.renderHealthAppointmentItem(
           item,
           embedData,
           decodedContent,
-        );
+        ));
       }
     }
   }
@@ -6812,11 +6813,11 @@ export class GroupRenderer implements EmbedRenderer {
         err,
       );
       disposeEmbedTree(content, false);
-      content.innerHTML = await this.renderHomeListingItem(
+      setCleanHtml(content, await this.renderHomeListingItem(
         item,
         embedData,
         decodedContent,
-      );
+      ));
     }
   }
 
@@ -7001,7 +7002,7 @@ export class GroupRenderer implements EmbedRenderer {
         decodedContent,
       );
       disposeEmbedTree(content, false);
-      content.innerHTML = fallbackHtml;
+      setCleanHtml(content, fallbackHtml);
     }
   }
 
@@ -7071,7 +7072,7 @@ export class GroupRenderer implements EmbedRenderer {
         decodedContent,
       );
       disposeEmbedTree(content, false);
-      content.innerHTML = fallbackHtml;
+      setCleanHtml(content, fallbackHtml);
     }
   }
 
@@ -7111,7 +7112,7 @@ export class GroupRenderer implements EmbedRenderer {
       mountedComponents.set(content, component);
     } catch (error) {
       console.error('[GroupRenderer] Could not mount HTML diagram preview', error);
-      content.innerHTML = await this.renderDiagramHtmlItem(item, embedData, decodedContent);
+      setCleanHtml(content, await this.renderDiagramHtmlItem(item, embedData, decodedContent));
     }
   }
 
@@ -7140,7 +7141,7 @@ export class GroupRenderer implements EmbedRenderer {
       mountedComponents.set(content, component);
     } catch (error) {
       console.error("[GroupRenderer] Could not mount calendar event preview", error);
-      content.innerHTML = this.renderCalendarEventItem(decodedContent);
+      setCleanHtml(content, this.renderCalendarEventItem(decodedContent));
     }
   }
 
@@ -7212,7 +7213,7 @@ export class GroupRenderer implements EmbedRenderer {
         decodedContent,
       );
       disposeEmbedTree(content, false);
-      content.innerHTML = fallbackHtml;
+      setCleanHtml(content, fallbackHtml);
     }
   }
 
@@ -7356,11 +7357,11 @@ export class GroupRenderer implements EmbedRenderer {
         err,
       );
       disposeEmbedTree(content, false);
-      content.innerHTML = await this.renderDesignIconResultItem(
+      setCleanHtml(content, await this.renderDesignIconResultItem(
         item,
         embedData,
         decodedContent,
-      );
+      ));
     }
   }
 
@@ -7416,7 +7417,7 @@ export class GroupRenderer implements EmbedRenderer {
       mountedComponents.set(content, component);
     } catch (error) {
       console.error('[GroupRenderer] Could not mount Jobs result:', error);
-      content.innerHTML = await this.renderIndividualItem(item, 'jobs-job-result', embedData, decodedContent);
+      setCleanHtml(content, await this.renderIndividualItem(item, 'jobs-job-result', embedData, decodedContent));
     }
   }
 

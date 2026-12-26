@@ -7,6 +7,7 @@
   import ReadOnlyMessage from './ReadOnlyMessage.svelte';
   import MessageBookmarkButton from './MessageBookmarkButton.svelte';
   import { tooltip } from '../actions/tooltip';
+  import { htmlToPlainText } from '../utils/htmlToPlainText';
   import { loadExpandedMessageMarkdown } from '../utils/chatMessageExpansion';
   import { appsResultContextDisplayText } from '../utils/appsResultContextDisplay';
   import DemoMessageContent from './DemoMessageContent.svelte';
@@ -2830,9 +2831,7 @@
                 // --- Docs: strip HTML to plain text ---
                 if (appId === 'docs') {
                   const htmlContent = (decodedContent.html as string) || '';
-                  const tempDiv = document.createElement('div');
-                  tempDiv.innerHTML = htmlContent;
-                  return tempDiv.textContent || tempDiv.innerText || '';
+                  return htmlToPlainText(htmlContent);
                 }
 
                 // --- Sheets: convert markdown table to TSV (tab-separated values) ---
@@ -3168,9 +3167,7 @@
                   if (embedType === 'docs-doc') {
                     const htmlContent = (decodedContent.html as string) || '';
                     if (!htmlContent) return '';
-                    const tempDiv = document.createElement('div');
-                    tempDiv.innerHTML = htmlContent;
-                    return tempDiv.textContent || tempDiv.innerText || '';
+                    return htmlToPlainText(htmlContent);
                   }
                   if (embedType === 'code-code' || embedType?.startsWith('code-')) {
                     return (decodedContent.code as string) || (decodedContent.content as string) || '';

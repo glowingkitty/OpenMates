@@ -104,6 +104,7 @@ import {
   MAX_WIDTH_PREVIEW_THUMBNAIL,
   proxyImage,
 } from "../../../../utils/imageProxy";
+import { setCleanHtml } from "../../../../utils/cleanHtml";
 import { resolveImageSourceDomain } from "../../../../utils/embedSourceDomain";
 
 // Track mounted components for cleanup
@@ -3618,7 +3619,7 @@ export class AppSkillUseRenderer implements EmbedRenderer {
 
     disposeEmbedTree(content, false);
 
-    content.innerHTML = html;
+    setCleanHtml(content, html);
 
     // Add click handler for fullscreen
     if (status === "finished") {
@@ -3863,7 +3864,7 @@ export class AppSkillUseRenderer implements EmbedRenderer {
 
     disposeEmbedTree(content, false);
 
-    content.innerHTML = html;
+    setCleanHtml(content, html);
 
     // Add click handler for fullscreen
     if (status === "finished") {
@@ -4700,7 +4701,7 @@ export class AppSkillUseRenderer implements EmbedRenderer {
 
     disposeEmbedTree(content, false);
 
-    content.innerHTML = html;
+    setCleanHtml(content, html);
 
     // Add click handler for fullscreen
     const status =

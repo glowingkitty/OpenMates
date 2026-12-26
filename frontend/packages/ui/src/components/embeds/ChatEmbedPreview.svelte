@@ -27,6 +27,7 @@
 -->
 
 <script lang="ts">
+  import { cleanHtml } from '../../utils/cleanHtml';
   import { getCategoryGradientColors, getValidIconName, getLucideIcon, getFallbackIconForCategory } from '../../utils/categoryUtils';
   
   /**
@@ -196,7 +197,7 @@
     {/if}
 
     <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-    <span class="card-title" data-testid="card-title">{@html title}</span>
+    <span class="card-title" data-testid="card-title">{@html cleanHtml(title)}</span>
 
     {#if previewText}
       <p class="card-summary">{previewText}</p>

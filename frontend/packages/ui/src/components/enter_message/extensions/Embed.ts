@@ -7,6 +7,7 @@ import { getEmbedRenderer, embedRenderers } from "./embed_renderers";
 import { disposeEmbedTree, isEmbedTargetDisposed } from "./embed_renderers/mountedEmbedLifecycle";
 import { attachEmbedLoadingPlaceholder, CARD_EMBED_TYPES } from "../../embeds/embedLoadingPlaceholder";
 import { groupHandlerRegistry } from "../../../message_parsing/groupHandlers";
+import { setCleanHtml } from "../../../utils/cleanHtml";
 import { cancelUpload, deleteDraftEmbed } from "../embedHandlers";
 import type { Editor } from "@tiptap/core";
 
@@ -854,7 +855,7 @@ export const Embed = Node.create<EmbedOptions>({
           renderResult.catch((error) => {
             if (isEmbedTargetDisposed(mountTarget)) return;
             console.error("[Embed] Error during async render:", error);
-            mountTarget.innerHTML = `<div class="embed-error">Error loading embed: ${error.message}</div>`;
+            setCleanHtml(mountTarget, `<div class="embed-error">Error loading embed: ${error.message}</div>`);
           });
         }
 
