@@ -162,6 +162,8 @@ export async function boot(): Promise<void> {
 		// Before the answer, so that a refused sign-in takes the cards away at that moment.
 		if (local) watchAuth();
 		const auth = local ? checkAuth(undefined, true, true) : initialize();
+		// Nobody is signed in here: whether a visitor may come in is asked beside the sign-in answer, not after it.
+		const visit = local ? null : import('./mayVisit').then(({ mayVisit }) => mayVisit());
 		if (local) showStored();
 		const [ok] = await Promise.all([auth, local ? cryptoReady : Promise.resolve()]);
 		// A session without the master key on this device cannot decrypt anything: sign in again.
@@ -172,7 +174,7 @@ export async function boot(): Promise<void> {
 			watchAuth();
 			return;
 		}
-		visitor.here = !signedIn && !ok && (await (await import('./mayVisit')).mayVisit());
+		visitor.here = !signedIn && !ok && (await (visit ?? import('./mayVisit').then(({ mayVisit }) => mayVisit())));
 		// A link to the sign-up (/#signup/<step>) opens the sign-up of the login at that step, for someone without an account here.
 		const signupStep = signedIn ? null : signupStepOf(location.hash);
 		if (signupStep) {
