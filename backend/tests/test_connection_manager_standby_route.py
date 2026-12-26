@@ -56,6 +56,38 @@ def test_late_registered_superseded_socket_hands_route_back_on_close():
 
 
 # contract-test: supporting surface=rest_api assertions=auth.session.lifecycle
+def test_kept_socket_gets_its_own_capabilities_back_from_superseded_attempts():
+    """A page that reconnects to declare an ability keeps it when older attempts register late."""
+    async def run():
+        manager = ConnectionManager()
+        kept = _socket([])
+        declared = {
+            "supports_memory_write_jobs": True,
+            "supports_task_update_jobs": True,
+            "supports_empty_call_cleanup": True,
+        }
+        await manager.connect(kept, "owner", "route", **declared)
+        for _ in range(4):
+            stale = _socket([])
+            await manager.connect(stale, "owner", "route", supports_project_file_jobs=True)
+            assert not manager.memory_write_job_capability[("owner", "route")]
+            _close(stale)
+            manager.disconnect(stale, reason="client closed superseded socket")
+
+            assert manager.supports_memory_write_jobs("owner", "route")
+            assert manager.supports_task_update_jobs("owner", "route")
+            assert manager.empty_call_cleanup_capability[("owner", "route")]
+            assert not manager.project_file_job_capability[("owner", "route")]
+        assert list(manager.capabilities_by_ws) == [id(kept)]
+
+        _close(kept)
+        manager.disconnect(kept, reason="closed")
+        assert not manager.capabilities_by_ws
+        manager.grace_period_tasks.pop(("owner", "route")).cancel()
+
+    asyncio.run(run())
+
+# contract-test: supporting surface=rest_api assertions=auth.session.lifecycle
 def test_ordinary_reconnect_drops_closed_standby_without_touching_route():
     async def run():
         manager = ConnectionManager()

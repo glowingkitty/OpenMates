@@ -123,6 +123,24 @@ def _ws_error_metadata(exc: BaseException) -> dict[str, str | int]:
     return metadata
 
 
+# Stores of ConnectionManager that hold what the socket serving a route can do.
+ROUTE_CAPABILITY_STORES = (
+    "task_update_job_capability",
+    "chat_metadata_recovery_capability",
+    "project_file_job_capability",
+    "project_create_capability",
+    "project_create_location_capability",
+    "plan_create_capability",
+    "remote_command_job_capability",
+    "memory_write_job_capability",
+    "chat_orchestration_job_capability",
+    "storage_archive_capability",
+    "canonical_embed_receipt_capability",
+    "typed_recovery_output_capability",
+    "empty_call_cleanup_capability",
+)
+
+
 class ConnectionManager:
     """
     Manages WebSocket connections with support for multiple browser instances per device.
@@ -203,6 +221,10 @@ class ConnectionManager:
         # over the route immediately instead of a 30 s grace-period gap.
         self.standby_connections: Dict[Tuple[str, str], list[WebSocket]] = {}
         self.standby_lookup: Dict[int, Tuple[str, str]] = {}
+        # What each open socket declared when it connected, by capability store name.
+        # A route has the capabilities of the socket that serves it, so a socket
+        # that takes the route over brings its own back.
+        self.capabilities_by_ws: Dict[int, Dict[str, bool]] = {}
 
     def empty_call_cleanup_gate(self, user_id: str) -> asyncio.Lock:
         # Keep lock identity stable even when the final socket disconnects.
@@ -292,6 +314,9 @@ class ConnectionManager:
         self.storage_archive_capability[connection_key] = supports_storage_archive
         self.canonical_embed_receipt_capability[connection_key] = supports_canonical_embed_receipts
         self.typed_recovery_output_capability[connection_key] = supports_typed_recovery_outputs
+        self.capabilities_by_ws[new_ws_id] = {
+            name: getattr(self, name)[connection_key] for name in ROUTE_CAPABILITY_STORES
+        }
         session_nonce = secrets.token_urlsafe(32)
         self.volatile_session_nonce_by_ws[new_ws_id] = session_nonce
         if volatile_session_revoker is not None:
@@ -356,6 +381,7 @@ class ConnectionManager:
             task = asyncio.create_task(revoker(nonce))
             task.add_done_callback(self._log_volatile_revoke_result)
         ws_id = id(websocket)
+        self.capabilities_by_ws.pop(ws_id, None)
         standby_key = self.standby_lookup.pop(ws_id, None)
         if standby_key is not None:
             remaining = [ws for ws in self.standby_connections.get(standby_key, []) if ws is not websocket]
@@ -391,8 +417,9 @@ class ConnectionManager:
         """Hand the route to the newest still-open standby socket, if any.
 
         Only the registered socket of a route can trigger this. Closed standby
-        entries are discarded. Route state (active chat, foreground, client
-        capabilities) belongs to the route and stays as it is.
+        entries are discarded. The active chat and the foreground state belong to
+        the route and stay as they are. The capabilities are those the successor
+        declared: the closing socket overwrote them when it registered.
         """
         user_id, device_fingerprint_hash = connection_key
         if self.active_connections.get(user_id, {}).get(device_fingerprint_hash) is not closing:
@@ -412,6 +439,8 @@ class ConnectionManager:
         self.reverse_lookup.pop(id(closing), None)
         self.active_connections[user_id][device_fingerprint_hash] = successor
         self.reverse_lookup[id(successor)] = connection_key
+        for name, supported in self.capabilities_by_ws.get(id(successor), {}).items():
+            getattr(self, name)[connection_key] = supported
         logger.info(
             "WebSocket route %s/%s moved from closed ws_id %s to open standby ws_id %s",
             user_id, device_fingerprint_hash[:8], id(closing), id(successor),
