@@ -819,6 +819,7 @@
         "timeline/timeline-full-views.spec.ts",
         "timeline/timeline-app-presses.spec.ts",
         "timeline/timeline-permission-questions.spec.ts",
+        "timeline/timeline-connected-account-return.spec.ts",
         "timeline/timeline-ai-choices.spec.ts",
         "timeline/timeline-chat-steady-iphone.spec.ts",
         "timeline/timeline-chat-steady-ipad.spec.ts",

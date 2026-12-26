@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required (address handling, nothing visual changes)
 /**
  * Links inside answers, mails, notifications and shared pages name their target the way the old
  * app did: in the address after `#`, or as a page of its settings. This says where that is here.
@@ -27,10 +28,13 @@ export type Target =
 	/** An address that names nothing that can be opened (a gift card code that is none): said in one line. */
 	| { kind: 'none' };
 
+/** What a provider's sign-in page adds to the address on the way back (`connectedAccountOAuthReturn.ts`). */
+const RETURN_PARAMS = ['oauth_handoff_id', 'oauth_error', 'error'];
+
 const param = (hash: string, name: string): string | null => new URLSearchParams(hash.replace(/^#\/?/, '')).get(name);
 
 /** Undefined for an address that is no link of the app: nothing happens then. */
-export function targetOf(hash: string): Target | undefined {
+export function targetOf(hash: string, search: string = typeof location === 'undefined' ? '' : location.search): Target | undefined {
 	const plain = hash.replace(/^#\//, '#');
 	const project = /^#project-id=([^&]+)/.exec(plain);
 	if (project) return { kind: 'project', id: param(plain, 'project-id') ?? '' };
@@ -49,6 +53,10 @@ export function targetOf(hash: string): Target | undefined {
 	if (/^#apps(\/|&|$)/.test(plain)) return { kind: 'settings', page: 'apps' };
 	const gift = giftCodeOf(plain);
 	if (gift !== undefined) return gift ? { kind: 'gift', code: gift } : { kind: 'none' };
+	// The way back from connecting an account names the app's own page in Settings: that page claims the
+	// result (success or refusal) and says it. The apps list would leave the answer in the address unread.
+	const back = /^#settings\/(apps\/[^&]+)/.exec(plain);
+	if (back && RETURN_PARAMS.some((name) => new URLSearchParams(search).has(name))) return { kind: 'settings', page: decodeURIComponent(back[1]) };
 	const link = parseDeepLink(plain);
 	if (link?.type === 'settings') return { kind: 'settings', page: String(link.data.path) };
 	if (link?.type === 'pair') return { kind: 'pair', token: String(link.data.token) };

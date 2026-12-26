@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required (address handling, nothing visual changes)
 // contract-test-file: tooling
 /** Where the links of answers lead in the timeline. */
 import { beforeEach, describe, expect, it, vi } from 'vitest';
@@ -29,6 +30,12 @@ describe('the target of a link', () => {
 		expect(targetOf('#apps/all')).toEqual({ kind: 'settings', page: 'apps' });
 		expect(targetOf('#gift-card=nonsense')).toEqual({ kind: 'none' });
 		expect(targetOf('#gift-card=ABCD-EFGH-2345')).toEqual({ kind: 'gift', code: 'ABCD-EFGH-2345' });
+	});
+	it('leads the way back from connecting an account to that app\'s page, success or refusal', () => {
+		expect(targetOf('#settings/apps/design', '?oauth_handoff_id=h1')).toEqual({ kind: 'settings', page: 'apps/design' });
+		expect(targetOf('#settings/apps/calendar', '?oauth_error=access_denied')).toEqual({ kind: 'settings', page: 'apps/calendar' });
+		expect(targetOf('#settings/apps/mail', '?error=access_denied')).toEqual({ kind: 'settings', page: 'apps/mail' });
+		expect(targetOf('#settings/apps/design', '')).toEqual({ kind: 'settings', page: 'apps' });
 	});
 	it('knows the places of projects, tasks and workflows', () => {
 		expect(targetOf('#projects&quick-create=doc')).toEqual({ kind: 'view', view: 'projects' });

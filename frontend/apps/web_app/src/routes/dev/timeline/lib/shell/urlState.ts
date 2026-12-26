@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required (address handling, nothing visual changes)
 /**
  * Deep links of /dev/timeline for tests, screenshots and sharing a state. Reflected from `nav`:
  *   ?view=<View>&project=<id>&folder=<id>&task=<id>&workflow=<id>&tab=runs&card=<id>&mode=result|chat
@@ -93,6 +94,9 @@ export function readUrl(): Overrides {
 	};
 }
 
+/** What a provider adds to the address on the way back from connecting an account (`connectedAccountOAuthReturn.ts`). */
+const RETURN_PARAMS = ['oauth_handoff_id', 'oauth_error', 'error', 'error_description'];
+
 /** Writes the current place into the URL without adding history entries. */
 export function writeUrl(o: Overrides): void {
 	const q = new URLSearchParams();
@@ -114,6 +118,9 @@ export function writeUrl(o: Overrides): void {
 	}
 	if (o.theme) q.set('theme', o.theme);
 	if (o.day) q.set('day', o.day);
+	// The way back from a provider's sign-in is read and removed by the page that claims it, not here.
+	const back = new URLSearchParams(window.location.search);
+	for (const name of RETURN_PARAMS) if (back.has(name)) q.set(name, back.get(name) ?? '');
 	const search = q.toString();
 	const next = window.location.pathname + (search ? `?${search}` : '') + window.location.hash;
 	if (next !== window.location.pathname + window.location.search + window.location.hash) {
