@@ -46,6 +46,12 @@ test('timeline: Next shows what is really planned and leads there', async ({ pag
 		await expect(all).toHaveCount(6, { timeout: 60_000 });
 		await expect(flow).toContainText(FLOW_TITLE);
 		await expect(flow.getByTestId('tl-card-origin')).toHaveText('Workflow, every day');
+		// A workflow card has no description: no line under the title, and the icon of its origin line keeps its size.
+		await expect(flow.locator('p')).toHaveCount(0);
+		await expect(flow.getByTestId('tl-card-pic')).not.toContainText(/\.{3}|Checks|Looks/);
+		const icon = await flow.getByTestId('tl-card-origin').locator('svg').boundingBox();
+		expect(icon?.width, 'the icon of "Workflow, every day"').toBeGreaterThanOrEqual(13);
+		expect(await flow.getByTestId('tl-card-origin').evaluate((el: HTMLElement) => el.scrollWidth <= el.clientWidth + 1), 'the line is shown in full').toBe(true);
 		await expect(task).toContainText('Order the worktop');
 		await expect(task.getByTestId('tl-card-origin')).toHaveText('Task');
 		await expect(inChat).toContainText('Call the plumber back');

@@ -136,25 +136,25 @@
 .tl-root .tlv .why {
 	display: inline-flex;
 	gap: 5px;
-	align-items: center;
+	align-items: flex-start;
 	max-width: 100%;
 	margin-top: 7px;
 	font-size: 13px;
 	font-weight: 500;
+	line-height: 1.3;
 	color: var(--bi);
 	background: var(--btn);
 	border-radius: 10px;
 	padding: 4px 9px 4px 7px;
-	white-space: nowrap;
 }
-/* The icon keeps its size; a long line is cut at its end instead. */
+/* The icon keeps its size; a long line wraps and is never cut. */
 .tl-root .tlv .why svg {
 	flex: none;
+	margin-top: 1px;
 }
 .tl-root .tlv .why .wt {
 	min-width: 0;
-	overflow: hidden;
-	text-overflow: ellipsis;
+	overflow-wrap: anywhere;
 }
 
 /* picture */
