@@ -18,7 +18,9 @@ import { getWorkspaceCacheEpoch } from '@openmates/ui/src/services/workspaceCach
 import { phasedSyncState } from '@openmates/ui/src/stores/phasedSyncStateStore';
 import type { DrawnPicture, ResultKind } from '../core/types';
 import { onAccountChange } from './accountScope';
+import { answerGone } from './answerGone';
 import { MAX_COPY, photoThere } from './cardPhoto';
+import { forgetSent } from './sentAnswers';
 
 const DB_NAME = 'timeline_card_pictures';
 const STORE = 'pictures';
@@ -36,18 +38,18 @@ const AT_ONCE = 24;
 export type KeptPicture = (
 	| { drawn: Omit<DrawnPicture, 'tint'> }
 	| { real: { embedId: string; kind: ResultKind; source?: string; copy?: string } }
-	| {
-			message: string;
-			/** Something was made, but it has no picture yet; one may come without a new message. */
-			awaits?: boolean;
-	  }
+	| { message: string }
 ) & {
 	/** The person's own message is the last one: this version of the chat has no answer. */
 	unanswered?: boolean;
+	/** An app was made, but its picture is not here yet; one may come without a new message. */
+	awaits?: boolean;
 	/** The last answer failed: the chat is neither answered nor waiting for the person. */
 	failed?: boolean;
 	/** The answer this picture was asked for (newAnswerPicture.ts); it goes when that answer goes. */
 	answer?: string;
+	/** When that answer was written, in seconds. */
+	answerAt?: number;
 	/** Seed of the chat's colour, decided when its first picture was made. */
 	tint?: string;
 };
@@ -105,6 +107,13 @@ const removed = new Map<string, number>();
 export const mayKeep = (chat: Chat | null | undefined): boolean =>
 	!!chat && !chat.team_id && !chat.is_hidden && !chat.is_hidden_candidate && !chat.is_incognito && !chat.is_shared_by_others;
 
+/**
+ * A finished answer no longer shows its question, nor a list of its points on paper (owner's rule for
+ * cards, 26 Dec). What was kept so before is made again.
+ */
+const isOutdated = (picture: KeptPicture): boolean =>
+	'message' in picture ? !picture.unanswered && !picture.failed : 'drawn' in picture && !!picture.drawn.titled;
+
 const versionOf = (version: number): string => `${FORMAT}:${version}`;
 
 /** What is kept of a chat; `current` when the picture was made for exactly this version of it. */
@@ -122,8 +131,13 @@ export async function keptPicture(chatId: string, version: number): Promise<{ pi
 		rows.delete(chatId);
 		return undefined;
 	}
+	const picture = JSON.parse(plain) as KeptPicture;
+	if (isOutdated(picture)) {
+		rows.delete(chatId);
+		return undefined;
+	}
 	rows.put({ ...row, used: Date.now() });
-	return { picture: JSON.parse(plain) as KeptPicture, current: row.version === versionOf(version) };
+	return { picture, current: row.version === versionOf(version) };
 }
 
 /**
@@ -141,7 +155,8 @@ export async function eachKept(show: (chatId: string, picture: KeptPicture) => v
 		const plain = await Promise.all(some.map((row) => decryptWithMasterKey(row.data)));
 		if (epoch !== getWorkspaceCacheEpoch()) return;
 		plain.forEach((text, i) => {
-			if (text) show(some[i].id, JSON.parse(text) as KeptPicture);
+			const picture = text ? (JSON.parse(text) as KeptPicture) : undefined;
+			if (picture && !isOutdated(picture)) show(some[i].id, picture);
 		});
 	}
 }
@@ -238,23 +253,21 @@ export async function forgetGonePhotos(): Promise<void> {
 	}
 }
 
-/** Whether the answer a picture was asked for is still on this device; true for every other picture. */
-export const answerThere = async (picture: KeptPicture): Promise<boolean> => !picture.answer || !!(await chatDB.getMessage(picture.answer));
-
-/** Removes the pictures of answers that were deleted while no timeline was open. */
+/** Removes the pictures of answers that were deleted while no timeline was open; one that is only missing here keeps its picture. */
 export async function forgetGoneAnswers(): Promise<void> {
 	const epoch = getWorkspaceCacheEpoch();
 	const rows = ((await done((await store('readonly')).index('used').getAll())) as Row[]).filter((row) => row.asked);
 	for (const row of rows) {
 		const plain = await decryptWithMasterKey(row.data);
-		const there = !plain || (await answerThere(JSON.parse(plain) as KeptPicture));
+		const gone = !!plain && (await answerGone(row.id, JSON.parse(plain) as KeptPicture));
 		if (epoch !== getWorkspaceCacheEpoch()) return;
 		// The chat is looked at again, as after a deleted photo.
-		if (!there) await forgetPhoto(row.id);
+		if (gone) await forgetPhoto(row.id);
 	}
 }
 
 export async function forgetPictures(): Promise<void> {
+	forgetSent();
 	await done((await store('readwrite')).clear());
 }
 

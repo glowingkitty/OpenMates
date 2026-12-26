@@ -287,7 +287,47 @@ export function layTable(rows: readonly (readonly string[])[], total = rows.leng
 	const sizes = [6, 5.5, 5].map(onTwoLines).filter((table) => sum(table.widths) <= inner + 0.05);
 	const looks = [...sizes, onTwoLines(4.7)];
 	const enough = Math.min(SOME_ROWS + 1, rows.length);
-	return looks.find((table) => table.small >= enough) ?? looks.reduce((best, table) => (table.small + table.large > best.small + best.large ? table : best));
+	const isWhole = (table: TableLook) => table.cuts === 0 && table.names.every((name, c) => name === rows[0][c]);
+	return looks.find((table) => table.small >= enough && isWhole(table)) ?? looks.find((table) => table.small >= enough) ?? looks.reduce((best, table) => (table.small + table.large > best.small + best.large ? table : best));
+}
+
+/** The part of a table that a card shows: which rows (the names of the columns are the first), how many columns, and how they are set. */
+export interface WholeTable {
+	rows: number[];
+	columns: number;
+	/** Rows below the names, also the ones left out here. */
+	total: number;
+	look: TableLook;
+}
+
+/**
+ * Sets a table so that every word on the card is whole: what has no room is a row or, when hardly a
+ * row would be left, the last column. The line below the table says how many rows there are more.
+ */
+export function wholeTable(rows: readonly (readonly string[])[], total = rows.length - 1): WholeTable {
+	const set = (at: number[], columns: number): WholeTable => {
+		const cells = at.map((i) => rows[i].slice(0, columns));
+		// The number is handed on only when rows are missing: a complete table may close up.
+		return { rows: at, columns, total, look: at.length - 1 < total ? layTable(cells, total) : layTable(cells) };
+	};
+	/** Rows of a set table with a cell that ends with dots on one of the cards that show it. */
+	const cut = ({ rows: at, columns, look }: WholeTable): number[] =>
+		at.filter((row, i) =>
+			rows[row].slice(0, columns).some((text, c) => (i < look.small && look.cells.small[i][c] !== text) || (i < look.large && look.cells.large[i][c] !== text))
+		);
+	const all = rows.map((_, i) => i);
+	const least = Math.min(2, rows.length - 1);
+	for (let columns = rows[0].length; columns > 0; columns -= 1) {
+		let table = set(all, columns);
+		for (let gone = cut(table); !gone.includes(0); gone = cut(table)) {
+			if (gone.length === 0) return table;
+			const left = table.rows.filter((row) => !gone.includes(row));
+			if (left.length - 1 < least) break;
+			table = set(left, columns);
+		}
+	}
+	// Not even two cells of the first column are short enough.
+	return set(all, rows[0].length);
 }
 
 /** All these columns have room on a small card: their names in full, and no more than two cells that end with dots. */

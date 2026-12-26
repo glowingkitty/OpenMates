@@ -1,8 +1,9 @@
 /**
  * The picture of an answer that has just been written: its text is sent once to the server, private
  * details replaced (askCard.ts), and what comes back is checked and kept encrypted on this device
- * with the answer it belongs to (pictureStore.ts). The card shows the question until then, and
- * what can be drawn from the answer's own words when nothing comes. Another device does not get the picture.
+ * with the answer it belongs to (pictureStore.ts). The card shows the question until then, and the
+ * beginning of the answer when nothing comes. Another device does not get the picture, and it does
+ * not have it made a second time either: that costs again (sentAnswers.ts).
  *
  * Only for a person's own ordinary chats that are not shared, and only for answers written since
  * this page was opened; older chats are asked for elsewhere, with the person's consent. Nothing is
@@ -17,7 +18,8 @@ import { answerText } from './answerText';
 import { askCard, cardsSwitchedOn, type CardQuestion, type CardReply } from './askCard';
 import type { LatestMessage } from './chatContent';
 import { withNames } from './hiddenNames';
-import { keepPicture, mayKeep } from './pictureStore';
+import { keepPicture, keptPicture, mayKeep } from './pictureStore';
+import { markDone, markSent, sentState } from './sentAnswers';
 
 /** The clocks of the server and this device may differ by this much. */
 const CLOCKS_S = 60;
@@ -42,9 +44,14 @@ export function lastAnswer(messages: LatestMessage[]): LatestMessage | undefined
 
 /** Another page or device of the person has it made now. */
 const isRunning = (reply: CardReply): boolean => reply.status === 'skipped' && reply.reason === 'running';
-/** It failed, or only that other device got it. Everything else means that there is no picture. */
-const worthAnother = (reply: CardReply): boolean =>
-	(reply.status === 'failed' && reply.retry) || (reply.status === 'skipped' && reply.reason === 'already_done');
+/** The request left this device and no result came back. */
+const isLost = (reply: CardReply): boolean => reply.status === 'failed' && !!reply.lost;
+/**
+ * Asking again makes the picture anew, and it is paid for again. Worth it when it failed, or when it
+ * was made for this device (`mine`) and never arrived here; not when another device has it.
+ */
+const worthAnother = (reply: CardReply, mine: boolean): boolean =>
+	(reply.status === 'failed' && reply.retry) || (mine && reply.status === 'skipped' && reply.reason === 'already_done');
 
 /** Whether the chat may be asked for at all, as far as this device knows; the server checks again. */
 async function mayAsk(chatId: string): Promise<boolean> {
@@ -59,6 +66,9 @@ async function stillThere(chatId: string, answer: LatestMessage): Promise<boolea
 	const last = [...messages].sort((a, b) => a.created_at - b.created_at).findLast((m) => m.role !== 'system');
 	return last?.message_id === answer.id && last?.content === answer.content && (await mayAsk(chatId));
 }
+
+/** This device has the picture of the answer. */
+const isKept = async (chatId: string, answer: LatestMessage): Promise<boolean> => (await keptPicture(chatId, 0))?.picture.answer === answer.id;
 
 /** The pictures that are on their way, by the answer. */
 const underWay = new Map<string, Promise<boolean>>();
@@ -90,15 +100,33 @@ async function fetchAnswerPicture(chatId: string, answer: LatestMessage, message
 	};
 	// Signing out ends the request by itself (askCard.ts).
 	const signal = AbortSignal.timeout(LONGEST_MS);
-	let reply = await askCard(question, signal);
-	let again = true;
-	while (reply && (isRunning(reply) || (again && worthAnother(reply)))) {
+	/** This device sent the answer, now or before a reload, and got nothing back. */
+	let mine = sentState(answer.id) === 'sent';
+	const send = async (retry?: boolean): Promise<CardReply | undefined> => {
+		markSent(answer.id, retry ? 'again' : 'sent');
+		const reply = await askCard(retry === undefined ? question : { ...question, retry }, signal);
+		mine ||= !!reply && isLost(reply);
+		return reply;
+	};
+	let reply = await send();
+	while (reply && (isRunning(reply) || (worthAnother(reply, mine) && sentState(answer.id) !== 'again'))) {
 		const retry = !isRunning(reply);
-		if (retry) again = false;
+		// Another device has it made; closing this page now loses nothing of its own.
+		if (!retry && !mine) markDone(answer.id);
 		await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
 		if (signal.aborted || !(await stillThere(chatId, answer))) return false;
-		reply = await askCard({ ...question, retry }, signal);
+		// Another tab of this device may have got it meanwhile.
+		if (await isKept(chatId, answer)) return true;
+		reply = await send(retry);
 	}
+	const kept = await keepReply(chatId, answer, reply, names, tint);
+	// Without a reply, or with a lost one, the picture may still be made for this device.
+	if (reply && !isLost(reply)) markDone(answer.id);
+	return kept;
+}
+
+/** Checks what came back and keeps it; false when there is no picture. */
+async function keepReply(chatId: string, answer: LatestMessage, reply: CardReply | undefined, names: (text: string) => string, tint: string): Promise<boolean> {
 	if (reply?.status !== 'ready' || !reply.picture) return false;
 	const info = checkedPicture(reply.picture);
 	if (!info) {
@@ -110,6 +138,6 @@ async function fetchAnswerPicture(chatId: string, answer: LatestMessage, message
 	if (STAND_IN.test(JSON.stringify(named)) || !(await stillThere(chatId, answer))) return false;
 	const version = Number((await chatDB.getChat(chatId))?.messages_v ?? 0);
 	if (version <= 0) return false;
-	await keepPicture(chatId, version, { drawn: { layout: 'results', info: named }, answer: answer.id, tint });
+	await keepPicture(chatId, version, { drawn: { layout: 'results', info: named }, answer: answer.id, answerAt: answer.at, tint });
 	return true;
 }

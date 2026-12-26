@@ -2,15 +2,13 @@
  * The pictures of the timeline's cards. Every chat has one, by the newest answer that
  * has a result: what that answer made itself (pictures/made.ts), as its real picture (pictures/real) or
  * drawn (pictures/results); else the template picture of what it found (pictures/info), its real
- * visual, an image its result brings along (pictures/foundImage) or that result drawn; without any
- * result the newest answer that is a table, steps, a list or a
- * number (pictures/answer). A chat with none of these shows the person's first message as a bubble,
- * from sending on. The title of a chat is never its picture: it stands below it.
+ * visual, an image its result brings along (pictures/foundImage) or that result drawn. An answer
+ * with none of these stands there with its beginning, as a message of OpenMates (pictures/answer).
+ * The person's own message stands only in a chat without a finished answer. The title of a chat is
+ * never its picture: it stands below it.
  *
  * While an answer is made, the card shows the question as the person's message (`questionNow`), and
- * goes on doing so while a picture for the answer is asked for (newAnswerPicture.ts). Only when none
- * comes is something drawn from the answer's own words, or the picture the chat had comes back. The
- * beginning of an answer, as a message of OpenMates, is for chats that have nothing better.
+ * goes on doing so while this device asks for a picture for the answer (newAnswerPicture.ts).
  *
  * Only cards within two screens of the view are looked at; what a card still waits for is dropped
  * when it leaves. Messages and embeds the device lacks are asked through the one slow queue of
@@ -27,7 +25,7 @@ import { answersNewestFirst, embedIdsOf, isVisual, openEmbed, wordsOf, type Answ
 import { writtenEmbeds } from '../chat/words';
 import { askPictures } from '../core/screenOf';
 import type { CardPicture, DrawnPicture, TimelineCard } from '../core/types';
-import { cardAnswer, saysLittle } from '../pictures/answer/cardAnswer';
+import { cardAnswer, saidBy } from '../pictures/answer/cardAnswer';
 import { imageAddress, imageSource } from '../pictures/foundImage';
 import { APP, isMade, isOfTheWords, madeFirst } from '../pictures/made';
 import { loadPicture, type LoadedPicture, type PictureOwner } from '../pictures/real/realPicture';
@@ -40,7 +38,8 @@ import { chatLook, messageWith } from './cards.svelte';
 import { hiddenNames, latestMessages, ownMessages, queued } from './chatContent';
 import { firstMessage, firstOf } from './firstMessage';
 import { answerPictureComing } from './newAnswerPicture';
-import { answerThere, eachKept, forgetPicture, keepPhoto, keepPicture, keepTint, keptPicture, onPhotoGone, type KeptPicture } from './pictureStore';
+import { isLater } from './answerGone';
+import { eachKept, keepPhoto, keepPicture, keepTint, keptPicture, onPhotoGone, type KeptPicture } from './pictureStore';
 
 /** Distance to the view from which on a card is looked at: two screens. */
 const NEAR = '200% 0px';
@@ -435,13 +434,7 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 
 	const search = async (): Promise<void> => {
 		const version = Number((await chatDB.getChat(chatId))?.messages_v ?? 0);
-		let found = version > 0 ? await keptPicture(chatId, version) : undefined;
-		if (found && !(await answerThere(found.picture))) {
-			await forgetPicture(chatId);
-			if (gone()) return;
-			drawn.delete(chatId);
-			found = undefined;
-		}
+		const found = await keptPicture(chatId, version);
 		// The question that was kept is no picture of the answer that has just come.
 		const before = found && { ...found, current: found.current && !(answered && found.picture.unanswered) };
 		if (gone()) return;
@@ -467,11 +460,11 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 			drawn.delete(chatId);
 			shown.delete(chatId);
 			release(e);
-			// The picture of an app may have been stored since then.
-			if (!kept.awaits || e.running) return settle();
+			return settle();
 		} else if (kept && 'drawn' in kept) {
 			showDrawn(kept.drawn);
-			return settle();
+			// The picture of an app may have been stored since then.
+			if (!kept.awaits || e.running) return settle();
 		} else if (kept) {
 			setTimeout(() => {
 				if (gone() || shown.has(chatId)) return;
@@ -564,9 +557,11 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 		const newest = latest.messages.findLast((m) => m.role === 'assistant' && !m.streaming && !failed(m.content));
 		// What was asked for the newest answer stays its picture while the chat goes on.
 		const had = before?.picture;
-		if (had && 'drawn' in had && had.answer && had.answer === newest?.id) {
+		// An answer that is missing here may still come with the sync; if it was deleted, its picture goes then (pictureStore.ts).
+		if (had && 'drawn' in had && had.answer && !isLater(had, newest)) {
 			showDrawn(had.drawn);
-			void keep({ drawn: had.drawn, answer: had.answer });
+			if (had.answer === newest?.id) void keep({ drawn: had.drawn, answer: had.answer, answerAt: newest.at });
+			else later = true;
 			if (!missing) settle();
 			return;
 		}
@@ -582,20 +577,22 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 			return true;
 		};
 		/** A drawing stands for the chat, unless a visual that failed to load now keeps its place; it is tried again. */
-		const useDrawn = (picture: Drawn): void => {
+		const useDrawn = (picture: Drawn, awaits = false): void => {
 			if (!(missing && shown.has(chatId))) showDrawn(picture);
-			void keep({ drawn: picture });
+			void keep({ drawn: picture, ...(awaits ? { awaits } : {}) });
 			if (!missing) settle();
 		};
-		/** The words of an answer never stand for what it made: its question stays until the real picture is there. */
+		/** What it makes has no picture yet: the question stays while it is being made, then the answer begins on the card until one is there. */
 		const waitFor = async (messages: AnswerMessage[], answer: AnswerMessage): Promise<void> => {
 			later = true;
+			const begins = making.size > 0 ? undefined : cardAnswer([wordsOf(named(answer.content))].filter(Boolean), chatId);
+			if (begins) return useDrawn(begins, true);
 			const asked = messages.slice(0, messages.indexOf(answer)).findLast((m) => m.role === 'user');
 			const words = (asked && firstOf([named(asked.content)])) || firstWords.get(chatId) || firstOf((await ownMessages(chatId, signal, canWait)).messages);
 			if (gone()) return;
 			if (words) {
 				showMessage(words);
-				void keep({ message: words, awaits: true });
+				void keep({ message: words });
 			} else wordless.add(chatId);
 			// A stored picture that did not load now keeps its place; it is tried again.
 			if (missing && making.size === 0) return;
@@ -664,21 +661,18 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 			.map((m) => wordsOf(named(m.content)))
 			.filter(Boolean)
 			.reverse();
-		const fromWords = cardAnswer(answers, chatId);
-		const picture = says(fromWords) ? fromWords : undefined;
-		// The picture a chat had says more than a title, also when what it was made from is too far back to be found.
-		const more = !!had && ('real' in had || ('drawn' in had && !saysLittle(had.drawn)));
-		if (picture && !(more && saysLittle(picture))) {
-			return useDrawn(picture);
-		}
-		if (had && 'drawn' in had) {
+		// After a mere "You are welcome" the picture the chat had says more; it was made for the answer before.
+		const thanks = !!newest && !saidBy(wordsOf(named(newest.content)), chatId);
+		const picture = cardAnswer(answers, chatId);
+		if (thanks && had && 'drawn' in had) {
 			showDrawn(had.drawn);
-			void keep({ drawn: had.drawn, ...(had.answer ? { answer: had.answer } : {}) });
+			void keep({ drawn: had.drawn, ...(had.answer ? { answer: had.answer, answerAt: had.answerAt } : {}) });
 		} else if (had && 'real' in had && (await showAgain(had.real.embedId))) {
 			void keep({ real: had.real });
-		} else if (picture) {
-			showDrawn(picture);
-			void keep({ drawn: picture });
+		} else if (gone()) {
+			return;
+		} else if (says(picture)) {
+			return useDrawn(picture);
 		} else {
 			const words = firstOf((await ownMessages(chatId, signal, canWait)).messages);
 			if (gone()) return;
@@ -790,6 +784,7 @@ function arrived(event: Event): void {
 
 /** A photo or a message was deleted: a copy goes from the card at once, and the chat is looked at again. */
 onPhotoGone((chatId) => {
+	drawn.delete(chatId);
 	if (shown.get(chatId)?.url?.startsWith('data:')) shown.delete(chatId);
 	const e = entries.get(chatId);
 	if (!e) return;

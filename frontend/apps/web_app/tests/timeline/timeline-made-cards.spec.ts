@@ -48,8 +48,8 @@ function kinds(shot: Record<string, unknown>): Made[] {
 	return [
 		{ name: 'app', type: 'application', app: 'code', words: 'The timer is ready.', seen: undefined, picture: 'app', content: appContent({ latest_screenshot: shot }) },
 		{
-			name: 'app-without-picture', type: 'application', app: 'code', words: 'It counts 25 minutes. Then it rings.', seen: ['Please make this: app-without-picture'],
-			above: ['Focus timer', 'It counts 25 minutes'], picture: 'message', content: appContent({})
+			name: 'app-without-picture', type: 'application', app: 'code', words: 'It counts 25 minutes. Then it rings.', seen: ['It counts 25 minutes'],
+			above: ['Focus timer', 'It counts 25 minutes'], picture: 'drawn', drawn: 'answer', content: appContent({})
 		},
 		{
 			name: 'document', type: 'document', app: 'docs', words: 'The talk is written.', seen: ['Talk for the congress', 'Start', 'Good evening.'], picture: 'drawn', drawn: 'document',

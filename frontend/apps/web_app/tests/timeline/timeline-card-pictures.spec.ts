@@ -194,8 +194,8 @@ async function storeNewResults(
 			embeds: [{ id: code, type: 'code', appId: 'code', skillId: 'code',
 				content: { type: 'code', app_id: 'code', skill_id: 'code', language: 'html', code: PAGE, filename: 'answer.html', status: 'finished' } }]
 		},
-		{ ...neighbours[0], question: 'Which paint is right for a kitchen?', icon: 'paintbrush', category: 'design', answer: '- Washable paint\n- A primer\n- Masking tape', embeds: [] },
-		{ ...neighbours[1], question: 'What do I need to tile the wall behind the stove?', icon: 'hammer', category: 'finance', answer: '- White tiles\n- Tile adhesive\n- Grout', embeds: [] }
+		{ ...neighbours[0], question: 'Which paint is right for a kitchen?', icon: 'paintbrush', category: 'design', answer: '| Paint | Price |\n|---|---|\n| Washable | 32 € |\n| Chalk | 45 € |', embeds: [] },
+		{ ...neighbours[1], question: 'What do I need to tile the wall behind the stove?', icon: 'hammer', category: 'finance', answer: '| Thing | Price |\n|---|---|\n| Tiles | 80 € |\n| Grout | 12 € |', embeds: [] }
 	], async (apiUrl: string, home: string) => fileInto(apiUrl, home, project, neighbours));
 	return { found, made, compared, stuck, failed, neighbours };
 }

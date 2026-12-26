@@ -168,13 +168,15 @@ Nothing is made up."
   24 photos and web page pictures seen on a card are kept as small copies: redrawn at card size, so
   without the file's hidden data, and encrypted with the account's key (`data/cardPhoto.ts`).
 - What is kept encrypted for the next visit (`data/pictureStore.ts`) goes with its chat: at once
-  when the chat is deleted or hidden here, after the next sync when that happened elsewhere.
+  when the chat is deleted or hidden here, after the next sync when that happened elsewhere. The
+  picture of a new answer goes when that answer is deleted, never because it is not on this device
+  yet: after the first sync the server's page of the chat decides (`data/answerGone.ts`).
   Hidden, temporary, shared and team chats leave nothing. The copy of a photo also goes when the
   photo is deleted; after the first sync the server is asked whether each one still exists.
 - Pictures come through the existing loaders and preview addresses. No new outside service.
-- While an answer is made: the question as the person's message, until its picture is there. No
-  visual result: the points, steps or table of the answer, else its beginning as a message of
-  OpenMates. The title stands below the picture, never in it. Never a stand-in picture.
+- While an answer is made: the question as the person's message, until its picture is there. A
+  finished answer without one: what it made or found itself, such as a table, else its beginning
+  as a message of OpenMates, never a list of points on paper. The title stands below the picture, never in it. Never a stand-in picture.
 
 ## Rules
 
@@ -204,9 +206,8 @@ Order for the picture of a chat, all on the device from decrypted content:
 
 1. newest real visual (`pictures/real/`): image, video still, page or app preview, map, chart, diagram, document page;
 2. newest result, drawn (`pictures/results/`): `resultPicture(embed, tint): DrawnPicture | undefined`;
-3. latest answer, drawn (`pictures/answer/`): `cardAnswer(answers, tint)`: a table, code or a figure as
-   it is; any other answer as its short title (else the chat's) and at most three points that make sense
-   alone, never cut; without such a point the title alone (owner, 25 Dec);
+3. latest answer, drawn (`pictures/answer/`): `cardAnswer(answers, tint)`: a table or code as
+   it is; any other answer with its beginning, as a message of OpenMates (26 Dec);
    a chat without an answer: `questionPicture(text, tint): DrawnPicture`.
 
 `data/cardPictures.svelte.ts` chooses, `timeline/CardPic.svelte` shows. Kept pictures are read

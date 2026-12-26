@@ -35,6 +35,7 @@ vi.mock('./hiddenNames', async () => ({
 }));
 vi.mock('./pictureStore', () => ({
 	mayKeep: (chat: Record<string, unknown> | null) => !!chat && !chat.is_hidden && !chat.team_id && !chat.is_incognito,
+	keptPicture: async () => (h.kept.length ? { picture: h.kept.at(-1)?.picture, current: false } : undefined),
 	keepPicture: async (chatId: string, version: number, picture: KeptPicture) => void h.kept.push({ chatId, version, picture })
 }));
 
@@ -53,6 +54,14 @@ async function fetchIt(messages = chat(), names = same): Promise<boolean> {
 	return (await (await import('./newAnswerPicture')).answerPictureComing('chat', messages, names, 'tint')) ?? false;
 }
 
+/** What this device remembers across a reload. */
+const sent = new Map<string, string>();
+vi.stubGlobal('localStorage', {
+	getItem: (key: string) => sent.get(key) ?? null,
+	setItem: (key: string, value: string) => void sent.set(key, value),
+	removeItem: (key: string) => void sent.delete(key)
+});
+
 // The pauses between requests are not waited for.
 vi.stubGlobal('setTimeout', (run: () => void) => queueMicrotask(run));
 
@@ -64,6 +73,7 @@ beforeEach(() => {
 	h.asked = [];
 	h.replies = [];
 	h.kept = [];
+	sent.clear();
 });
 
 describe('the picture of a new answer', () => {
@@ -81,7 +91,7 @@ describe('the picture of a new answer', () => {
 				]
 			}
 		]);
-		expect(h.kept).toEqual([{ chatId: 'chat', version: 2, picture: { drawn: { layout: 'results', info: PICTURE }, answer: 'answer', tint: 'tint' } }]);
+		expect(h.kept).toEqual([{ chatId: 'chat', version: 2, picture: { drawn: { layout: 'results', info: PICTURE }, answer: 'answer', answerAt: expect.any(Number), tint: 'tint' } }]);
 		const { answerPictureComing } = await import('./newAnswerPicture');
 		expect(answerPictureComing('chat', chat(), same, 'tint'), 'it is over').toBeUndefined();
 		expect(h.asked).toHaveLength(1);
@@ -129,15 +139,54 @@ describe('the picture of a new answer', () => {
 		expect(h.asked).toMatchObject([{ answerId: 'answer' }, { answerId: 'answer', retry: true }]);
 	});
 
-	it('waits for the one another device asks for, and asks again when only that device got it', async () => {
-		const skipped = (reason: string) => (): CardReply => ({ status: 'skipped', reason, left: 5 });
+	const skipped = (reason: string) => (): CardReply => ({ status: 'skipped', reason, left: 5 });
+
+	it('is not paid for again by a second device, also after a reload there', async () => {
+		h.replies = [skipped('already_done'), ready];
+		expect(await fetchIt()).toBe(false);
+		expect(h.asked).toHaveLength(1);
 		h.replies = [skipped('running'), skipped('running'), skipped('already_done'), ready];
-		expect(await fetchIt()).toBe(true);
-		expect(h.asked).toMatchObject([{}, { retry: false }, { retry: false }, { retry: true }]);
-		h.replies = [skipped('already_done'), skipped('already_done'), ready];
-		expect(await fetchIt(), 'once, not for ever').toBe(false);
+		expect(await fetchIt()).toBe(false);
+		expect(h.asked.slice(1)).toMatchObject([{}, { retry: false }, { retry: false }]);
+		h.replies = [skipped('already_done'), ready];
+		expect(await fetchIt()).toBe(false);
 		h.replies = [skipped('not_allowed'), ready];
 		expect(await fetchIt()).toBe(false);
+	});
+
+	/** A page that asks and is left before the reply is here. */
+	async function leftMeanwhile(): Promise<void> {
+		h.replies = [() => undefined];
+		expect(await fetchIt()).toBe(false);
+		h.asked = [];
+	}
+
+	it('is asked for once more after a reload in the middle', async () => {
+		await leftMeanwhile();
+		h.replies = [skipped('running'), skipped('already_done'), ready];
+		expect(await fetchIt()).toBe(true);
+		expect(h.asked).toMatchObject([{}, { retry: false }, { retry: true }]);
+	});
+
+	it('is not paid for again by a second tab that waited while the first one got it', async () => {
+		const kept = { chatId: 'chat', version: 2, picture: { answer: 'answer' } };
+		sent.set('timeline_sent_answers', 'answer');
+		h.replies = [skipped('running'), () => (h.kept.push(kept), skipped('already_done')()), ready];
+		expect(await fetchIt()).toBe(true);
+		expect(h.asked.some((question) => (question as CardQuestion).retry)).toBe(false);
+	});
+
+	it('is asked for anew only once, however often the page is reloaded', async () => {
+		await leftMeanwhile();
+		h.replies = [skipped('already_done'), () => undefined];
+		expect(await fetchIt()).toBe(false);
+		expect(h.asked).toMatchObject([{}, { retry: true }]);
+		h.asked = [];
+		h.replies = [skipped('already_done'), ready];
+		expect(await fetchIt()).toBe(false);
+		h.replies = [() => ({ status: 'failed', reason: 'model', retry: true, left: 5 }), ready];
+		expect(await fetchIt()).toBe(false);
+		expect(h.asked.some((question) => (question as CardQuestion).retry)).toBe(false);
 	});
 
 	it('is the picture of a call, whose note stands behind the answer', async () => {

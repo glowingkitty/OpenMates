@@ -11,7 +11,7 @@
 	import type { DrawnPicture } from '../core/types';
 	import InfoPicture from './info/InfoPicture.svelte';
 	import MessageBubble from './MessageBubble.svelte';
-	import { breakable, countSteps, cutText, fitted, isLabel, layPoints, layTable, lines, TABLE_BREAK, TABLE_GAP } from './fit';
+	import { breakable, countSteps, cutText, fitted, isLabel, layPoints, wholeTable, lines, TABLE_BREAK, TABLE_GAP } from './fit';
 	import { lookOf } from './tint';
 
 	/** `chat`: id of the chat, so that all its pictures keep one colour. `labelled`: a label lies over the lower left (the time of a card under Next), so words that stand alone end above it. */
@@ -24,11 +24,11 @@
 	const table = $derived(picture.layout === 'table');
 	/** A single command stands alone and large; longer code is a page of it. */
 	const command = $derived(picture.code && !picture.code.includes('\n') ? picture.code : '');
-	/** A table shows what its rows are about and two or three things side by side. */
-	const rows = $derived(
-		(picture.rows ?? []).slice(0, 6).map((row) => (table ? { ...row, cells: row.cells.slice(0, 4) } : row))
-	);
-	const set = $derived(table && rows.length ? layTable(rows.map((row) => row.cells), picture.total) : undefined);
+	const given = $derived((picture.rows ?? []).slice(0, 6));
+	/** A table shows what its rows are about and two or three things side by side, in whole words. */
+	const whole = $derived(table && given.length ? wholeTable(given.map(({ cells }) => cells.slice(0, 4)), picture.total) : undefined);
+	const rows = $derived(whole ? whole.rows.map((i) => ({ ...given[i], cells: given[i].cells.slice(0, whole.columns) })) : given);
+	const set = $derived(whole?.look);
 	/** A single point is no list: its words stand alone and large. */
 	const lone = $derived(!table && !picture.code && !picture.total && rows.length === 1 && rows[0].cells[0].length <= 95);
 	/** A document lies as a page on its ground; an email shows to whom, subject and beginning. Both are cropped at the bottom. */
@@ -100,7 +100,7 @@
 	/** How many rows or steps are not on a small and on a large card. */
 	const missing = $derived.by(() => {
 		const shown = set ? { small: set.small - 1, large: set.large - 1 } : counted;
-		const total = picture.total ?? rows.length - (table ? 1 : 0);
+		const total = whole?.total ?? picture.total ?? rows.length;
 		return { small: shown ? total - shown.small : 0, large: shown ? total - shown.large : 0 };
 	});
 	const more = (count: number) => $text(table ? 'timeline_cards.more_rows' : 'timeline_cards.more_steps', { values: { count } });

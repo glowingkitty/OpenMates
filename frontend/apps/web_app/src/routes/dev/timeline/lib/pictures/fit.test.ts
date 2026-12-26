@@ -1,7 +1,7 @@
 // contract-test-file: tooling
 /** A list on a small card shows whole points where they fit, and at least two. */
 import { describe, expect, it } from 'vitest';
-import { countSteps, cutText, isLabel, layPoints, layTable } from './fit';
+import { countSteps, cutText, isLabel, layPoints, layTable, wholeTable } from './fit';
 
 const list = (...texts: string[]) => texts.map((text) => ({ text, width: 75 }));
 const LONG = 'A nice long afternoon in which you all look at old pictures together';
@@ -123,6 +123,33 @@ describe('layTable', () => {
 		expect(table.cells.small[1][1]).toMatch(/^only with .*\p{L}…$/u);
 		expect(table.cells.large[1][1].length).toBeGreaterThanOrEqual(table.cells.small[1][1].length);
 		expect(table.cells.small[1][2]).toBe('1.260 €');
+	});
+});
+
+describe('wholeTable', () => {
+	const shownCells = (rows: string[][], total?: number) => {
+		const table = wholeTable(rows, total);
+		const cells = [...table.look.cells.small.slice(0, table.look.small), ...table.look.cells.large.slice(0, table.look.large)].flat();
+		return { ...table, cut: cells.filter((cell) => cell.endsWith('…')) };
+	};
+	it('leaves a table with room as it is', () => {
+		const rows = [['Property', 'Oak', 'Stone'], ['Price', '180 €', '320 €'], ['Care', 'Oil twice a year', 'Seal once']];
+		expect(wholeTable(rows)).toEqual({ rows: [0, 1, 2], columns: 3, total: 2, look: layTable(rows) });
+	});
+	it('gives up a column rather than cutting its name or most of its cells', () => {
+		const rice = [
+			['Type of rice', 'Water per 1 cup of uncooked rice on the stove', 'Notes'],
+			...['White rice', 'Brown rice', 'Basmati', 'Jasmine'].map((name) => [name, '2 cups', 'a little less water when the grains were rinsed or soaked before (e.g. for half an hour)'])
+		];
+		const table = shownCells(rice);
+		expect(table.cut).toEqual([]);
+		expect(table.columns).toBeLessThan(3);
+		expect(table.rows.length).toBeGreaterThan(2);
+	});
+	it('leaves out a single long row and counts it', () => {
+		const table = shownCells([['What', 'How much'], ['Rice', '1 cup'], ['Stock', 'enough to cover the grains by the width of a finger, and a little more towards the end'], ['Salt', '1 pinch']]);
+		expect(table).toMatchObject({ rows: [0, 1, 3], columns: 2, total: 3, cut: [] });
+		expect(table.look.small).toBe(3);
 	});
 });
 

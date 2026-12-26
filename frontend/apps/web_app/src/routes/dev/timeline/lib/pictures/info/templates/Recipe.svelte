@@ -4,6 +4,7 @@
 	import { fit, settled, shorten, words } from '../fitText';
 	import MoreBands from '../MoreBands.svelte';
 	import type { InfoSize } from '../types';
+	import { dishSymbol } from '../dish';
 	import type { RecipeInfo } from './recipe';
 
 	let { data, size, colours }: { data: RecipeInfo; size: InfoSize; colours: Colours } = $props();
@@ -11,7 +12,7 @@
 	const large = $derived(size === 'large');
 	const parts = $derived(data.parts ?? []);
 	const symbols = $derived(parts.flatMap((part) => (part.emoji ? [part.emoji] : [])).slice(0, 3));
-	const dish = $derived(data.emoji ?? '🍽️');
+	const dish = $derived(data.emoji ?? dishSymbol(data.title) ?? '🍽️');
 	const TILES = ['main', 'contrast', 'b', 'a'] as const;
 	/** The part of an hour as the filled part of the ring; longer than an hour is a full ring. */
 	const RING = 2 * Math.PI * 70;

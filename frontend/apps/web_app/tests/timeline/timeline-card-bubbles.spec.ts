@@ -42,8 +42,9 @@ const CHATS: { title: string; question: string; answer: string; shown: Shown }[]
 	{ title: 'Train to the coast', question: 'Which train takes me to the coast on Saturday morning?', answer: '', shown: { from: 'me', says: 'Which train takes me to the coast' } },
 	{ title: 'Rice in a call', question: 'How much water for a cup of rice?', answer: 'You want to know how much water you need for one cup of rice. Use two cups of water for one cup of white rice.', shown: { from: 'openmates', says: 'Use two cups of water' } },
 	{ title: 'Keeping bread fresh', question: 'How do I keep sourdough bread fresh?', answer: LONG, shown: { from: 'openmates', says: 'Sourdough bread keeps best' } },
-	{ title: 'Herbs for the balcony', question: 'Which three herbs grow well on a sunny balcony?', answer: 'These grow well:\n\n- Rosemary\n- Thyme\n- Sage', shown: { layout: 'list', says: 'Rosemary' } },
-	{ title: 'Worktops compared', question: 'Oak or stone for the kitchen?', answer: '| Property | Oak | Stone |\n|---|---|---|\n| Price | 180 € | 320 € |\n| Care | Oil twice a year | Seal once |', shown: { layout: 'table', says: '180 €' } }
+	{ title: 'Herbs for the balcony', question: 'Which three herbs grow well on a sunny balcony?', answer: 'These grow well:\n\n- Rosemary\n- Thyme\n- Sage', shown: { from: 'openmates', says: 'These grow well: Rosemary, Thyme, Sage' } },
+	{ title: 'Worktops compared', question: 'Oak or stone for the kitchen?', answer: '| Property | Oak | Stone |\n|---|---|---|\n| Price | 180 € | 320 € |\n| Care | Oil twice a year | Seal once |', shown: { layout: 'table', says: '180 €' } },
+	{ title: 'Kinds of rice', question: 'Compare the water for three kinds of rice', answer: `| Type of rice | Water per 1 cup of uncooked rice | Notes |\n|---|---|---|\n${['White rice', 'Brown rice', 'Basmati'].map((kind) => `| ${kind} | 2 cups | a little less water when the grains were rinsed or soaked before (e.g. for half an hour) |`).join('\n')}`, shown: { layout: 'table', says: 'Water per 1 cup of uncooked rice' } }
 ];
 
 /** Where the bubble, its words and its tip are, read from the page itself. */
@@ -101,6 +102,7 @@ test('timeline: a card without a picture shows the question or the answer as a m
 				await testInfo.attach(`${device}-${theme}-${chat.title.toLowerCase().replaceAll(' ', '-')}.png`, { body: await card.screenshot(), contentType: 'image/png' });
 				if (!chat.shown.from) {
 					await expect(pic, where).toHaveAttribute('data-drawn', chat.shown.layout ?? '');
+					await expect(pic, `no word of the table is cut: ${where}`).not.toContainText('…');
 					continue;
 				}
 				const bubble = pic.getByTestId('tl-card-bubble');
@@ -108,7 +110,8 @@ test('timeline: a card without a picture shows the question or the answer as a m
 				const look = await bubble.evaluate(bubbleLook);
 				const side = chat.shown.from === 'me' ? 'right' : 'left';
 				expect({ side: look.side, tip: look.tip, inside: look.inside, cut: look.cut }, where).toEqual({ side, tip: side, inside: true, cut: false });
-				const whole = chat.shown.from === 'me' ? chat.question : chat.answer;
+				// The items of a list stand one behind the other.
+				const whole = chat.shown.from === 'me' ? chat.question : chat.answer.replace(/\n+- /, ' ').replace(/\n- /g, ', ');
 				const words = look.words.replace(/…$/, '');
 				const at = whole.indexOf(words);
 				expect(at, `the words are the message's own: ${where}`).toBeGreaterThanOrEqual(0);

@@ -1,5 +1,5 @@
 // contract-test-file: tooling
-/** The card of a chat that made something: its question until there is a real picture, which then comes without a reload. */
+/** The card of a chat that made something: the beginning of its answer until there is a real picture, which then comes without a reload. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TimelineCard } from '../core/types';
 import type { KeptPicture } from './pictureStore';
@@ -62,8 +62,6 @@ vi.mock('./chatContent', () => ({
 vi.mock('./firstMessage', () => ({ firstMessage: async () => 'Hello', firstOf: (all: string[]) => all[0] ?? '' }));
 vi.mock('./newAnswerPicture', () => ({ answerPictureComing: () => h.coming }));
 vi.mock('./pictureStore', () => ({
-	answerThere: async () => true,
-	forgetPicture: async () => undefined,
 	eachKept: async () => undefined,
 	keepPhoto: async () => undefined,
 	keepPicture: async (id: string, _version: number, picture: KeptPicture) => void h.kept.set(id, picture),
@@ -91,6 +89,16 @@ async function visit() {
 	return () => pictureOf(card);
 }
 
+/** What the card shows of the answer while the app has no picture. */
+const BEGINS = { layout: 'answer', heading: 'It counts 25 minutes' };
+
+async function look() {
+	vi.resetModules();
+	const { nearScreen, pictureOf } = await import('./cardPictures.svelte');
+	nearScreen({ parentElement: null } as HTMLElement, card);
+	return () => pictureOf(card);
+}
+
 describe('the card of something that was made', () => {
 	beforeEach(() => {
 		vi.stubGlobal('IntersectionObserver', Near);
@@ -103,16 +111,17 @@ describe('the card of something that was made', () => {
 	});
 	afterEach(() => vi.unstubAllGlobals());
 
-	it('keeps the question of an app until its picture is stored, which then stands there without a reload', async () => {
-		const picture = await visit();
-		await vi.waitFor(() => expect(h.kept.get('timer')).toMatchObject({ message: h.question, awaits: true }));
+	it('begins the answer of an app until its picture is stored, which then stands there without a reload', async () => {
+		const picture = await look();
+		await vi.waitFor(() => expect(picture()?.drawn).toMatchObject(BEGINS));
+		await vi.waitFor(() => expect(h.kept.get('timer')).toMatchObject({ drawn: BEGINS, awaits: true }));
 		h.embed.shot = true;
 		arrives();
 		await vi.waitFor(() => expect(picture()).toMatchObject({ kind: 'app', url: 'data:image/png;base64,AA' }));
 	});
 
 	it('finds the picture that was stored while no page was open', async () => {
-		h.kept.set('timer', { message: h.question, awaits: true });
+		h.kept.set('timer', { drawn: BEGINS, awaits: true });
 		h.embed.shot = true;
 		vi.resetModules();
 		const { nearScreen, pictureOf } = await import('./cardPictures.svelte');
