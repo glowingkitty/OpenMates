@@ -31,6 +31,11 @@ vi.mock('@openmates/ui/src/services/rustCore/crypto/orchestratorRouteOps', () =>
 	orchestratorRouteQuestion: h.question,
 	orchestratorNamesAnotherCard: async () => true
 }));
+vi.mock('../conversation/ready', () => ({
+	stopIfChanged: (same: () => boolean) => {
+		if (!same()) throw new Error('changed');
+	}
+}));
 vi.mock('../card/api', () => ({ sendPartsToCard: h.sendPartsToCard }));
 vi.mock('../input/composerSend', () => ({ sendParts: h.sendParts }));
 vi.mock('./cards.svelte', () => ({
@@ -42,7 +47,15 @@ vi.mock('./nowCard.svelte.ts', () => ({ nowCard: () => null, pickedProject: () =
 vi.mock('./routeQuestion', () => ({ askWhere: h.ask }));
 
 import { nav } from '../core/nav.svelte';
-import { namesAnotherCard, onRouted, routeSaid, routing, safeMoment } from './routing.svelte';
+import { namesAnotherCard, onRouted, routeSaid as routeSaidBy, routing, safeMoment } from './routing.svelte';
+
+/** Who is signed in; words belong to the account and team that was active when they were sent off. */
+let sender = 'ann';
+const rememberSender = () => {
+	const then = sender;
+	return () => sender === then;
+};
+const routeSaid = (text: string, files: File[], chatId: string) => routeSaidBy(text, files, chatId, rememberSender());
 
 const part = (text: string, over: object = {}) => ({
 	text, target: 'card', card_id: 'einstein', project_id: null, change: 'moves', ...over
@@ -51,6 +64,7 @@ const answered = { state: 'answered', answers: {} };
 
 beforeEach(() => {
 	vi.clearAllMocks();
+	sender = 'ann';
 	h.sendParts.mockReset();
 	h.ask.mockResolvedValue(answered);
 	h.consent.mockResolvedValue({ state: 'granted', orchestratorChatId: 'talk', decidedAt: 1 });
@@ -107,7 +121,7 @@ describe('routeSaid', () => {
 		expect(await routeSaid('When was he born?', [], 'talk')).toBe(false);
 		nav.open = { kind: 'card', id: 'moon', mode: 'chat' };
 		expect(await routeSaid('Back to Einstein', [], 'talk')).toBe(true);
-		expect(h.sendPartsToCard).toHaveBeenCalledWith('moon', ['Back to Einstein']);
+		expect(h.sendPartsToCard).toHaveBeenCalledWith('moon', ['Back to Einstein'], expect.any(Function));
 		expect(nav.open).not.toBeNull();
 		expect(h.route).not.toHaveBeenCalled();
 	});
@@ -173,6 +187,86 @@ describe('routeSaid', () => {
 		});
 		await routeSaid('No, for the bakery', [], 'talk');
 		expect(h.sendParts.mock.calls[1].slice(0, 2)).toEqual(['bakery', ['Make the logo bigger']]);
+	});
+});
+
+describe('a change of account or team', () => {
+	const switchTo = (next: string) => {
+		sender = next;
+	};
+	const two = {
+		kind: 'send',
+		parts: [part('Back to Einstein'), part('how large is the moon', { target: 'new', card_id: null, change: 'started' })]
+	};
+	const said = 'Back to Einstein and how large is the moon';
+
+	// contract-test: supporting surface=gui.web assertions=conversation-routing.privacy.question
+	it('during the privacy check: nothing is asked and nothing is sent', async () => {
+		h.safe.mockImplementationOnce(async (words) => {
+			switchTo('ben');
+			return words;
+		});
+		await expect(routeSaid('Back to Einstein', [], 'talk')).rejects.toThrow('changed');
+		expect(h.ask).not.toHaveBeenCalled();
+		expect(h.sendParts).not.toHaveBeenCalled();
+	});
+
+	// contract-test: supporting surface=gui.web assertions=conversation-routing.privacy.question
+	it.each([null, 'moon'])('during the lookup: nothing is sent, card open: %s', async (open) => {
+		if (open) nav.open = { kind: 'card', id: open, mode: 'chat' };
+		h.route.mockResolvedValue({ kind: 'send', parts: [part('Back to Einstein')] });
+		h.ask.mockImplementationOnce(async () => {
+			switchTo('ben');
+			return answered;
+		});
+		await expect(routeSaid('Back to Einstein', [], 'talk')).rejects.toThrow('changed');
+		expect(h.sendParts).not.toHaveBeenCalled();
+		expect(h.sendPartsToCard).not.toHaveBeenCalled();
+	});
+
+	// contract-test: supporting surface=gui.web assertions=conversation-routing.target.two-requests
+	it('between two halves: the second is not sent, and never for the next account', async () => {
+		h.route.mockResolvedValue(two);
+		h.sendParts.mockImplementationOnce(async () => switchTo('ben'));
+		await expect(routeSaid(said, [], 'talk')).rejects.toThrow('changed');
+		expect(h.sendParts).toHaveBeenCalledTimes(1);
+
+		h.route.mockResolvedValue({ kind: 'send', parts: [part(said, { card_id: 'bens' })] });
+		await routeSaid(said, [], 'talk');
+		expect(h.ask).toHaveBeenCalledTimes(2);
+		expect(h.sendParts.mock.calls[1].slice(0, 2)).toEqual(['bens', [said]]);
+	});
+
+	// contract-test: supporting surface=gui.web assertions=conversation-routing.privacy.question
+	it('hands the first sender on to the send path, which waits for sign-in and uploads', async () => {
+		h.route.mockResolvedValue({ kind: 'send', parts: [part('Back to Einstein')] });
+		await routeSaid('Back to Einstein', [], 'talk');
+		const { sameSender } = h.sendParts.mock.calls[0][2] as { sameSender: () => boolean };
+		expect(sameSender()).toBe(true);
+		switchTo('ben');
+		expect(sameSender()).toBe(false);
+	});
+
+	// contract-test: supporting surface=gui.web assertions=conversation-routing.target.no-guess-writes
+	it('after an open question: the next account does not send the words before it', async () => {
+		h.route.mockResolvedValueOnce({ kind: 'ask' });
+		await routeSaid('Make the logo bigger', [], 'talk');
+		switchTo('ben');
+		h.route.mockResolvedValueOnce({ kind: 'send', parts: [part('The bakery one', { card_id: 'bakery' })] });
+		await routeSaid('The bakery one', [], 'talk');
+		expect(h.sendParts.mock.calls[0].slice(0, 2)).toEqual(['bakery', ['The bakery one']]);
+	});
+
+	// contract-test: supporting surface=gui.web assertions=conversation-routing.target.belongs
+	it('before a correction: the next account does not move the sentence of the one before', async () => {
+		h.route.mockResolvedValueOnce({ kind: 'send', parts: [part('Make the logo bigger')] });
+		await routeSaid('Make the logo bigger', [], 'talk');
+		switchTo('ben');
+		h.route.mockResolvedValueOnce({
+			kind: 'send', parts: [part('No, for the bakery', { card_id: 'bakery', change: 'corrected' })]
+		});
+		await routeSaid('No, for the bakery', [], 'talk');
+		expect(h.sendParts.mock.calls[1].slice(0, 2)).toEqual(['bakery', ['No, for the bakery']]);
 	});
 });
 

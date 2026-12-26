@@ -289,9 +289,9 @@ function noteStartedChats(items: readonly ConversationItem[]): void {
 }
 
 /** A question of its own: a new chat, whose card is the large one under Now from its first moment. */
-async function startNewChat(parts: Part[]): Promise<void> {
+async function startNewChat(parts: Part[], sameSender: () => boolean): Promise<void> {
 	const newId = crypto.randomUUID();
-	await sendParts(newId, parts, { onLocalMessage: () => (nav.freshCardId = newId) });
+	await sendParts(newId, parts, { onLocalMessage: () => (nav.freshCardId = newId), sameSender });
 }
 
 /** After `routeSaid` kept a sentence: the orchestrator answers it itself or asks which card is meant. */
@@ -331,7 +331,7 @@ export async function say(text: string, attachments: File[] = []): Promise<void>
 		if (!inConversation && !routing.consent) {
 			// Only the account is waited for: a new chat needs nothing that the sync still brings.
 			await conversationOnDevice(() => null, sameSender);
-			await startNewChat(parts);
+			await startNewChat(parts, sameSender);
 			return;
 		}
 		// On the timeline a sentence is sorted from the chat of the consent, not from the last call.
@@ -339,18 +339,18 @@ export async function say(text: string, attachments: File[] = []): Promise<void>
 		const chatId = await conversationOnDevice(from, sameSender);
 		const sorted = !orchestratorChatId || chatId === orchestratorChatId;
 		// The sentence may belong to a card; then the answer is written there.
-		if (chatId && sorted && (await routeSaid(words, attachments, chatId))) return;
+		if (chatId && sorted && (await routeSaid(words, attachments, chatId, sameSender))) return;
 		// Choosing a card takes a moment as well.
 		stopIfChanged(sameSender);
 		if (!inConversation && !(chatId && orchestratorKeepsIt())) {
-			await startNewChat(parts);
+			await startNewChat(parts, sameSender);
 			return;
 		}
 		if (chatId) {
-			await sendParts(chatId, parts);
+			await sendParts(chatId, parts, { sameSender });
 		} else {
 			const newId = crypto.randomUUID();
-			await sendParts(newId, parts);
+			await sendParts(newId, parts, { sameSender });
 			rememberConversationChat(newId);
 		}
 		scheduleReload(0);

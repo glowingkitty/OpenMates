@@ -48,6 +48,8 @@ export interface SendHooks {
 	/** The message as the existing path saved it, before the server has answered. */
 	onLocalMessage?: (message: Message) => void;
 	onRejected?: (messageId: string) => void;
+	/** Whether whoever sent the words off is still signed in; without it, that is noted once the files are uploaded. */
+	sameSender?: () => boolean;
 }
 
 interface EmbedState {
@@ -254,6 +256,8 @@ export async function sendParts(chatId: string, parts: Part[], hooks: SendHooks 
 		// The cards show before the server has confirmed the sign-in; words and files wait for it.
 		if (!(await signInConfirmed())) throw new NotSentError();
 		for (const part of parts) {
+			// A file is uploaded for the account that is active at that moment.
+			if (hooks.sameSender?.() === false) throw new NotSentError();
 			if (typeof part === 'string') {
 				appendText(editor, part);
 				continue;
@@ -268,7 +272,7 @@ export async function sendParts(chatId: string, parts: Part[], hooks: SendHooks 
 		}
 		await uploadsDone(editor);
 		await accountLoaded();
-		const sameSender = senderNow();
+		const sameSender = hooks.sameSender ?? senderNow();
 		let sentIn: string | null = null;
 		const go = (): Promise<boolean> => inTurn(() => {
 			// It was written by whoever was signed in when it was sent, not by who is after the wait.

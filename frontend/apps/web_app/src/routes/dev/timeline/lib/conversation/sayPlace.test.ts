@@ -128,7 +128,7 @@ describe('words said with no card open', () => {
 			const { say } = await open(null, yes);
 			h.route.mockResolvedValue(true);
 			await say('Back to the herbs');
-			expect(h.route).toHaveBeenCalledWith('Back to the herbs', [], 'talk');
+			expect(h.route).toHaveBeenCalledWith('Back to the herbs', [], 'talk', expect.any(Function));
 			expect(h.send).not.toHaveBeenCalled();
 		});
 

@@ -19,6 +19,7 @@ import {
 } from '@openmates/ui/src/services/rustCore/crypto/orchestratorRouteOps';
 import type { Message } from '@repo/ui';
 import { sendPartsToCard } from '../card/api';
+import { stopIfChanged } from '../conversation/ready';
 import { go, nav } from '../core/nav.svelte';
 import type { TimelineCard } from '../core/types';
 import { sendParts, type Part } from '../input/composerSend';
@@ -158,9 +159,9 @@ export async function safeMoment(moment: OrchestratorMoment): Promise<Orchestrat
 }
 
 /** The route of a sentence, or null when it cannot be asked for here. */
-async function decide(words: string, conversationId: string): Promise<OrchestratorRoute | null> {
+async function decide(words: string, conversationId: string, sameSender: () => boolean): Promise<OrchestratorRoute | null> {
 	try {
-		return await askForRoute(words, conversationId);
+		return await askForRoute(words, conversationId, sameSender);
 	} catch (error) {
 		// The sentence goes the way it went before there was routing, which reports its own errors.
 		console.error('[timeline/routing] no route for this sentence', error);
@@ -168,7 +169,7 @@ async function decide(words: string, conversationId: string): Promise<Orchestrat
 	}
 }
 
-async function askForRoute(words: string, conversationId: string): Promise<OrchestratorRoute | null> {
+async function askForRoute(words: string, conversationId: string, sameSender: () => boolean): Promise<OrchestratorRoute | null> {
 	// Read again for every sentence: a consent withdrawn on another device while this one was
 	// offline has not been reported here.
 	const [stored, moment] = await Promise.all([readConsent(), momentOf(words, conversationId)]);
@@ -181,6 +182,7 @@ async function askForRoute(words: string, conversationId: string): Promise<Orche
 	// It may be withdrawn at any moment: checked last before anything leaves the device, and again
 	// before the answer is used.
 	if (!routing.consent) return null;
+	stopIfChanged(sameSender);
 	const answer = await askWhere(conversationId, question);
 	if (answer.state === 'unavailable' || !routing.consent) return null;
 	return orchestratorRoute(moment, answer.state === 'answered' ? answer.answers : null);
@@ -198,6 +200,15 @@ let unplaced: string | null = null;
 let previous: Part[] = [];
 /** What is left of a sentence whose first request went out and whose second one failed. */
 let unfinished: { text: string; left: Outgoing[]; done: RoutedPart[]; messageId: string | null } | null = null;
+/** Whether the account and team that said the three things above are still the active ones. */
+let saidBySame: (() => boolean) | null = null;
+
+function forget(): void {
+	unplaced = null;
+	previous = [];
+	unfinished = null;
+	saidBySame = null;
+}
 
 interface Outgoing {
 	part: RoutePart;
@@ -215,14 +226,19 @@ function outgoing(parts: RoutePart[], model: string, files: File[]): Outgoing[] 
 	});
 }
 
-async function sendPart(part: RoutePart, content: Part[]): Promise<{ routed: RoutedPart; messageId: string | null }> {
+async function sendPart(
+	part: RoutePart,
+	content: Part[],
+	sameSender: () => boolean
+): Promise<{ routed: RoutedPart; messageId: string | null }> {
 	let messageId: string | null = null;
 	const cardId = part.card_id ?? crypto.randomUUID();
 	if (part.card_id && nav.open?.kind === 'card' && part.change === 'stays') {
-		await sendPartsToCard(part.card_id, content);
+		await sendPartsToCard(part.card_id, content, sameSender);
 	} else {
 		await sendParts(cardId, content, {
-			onLocalMessage: (message: Message) => (messageId = message.message_id)
+			onLocalMessage: (message: Message) => (messageId = message.message_id),
+			sameSender
 		});
 	}
 	return {
@@ -242,29 +258,40 @@ function show(parts: RoutedPart[]): void {
 /**
  * Sends a sentence to the card it belongs to. False means that the caller keeps it: the
  * conversation answers itself, has to ask which card is meant, or there is no consent.
+ * `sameSender` is taken when the person sends the words (`rememberSender`). Once the account or
+ * team changed, nothing more is sent, and nothing said before is used for the next one.
  */
-export async function routeSaid(text: string, files: File[], conversationId: string): Promise<boolean> {
+export async function routeSaid(
+	text: string,
+	files: File[],
+	conversationId: string,
+	sameSender: () => boolean
+): Promise<boolean> {
+	if (saidBySame && !saidBySame()) forget();
+	stopIfChanged(sameSender);
 	if (!routing.consent) {
-		unplaced = null;
-		previous = [];
-		unfinished = null;
+		forget();
 		return false;
 	}
 	const openId = nav.open?.kind === 'card' ? nav.open.id : null;
 	// The same words again after a failure: only what did not go out yet, without a new decision.
-	if (unfinished?.text === text) return sendAll(text, unfinished.left, unfinished.done, unfinished.messageId);
+	if (unfinished?.text === text) {
+		return sendAll(text, unfinished.left, unfinished.done, unfinished.messageId, sameSender);
+	}
 	unfinished = null;
 	const { model, words } = splitModel(text);
 	tell('deciding');
-	const route = await decide(words, conversationId);
+	const route = await decide(words, conversationId, sameSender);
+	stopIfChanged(sameSender);
 	if (!route) {
 		routing.last = null;
 		if (!openId) return false;
-		await sendPartsToCard(openId, text ? [text, ...files] : files);
+		await sendPartsToCard(openId, text ? [text, ...files] : files, sameSender);
 		return true;
 	}
 	if (route.kind === 'ask') {
 		unplaced = words;
+		saidBySame = sameSender;
 		tell('asking');
 		return false;
 	}
@@ -272,15 +299,23 @@ export async function routeSaid(text: string, files: File[], conversationId: str
 		tell('routed', [{ target: 'conversation', cardId: null, projectId: null, change: 'stays' }]);
 		return false;
 	}
-	return sendAll(text, outgoing(route.parts, model, files), [], null);
+	return sendAll(text, outgoing(route.parts, model, files), [], null, sameSender);
 }
 
-async function sendAll(text: string, all: Outgoing[], before: RoutedPart[], firstId: string | null): Promise<true> {
+async function sendAll(
+	text: string,
+	all: Outgoing[],
+	before: RoutedPart[],
+	firstId: string | null,
+	sameSender: () => boolean
+): Promise<true> {
 	const done = [...before];
 	let messageId = firstId;
+	saidBySame = sameSender;
 	for (const [index, { part, content }] of all.entries()) {
 		try {
-			const sent = await sendPart(part, content);
+			stopIfChanged(sameSender);
+			const sent = await sendPart(part, content, sameSender);
 			done.push(sent.routed);
 			messageId ??= sent.messageId;
 		} catch (error) {

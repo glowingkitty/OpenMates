@@ -39,10 +39,11 @@ export async function chatIdOf(cardId: string): Promise<string> {
 }
 
 /** Text and files in the order they were written. */
-export async function sendPartsToCard(cardId: string, parts: Part[]): Promise<void> {
+export async function sendPartsToCard(cardId: string, parts: Part[], sameSender?: () => boolean): Promise<void> {
 	await sendParts(await chatIdOf(cardId), parts, {
 		onLocalMessage: addLocalMessage,
-		onRejected: dropLocalMessage
+		onRejected: dropLocalMessage,
+		sameSender
 	});
 }
 
