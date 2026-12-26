@@ -87,6 +87,9 @@ fn refuses_a_number_that_the_text_does_not_state() {
         ("24 December", "On 24.12.2026."),
         ("٣٤٧٤", "3,474 km across"),
         ("3 parts", "Three parts."),
+        ("1½ cups", "Take 1.5 cups of water."),
+        ("1.5 cups", "Take 1 1/2 cups of water."),
+        ("20¾ in", "It is 20.75 inches wide."),
     ] {
         assert!(
             picture(&fact(shown), "en", stated).is_ok(),
@@ -114,6 +117,40 @@ fn bars_need_numbers_that_the_text_states() {
             .get("compared")
             .is_none()
     );
+}
+
+#[test]
+fn bars_need_small_numbers_too_and_their_own_length() {
+    let kept = |text: &str, label: &str, length: f64| {
+        let data = json!({"template": "number", "title": "for 1 cup of white rice", "value": "1½ cups of water", "emoji": "🍚",
+            "compared": [{"name": "White", "text": "1½ cups", "v": 1.5}, {"name": "Brown", "text": label, "v": length}]});
+        let shown = picture(&data, "en", text).unwrap();
+        assert_eq!(shown["value"], "1½ cups of water");
+        shown.get("compared").is_some()
+    };
+    let rice = "White rice needs 1.5 cups of water, brown rice 2 cups.";
+    assert!(kept(rice, "2 cups", 2.0));
+    assert!(!kept(rice, "3 cups", 3.0), "the text does not state 3 cups");
+    assert!(
+        !kept(rice, "2 cups", 1.5),
+        "the bar has another length than its number"
+    );
+    assert!(!kept(rice, "two cups", 2.0), "no number stands on the bar");
+}
+
+#[test]
+fn a_fraction_is_no_date_and_not_another_number() {
+    for (shown, stated) in [
+        ("20.5 kg", "Take 20¼ kg."),
+        ("2024.5", "In 2024 ½ cup was enough."),
+        ("31.5", "On 31/1/2024."),
+    ] {
+        assert_eq!(
+            picture(&fact(shown), "en", stated),
+            Err(Reason::UnknownNumber),
+            "{shown} is not stated in {stated}"
+        );
+    }
 }
 
 #[test]

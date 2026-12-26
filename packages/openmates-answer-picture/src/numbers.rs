@@ -1,15 +1,26 @@
 //! Compares the numbers a picture shows with those its text states, however they are written.
 //!
 //! 7.20 and 7.2 are one number, and so are 1,260 and 1260. Only the notation is levelled, never the value:
-//! 1,200 is not 12. Digits of other scripts count as the same digits.
+//! 1,200 is not 12. Digits of other scripts count as the same digits, and 1½, 1 1/2 and 1.5 are one number.
 
 /// A clock face, a step or a small count may show these without the text stating them.
 const SMALL: u32 = 12;
 
+/// Fractions people write in one sign or with a slash, and their decimals.
+const FRACTIONS: [(char, &str, &str); 5] = [
+    ('½', "1/2", "5"),
+    ('¼', "1/4", "25"),
+    ('¾', "3/4", "75"),
+    ('⅓', "1/3", "33"),
+    ('⅔', "2/3", "67"),
+];
+/// A whole number before a fraction has at most this many digits when a space stands between them.
+const WHOLE_BEFORE_SPACE: usize = 2;
+
 /// Every number of a text in one common notation.
 pub(crate) fn stated(text: &str) -> Vec<String> {
     let mut found = Vec::new();
-    for run in runs(text) {
+    for run in runs(&without_fractions(text)) {
         found.extend(levelled(&run));
     }
     found
@@ -25,9 +36,53 @@ pub(crate) fn plain_known(number: &str, known: &[String]) -> bool {
     is_known(number.trim_start_matches('-'), known)
 }
 
+/// Whether a bar is as long as the number written on it, and the text states every number it shows. Unlike
+/// elsewhere, small numbers count too: a bar is a claim about an amount.
+pub(crate) fn bar_known(label: &str, length: &str, known: &[String]) -> bool {
+    let shown = stated(label);
+    shown.iter().any(|number| number == length) && shown.iter().all(|number| known.contains(number))
+}
+
 fn is_known(number: &str, known: &[String]) -> bool {
     number.parse::<u32>().is_ok_and(|value| value <= SMALL)
         || known.iter().any(|other| other == number)
+}
+
+/// The text with every fraction as a decimal: `1½` and `1 1/2` become `1.5`, `¼` becomes `0.25`.
+fn without_fractions(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(letter) = rest.chars().next() {
+        let after_number = out.ends_with(|last: char| last.is_ascii_digit() || last == '/');
+        let found = FRACTIONS.iter().find_map(|(sign, slashed, decimals)| {
+            if let Some(left) = rest.strip_prefix(*sign) {
+                return Some((left, *decimals));
+            }
+            let left = rest.strip_prefix(slashed).filter(|_| !after_number)?;
+            (!left.starts_with(|next: char| next.is_ascii_digit() || next == '/'))
+                .then_some((left, *decimals))
+        });
+        let Some((left, decimals)) = found else {
+            out.push(letter);
+            rest = &rest[letter.len_utf8()..];
+            continue;
+        };
+        let bare = out.trim_end_matches([' ', '\u{a0}', '\u{202f}']).len();
+        let before = &out[..bare];
+        let digits = before.len()
+            - before
+                .trim_end_matches(|last: char| last.is_ascii_digit())
+                .len();
+        if digits > 0 && (bare == out.len() || digits <= WHOLE_BEFORE_SPACE) {
+            out.truncate(bare);
+        } else {
+            out.push('0');
+        }
+        out.push('.');
+        out.push_str(decimals);
+        rest = left;
+    }
+    out
 }
 
 /// Digits with the marks between them: `1.234,50`, `24.12.2026`, `10 000` with a narrow space.

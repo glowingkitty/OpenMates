@@ -25,6 +25,8 @@ static RUN: LazyLock<Value> = LazyLock::new(|| {
 });
 
 const MAX_TITLE_CHARS: usize = 40;
+/// The field of a number that is drawn as bars.
+const BARS: &str = "compared";
 /// Fields that say how a picture is drawn; they state nothing about the world.
 const NOT_A_FACT: [&str; 5] = ["template", "lang", "emoji", "ground", "kind"];
 
@@ -217,10 +219,23 @@ fn refused_field(
         return Some(Reason::DoesNotFit);
     }
     if NOT_A_FACT.contains(&name) {
-        None
-    } else {
-        refused_words(value, known)
+        return None;
     }
+    if name == BARS && !bars_are_stated(value, known) {
+        return Some(Reason::UnknownNumber);
+    }
+    refused_words(value, known)
+}
+
+/// Whether the text states the number on every bar, and each bar has the length of its number.
+fn bars_are_stated(bars: &Value, known: &[String]) -> bool {
+    bars.as_array().into_iter().flatten().all(|bar| {
+        let length = bar["v"].as_f64().map(|length| length.to_string());
+        bar["text"]
+            .as_str()
+            .zip(length)
+            .is_some_and(|(label, length)| numbers::bar_known(label, &length, known))
+    })
 }
 
 /// Look at every word and number that a value shows.

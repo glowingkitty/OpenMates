@@ -24,8 +24,10 @@ export function lengths(values: number[]): number[] {
 	return values.map((v) => (most > 0 ? (Math.max(0, v) / most) * 100 : 0));
 }
 
-/** The digits of a number as it is written, without its unit and separators. */
-const digits = (text: string): string => text.replace(/\D/g, '');
+/** Fractions in one sign, as their decimals. */
+const FRACTIONS: Record<string, string> = { '½': '.5', '¼': '.25', '¾': '.75', '⅓': '.33', '⅔': '.67' };
+/** The digits of a number as it is written, without its unit and separators: 1½ and 1.5 are the same. */
+const digits = (text: string): string => text.replace(/(\d?)\s?([½¼¾⅓⅔])/g, (_, whole: string, sign: string) => (whole || '0') + FRACTIONS[sign]).replace(/\D/g, '');
 
 /** Which of the compared ones is the number itself, wherever it stands; -1 when none or several are. */
 export function askedOf(value: string, compared: { text: string; v: number }[]): number {

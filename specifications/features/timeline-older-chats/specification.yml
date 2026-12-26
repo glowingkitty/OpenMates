@@ -214,7 +214,8 @@ assertions:
     stays. A request that is too long is refused, not cut. The model is told that the large words of a picture are the
     answer itself, readable without the question, never its topic. When they could only repeat the question it leaves the
     picture out. A picture whose big words are too long for it is left out too, never shown with half an answer, and so is
-    one whose big words only say the title again. While a new answer is made, and until its picture is there, the card
+    one whose big words only say the title again. Every number on a bar
+    stands in the text, small ones too, and the bar has the length of its number; otherwise the picture has no bars. While a new answer is made, and until its picture is there, the card
     shows the question as a message of
     the person. The question stands there only while an answer is made. When no picture comes, and on a device that does
     not have it, a finished answer shows what it made or found itself, such as its table, else the beginning of the

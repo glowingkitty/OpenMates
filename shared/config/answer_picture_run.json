@@ -131,7 +131,7 @@
 									"type": "string",
 									"minLength": 1,
 									"maxLength": 16,
-									"description": "The number with its unit as people say it, small words included, shown huge, e.g. 2 cups of water or 384,400 km; it may use the whole length"
+									"description": "The number with its unit as people say it, small words included, shown huge, e.g. 2 cups of water, 1½ cups of water or 384,400 km; halves and quarters of a kitchen measure as ½ and ¼; it may use the whole length"
 								},
 								"text": {
 									"type": "string",
@@ -150,7 +150,7 @@
 									"type": "array",
 									"minItems": 2,
 									"maxItems": 4,
-									"description": "The number and others of the same unit, drawn as bars. The `text` of one of them is exactly `value`; that one is highlighted. Points in time stand in the order of time, anything else with the highlighted one first. Only if the answer states them",
+									"description": "The number and others of the same unit, drawn as bars. One of them has the number of `value`, written the same way; that one is highlighted. Points in time stand in the order of time, anything else with the highlighted one first. Only if the answer states them",
 									"items": {
 										"type": "object",
 										"additionalProperties": false,
