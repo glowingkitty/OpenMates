@@ -204,7 +204,7 @@ test('timeline: an answer and its chat are shared by a link, opened by a visitor
 		asVisitor(browser, address, async (guest) => {
 			await expect(guest.getByText(CLOSED).first()).toBeVisible({ timeout: 60_000 });
 			await expect(guest.getByText(/BKK|Bangkok/)).toHaveCount(0);
-			await expect(guest.getByTestId('message-user')).toHaveCount(0);
+			await expect(guest.getByTestId('tl-msg-user')).toHaveCount(0);
 		}, false);
 
 	await test.step('opening the sheet and looking at everything in it shares nothing', async () => {
@@ -261,6 +261,8 @@ test('timeline: an answer and its chat are shared by a link, opened by a visitor
 		for (let visit = 1; visit <= 5; visit++) {
 			long = await asVisitor(browser, link, async (guest, way) => {
 				await expect.soft(guest.getByText(/BKK|Bangkok/).first(), 'the visitor sees the search').toBeVisible({ timeout: 60_000 });
+				await expect(guest.getByTestId('tl-embed-full')).toBeVisible();
+				await expect(guest.getByTestId('tl-top'), 'the result has the only header').toHaveCount(0);
 				await settled(guest);
 				await testInfo.attach(`visitor-embed-${visit}.png`, { body: await guest.screenshot(), contentType: 'image/png' });
 				expect(way.find((line) => line.startsWith('server')), `visit ${visit}: the server sends all five flights`).toContain('5 results');
@@ -288,7 +290,10 @@ test('timeline: an answer and its chat are shared by a link, opened by a visitor
 		link = await copyLink(page);
 		expect(await previewOf(page, link, testInfo, 'preview-chat')).toEqual({ title: 'A chat for you', line: 'Shared with OpenMates' });
 		long = await asVisitor(browser, link, async (guest) => {
-			await expect(guest.getByTestId('message-user').first()).toBeVisible({ timeout: 60_000 });
+			await expect(guest.getByTestId('tl-msg-user').first()).toBeVisible({ timeout: 60_000 });
+			await expect(guest.getByTestId('tl-answer-bubble').first()).toBeVisible({ timeout: 60_000 });
+			await settled(guest);
+			await testInfo.attach('visitor-chat.png', { body: await guest.screenshot(), contentType: 'image/png' });
 		});
 		await page.getByTestId('tl-share-close').click();
 		await openShare(page, flight.id);

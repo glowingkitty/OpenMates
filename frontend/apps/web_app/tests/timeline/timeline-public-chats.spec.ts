@@ -40,6 +40,17 @@ for (const { name, ...size } of SIZES) {
 				await testInfo.attach(`${place.name}-${name}.png`, { body: await page.screenshot(), contentType: 'image/png' });
 			});
 		}
+		await test.step('the result of an example opens large', async () => {
+			await page.goto('about:blank');
+			await page.goto('/example/damped-sine-decay-plot');
+			const picture = page.getByTestId('tl-chat-picture');
+			await expect(picture).toBeVisible({ timeout: 90_000 });
+			await picture.click();
+			const full = page.getByTestId('tl-embed-full');
+			// playwright-determinism: allow, the drawing library names its own parts and offers no test id
+			await expect(full.locator('.function-plot .graph path').first(), 'the curve is drawn').toBeAttached({ timeout: 60_000 });
+			await testInfo.attach(`example-result-${name}.png`, { body: await page.screenshot(), contentType: 'image/png' });
+		});
 		expect(asked, 'the server is not asked for a chat that comes with the app').toEqual([]);
 	});
 }

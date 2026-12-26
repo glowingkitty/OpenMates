@@ -262,3 +262,51 @@ privacy:
   sv: "och [integritetspolicyn]."
   he: "[ולמדיניות הפרטיות]."
   verified_by_human: []
+look_around:
+  context: Third choice on the first sign-in card, below Create account and Log in; leads to the start screen without an account
+  en: Look around first
+  de: Erst mal umsehen
+  zh: 先随便看看
+  es: Primero echar un vistazo
+  fr: "D'abord jeter un œil"
+  pt: Dar uma vista de olhos primeiro
+  ru: Сначала осмотреться
+  ja: まずは見てみる
+  ko: 먼저 둘러보기
+  it: "Prima dai un'occhiata"
+  tr: Önce bir göz at
+  vi: Xem thử trước
+  id: Lihat-lihat dulu
+  pl: Najpierw się rozejrzyj
+  nl: Eerst rondkijken
+  ar: ألقِ نظرة أولاً
+  hi: पहले एक नज़र डालें
+  th: ลองดูก่อน
+  cs: Nejdřív se porozhlédnout
+  sv: Titta runt först
+  he: קודם להסתכל מסביב
+  verified_by_human: []
+welcome:
+  context: Title of the first sign-in card for somebody signed out
+  en: Welcome to OpenMates
+  de: Willkommen bei OpenMates
+  zh: 欢迎使用 OpenMates
+  es: Te damos la bienvenida a OpenMates
+  fr: Bienvenue sur OpenMates
+  pt: Boas-vindas ao OpenMates
+  ru: Добро пожаловать в OpenMates
+  ja: OpenMates へようこそ
+  ko: OpenMates에 오신 것을 환영합니다
+  it: Ti diamo il benvenuto su OpenMates
+  tr: OpenMates'e hoş geldiniz
+  vi: Chào mừng bạn đến với OpenMates
+  id: Selamat datang di OpenMates
+  pl: Witamy w OpenMates
+  nl: Welkom bij OpenMates
+  ar: مرحبًا بك في OpenMates
+  hi: OpenMates में आपका स्वागत है
+  th: ยินดีต้อนรับสู่ OpenMates
+  cs: Vítejte v OpenMates
+  sv: Välkommen till OpenMates
+  he: ברוכים הבאים ל-OpenMates
+  verified_by_human: []

@@ -18,6 +18,7 @@ import { fetchAuthenticatedChatMessageWindow } from '@openmates/ui/src/services/
 import { runningChatIds } from '@openmates/ui/src/stores/chatActivityStore';
 import { isBeingCreated, newestMessages, startOf, type PagePlace } from '../data/chatContent';
 import { isRefusal } from '../data/refusal';
+import { visitor } from '../shell/visitor.svelte';
 import { notAsked } from './notAsked';
 import { inOrder } from './order';
 import { isPublicChat, publicChat } from './publicChat';
@@ -167,11 +168,12 @@ async function reload(chatId: string, gen: number): Promise<void> {
 		const onServer = chat?.messages_v ?? 0;
 		thread.hasOlder = olderOnServer ?? (chat?.message_window_has_more_before === true || rows.length < onServer);
 		thread.error = null;
-		// A visitor's chat is on this device only.
-		if (chat?.is_anonymous) thread.hasOlder = false;
+		// What a visitor sees is on this device only: their own chat, or one opened by its shared link.
+		const onlyHere = chat?.is_anonymous || visitor.here;
+		if (onlyHere) thread.hasOlder = false;
 		// Also a chat that looks complete here is asked for once: its count on this device may be as old
 		// as its messages, and the ones in between would then be missing without a word.
-		if (!chat?.is_anonymous && !asked && !(rows.length > 0 && isBeingCreated(chatId))) {
+		if (!onlyHere && !asked && !(rows.length > 0 && isBeingCreated(chatId))) {
 			newestRead = askServer(chatId, gen, new Set(rows.map((m) => m.message_id)));
 		} else if (!asking) {
 			waitForKey(chatId, gen, rows.length > 0 && thread.messages.length === 0);

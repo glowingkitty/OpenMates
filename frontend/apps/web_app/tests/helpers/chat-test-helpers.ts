@@ -19,6 +19,7 @@ const {
 	getTestAccount,
 	getE2EDebugUrl
 } = require('../signup-flow-helpers');
+const { passWelcomeCard } = require('./welcome-card');
 
 /** No-op screenshot function for when screenshots aren't needed */
 const noopScreenshot = async (_page: any, _label: string): Promise<void> => {};
@@ -682,7 +683,7 @@ async function loginToTestAccount(
 
 	// The intro banner on the home page hides the header login button and shows its own.
 	if (options.preserveCurrentUrl) {
-		await expect(page.getByTestId('tab-login')).toBeVisible({ timeout: 30000 });
+		await passWelcomeCard(page);
 	} else {
 		await openSignupInterface(page, 30000);
 	}
@@ -728,7 +729,7 @@ async function loginToTestAccount(
 		if (options.preserveCurrentUrl) await page.reload();
 		else await page.goto(getE2EDebugUrl('/'));
 		await page.waitForLoadState('load');
-		if (options.preserveCurrentUrl) await expect(page.getByTestId('tab-login')).toBeVisible({ timeout: 30000 });
+		if (options.preserveCurrentUrl) await passWelcomeCard(page);
 		else await openSignupInterface(page, 30000);
 		const retryLoginTab = page.getByTestId('tab-login');
 		await expect(retryLoginTab).toBeVisible({ timeout: 10000 });
@@ -1814,17 +1815,18 @@ async function openSignupInterface(page: any, timeout = 15000): Promise<void> {
 		const bannerBtn = page.getByTestId('banner-signup-button');
 		const headerBtn = page.getByTestId('header-login-signup-btn');
 		const authDialogOpen = page.getByTestId('tab-login');
+		const welcome = page.getByTestId('tl-welcome-login');
 		try {
 			// A reload keeps an already opened login dialog on top of the header,
 			// so the header button is covered; the dialog itself is the goal.
-			if (await authDialogOpen.isVisible({ timeout: 1000 }).catch(() => false)) return;
+			if (await authDialogOpen.or(welcome).first().isVisible({ timeout: 1000 }).catch(() => false)) return await passWelcomeCard(page, timeout);
 			if (await bannerBtn.isVisible({ timeout: Math.min(timeout, 8000) }).catch(() => false)) {
 				await bannerBtn.click({ timeout });
 				return;
 			}
-			// On the timeline the login stands on the page itself, without a button before it.
-			await headerBtn.or(authDialogOpen).first().waitFor({ state: 'visible', timeout });
-			if (await authDialogOpen.isVisible()) return;
+			// On the timeline the welcome card or the login stands on the page itself, without a button before it.
+			await headerBtn.or(authDialogOpen).or(welcome).first().waitFor({ state: 'visible', timeout });
+			if (await authDialogOpen.or(welcome).first().isVisible()) return await passWelcomeCard(page, timeout);
 			await headerBtn.click({ timeout });
 			return;
 		} catch (e) {

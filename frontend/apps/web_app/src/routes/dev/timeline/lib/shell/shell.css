@@ -324,22 +324,6 @@
 	font-weight: 700;
 }
 
-/* signed out: the app's login in the same kind of box as in the current app, over the window */
-.tl-login {
-	position: fixed;
-	inset: 0;
-	height: 100dvh;
-	overflow: hidden auto;
-	display: flex;
-	flex-direction: column;
-	background: var(--color-grey-20);
-}
-.tl-login > .error {
-	margin: 64px 23px 0;
-	text-align: center;
-	color: var(--color-error);
-}
-
 /*
  * The app page keeps two strips at the window edges for Safari's toolbars (app.html), above
  * everything and in the app's own colour. While the timeline is shown they take its colour.
@@ -365,8 +349,12 @@ html body:has(.tl-root.nite) .safari-browser-tint-sampler {
 	--tl-edge-bottom: #2a3157;
 }
 html body:has(.tl-login) .safari-browser-tint-sampler {
-	--tl-edge-top: var(--color-grey-20);
-	--tl-edge-bottom: var(--color-grey-20);
+	--tl-edge-top: #b9d3f7;
+	--tl-edge-bottom: #33499c;
+}
+html body:has(.tl-login.dark) .safari-browser-tint-sampler {
+	--tl-edge-top: #0f1638;
+	--tl-edge-bottom: #0f1638;
 }
 html body:has(.tl-root) .safari-browser-tint-sampler.top {
 	background-color: var(--tl-edge-top);

@@ -253,6 +253,10 @@ assertions:
     type: behavior
     must: While a passkey login request is pending, the web login screen keeps email/password and phone/PC login controls visible; the email/password control includes its email icon, and choosing either alternative cancels the pending passkey request before switching methods.
     depends_on: [examples.login_methods]
+  - id: auth.web.sign-in-frame
+    type: behavior
+    must: While nobody is signed in, the web app shows sign-up and login in one card over the moving town of the first screen, at the bottom on a phone, centred low on a tablet and on the right on a laptop. The card first offers Create account, Log in and, only where free questions are offered, Look around first; a warning or a step that is already under way is shown at once instead. The steps, checks and warnings inside the card are those of the existing sign-up and login. A step that is longer than the window scrolls inside the card, and the card stays above the on-screen keyboard.
+    depends_on: [examples.sign_in_frame]
   - id: auth.passkey.origin-prf-bound
     type: security
     must: Passkey registration and assertion challenges are bound to the request origin relying-party ID, require user verification, require or request the deterministic PRF extension, reject credentials selected for a different hashed-email account, and use the credential-specific wrapped key for account unlocking.

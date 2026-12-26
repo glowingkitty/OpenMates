@@ -1,17 +1,16 @@
 <!--
   Shell (entry): the frame of /dev/timeline. Signs in with the account's normal login (the
-  existing Login, unchanged), then shows the top bar, the current view, the handle and the
+  existing Login in its frame, signin/SignInFrame.svelte), then shows the top bar, the current view, the handle and the
   bottom area, and mounts the other areas' entry components at their fixed paths by `nav`.
   Root classes phone/lap/dark/eve come from the real viewport and theme (dev overrides
   `?theme=` and `?day=` in the URL); the place is mirrored in the URL for deep links.
 -->
 <script lang="ts">
 	import { onMount, untrack } from 'svelte';
-	import { Login } from '@repo/ui';
 	import { theme } from '@openmates/ui/src/stores/theme';
 	import { nav, go, opening } from '../core/nav.svelte';
 	import Glyph from '../core/Glyph.svelte';
-	import { session, askLogin, boot, loginSucceeded } from './session.svelte';
+	import { session, askLogin, boot } from './session.svelte';
 	import { leaveTimeline } from './deviceChoices';
 	import { startBackgroundParts } from './appStart';
 	import { readUrl, writeUrl, pending, type Overrides } from './urlState';
@@ -23,6 +22,8 @@
 	import TopBar from './TopBar.svelte';
 	import AppEvents from './AppEvents.svelte';
 	import RunLinks from './RunLinks.svelte';
+	import SharedResult from './SharedResult.svelte';
+	import { sharedLink } from './sharedLink.svelte';
 	import Notices from './Notices.svelte';
 	import TimelineView from '../timeline/TimelineView.svelte';
 	import { QuietSection, SummaryCard, dayPartOf, startParts } from '../timeline/parts';
@@ -38,6 +39,7 @@
 	import SettingsView from '../settings/SettingsView.svelte';
 	import CardScreen from '../card/CardScreen.svelte';
 	import FirstScreen from '../first/FirstScreen.svelte';
+	import SignInFrame from '../signin/SignInFrame.svelte';
 	import SummaryScreen from '../summary/SummaryScreen.svelte';
 	import NightScreen from '../night/NightScreen.svelte';
 	import InputBar from '../input/InputBar.svelte';
@@ -225,8 +227,8 @@
 	ontouchmove={touchMove}
 >
 	{#if inside}
-		<!-- An opened card, summary or project file brings its own header with the back button. -->
-		{#if (!nav.open && !fileOverlay.file) || opening.ahead}<TopBar onMenu={() => (menuOpen = true)} />{/if}
+		<!-- An opened card, summary, project file or shared result brings its own header with the back button. -->
+		{#if (!nav.open && !fileOverlay.file && !sharedLink.result) || opening.ahead}<TopBar onMenu={() => (menuOpen = true)} />{/if}
 
 		{#if menuOpen}
 			<button class="veil" aria-label="Close the menu" data-testid="tl-menu-veil" onclick={() => (menuOpen = false)}></button>
@@ -275,6 +277,7 @@
 			{/if}
 			{#if nav.open?.kind === 'summary' && SummaryCard}<div class="over"><SummaryScreen /></div>{/if}
 			<CardScreen />
+			{#if sharedLink.result && session.confirmed}<SharedResult result={sharedLink.result} />{/if}
 		</main>
 
 		<div class="bottom" data-testid="tl-bottom">
@@ -288,10 +291,7 @@
 
 <!-- The app's own login, outside the root so the button reset in tokens.css does not reach it. -->
 {#if session.phase === 'signedOut'}
-	<div class="tl-login" data-theme={nav.dark ? 'dark' : undefined} data-testid="tl-signed-out">
-		{#if session.error}<p class="error" role="alert">{session.error}</p>{/if}
-		<Login on:loginSuccess={(e: CustomEvent) => void loginSucceeded(e.detail)} />
-	</div>
+	<SignInFrame />
 {/if}
 
 {#if inside}<RunLinks />{/if}

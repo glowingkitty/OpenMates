@@ -384,6 +384,18 @@ destructive_recovery:
     when: Required cleanup or authoritative session revocation fails during reset.
     then: The operation remains resumable and does not claim completion or allow a partially reset account; email verification has not decrypted the old history.
 
+sign_in_frame:
+  - id: signed-out-person-chooses-first
+    assertion_ids: [auth.web.sign-in-frame]
+    given: Nobody is signed in and the app opens at the sign-in card.
+    when: The person chooses Log in or Create account.
+    then: The existing login or sign-up appears in the same card, and its back button leads to the choice again.
+  - id: running-step-is-not-hidden-by-the-choice
+    assertion_ids: [auth.web.sign-in-frame]
+    given: A link opens a sign-up step, or a session ended with a warning.
+    when: The app opens.
+    then: The step or the warning is shown at once, without the choice before it.
+
 authoritative_sessions:
   - id: revoked-session-cannot-return-through-refresh
     assertion_ids: [auth.session.authoritative-enforcement]

@@ -48,7 +48,9 @@ assertions:
     picture, the price in cents, the question and a link to that chat, two in a row on a phone and three on wide
     screens, the cheapest first. The credits are the recorded credits of the linked chat and the cents follow from
     the credit packs, never typed by hand. A link at the top leads there, and a button leads to all apps and prices.
-    Texts and pictures name only what works on the live service: no trips, trains, flights, hotels or doctors. A thin line at
+    Texts and pictures name only what works on the live service: no trips, trains, flights, hotels or doctors. A moment whose
+    promise does not yet work in the released version carries a small outlined mark next to its time, Coming in English and
+    Kommt bald in German; working moments carry no mark, and nothing on the page says it asks nothing before it acts. A thin line at
     the left edge moves with the reading position and on wide screens shows the time of day of the section being
     read; the page darkens towards the evening and follows the light or dark theme. Pictures and films keep their
     place while they load, so the page never moves under the reader. Everything fits without sideways

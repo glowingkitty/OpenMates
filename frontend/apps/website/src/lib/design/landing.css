@@ -33,6 +33,7 @@
 .om-landing .mo.r .tx { order:2; }
 .om-landing .hr { display:flex; gap:13px; align-items:center; margin-bottom:15px; }
 .om-landing time { font-weight:600; font-size:18px; color:var(--bl); }
+.om-landing .soon { font-size:13px; font-weight:600; line-height:1; padding:5px 11px; border-radius:999px; border:1.5px solid var(--bl); color:var(--bl); white-space:nowrap; }
 .om-landing .hic { width:46px; height:46px; border-radius:15px; background:var(--gr); color:#fff; display:grid; place-items:center; flex:none; }
 .om-landing .hic svg { width:25px; height:25px; }
 .om-landing .facts .hic { margin-bottom:14px; }

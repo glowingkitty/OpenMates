@@ -13,6 +13,7 @@ const { test, expect } = require('../helpers/cookie-audit');
 const { generateTotp, getTestAccount, installE2EServerContentOverrideGate, withMockMarker } = require('../signup-flow-helpers');
 const { skipWithoutCredentials } = require('../helpers/env-guard');
 const { attachShot, openTimeline } = require('./helpers/shoot-state');
+const { passWelcomeCard } = require('../helpers/welcome-card');
 
 const { email, password, otpKey } = getTestAccount();
 const MODEL = { id: 'claude-haiku-5-5', name: 'Claude Haiku 5.5' };
@@ -112,6 +113,7 @@ function waiting(page: Page): Promise<number> {
 
 /** The app's own login, where the timeline shows it. */
 async function logIn(page: Page): Promise<void> {
+	await passWelcomeCard(page);
 	await page.getByTestId('tab-login').click();
 	await page.getByTestId('login-email-input').fill(email);
 	const stay = page.locator('#stayLoggedIn');

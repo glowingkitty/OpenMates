@@ -7,7 +7,7 @@ const app = vi.hoisted(() => {
 	vi.stubGlobal('$state', <T>(value: T): T => value);
 	// The start reads the address of the page; here it names nothing.
 	vi.stubGlobal('location', { hash: '', pathname: '/', search: '' });
-	return { order: [] as string[], saved: null as unknown, key: true as boolean, guests: false as boolean, leaves: false as boolean, wrote: 0, answer: null as Promise<boolean> | null, gift: vi.fn(), address: vi.fn() };
+	return { order: [] as string[], saved: null as unknown, key: true as boolean, guests: false as boolean, link: false as boolean, leaves: false as boolean, wrote: 0, answer: null as Promise<boolean> | null, gift: vi.fn(), address: vi.fn() };
 });
 const profile = writable<Record<string, unknown>>({});
 const auth = writable({ isInitialized: true, isAuthenticated: true });
@@ -34,6 +34,7 @@ vi.mock('@openmates/ui/src/services/userDB', () => ({
 vi.mock('@openmates/ui/src/stores/signupState', () => ({ isInSignupProcess: writable(false) }));
 vi.mock('@openmates/ui/src/stores/serverStatusStore', () => ({ markPendingGiftCardRedemption: app.gift }));
 vi.mock('./mayVisit', () => ({ mayVisit: async () => app.guests }));
+vi.mock('./sharedLink.svelte', () => ({ cameByLink: () => app.link, forgetLink: () => (app.link = false) }));
 vi.mock('./accountCore', () => ({ bindAccountCore: vi.fn() }));
 vi.mock('@repo/ui', () => {
 	const signIn = async () => {
@@ -143,6 +144,17 @@ it('without a key nothing is read, and a login reads them first', async () => {
 	expect(app.order).toEqual(['sign-in', 'read', 'known', 'signed in']);
 	expect(session.phase).toBe('signedIn');
 	expect(get(profile)).toMatchObject(CHOICES);
+});
+
+it('whoever holds a shared link gets in where no visitor does, until an account signs in', async () => {
+	app.key = false;
+	app.guests = false;
+	app.link = true;
+	await boot();
+	expect(session).toMatchObject({ phase: 'visiting', confirmed: true });
+	app.key = true;
+	await loginSucceeded({ user: { id: 'u' } });
+	expect(app.link, 'the account no longer needs the link').toBe(false);
 });
 
 it('a visitor gets in without an account, nothing is read, and the login ends the visit', async () => {

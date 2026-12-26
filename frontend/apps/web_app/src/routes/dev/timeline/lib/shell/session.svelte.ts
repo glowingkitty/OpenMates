@@ -25,7 +25,9 @@ import {
 	resetForcedLogoutInProgress,
 	chatSyncService
 } from '@repo/ui';
+import { go } from '../core/nav.svelte';
 import { giftCodeOf, keepGiftCode } from './giftLink';
+import { cameByLink, forgetLink } from './sharedLink.svelte';
 import { signupStepOf } from './signupLink';
 import { currentSignupStep, getStepFromPath, isInSignupProcess, isSignupPath, primeSignupLocation } from '@openmates/ui/src/stores/signupState';
 import { bindAccountCore } from './accountCore';
@@ -80,6 +82,23 @@ export function askLogin(): void {
 	visitor.here = false;
 }
 
+/** Back from the login to the start screen, for somebody who may be here without an account (mayVisit.ts). */
+export function lookAround(): void {
+	if (session.phase !== 'signedOut') return;
+	// Only the timeline is open without an account; every other view would lead back to the login.
+	go({ view: 'timeline', open: null });
+	visitor.here = true;
+	session.confirmed = true;
+	session.phase = 'visiting';
+	askServer()(true);
+}
+
+/** The app's own sign-up from its first step, as a link to it opens it. */
+export function startSignup(): void {
+	currentSignupStep.set(getStepFromPath('signup/basics'));
+	isInSignupProcess.set(true);
+}
+
 /** Shows what is stored on this device while the server is still asked; `boot` itself reports a failure. */
 function showStored(): void {
 	void cryptoReady.then(
@@ -120,6 +139,7 @@ async function finishSignup(): Promise<void> {
 	if (giftCodeOf(location.hash)) history.replaceState(history.state, '', location.pathname + location.search);
 	session.error = null;
 	visitor.here = false;
+	forgetLink();
 	session.phase = 'signedIn';
 	session.confirmed = true;
 	askServer()(true);
@@ -137,6 +157,11 @@ async function resumeSignup(lastOpened: string | undefined): Promise<boolean> {
 	session.phase = 'signedOut';
 	session.confirmed = false;
 	return true;
+}
+
+/** Whoever holds a shared link sees what it opens; everybody else by the app's rules for visitors. */
+async function visitorComesIn(): Promise<boolean> {
+	return cameByLink() || (await import('./mayVisit')).mayVisit();
 }
 
 export async function boot(): Promise<void> {
@@ -168,7 +193,7 @@ export async function boot(): Promise<void> {
 		if (local) watchAuth();
 		const auth = local ? checkAuth(undefined, true, true) : initialize();
 		// Nobody is signed in here: whether a visitor may come in is asked beside the sign-in answer, not after it.
-		const visit = local ? null : import('./mayVisit').then(({ mayVisit }) => mayVisit());
+		const visit = local ? null : visitorComesIn();
 		if (local) showStored();
 		const [ok] = await Promise.all([auth, local ? cryptoReady : Promise.resolve()]);
 		// A session without the master key on this device cannot decrypt anything: sign in again.
@@ -179,7 +204,7 @@ export async function boot(): Promise<void> {
 			watchAuth();
 			return;
 		}
-		visitor.here = !signedIn && !ok && (await (visit ?? import('./mayVisit').then(({ mayVisit }) => mayVisit())));
+		visitor.here = !signedIn && !ok && (await (visit ?? visitorComesIn()));
 		// A link to the sign-up (/#signup/<step>) opens the sign-up of the login at that step, for someone without an account here.
 		const signupStep = signedIn ? null : signupStepOf(location.hash);
 		if (signupStep) {
@@ -194,7 +219,10 @@ export async function boot(): Promise<void> {
 		answered(signedIn);
 		// What waited was meant for an account; from here on a visitor asks as one.
 		if (visitor.here) askServer()(true);
-		if (signedIn) bindCore();
+		if (signedIn) {
+			forgetLink();
+			bindCore();
+		}
 	} catch (error) {
 		const message = error instanceof Error ? error.message : String(error);
 		console.error('[timeline] sign-in check failed:', error);
@@ -230,6 +258,7 @@ export async function loginSucceeded(detail: LoginSuccessDetail): Promise<void> 
 	const id = detail.user?.id;
 	if (id) userProfile.update((p) => ({ ...p, user_id: id }));
 	setAuthenticatedState();
+	forgetLink();
 	await cryptoReady;
 	session.phase = 'signedIn';
 	session.confirmed = true;

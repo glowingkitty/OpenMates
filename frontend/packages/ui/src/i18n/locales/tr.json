@@ -23061,6 +23061,12 @@
     },
     "privacy": {
       "text": "ve [gizlilik politikasını] kabul edersin."
+    },
+    "look_around": {
+      "text": "Önce bir göz at"
+    },
+    "welcome": {
+      "text": "OpenMates'e hoş geldiniz"
     }
   },
   "video": {

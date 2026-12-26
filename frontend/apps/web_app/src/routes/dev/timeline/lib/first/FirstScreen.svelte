@@ -18,6 +18,7 @@
 	import { summaryOf } from '../timeline/parts';
 	import { input } from '../input/inputState.svelte';
 	import { isStranger } from '../shell/stranger';
+	import { sharedLink } from '../shell/sharedLink.svelte';
 	import { visitor } from '../shell/visitor.svelte';
 	import Scene from './Scene.svelte';
 	import Terms from './Terms.svelte';
@@ -30,12 +31,12 @@
 	/** An answer without a picture of its own shows the card as it is, this long after it is done. */
 	const NO_PICTURE_AFTER = 3;
 
-	const isNew = $derived(timeline.ready && timeline.all.length === 0 && timeline.total === 0 && timeline.error === null);
+	const isNew = $derived(!sharedLink.result && timeline.ready && timeline.all.length === 0 && timeline.total === 0 && timeline.error === null);
 	let on = $state(false);
 	let over = $state(false);
 	/** Until their chats are read the page looks as in the first drawing (shell/Frame.svelte). */
 	const stranger = isStranger();
-	const soon = $derived(stranger && visitor.here && !on && !over && timeline.error === null);
+	const soon = $derived(!sharedLink.result && stranger && visitor.here && !on && !over && timeline.error === null);
 	/** The question's chat has its card; the picture is on its way there. */
 	let leaving = $state(false);
 	let chosen = $state(-1);

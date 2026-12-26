@@ -23061,6 +23061,12 @@
     },
     "privacy": {
       "text": "a [zásady ochrany osobních údajů]."
+    },
+    "look_around": {
+      "text": "Nejdřív se porozhlédnout"
+    },
+    "welcome": {
+      "text": "Vítejte v OpenMates"
     }
   },
   "video": {

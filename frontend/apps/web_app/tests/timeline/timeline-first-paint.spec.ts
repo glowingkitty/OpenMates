@@ -2,7 +2,7 @@
 // proof-audio: not_required reason=silent screens
 /**
  * /dev/timeline is never a white page: the top bar, the line and the three buttons are its first
- * drawing, signed out it ends at the existing login, and a failed load shows a visible line.
+ * drawing, signed out it ends at the welcome card and the existing login behind it, and a failed load shows a visible line.
  *
  * Needs no account and no API, only the built web app. The module with the interface is found by
  * a test id in its code, so the test does not depend on hashed file names.
@@ -12,6 +12,7 @@ import type { Page, Route, TestInfo } from '@playwright/test';
 
 const { test, expect } = require('../helpers/cookie-audit');
 const { interceptShell } = require('./helpers/held-interface');
+const { passWelcomeCard } = require('../helpers/welcome-card');
 
 const VIEWPORTS = [
 	{ name: 'phone', width: 390, height: 844 },
@@ -32,7 +33,7 @@ async function keep(page: Page, testInfo: TestInfo, name: string): Promise<void>
 }
 
 for (const viewport of VIEWPORTS) {
-	// contract-test: tooling
+	// contract-test: direct surface=gui.web assertions=auth.web.sign-in-frame
 	test(`timeline first paint, signed out: ends at the login (${viewport.name})`, async (
 		{ page }: { page: Page },
 		testInfo: TestInfo
@@ -43,6 +44,9 @@ for (const viewport of VIEWPORTS) {
 		await page.setViewportSize(viewport);
 		await open(page);
 		await expect(page.getByTestId('tl-signed-out')).toBeVisible({ timeout: 60_000 });
+		await expect(page.getByTestId('tl-welcome')).toBeVisible();
+		await keep(page, testInfo, `welcome-${viewport.name}`);
+		await passWelcomeCard(page);
 		await expect(page.getByTestId('tl-signed-out').locator('input[type="email"]')).toBeVisible({ timeout: 30_000 });
 		await keep(page, testInfo, `signed-out-${viewport.name}`);
 		const button = page.getByTestId('login-continue-button');

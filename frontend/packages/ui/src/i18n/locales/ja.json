@@ -23061,6 +23061,12 @@
     },
     "privacy": {
       "text": "[プライバシーポリシー]に同意したことになります。"
+    },
+    "look_around": {
+      "text": "まずは見てみる"
+    },
+    "welcome": {
+      "text": "OpenMates へようこそ"
     }
   },
   "video": {

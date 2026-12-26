@@ -23061,6 +23061,12 @@
     },
     "privacy": {
       "text": "och [integritetspolicyn]."
+    },
+    "look_around": {
+      "text": "Titta runt först"
+    },
+    "welcome": {
+      "text": "Välkommen till OpenMates"
     }
   },
   "video": {

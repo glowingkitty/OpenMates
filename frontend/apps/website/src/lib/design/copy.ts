@@ -23,24 +23,23 @@ const en = {
   docs: 'Documentation', press: 'Press', terms: 'Terms', imprint: 'Imprint', footer: 'Footer', main: 'Main navigation', channels: 'OpenMates channels',
   language: 'Language', automatic: 'Automatic (browser)', openWebApp: 'Open web app', getApp: 'Get the app',
   hero: {
-    title: 'AI that shows you its work',
+    title: 'AI that shows you its work', soonShort: 'Coming',
     text: 'Say what you need, all at once. OpenMates works on everything side by side, and each result appears as a picture on your timeline.',
     day: 'See a day with it', note: 'Private by design. Open source.', pay: 'Pay per use, no subscription',
     label: 'A call with three topics. Three cards appear on the timeline.',
   },
   morning: {
     film: 'morn', icon: 'cup', time: '7:30', title: 'Wake up to finished work',
-    text: 'Your morning starts with what got done overnight, and the one question that is waiting for you.',
+    text: 'Your morning starts with the chats you worked on during the night. Later, the one question that is waiting for you will be there too.',
     label: 'The morning summary opens and is read aloud',
     points: [
       { icon: 'check', text: 'Results come first, in pictures' },
-      { icon: 'check', text: '“Done” means it was checked' },
-      { icon: 'check', text: 'Nothing is sent, bought or deleted without your yes' },
+      { icon: 'check', text: 'It needs your permission before it changes your calendar or drafts a mail' },
     ],
   } as DayMoment,
   ask: {
-    film: 'ask', icon: 'question', time: '10:00', title: 'It asks when it needs you. Otherwise it keeps going.',
-    text: 'A small sign on the card tells you. Open it, and you see what is missing, why it matters, and how to solve it with one tap.',
+    film: 'ask', icon: 'question', time: '10:00', title: 'It will ask when it needs you. Otherwise it keeps going.',
+    text: 'A small sign on the card will tell you. Open it, and you will see what is missing, why it matters, and how to solve it with one tap.',
     label: 'A question about a missing receipt, answered with a photo',
     say: '“I can’t find one receipt. Without it, you would lose about 25 € of your refund.”',
   } as DayMoment,
@@ -56,7 +55,7 @@ const en = {
   },
   flow: {
     film: 'flow', icon: 'flow', time: '16:00', title: 'Let the regular things run on their own',
-    text: 'Build a workflow by saying what should happen. Fixed steps stay exact, and AI only helps where something has to be judged.',
+    text: 'You will build a workflow by saying what should happen. Fixed steps stay exact, and AI only helps where something has to be judged.',
     label: 'A workflow is changed by voice',
     points: [
       { icon: 'cal', text: 'Start at a time, or when something happens' },
@@ -66,7 +65,7 @@ const en = {
   } as DayMoment,
   evening: {
     film: 'eve', icon: 'moon', time: '21:00', title: 'Then close the day',
-    text: 'See what you got done. At 22:30, quiet hours begin: the work goes on, but nothing calls for you until morning.',
+    text: 'See what you got done. From 22:30, quiet hours will begin: the work goes on, but nothing will call for you until morning.',
     label: 'The day is summed up, then quiet hours begin and the moon rises',
   } as DayMoment,
   facts: {
@@ -111,24 +110,23 @@ const de: SiteCopy = {
   docs: 'Dokumentation', press: 'Presse', terms: 'AGB', imprint: 'Impressum', footer: 'Fußzeile', main: 'Hauptnavigation', channels: 'OpenMates-Kanäle',
   language: 'Sprache', automatic: 'Automatisch (Browser)', openWebApp: 'Web-App öffnen', getApp: 'App holen',
   hero: {
-    title: 'KI, die dir ihre Arbeit zeigt',
+    title: 'KI, die dir ihre Arbeit zeigt', soonShort: 'Kommt bald',
     text: 'Sag alles auf einmal, was du brauchst. OpenMates arbeitet an allem nebeneinander, und jedes Ergebnis erscheint als Bild auf deiner Zeitleiste.',
     day: 'Einen Tag damit ansehen', note: 'Privat von Grund auf. Open Source.', pay: 'Zahle pro Nutzung, ohne Abo',
     label: 'Ein Gespräch mit drei Themen. Drei Karten erscheinen auf der Zeitleiste.',
   },
   morning: {
     film: 'morn', icon: 'cup', time: '7:30', title: 'Aufwachen, und die Arbeit ist fertig',
-    text: 'Dein Morgen beginnt mit dem, was über Nacht fertig wurde, und der einen Frage, die auf dich wartet.',
+    text: 'Dein Morgen beginnt mit den Chats, an denen du nachts gearbeitet hast. Später kommt auch die eine Frage dazu, die auf dich wartet.',
     label: 'Die Zusammenfassung am Morgen öffnet sich und wird vorgelesen',
     points: [
       { icon: 'check', text: 'Ergebnisse zuerst, in Bildern' },
-      { icon: 'check', text: '„Fertig“ heißt: Es wurde geprüft' },
-      { icon: 'check', text: 'Ohne dein Ja wird nichts gesendet, gekauft oder gelöscht' },
+      { icon: 'check', text: 'Es braucht deine Erlaubnis, bevor es deinen Kalender ändert oder eine Mail entwirft' },
     ],
   },
   ask: {
     film: 'ask', icon: 'question', time: '10:00', title: 'Es fragt, wenn es dich braucht. Sonst macht es weiter.',
-    text: 'Ein kleines Zeichen auf der Karte sagt es dir. Öffne sie, und du siehst, was fehlt, warum es wichtig ist und wie du es mit einem Tippen löst.',
+    text: 'Ein kleines Zeichen auf der Karte wird es dir sagen. Öffne sie, und du siehst, was fehlt, warum es wichtig ist und wie du es mit einem Tippen löst.',
     label: 'Eine Frage zu einem fehlenden Beleg, mit einem Foto beantwortet',
     say: '„Ich finde einen Beleg nicht. Ohne ihn würdest du etwa 25 € deiner Erstattung verlieren.“',
   },
@@ -144,7 +142,7 @@ const de: SiteCopy = {
   },
   flow: {
     film: 'flow', icon: 'flow', time: '16:00', title: 'Lass Regelmäßiges von selbst laufen',
-    text: 'Baue einen Workflow, indem du sagst, was passieren soll. Feste Schritte bleiben exakt, und KI hilft nur dort, wo etwas beurteilt werden muss.',
+    text: 'Du wirst einen Workflow bauen, indem du sagst, was passieren soll. Feste Schritte bleiben exakt, und KI hilft nur dort, wo etwas beurteilt werden muss.',
     label: 'Ein Workflow wird mit der Stimme geändert',
     points: [
       { icon: 'cal', text: 'Startet zu einer Uhrzeit oder wenn etwas passiert' },
@@ -154,7 +152,7 @@ const de: SiteCopy = {
   },
   evening: {
     film: 'eve', icon: 'moon', time: '21:00', title: 'Dann schließ den Tag ab',
-    text: 'Sieh, was du geschafft hast. Um 22:30 Uhr beginnt die Ruhezeit: Die Arbeit geht weiter, aber bis zum Morgen meldet sich nichts bei dir.',
+    text: 'Sieh, was du geschafft hast. Ab 22:30 Uhr wird die Ruhezeit beginnen: Die Arbeit geht weiter, aber bis zum Morgen wird sich nichts bei dir melden.',
     label: 'Der Tag wird zusammengefasst, dann beginnt die Ruhezeit und der Mond geht auf',
   },
   facts: {

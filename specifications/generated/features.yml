@@ -1381,7 +1381,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 27
+  assertions: 28
   surfaces:
     web:
       status: partial
@@ -1390,9 +1390,9 @@ features:
       assertions:
         passing: 16
         failing: 0
-        not_run: 6
+        not_run: 7
         missing: 5
-        counted: 27
+        counted: 28
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/account-recovery-flow.spec.ts
@@ -1431,6 +1431,7 @@ features:
       - frontend/apps/web_app/tests/signup-free-testing-credits.spec.ts
       - frontend/apps/web_app/tests/signup-skip-2fa-flow.spec.ts
       - frontend/apps/web_app/tests/startup-sync-contract.spec.ts
+      - frontend/apps/web_app/tests/timeline/timeline-first-paint.spec.ts
       key_unit_tests:
       - frontend/packages/pairing-crypto/tests/pairing.test.ts
       - frontend/packages/ui/src/components/settings/security/__tests__/SettingsSessionsConfirmPair.test.ts
@@ -1446,8 +1447,8 @@ features:
         passing: 11
         failing: 0
         not_run: 0
-        missing: 16
-        counted: 27
+        missing: 17
+        counted: 28
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/AuthSecurityParityUITests.swift
@@ -1492,8 +1493,8 @@ features:
         passing: 2
         failing: 3
         not_run: 17
-        missing: 5
-        counted: 27
+        missing: 6
+        counted: 28
       failing_tests:
       - frontend/apps/web_app/tests/cli-rust-core-essential.spec.ts › pair login, whoami, chats list, send/stream, cancel,
         follow-up, show, restart, TUI and logout
@@ -1533,8 +1534,8 @@ features:
         passing: 4
         failing: 0
         not_run: 22
-        missing: 1
-        counted: 27
+        missing: 2
+        counted: 28
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/auth-session-rotation.spec.ts

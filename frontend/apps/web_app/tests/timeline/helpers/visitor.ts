@@ -9,6 +9,7 @@
 import type { Page, TestInfo } from '@playwright/test';
 
 const { test, expect } = require('../../helpers/cookie-audit');
+const { passWelcomeCard } = require('../../helpers/welcome-card');
 
 const ADDRESS = 'mila.sommer@example.org';
 const ANSWER = 'The moon is about 3,474 kilometres wide, a little more than a quarter of the Earth.';
@@ -146,6 +147,7 @@ export async function visit(page: Page, testInfo: TestInfo, screen: string, size
 		expect(reason && words && reason.y + reason.height - 12 <= words.y, 'the reason does not lie over the words').toBe(true);
 		await shoot(page, testInfo, `visitor-${screen}-5-used-up`);
 		await line.click();
+		await passWelcomeCard(page);
 		await expect(page.getByTestId('tl-signed-out').locator('input[type="email"]')).toBeVisible({ timeout: 30_000 });
 		await shoot(page, testInfo, `visitor-${screen}-6-login`);
 	});

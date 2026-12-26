@@ -5,6 +5,7 @@
  */
 import type { Page } from '@playwright/test';
 import { expect } from './cookie-audit';
+import { passWelcomeCard } from './welcome-card';
 import { asked, received, repliesTo, type QuestionFrame } from './timeline-question-frames';
 import { expectTimelineShell, expectSettingsPage, openTimelineSettings, openSettingsBySearch, openBilling, closeTimelineSettings } from './timeline-settings';
 
@@ -12,7 +13,9 @@ import { expectTimelineShell, expectSettingsPage, openTimelineSettings, openSett
 async function openTimelineLogin(page: Page): Promise<void> {
 	await expectTimelineShell(page);
 	const login = page.getByTestId('login-tabs');
-	if (!(await login.isVisible())) await page.getByTestId('tl-profile').click();
+	const welcome = page.getByTestId('tl-welcome-login');
+	if (!(await login.or(welcome).first().isVisible())) await page.getByTestId('tl-profile').click();
+	await passWelcomeCard(page, 15000);
 	await expect(login).toBeVisible({ timeout: 15000 });
 }
 

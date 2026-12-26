@@ -14,6 +14,7 @@
 		resolveRegistryKey
 	} from '@openmates/ui/src/services/embedFullscreenResolver';
 	import { decodeToonContent, resolveEmbed, resolveEmbedForOpen } from '@openmates/ui/src/services/embedResolver';
+	import { isPublicChat } from '../chat/publicChat';
 	import { thread } from '../chat/thread.svelte';
 	import { nav, openChatOf } from '../core/nav.svelte';
 	import FullFrame from '../full/FullFrame.svelte';
@@ -31,6 +32,7 @@
 		icon,
 		chatId,
 		listening = true,
+		onClosed,
 		onReport
 	}: {
 		/** The card's title, until the view names itself. */
@@ -40,6 +42,8 @@
 		chatId?: string | null;
 		/** Whether taps on results open here; what is open already stays open. */
 		listening?: boolean;
+		/** Told when nothing is open any more, also when it could not be opened. */
+		onClosed?: () => void;
 		onReport?: () => void;
 	} = $props();
 
@@ -65,11 +69,14 @@
 		const embedId = String(detail.embedId ?? '').replace(/^embed:/, '');
 		try {
 			const given = detail.decodedContent as Record<string, unknown> | null | undefined;
+			// The results of an example come with the app and are only found under their own chat.
+			const home = detail.sourceChatId ?? chatId ?? thread.chat?.chat_id;
+			const from = home && isPublicChat(home) ? { chatId: home } : {};
 			const embed = !embedId
 				? null
 				: given
-					? await resolveEmbed(embedId)
-					: await whenReadable(embedId, { now: resolveEmbed, last: resolveEmbedForOpen }, counts);
+					? await resolveEmbed(embedId, from)
+					: await whenReadable(embedId, { now: (id) => resolveEmbed(id, from), last: (id) => resolveEmbedForOpen(id, from) }, counts);
 			if (!counts()) return;
 			if (embedId && !embed && !given) return showToast(S.openFailed, true);
 			const content =
@@ -118,6 +125,7 @@
 	function done(): void {
 		shown = null;
 		talking = false;
+		onClosed?.();
 	}
 
 	/** Only a card has a chat of its own to ask in; the drawer over it is the conversation already. */
@@ -141,6 +149,12 @@
 	$effect(() => {
 		if (talking && !(nav.open?.kind === 'card' && nav.open.id === askedIn && nav.open.mode === 'chat')) done();
 	});
+
+	/** Opens a result that nobody pressed: it came by a link. */
+	export async function open(detail: EmbedFullscreenDispatchDetail): Promise<void> {
+		await show(detail);
+		if (!shown) onClosed?.();
+	}
 
 	/** One step back inside the full view; true when there was one (Escape). */
 	export function close(): boolean {

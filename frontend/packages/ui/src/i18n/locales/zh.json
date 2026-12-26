@@ -23061,6 +23061,12 @@
     },
     "privacy": {
       "text": "和[隐私政策]。"
+    },
+    "look_around": {
+      "text": "先随便看看"
+    },
+    "welcome": {
+      "text": "欢迎使用 OpenMates"
     }
   },
   "video": {

@@ -23061,6 +23061,12 @@
     },
     "privacy": {
       "text": "i [politykę prywatności]."
+    },
+    "look_around": {
+      "text": "Najpierw się rozejrzyj"
+    },
+    "welcome": {
+      "text": "Witamy w OpenMates"
     }
   },
   "video": {

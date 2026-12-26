@@ -677,7 +677,7 @@ specifications:
     version: 1
     status: draft
     path: features/auth
-    fingerprint: 1686bb750424633f84ad783791db42a9dfe0959c59a3de87517228625153f288
+    fingerprint: 610b91fb279f7a1999c31e7f43fcc066c3eea907b102cca6e44c52cf0c274d2e
     required_applies_to:
     - rest_api
     - cli
@@ -984,7 +984,7 @@ specifications:
     version: 15
     status: draft
     path: features/marketing-landing
-    fingerprint: 8b6785dc362116cfd1d5b7c31fc8e6896ed542873f725086e35bbcc945088259
+    fingerprint: f69551880de434749abf0319e35a557329bdd2eb12c1996aec557014f500d496
     required_applies_to:
     - gui.web
   feature.message-highlights:
@@ -9580,6 +9580,16 @@ assertions:
     - cli
     - gui.web
     - gui.apple
+  auth.web.sign-in-frame:
+    specification: feature.auth@1
+    specification_id: feature.auth
+    type: behavior
+    fingerprint: eef2abab8c92057f0181ad6a5ccf480667df65e039dbfa48a2c400297bfc6b8b
+    required_applies_to:
+    - rest_api
+    - cli
+    - gui.web
+    - gui.apple
   auth.passkey.origin-prf-bound:
     specification: feature.auth@1
     specification_id: feature.auth
@@ -13332,7 +13342,7 @@ assertions:
     specification: feature.marketing-landing@15
     specification_id: feature.marketing-landing
     type: behavior
-    fingerprint: 7ddb5e7c8a690d319fe65438eb558becad6b396e7881eee3f0fb82c1e0ba95fe
+    fingerprint: 6afca65c91e8a60fe4d124dfd62b7b333aaee6e7138e2d6100bbe9d9fe3d6d47
     required_applies_to:
     - gui.web
   marketing-landing.main-buttons:

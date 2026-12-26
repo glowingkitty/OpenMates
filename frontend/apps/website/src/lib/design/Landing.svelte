@@ -38,8 +38,8 @@
       </div>
       <div class="glow"><div class="ph"><video poster="/site/call.jpg" muted loop playsinline preload="none" aria-label={copy.hero.label} use:film={'/site/call.mp4'}></video></div></div>
     </div></section>
-    <Moment moment={copy.morning} right id="day" />
-    <Moment moment={copy.ask} />
+    <Moment moment={copy.morning} right id="day" soon={copy.hero.soonShort} />
+    <Moment moment={copy.ask} soon={copy.hero.soonShort} />
     <Moment moment={copy.draw} right />
     <section class="gal"><div class="in">
       <div class="hr"><span class="hic"><Icon name="grid" width={2} /></span></div>
@@ -47,7 +47,7 @@
       <p class="big">{copy.gallery.text}</p>
       <div class="gr">{#each gallery as name (name)}<figure><img src={name === 'moon' ? `/site/site-moon-${language}.webp` : `/site/${name}.webp`} alt="" loading="lazy" decoding="async" /><figcaption>{copy.gallery.items[name]}</figcaption></figure>{/each}</div>
     </div></section>
-    <Moment moment={copy.flow} />
+    <Moment moment={copy.flow} soon={copy.hero.soonShort} />
     {#if events.length}
       <section class="gal" data-testid="landing-events"><div class="in">
         <div class="hr"><span class="hic"><Icon name="cal" width={2} /></span></div>
@@ -56,7 +56,7 @@
       </div></section>
     {/if}
     <div class="dusk">
-      <Moment moment={copy.evening} right first />
+      <Moment moment={copy.evening} right first soon={copy.hero.soonShort} />
       <section class="mo" id="private"><div class="in" style="display:block">
         <div class="hr"><span class="hic"><Icon name="lock" width={2} /></span></div>
         <h2>{copy.facts.title}</h2>

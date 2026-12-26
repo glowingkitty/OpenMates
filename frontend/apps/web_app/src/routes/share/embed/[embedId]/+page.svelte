@@ -23,7 +23,8 @@ import { storageArchiveFetch } from "@repo/ui";
     import { page } from '$app/stores';
     import { browser } from '$app/environment';
     import { goto } from '$app/navigation';
-    import { decodeToonContent, dispatchEmbedFullscreen, getApiEndpoint, setCanonicalFullscreenRoute } from '@repo/ui';
+    import { decodeToonContent, getApiEndpoint } from '@repo/ui';
+    import { openSharedResult } from '../../../dev/timeline/lib/shell/sharedLink.svelte';
     import type { EmbedKeyEntry, EmbedType, SyncCodeRunOutput, SyncEmbed } from '@repo/ui';
 
     type SharedEmbedKeyEntry = Omit<EmbedKeyEntry, 'key_type'> & {
@@ -527,36 +528,9 @@ import { storageArchiveFetch } from "@repo/ui";
             // Small delay to ensure all IndexedDB writes are flushed
             await new Promise(resolve => setTimeout(resolve, 100));
 
-            // Navigate to main app first
+            // The main address shows it in its full view, without a chat around it and also without an account.
+            openSharedResult(embedId, rootType);
             await goto('/');
-
-            // The start page settles who is signed in; until then every read of the embed is refused.
-            // After the time limit the embed is opened anyway, as before.
-            const { waitForAuthBootstrapReadiness } = await import('@openmates/ui/src/stores/authBootstrapReadiness');
-            await waitForAuthBootstrapReadiness(AbortSignal.timeout(10_000)).catch((err: unknown) => {
-                console.warn('[ShareEmbed] The sign-in state did not settle in time:', err);
-            });
-
-            // Wait a bit longer for the main app to fully initialize and ActiveChat to be ready
-            // This ensures the embedfullscreen event listener is registered
-            await new Promise(resolve => setTimeout(resolve, 300));
-
-            // Route the authenticated decrypted record through the same generated
-            // registry as chat; encrypted_type presence does not mean execution.
-            setCanonicalFullscreenRoute(embedId, { origin: 'shared' });
-
-            // Dispatch through the shared fullscreen controller so shared embeds
-            // use the same route state as chat and example-chat embeds.
-            dispatchEmbedFullscreen({
-                embedId: embedId,
-                // Let handleEmbedFullscreen load and decode the embed content
-                embedData: null,
-                decodedContent: null,
-                embedType: rootType,
-                attrs: null
-            });
-
-            console.debug('[ShareEmbed] Dispatching embedfullscreen event for shared embed:', embedId);
 
             isLoading = false;
         } catch (err) {

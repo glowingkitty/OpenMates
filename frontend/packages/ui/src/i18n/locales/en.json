@@ -29884,6 +29884,12 @@
     },
     "privacy": {
       "text": "and the [privacy policy]."
+    },
+    "look_around": {
+      "text": "Look around first"
+    },
+    "welcome": {
+      "text": "Welcome to OpenMates"
     }
   },
   "video": {
