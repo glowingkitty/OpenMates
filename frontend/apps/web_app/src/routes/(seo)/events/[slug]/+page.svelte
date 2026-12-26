@@ -21,7 +21,7 @@
 		const { appBaseUrl } = getLandingOrigins(new URL(window.location.href), {
 			webapp: env.PUBLIC_LANDING_WEBAPP_URL
 		});
-		interactiveUrl = `${appBaseUrl}/#embed-id=${encodeURIComponent(data.event.embed_id)}`;
+		interactiveUrl = `${appBaseUrl}/`;
 	});
 
 	const descriptionParagraphs = $derived(data.event.description.split('\n\n').filter(Boolean));

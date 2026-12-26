@@ -90,6 +90,6 @@ export const load: PageServerLoad = async ({ params, setHeaders, url }) => {
 		location,
 		jsonLd: JSON.stringify(jsonLd),
 		isDevHost: isDevelopmentHost(url.hostname),
-		spaUrl: `${siteOrigin}/#embed-id=${encodeURIComponent(event.embed_id)}`
+		spaUrl: `${siteOrigin}/`
 	};
 };
