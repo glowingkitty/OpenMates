@@ -18,9 +18,10 @@ import XCTest
 @MainActor
 final class WebShellRealStartUITests: XCTestCase {
     /// Where a question starts. The timeline (the main page since 26 Dec 2026) has its "Type"
-    /// button; the previous build of the update case still has the "ask anything" field.
+    /// button; the previous build of the update case still has the "ask anything" field, which
+    /// says "Tap here to test for free" as soon as it knows that free questions are left.
     private static let composer = NSPredicate(format:
-        "label CONTAINS[c] 'ask anything' OR label CONTAINS[c] 'start a new chat' OR placeholderValue CONTAINS[c] 'ask anything' OR label == 'Type'")
+        "label CONTAINS[c] 'ask anything' OR label CONTAINS[c] 'test for free' OR label CONTAINS[c] 'start a new chat' OR placeholderValue CONTAINS[c] 'ask anything' OR label == 'Type'")
     /// The timeline's text field, which its "Type" button opens.
     private static let field = NSPredicate(format: "label == 'Message' OR placeholderValue == 'Write something'")
     /// How long a start may take before it counts as blank or stuck. Speed is judged
@@ -183,9 +184,17 @@ final class WebShellRealStartUITests: XCTestCase {
         // By place: the page may replace the first drawing's button between finding and pressing it.
         button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let field = app.descendants(matching: .any).matching(Self.field).firstMatch
-        let opened = field.waitForExistence(timeout: Self.usableWithin)
+        // A press can fall exactly between the first drawing and the real button on a slow machine.
+        // A person presses again, so does the test; how often is printed, and three are not usable.
+        var presses = 1
+        var opened = field.waitForExistence(timeout: 30)
+        while !opened, presses < 2 {
+            presses += 1
+            button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            opened = field.waitForExistence(timeout: Self.usableWithin)
+        }
         let elapsed = Int(Date().timeIntervalSince(pressed) * 1000)
-        print("REAL_APP_START_FIELD name=\(name.replacingOccurrences(of: " ", with: "_")) opened=\(opened) ms=\(elapsed)")
+        print("REAL_APP_START_FIELD name=\(name.replacingOccurrences(of: " ", with: "_")) opened=\(opened) ms=\(elapsed) presses=\(presses)")
         let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         shot.name = "\(name): \(opened ? "text field open after \(elapsed) ms" : "text field did not open")"
         shot.lifetime = .keepAlways

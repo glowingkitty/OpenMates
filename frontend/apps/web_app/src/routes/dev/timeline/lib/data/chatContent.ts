@@ -14,6 +14,7 @@ import { fetchAuthenticatedChatMessageWindow } from '@openmates/ui/src/services/
 import { initialChatHistoryGate } from '@openmates/ui/src/services/initialChatHistoryGate';
 import { readRustChatHistoryWindow } from '@openmates/ui/src/services/rustCore/activeChatRustHistory';
 import { activeTeamId } from '@openmates/ui/src/stores/teamStore';
+import { isPublicChat, publicChat } from '../chat/publicChat';
 import { namesFrom } from './hiddenNames';
 import { ReadQueue } from './readQueue';
 
@@ -59,6 +60,8 @@ const serverIsUnwell = (error: unknown): boolean =>
  * `insist`: a failed window request is followed by the older content request.
  */
 export async function newestMessages(chatId: string, limit: number, insist = true): Promise<NewestMessages> {
+	// An example, a tip or an announcement comes whole with the app; the server knows no such chat.
+	if (isPublicChat(chatId)) return { messages: publicChat(chatId)?.messages ?? [], hasOlder: false, from: null };
 	const chat = await chatDB.getChat(chatId);
 
 	if (chat && import.meta.env.VITE_OPENMATES_RUST_CORE === '1') {

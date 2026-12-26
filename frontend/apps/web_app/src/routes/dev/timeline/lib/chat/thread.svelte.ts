@@ -20,6 +20,7 @@ import { isBeingCreated, newestMessages, startOf, type PagePlace } from '../data
 import { isRefusal } from '../data/refusal';
 import { notAsked } from './notAsked';
 import { inOrder } from './order';
+import { isPublicChat, publicChat } from './publicChat';
 import { isReadable } from './readable';
 
 export interface ThreadMessage {
@@ -141,6 +142,7 @@ async function readFollowUps(chat: Chat): Promise<string[]> {
 }
 
 async function reload(chatId: string, gen: number): Promise<void> {
+	if (isPublicChat(chatId)) return showPublic(chatId);
 	try {
 		const chat = (await chatDB.getChat(chatId)) ?? null;
 		const rows = await chatDB.getMessagesForChat(chatId);
@@ -182,6 +184,20 @@ async function reload(chatId: string, gen: number): Promise<void> {
 		thread.error = error instanceof Error ? error.message : String(error);
 		thread.loaded = true;
 	}
+}
+
+/** An example, a tip or an announcement: all of it comes with the app, and the server knows no such chat. */
+function showPublic(chatId: string): void {
+	const found = publicChat(chatId);
+	thread.chat = found?.chat ?? null;
+	thread.title = found?.chat.title ?? null;
+	thread.icon = found?.chat.icon?.split(',')[0] ?? null;
+	thread.category = found?.chat.category ?? null;
+	thread.messages = (found?.messages ?? []).map(toThread).filter((m): m is ThreadMessage => m !== null);
+	thread.hasOlder = false;
+	thread.fetching = false;
+	thread.error = found ? null : 'no such public chat';
+	thread.loaded = true;
 }
 
 /** Messages without a readable word are not an empty chat: it stays loading until its key is here. */

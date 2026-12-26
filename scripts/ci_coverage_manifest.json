@@ -811,6 +811,7 @@
         "timeline/timeline-model-strength.spec.ts",
         "timeline/timeline-refused-question.spec.ts",
         "timeline/timeline-reload-after-send.spec.ts",
+        "timeline/timeline-public-chats.spec.ts",
         "timeline/timeline-send-visits-webkit.spec.ts",
         "timeline/timeline-send-visits-chromium.spec.ts",
         "timeline/timeline-send-early.spec.ts",
