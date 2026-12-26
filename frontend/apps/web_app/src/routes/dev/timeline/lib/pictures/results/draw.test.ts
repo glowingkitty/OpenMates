@@ -115,9 +115,20 @@ describe('searches', () => {
 	// contract-test: tooling
 	it('names the place of a forecast', () => {
 		const picture = make('app:weather:forecast', { location: { name: 'Berlin' } }, [
-			{ date: '2026-06-03', temperature_min_c: 13.6, temperature_max_c: 19 }
+			{ date: '2026-06-03', temperature_min_c: 13.6, temperature_max_c: 19 },
+			{ date: '2026-06-04', temperature_min_c: 12, temperature_max_c: 21 }
 		]);
-		expect(picture).toMatchObject({ heading: 'Berlin', rows: [{ cells: ['3 Jun', '14° – 19°'] }] });
+		expect(picture).toMatchObject({ heading: 'Berlin', rows: [{ cells: ['3 Jun', '14° – 19°'] }, { cells: ['4 Jun', '12° – 21°'] }] });
+	});
+
+	// contract-test: tooling
+	it('draws the forecast of one day like the day itself, never with the words of the search', () => {
+		const day = { location_name: 'Berlin', date: '2026-12-27', temperature_min_c: 5, temperature_max_c: 9 };
+		const query = 'Berlin weather forecast from 2026-12-27 through 2026-12-27';
+		const alone = make('weather-day', day);
+		expect(alone).toMatchObject({ layout: 'number', figure: '5° – 9°', heading: 'Berlin, 27 Dec' });
+		expect(make('app:weather:forecast', { query, location: 'Berlin' }, [day])).toEqual(alone);
+		expect(make('app:weather:forecast', { query }, [day, { ...day, date: '2026-12-28' }])).toMatchObject({ layout: 'events', heading: 'Berlin' });
 	});
 
 	// contract-test: tooling

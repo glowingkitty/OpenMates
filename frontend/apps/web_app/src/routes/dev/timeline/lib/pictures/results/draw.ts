@@ -92,11 +92,15 @@ function searchDrawing(skill: string, c: Content, children: Content[], locale?: 
 	if (lines.length === 0) return undefined;
 	const [first] = flat;
 	const trip = journey(text(first, 'origin', 'legs_0_origin'), text(first, 'destination', 'legs_0_destination'));
-	const where = isContent(c.location) ? text(c.location, 'name') : text(c, 'location_name');
+	const forecast = skill === 'weather:forecast';
+	const where = (isContent(c.location) ? text(c.location, 'name') : text(c, 'location_name')) || (forecast ? text(first, 'location_name') || text(c, 'location') : '');
+	// The search for one day is the same picture as the day itself: which of both a card finds first differs from visit to visit.
+	if (forecast && flat.length === 1) return weatherDrawing({ ...first, location_name: text(first, 'location_name') || where }, locale);
 	const dated = DATED.has(skill);
 	return {
 		layout: dated ? 'events' : 'results',
-		heading: trip || where || text(c, 'query', 'search_query', 'title') || undefined,
+		// What was looked up for a forecast is no name of it: "Berlin weather forecast from … through …".
+		heading: trip || where || (forecast ? '' : text(c, 'query', 'search_query', 'title')) || undefined,
 		rows: lines.map((l, i) => (i === 0 && !dated ? { cells: l, strong: true } : { cells: l }))
 	};
 }

@@ -34,8 +34,9 @@ const FORMAT = 14;
 /**
  * Raised when the way a card shows the mere words of an answer changes: only such cards are made
  * again then. 2: a number, steps and a yes or no are drawn, before the answer is shown as a message.
+ * 3: the forecast of one day is drawn like the day itself.
  */
-const WORDS_RULE = 2;
+const WORDS_RULE = 3;
 /** Entries decrypted at once when a page starts: about what one screen and its neighbours show. */
 const AT_ONCE = 24;
 
@@ -122,7 +123,7 @@ const isOutdated = (picture: KeptPicture, row: Row): boolean =>
 	'message' in picture
 		? !picture.unanswered && !picture.failed
 		: 'drawn' in picture &&
-			((!!picture.drawn.titled && picture.drawn.layout !== 'steps') || ((!!picture.drawn.titled || picture.drawn.layout === 'answer') && row.words !== WORDS_RULE));
+			((!!picture.drawn.titled && picture.drawn.layout !== 'steps') || ((!!picture.drawn.titled || picture.drawn.layout === 'answer' || picture.drawn.layout === 'events') && row.words !== WORDS_RULE));
 
 const versionOf = (version: number): string => `${FORMAT}:${version}`;
 
