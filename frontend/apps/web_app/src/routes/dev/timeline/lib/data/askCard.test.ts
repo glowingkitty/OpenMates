@@ -136,6 +136,7 @@ describe('what leaves the device', () => {
 		['makes them', { status: 'skipped', reason: 'no_text' }, true],
 		['makes only new answers', { status: 'stopped', reason: 'older_chats_off' }, false],
 		['makes them, but not of this one', { status: 'skipped', reason: 'not_newest' }, true],
+		['makes them, and this one is paid', { status: 'skipped', reason: 'already_done' }, true],
 		['refuses this chat', { status: 'skipped', reason: 'not_allowed' }, null]
 	])('is no text when older chats are asked about and the server %s', async (_, body, made) => {
 		first = body;
@@ -189,6 +190,24 @@ describe('what comes back', () => {
 		first = { status: 'skipped', reason: 'no_text' };
 		expect(await askCard(question(), never)).toMatchObject({ status: 'ready' });
 		expect(sent).toHaveLength(1);
+	});
+
+	it('asks for every older chat without its text first, and sends none that is paid already', async () => {
+		vi.useFakeTimers();
+		const older = question({ answerId: undefined });
+		const asked = async (): Promise<unknown> => {
+			const reply = askCard(older, never);
+			await vi.advanceTimersByTimeAsync(OLDER_CHAT_PAUSE_MS);
+			return reply;
+		};
+		expect(await asked()).toMatchObject({ status: 'ready' });
+		expect(sent).toHaveLength(1);
+		first = { status: 'skipped', reason: 'already_done' };
+		expect(await asked()).toMatchObject({ status: 'skipped', reason: 'already_done' });
+		expect(sent, 'no text of the paid one').toHaveLength(1);
+		expect(h.redact).toHaveBeenCalledTimes(2);
+		first = { status: 'skipped', reason: 'no_text' };
+		expect(await asked(), 'the next one may still be paid').toMatchObject({ status: 'ready' });
 	});
 
 	it('sends no text of an older chat to a server that makes only new answers for the account', async () => {

@@ -70,6 +70,13 @@ money:
   when: She opens the timeline again, and later on her phone.
   then: The laptop goes on with the seventh chat. The sixth is skipped with already_done and keeps its card. The phone gets
     already_done for all that were paid, keeps its cards and does not ask for them again.
+- id: new-answer-is-not-paid-again-as-older-chat
+  assertion_ids:
+  - timeline-older-chats.money.older-once
+  given: Alice asked in "Weekend in Lisbon" on her laptop, and the picture of the answer was made there.
+  when: She opens the timeline on her phone, where this chat is an older one.
+  then: The phone gets already_done for it and keeps its card. The chat was paid once and all 20 places of older chats
+    are still free.
 - id: only-the-newest-chats
   assertion_ids:
   - timeline-older-chats.money.newest-only

@@ -199,7 +199,10 @@ assertions:
   must: The server pays for an older chat once per account, whatever came of the call, also when a page, a reload or a second
     device asks again or says that the result was lost. A run that broke off goes on with the chats that were not paid
     yet. A device that cannot get a picture that was paid already gets already_done, keeps the card it has and does not
-    ask for this chat again. Only a call that never reached the provider does not count.
+    ask for this chat again. The device asks for every older chat without its text first and sends the text only when the
+    chat may still be paid; this look books nothing. Only a call that never reached the provider does not count. The picture of a new answer
+    is also the picture of its chat. From its booking on the chat counts as paid as an older chat, without taking one of
+    the places of older chats, and it stays so when that call fails or is never sent.
   depends_on:
   - examples.money
 - id: timeline-older-chats.money.newest-only

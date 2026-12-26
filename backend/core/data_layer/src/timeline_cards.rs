@@ -120,9 +120,15 @@ struct Reserve {
     account_id: String,
     kind: Kind,
     entry_id: String,
+    /// The chat of a new answer. It then counts as paid as an older chat too.
+    #[serde(default)]
+    chat_id: Option<String>,
     upper_bound_microusd: i64,
     /// The device says that the finished result never reached it. Counts for a new answer only.
     retry: bool,
+    /// Only the decision is wanted: nothing is booked, and the text of the chat was not sent yet.
+    #[serde(default)]
+    only_look: bool,
 }
 
 #[derive(Deserialize, Clone, Copy, PartialEq, Debug)]
@@ -257,6 +263,7 @@ async fn reserve(
     let Json(request) = body.map_err(|rejection| rejection.status())?;
     if !valid_id(&request.account_id)
         || !valid_id(&request.entry_id)
+        || request.chat_id.as_deref().is_some_and(|id| !valid_id(id))
         || request.upper_bound_microusd <= 0
     {
         return Err(StatusCode::UNPROCESSABLE_ENTITY);
@@ -298,7 +305,7 @@ async fn reserve_locked(
     )
     .await?;
     let (chats, account_microusd): (i64, i64) = sqlx::query_as(
-        "SELECT count(*) FILTER (WHERE kind = $2),
+        "SELECT count(*) FILTER (WHERE kind = $2 AND held_microusd + cost_microusd > 0),
                 coalesce(sum(held_microusd + cost_microusd), 0)::bigint
            FROM public.timeline_card_runs WHERE account_id = $1::uuid",
     )
@@ -332,6 +339,14 @@ async fn reserve_locked(
             });
         }
     };
+    if request.only_look {
+        return Ok(Admission {
+            admitted: true,
+            reason: None,
+            attempt: None,
+            left: (entries - chats).max(0),
+        });
+    }
     // A hold that was never settled becomes cost: the abandoned call may have been paid.
     sqlx::query(
         "INSERT INTO public.timeline_card_runs AS run
@@ -353,12 +368,40 @@ async fn reserve_locked(
     .await
     .map_err(database_error)?;
     change_day(connection, &day, request.upper_bound_microusd).await?;
+    if let (Kind::NewAnswer, Some(chat_id)) = (request.kind, &request.chat_id) {
+        mark_chat_as_paid(connection, &request.account_id, chat_id, &day).await?;
+    }
     Ok(Admission {
         admitted: true,
         reason: None,
         attempt: Some(attempt),
         left: (entries - chats - i64::from(run.is_none())).max(0),
     })
+}
+
+/// The picture of a new answer is also the picture of its chat, so no other device may have the chat
+/// paid once more as an older one. The mark costs nothing and takes no place of the older chats. It
+/// stays when the call is never sent: rather one picture less than one paid twice.
+async fn mark_chat_as_paid(
+    connection: &mut PgConnection,
+    account_id: &str,
+    chat_id: &str,
+    day: &str,
+) -> Result<(), StatusCode> {
+    sqlx::query(
+        "INSERT INTO public.timeline_card_runs
+             (account_id, kind, entry_id, state, attempts, held_microusd, cost_microusd, held_day, started_at)
+         VALUES ($1::uuid, $3, $2::uuid, 'done', 1, 0, 0, $4::date, now())
+         ON CONFLICT (account_id, kind, entry_id) DO NOTHING",
+    )
+    .bind(account_id)
+    .bind(chat_id)
+    .bind(Kind::OlderChat.name())
+    .bind(day)
+    .execute(connection)
+    .await
+    .map_err(database_error)?;
+    Ok(())
 }
 
 async fn settle(
@@ -380,7 +423,8 @@ async fn settle(
         let mut transaction = workload.pool.begin().await.map_err(database_error)?;
         settle_locked(&mut transaction, &request).await?;
         let chats: i64 = sqlx::query_scalar(
-            "SELECT count(*) FROM public.timeline_card_runs WHERE account_id = $1::uuid AND kind = $2",
+            "SELECT count(*) FROM public.timeline_card_runs
+              WHERE account_id = $1::uuid AND kind = $2 AND held_microusd + cost_microusd > 0",
         )
         .bind(&request.account_id)
         .bind(request.kind.name())

@@ -16,11 +16,16 @@ const h = vi.hoisted(() => ({
 	keeps: true,
 	asked: [] as unknown[],
 	replies: [] as unknown[],
-	change: () => undefined as void
+	change: () => undefined as void,
+	connected: true,
+	opened: () => undefined as void
 }));
 
 vi.mock('svelte-i18n', async () => ({ locale: (await import('svelte/store')).readable('de-DE') }));
 vi.mock('@openmates/ui/src/services/db', () => ({ chatDB: { getChat: async (id: string) => ({ chat_id: id, last_edited_overall_timestamp: h.used[id] ?? 100 }) } }));
+vi.mock('@openmates/ui/src/services/websocketService', () => ({
+	webSocketService: { getConnectionForSend: () => (h.connected ? {} : null), addEventListener: (_: string, run: () => void) => void (h.opened = run) }
+}));
 vi.mock('./accountScope', () => ({ onAccountChange: (run: () => void) => void (h.change = run) }));
 vi.mock('./answerText', () => ({ answerText: async () => 'Two cups. | Rice | Water |' }));
 vi.mock('./askCard', () => ({
@@ -63,7 +68,7 @@ const fetchIt = (page: Page, near = true, chat = 'rice'): Promise<boolean> | und
 
 beforeEach(() => {
 	store.clear();
-	Object.assign(h, { on: true, used: {}, ordinary: true, unshared: true, there: true, keeps: true, asked: [], replies: [] });
+	Object.assign(h, { on: true, connected: true, used: {}, ordinary: true, unshared: true, there: true, keeps: true, asked: [], replies: [] });
 	h.choice = { texts: [{ role: 'user', content: 'How much water for rice?' }, { role: 'assistant', content: 'Two cups.' }] };
 });
 
@@ -100,6 +105,24 @@ describe('the picture of an older answer', () => {
 			await new Promise((resolve) => setTimeout(resolve));
 		}
 		expect(h.looked).toBe(3);
+	});
+
+	it('waits for the connection after a reload, however many cards are there before it', async () => {
+		h.connected = false;
+		const page = await open(true);
+		const told = vi.fn();
+		page.onOlderMade(told);
+		for (let i = 0; i < 5; i++) expect(page.olderWanted(`chat ${i}`)).toBe(false);
+		expect(h.looked).toBe(0);
+		h.connected = true;
+		h.opened();
+		await new Promise((resolve) => setTimeout(resolve));
+		expect(h.looked).toBe(1);
+		expect(told, 'the cards are looked at again').toHaveBeenCalledOnce();
+		h.replies = [ready];
+		expect(await fetchIt(page)).toBe(true);
+		h.opened();
+		expect(h.looked, 'a later connection asks nothing again').toBe(1);
 	});
 
 	it('sends nothing for a card that was only scrolled past, and asks when it comes back', async () => {

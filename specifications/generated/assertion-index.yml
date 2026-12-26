@@ -209748,7 +209748,7 @@ assertions:
     current_direct_proof: false
   timeline-older-chats.money.limits-first:
     specification: feature.timeline-older-chats@1
-    fingerprint: 9044ee161544cb7cafa78e01075bb8d3d6beb5a51669d6474572ba12a5965ee3
+    fingerprint: cfd539cf74abf9c43998bed8dcaee18304c0c2bceb8b5b87d51b939d6d2d77c9
     direct_tests:
     - &id26315
       path: backend/tests/test_chat_timeline.py
@@ -209808,7 +209808,7 @@ assertions:
     current_direct_proof: false
   timeline-older-chats.money.older-once:
     specification: feature.timeline-older-chats@1
-    fingerprint: 03e9627abbb06f002e2ffcda163d4be3ce2a296c4dd33c0ae14fd3a94a04e2a3
+    fingerprint: 495f5976990c9993bd0e21ea464a6efbe5038b378e7959c2189546ae2849a364
     direct_tests: []
     supporting_tests: []
     tests: []
@@ -209816,7 +209816,7 @@ assertions:
     current_direct_proof: false
   timeline-older-chats.money.newest-only:
     specification: feature.timeline-older-chats@1
-    fingerprint: d2d0edd905974e57408ea68c14229f0ff4bb00feb4f6b7b21522be20a42155b2
+    fingerprint: f93d89c4c78b0c2df5c417bcfae76620b7266d8c30b9e83a5e477e7e3e30ca90
     direct_tests:
     - &id26322
       path: backend/tests/test_chat_timeline.py
@@ -209834,7 +209834,7 @@ assertions:
     current_direct_proof: false
   timeline-older-chats.money.one-retry:
     specification: feature.timeline-older-chats@1
-    fingerprint: 8c868d287e99a71e7404ffaeb6e865eda52383b987ddfea1d92814c3bd9c5fff
+    fingerprint: 2d614c834652967c5e82755f2785771fe264d82ea673187ba8345b6a6a1cae2d
     direct_tests:
     - &id26323
       path: backend/tests/test_chat_timeline.py
@@ -209852,7 +209852,7 @@ assertions:
     current_direct_proof: false
   timeline-older-chats.money.provider-credit-only:
     specification: feature.timeline-older-chats@1
-    fingerprint: 67c5f1ec1f7c6c0d253bfc573540e60a22c3a33f8b5f4a1758a51d251d47ba0e
+    fingerprint: 509b143928346f6b0e2e85f9bc9f53e47428cf8d4925045037930c26bfe85305
     direct_tests:
     - &id26324
       path: frontend/apps/web_app/tests/timeline-service-container.spec.ts

@@ -12,6 +12,7 @@
 import { get } from 'svelte/store';
 import { locale } from 'svelte-i18n';
 import { chatDB } from '@openmates/ui/src/services/db';
+import { webSocketService } from '@openmates/ui/src/services/websocketService';
 import { onAccountChange } from './accountScope';
 import { answerText } from './answerText';
 import { askCard, cardsSwitchedOn, olderCardsAreMade, type CardReply } from './askCard';
@@ -27,6 +28,8 @@ const LOOKS = 3;
 let made: boolean | null = null;
 let looks = 0;
 let looking = false;
+/** The chat to ask about as soon as there is a connection; after a reload the cards are there before it. */
+let unasked: string | null = null;
 /** The chats that were asked for on this page. */
 let asked = new Set<string>();
 /** When the newest chat was last used that the server refused as too old; nothing older is sent. */
@@ -42,11 +45,15 @@ function begin(): void {
 	made = null;
 	looks = 0;
 	looking = false;
+	unasked = null;
 	asked = new Set();
 	tooOld = -Infinity;
 	queue = Promise.resolve();
 }
 onAccountChange(begin, begin);
+webSocketService.addEventListener('open', () => {
+	if (unasked && made === null) void look(unasked);
+});
 
 /** Calls back once it is known that the server makes pictures of older chats for this account. */
 export const onOlderMade = (run: () => void): void => void listeners.add(run);
@@ -65,6 +72,9 @@ export function olderWanted(chatId: string): boolean {
 
 async function look(chatId: string): Promise<void> {
 	if (looking || looks === LOOKS) return;
+	// Nothing can be asked yet, so this is not one of the looks.
+	unasked = webSocketService.getConnectionForSend() ? null : chatId;
+	if (unasked) return;
 	looking = true;
 	looks += 1;
 	const { signal } = running;

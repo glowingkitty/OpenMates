@@ -251,6 +251,42 @@ async fn older_chats_never_cost_more_than_allowed() {
     }
     assert_eq!(new(None), (200, refused("already_done", 0)));
 
+    // The chat of a new answer is paid with it, so a second device cannot have it paid as an older
+    // chat. That takes no place of the older chats and costs nothing.
+    let dana = account(10);
+    let of_chat = |chat_id: Value| {
+        let body = json!({"account_id": dana, "kind": "new_answer", "entry_id": chat(70), "chat_id": chat_id,
+                          "upper_bound_microusd": 10, "retry": false});
+        send("reserve", &hash("token"), &body)
+    };
+    assert_eq!(of_chat(json!("../x")).0, 422);
+    assert_eq!(of_chat(json!(chat(71))), (200, admitted(1, 0)));
+    for retry in [false, true] {
+        assert_eq!(
+            reserve(&dana, 71, 10, retry),
+            refused("already_done", 3),
+            "the first call is still running"
+        );
+    }
+    let sent = json!({"account_id": dana, "kind": "new_answer", "entry_id": chat(70), "attempt": 1,
+                      "outcome": "done", "actual_microusd": 0});
+    assert_eq!(send("settle", &hash("token"), &sent).0, 200);
+    assert_eq!(reserve(&dana, 71, 10, true), refused("already_done", 3));
+    // A device may ask before it sends any text; that books nothing.
+    let look = |number: u32| {
+        let body = json!({"account_id": dana, "kind": "older_chat", "entry_id": chat(number),
+                          "upper_bound_microusd": 10, "retry": false, "only_look": true});
+        send("reserve", &hash("token"), &body)
+    };
+    assert_eq!(look(71), (200, refused("already_done", 3)));
+    for _ in 0..2 {
+        assert_eq!(look(72), (200, json!({"admitted": true, "left": 3})));
+    }
+    assert_eq!(number(&url, DAY_TOTAL).await, 200);
+    assert_eq!(reserve(&dana, 72, 10, false), admitted(1, 2));
+    assert_eq!(settle(&dana, 72, 1, "not_sent", json!(0)).0, 200);
+    assert_eq!(number(&url, DAY_TOTAL).await, 200);
+
     // Nothing was sent: the attempt, its money and its place come back.
     assert_eq!(reserve(&alice, 2, 400, false), admitted(1, 1));
     assert_eq!(

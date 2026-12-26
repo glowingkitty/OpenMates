@@ -46,6 +46,8 @@ pub struct Entry {
     pub account_id: String,
     pub kind: &'static str,
     pub id: String,
+    /// The chat of a new answer, which is then not paid again as an older chat.
+    pub chat_of_answer: Option<String>,
 }
 
 /// How a booked attempt ended.
@@ -92,12 +94,35 @@ impl Money {
         retry: bool,
         upper_bound: u64,
     ) -> Result<Admission, BookingUnavailable> {
+        self.decide(entry, retry, upper_bound, false).await
+    }
+
+    /// What the limits would say to an attempt; nothing is booked.
+    ///
+    /// # Errors
+    /// Fails when the limits gave no clear answer.
+    pub async fn look(
+        &self,
+        entry: &Entry,
+        upper_bound: u64,
+    ) -> Result<Admission, BookingUnavailable> {
+        self.decide(entry, false, upper_bound, true).await
+    }
+
+    async fn decide(
+        &self,
+        entry: &Entry,
+        retry: bool,
+        upper_bound: u64,
+        only_look: bool,
+    ) -> Result<Admission, BookingUnavailable> {
         self.post(
             "/internal/v1/timeline-cards/reserve",
             &self.limits_token,
             &json!({
                 "account_id": entry.account_id, "kind": entry.kind, "entry_id": entry.id, "retry": retry,
-                "upper_bound_microusd": upper_bound,
+                "upper_bound_microusd": upper_bound, "chat_id": entry.chat_of_answer,
+                "only_look": only_look,
             }),
         )
         .await?

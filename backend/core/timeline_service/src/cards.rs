@@ -32,7 +32,7 @@ use zeroize::Zeroizing;
 
 use crate::{
     model::{Model, Returned, prepare},
-    money::{Entry, Money, Outcome, RESERVED_FOR_MINUTES},
+    money::{Admission, Entry, Money, Outcome, RESERVED_FOR_MINUTES},
     pace::Pace,
     request::{CardRequest, Chat, Question, is_uuid},
 };
@@ -167,6 +167,14 @@ fn unavailable() -> Value {
     json!({"answer": {"status": "failed", "reason": "unavailable", "retry": true}})
 }
 
+/// The limits said no.
+fn refused(admission: Admission) -> Value {
+    let reason = admission.reason.unwrap_or_default();
+    let stopped = matches!(reason.as_str(), "account_limit" | "day_limit");
+    let status = if stopped { "stopped" } else { "skipped" };
+    json!({"answer": {"status": status, "reason": reason, "left": admission.left}})
+}
+
 impl Cards {
     /// Either `{"answer": …}`, and nothing may be sent, or `{"call_id": …, "request": …}` for one
     /// call that is already booked.
@@ -197,22 +205,32 @@ impl Cards {
             return json!({"answer": {"status": "failed", "reason": "too_many_requests", "retry": true}});
         }
         // The device asks like this first, so that an account that is not on the list sends no text.
-        if request.messages.is_empty() {
+        let without_text = request.messages.is_empty();
+        if without_text && request.answer_id.is_some() {
             return no("skipped", "no_text");
         }
-        if !question.privacy_checked {
+        if !without_text && !question.privacy_checked {
             return no("skipped", "privacy_check");
         }
+        let (kind, id, chat_of_answer) = match request.answer_id {
+            Some(answer) => ("new_answer", answer, Some(request.chat_id)),
+            None => ("older_chat", request.chat_id, None),
+        };
         let entry = Entry {
             account_id: question.account_id,
-            kind: if request.answer_id.is_some() {
-                "new_answer"
-            } else {
-                "older_chat"
-            },
-            id: request.answer_id.unwrap_or(request.chat_id),
+            kind,
+            id,
+            chat_of_answer,
         };
         let prepared = prepare(&self.model, &request.messages, self.max_output_tokens);
+        // Each older chat is asked for like this first: one that is paid already sends no text.
+        if without_text {
+            return match self.money.look(&entry, prepared.upper_bound).await {
+                Ok(admission) if admission.admitted => no("skipped", "no_text"),
+                Ok(admission) => refused(admission),
+                Err(_) => unavailable(),
+            };
+        }
         let Ok(admission) = self
             .money
             .reserve(&entry, request.retry, prepared.upper_bound)
@@ -221,10 +239,7 @@ impl Cards {
             return unavailable();
         };
         let Some(attempt) = admission.attempt.filter(|_| admission.admitted) else {
-            let reason = admission.reason.unwrap_or_default();
-            let stopped = matches!(reason.as_str(), "account_limit" | "day_limit");
-            let status = if stopped { "stopped" } else { "skipped" };
-            return json!({"answer": {"status": status, "reason": reason, "left": admission.left}});
+            return refused(admission);
         };
         let not_sent = match self.money.reserve_credit(prepared.upper_bound).await {
             Ok(Some(credit)) => {

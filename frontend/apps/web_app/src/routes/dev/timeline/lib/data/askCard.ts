@@ -5,7 +5,7 @@
  * Private details are replaced here, always, by the same two checks a message goes through before
  * it is sent; a caller cannot skip them and never has to do them itself. When a check cannot
  * finish, or the server gives no receipt for it, nothing leaves the device. An account the server
- * makes no cards for sends no text at all.
+ * makes no cards for sends no text at all, and an older chat only when its picture was not paid yet.
  *
  * One request runs at a time, for new answers and older chats together. Once the server says that
  * it makes no more cards for this account, nothing is asked again until the account changes. New
@@ -139,7 +139,7 @@ export function cardsAreMade(question: Omit<CardQuestion, 'messages'> & { answer
 /**
  * Whether the server makes cards of older chats for this account, asked without any text. Null when
  * nobody answered, or when the answer was only about this chat, such as one that is shared. A chat that is not
- * among the newest is refused only after the list was read, so that says yes.
+ * among the newest or that was paid already is refused only after the list was read, so that says yes.
  */
 export function olderCardsAreMade(chatId: string, language: string): Promise<boolean | null> {
 	const mine = account;
@@ -151,7 +151,7 @@ export function olderCardsAreMade(chatId: string, language: string): Promise<boo
 		const connection = webSocketService.getConnectionForSend();
 		if (!connection) return null;
 		const reply = await askFirst({ chatId, language, messages: [] }, connection, signal, gone);
-		if (!reply || (reply.status === 'skipped' && reply.reason === 'not_newest')) return !gone();
+		if (!reply || (reply.status === 'skipped' && ['not_newest', 'already_done', 'running'].includes(reply.reason))) return !gone();
 		return reply.status === 'stopped' ? false : null;
 	});
 	queue = turn.catch(() => undefined);
@@ -243,7 +243,7 @@ const frameOf = ({ chatId, answerId, language, retry }: CardQuestion, requestId:
 	messages: sent
 });
 
-/** The first question of an account, without any text; null when the text may follow. */
+/** The first question of an account and of every older chat, without any text; null when the text may follow. */
 async function askFirst(question: CardQuestion, connection: object, signal: AbortSignal, gone: () => boolean): Promise<CardReply | null> {
 	const first = await exchange(frameOf(question, crypto.randomUUID(), []), connection, signal, FIRST_ANSWER_TIMEOUT_MS);
 	if (gone()) return skipped('cancelled');
@@ -262,11 +262,12 @@ async function ask(question: CardQuestion, signal: AbortSignal, gone: () => bool
 	const connection = webSocketService.getConnectionForSend();
 	if (!connection) return unsent;
 	try {
-		if (!allowed.has(kindOf(question))) {
+		if (!answerId) await pauseForOlderChats(signal);
+		if (gone()) return skipped('cancelled');
+		if (!answerId || !allowed.has(kindOf(question))) {
 			const reply = await askFirst(question, connection, signal, gone);
 			if (reply) return reply;
 		}
-		if (!answerId) await pauseForOlderChats(signal);
 	} catch (error) {
 		console.warn('[timeline] A card could not be asked for', error instanceof Error ? error.name : 'unknown');
 		return unsent;

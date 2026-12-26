@@ -287,7 +287,24 @@ async fn it_is_off_for_everyone_who_is_not_on_the_servers_list() {
 
     let listed = start(World::default(), ACCOUNT).await;
     listed.refuses(&without_text, "skipped", "no_text").await;
-    assert!(listed.paths().is_empty());
+    // Only the limits were looked at; nothing is booked.
+    assert_eq!(listed.paths(), [RESERVE]);
+    assert_eq!(listed.bodies(RESERVE)[0]["only_look"], true);
+}
+
+// contract-test: direct surface=rest_api assertions=timeline-older-chats.money.older-once
+#[tokio::test]
+async fn an_older_chat_that_is_paid_is_refused_before_its_text_is_sent() {
+    for (reason, status) in [("already_done", "skipped"), ("account_limit", "stopped")] {
+        let world = World {
+            limits: (200, json!({"admitted": false, "reason": reason, "left": 3})),
+            ..World::default()
+        };
+        let running = start(world, ACCOUNT).await;
+        let without_text = changed("/request/messages", json!([]));
+        running.refuses(&without_text, status, reason).await;
+        assert_eq!(running.paths(), [RESERVE]);
+    }
 }
 
 // contract-test: direct surface=rest_api assertions=timeline-older-chats.privacy.same-check
@@ -526,17 +543,17 @@ async fn only_the_newest_chats_count_as_older_ones_that_may_be_paid() {
     }
 }
 
-// contract-test: direct surface=rest_api assertions=timeline-older-chats.money.limits-first
+// contract-test: direct surface=rest_api assertions=timeline-older-chats.money.limits-first,timeline-older-chats.money.older-once
 #[tokio::test]
-async fn a_new_answer_is_booked_as_its_own_kind() {
+async fn a_new_answer_is_booked_as_its_own_kind_and_names_its_chat() {
     let running = start(World::default(), ACCOUNT).await;
     let mut question = wire("question");
     question["request"]["answer_id"] = json!(ANSWER);
     running.begin(&question).await;
     let booked = &running.bodies(RESERVE)[0];
     assert_eq!(
-        (&booked["kind"], &booked["entry_id"]),
-        (&json!("new_answer"), &json!(ANSWER))
+        (&booked["kind"], &booked["entry_id"], &booked["chat_id"]),
+        (&json!("new_answer"), &json!(ANSWER), &json!(CHAT))
     );
 }
 
