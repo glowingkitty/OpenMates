@@ -68,6 +68,7 @@ impl Journal<'_> {
             return Err(error);
         }
         self.save("in_progress", name)?;
+        let _step = super::progress::phase_text(name).map(super::progress::Step::begin);
         let started = now();
         let clock = Instant::now();
         let result = work();
@@ -85,6 +86,11 @@ impl Journal<'_> {
             },
             name,
         )?;
+        if matches!(&result, Err(error) if !matches!(error, Error::Cancelled))
+            && let Some(text) = super::progress::phase_text(name)
+        {
+            eprintln!("  This step failed: {text}.");
+        }
         result
     }
 }
@@ -203,6 +209,15 @@ fn runtime_rows(bytes: &[u8]) -> Result<Vec<Value>> {
         }
     }
     Ok(rows)
+}
+/// All containers of the installation, running or not, with their live state.
+pub(super) fn rows(c: &Configuration) -> Result<Vec<Value>> {
+    let out = runtime_docker(
+        c,
+        ["ps".into(), "-a".into(), "--format".into(), "json".into()],
+        Instant::now() + Duration::from_secs(30),
+    )?;
+    runtime_rows(&out)
 }
 fn bootstrap_required(rows: &[Value], vault: bool) -> Result<bool> {
     let active = |row: &Value| {
@@ -324,14 +339,10 @@ pub(super) fn start_with_inactive_workers(
         && std::env::var("OPENMATES_SKIP_IMAGE_PULL").as_deref() != Ok("1")
         && !super::images::all_present_for(c, prepared)
     {
-        journal.phase("pull", || {
-            docker(c, std::iter::once("pull".into()).chain(prepared.clone()))
-        })?;
+        journal.phase("pull", || super::images::pull_services(c, prepared))?;
     }
     if c.install_mode == "source" {
-        journal.phase("build", || {
-            docker(c, std::iter::once("build".into()).chain(prepared.clone()))
-        })?;
+        journal.phase("build", || super::images::build_services(c, prepared))?;
     }
     // Preserve the previous single Compose-up operation's thirty-minute
     // runtime budget across all setup commands rather than granting it anew.

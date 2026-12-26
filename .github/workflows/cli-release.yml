@@ -18,6 +18,14 @@ on:
         description: 'Also create the GitHub Release (needs a matching tag ref)'
         type: boolean
         default: false
+      visitor_test:
+        description: 'Also install a self-hosted server on fresh macOS runners with this build'
+        type: boolean
+        default: false
+      image_tag:
+        description: 'Server version for the visitor test'
+        type: string
+        default: dev
 
 permissions:
   contents: read
@@ -121,3 +129,49 @@ jobs:
             --title "OpenMates CLI ${TAG#openmates-v}" \
             --notes "Native OpenMates CLI. Install: curl -fsSL https://openmates.org/install.sh | sh" \
             $flags
+
+  # A visitor's Mac, from install.sh to the first answer. Only Intel runners can
+  # run Docker (no nested virtualization on the Apple silicon ones), so Apple
+  # silicon covers the installer and the messages before Docker is there.
+  visitor-mac:
+    name: visitor test ${{ matrix.target }}
+    needs: build
+    if: github.event_name == 'workflow_dispatch' && inputs.visitor_test
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 100
+    environment: real-inference
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-26, target: aarch64-apple-darwin, mode: terminal }
+          - { os: macos-15-intel, target: x86_64-apple-darwin, mode: full }
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: openmates-${{ matrix.target }}
+          path: assets
+      - name: Free disk space for the server images
+        if: matrix.mode == 'full'
+        run: |
+          df -h /
+          sudo rm -rf /Applications/Xcode*.app "$HOME/Library/Android" /Library/Developer/CoreSimulator
+          df -h /
+      - name: Install like a visitor
+        env:
+          IMAGE_TAG: ${{ inputs.image_tag }}
+          MODE: ${{ matrix.mode }}
+          TARGET: ${{ matrix.target }}
+          # Read from the environment by the installed program; never printed.
+          OPENROUTER_KEY: ${{ matrix.mode == 'full' && secrets.OPENMATES_REAL_OPENROUTER_API_KEY || '' }}
+        run: |
+          file=$(basename assets/*.tar.gz)
+          VERSION=${file#openmates-}
+          export VERSION=${VERSION%-"$TARGET".tar.gz}
+          export RELEASE_DIR="$RUNNER_TEMP/release"
+          mkdir -p "$RELEASE_DIR/openmates-v$VERSION"
+          cp assets/* "$RELEASE_DIR/openmates-v$VERSION/"
+          ./scripts/selfhost_visitor_mac.sh "$MODE"

@@ -18,7 +18,7 @@ curl -fsSL https://openmates.org/install.sh | sh
 With Rust (install it from <https://rustup.rs>):
 
 ```sh
-cargo install openmates --version 0.1.0-alpha.2 --locked
+cargo install openmates --version 0.1.0-alpha.3 --locked
 ```
 
 ## Use
@@ -33,8 +33,7 @@ openmates                       # open the terminal app
 Self-host OpenMates (needs Docker):
 
 ```sh
-openmates server install
-openmates server start
+openmates server install        # sets everything up and starts it
 openmates server status
 ```
 

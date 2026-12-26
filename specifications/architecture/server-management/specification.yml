@@ -65,7 +65,7 @@ models:
       constraints: {role_specific: true, bounded: true, sanitized: true}
     completion_email_state:
       type: enum
-      values: [pending, accepted, failed, unavailable]
+      values: [pending, accepted, failed, unavailable, not_set_up]
       required: true
     completion_delivery_id:
       type: uuid
@@ -111,13 +111,21 @@ assertions:
     type: behavior
     must: Normal installs use packaged image-mode runtime templates without requiring Git or local image builds; source mode is explicit, managed clones update with fast-forward-only Git operations, and registered working-tree updates never alter Git state.
     depends_on: [models.ServerInstallation.install_mode, examples.installation_modes]
+  - id: server-management.installation.one-command-running
+    type: behavior
+    must: A core image-mode "server install" leaves a running server. It checks Docker, memory, disk and ports, asks on a terminal for an OpenRouter key or a local model, downloads the images, sets up the database, starts the services and waits until the API and the web app answer, with progress in plain words. It ends with the address, the sign-up invite code and the make-admin command. Without a terminal it never waits for an answer. A skipped AI provider does not stop the start, and the output says that the server cannot answer yet and which command adds one. "--no-start", "--no-pull", source checkouts, upload and preview roles and the official-cloud mode install without starting.
+    depends_on: [models.ServerInstallation, examples.first_install]
+  - id: server-management.installation.resumable
+    type: failure
+    must: A failed download is repeated automatically with growing pauses, in "server install", "server start" and "server update" alike; a repetition fetches only the OpenMates images and what is still missing, so a registry limit on a third-party image that is already on disk stops nothing. The reason of a failed download or build stays visible. When a step still fails, "server install" exits non-zero, names the problem and never reports success. Running the same command again continues the installation in that folder without deleting data or generating new secrets. That also holds after the command was killed or its terminal was closed; install clears the folder lock of a native command whose process is gone, never one that is still running or belongs to the npm CLI. It refuses to change the installed version and never fills a non-empty folder that is not its own.
+    depends_on: [examples.first_install]
   - id: server-management.update.safety-sequence
     type: invariant
-    must: Before replacing data-bearing services, update validates required host configuration and secrets and creates a verified rotating latest pre-update backup; after restart it runs bounded role health checks, runtime verification, monitoring setup, and any operator-accepted quick test before evaluating completion delivery.
+    must: Before replacing data-bearing services, update validates required host configuration and secrets and creates a verified rotating latest pre-update backup; after restart it runs bounded role health checks, runtime verification, monitoring setup (skipped with one line on a self-hosted machine without root or systemd), and any operator-accepted quick test before evaluating completion delivery.
     depends_on: [models.ServerUpdateOutcome.runtime_checks, models.ServerBackup, examples.update_sequence]
   - id: server-management.update.completion-email-required
     type: invariant
-    must: After every image or source update passes its required checks, the CLI sends one "Server update complete" email to the configured admin containing the installed version, server role, completion time, and best available release, pull-request, commit, or source link; a documented Brevo acceptance receipt permits success, while missing configuration or exhausted delivery retries leaves updated containers running, records degraded status, and exits non-zero without rollback.
+    must: After every image or source update passes its required checks, the CLI sends one "Server update complete" email to the configured admin containing the installed version, server role, completion time, and best available release, pull-request, commit, or source link; a documented Brevo acceptance receipt permits success, while missing configuration or exhausted delivery retries leaves updated containers running, records degraded status, and exits non-zero without rollback. A self-hosted server with neither an address nor a mail key has nobody to notify; its update succeeds with the delivery state "not_set_up". Official servers and half-configured e-mail never do.
     depends_on: [models.ServerUpdateOutcome, examples.update_completion]
   - id: server-management.update.durable-idempotency
     type: failure
@@ -125,7 +133,7 @@ assertions:
     depends_on: [models.ServerUpdateOutcome.completion_delivery_id, models.ServerUpdateOutcome.completion_delivery_attempts, examples.delivery_recovery]
   - id: server-management.update.installation-lock
     type: invariant
-    must: Only one update process may mutate an installation across all roles; lock ownership cannot be stolen automatically, command failures release the owning lock, and a stale lock requires explicit operator verification and removal.
+    must: Only one update process may mutate an installation across all roles; lock ownership cannot be stolen automatically, command failures release the owning lock, and a stale lock requires explicit operator verification and removal; only continuing a first install clears one (server-management.installation.resumable).
     depends_on: [examples.update_locking]
   - id: server-management.monitoring.never-blocks-operations
     type: invariant
@@ -168,4 +176,4 @@ applies_to:
 
 examples:
   file: examples.yml
-  required_groups: [control_plane, roles_and_services, installation_modes, update_sequence, update_completion, delivery_recovery, update_locking, backup_restore, host_operations, privacy_boundaries]
+  required_groups: [control_plane, roles_and_services, installation_modes, first_install, update_sequence, update_completion, delivery_recovery, update_locking, backup_restore, host_operations, privacy_boundaries]

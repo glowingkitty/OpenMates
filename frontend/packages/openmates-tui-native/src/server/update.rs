@@ -114,6 +114,9 @@ fn status(c: &Configuration, value: &Value) -> Result<()> {
     fs::write(&status_path(c), &serde_json::to_vec_pretty(&value)?, 0o600)
 }
 fn step(c: &Configuration, target: &str, stage: &str) -> Result<()> {
+    if let Some(text) = progress::update_text(stage) {
+        eprintln!("  {text} ...");
+    }
     status(
         c,
         &json!({"status":"in_progress","updateMode":c.install_mode,"targetImageTag":target,"step":stage}),
@@ -213,8 +216,7 @@ fn setup_valid(c: &Configuration, target: &str, info: &Value) -> Result<()> {
         ));
     }
     if c.install_mode == "image"
-        && info["image"].as_str()
-            != Some(&format!("ghcr.io/glowingkitty/{image}:{target}"))
+        && info["image"].as_str() != Some(&format!("ghcr.io/glowingkitty/{image}:{target}"))
     {
         return Err(Error::Invalid(
             "Target setup image did not match; email consumers remain stopped.",
@@ -228,7 +230,11 @@ fn verify_setup(c: &Configuration, target: &str) -> Result<()> {
 }
 fn verify_reuse(c: &Configuration, target: &str) -> Result<()> {
     verify_setup(c, target)?;
-    let store = if data_backend::rust_mode(c)? { "data-layer" } else { "cms" };
+    let store = if data_backend::rust_mode(c)? {
+        "data-layer"
+    } else {
+        "cms"
+    };
     for service in [store, "cms-database", "cache", "vault"] {
         let state = inspect_container(c, service, false)?;
         if state["status"] != "running"
@@ -533,11 +539,26 @@ pub(super) fn provenance(c: &Configuration, target: &str) -> Result<String> {
         None,
     )?;
     let labels: Value = serde_json::from_slice(&data)?;
+    image_revision(&labels, target)
+}
+/// The commit an image was built from, once its labels prove it is the public
+/// OpenMates image for `target`. A version tag must equal the version label.
+/// Only `dev` moves: its label names the prerelease it points to at the moment.
+fn image_revision(labels: &Value, target: &str) -> Result<String> {
     let revision = labels["org.opencontainers.image.revision"]
         .as_str()
         .ok_or(Error::Protocol)?;
+    let version_matches = labels["org.opencontainers.image.version"]
+        .as_str()
+        .is_some_and(|version| {
+            version == target
+                || (target == "dev"
+                    && version
+                        .strip_prefix('v')
+                        .is_some_and(|v| v.starts_with(|c: char| c.is_ascii_digit())))
+        });
     if labels["org.opencontainers.image.source"] != "https://github.com/glowingkitty/OpenMates"
-        || labels["org.opencontainers.image.version"].as_str() != Some(target)
+        || !version_matches
         || revision.len() != 40
         || !revision.bytes().all(|b| b.is_ascii_hexdigit())
     {
@@ -546,6 +567,13 @@ pub(super) fn provenance(c: &Configuration, target: &str) -> Result<String> {
         ));
     }
     Ok(revision.into())
+}
+/// Delivery state of a self-hosted server without any e-mail settings.
+const NOT_SET_UP: &str = "not_set_up";
+/// Whether the update may report success: the notice was accepted, or this
+/// self-hosted server never had an address and a key to send one.
+fn delivery_complete(delivery: &Value) -> bool {
+    delivery["status"] == "accepted" || delivery["status"] == NOT_SET_UP
 }
 fn email(c: &Configuration, target: &str, revision: &str, previous: &Value) -> Result<Value> {
     // Delivery identity has its own journal: updating general progress must
@@ -572,6 +600,9 @@ fn email(c: &Configuration, target: &str, revision: &str, previous: &Value) -> R
             .or_else(|| value("BREVO_API_KEY"))
             .unwrap_or_default(),
     );
+    if to.is_none() && key.is_empty() && c.deployment_mode != "official_cloud" {
+        return Ok(json!({"status":NOT_SET_UP,"attempts":0,"sanitizedReason":"email_not_set_up"}));
+    }
     let Some(to) = to.filter(|_| !key.is_empty()) else {
         return Ok(
             json!({"status":"unavailable","attempts":0,"sanitizedReason":"email_not_configured"}),
@@ -742,10 +773,7 @@ pub(super) fn execute(
             write_environment(&c.install_path, Some(&target), false)?;
             if std::env::var("OPENMATES_SKIP_IMAGE_PULL").as_deref() != Ok("1") {
                 step(c, &target, "pull")?;
-                docker(
-                    c,
-                    std::iter::once("pull".into()).chain(update_plan.prepared.clone()),
-                )?;
+                images::pull_services(c, &update_plan.prepared)?;
             }
         } else {
             if c.source_strategy.as_deref() != Some("working_tree") {
@@ -769,10 +797,7 @@ pub(super) fn execute(
                 update_plan = plan(c, flags)?;
             }
             step(c, &target, "build")?;
-            docker(
-                c,
-                std::iter::once("build".into()).chain(update_plan.prepared.clone()),
-            )?;
+            images::build_services(c, &update_plan.prepared)?;
         }
         if let Some(cutover) = &cutover {
             step(c, &target, "directus-cutover")?;
@@ -798,7 +823,9 @@ pub(super) fn execute(
             // Later updates see the marker and run as plain Rust-mode updates.
             fs::write(
                 &directus_cutover_host::marker_path(c),
-                &serde_json::to_vec_pretty(&json!({"completedAt": now(), "targetImageTag": target, "backup": cutover.backup_path()}))?,
+                &serde_json::to_vec_pretty(
+                    &json!({"completedAt": now(), "targetImageTag": target, "backup": cutover.backup_path()}),
+                )?,
                 0o600,
             )?;
         }
@@ -822,7 +849,14 @@ pub(super) fn execute(
         let runtime = verify_runtime_recorded(c)?;
         if std::env::var("OPENMATES_SKIP_RUNTIME_MONITORING").as_deref() != Ok("1") {
             step(c, &target, "monitoring-service")?;
-            monitoring::execute("monitoring install-service", c, &Flags::new())?;
+            // The monitor is a root systemd unit. A visitor's laptop has neither,
+            // and the server itself is already updated and verified here.
+            match monitoring_host::skip_reason().filter(|_| c.deployment_mode != "official_cloud") {
+                Some(reason) => eprintln!("{reason}"),
+                None => {
+                    monitoring::execute("monitoring install-service", c, &Flags::new())?;
+                }
+            }
         }
         // Refresh an already-configured host reporter and record running image
         // digests for it; an unconfigured reporter is never installed here.
@@ -840,7 +874,7 @@ pub(super) fn execute(
         }
         save_config(state, &saved)?;
         let delivery = email(c, &installed, &revision, &previous)?;
-        let accepted = delivery["status"] == "accepted";
+        let accepted = delivery_complete(&delivery);
         status(
             c,
             &json!({"status":if accepted{"success"}else{"degraded"},"step":if accepted{"complete"}else{"completion-email"},"updateMode":c.install_mode,"targetImageTag":target,"installedVersion":installed,"runtimeCompletedAt":now(),"runtimeVerification":runtime,"completionEmailDelivery":delivery,"directusCutover":cutover_receipt}),
@@ -873,6 +907,50 @@ pub(super) fn execute(
 mod tests {
     use super::*;
 
+    #[test]
+    fn only_the_moving_dev_tag_may_carry_another_version_label() {
+        let labels = |version: &str, source: &str| {
+            json!({
+                "org.opencontainers.image.revision": "a".repeat(40),
+                "org.opencontainers.image.version": version,
+                "org.opencontainers.image.source": source,
+            })
+        };
+        let public = "https://github.com/glowingkitty/OpenMates";
+        assert!(image_revision(&labels("v0.37.0", public), "v0.37.0").is_ok());
+        assert!(image_revision(&labels("v0.37.0-alpha.20", public), "dev").is_ok());
+        assert!(image_revision(&labels("v0.36.0", public), "v0.37.0").is_err());
+        assert!(image_revision(&labels("nightly", public), "dev").is_err());
+        assert!(image_revision(&labels("v0.37.0", "https://example.org/x"), "dev").is_err());
+    }
+    // contract-test: direct surface=cli assertions=server-management.update.completion-email-required
+    #[test]
+    fn only_a_self_hosted_server_without_email_settings_updates_without_a_notice() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::Builder::new()
+            .permissions(std::fs::Permissions::from_mode(0o700))
+            .tempdir()
+            .unwrap();
+        std::fs::create_dir(root.path().join(".openmates")).unwrap();
+        std::fs::set_permissions(
+            root.path().join(".openmates"),
+            std::fs::Permissions::from_mode(0o700),
+        )
+        .unwrap();
+        let mut c = super::super::tests::c();
+        c.install_path = root.path().to_owned();
+        let mut complete = |mode: &str, env: &str| {
+            c.deployment_mode = mode.into();
+            fs::write(&c.install_path.join(".env"), env.as_bytes(), 0o600).unwrap();
+            delivery_complete(&email(&c, "v1", "abc", &Value::Null).unwrap())
+        };
+        assert!(complete("self_host", "OTHER=1\n"));
+        assert!(!complete(
+            "self_host",
+            "ADMIN_NOTIFY_EMAIL=admin@example.org\n"
+        ));
+        assert!(!complete("official_cloud", "OTHER=1\n"));
+    }
     #[test]
     fn image_update_prepares_and_starts_the_routing_worker_missing_from_an_old_install() {
         let mut c = super::super::tests::c();

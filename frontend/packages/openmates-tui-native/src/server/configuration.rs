@@ -309,6 +309,13 @@ pub(super) fn preflight(c: &Configuration) -> Result<Value> {
     )
 }
 pub(super) fn prompt() -> Result<Zeroizing<String>> {
+    prompt_with("Value (hidden): ")
+}
+/// Read one hidden value from the terminal after showing `label`.
+///
+/// # Errors
+/// [`Error::Invalid`] without a terminal, [`Error::Cancelled`] on Esc or Ctrl+C.
+pub(super) fn prompt_with(label: &str) -> Result<Zeroizing<String>> {
     use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
     use std::io::IsTerminal;
     if !std::io::stdin().is_terminal() {
@@ -316,7 +323,7 @@ pub(super) fn prompt() -> Result<Zeroizing<String>> {
             "Provide --value for noninteractive environment editing.",
         ));
     }
-    eprint!("Value (hidden): ");
+    eprint!("{label}");
     std::io::stderr().flush()?;
     crossterm::terminal::enable_raw_mode()?;
     struct Raw;
@@ -329,9 +336,20 @@ pub(super) fn prompt() -> Result<Zeroizing<String>> {
     let _raw = Raw;
     let mut value = Zeroizing::new(String::new());
     loop {
+        // A plain read would ignore a stop signal or a closed terminal and keep
+        // the server folder locked in the background.
+        if !crossterm::event::poll(std::time::Duration::from_millis(200))? {
+            operation::check()?;
+            continue;
+        }
         match crossterm::event::read()? {
             Event::Key(event) if event.kind == KeyEventKind::Press => match event.code {
                 KeyCode::Enter => return Ok(value),
+                // Some terminals paste a line end as "\n", which raw mode reports
+                // as Ctrl+J; without this it would end up as a "j" in the secret.
+                KeyCode::Char('j') if event.modifiers.contains(KeyModifiers::CONTROL) => {
+                    return Ok(value);
+                }
                 KeyCode::Esc => return Err(Error::Cancelled),
                 KeyCode::Char('c') if event.modifiers.contains(KeyModifiers::CONTROL) => {
                     return Err(Error::Cancelled);

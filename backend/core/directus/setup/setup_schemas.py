@@ -868,30 +868,23 @@ def create_relation(token, collection_name, field_name, relation_config):
             print(f"Response text: {e.response.text}")
         return False
 
-def create_or_update_field(token, collection_name, field_name, field_config, is_system_collection):
-    """
-    Creates a new field or updates an existing one (only for system collections).
-    For custom collections, only creates missing fields - does not update existing ones
-    to preserve user changes.
-    """
-    field_exists_flag = field_exists(token, collection_name, field_name)
-    
+def field_definition(collection_name, field_name, field_config):
+    """The Directus field data for one configured field, and whether it is a relation."""
     # Normalize the field type for Directus
     field_type = normalize_directus_type(field_config.get('type'))
-    
+
     # For relation fields, ensure correct format
     special = field_config.get('special', [])
     if not isinstance(special, list):
         special = [special] if special else []
-        
+
     is_relation = bool(field_config.get('relation'))
     if is_relation:
         field_type = "uuid"  # Relation fields should be uuid type
         if "uuid" not in special:
             special.append("uuid")
 
-    # Prepare field data (common for create and update)
-    field_data = {
+    return {
         "type": field_type,
         "schema": {
             # Schema attributes are generally not updatable via PATCH on /fields
@@ -910,7 +903,18 @@ def create_or_update_field(token, collection_name, field_name, field_config, is_
             "special": special,
             "required": bool(field_config.get('required'))
         }
-    }
+    }, is_relation
+
+
+def create_or_update_field(token, collection_name, field_name, field_config, is_system_collection):
+    """
+    Creates a new field or updates an existing one (only for system collections).
+    For custom collections, only creates missing fields - does not update existing ones
+    to preserve user changes.
+    """
+    field_exists_flag = field_exists(token, collection_name, field_name)
+    
+    field_data, is_relation = field_definition(collection_name, field_name, field_config)
 
     if field_exists_flag:
         if is_system_collection:
@@ -1033,6 +1037,7 @@ def create_collection_from_config(token, collection_name, collection):
         # Check if collection already exists
         exists = collection_exists(token, collection_name)
         create_new = False
+        created_with_fields = False
         
         # Handle collection existence
         if is_system_collection:
@@ -1098,15 +1103,37 @@ def create_collection_from_config(token, collection_name, collection):
                 "fields": [primary_field] # Define primary key during creation
             }
             
+            # Create the table with all its columns at once. Directus reloads its
+            # whole schema after every single column, which made the first start of
+            # a server take more than 15 minutes for about 2,400 columns.
+            all_fields = [primary_field] + [
+                {"field": name, **field_definition(collection_name, name, config)[0]}
+                for name, config in (collection.get('fields') or {}).items()
+                if not config.get('primary') and name != primary_field["field"]
+            ]
             try:
                 response = requests.post(
                     f"{CMS_URL}/collections",
-                    json=collection_data,
+                    json={**collection_data, "fields": all_fields},
                     headers={"Authorization": f"Bearer {token}"}
                 )
+                created_with_fields = response.status_code < 400
+                if not created_with_fields:
+                    # One refused column refuses the whole table. Start with the
+                    # primary key only; the loop below adds and reports each column.
+                    print(
+                        f"Could not create {collection_name} with all fields at once "
+                        f"({response.status_code}: {response.text}); adding them one by one."
+                    )
+                    response = requests.post(
+                        f"{CMS_URL}/collections",
+                        json=collection_data,
+                        headers={"Authorization": f"Bearer {token}"}
+                    )
                 response.raise_for_status()
                 print(f"Successfully created collection {collection_name}")
-                settle(1) # Wait briefly after collection creation
+                if not created_with_fields:
+                    settle(1) # Wait briefly after collection creation
             except Exception as e:
                  print(f"Failed to create collection {collection_name}: {str(e)}")
                  if hasattr(e, 'response') and e.response is not None:
@@ -1153,8 +1180,14 @@ def create_collection_from_config(token, collection_name, collection):
             
             print(f"Processing fields and relations for {collection_name} ({mode})")
             relations_to_create = []
-            
-            if collection.get('fields'):
+            if created_with_fields:
+                # Every column exists already; only the relations are left.
+                relations_to_create = [
+                    (name, config['relation'])
+                    for name, config in (collection.get('fields') or {}).items()
+                    if config.get('relation') and not config.get('primary')
+                ]
+            elif collection.get('fields'):
                 for field_name, field_config in collection['fields'].items():
                     # Skip primary key fields (handled during collection creation or already exists)
                     if field_config.get('primary'):

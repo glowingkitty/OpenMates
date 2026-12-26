@@ -2,6 +2,7 @@
 //! terminal writes so an interrupted submitted turn never becomes a blind retry.
 #[cfg(test)]
 mod ephemeral_tests;
+mod failed_answer;
 mod files;
 mod questions;
 use super::{CliError, CliOutput, Invocation, terminal_text};
@@ -101,6 +102,7 @@ struct Presentation {
 }
 impl Presentation {
     fn content(&mut self, current: &str, writer: &mut impl Write) {
+        let current = failed_answer::readable(current);
         // The final answer can repeat the streamed text with only whitespace
         // changed (an embed reference re-serialised as compact JSON); that is
         // still the same answer, so only its new tail is printed.

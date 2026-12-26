@@ -17,17 +17,21 @@ mod data_backend;
 #[cfg(test)]
 mod data_backend_tests;
 mod data_layer;
-mod directus_cutover;
-#[cfg(test)]
-mod directus_cutover_tests;
-mod directus_cutover_host;
 mod data_layer_plan;
 #[cfg(test)]
 mod data_layer_tests;
+mod directus_cutover;
+mod directus_cutover_host;
+#[cfg(test)]
+mod directus_cutover_tests;
 mod docker_preflight;
 #[cfg(test)]
 mod docker_preflight_tests;
+mod first_install;
+#[cfg(test)]
+mod first_install_tests;
 mod fs;
+mod host_check;
 mod host_reporter;
 mod human;
 mod images;
@@ -44,6 +48,8 @@ mod notifications;
 mod operation;
 mod overlay;
 mod probes;
+mod progress;
+mod provider_key;
 mod quick_test;
 mod reports;
 mod startup;
@@ -770,7 +776,10 @@ fn install(flags: &Flags, state: &Path) -> Result<Value> {
             .home_dir()
             .join("openmates")
     };
-    if path.try_exists()? && std::fs::read_dir(&path)?.next().is_some() {
+    if path.try_exists()?
+        && std::fs::read_dir(&path)?.next().is_some()
+        && (source || !first_install::unfinished(&path))
+    {
         return Err(Error::Invalid(
             "Install path must be empty. Existing files were preserved.",
         ));
@@ -806,6 +815,7 @@ fn install(flags: &Flags, state: &Path) -> Result<Value> {
     }
     let _lock = fs::Lock::acquire(&path)?;
     if !source {
+        first_install::begin(&path)?;
         image_files(&path, role)?;
     }
     if let Some(env) = text(flags, "env-path") {
@@ -870,6 +880,9 @@ fn install(flags: &Flags, state: &Path) -> Result<Value> {
         )?;
     }
     save_config(state, &c)?;
+    if !source {
+        first_install::finish_setup(&path)?;
+    }
     Ok(
         json!({"command":"install","status":"success","path":path,"role":role,"mode":c.install_mode,"imageTag":tag,"apiUrl":c.api_url,"appUrl":c.app_url,"deploymentMode":c.deployment_mode,"openMatesCloudOverlayPath":c.overlay_path,"nativeCloudVerificationAvailable":false,"runtimeMonitoringDeferred":c.deployment_mode=="official_cloud"}),
     )
@@ -1125,6 +1138,10 @@ fn validate_options(action: &str, args: &[String], flags: &Flags) -> Result<()> 
             "with-overrides",
             "yes",
             "no-pull",
+            "no-start",
+            "openrouter-key",
+            "skip-openrouter",
+            "worker-mode",
         ],
         "check" | "images pull" | "images export" | "images import" => {
             &["role", "services", "exclude", "output"]
@@ -1240,6 +1257,7 @@ fn validate_options(action: &str, args: &[String], flags: &Flags) -> Result<()> 
         ],
         "ai models" | "ai models list" | "ai models test" | "ai models remove" => &["role"],
         "ai key openmates" => &["role", "key", "no-wait"],
+        "ai key openrouter" => &["role", "key", "no-restart"],
         "ai status" => &["role"],
         "apps" | "apps list" | "apps inspect" => &["role"],
         "apps install" => &["role", "accept-server-execution", "no-restart"],
@@ -1315,6 +1333,8 @@ fn validate_options(action: &str, args: &[String], flags: &Flags) -> Result<()> 
                 | "accept-server-execution"
                 | "no-restart"
                 | "no-pull"
+                | "no-start"
+                | "skip-openrouter"
                 | "no-wait"
         );
         if switch && !value.is_boolean()
@@ -1417,33 +1437,7 @@ pub async fn execute_cancellable(
                 docker_preflight::ensure_docker(boolean(&flags, "yes"))?;
             }
             if action == "install" {
-                let mut output = install(&flags, &state)?;
-                let installed = installation(&flags, &state)?;
-                if std::env::var("OPENMATES_SKIP_RUNTIME_MONITORING").as_deref() != Ok("1")
-                    && installed.deployment_mode != "official_cloud"
-                {
-                    // No systemd/root (macOS, containers): skip with one line.
-                    // Optional on top of a working install: report, never fail it.
-                    match monitoring_host::skip_reason() {
-                        Some(reason) => eprintln!("{reason}"),
-                        None => {
-                            if let Err(error) = monitoring::execute(
-                                "monitoring install-service",
-                                &installed,
-                                &Flags::new(),
-                            ) {
-                                eprintln!("{}", monitoring_host::failed_text(&error));
-                            }
-                        }
-                    }
-                }
-                // Offline installs pass --no-pull and load a tar with `images import`.
-                output["imagesPulled"] = json!(
-                    !boolean(&flags, "no-pull")
-                        && std::env::var("OPENMATES_SKIP_IMAGE_PULL").as_deref() != Ok("1")
-                        && images::pull_after_install(&installed, &flags)
-                );
-                return Ok(output);
+                return first_install::run(&flags, &state);
             }
             if action == "register" {
                 return configuration::register(&flags, &state);
@@ -1527,6 +1521,7 @@ pub async fn execute_cancellable(
                 "images import" => images::import(&c, &flags, &_positionals),
                 "ai models" | "ai models list" | "ai models add" | "ai models test"
                 | "ai models remove" => local_models::execute(&action, &c, &_positionals, &flags),
+                "ai key openrouter" => provider_key::execute(&c, &flags),
                 "ai key openmates" | "ai status" => cloud_key::execute(&action, &c, &flags),
                 "apps" | "apps list" | "apps install" | "apps inspect" | "apps rollback"
                 | "apps remove" => apps::execute(&action, &c, &_positionals, &flags),

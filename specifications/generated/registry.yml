@@ -125,7 +125,7 @@ specifications:
     version: 2
     status: approved
     path: architecture/server-management
-    fingerprint: b41f0a3615238709f6e649368e0969eb6475598346342ae8a14c575ec39e78b4
+    fingerprint: a6fcc64a8fd6c3b3eefbfaab59d1fef3dedf69d49665782758b05609dbaaf283
     required_applies_to:
     - cli
   architecture.session-owner-consistency:
@@ -1305,7 +1305,7 @@ specifications:
     version: 1
     status: draft
     path: surfaces/cli
-    fingerprint: ad233552c31bc3a88eccf14a8ec8fa10b6f30c70da710ca3186432a94c668607
+    fingerprint: c5d919f43f1d59cc3353783964163c3b496392e322047572d86cfbe8f6b51cfd
     required_applies_to:
     - rest_api
     - cli
@@ -2783,18 +2783,32 @@ assertions:
     fingerprint: 8dd9c02801f7a7f8e6a425a5d0141196dc3e9c433cd3851bf855ba980cf961e5
     required_applies_to:
     - cli
+  server-management.installation.one-command-running:
+    specification: architecture.server-management@2
+    specification_id: architecture.server-management
+    type: behavior
+    fingerprint: eb03980c102f8df39e8424869e41cf7ba1ce8d31b71a28da25f01b91dfe80741
+    required_applies_to:
+    - cli
+  server-management.installation.resumable:
+    specification: architecture.server-management@2
+    specification_id: architecture.server-management
+    type: failure
+    fingerprint: f29a621242733e21b945ecddaaccdb3e566bd25b6495514f2e4a8e627f808a92
+    required_applies_to:
+    - cli
   server-management.update.safety-sequence:
     specification: architecture.server-management@2
     specification_id: architecture.server-management
     type: invariant
-    fingerprint: 666ffde1f793c402c9f6cef2d8a68ddae2012d37826d77ff8e2ff82c0e9cd0f7
+    fingerprint: 36efec95a58d7428bad0e06cf4a1ae39916cc414fc1948cd3597bdee7132d0a4
     required_applies_to:
     - cli
   server-management.update.completion-email-required:
     specification: architecture.server-management@2
     specification_id: architecture.server-management
     type: invariant
-    fingerprint: 7ab48813bb22f204f15a83f33fae726525077b414f9bcc85fb2fb28667061f67
+    fingerprint: 4dcb705ce9846ff009e6368daa814b1e515d1812163511be04d8ab450eaa95d3
     required_applies_to:
     - cli
   server-management.update.durable-idempotency:
@@ -2808,7 +2822,7 @@ assertions:
     specification: architecture.server-management@2
     specification_id: architecture.server-management
     type: invariant
-    fingerprint: a0f693db1117bf21d5209f6f86235d5a5e870764326fd3df1eab70215f9dca5d
+    fingerprint: 154c5021224e5c0b314d18121929fcf73401d0ba2458830dedda6e100a8ddf63
     required_applies_to:
     - cli
   server-management.monitoring.never-blocks-operations:
@@ -2836,7 +2850,7 @@ assertions:
     specification: architecture.server-management@2
     specification_id: architecture.server-management
     type: privacy
-    fingerprint: b6b12a31c596be6b9c78157f07b62923bd19937e3088b84a34a159091af2078b
+    fingerprint: a51046f2223db0d47377a87ffa7785244965683fb89ae576dd9077f94d1c2702
     required_applies_to:
     - cli
   owner-consistency.header.restriction-only:
@@ -19332,7 +19346,7 @@ assertions:
     specification: surface.cli@1
     specification_id: surface.cli
     type: behavior
-    fingerprint: f3967840c20e9f0257a2a75c2a2656d092d18a4126e4d004747ca6f76a625230
+    fingerprint: cbab043f17e67c8dfb723e532b243dd23d1c03373fe01edf7d1c7e705d26b0f1
     required_applies_to:
     - rest_api
     - cli

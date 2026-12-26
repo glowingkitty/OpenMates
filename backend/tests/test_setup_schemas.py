@@ -360,6 +360,61 @@ def test_create_collection_preserves_string_primary_key(monkeypatch, tmp_path: P
     assert primary_field["schema"]["data_type"] == "varchar(64)"
 
 
+NEW_COLLECTION = {
+    "type": "collection",
+    "fields": {
+        "id": {"type": "uuid", "primary": True},
+        "title": {"type": "string", "length": 80, "nullable": False, "unique": True},
+        "owner": {"type": "uuid", "relation": {"collection": "directus_users"}},
+    },
+}
+
+
+def _create_new_collection(monkeypatch, refuse_first: bool):
+    setup = load_setup_schemas_module()
+    posted: list[dict[str, Any]] = []
+    single_fields: list[str] = []
+    relations: list[str] = []
+
+    def fake_post(url: str, json: dict[str, Any], headers: dict[str, str]) -> FakeResponse:
+        posted.append(json)
+        return FakeResponse(400 if refuse_first and len(posted) == 1 else 200, text="refused")
+
+    def add_single(token, collection, name, config, is_system):
+        single_fields.append(name)
+        return bool(config.get("relation"))
+
+    monkeypatch.setattr(setup, "collection_exists", lambda *_: False)
+    monkeypatch.setattr(setup, "create_or_update_field", add_single)
+    monkeypatch.setattr(setup, "create_relation", lambda t, c, name, r: relations.append(name))
+    monkeypatch.setattr(setup.requests, "post", fake_post)
+    monkeypatch.setattr(setup.time, "sleep", lambda _seconds: None)
+    result = setup.create_collection_from_config("token", "example_items", NEW_COLLECTION)
+    return result, posted, single_fields, relations
+
+
+def test_new_collection_is_created_with_all_fields_in_one_request(monkeypatch) -> None:
+    result, posted, single_fields, relations = _create_new_collection(monkeypatch, refuse_first=False)
+
+    assert result == (True, True)
+    assert [[field["field"] for field in body["fields"]] for body in posted] == [["id", "title", "owner"]]
+    title = posted[0]["fields"][1]
+    assert title["schema"]["data_type"] == "varchar(80)"
+    assert title["schema"]["is_nullable"] is False
+    assert title["schema"]["is_unique"] is True
+    assert single_fields == []
+    assert relations == ["owner"]
+
+
+def test_new_collection_falls_back_to_single_fields_when_directus_refuses_one(monkeypatch) -> None:
+    result, posted, single_fields, relations = _create_new_collection(monkeypatch, refuse_first=True)
+
+    assert result == (True, True)
+    assert [len(body["fields"]) for body in posted] == [3, 1]
+    assert single_fields == ["title", "owner"]
+    assert relations == ["owner"]
+
+
 def test_create_collection_processes_all_top_level_collections(monkeypatch, tmp_path: Path) -> None:
     setup_schemas = load_setup_schemas_module()
     schema_file = tmp_path / "multi_collection.yml"

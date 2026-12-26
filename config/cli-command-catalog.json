@@ -20704,6 +20704,45 @@
           "symbol": "APP_SKILL_METADATA:electronics/search_components"
         }
       ]
+    },
+    {
+      "long": "no-start",
+      "arity": "switch",
+      "repeatable": false,
+      "sensitive": false,
+      "sources": [
+        {
+          "path": "frontend/packages/openmates-tui-native/src/server/first_install.rs",
+          "line": 1,
+          "symbol": "starts"
+        }
+      ]
+    },
+    {
+      "long": "openrouter-key",
+      "arity": "value",
+      "repeatable": false,
+      "sensitive": true,
+      "sources": [
+        {
+          "path": "frontend/packages/openmates-tui-native/src/server/provider_key.rs",
+          "line": 1,
+          "symbol": "choose_during_install"
+        }
+      ]
+    },
+    {
+      "long": "skip-openrouter",
+      "arity": "switch",
+      "repeatable": false,
+      "sensitive": false,
+      "sources": [
+        {
+          "path": "frontend/packages/openmates-tui-native/src/server/provider_key.rs",
+          "line": 1,
+          "symbol": "choose_during_install"
+        }
+      ]
     }
   ],
   "commands": [
@@ -53544,6 +53583,52 @@
       "path": [
         "server",
         "ai",
+        "key",
+        "openrouter"
+      ],
+      "summary": "Check and save an OpenRouter key for self-hosted AI",
+      "usages": [
+        "server ai key openrouter [--key <key>] [--no-restart] [--path <install>]"
+      ],
+      "positionals": [],
+      "flags": [
+        "api-key",
+        "api-url",
+        "help",
+        "json",
+        "key",
+        "no-restart",
+        "path",
+        "profile",
+        "role"
+      ],
+      "source_locations": [
+        {
+          "path": "frontend/packages/openmates-tui-native/src/server/provider_key.rs",
+          "line": 1,
+          "symbol": "execute"
+        }
+      ],
+      "implementation": {
+        "parser": "native_clap",
+        "handler": "server::execute",
+        "status": "partial",
+        "module": "frontend/packages/openmates-tui-native/src/server/provider_key.rs",
+        "owner": "native_server_worker"
+      },
+      "gaps": [
+        "Native handler is present; differential parity with the npm CLI and platform verification are not yet audited."
+      ],
+      "platforms": {
+        "linux": "not_verified",
+        "macos": "not_verified",
+        "windows": "not_verified"
+      }
+    },
+    {
+      "path": [
+        "server",
+        "ai",
         "status"
       ],
       "summary": "Show the OpenMates cloud key status",
@@ -55056,9 +55141,9 @@
         "server",
         "install"
       ],
-      "summary": "Install OpenMates server (prebuilt GHCR images by default)",
+      "summary": "Install OpenMates server and start it (prebuilt images by default)",
       "usages": [
-        "server install"
+        "server install [--no-start] [--openrouter-key <key> | --skip-openrouter] [--path <install>]"
       ],
       "positionals": [],
       "flags": [
@@ -55066,7 +55151,12 @@
         "api-url",
         "help",
         "json",
-        "profile"
+        "no-start",
+        "openrouter-key",
+        "path",
+        "profile",
+        "skip-openrouter",
+        "worker-mode"
       ],
       "source_locations": [
         {
@@ -68603,9 +68693,9 @@
     "Remote command protection is Linux-specific; unsupported hosts must fail closed."
   ],
   "coverage": {
-    "command_patterns": 794,
-    "flags": 706,
-    "native_handlers_partial": 789,
+    "command_patterns": 795,
+    "flags": 709,
+    "native_handlers_partial": 790,
     "unsupported": 5,
     "feature_complete": false
   },

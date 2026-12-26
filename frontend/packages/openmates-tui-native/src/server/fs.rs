@@ -371,6 +371,28 @@ pub(super) fn publish(
 /// names the server folder lock, never the CLI credential store, and the one
 /// manual recovery for a marker left by a crashed command.
 pub(super) const SERVER_BUSY: &str = "Another OpenMates server command is running on this folder. Wait for it to finish and try again. If none is running, delete .openmates/server-update.lock in the server folder.";
+/// Whether the marker in `dir` has the native `<pid>:<hyphenated uuid>` form.
+/// The npm CLI writes `<pid>:<32 hex digits>` instead.
+fn written_by_native(dir: &File) -> Result<bool> {
+    let fd = match rustix::fs::openat(
+        dir,
+        "server-update.lock",
+        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        Mode::empty(),
+    ) {
+        Ok(fd) => fd,
+        Err(rustix::io::Errno::NOENT) => return Ok(false),
+        Err(_) => return Err(Error::Io),
+    };
+    let mut token = String::new();
+    if File::from(fd).take(256).read_to_string(&mut token).is_err() {
+        return Ok(false);
+    }
+    Ok(token.split_once(':').is_some_and(|(pid, id)| {
+        pid.parse::<u32>().is_ok() && id.len() == 36 && uuid::Uuid::parse_str(id).is_ok()
+    }))
+}
+
 /// Exclusive per-folder server operation lock (native flock plus the legacy
 /// `server-update.lock` marker). Every mutating server command holds it; the
 /// read-only runtime monitor never does (see `monitoring::observer`).
@@ -381,6 +403,23 @@ pub(super) struct Lock {
 }
 impl Lock {
     pub(super) fn acquire(root: &Path) -> Result<Self> {
+        Self::take(root, false)
+    }
+
+    /// Like [`Self::acquire`], for continuing a first install: also clears the
+    /// marker of a native command that was killed or lost its terminal.
+    ///
+    /// Safe because every native command holds the kernel lock for as long as
+    /// it holds the marker, and the kernel lock ends with the process. Markers
+    /// of the npm CLI, which takes no kernel lock, are never touched.
+    ///
+    /// # Errors
+    /// The same as [`Self::acquire`].
+    pub(super) fn acquire_to_continue(root: &Path) -> Result<Self> {
+        Self::take(root, true)
+    }
+
+    fn take(root: &Path, clear_interrupted: bool) -> Result<Self> {
         let dir = directory(&root.join(".openmates"), true)?;
         let file = File::from(
             rustix::fs::openat(
@@ -400,6 +439,10 @@ impl Lock {
             return Err(Error::Io);
         }
         fs2::FileExt::try_lock_exclusive(&file).map_err(|_| Error::Invalid(SERVER_BUSY))?;
+        if clear_interrupted && written_by_native(&dir)? {
+            rustix::fs::unlinkat(&dir, "server-update.lock", rustix::fs::AtFlags::empty())
+                .map_err(|_| Error::Io)?;
+        }
         // The legacy updater uses this same exclusive-create marker. Holding
         // both mechanisms prevents a native update from racing its refresh.
         // Stale markers require deliberate operator reconciliation.

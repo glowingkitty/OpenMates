@@ -133,6 +133,22 @@ jobs:
           CLI="$NATIVE_CLI_PATH --state-dir $NATIVE_STATE_DIR"
           # This fresh runner must have no previous self-host containers.
           test -z "$(docker ps -aq --filter label=com.docker.compose.project)"
+          # The E2B template preloads the end-to-end stack images (about 6 GB). A
+          # source install builds everything itself and needs that space.
+          stack_manifest=/opt/openmates-ci-stack/manifest.json
+          if [ -f "$stack_manifest" ]; then
+            for tag in $(jq -er '.[].local_tag' "$stack_manifest"); do
+              if docker image inspect "$tag" >/dev/null 2>&1; then
+                docker image rm --force "$tag"
+              fi
+            done
+            sudo -n rm -f /opt/openmates-ci-stack/*.tar
+          fi
+          # The finished CLI stays; its build leftovers are several GB.
+          (cd "$(dirname "$NATIVE_CLI_PATH")" && rm -rf deps build incremental .fingerprint)
+          disk_log="$GITHUB_WORKSPACE/test-results/selfhost-source-disk.txt"
+          df -h / | tee "$disk_log"
+          trap 'df -h / | tee -a "$disk_log"; docker system df | tee -a "$disk_log"' EXIT
           python3 "$GITHUB_WORKSPACE/scripts/check_selfhost_chat_readiness.py" --mode source --milestone volume-absent --output "$GITHUB_WORKSPACE/test-results/selfhost-chat-readiness-source-volume-absent.json"
           $CLI server install --path "$NATIVE_SOURCE_INSTALL_PATH" --source-path "$GITHUB_WORKSPACE" --json > "$GITHUB_WORKSPACE/test-results/selfhost-native-source-install.json"
           $CLI server start --path "$NATIVE_SOURCE_INSTALL_PATH"
@@ -281,13 +297,11 @@ jobs:
           update_start=$(date +%s)
           $CLI server update --path "$IMAGE_INSTALL_PATH" --image-tag "$IMAGE_TAG" --dry-run --json | tee "$GITHUB_WORKSPACE/test-results/selfhost-image-update-plan.json"
           node -e "const p=require(process.argv[1]); if (p.mode !== 'image' || p.targetImageTag !== process.env.IMAGE_TAG || p.status !== 'planned') { console.error(p); process.exit(1); }" "$GITHUB_WORKSPACE/test-results/selfhost-image-update-plan.json"
-          # This fixture has no admin email credentials. The update must keep
-          # the new containers running while failing closed at the email gate.
-          if $CLI server update --path "$IMAGE_INSTALL_PATH" --image-tag "$IMAGE_TAG" --json > "$GITHUB_WORKSPACE/test-results/selfhost-image-update-result.json" 2> "$GITHUB_WORKSPACE/test-results/selfhost-image-update-stderr.txt"; then
-            echo "Image update unexpectedly passed without an admin completion email."
-            exit 1
-          fi
-          node -e "const fs=require('node:fs'); const s=JSON.parse(fs.readFileSync(process.env.IMAGE_INSTALL_PATH+'/.openmates/core-update-status.json','utf8')); const e=fs.readFileSync(process.argv[1],'utf8'); if (s.status!=='degraded' || s.step!=='completion-email' || s.updateMode!=='image' || s.targetImageTag!==process.env.IMAGE_TAG || s.installedVersion!==process.env.IMAGE_TAG || !s.runtimeCompletedAt || s.completionEmailDelivery?.status!=='unavailable' || s.completionEmailDelivery?.attempts!==0 || s.completionEmailDelivery?.sanitizedReason!=='email_not_configured' || !e.includes('admin completion email was not accepted')) { console.error({status:s,error:e}); process.exit(1); }" "$GITHUB_WORKSPACE/test-results/selfhost-image-update-stderr.txt"
+          # A self-hosted server without any e-mail settings has nobody to notify: the
+          # update succeeds and says so. update.rs unit tests keep the strict cases
+          # (half-configured e-mail, official servers).
+          $CLI server update --path "$IMAGE_INSTALL_PATH" --image-tag "$IMAGE_TAG" --json > "$GITHUB_WORKSPACE/test-results/selfhost-image-update-result.json"
+          node -e "const fs=require('node:fs'); const s=JSON.parse(fs.readFileSync(process.env.IMAGE_INSTALL_PATH+'/.openmates/core-update-status.json','utf8')); const r=JSON.parse(fs.readFileSync(process.argv[1],'utf8')); if (r.status!=='success' || s.status!=='success' || s.step!=='complete' || s.updateMode!=='image' || s.targetImageTag!==process.env.IMAGE_TAG || s.installedVersion!==process.env.IMAGE_TAG || !s.runtimeCompletedAt || s.completionEmailDelivery?.status!=='not_set_up' || s.completionEmailDelivery?.attempts!==0) { console.error({status:s,result:r}); process.exit(1); }" "$GITHUB_WORKSPACE/test-results/selfhost-image-update-result.json"
           curl -fsS http://localhost:8000/health >/dev/null
           curl -fsS http://localhost:5173 >/dev/null
           node -e "const fs=require('node:fs'); const env=fs.readFileSync(process.env.IMAGE_INSTALL_PATH + '/.env', 'utf8'); if (!env.includes('OPENMATES_IMAGE_TAG=' + process.env.IMAGE_TAG)) process.exit(1);"
@@ -304,14 +318,15 @@ jobs:
 
       - name: Data layer via the CLI (provision, switch to Rust, roll back)
         id: selfhost-data-layer-cli
-        # The same commands production uses, against the image-mode install.
+        # The same commands production uses, against the image-mode install. "chat" is
+        # the area the others build on, so it is the one that can be switched alone.
         env:
           OPENMATES_SKIP_IMAGE_PULL: "1"
         run: |
           CLI="$NATIVE_CLI_PATH --state-dir $NATIVE_STATE_DIR"
           $CLI server data-layer status --path "$IMAGE_INSTALL_PATH"
-          $CLI server data-layer provision --path "$IMAGE_INSTALL_PATH" --area reads --yes
-          $CLI server data-layer switch --path "$IMAGE_INSTALL_PATH" --area reads --to rust --yes
+          $CLI server data-layer provision --path "$IMAGE_INSTALL_PATH" --area chat --yes
+          $CLI server data-layer switch --path "$IMAGE_INSTALL_PATH" --area chat --to rust --yes
           curl -fsS http://localhost:8000/health >/dev/null
           (
             cd "$IMAGE_INSTALL_PATH"
@@ -319,7 +334,7 @@ jobs:
             docker compose --env-file .env -f backend/core/docker-compose.selfhost.yml exec -T api printenv OPENMATES_DATA_ITEMS_BACKEND | grep -Fx rust
           )
           $CLI server data-layer status --path "$IMAGE_INSTALL_PATH" | tee "$GITHUB_WORKSPACE/test-results/selfhost-data-layer-status.txt"
-          $CLI server data-layer switch --path "$IMAGE_INSTALL_PATH" --area reads --to directus --yes
+          $CLI server data-layer switch --path "$IMAGE_INSTALL_PATH" --area chat --to directus --yes
           curl -fsS http://localhost:8000/health >/dev/null
           (
             cd "$IMAGE_INSTALL_PATH"
@@ -391,7 +406,8 @@ jobs:
 
       - name: Verify Chrome browser
         id: selfhost-chrome
-        run: google-chrome --version
+        # E2B machines carry Playwright's Chromium instead of Google Chrome.
+        run: google-chrome --version || (cd frontend/apps/web_app && npx playwright install chromium)
 
       - name: Run self-hosted smoke spec
         id: selfhost-browser
@@ -405,6 +421,7 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/test-results"
           # Video is always on in CI; system Chrome does not ship Playwright's ffmpeg.
           npx playwright install ffmpeg
+          command -v google-chrome >/dev/null || export PLAYWRIGHT_BROWSER_CHANNEL=
           npx playwright test tests/selfhost-smoke.spec.ts tests/selfhost-workshop-flows.spec.ts --workers=1 --reporter=json > "$GITHUB_WORKSPACE/test-results/selfhost-smoke-playwright.json"
 
       - name: Show self-hosted status and logs

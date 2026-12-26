@@ -346,9 +346,12 @@ pub(super) fn execute(action: &str, c: &Configuration, flags: &Flags) -> Result<
     }
 }
 
-/// Human text for the two commands: the collected `lines`, one per output line.
+/// Human text for the AI key and status commands: the collected `lines`, one per output line.
 pub(super) fn human(action: &str, value: &Value) -> Option<String> {
-    if !matches!(action, "ai key openmates" | "ai status") {
+    if !matches!(
+        action,
+        "ai key openmates" | "ai key openrouter" | "ai status"
+    ) {
         return None;
     }
     let lines: Vec<&str> = value["lines"]

@@ -1,6 +1,6 @@
 [package]
 name = "openmates"
-version = "0.1.0-alpha.2"
+version = "0.1.0-alpha.3"
 # Published only as the assembled single crate (scripts/assemble_openmates_crate.py).
 publish = false
 edition = "2024"

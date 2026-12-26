@@ -9,6 +9,17 @@ use std::time::Duration;
 
 const OPENROUTER_KEY_ENV: &str = "SECRET__OPENROUTER__API_KEY";
 const DEFAULT_ARCHIVE: &str = "openmates-images.tar";
+#[cfg(not(test))]
+const PULL_WAITS: [Duration; 5] = [
+    Duration::from_secs(5),
+    Duration::from_secs(15),
+    Duration::from_secs(30),
+    Duration::from_secs(60),
+    Duration::from_secs(120),
+];
+/// Unit tests cover the retry loop with explicit zero waits.
+#[cfg(test)]
+const PULL_WAITS: [Duration; 0] = [];
 const TRANSFER_TIMEOUT: Duration = Duration::from_secs(6 * 60 * 60);
 
 /// Parse `docker compose config --images` output into a sorted unique list.
@@ -92,21 +103,107 @@ pub(super) fn all_present_for(c: &Configuration, services: &[String]) -> bool {
     }
 }
 
-/// Run a Docker command with its progress visible on the terminal.
+/// Run a Docker command with its progress and its errors visible on the
+/// terminal. Everything goes to stderr, so `--json` output stays parseable.
 fn stream(c: &Configuration, args: Vec<String>) -> Result<()> {
     operation::check()?;
     #[cfg(test)]
     if let Some(result) = super::fake::run("docker", &args, &c.install_path, None) {
         return result.map(|_| ());
     }
-    operation::inherit("docker", &args, &c.install_path, TRANSFER_TIMEOUT)
+    operation::visible("docker", &args, &c.install_path, TRANSFER_TIMEOUT)
 }
 
-fn pull_args(c: &Configuration, flags: &Flags) -> Result<Vec<String>> {
+/// An image OpenMates publishes itself. Its tag can move (`dev`), so a copy on
+/// disk may be old; every other image is pinned to a version.
+fn is_openmates_image(image: &str) -> bool {
+    image
+        .rsplit('/')
+        .next()
+        .is_some_and(|name| name.starts_with("openmates-"))
+}
+
+/// Fetch one by one what is still missing, plus the OpenMates images. A copy of
+/// a third-party image that is already on disk is good enough here: Docker Hub
+/// refusing to confirm it again must not stop an install, start or update.
+fn pull_missing(c: &Configuration, services: &[String]) -> Result<()> {
+    let mut args = vec!["config".to_owned(), "--images".to_owned()];
+    args.extend(services.iter().cloned());
+    let listed = docker(c, args)?;
+    let images = parse_compose_images(std::str::from_utf8(&listed).map_err(|_| Error::Protocol)?);
+    if images.is_empty() {
+        return Err(Error::Protocol);
+    }
+    let mut result = Ok(());
+    for image in images {
+        if !is_openmates_image(&image) && present(c, &image) {
+            continue;
+        }
+        // Go on after a refusal, so one pass brings as much as possible.
+        match stream(c, vec!["pull".into(), image]) {
+            Err(Error::Cancelled) => return Err(Error::Cancelled),
+            Err(error) => result = Err(error),
+            Ok(()) => {}
+        }
+    }
+    result
+}
+
+/// Pull, waiting and trying again after a failure. Registries answer "too many
+/// requests" to busy shared networks and one refused image stops the whole
+/// Compose pull; every retry keeps the layers that already arrived.
+///
+/// # Errors
+/// `Cancelled` when the user stopped it, otherwise the last failure.
+pub(super) fn pull_with_retries(
+    c: &Configuration,
+    services: &[String],
+    waits: &[Duration],
+) -> Result<()> {
     let mut args = compose(c);
     args.push("pull".into());
-    args.extend(requested_services(c, flags)?);
-    Ok(args)
+    args.extend(services.iter().cloned());
+    let mut result = stream(c, args);
+    for wait in waits {
+        match result {
+            Ok(()) => return Ok(()),
+            Err(Error::Cancelled) => return Err(Error::Cancelled),
+            Err(_) => {}
+        }
+        eprintln!(
+            "\nThe download was interrupted. Trying again in {} seconds; finished parts are kept.",
+            wait.as_secs()
+        );
+        let until = std::time::Instant::now() + *wait;
+        while std::time::Instant::now() < until {
+            operation::check()?;
+            std::thread::sleep(Duration::from_millis(250));
+        }
+        result = pull_missing(c, services);
+    }
+    result
+}
+
+/// The download step of `server start` and `server update`.
+///
+/// # Errors
+/// A readable message naming what to do next; `Cancelled` stays `Cancelled`.
+pub(super) fn pull_services(c: &Configuration, services: &[String]) -> Result<()> {
+    pull_with_retries(c, services, &PULL_WAITS).map_err(|error| match error {
+        Error::Cancelled => Error::Cancelled,
+        _ => Error::Invalid(
+            "The download did not finish; the reason is shown above. Run the same command again to continue. Finished parts are kept.",
+        ),
+    })
+}
+
+/// Build a source installation with the build output visible, so a failure
+/// shows its reason.
+pub(super) fn build_services(c: &Configuration, services: &[String]) -> Result<()> {
+    let mut args = compose(c);
+    args.push("build".into());
+    args.extend(services.iter().cloned());
+    stream(c, args)
 }
 
 /// Download the images after install. Failures are reported and resumable, not fatal.
@@ -115,8 +212,9 @@ pub(super) fn pull_after_install(c: &Configuration, flags: &Flags) -> bool {
     if c.install_mode != "image" {
         return false;
     }
-    eprintln!("\nDownloading OpenMates images (about 11 GB, this takes a while) ...");
-    let pulled = pull_args(c, flags).and_then(|args| stream(c, args));
+    eprintln!("\nDownloading OpenMates (several GB, this takes a while) ...");
+    let pulled = requested_services(c, flags)
+        .and_then(|services| pull_with_retries(c, &services, &PULL_WAITS));
     if pulled.is_err() {
         eprintln!(
             "\nImage download did not finish (network or disk problem). Already downloaded layers are kept."
