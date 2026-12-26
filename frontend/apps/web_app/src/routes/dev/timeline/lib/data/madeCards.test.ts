@@ -157,6 +157,17 @@ describe('the card of something that was made', () => {
 		await vi.waitFor(() => expect(isAtWork(card)).toBe(false));
 	});
 
+	it('never looks done for a moment between the end of the answer and its picture', async () => {
+		vi.resetModules();
+		const { nearScreen, isAtWork, pictureOf } = await import('./cardPictures.svelte');
+		const near = nearScreen({ parentElement: null } as HTMLElement, { ...card, state: 'running' });
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		near.update(card);
+		expect(isAtWork(card), 'at once, before anything was read').toBe(true);
+		await vi.waitFor(() => expect(isAtWork(card)).toBe(false));
+		expect(pictureOf(card)?.drawn, 'done together with its picture').toMatchObject(BEGINS);
+	});
+
 	it('is not worked on when the page opens on something that was never finished', async () => {
 		h.embed = { key: 'docs-doc', status: 'processing', shot: false };
 		await visit();

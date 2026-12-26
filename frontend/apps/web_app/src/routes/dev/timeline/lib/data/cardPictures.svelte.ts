@@ -735,11 +735,13 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 		if (!asks) questions.delete(chatId);
 		const late = lastOwn.get(chatId) === true ? (e.ranAt ?? 0) + LATE_MS - Date.now() : 0;
 		if (!e.running && e.ranAt && (making.size > 0 || late > 0)) unfinished.add(chatId);
-		else unfinished.delete(chatId);
+		// A search that began while the chat still ran says nothing about its end: the next one does.
+		else if (e.running || e.state === state) unfinished.delete(chatId);
 		if (!e.running && late > 0) setTimeout(() => gen === generation && making.size === 0 && lastOwn.get(chatId) === true && unfinished.delete(chatId), late);
 	} catch (error) {
 		missing = true;
 		if (gone()) return;
+		unfinished.delete(chatId);
 		unkept.add(chatId);
 		if (!firstWords.has(chatId)) wordless.add(chatId);
 		console.warn('[timeline] Looking for a card picture failed', error);
@@ -922,6 +924,8 @@ export function nearScreen(
 		away = away.filter((id) => id !== now.chatId);
 		if (e.state !== stateOf(now)) e.tries = 0;
 		e.state = stateOf(now);
+		// Just stopped: worked on until the search below knows whether its answer and picture are here.
+		if (e.running && now.state === 'done') unfinished.add(now.chatId);
 		e.running = now.state === 'running';
 		e.pointer = now.picture?.embedId;
 		ask(e);
