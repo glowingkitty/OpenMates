@@ -333,6 +333,53 @@ async def test_delete_chat_rejects_another_users_saved_chat(monkeypatch) -> None
 
 # contract-test: supporting surface=gui.web assertions=chats.persistence.client-encrypted
 @pytest.mark.anyio
+async def test_delete_chat_is_not_confirmed_when_the_deletion_could_not_be_queued(monkeypatch) -> None:
+    monkeypatch.setattr(delete_chat_handler, "_queue_delete_chat_task", Mock(side_effect=ConnectionError("broker away")))
+    monkeypatch.setattr(delete_chat_handler, "invalidate_recovery_jobs_for_chat_deletion", AsyncMock())
+    directus_service = SimpleNamespace(chat=SimpleNamespace(check_chat_ownership=AsyncMock(return_value=True)))
+    manager = SimpleNamespace(send_personal_message=AsyncMock(), broadcast_to_user=AsyncMock())
+
+    await delete_chat_handler.handle_delete_chat(
+        websocket=object(), manager=manager, cache_service=_CacheService(), directus_service=directus_service,
+        encryption_service=object(), user_id="user-1", device_fingerprint_hash="device-1", payload={"chatId": "chat-1"},
+    )
+
+    manager.broadcast_to_user.assert_not_awaited()
+    assert manager.send_personal_message.await_args.kwargs["message"] == {
+        "type": "error",
+        "payload": {"message": "Failed to process delete request for chat chat-1", "chat_id": "chat-1"},
+    }
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("queued", [True, False])
+async def test_delete_message_is_confirmed_only_when_the_deletion_was_queued(monkeypatch, queued) -> None:
+    from backend.core.api.app.routes.handlers.websocket_handlers import delete_message_handler
+
+    send_task = Mock(side_effect=None if queued else ConnectionError("broker away"))
+    monkeypatch.setattr(delete_message_handler, "app", SimpleNamespace(send_task=send_task))
+    directus_service = SimpleNamespace(chat=SimpleNamespace(check_chat_ownership=AsyncMock(return_value=True)))
+    cache_service = SimpleNamespace(remove_message_from_cache=AsyncMock(return_value=True))
+    manager = SimpleNamespace(send_personal_message=AsyncMock(), broadcast_to_user=AsyncMock())
+
+    await delete_message_handler.handle_delete_message(
+        websocket=object(), manager=manager, cache_service=cache_service, directus_service=directus_service,
+        encryption_service=object(), user_id="user-1", device_fingerprint_hash="device-1",
+        payload={"chatId": "chat-1", "messageId": "message-1"},
+    )
+
+    send_task.assert_called_once()
+    if queued:
+        assert manager.broadcast_to_user.await_args.args[0]["type"] == "message_deleted"
+        manager.send_personal_message.assert_not_awaited()
+    else:
+        manager.broadcast_to_user.assert_not_awaited()
+        assert manager.send_personal_message.await_args.kwargs["message"]["payload"] == {
+            "message": "Failed to delete message message-1", "chat_id": "chat-1",
+        }
+
+
+@pytest.mark.anyio
 async def test_delete_chat_retry_uses_existing_fence_after_chat_row_is_removed(monkeypatch) -> None:
     queue_delete_chat_task = Mock()
     invalidation = AsyncMock(return_value={"chat_deletion_fenced": True, "chat_id": "chat-1"})

@@ -24,7 +24,11 @@ MIGRATION = ROOT / "backend/core/directus/setup/migrate_chat_sync_feed.sql"
 SCHEMA = ROOT / "backend/tests/fixtures/chat_sync_feed_schema.sql"
 EXTENSION = ROOT / "backend/core/directus/extensions/chat-sync"
 PG_IMAGE = os.getenv("CHAT_SYNC_PG_IMAGE", "postgres:13-alpine")
-DIRECTUS_IMAGE = os.getenv("CHAT_SYNC_DIRECTUS_IMAGE", "openmates-directus:dev")
+# Isolated CI has no locally built image; the base image of backend/core/directus/Dockerfile holds the same knex.
+DIRECTUS_IMAGE = os.getenv("CHAT_SYNC_DIRECTUS_IMAGE") or (
+    "directus/directus:11.5@sha256:23f2f526599bff1746121fd7e4e1101744661c7ce35d90370a738bc5c48bea3e"
+    if os.getenv("GITHUB_ACTIONS") == "true" else "openmates-directus:dev"
+)
 KNEX_PATH = os.getenv(
     "CHAT_SYNC_KNEX_PATH",
     "/directus/node_modules/.pnpm/knex@3.1.0_pg@8.13.1/node_modules/knex/knex.js",
@@ -211,6 +215,10 @@ def test_extension_pages_replay_reset_and_hydrate(database):
     assert out["expired_reset"] is True and out["current_not_reset"] is False
     assert out["overview"] == {"chat": True, "saved_items": 1}
     assert out["team_overview"] == {"chat": None, "saved_items": None}
+    assert out["deletions"] == {
+        "pages": [["one", "two"], ["three"]], "more": [True, False], "replay": ["three"],
+        "second_account": ["foreign"], "team": [], "fields": ["chat_id", "hashed_message_id"],
+    }
 
 
 # contract-test: supporting surface=rest_api assertions=sync.startup.bounded-phases

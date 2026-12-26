@@ -18535,6 +18535,9 @@
         "text": "You have a new private conversation in your Team."
       }
     },
+    "deletion_not_sent": {
+      "text": "A deletion has not reached our server yet. It is sent as soon as you sign in here again."
+    },
     "auto_logout": {
       "title": {
         "text": "Auto logout"

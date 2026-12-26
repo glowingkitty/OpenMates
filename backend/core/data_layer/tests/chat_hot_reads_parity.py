@@ -271,10 +271,47 @@ async def verify_burst(h: Harness, chat: str) -> None:
     h.compared += 1
 
 
+async def verify_message_deletions(h: Harness, admin: httpx.AsyncClient, scopes: dict) -> None:
+    """Both paths name the same deleted messages, in pages, and only the caller's own."""
+    personal, team = scopes["personal"], scopes["team"]
+    owner, other = personal["scope"].split(":")[1], sha("owner-b")
+    chat, foreign_chat = str(uuid.uuid4()), str(uuid.uuid4())
+
+    def entry(index: int, **extra) -> dict:
+        return {"id": str(uuid.uuid4()), "hashed_user_id": owner, "chat_id": chat, "scope": "message",
+                "hashed_message_id": sha(f"deleted-{index}"), "fenced_at": f"2026-01-0{1 + index // 3}T10:00:00", **extra}
+
+    await seed(admin, "chat_recovery_chat_deletion_fences", [
+        *(entry(index) for index in range(7)),
+        entry(7, hashed_user_id=other, chat_id=foreign_chat),
+        entry(8, scope="chat", hashed_message_id=None),
+        entry(9, hashed_team_id=team["scope"].split(":")[1]),
+    ])
+    seen, cursor, pages = [], None, 0
+    while pages < 10:
+        page = await h.sync("message-deletions", {**personal, "cursor": cursor, "limit": 3})
+        seen += page["deletions"]
+        cursor, pages = page["next_cursor"], pages + 1
+        if not page["has_more"]:
+            break
+    assert pages == 3
+    assert sorted(row["hashed_message_id"] for row in seen) == sorted(sha(f"deleted-{index}") for index in range(7))
+    assert all(set(row) == {"chat_id", "hashed_message_id"} and row["chat_id"] == chat for row in seen)
+    # The caught-up cursor stays a little behind, so a late commit is read again.
+    again = await h.sync("message-deletions", {**personal, "cursor": cursor, "limit": 200})
+    assert [row["hashed_message_id"] for row in again["deletions"]] == [sha("deleted-6")]
+    for bad in ("garbage", "12:x", "-1:" + chat, 5):
+        full = await h.sync("message-deletions", {**personal, "cursor": bad, "limit": 200})
+        assert len(full["deletions"]) == 7
+    second = await h.sync("message-deletions", {"scope": f"personal:{other}", "user_scope": f"user:{other}", "limit": 200})
+    assert [row["chat_id"] for row in second["deletions"]] == [foreign_chat]
+    assert (await h.sync("message-deletions", {**team, "limit": 200}))["deletions"] == []
+
+
 async def verify_refusals(h: Harness, scopes: dict) -> None:
     personal, team = scopes["personal"], scopes["team"]
     foreign_user = {"scope": personal["scope"], "user_scope": "user:" + sha("someone-else")}
-    for name in ("changes", "clock", "overview", "opened", "recent-modified"):
+    for name in ("changes", "clock", "overview", "opened", "recent-modified", "message-deletions"):
         body = {"limit": 5, "offset": 0}
         for bad in ({}, {"scope": "personal:xyz", "user_scope": personal["user_scope"]}, foreign_user,
                     {"scope": "other:" + sha("a"), "user_scope": personal["user_scope"]},
@@ -311,5 +348,6 @@ async def verify_chat_hot_reads(directus_url: str, internal_token: str, data_url
         await verify_windows(h, admin, chat, other)
         await verify_burst(h, chat)
         scopes = await verify_sync(h, admin, user_id)
+        await verify_message_deletions(h, admin, scopes)
         await verify_refusals(h, scopes)
         return h.compared

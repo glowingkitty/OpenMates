@@ -209,7 +209,7 @@ AREAS = {
         # admins and /users stay with their own workloads. 0116: the timeline consent,
         # reached only through its own route, never through the item collections.
         "requires": ("reads", "rust"),
-        "migration_through": "0116_orchestrator_consents.sql",
+        "migration_through": "0117_message_deletions_reader.sql",
         "workloads": (
             Workload("openmates_items_writer", "om_data_items_write",
                      "OPENMATES_DATA_ITEMS_WRITE_DATABASE_URL", "OPENMATES_DATA_ITEMS_WRITE_TOKEN"),

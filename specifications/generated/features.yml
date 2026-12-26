@@ -25657,7 +25657,9 @@ features:
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/chat-deletion-leaves-nothing.spec.ts
+      - frontend/apps/web_app/tests/chat-deletion-survives-reload.spec.ts
       - frontend/apps/web_app/tests/chat-management-flow.spec.ts
+      - frontend/apps/web_app/tests/chat-returning-device.spec.ts
       - frontend/apps/web_app/tests/components/embed-version-timeline.spec.ts
       - frontend/apps/web_app/tests/components/shared-auxiliary-load-button.spec.ts
       - frontend/apps/web_app/tests/diagram-html-editing.spec.ts
@@ -25956,7 +25958,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 22
+  assertions: 24
   surfaces:
     web:
       status: failing
@@ -25965,15 +25967,17 @@ features:
       assertions:
         passing: 6
         failing: 2
-        not_run: 2
+        not_run: 4
         missing: 12
-        counted: 22
+        counted: 24
       failing_tests:
       - frontend/apps/web_app/tests/startup-sync-contract.spec.ts › startup sync is bounded and older content hydrates on
         demand
       key_tests: []
       evidence: Recent 100 chats at startup, full Personal account count, and on-demand older history.
       e2e_tests:
+      - frontend/apps/web_app/tests/chat-deletion-survives-reload.spec.ts
+      - frontend/apps/web_app/tests/chat-returning-device.spec.ts
       - frontend/apps/web_app/tests/chat-sync-empty-indexeddb-recovery.spec.ts
       - frontend/apps/web_app/tests/components/chat-account-count.spec.ts
       - frontend/apps/web_app/tests/components/chat-list-deletion.spec.ts
@@ -25986,7 +25990,7 @@ features:
       - backend/tests/test_websocket_metadata_dispatch.py
       - frontend/packages/ui/src/services/__tests__/chatSyncServiceHandlersCoreSync.test.ts
       - frontend/packages/ui/src/services/db/__tests__/chatKeyManagement.test.ts
-      unit_test_files: 27
+      unit_test_files: 29
     apple:
       status: failing
       source: tests
@@ -25995,8 +25999,8 @@ features:
         passing: 5
         failing: 1
         not_run: 1
-        missing: 15
-        counted: 22
+        missing: 17
+        counted: 24
       failing_tests:
       - apple/OpenMatesTests/KeychainSharingTests.swift › testSyntheticItemIsReadableThroughExplicitSharedGroupAndHelper
       key_tests: []
@@ -26040,8 +26044,8 @@ features:
         passing: 6
         failing: 0
         not_run: 0
-        missing: 16
-        counted: 22
+        missing: 18
+        counted: 24
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/cli-rust-chat-sync-feed.spec.ts
@@ -26070,15 +26074,15 @@ features:
       assertions:
         passing: 0
         failing: 0
-        not_run: 14
-        missing: 8
-        counted: 22
+        not_run: 15
+        missing: 9
+        counted: 24
       key_tests: []
       e2e_tests: []
       key_unit_tests:
       - backend/tests/test_chat_sync_feed_service.py
-      - backend/tests/test_chat_sync_feed_db.py
       - backend/core/directus/extensions/chat-sync/test/operations.test.js
+      - backend/tests/test_chat_sync_feed_db.py
       - scripts/tests/test_apple_cross_client_sync_test.py
       - backend/tests/test_cold_archive_pagination.py
       unit_test_files: 8

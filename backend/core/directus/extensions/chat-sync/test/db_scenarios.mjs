@@ -5,7 +5,7 @@
  * Prints one JSON document with the observed pages; assertions live in pytest.
  */
 import { createHash, randomUUID } from 'node:crypto';
-import { readChanges, readClock, readOverview } from '../src/operations.js';
+import { readChanges, readClock, readMessageDeletions, readOverview } from '../src/operations.js';
 
 const knexModule = await import(process.env.KNEX_PATH);
 const knex = (knexModule.default ?? knexModule)({ client: 'pg', connection: process.env.DATABASE_URL });
@@ -96,6 +96,26 @@ const overview = await readOverview(knex, { ...personal, last_opened_chat_id: ch
 out.overview = { chat: overview.chat ? String(overview.chat.id) === chats[3] : false, saved_items: (overview.saved_items ?? []).length };
 const teamOverview = await readOverview(knex, { ...teamScope, last_opened_chat_id: chats[3] });
 out.team_overview = { chat: teamOverview.chat, saved_items: teamOverview.saved_items };
+
+// Deleted messages: paged, own account only, and nothing for a Team scope.
+const V = hash(randomUUID());
+const fence = (owner, label, at) => ({ id: randomUUID(), hashed_user_id: owner, chat_id: chats[1], scope: 'message',
+  hashed_message_id: hash(label), fenced_at: at });
+await knex('chat_recovery_chat_deletion_fences').insert([
+  fence(U, 'one', '2026-01-01T10:00:00'), fence(U, 'two', '2026-01-02T10:00:00'), fence(U, 'three', '2026-01-03T10:00:00'),
+  fence(V, 'foreign', '2026-01-02T10:00:00'),
+  { ...fence(U, 'team', '2026-01-02T10:00:00'), hashed_team_id: T },
+]);
+const ids = page => page.deletions.map(row => ['one', 'two', 'three', 'foreign', 'team'].find(l => hash(l) === row.hashed_message_id));
+const firstPage = await readMessageDeletions(knex, { ...personal, limit: 2 });
+const lastPage = await readMessageDeletions(knex, { ...personal, limit: 2, cursor: firstPage.next_cursor });
+const replay = await readMessageDeletions(knex, { ...personal, cursor: lastPage.next_cursor });
+out.deletions = {
+  pages: [ids(firstPage), ids(lastPage)], more: [firstPage.has_more, lastPage.has_more], replay: ids(replay),
+  second_account: ids(await readMessageDeletions(knex, { scope: `personal:${V}`, user_scope: `user:${V}` })),
+  team: ids(await readMessageDeletions(knex, teamScope)),
+  fields: Object.keys(firstPage.deletions[0]).sort(),
+};
 
 console.log(JSON.stringify(out));
 await knex.destroy();

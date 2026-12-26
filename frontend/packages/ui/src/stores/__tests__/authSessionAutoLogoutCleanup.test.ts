@@ -317,6 +317,7 @@ vi.mock("../../demo_chats/loadDefaultInspirations", () => ({
 }));
 
 vi.mock("../../services/pendingChatDeletions", () => ({
+  hasPendingDeletions: () => false,
   clearAllPendingChatDeletions: vi.fn(() => cleanupCalls.push("clearAllPendingChatDeletions")),
 }));
 

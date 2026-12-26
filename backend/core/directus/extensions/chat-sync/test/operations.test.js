@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { authorized, coalesceNotification } from '../src/index.js';
-import { aggregateChanges, formatCursor, kindNames, parseLaneCursor, readChanges, splitCursor, KIND_BITS } from '../src/operations.js';
+import { aggregateChanges, formatCursor, kindNames, parseDeletionCursor, parseLaneCursor, readChanges, readMessageDeletions, splitCursor, KIND_BITS } from '../src/operations.js';
 
 const A = 'a'.repeat(64);
 const B = 'b'.repeat(64);
@@ -56,4 +56,15 @@ test('scope validation never reaches the database for foreign or mismatched scop
   await assert.rejects(readChanges(db, { scope: 'user-supplied', user_scope: `user:${A}` }), /invalid_sync_scope/);
   await assert.rejects(readChanges(db, { scope: `personal:${A}`, user_scope: `user:${B}` }), /invalid_sync_scope/);
   await assert.rejects(readChanges(db, { scope: `team:${A}`, user_scope: 'user:x' }), /invalid_sync_scope/);
+});
+
+// contract-test: supporting surface=rest_api assertions=sync.deletion.offline-device-catches-up
+test('deleted messages need a valid own scope, and a malformed cursor starts over', async () => {
+  const db = () => { throw new Error('must not query'); };
+  await assert.rejects(readMessageDeletions(db, { scope: `personal:${A}`, user_scope: `user:${B}` }), /invalid_sync_scope/);
+  assert.deepEqual(await readMessageDeletions(db, { scope: `team:${A}`, user_scope: `user:${B}` }),
+    { deletions: [], has_more: false, next_cursor: null });
+  const id = '0f8fad5b-d9cb-469f-a165-70867728950e';
+  assert.deepEqual(parseDeletionCursor(`12:${id}`), { time: '12', id });
+  for (const bad of [null, '12', '12:x', `-1:${id}`, `12:${id}:3`, `${'9'.repeat(19)}:${id}`]) assert.equal(parseDeletionCursor(bad), null);
 });

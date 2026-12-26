@@ -57,6 +57,7 @@ mod inspiration_pool_write;
 mod inspiration_write;
 mod items_gateway;
 mod js_number;
+mod message_deletions;
 mod onboarding_usecases;
 #[cfg(test)]
 mod operation_route_tests;

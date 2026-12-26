@@ -10681,6 +10681,7 @@
             "web_sync.merge.key_mismatch_json",
             "web_sync.merge.key_mismatch_plan",
             "web_sync.merge.merge_json",
+            "web_sync.message_deletions.plan_json",
             "web_sync.message_keys.ENCRYPTED_MESSAGE_FIELDS",
             "web_sync.message_keys.plan_json",
             "web_sync.message_prep.message_prep_json",

@@ -29,6 +29,8 @@ import { aiTypingStore } from "./aiTypingStore";
 import { dailyInspirationStore } from "./dailyInspirationStore";
 import { clearAllChatRecommendations } from "./chatRecommendationsStore";
 import { webSocketService } from "../services/websocketService";
+import { finishDeletionsBeforeSignOut } from "../services/deletionsBeforeSignOut";
+import { hasPendingDeletions } from "../services/pendingChatDeletions";
 import { chatListCache } from "../services/chatListCache";
 import { invalidateWorkspaceCaches } from "../services/workspaceCacheLifecycle";
 import { chatMetadataCache } from "../services/chatMetadataCache";
@@ -611,6 +613,15 @@ export async function logout(callbacks?: LogoutCallbacks): Promise<boolean> {
   });
 
   try {
+    // Needs the connection and the session, so before anything is taken down.
+    // Whatever goes wrong here never keeps anybody signed in.
+    if (hasPendingDeletions()) {
+      await finishDeletionsBeforeSignOut().catch((error) =>
+        console.warn("[AuthStore] Open deletions could not be sent before logout:", error),
+      );
+    }
+    if (loginSessionGeneration !== logoutGeneration) return false;
+
     // --- Pre-request cleanup (non-cookie items) ---
     // Stop all log forwarding modes before clearing auth state
     void clientLogForwarder.stopEphemeral();
@@ -723,7 +734,7 @@ export async function logout(callbacks?: LogoutCallbacks): Promise<boolean> {
         try {
           const { clearAllPendingChatDeletions } =
             await import("../services/pendingChatDeletions");
-          clearAllPendingChatDeletions();
+          await clearAllPendingChatDeletions();
         } catch (clearError) {
           console.error(
             "[AuthStore] Failed to clear pending chat deletions:",

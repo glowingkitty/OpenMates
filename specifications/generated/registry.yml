@@ -161,7 +161,7 @@ specifications:
     version: 3
     status: draft
     path: architecture/sync
-    fingerprint: be82a41462834c5a355a2f76f7aa48b078e04bda958e9762894d674714791f2b
+    fingerprint: a348d807d7d9aba094266e21512c71334c1bf0637cff54b41bfbdc7847810505
     required_applies_to:
     - rest_api
     - cli
@@ -3459,6 +3459,28 @@ assertions:
     specification_id: architecture.sync
     type: invariant
     fingerprint: 9652d2f6e0ecf26c360358d432fd1b7bfba873b153c29af32415984e2d8068ba
+    required_applies_to:
+    - rest_api
+    - cli
+    - sdks.rust
+    - gui.web
+    - gui.apple
+  sync.deletion.offline-device-catches-up:
+    specification: architecture.sync@3
+    specification_id: architecture.sync
+    type: privacy
+    fingerprint: c61e0542e895f51afb974dc9059f42ec7e256e939741bfeb5a24fc48d77d9cbf
+    required_applies_to:
+    - rest_api
+    - cli
+    - sdks.rust
+    - gui.web
+    - gui.apple
+  sync.deletion.confirmed-by-the-server:
+    specification: architecture.sync@3
+    specification_id: architecture.sync
+    type: privacy
+    fingerprint: 196a4cac1f7769521e865313bd8706ebcdec6d529cb432192bce1488ef518fd6
     required_applies_to:
     - rest_api
     - cli

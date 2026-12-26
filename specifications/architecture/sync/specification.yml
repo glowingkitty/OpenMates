@@ -372,6 +372,14 @@ assertions:
     type: invariant
     must: A partial startup or metadata page is not deletion authority; local chats are pruned only from a complete server ID set, from explicit tombstone evidence, or from deleted, revoked or moved entries replayed gap-free from the client's cursor. A chat that is only absent from a complete server ID set stays while it holds a message of the person that still has to be sent; explicit deletion evidence still removes it.
     depends_on: [models.DeletionAuthority, models.Phase2MetadataPayload]
+  - id: sync.deletion.offline-device-catches-up
+    type: privacy
+    must: Deleting a message in a Personal chat writes a permanent entry holding only the owner hash, the chat ID, the hash of the message ID and the time. After each completed Personal sync a browser reads the signed-in account's own entries in bounded pages from its last known point and removes exactly the named messages with their embeds, highlights and search entries, and open views stop showing them. The point advances only after a page was applied and stays slightly behind the newest entry, so a late commit is read again; an unknown point starts from the beginning. A message that is only missing, a draft, and an own message that still has to be sent are never removed.
+    depends_on: [models.DeletionAuthority]
+  - id: sync.deletion.confirmed-by-the-server
+    type: privacy
+    must: A deletion of a chat or message the person confirmed is noted on the device before the row leaves it, and stays noted until the server confirms exactly this deletion. Until then it is sent again at every connection, also after a reload, a closed tab or a missing connection, and a copy the server still delivers is not stored, nor one that was on its way when the confirmation came. Signing out sends open deletions first; what could not be confirmed is kept for that account only, as IDs under a hash of the account and for at most 30 days, the person is told, and it is sent when the account signs in there again. Deleting the account removes it as well. Only the server's answer that the account may not delete there takes a deletion back.
+    depends_on: [models.DeletionAuthority]
   - id: sync.delta.cursor-gap-free
     type: invariant
     must: Each account, Team and user-lane scope records committed changes with a monotonic revision in commit order. A feed page returns every change after the client's cursor up to its next_cursor exactly once or more (at-least-once), and applying an entry again is idempotent through its versions, so no committed change between two cursors is skipped.

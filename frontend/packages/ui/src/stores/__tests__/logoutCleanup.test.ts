@@ -274,6 +274,7 @@ vi.mock("../../demo_chats/loadDefaultInspirations", () => ({
 
 vi.mock("../../services/pendingChatDeletions", () => ({
   clearAllPendingChatDeletions: vi.fn(),
+  hasPendingDeletions: () => false,
 }));
 
 vi.mock("svelte-i18n", async () => {

@@ -18,6 +18,13 @@ team_direct_chat.body:
   en: You have a new private conversation in your Team.
   de: Du hast eine neue private Unterhaltung in deinem Team.
 
+# Signing out while a deletion has not reached the server
+deletion_not_sent:
+  context: Shown when signing out while a deleted chat or message could not be sent to the server, for example without a connection
+  en: "A deletion has not reached our server yet. It is sent as soon as you sign in here again."
+  de: "Eine Löschung ist noch nicht bei unserem Server angekommen. Sie wird gesendet, sobald du dich hier wieder anmeldest."
+  verified_by_human: []
+
 # Auto-logout notifications
 auto_logout.title:
   context: Title for auto logout notification

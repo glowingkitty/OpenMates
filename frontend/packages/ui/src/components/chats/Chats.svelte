@@ -481,6 +481,11 @@ function setLastActiveChatIdForDisplay(chatId: string | null): void {
 		.sort((a, b) => new Date(a.date_start).getTime() - new Date(b.date_start).getTime()));
 	let visibleOpenMatesEvents = $derived(upcomingOpenMatesEvents.slice(0, visibleEventLimit));
 	let remainingEventsCount = $derived(Math.max(0, upcomingOpenMatesEvents.length - visibleEventLimit));
+	// Incremented by the language-changed event handler so visiblePublicChats
+	// is guaranteed to re-derive after translations are confirmed loaded —
+	// even when the locale change originates from a ?lang= URL param (which
+	// doesn't rely solely on store-subscription timing).
+	let _languageChangeTick = $state(0);
 	let latestNewsItems = $derived((() => {
 		if ($isSelfHosted) return [];
 		// Re-resolve translated release titles whenever the app language changes.
@@ -628,11 +633,6 @@ function setLastActiveChatIdForDisplay(chatId: string | null): void {
 	let incognitoChats: ChatType[] = $state([]); // Cache for incognito chats
 	let anonymousChatsTrigger = $state(0);
 	let anonymousChats: ChatType[] = $state([]);
-	// Incremented by the language-changed event handler so visiblePublicChats
-	// is guaranteed to re-derive after translations are confirmed loaded —
-	// even when the locale change originates from a ?lang= URL param (which
-	// doesn't rely solely on store-subscription timing).
-	let _languageChangeTick = $state(0);
 
 	let allChats = $derived((() => {
 		void visiblePublicChats;
@@ -3992,6 +3992,9 @@ async function updateChatListFromDBInternal(force: boolean, limit: number) {
                         deletedCount++;
                     } else {
                         // Real chat - delete from IndexedDB and server
+                        // Noted first: a page that is closed before the request went out sends it next time.
+                        const { addPendingChatDeletion } = await import('../../services/pendingChatDeletions');
+                        addPendingChatDeletion(chatId);
                         // Step 1: Optimistic local delete
                         await chatDB.deleteChat(chatId);
                         chatSyncService.dispatchEvent(new CustomEvent('chatDeleted', { detail: { chat_id: chatId } }));
@@ -4000,9 +4003,7 @@ async function updateChatListFromDBInternal(force: boolean, limit: number) {
                             await chatSyncService.sendDeleteChat(chatId);
                         } catch (sendError) {
                             // Server delete failed (likely offline). Queue for reconnect.
-                            console.warn(`[Chats] Failed to send delete to server for ${chatId}, queueing:`, sendError);
-                            const { addPendingChatDeletion } = await import('../../services/pendingChatDeletions');
-                            addPendingChatDeletion(chatId);
+                            console.warn(`[Chats] Failed to send delete to server for ${chatId}, kept for reconnect:`, sendError);
                         }
                         deletedCount++;
                     }
@@ -5167,6 +5168,7 @@ async function updateChatListFromDBInternal(force: boolean, limit: number) {
 		display: -webkit-box;
 		-webkit-box-orient: vertical;
 		-webkit-line-clamp: 2;
+		line-clamp: 2;
 		overflow: hidden;
 	}
 

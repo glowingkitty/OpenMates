@@ -32,7 +32,8 @@ CREATE TABLE embeds (
 CREATE TABLE embed_keys (id uuid PRIMARY KEY, hashed_embed_id varchar(255), hashed_chat_id varchar(255),
     hashed_user_id varchar(255), hashed_team_id varchar(255));
 CREATE TABLE chat_recovery_chat_deletion_fences (id uuid PRIMARY KEY, hashed_user_id varchar(255),
-    hashed_team_id varchar(255), chat_id uuid, scope varchar(255), hashed_message_id varchar(255));
+    hashed_team_id varchar(255), chat_id uuid, scope varchar(255), hashed_message_id varchar(255),
+    fenced_at timestamp);
 CREATE TABLE reminders (id uuid PRIMARY KEY, hashed_user_id varchar(255), trigger_at integer,
     status varchar(255), target_type varchar(255), encrypted_target_chat_id varchar(255));
 CREATE TABLE user_app_settings_and_memories (

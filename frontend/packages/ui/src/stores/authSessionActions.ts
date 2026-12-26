@@ -934,7 +934,7 @@ async function performAuthCheck(
           try {
             const { clearAllPendingChatDeletions } =
               await import("../services/pendingChatDeletions");
-            clearAllPendingChatDeletions();
+            await clearAllPendingChatDeletions();
           } catch (clearError) {
             console.warn(
               "[AuthSessionActions] Failed to clear pending chat deletions:",
@@ -1042,7 +1042,7 @@ async function performAuthCheck(
           try {
             const { clearAllPendingChatDeletions } =
               await import("../services/pendingChatDeletions");
-            clearAllPendingChatDeletions();
+            await clearAllPendingChatDeletions();
           } catch (clearError) {
             console.warn(
               "[AuthSessionActions] Failed to clear pending chat deletions during orphaned cleanup:",

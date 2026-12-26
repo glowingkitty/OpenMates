@@ -903,6 +903,8 @@
         "chat-followup-recovery-disabled.spec.ts",
         "chat-edit-question.spec.ts",
         "chat-deletion-leaves-nothing.spec.ts",
+        "chat-returning-device.spec.ts",
+        "chat-deletion-survives-reload.spec.ts",
         "chat-saved-followup-admission.spec.ts",
         "chat-reload-followup-send.spec.ts",
         "chat-paste-long-list-send.spec.ts",

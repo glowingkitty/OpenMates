@@ -18338,6 +18338,9 @@
         "text": "Du hast eine neue private Unterhaltung in deinem Team."
       }
     },
+    "deletion_not_sent": {
+      "text": "Eine Löschung ist noch nicht bei unserem Server angekommen. Sie wird gesendet, sobald du dich hier wieder anmeldest."
+    },
     "auto_logout": {
       "title": {
         "text": "Automatische Abmeldung"

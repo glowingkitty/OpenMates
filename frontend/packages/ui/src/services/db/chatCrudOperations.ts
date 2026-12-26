@@ -9,6 +9,7 @@
 // - Batch chat operations
 
 import { invalidateOpenedHistory } from "./openedHistoryStorage";
+import { isDeletedChat } from "../deletedMessages";
 import type { Chat, Message, TiptapJSON } from "../../types/chat";
 import { isDraftOnlyChatSurface } from "../../utils/chatDraftState";
 import {
@@ -131,7 +132,7 @@ export async function deleteEmptyVoiceCallChat(
       if (!row.encrypted_content || !expected.includes(row.message_id) || ciphertexts.has(row.message_id))
         return { deleted: false, deletedEmbedIds: [] };
       const event = parseVoiceCallHistoryEvent(await decryptWithChatKey(row.encrypted_content, key) ?? '');
-      if (!event || event.call_id !== guard.callId || voiceCallLifecycleMessageId(event.call_id, event.action) !== row.message_id)
+      if (!event || event.call_id !== guard.callId || (event.action !== 'started' && event.action !== 'ended') || voiceCallLifecycleMessageId(event.call_id, event.action) !== row.message_id)
         return { deleted: false, deletedEmbedIds: [] };
       ciphertexts.set(row.message_id, row.encrypted_content);
     }
@@ -1030,6 +1031,7 @@ export async function addChat(
       const store = replacement.objectStore(dbInstance.CHATS_STORE_NAME);
       const put = () => {
         assertCurrentWrite();
+        if (isDeletedChat(chatToSave.chat_id)) return resolveOnce();
         const request = store.put(chatToSave);
         publishRotationOnCommit(replacement);
         request.onerror = () => rejectOnce(request.error);
@@ -1201,6 +1203,7 @@ export async function addChat(
           dbInstance.CHATS_STORE_NAME,
         );
         assertCurrentWrite();
+        if (isDeletedChat(chatToSave.chat_id)) return resolveOnce();
         const request = store.put(chatToSave);
         publishRotationOnCommit(currentTransaction);
 
@@ -1712,6 +1715,7 @@ export async function upsertRawChat(
         const store = currentTransaction.objectStore(
           dbInstance.CHATS_STORE_NAME,
         );
+        if (isDeletedChat(chatToSave.chat_id)) return resolve();
         const request = store.put(chatToSave);
 
         request.onsuccess = () => {
@@ -2257,6 +2261,7 @@ export async function batchSaveMetadataChats(
           const getRequest = store.get(chat.chat_id);
           getRequest.onsuccess = () => {
             const existing = getRequest.result;
+            if (isDeletedChat(chat.chat_id)) return;
             if (existing && !existing.is_metadata_only) {
               // Already a full chat — don't overwrite with metadata-only
               return;

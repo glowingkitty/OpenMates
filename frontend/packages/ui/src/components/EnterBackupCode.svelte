@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { clearLocalStorageForSignIn } from '../services/pendingChatDeletions';
     /**
      * EnterBackupCode.svelte - Component for backup code authentication
      * Handles backup code input and submission to /login endpoint
@@ -30,6 +31,7 @@
     } = $props();
 
     type BackupCodeLoginUser = {
+        id?: string;
         encrypted_key?: string;
         salt?: string;
         key_iv?: string;
@@ -296,7 +298,7 @@
     // Handle back to email
     function handleBackToEmail() {
         // Clear all local and session storage to remove email encryption key and salt
-        localStorage.clear();
+        clearLocalStorageForSignIn();
         sessionStorage.clear();
         dispatch('backToEmail');
     }

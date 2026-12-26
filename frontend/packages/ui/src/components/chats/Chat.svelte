@@ -1905,6 +1905,12 @@
 
       let deletedCount = 0;
 
+      if ($authStore.isAuthenticated) {
+        // Noted first: a page that is closed before the request went out sends it next time.
+        const { addPendingChatDeletion } = await import('../../services/pendingChatDeletions');
+        for (const id of allIdsToDelete) addPendingChatDeletion(id);
+      }
+
       for (const idToDelete of allIdsToDelete) {
         // CRITICAL: Handle chats for non-authenticated users
         // There are two types:
@@ -1979,11 +1985,9 @@
           console.debug('[Chat] Delete request sent to server for chat:', idToDelete);
         } catch (sendError) {
           // Server delete failed (likely offline / WebSocket disconnected).
-          // Queue for retry on reconnect. The chat is already removed from IndexedDB
+          // It stays noted for the next reconnect. The chat is already removed from IndexedDB
           // and UI, so the user sees it as deleted immediately (optimistic delete).
-          console.warn('[Chat] Failed to send delete to server, queueing for reconnect:', idToDelete, sendError);
-          const { addPendingChatDeletion } = await import('../../services/pendingChatDeletions');
-          addPendingChatDeletion(idToDelete);
+          console.warn('[Chat] Failed to send delete to server, kept for reconnect:', idToDelete, sendError);
         }
         deletedCount++;
       }

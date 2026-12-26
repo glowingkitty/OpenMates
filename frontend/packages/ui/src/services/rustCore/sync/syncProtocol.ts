@@ -25,6 +25,8 @@ export interface SyncDeletionStep { chatId: string; explicit: boolean }
 /** One probed local draft (`stale_drafts::probe_json`). */
 export interface SyncStaleDraftProbeEntry { chatId: string; draftV: number; draftOnly: boolean }
 export interface SyncStaleDraftProbe { wire: Array<{ chat_id: string; draft_v: number }>; probe: SyncStaleDraftProbeEntry[] }
+/** Local messages one page of the deletion list removes (`message_deletions::plan_json`). */
+export interface SyncMessageDeletionPlan { remove: Array<{ chatId: string; messageId: string }>; cursor: string | null; more: boolean }
 export interface SyncStaleDraftStep { chatId: string; action: 'delete_draft_only' | 'clear_draft'; draftV: number }
 export interface SyncMessageKeyGroup { chatId?: string; indices: number[]; needsKey: boolean; sample: string | null }
 
@@ -47,6 +49,7 @@ export interface SyncUnitProtocol extends UnitProtocol, InboundProtocol, Recover
 	deletionPlan: { request: { deleted?: unknown; explicit?: unknown }; response: SyncDeletionStep[] };
 	staleDraftProbe: { request: { now: number; rows: JsonRecord[]; pendingChatIds: string[] }; response: SyncStaleDraftProbe };
 	staleDraftPlan: { request: { probe: SyncStaleDraftProbeEntry[]; result: unknown }; response: SyncStaleDraftStep[] };
+	messageDeletionPlan: { request: { cursor: string | null; page: unknown; rows: JsonRecord[] }; response: SyncMessageDeletionPlan };
 	messageKeyPlan: { request: { messages: JsonRecord[] }; response: SyncMessageKeyGroup[] };
 	messagePreview: { request: { content?: string | null }; response: { units: number[] } };
 	notificationBody: { request: { content?: string | null }; response: { body: string } };
@@ -63,6 +66,7 @@ export interface SyncBinding extends RecoveryBinding {
 	sync_deletion_plan(input: string): string;
 	sync_stale_draft_probe(input: string): string;
 	sync_stale_draft_plan(input: string): string;
+	sync_message_deletion_plan(input: string): string;
 	sync_message_key_plan(input: string): string;
 	sync_message_preview(input: string): string;
 	sync_notification_body(input: string): string;
@@ -86,6 +90,7 @@ export const SYNC_OPS: Readonly<Record<keyof SyncUnitProtocol & string, keyof Sy
 	deletionPlan: 'sync_deletion_plan',
 	staleDraftProbe: 'sync_stale_draft_probe',
 	staleDraftPlan: 'sync_stale_draft_plan',
+	messageDeletionPlan: 'sync_message_deletion_plan',
 	messageKeyPlan: 'sync_message_key_plan',
 	messagePreview: 'sync_message_preview',
 	notificationBody: 'sync_notification_body',

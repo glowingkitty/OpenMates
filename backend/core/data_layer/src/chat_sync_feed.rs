@@ -21,7 +21,9 @@ use sqlx::{PgConnection, PgPool, Row};
 use tokio::sync::Semaphore;
 use zeroize::Zeroizing;
 
-use crate::{REQUEST_TIMEOUT, State as ReadState, chat_sync_changes, pg_json::row_json};
+use crate::{
+    REQUEST_TIMEOUT, State as ReadState, chat_sync_changes, message_deletions, pg_json::row_json,
+};
 
 pub(crate) const WRAPPER_WINDOW: i64 = 20;
 const SAVED_ITEM_LIMIT: i64 = 100;
@@ -415,7 +417,7 @@ async fn read_overview(
     Ok(json!({ "chat": chat, "saved_items": items }))
 }
 
-/// Operations behind the five private routes.
+/// Operations behind the six private routes.
 #[derive(Clone, Copy)]
 enum Operation {
     Changes,
@@ -423,6 +425,7 @@ enum Operation {
     Overview,
     Opened,
     RecentModified,
+    MessageDeletions,
 }
 
 async fn dispatch(
@@ -450,6 +453,9 @@ async fn dispatch(
             Operation::Opened => read_opened(&mut tx, &owner).await?,
             Operation::RecentModified => read_recent_modified(&mut tx, &owner, input).await?,
             Operation::Overview => read_overview(&mut tx, &owner, input).await?,
+            Operation::MessageDeletions => {
+                message_deletions::read_message_deletions(&mut tx, &owner, input).await?
+            }
             Operation::Changes => chat_sync_changes::read_changes(&mut tx, &owner, input).await?,
         };
         tx.commit().await?;
@@ -476,6 +482,7 @@ route!(clock, Operation::Clock);
 route!(overview, Operation::Overview);
 route!(opened, Operation::Opened);
 route!(recent_modified, Operation::RecentModified);
+route!(message_deletions_page, Operation::MessageDeletions);
 
 /// Register the private routes behind their own credential and a small pool.
 pub(crate) fn router(pool: PgPool, token: Zeroizing<String>, max_connections: usize) -> Router {
@@ -484,6 +491,10 @@ pub(crate) fn router(pool: PgPool, token: Zeroizing<String>, max_connections: us
         .route("/internal/v1/chat-sync-feed/clock", post(clock))
         .route("/internal/v1/chat-sync-feed/overview", post(overview))
         .route("/internal/v1/chat-sync-feed/opened", post(opened))
+        .route(
+            "/internal/v1/chat-sync-feed/message-deletions",
+            post(message_deletions_page),
+        )
         .route(
             "/internal/v1/chat-sync-feed/recent-modified",
             post(recent_modified),

@@ -1,4 +1,5 @@
 import { hasPendingPersonalChatTurn } from './personalChatTurnBarrier';
+import { rememberDeletedChat } from "./deletedMessages";
 import {
   clearDraftOnlyShellForMessages,
   draftApplyRust,
@@ -1967,6 +1968,8 @@ export async function handleChatDeletedImpl(
       // The server has now confirmed the deletion, so we can remove it from the queue.
       const { removePendingChatDeletion } =
         await import("./pendingChatDeletions");
+      // Before the note goes: a sync answer from before the deletion must not store it again.
+      rememberDeletedChat(payload.chat_id);
       removePendingChatDeletion(payload.chat_id);
 
       // Check if chat still exists before attempting delete

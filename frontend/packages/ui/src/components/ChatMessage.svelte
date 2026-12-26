@@ -329,6 +329,7 @@
   const hasSkillActivity = $derived(activityRuns?.some((run) => run.kind === 'skills') ?? false);
   const firstSkillActivityId = $derived(activityRuns?.find((run) => run.kind === 'skills')?.id);
   const legacySubChatActivityId = $derived(activityRuns?.find((run) => assistantActivityItems(run.document).some((item) => item.type === 'focus-mode-activation'))?.id ?? firstSkillActivityId);
+  let subChatsOfThisMessage = $state<SubChatPreview[]>([]);
   const legacySubChatsActive = $derived(subChatsOfThisMessage.some((chat) => ['thinking', 'waiting', 'queued'].includes(getSubChatCardStatus(chat).state)));
   const responseActive = $derived(role === 'assistant' && (assistantTurnActive ?? (status === 'processing' || status === 'streaming')));
   // A failed skill shows on its own card; the message banner is only for a finished turn without an answer.
@@ -415,7 +416,6 @@
     state: 'completed' | 'thinking' | 'waiting' | 'stopped' | 'attention' | 'queued';
   };
 
-  let subChatsOfThisMessage = $state<SubChatPreview[]>([]);
   let subChatConfirmationRequest = $state<SubChatConfirmationRequest | null>(null);
   let subChatConfirmationSubmitting = $state(false);
   let subChatProgress = $state<SubChatProgress | null>(null);
@@ -460,7 +460,7 @@
     if (subChatProgress?.active_sub_chat_id === subChat.chat_id) {
       return { label: `${subChatStatusMateName(subChat)} is thinking...`, testId: 'sub-chat-status-thinking', state: 'thinking' };
     }
-    if (subChatProgress?.execution_mode === 'sequential' && progressStatus !== 'completed') {
+    if (subChatProgress?.execution_mode === 'sequential') {
       return { label: 'Waiting its turn', testId: 'sub-chat-status-waiting', state: 'waiting' };
     }
     if (status === 'streaming' || status === 'processing' || progressStatus === 'running' || progressStatus === 'stopping') {
@@ -1736,6 +1736,9 @@
         }
       }
 
+      // Noted first: a page that is closed before the request went out sends it next time.
+      const { addPendingMessageDeletion } = await import('../services/pendingChatDeletions');
+      addPendingMessageDeletion(chatId, messageId, embedIdsToDelete);
       // Delete the message from local IndexedDB
       await chatDB.deleteMessage(messageId);
 
@@ -2623,7 +2626,7 @@
                 const decodedContent = await decodeToonContent(embedData.content);
                 const query = decodedContent?.query || '';
                 const provider = decodedContent?.provider || 'Brave Search';
-                const results = decodedContent?.results || [];
+                const results = (decodedContent?.results as Array<{ url?: string }>) || [];
 
                 let md = `*Query:*\n"${query}"\n\n`;
                 md += `*Provider:*\n${provider}\n\n`;
@@ -2679,7 +2682,7 @@
                   return '';
                 }
                 const decodedContent = await decodeToonContent(embedData.content);
-                const results = decodedContent.results || [];
+                const results = (decodedContent.results as Array<{ transcript?: string; url?: string; word_count?: number; metadata?: { title?: string } }>) || [];
                 return results
                   .filter((r: { transcript?: string; url?: string; word_count?: number; metadata?: { title?: string } }) => r.transcript)
                   .map((r: { transcript?: string; url?: string; word_count?: number; metadata?: { title?: string } }) => {
@@ -2714,7 +2717,7 @@
             return;
           }
           const decodedContent = await decodeToonContent(embedData.content);
-          const results = decodedContent.results || [];
+          const results = (decodedContent.results as Array<{ transcript?: string; url?: string; word_count?: number; metadata?: { title?: string } }>) || [];
           const firstResult = results[0] || {};
           const videoTitle = firstResult.metadata?.title || firstResult.url || 'Video Transcript';
           const downloadText = results
@@ -4410,6 +4413,7 @@
     line-height: 1.35;
     display: -webkit-box;
     -webkit-line-clamp: 2;
+    line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
   }
