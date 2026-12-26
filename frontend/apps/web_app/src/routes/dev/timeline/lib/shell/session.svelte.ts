@@ -25,6 +25,7 @@ import {
 	resetForcedLogoutInProgress,
 	chatSyncService
 } from '@repo/ui';
+import { currentSignupStep, getStepFromPath, isInSignupProcess, isSignupPath, primeSignupLocation } from '@openmates/ui/src/stores/signupState';
 import { bindAccountCore } from './accountCore';
 import { askServer } from './confirmed';
 import { CHOICES_UNREAD, enterTimeline, holdQuestions, readDeviceChoices } from './deviceChoices';
@@ -87,7 +88,49 @@ function showStored(): void {
 	);
 }
 
+let unsubscribeSignup: (() => void) | null = null;
+let wasSigningUp = false;
+
+/** The sign-up is part of the app's own login; when it ends with an account, the timeline opens. */
+function watchSignup(): void {
+	unsubscribeSignup?.();
+	unsubscribeSignup = isInSignupProcess.subscribe((signingUp) => {
+		if (signingUp) {
+			wasSigningUp = true;
+			return;
+		}
+		if (!wasSigningUp) return;
+		wasSigningUp = false;
+		if (session.phase === 'signedOut' && get(authStore).isAuthenticated) void finishSignup();
+	});
+}
+
+async function finishSignup(): Promise<void> {
+	await cryptoReady;
+	if (session.phase === 'signedIn') return;
+	session.error = null;
+	visitor.here = false;
+	session.phase = 'signedIn';
+	session.confirmed = true;
+	askServer()(true);
+	bindCore();
+}
+
+/** An account whose sign-up is not finished goes on where it stopped, in the sign-up of the login; no reload. */
+async function resumeSignup(lastOpened: string | undefined): Promise<boolean> {
+	if (!lastOpened || !isSignupPath(lastOpened)) return false;
+	if (import.meta.env.VITE_OPENMATES_RUST_CORE === '1') await primeSignupLocation(lastOpened);
+	currentSignupStep.set(getStepFromPath(lastOpened));
+	isInSignupProcess.set(true);
+	wasSigningUp = true;
+	session.error = null;
+	session.phase = 'signedOut';
+	session.confirmed = false;
+	return true;
+}
+
 export async function boot(): Promise<void> {
+	watchSignup();
 	enterTimeline();
 	session.phase = 'checking';
 	session.error = null;
@@ -117,6 +160,11 @@ export async function boot(): Promise<void> {
 		// A session without the master key on this device cannot decrypt anything: sign in again.
 		const signedIn = ok && (await hasLocalAuth());
 		if (signedIn) await cryptoReady;
+		if (signedIn && !get(forcedLogoutInProgress) && (await resumeSignup(get(userProfile).last_opened))) {
+			answered(false);
+			watchAuth();
+			return;
+		}
 		visitor.here = !signedIn && !ok && (await (await import('./mayVisit')).mayVisit());
 		session.phase = signedIn ? 'signedIn' : visitor.here ? 'visiting' : 'signedOut';
 		session.confirmed = signedIn || visitor.here;
@@ -146,11 +194,12 @@ interface LoginSuccessDetail {
  * is not finished continues in the app itself, so it opens there.
  */
 export async function loginSucceeded(detail: LoginSuccessDetail): Promise<void> {
-	if (detail.inSignupFlow) {
-		window.location.href = '/';
+	if (detail.inSignupFlow && (await resumeSignup(detail.user?.last_opened))) {
+		const id = detail.user?.id;
+		if (id) userProfile.update((p) => ({ ...p, user_id: id }));
+		setAuthenticatedState();
 		return;
 	}
-	const { isInSignupProcess } = await import('@openmates/ui/src/stores/signupState');
 	if (get(isInSignupProcess)) isInSignupProcess.set(false);
 	if (!(await readDeviceChoices())) return refuse();
 	session.error = null;

@@ -4,13 +4,13 @@
   - Local dev server (localhost)
   - Dev deployment (app.dev.openmates.org)
   In production (app.openmates.org), this shows a "not available" message.
-  One exception: a build with the timeline switch opens /dev/timeline there ($lib/timelineOpen).
+  One exception: /dev/timeline, which only leads to the timeline at / and is open everywhere.
 -->
 <script lang="ts">
 	import { browser } from '$app/environment';
 	import { page } from '$app/state';
-	import { opensTimeline } from '$lib/timelineOpen';
-
+	import { isDevHost } from '$lib/devHosts';
+	
 	let { children } = $props();
 
 	/**
@@ -20,20 +20,10 @@
 	 * - app.dev.openmates.org (Vercel auto-deployed dev branch)
 	 * Blocks access on production (app.openmates.org, openmates.org).
 	 */
-	let isDevEnvironment = $derived.by(() => {
-		if (!browser) return false;
-		const hostname = window.location.hostname;
-		return (
-			hostname === 'localhost' ||
-			hostname === '127.0.0.1' ||
-			hostname.includes('.dev.') ||
-			hostname.includes('-dev.') ||
-			hostname.endsWith('.vercel.app')
-		);
-	});
+	let isDevEnvironment = $derived(browser && isDevHost(window.location.hostname));
 </script>
 
-{#if isDevEnvironment || (browser && opensTimeline(page.url.pathname))}
+{#if isDevEnvironment || (browser && page.url.pathname === '/dev/timeline')}
 	{@render children()}
 {:else}
 	<div class="not-available">

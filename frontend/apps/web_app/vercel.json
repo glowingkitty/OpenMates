@@ -118,6 +118,10 @@
 				{
 					"key": "Cache-Control",
 					"value": "no-cache, no-store, must-revalidate"
+				},
+				{
+					"key": "Permissions-Policy",
+					"value": "geolocation=(), microphone=(self), camera=(self), interest-cohort=()"
 				}
 			]
 		},
