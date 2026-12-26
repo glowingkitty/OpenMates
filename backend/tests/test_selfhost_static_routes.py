@@ -10,6 +10,7 @@ does not use, may keep server loads.
 """
 from __future__ import annotations
 
+import re
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -34,3 +35,22 @@ def test_docker_build_uses_the_static_adapter() -> None:
     dockerfile = (ROOT / "frontend/apps/web_app/Dockerfile").read_text()
     assert "cp svelte.config.docker.js svelte.config.js" in dockerfile
     assert "adapter-static" in (ROOT / "frontend/apps/web_app/svelte.config.docker.js").read_text()
+
+
+def test_docker_build_has_the_source_files_the_documentation_reads() -> None:
+    """A missing one stops the image build only at a release (server_policy.py did)."""
+    copied = [
+        source.rstrip("/")
+        for line in (ROOT / "frontend/apps/web_app/Dockerfile").read_text().splitlines()
+        if line.startswith("COPY ") and "--from=" not in line
+        for source in line.split()[1:-1]
+    ]
+    scripts = ROOT / "frontend/apps/web_app/scripts"
+    read = {
+        name
+        for script in ("process-docs.js", "docs-site.mjs", "docs-pages.mjs", "docs-models.mjs", "docs-apps.mjs", "catalog.mjs")
+        for name in re.findall(r"path\.join\(root, '(backend/[^']+)'", (scripts / script).read_text())
+    }
+    assert "backend/shared/python_utils/server_policy.py" in read
+    missing = [name for name in sorted(read) if not any(name == source or name.startswith(source + "/") for source in copied)]
+    assert not missing, f"add to the Dockerfile: {missing}"

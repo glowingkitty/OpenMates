@@ -47,7 +47,8 @@ COPY pnpm-lock.yaml* ./
 # The metadata generation scripts read backend app.yml and provider YAML files.
 COPY backend/apps ./backend/apps
 COPY backend/providers ./backend/providers
-COPY backend/shared/python_utils/connected_account_registry.py ./backend/shared/python_utils/
+# The documentation takes facts from these source files.
+COPY backend/shared/python_utils/connected_account_registry.py backend/shared/python_utils/server_policy.py ./backend/shared/python_utils/
 COPY docs ./docs
 COPY shared/config ./shared/config
 COPY shared/docs ./shared/docs
