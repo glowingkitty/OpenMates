@@ -72,6 +72,9 @@ feature_flags:
   # A spoken turn above the length limit is closed and goes on in the next one; same allowlist.
   # Only together with the orchestrator, which must not answer a turn that still goes on.
   timeline_long_voice_turns: false
+  # Words soon after a finished sentence are checked for belonging to it; same allowlist.
+  # One more decision request per such turn, and up to one second more waiting when they do.
+  timeline_continued_speech: false
 
 # Customer pricing (cost-plus). Every customer credit price is derived from the
 # supplier cost (USD per billed unit) as cost x (1 + margin_percent / 100), at

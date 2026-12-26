@@ -757,7 +757,8 @@ assertions:
 - id: video-call.audio.continued-sentence
   type: behavior
   must: >-
-    When the user speaks again within 8 seconds of a finished sentence, a second bounded check beside the pause
+    Only while the server switch `timeline_continued_speech` is on for the account (off by default; off, no such
+    check runs and no turn waits longer): when the user speaks again within 8 seconds of a finished sentence, a second bounded check beside the pause
     check judges by meaning whether the new words correct, narrow, complete or take back that sentence. If they
     do, the turn waits up to one further second once, so that a correction spoken in several short parts stays
     one message, and its final transcript names the message it belongs to in `continues_message_id`. A client

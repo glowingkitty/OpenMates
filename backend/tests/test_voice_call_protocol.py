@@ -780,8 +780,30 @@ async def test_uncertain_decision_submits_once_after_continued_silence(runtime, 
     assert checks == ["What is the weather in Berlin"] and len(runtime.issued) == 1
 
 
+def _allow_continued_speech(monkeypatch):
+    monkeypatch.setattr(route, "timeline_switch_on", lambda _config, user, switch: (
+        user == "owner" and switch == "timeline_continued_speech"))
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.audio.continued-sentence
+async def test_a_correction_neither_waits_nor_is_checked_while_switched_off(runtime, monkeypatch):
+    check = AsyncMock(return_value=True)
+    monkeypatch.setattr(route, "_continues", check)
+    monkeypatch.setattr(route, "CONTINUED_SPEECH_SILENCE_SECONDS", 30)
+    socket, provider, _ = await runtime.start()
+    await _say(provider, "How often should I water the parsley?")
+    await socket.until(lambda _: socket.finals())
+    await _say(provider, "No. Wait. I mean the mint.")
+    await socket.until(lambda _: len(socket.finals()) == 2)
+    assert [event["text"] for event in socket.finals()] == [
+        "How often should I water the parsley?", "No. Wait. I mean the mint."]
+    assert all("continues_message_id" not in event for event in socket.finals())
+    assert len(runtime.issued) == 2 and not check.called
+
+
 # contract-test: supporting surface=gui.web assertions=video-call.audio.continued-sentence
 async def test_correction_in_parts_names_the_sentence_it_belongs_to(runtime, monkeypatch):
+    _allow_continued_speech(monkeypatch)
     judged = []
 
     async def continues(text, previous, _socket):
@@ -808,6 +830,7 @@ async def test_correction_in_parts_names_the_sentence_it_belongs_to(runtime, mon
 
 # contract-test: supporting surface=gui.web assertions=video-call.audio.continued-sentence
 async def test_new_question_after_a_finished_one_neither_waits_nor_is_linked(runtime, monkeypatch):
+    _allow_continued_speech(monkeypatch)
     monkeypatch.setattr(route, "CONTINUED_SPEECH_SILENCE_SECONDS", 30)
     socket, provider, _ = await runtime.start()
     await _say(provider, "How often should I water the parsley?")
@@ -819,6 +842,7 @@ async def test_new_question_after_a_finished_one_neither_waits_nor_is_linked(run
 
 # contract-test: supporting surface=gui.web assertions=video-call.audio.continued-sentence
 async def test_failed_relation_check_leaves_an_ordinary_turn(runtime, monkeypatch):
+    _allow_continued_speech(monkeypatch)
     monkeypatch.setattr(route, "_continues", AsyncMock(side_effect=KeyError("answer")))
     socket, provider, _ = await runtime.start()
     await _say(provider, "How often should I water the parsley?")

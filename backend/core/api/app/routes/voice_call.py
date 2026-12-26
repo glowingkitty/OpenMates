@@ -646,6 +646,8 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
     fast_voice = bool(opening_model)
     long_turns = timeline_switch_on(
         getattr(websocket.app.state, "config_manager", None), user_id, "timeline_long_voice_turns")
+    continued_speech = timeline_switch_on(
+        getattr(websocket.app.state, "config_manager", None), user_id, "timeline_continued_speech")
     call_id = uuid.uuid4().hex
     user_hash = hashlib.sha256(user_id.encode()).hexdigest()
     chat_id = ""
@@ -788,7 +790,8 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                            assistant["text"], bool(assistant["speaking"] or assistant["generating"]),
                            assistant_task_id=assistant["assistant_task_id"],
                            assistant_speaking=bool(assistant["speaking"]), clip_text=clip_text or echo_reference())
-        if last_finished is not None and time.monotonic() - last_finished[2] <= CONTINUED_SPEECH_WINDOW_SECONDS:
+        # Without a sentence before, a turn gets neither the extra check nor the longer wait.
+        if continued_speech and last_finished is not None and time.monotonic() - last_finished[2] <= CONTINUED_SPEECH_WINDOW_SECONDS:
             turn.previous = last_finished[:2]
         turns[message_id] = turn
         return turn
