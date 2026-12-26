@@ -17,6 +17,8 @@ const { test, expect } = require('../helpers/cookie-audit');
 // These specs are designed to run against live production. A misconfigured
 // PLAYWRIGHT_TEST_BASE_URL (pointing at dev) would mask prod outages — fail
 // loudly on obvious misroutes.
+const { whichLivePage } = require('../helpers/prod-smoke-timeline');
+const { openTimelineLogin } = require('../helpers/timeline-signup');
 const PROD_BASE_URL = process.env.PLAYWRIGHT_TEST_BASE_URL || '';
 test.beforeAll(() => {
 	if (!PROD_BASE_URL) {
@@ -24,6 +26,7 @@ test.beforeAll(() => {
 	}
 });
 
+// contract-test: infrastructure
 test('prod reachability: root page loads with login/signup header button', async ({ page }: { page: any }) => {
 	const response = await page.goto('/');
 	expect(response, 'Navigation to / must return a response').toBeTruthy();
@@ -31,12 +34,24 @@ test('prod reachability: root page loads with login/signup header button', async
 
 	// The top-right header always shows the login/signup button when logged out.
 	// This doubles as a check that the SvelteKit shell hydrated.
+	if ((await whichLivePage(page, 15000)) === 'timeline') {
+		await openTimelineLogin(page);
+		return;
+	}
+
 	const loginSignupButton = page.getByTestId('header-login-signup-btn');
 	await expect(loginSignupButton).toBeVisible({ timeout: 15000 });
 });
 
+// contract-test: infrastructure
 test('prod reachability: signup entry renders the login/signup tabs', async ({ page }: { page: any }) => {
 	await page.goto('/');
+	if ((await whichLivePage(page, 15000)) === 'timeline') {
+		await openTimelineLogin(page);
+		await expect(page.getByTestId('tab-login')).toBeVisible();
+		await expect(page.getByTestId('login-tabs').getByRole('button', { name: /sign up/i })).toBeVisible();
+		return;
+	}
 	const headerButton = page.getByTestId('header-login-signup-btn');
 	await expect(headerButton).toBeVisible({ timeout: 15000 });
 	await headerButton.click();
@@ -50,8 +65,17 @@ test('prod reachability: signup entry renders the login/signup tabs', async ({ p
 	await expect(loginTabs.getByRole('button', { name: /sign up/i })).toBeVisible();
 });
 
+// contract-test: infrastructure
 test('prod reachability: login tab shows email input', async ({ page }: { page: any }) => {
 	await page.goto('/');
+	if ((await whichLivePage(page, 15000)) === 'timeline') {
+		await openTimelineLogin(page);
+		await page.getByTestId('tab-login').click();
+		const timelineEmail = page.locator('#login-email-input');
+		await expect(timelineEmail).toBeVisible({ timeout: 10000 });
+		await expect(timelineEmail).toBeEditable();
+		return;
+	}
 	const headerButton = page.getByTestId('header-login-signup-btn');
 	await expect(headerButton).toBeVisible({ timeout: 15000 });
 	await headerButton.click();

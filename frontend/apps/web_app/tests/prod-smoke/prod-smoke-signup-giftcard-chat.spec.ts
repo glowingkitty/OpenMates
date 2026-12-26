@@ -60,6 +60,7 @@ const {
 	getE2EDebugUrl
 } = require('../signup-flow-helpers');
 
+const { whichLivePage, giftCardAccountOnTimeline } = require('../helpers/prod-smoke-timeline');
 const PROD_BASE_URL = process.env.PLAYWRIGHT_TEST_BASE_URL || '';
 const SIGNUP_TEST_EMAIL_DOMAINS = process.env.SIGNUP_TEST_EMAIL_DOMAINS;
 const PROD_SMOKE_GIFT_CARD_CODE = process.env.PROD_SMOKE_GIFT_CARD_CODE;
@@ -134,6 +135,20 @@ test('prod signup + gift card redemption + first chat + account delete', async (
 	// stash the code in sessionStorage and prompt for signup.
 	await page.goto(getE2EDebugUrl('/#gift-card=' + PROD_SMOKE_GIFT_CARD_CODE));
 	await takeStepScreenshot(page, 'home-with-giftcard');
+	if ((await whichLivePage(page, 15000)) === 'timeline') {
+		await giftCardAccountOnTimeline(page, {
+			email: signupEmail,
+			username: signupUsername,
+			password: signupPassword,
+			log: logCheckpoint,
+			shoot: takeStepScreenshot,
+			setToggleChecked,
+			assertNoMissingTranslations,
+			mailedCode: async (receivedAfter: string) =>
+				extractSixDigitCode(await waitForMessage({ sentTo: signupEmail, receivedAfter }))
+		});
+		return;
+	}
 
 	const headerLoginSignupButton = page.getByTestId('header-login-signup-btn');
 	await expect(headerLoginSignupButton).toBeVisible({ timeout: 15000 });

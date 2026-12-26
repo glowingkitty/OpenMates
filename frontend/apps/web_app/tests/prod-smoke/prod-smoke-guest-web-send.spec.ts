@@ -15,6 +15,7 @@ Spec: specifications/features/message-input/specification.yml
 export {};
 const { test, expect } = require('../helpers/cookie-audit');
 
+const { whichLivePage, watchDisabledTimelineSend, guestAsksOnTimeline } = require('../helpers/prod-smoke-timeline');
 const PROD_BASE_URL = process.env.PLAYWRIGHT_TEST_BASE_URL || '';
 test.beforeAll(() => {
 	if (!PROD_BASE_URL) throw new Error('PLAYWRIGHT_TEST_BASE_URL must be set for prod-smoke specs.');
@@ -47,7 +48,12 @@ test('prod signed-out web send: active Send sends and gets a reply', async ({ pa
 		if (request.url().includes('/v1/anonymous/chat/stream')) streamRequests.push(request.url());
 	});
 
+	const disabledSend = await watchDisabledTimelineSend(page);
 	await page.goto('/', { waitUntil: 'domcontentloaded' });
+	if ((await whichLivePage(page, 30_000)) === 'timeline') {
+		await guestAsksOnTimeline(page, testInfo, { streamRequests, disabledSend });
+		return;
+	}
 	await expect(page.getByTestId('header-login-signup-btn')).toBeAttached({ timeout: 30_000 });
 	const newChatCta = page.getByTestId('new-chat-cta-fullwidth');
 	if (await newChatCta.isVisible().catch(() => false)) await newChatCta.click();

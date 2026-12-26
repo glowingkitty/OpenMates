@@ -85167,7 +85167,7 @@ assertions:
     direct_tests:
     - &id10551
       path: frontend/apps/web_app/tests/prod-smoke/prod-smoke-signup-giftcard-chat.spec.ts
-      line: 80
+      line: 81
       name: prod signup + gift card redemption + first chat + account delete
       surface: gui.web
     - &id10552
@@ -85484,7 +85484,7 @@ assertions:
       surface: rest_api
     - &id10587
       path: frontend/apps/web_app/tests/prod-smoke/prod-smoke-signup-giftcard-chat.spec.ts
-      line: 80
+      line: 81
       name: prod signup + gift card redemption + first chat + account delete
       surface: gui.web
     - &id10588
@@ -88551,7 +88551,7 @@ assertions:
       surface: gui.web
     - &id11050
       path: frontend/apps/web_app/tests/prod-smoke/prod-smoke-signup-giftcard-chat.spec.ts
-      line: 80
+      line: 81
       name: prod signup + gift card redemption + first chat + account delete
       surface: gui.web
     - &id11051
@@ -92706,7 +92706,7 @@ assertions:
       surface: rest_api
     - &id11552
       path: frontend/apps/web_app/tests/prod-smoke/prod-smoke-signup-giftcard-chat.spec.ts
-      line: 80
+      line: 81
       name: prod signup + gift card redemption + first chat + account delete
       surface: gui.web
     - &id11553
@@ -95369,7 +95369,7 @@ assertions:
       surface: gui.web
     - &id11915
       path: frontend/apps/web_app/tests/prod-smoke/prod-smoke-signup-giftcard-chat.spec.ts
-      line: 80
+      line: 81
       name: prod signup + gift card redemption + first chat + account delete
       surface: gui.web
     - &id11916
@@ -161089,7 +161089,7 @@ assertions:
       surface: gui.web
     - &id20273
       path: frontend/apps/web_app/tests/prod-smoke/prod-smoke-guest-web-send.spec.ts
-      line: 24
+      line: 25
       name: 'prod signed-out web send: active Send sends and gets a reply'
       surface: gui.web
     - &id20274
