@@ -109553,12 +109553,12 @@ assertions:
     supporting_tests:
     - &id13606
       path: backend/tests/test_chat_title_rule.py
-      line: 18
+      line: 19
       name: test_every_title_prompt_carries_the_same_short_rule
       surface: rest_api
     - &id13607
       path: backend/tests/test_chat_title_rule.py
-      line: 26
+      line: 34
       name: test_no_title_prompt_still_asks_for_a_longer_title
       surface: rest_api
     tests:
@@ -109588,12 +109588,12 @@ assertions:
     supporting_tests:
     - &id13609
       path: backend/tests/test_chat_title_rule.py
-      line: 57
+      line: 65
       name: test_only_the_yes_no_mark_decides_whose_title_it_is
       surface: rest_api
     - &id13610
       path: backend/tests/test_chat_title_rule.py
-      line: 72
+      line: 80
       name: test_a_first_answer_respects_a_name_given_meanwhile
       surface: rest_api
     - &id13611

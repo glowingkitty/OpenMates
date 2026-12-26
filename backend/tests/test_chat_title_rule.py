@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 import pytest
+import yaml
 
 from backend.apps.ai.processing.metadata_language import CHAT_TITLE_RULE
 from backend.shared.python_utils import chat_metadata_recovery
@@ -16,7 +17,14 @@ CHAT_TITLE_PROMPTS = (
 
 # contract-test: supporting surface=rest_api assertions=chats.title.short
 def test_every_title_prompt_carries_the_same_short_rule():
-    assert (AI / "base_instructions.yml").read_text(encoding="utf-8").count(CHAT_TITLE_RULE) == 6
+    prompts = yaml.safe_load((AI / "base_instructions.yml").read_text(encoding="utf-8"))
+    for tool, field in (
+        ("fast_preprocess_request_tool", "title"),
+        ("preprocess_request_tool", "title"),
+        ("postprocess_response_tool", "updated_chat_title"),
+    ):
+        properties = prompts[tool]["function"]["parameters"]["properties"]
+        assert CHAT_TITLE_RULE in properties[field]["description"], tool
     for name in CHAT_TITLE_PROMPTS[1:]:
         assert "{CHAT_TITLE_RULE}" in (AI / name).read_text(encoding="utf-8")
 

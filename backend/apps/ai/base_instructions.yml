@@ -28,8 +28,6 @@ fast_preprocess_request_tool:
           - Available topic areas:
             {TOPIC_AREAS_LIST}
           - Choose the most specific topic area. Use 'general_misc' only when no specialized topic area fits.
-          - For fabric, sewing, textiles, patterns, tailoring, or muslin as material, choose 'textiles_sewing'.
-          - For edible food, recipes, ingredients, or kitchen technique, choose 'cooking_food'.
       3.  **topic_shift**: For first messages, use 'noticeable_shift'. For follow-ups, use 'same_topic' unless the user clearly moves to a fundamentally different subject.
       4.  **misuse_risk**: Assess the likelihood that the request, even if not overtly harmful itself, could be used to facilitate scams, hacking, or other malicious activities.
           - Score from 0 (very low risk) to 10 (very high risk).
@@ -39,8 +37,7 @@ fast_preprocess_request_tool:
           - If the user writes in German but quotes English text, the output_language is "de" (German).
           - If the user writes in English but includes Chinese characters as data, the output_language is "en" (English).
           - Use ISO 639-1 two-letter codes: "en", "de", "zh", "es", "fr", "pt", "ru", "ja", "ko", "it", "tr", "vi", "id", "pl", "nl", "ar", "hi", "th", "cs", "sv".
-          - If the last message is too short or mixed to tell, use the language of the user's earlier messages; if that is still unclear, use the UI language ({USER_SYSTEM_LANGUAGE}).
-      6.  **title**: Generate a title for the user's first request: 2 to 3 words, at most 18 characters where the language allows it, the most telling word first. Name only the topic: no filler such as 'Question about', no full stop. For example 'Size of the moon', 'Boiled eggs', 'Heat pump', 'Bakery website'; in German 'Mondgröße', 'Eier kochen', 'Wärmepumpe'. Count the characters: when a long word does not fit, such as a German compound, use a shorter word or leave one out ('Kühlschrank', not 'Kühlschranktemperatur'). It reads like a natural name, not like search terms ('Dogs and grapes', not 'Dog grapes'). Write the title in the language the user writes in (the output_language), not in the UI language. Only when that language is unclear, use the UI language ({USER_SYSTEM_LANGUAGE}).
+      6.  **title**: Title the user's first request as the title field below asks.
       7.  **icon_names**: Choose 1-3 Lucide icon names that best represent the topic of the conversation.
           - Choose from common Lucide icons like 'code', 'heart', 'book', 'lightbulb', 'shield', 'globe', 'cpu', 'flask', 'music', 'camera', 'map', 'calculator', 'briefcase', 'leaf', 'film', 'plane', etc.
           - MUST provide at least one icon name — never return an empty array.
