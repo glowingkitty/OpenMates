@@ -209057,7 +209057,7 @@ assertions:
     current_direct_proof: false
   timeline-older-chats.access.own-session:
     specification: feature.timeline-older-chats@1
-    fingerprint: 035ce2175a4b29b650b0a0f243d7ae883bf7f97ce82b5998111353fac4a17a75
+    fingerprint: 3b65595daa4cc67bcb348d9c6911e8c09ef73aba4f3ea31c0ae5cd59a6dcfe1a
     direct_tests:
     - &id26246
       path: backend/tests/test_chat_timeline.py
@@ -209096,7 +209096,7 @@ assertions:
       surface: rest_api
     - &id26250
       path: frontend/apps/web_app/tests/timeline-service-container.spec.ts
-      line: 221
+      line: 222
       name: over the open connection a server without the service only says that it
         is off
       surface: gui.web
@@ -209308,7 +209308,7 @@ assertions:
     current_direct_proof: false
   timeline-older-chats.answer.ready:
     specification: feature.timeline-older-chats@1
-    fingerprint: 7bab9fa77e210c68cb45df2b11aa292be9ae2475f70f8cf494c413fb80254f80
+    fingerprint: 0880a4318c381e9047442dce506b2a3128a177891bedbcd7d978d5423510669f
     direct_tests:
     - &id26267
       path: backend/tests/test_chat_timeline.py

@@ -1,6 +1,6 @@
 //! Start the timeline service: read the settings, connect the two steps, serve.
 
-use std::{env, process::ExitCode, sync::Arc, time::Duration};
+use std::{collections::HashSet, env, process::ExitCode, sync::Arc, time::Duration};
 
 use openmates_timeline_service::{
     cards::{self, Cards, OpenCalls},
@@ -44,14 +44,23 @@ fn secret(name: &'static str) -> Result<Zeroizing<String>, StartupError> {
     Ok(value)
 }
 
+/// The accounts of a switch; nobody when it is not set.
+fn listed(name: &'static str) -> Result<HashSet<String>, StartupError> {
+    cards::accounts(&env::var(name).unwrap_or_default()).map_err(|_| StartupError::Invalid(name))
+}
+
 fn cards() -> Result<Cards, StartupError> {
-    let accounts =
-        cards::accounts(&env::var("OPENMATES_TIMELINE_CARDS_ACCOUNTS").unwrap_or_default())
-            .map_err(|_| StartupError::Invalid("OPENMATES_TIMELINE_CARDS_ACCOUNTS"))?;
-    println!("timeline cards: on for {} accounts", accounts.len());
+    let accounts = listed("OPENMATES_TIMELINE_CARDS_ACCOUNTS")?;
+    let older_accounts = listed("OPENMATES_TIMELINE_CARDS_OLDER_ACCOUNTS")?;
+    println!(
+        "timeline cards: on for {} accounts, older chats for {}",
+        accounts.len(),
+        older_accounts.intersection(&accounts).count()
+    );
     Ok(Cards {
         pace: Pace::new(REQUESTS_PER_MINUTE, REQUESTS_PER_MINUTE_TOGETHER),
         accounts,
+        older_accounts,
         money: Money {
             http: reqwest::Client::builder()
                 .timeout(BOOKING_TIMEOUT)

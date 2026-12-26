@@ -116,7 +116,8 @@ test('a card is booked, asked for once and paid from free credit only', async ({
 			environment: {
 				OPENMATES_TIMELINE_DATA_URL: dataAddress, OPENMATES_TIMELINE_SERVICE_TOKEN: serviceToken,
 				OPENMATES_DATA_TIMELINE_CARDS_TOKEN: limitsToken, OPENMATES_DATA_TIMELINE_CREDIT_TOKEN: creditToken,
-				OPENMATES_TIMELINE_CARDS_ACCOUNTS: account
+				OPENMATES_TIMELINE_CARDS_ACCOUNTS: account,
+				OPENMATES_TIMELINE_CARDS_OLDER_ACCOUNTS: account
 			},
 			read_only: true, cap_drop: ['ALL'], security_opt: ['no-new-privileges:true']
 		}
@@ -149,7 +150,7 @@ test('a card is booked, asked for once and paid from free credit only', async ({
 		}).toPass({ timeout: 90_000 });
 	};
 	await up('data-layer', SERVICE);
-	expect(compose(['logs', SERVICE])).toContain('on for 1 accounts');
+	expect(compose(['logs', SERVICE])).toContain('on for 1 accounts, older chats for 1');
 	sql(`INSERT INTO public.directus_users (id, status) VALUES ('${account}', 'active');
 		DELETE FROM public.provider_credit_keys WHERE id = 'anthropic';`);
 

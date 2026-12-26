@@ -45,6 +45,8 @@ pub struct Cards {
     pub pace: Pace,
     /// The switch: the accounts that may ask. Empty means off for everyone.
     pub accounts: HashSet<String>,
+    /// Of these, the ones that may also ask about older chats. The others get pictures of new answers only.
+    pub older_accounts: HashSet<String>,
     pub money: Money,
     pub model: Model,
     pub max_output_tokens: u32,
@@ -183,6 +185,10 @@ impl Cards {
         };
         if !question.chat.is_some_and(|chat| chat.private()) {
             return no("skipped", "not_allowed");
+        }
+        // Before the text is asked for, so nothing is booked and nothing goes to the model.
+        if request.answer_id.is_none() && !self.older_accounts.contains(&question.account_id) {
+            return no("stopped", "older_chats_off");
         }
         if !self.pace.admits(&question.account_id) {
             return json!({"answer": {"status": "failed", "reason": "too_many_requests", "retry": true}});

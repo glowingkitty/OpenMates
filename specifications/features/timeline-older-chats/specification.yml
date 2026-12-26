@@ -99,6 +99,7 @@ models:
       - day_limit
       - credits_used_up
       - switched_off
+      - older_chats_off
       - too_many_requests
       - no_text
     title:
@@ -143,6 +144,8 @@ assertions:
     The list is empty by default. Every other account gets switched_off and learns nothing more. The server refuses chats
     of others, Team chats, direct chats and chats with other participants. No public or developer API offers the request.
     The device asks without any message first and sends no text of a chat while the answer is switched_off.
+    Older chats need a second list of their own, also empty by default. An account that is only on the first gets
+    older_chats_off for them before anything is booked or sent to the model, and pictures of new answers go on.
   depends_on:
   - examples.access
 - id: timeline-older-chats.access.service-stays-inside

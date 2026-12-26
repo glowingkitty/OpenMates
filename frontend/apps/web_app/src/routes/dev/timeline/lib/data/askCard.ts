@@ -46,7 +46,7 @@ export type CardReply =
 	| { status: 'skipped'; reason: string; left: number | null }
 	/** `retry`: worth another try. `lost`: it was sent and no result arrived. */
 	| { status: 'failed'; reason: string; retry: boolean; lost?: true; left: number | null }
-	/** No more in this visit; with `account_limit` no more of this kind (new answers or older chats). */
+	/** No more in this visit; with `account_limit` or `older_chats_off` no more of this kind (new answers or older chats). */
 	| { status: 'stopped'; reason: string; left: number | null };
 
 /** Whether cards may be asked for at all. */
@@ -57,10 +57,10 @@ type Kind = 'new_answer' | 'older_chat';
 const kindOf = (question: CardQuestion): Kind => (question.answerId ? 'new_answer' : 'older_chat');
 /** Set once the server said that there are no more at all. */
 let stopped: Stopped | null = null;
-/** The kinds whose own limit is reached. */
+/** The kinds whose own limit is reached, or that are off for this account. */
 const reached = new Map<Kind, Stopped>();
-/** Whether the server makes cards for this account at all; asked once per account, without any text. */
-let allowed = false;
+/** The kinds the server makes for this account; asked once per account and kind, without any text. */
+const allowed = new Set<Kind>();
 let olderAskedAt = -Infinity;
 /** Changes with the account; what was asked for another one is dropped. */
 let account = 0;
@@ -71,7 +71,7 @@ function begin(): void {
 	account += 1;
 	stopped = null;
 	reached.clear();
-	allowed = false;
+	allowed.clear();
 	olderAskedAt = -Infinity;
 	running.abort();
 	running = new AbortController();
@@ -188,7 +188,7 @@ async function ask(question: CardQuestion, signal: AbortSignal, gone: () => bool
 	const connection = webSocketService.getConnectionForSend();
 	if (!connection) return unsent;
 	try {
-		if (!allowed) {
+		if (!allowed.has(kindOf(question))) {
 			const first = await exchange(frame(crypto.randomUUID(), []), connection, signal, FIRST_ANSWER_TIMEOUT_MS);
 			if (gone()) return skipped('cancelled');
 			if (!first && webSocketService.getConnectionForSend() !== connection) return unsent;
@@ -197,7 +197,7 @@ async function ask(question: CardQuestion, signal: AbortSignal, gone: () => bool
 			if (reply.status !== 'skipped') return remember(question, reply);
 			// Every other reason is about this chat, such as one that is shared.
 			if (reply.reason !== 'no_text') return reply;
-			allowed = true;
+			allowed.add(kindOf(question));
 		}
 		if (!answerId) await pauseForOlderChats(signal);
 	} catch (error) {
@@ -233,7 +233,7 @@ async function ask(question: CardQuestion, signal: AbortSignal, gone: () => bool
 /** What the server said about this account holds for the next questions too. */
 function remember(question: CardQuestion, reply: CardReply): CardReply {
 	if (reply.status === 'stopped') {
-		if (reply.reason === 'account_limit') reached.set(kindOf(question), reply);
+		if (reply.reason === 'account_limit' || reply.reason === 'older_chats_off') reached.set(kindOf(question), reply);
 		else stopped = reply;
 	}
 	return reply;

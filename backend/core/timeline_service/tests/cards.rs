@@ -112,9 +112,14 @@ async fn start(world: World, accounts: &str) -> Running {
 }
 
 async fn start_with(booking: String, seen: Seen, accounts: &str) -> Running {
+    start_for(booking, seen, accounts, accounts).await
+}
+
+async fn start_for(booking: String, seen: Seen, accounts: &str, older: &str) -> Running {
     let cards = Cards {
         pace: Pace::new(3, 100),
         accounts: cards::accounts(accounts).expect("accounts"),
+        older_accounts: cards::accounts(older).expect("accounts"),
         money: Money {
             http: reqwest::Client::new(),
             address: booking,
@@ -458,6 +463,34 @@ async fn when_the_providers_credit_is_used_up_everything_stops() {
         }
         assert_eq!(running.paths().len(), asked, "nothing is booked any more");
     }
+}
+
+// contract-test: direct surface=rest_api assertions=timeline-older-chats.access.own-session
+#[tokio::test]
+async fn an_account_can_be_on_for_new_answers_only() {
+    let seen = Seen::default();
+    let booking = serve(
+        Router::new()
+            .fallback(stand_in)
+            .with_state((World::default(), seen.clone())),
+    )
+    .await;
+    for older in ["", OTHER_ACCOUNT] {
+        let running = start_for(booking.clone(), seen.clone(), ACCOUNT, older).await;
+        let refused = json!({"answer": {"status": "stopped", "reason": "older_chats_off"}});
+        for question in [
+            wire("question"),
+            changed("/request/messages", json!([])),
+            changed("/request/retry", json!(true)),
+        ] {
+            assert_eq!(running.begin(&question).await, refused);
+        }
+        assert!(running.paths().is_empty(), "nothing is booked");
+    }
+    let running = start_for(booking, seen, ACCOUNT, "").await;
+    let mut answer = wire("question");
+    answer["request"]["answer_id"] = json!(ANSWER);
+    assert!(running.begin(&answer).await["call_id"].is_string());
 }
 
 // contract-test: direct surface=rest_api assertions=timeline-older-chats.money.limits-first

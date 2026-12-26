@@ -22,6 +22,7 @@ fn program(bind: &str, booking: &str, account: &str) -> Command {
         .env("OPENMATES_DATA_TIMELINE_CARDS_TOKEN", LIMITS_TOKEN)
         .env("OPENMATES_DATA_TIMELINE_CREDIT_TOKEN", CREDIT_TOKEN)
         .env("OPENMATES_TIMELINE_CARDS_ACCOUNTS", account)
+        .env("OPENMATES_TIMELINE_CARDS_OLDER_ACCOUNTS", account)
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
     command
@@ -67,7 +68,10 @@ async fn neither_a_token_nor_a_word_is_ever_printed() {
     let output = child.wait_with_output().expect("output");
     let printed = String::from_utf8_lossy(&output.stdout) + String::from_utf8_lossy(&output.stderr);
     assert!(answers.contains("unavailable"), "{answers}");
-    assert!(printed.contains("on for 1 accounts"), "{printed}");
+    assert!(
+        printed.contains("on for 1 accounts, older chats for 1"),
+        "{printed}"
+    );
     assert!(!printed.contains(account));
     for secret in [SERVICE_TOKEN, LIMITS_TOKEN, CREDIT_TOKEN, "private word"] {
         assert!(!printed.contains(secret), "printed: {secret}");

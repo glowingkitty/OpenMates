@@ -167,6 +167,26 @@ describe('what comes back', () => {
 		expect(sent).toHaveLength(2);
 	});
 
+	it('goes on with new answers when older chats are off for the account', async () => {
+		first = { status: 'stopped', reason: 'older_chats_off' };
+		const older = question({ answerId: undefined });
+		expect(await askCard(older, never)).toMatchObject({ status: 'stopped', reason: 'older_chats_off' });
+		expect(await askCard(older, never)).toMatchObject({ status: 'stopped', reason: 'older_chats_off' });
+		expect(sent).toHaveLength(0);
+		first = { status: 'skipped', reason: 'no_text' };
+		expect(await askCard(question(), never)).toMatchObject({ status: 'ready' });
+		expect(sent).toHaveLength(1);
+	});
+
+	it('sends no text of an older chat to a server that makes only new answers for the account', async () => {
+		await askCard(question(), never);
+		expect(sent).toHaveLength(1);
+		first = { status: 'stopped', reason: 'older_chats_off' };
+		expect(await askCard(question({ answerId: undefined }), never)).toMatchObject({ status: 'stopped', reason: 'older_chats_off' });
+		expect(sent).toHaveLength(1);
+		expect(await askCard(question(), never)).toMatchObject({ status: 'ready' });
+	});
+
 	it('stops both kinds when the total of the day is reached', async () => {
 		answers({ status: 'stopped', reason: 'day_limit' });
 		await askCard(question(), never);
