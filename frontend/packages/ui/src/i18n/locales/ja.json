@@ -13766,7 +13766,7 @@
           "text": "個人コンテンツ：削除するかアカウントを閉鎖するまで保持されます。ただし、対象となる課金対象のアップロードファイルまたは生成ファイルは、ストレージ料金の未払いに関する通知が繰り返された後に削除されることがあります。オフライン復旧のためにクライアントの公開鍵で封印された保留中のアシスタント応答は、承認されたクライアントが通常のクライアント側暗号化による保存を検証して確認するまで、または関連するチャットまたはアカウントが削除されるまで、利用可能な状態が続きます。再試行リースまたはAIの作業キャッシュの有効期限が切れただけでは、その保留中の封印済みコピーは削除されません。別の承認された所有者またはチームが保持しているコンテンツは、その所有者が引き続き利用できます。"
         },
         "deletion_markers_v1": {
-          "text": "削除マーカー：遅延した同期によって削除済みデータが復元されるのを防ぐため、OpenMatesは、識別子、所有者またはチームへの参照、削除日時を含む、コンテンツを含まないマーカーを保持します。これらのマーカーに削除済みコンテンツは含まれず、現時点では自動的に失効しないため、チャットの内容やアカウントが削除された後も残ることがあります。"
+          "text": "削除マーカー：遅延した同期によって削除済みデータが復元されるのを防ぐため、OpenMatesは、識別子、所有者またはチームへの参照、削除日時を含む、コンテンツを含まないマーカーを保持します。これらのマーカーに削除済みコンテンツは含まれず、現時点では自動的に失効しないため、チャットの内容やアカウントが削除された後も残ることがあります。 ログアウト時にサーバーがまだ確認していない削除は、あなたのアカウント専用として、このデバイスに残ります。保存されるのは、削除したチャット、メッセージ、エンベッドのランダムなIDだけで、アカウントのハッシュに紐づけて保管され、タイトル、テキスト、キーは含まれません。このデバイスで再びサインインしたときに削除を送信できるよう、最長30日間保持されます。それより前に何かが送信されることはありません。アカウントを削除するか、このサイトのデータを消去すると、これらは削除されます。"
         },
         "payments_and_invoices_v2": {
           "text": "Payments, invoices and financial audit records: The current storage configuration retains these for up to 10 years. German retention duties depend on the record type: generally eight years for invoices and accounting vouchers, and ten years for accounting books and annual accounts, with the statutory period starting at the end of the relevant calendar year. Legal holds or ongoing tax proceedings can extend required retention."

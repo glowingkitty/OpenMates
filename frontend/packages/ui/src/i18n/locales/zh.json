@@ -13766,7 +13766,7 @@
           "text": "个人内容：保留至你删除或关闭账户为止；但在多次收到未付存储费用通知后，受影响的收费上传或生成文件可能会被删除。为离线恢复而封存到客户端公钥的待处理助手回复会一直保留，直到获授权的客户端验证并确认其正常的客户端加密保存，或相关聊天或账户被删除。仅重试租约或 AI 工作缓存过期并不会移除该待处理的封存副本。由另一位获授权的所有者或团队保留的内容仍可供该所有者使用。"
         },
         "deletion_markers_v1": {
-          "text": "删除标记：为防止延迟的同步恢复已删除的数据，OpenMates 会保留不含内容的标记，其中包含标识符、所有者或团队引用以及删除时间。这些标记不包含已删除的内容，目前不会自动过期，因此在聊天内容或账户被删除后它们可能仍然保留。"
+          "text": "删除标记：为防止延迟的同步恢复已删除的数据，OpenMates 会保留不含内容的标记，其中包含标识符、所有者或团队引用以及删除时间。这些标记不包含已删除的内容，目前不会自动过期，因此在聊天内容或账户被删除后它们可能仍然保留。 退出登录时尚未得到我们服务器确认的删除操作会保留在此设备上，仅对你的账户有效：只保存已删除的聊天、消息和嵌入内容的随机 ID，并以你账户的哈希值归档，不含标题、文本或密钥。它们最多保留 30 天，以便你再次在此设备上登录时仍能发送这些删除操作；在此之前不会发送任何内容。删除你的账户或清除此网站的数据时，它们会被移除。"
         },
         "payments_and_invoices_v2": {
           "text": "Payments, invoices and financial audit records: The current storage configuration retains these for up to 10 years. German retention duties depend on the record type: generally eight years for invoices and accounting vouchers, and ten years for accounting books and annual accounts, with the statutory period starting at the end of the relevant calendar year. Legal holds or ongoing tax proceedings can extend required retention."

@@ -13766,7 +13766,7 @@
           "text": "개인 콘텐츠: 사용자가 삭제하거나 계정을 닫을 때까지 보관됩니다. 다만 스토리지 요금 미납 알림이 반복된 후에는 해당되는 유료 업로드 파일 또는 생성 파일이 삭제될 수 있습니다. 오프라인 복구를 위해 클라이언트 공개 키로 봉인된 대기 중인 어시스턴트 응답은, 승인된 클라이언트가 일반적인 클라이언트 측 암호화 저장을 검증하고 확인할 때까지 또는 관련 채팅이나 계정이 삭제될 때까지 유지됩니다. 재시도 임대 또는 AI 작업 캐시의 만료만으로는 그 대기 중인 봉인된 사본이 제거되지 않습니다. 다른 승인된 소유자나 팀이 보유한 콘텐츠는 해당 소유자에게 계속 제공됩니다."
         },
         "deletion_markers_v1": {
-          "text": "삭제 표시: 지연된 동기화가 삭제된 데이터를 복원하는 것을 방지하기 위해, OpenMates는 식별자, 소유자 또는 팀 참조, 삭제 시각을 담은 콘텐츠 없는 표시를 보관합니다. 이 표시에는 삭제된 콘텐츠가 포함되지 않으며 현재 자동으로 만료되지 않으므로, 채팅 콘텐츠나 계정이 삭제된 후에도 남아 있을 수 있습니다."
+          "text": "삭제 표시: 지연된 동기화가 삭제된 데이터를 복원하는 것을 방지하기 위해, OpenMates는 식별자, 소유자 또는 팀 참조, 삭제 시각을 담은 콘텐츠 없는 표시를 보관합니다. 이 표시에는 삭제된 콘텐츠가 포함되지 않으며 현재 자동으로 만료되지 않으므로, 채팅 콘텐츠나 계정이 삭제된 후에도 남아 있을 수 있습니다. 로그아웃할 때 서버가 아직 확인하지 않은 삭제 내역은 이 기기에 귀하의 계정 전용으로 남습니다. 삭제된 채팅, 메시지, 임베드의 무작위 ID만 귀하 계정의 해시 아래에 저장되며, 제목, 텍스트, 키는 포함되지 않습니다. 이 기기에서 다시 로그인할 때 삭제 내역을 전송할 수 있도록 최대 30일까지 보관되며, 그 전에는 아무것도 전송되지 않습니다. 계정을 삭제하거나 이 사이트의 데이터를 지우면 함께 제거됩니다."
         },
         "payments_and_invoices_v2": {
           "text": "Payments, invoices and financial audit records: The current storage configuration retains these for up to 10 years. German retention duties depend on the record type: generally eight years for invoices and accounting vouchers, and ten years for accounting books and annual accounts, with the statutory period starting at the end of the relevant calendar year. Legal holds or ongoing tax proceedings can extend required retention."
