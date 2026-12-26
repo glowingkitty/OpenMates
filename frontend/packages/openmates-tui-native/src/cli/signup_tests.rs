@@ -353,7 +353,10 @@ async fn self_hosted_server_without_mail_needs_no_email_code() {
         &[],
     )
     .await;
-    assert_eq!(result.ok().unwrap().exit_code, 0);
+    let output = result.ok().unwrap();
+    assert_eq!(output.exit_code, 0);
+    assert!(output.stdout.contains("openmates chats new \"Hi\""));
+    assert!(!output.stdout.contains("credits"));
     assert!(!shown.contains("Email verification code"));
     assert_eq!(
         lines,

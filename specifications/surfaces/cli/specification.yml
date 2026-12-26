@@ -143,7 +143,7 @@ assertions:
     depends_on: [models.CliHumanOutput, examples.human_output]
   - id: cli.surface.semantic-parity
     type: parity
-    must: CLI slug generation, lookup-hash privacy, local resolution, ambiguity errors, id transport, destructive confirmations, and JSON/human output boundaries preserve the object contracts for Workflows, Projects, Plans, Tasks, and Chats without weakening encrypted-content or owner/team scoping semantics.
+    must: CLI slug generation, lookup-hash privacy, local resolution, ambiguity errors, id transport, destructive confirmations, and JSON/human output boundaries preserve the object contracts for Workflows, Projects, Plans, Tasks, and Chats without weakening encrypted-content or owner/team scoping semantics. In human output a skill used by an answer is one readable line with the command that opens its result, never the raw reference block; other code and JSON of the answer stay unchanged. After signup on a self-hosted server the CLI suggests a first question instead of buying credits.
     depends_on: [models, examples, applies_to]
   - id: cli.work-structure.complete
     type: parity

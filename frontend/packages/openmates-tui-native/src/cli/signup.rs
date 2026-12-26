@@ -300,12 +300,12 @@ pub(crate) async fn run<T: Terminal, S: AsyncFnMut(&mut Client) -> Result<(), Cl
     // A self-hosted server creates the account without an e-mail code unless it
     // limits sign-up to e-mail domains; only its refusal leads to the code.
     let mut created = None;
-    if given_code.is_none()
+    let self_hosted = given_code.is_none()
         && client
             .signup_server_is_self_hosted()
             .await
-            .map_err(signup_error)?
-    {
+            .map_err(signup_error)?;
+    if self_hosted {
         match client.setup_password_account(account(), None).await {
             Ok(user) => created = Some(user),
             Err(SignupError::Rejected(message))
@@ -372,7 +372,12 @@ pub(crate) async fn run<T: Terminal, S: AsyncFnMut(&mut Client) -> Result<(), Cl
     if let Some(path) = &security.recovery_key_path {
         stdout.push_str(&format!("Recovery key saved to {path}\n"));
     }
-    stdout.push_str("Buy credits or redeem a gift card:\n  openmates settings billing buy-credits bank-transfer --credits 110000\n  openmates settings billing gift-card redeem <CODE>\n");
+    // A self-hosted server answers with its own provider key; nothing to buy.
+    if self_hosted {
+        stdout.push_str("Ask your first question:\n  openmates chats new \"Hi\"\n");
+    } else {
+        stdout.push_str("Buy credits or redeem a gift card:\n  openmates settings billing buy-credits bank-transfer --credits 110000\n  openmates settings billing gift-card redeem <CODE>\n");
+    }
     Ok(CliOutput {
         stdout,
         stderr: String::new(),

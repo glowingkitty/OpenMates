@@ -5,6 +5,9 @@ mod ephemeral_tests;
 mod failed_answer;
 mod files;
 mod questions;
+mod skill_reference;
+#[cfg(test)]
+mod skill_reference_tests;
 use super::{CliError, CliOutput, Invocation, terminal_text};
 use crate::{client::Client, error::Error, model::StreamUpdate};
 pub(crate) use files::send_with_files;
@@ -90,6 +93,7 @@ fn whitespace_insensitive_tail<'a>(previous: &str, current: &'a str) -> Option<&
 
 #[derive(Default)]
 struct Presentation {
+    references: skill_reference::SkillReferences,
     previous: Zeroizing<String>,
     written: bool,
     expects_reply: bool,
@@ -118,11 +122,13 @@ impl Presentation {
                 && reformatted.is_none()
                 && !current.starts_with(self.previous.as_str())
             {
+                self.references.restart();
                 "\n"
             } else {
                 ""
             };
-            self.io_failed = write!(writer, "{prefix}{}", terminal_text(delta))
+            let shown = self.references.push(delta);
+            self.io_failed = write!(writer, "{prefix}{}", terminal_text(&shown))
                 .and_then(|()| writer.flush())
                 .is_err();
             self.written = true;
@@ -253,6 +259,12 @@ impl Presentation {
         }
         if outcome.message_id.is_some() && !outcome.assistant.is_empty() {
             self.settle(&outcome.assistant, stdout);
+        }
+        let rest = self.references.finish();
+        if !rest.is_empty() && !self.io_failed {
+            self.io_failed = write!(stdout, "{}", terminal_text(&rest))
+                .and_then(|()| stdout.flush())
+                .is_err();
         }
         if self.io_failed {
             return Err(Error::Io.into());

@@ -238226,7 +238226,7 @@ assertions:
     current_direct_proof: false
   cli.surface.semantic-parity:
     specification: surface.cli@1
-    fingerprint: b65e9da0d590b2f00c62a95196ea48e6a08d194aabd7fa7752b89484bd6154b7
+    fingerprint: 1ee62a2d8f72c600066aeb905fe57b5c4a2ea227327238104f2636d998045952
     direct_tests:
     - &id29859
       path: backend/tests/test_cli_object_slugs.py
