@@ -536,6 +536,9 @@ def test_ssd_check_hands_moves_the_mac_guard_could_not_make_to_one_maintenance(m
     entries[0].update(status="done", finished_at=time.time() - 3600)
     q._save(entries)
     assert "maintenance" not in q.ssd_check(reader=lambda *a: settling, alert=lambda text: True)
+    building = {**blocked, "guard": {"checked_at": time.time(), "errors": [],
+                                     "skipped": {"all": "a build holds the Xcode lock"}}}
+    assert "maintenance" not in q.ssd_check(reader=lambda *a: building, alert=lambda text: True)
 
 
 def test_simulated_unmount_checks_an_unknown_uuid_and_never_alerts(monkeypatch):

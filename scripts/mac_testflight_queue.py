@@ -491,7 +491,8 @@ def _alert_once(kind: str, text: str, alert) -> bool:
 def _guard_needs_handoff(guard: dict, entries: list[dict], now: float) -> bool:
     """True when the Mac guard left build data on the internal disk for a reason other than an
     active build, and no maintenance is queued, running or finished within the handoff interval."""
-    stuck = [path for path, why in (guard.get("skipped") or {}).items() if SETTLING not in str(why)]
+    # "all": the guard skipped its whole pass because a build was active.
+    stuck = [path for path, why in (guard.get("skipped") or {}).items() if path != "all" and SETTLING not in str(why)]
     if not stuck and not guard.get("errors"):
         return False
     return not any(e["app"] == MAINTENANCE_APP and (
