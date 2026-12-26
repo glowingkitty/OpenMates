@@ -45,6 +45,15 @@ impl Plan {
         }
     }
 }
+/// Whether every service `selected` waits for is ready after the bootstrap.
+///
+/// The bootstrap leaves database, cache, vault and CMS healthy and both one-shot
+/// setups completed. Only these targets wait for something else. Without
+/// `--no-deps` Compose runs the finished setups a second time.
+fn dependencies_ready(selected: &[String]) -> bool {
+    let has = |name: &str| selected.iter().any(|s| s == name);
+    (!has("webapp") || has("api")) && (!has("promtail") || has("openobserve"))
+}
 struct Journal<'a> {
     config: &'a Configuration,
     phases: Vec<Value>,
@@ -132,6 +141,18 @@ fn inspect(c: &Configuration, service: &str, deadline: Instant) -> Result<Value>
     )?;
     Ok(serde_json::from_slice(&bytes)?)
 }
+/// Shown when a one-time setup container fails; Docker's own exit says nothing
+/// a visitor could act on.
+fn setup_failed(service: &str) -> Error {
+    Error::Invalid(match service {
+        "vault-setup" => {
+            "The encrypted key store could not be prepared. See 'docker logs vault-setup'."
+        }
+        _ => {
+            "The database setup did not finish. See 'docker logs cms-setup' and 'docker logs cms'."
+        }
+    })
+}
 fn setup(c: &Configuration, service: &str, deadline: Instant) -> Result<()> {
     runtime_docker(
         c,
@@ -144,7 +165,11 @@ fn setup(c: &Configuration, service: &str, deadline: Instant) -> Result<()> {
             service.into(),
         ],
         deadline,
-    )?;
+    )
+    .map_err(|error| match error {
+        Error::Io => setup_failed(service),
+        other => other,
+    })?;
     let state = inspect(c, service, deadline)?;
     if state["status"] != "exited" || state["exitCode"] != 0 {
         return Err(Error::Invalid(
@@ -399,8 +424,7 @@ pub(super) fn start_with_inactive_workers(
     journal.phase("start_selected_services", || {
         let _critical = operation::critical()?;
         // Completed one-shot services were already explicitly run above.
-        // Preserve the caller's other targets; Compose retains their canonical
-        // dependency/health conditions rather than bypassing them with no-deps.
+        // Preserve the caller's other targets and the order among them.
         let selected = plan
             .selected
             .iter()
@@ -448,11 +472,15 @@ pub(super) fn start_with_inactive_workers(
                     )?;
                 }
             }
-            let started = runtime_docker(
-                c,
-                ["up".into(), "-d".into()].into_iter().chain(selected),
-                deadline,
-            );
+            let mut up = vec!["up".to_owned(), "-d".into()];
+            if bootstrap
+                && plan.vault
+                && !data_backend::rust_mode(c)?
+                && dependencies_ready(&selected)
+            {
+                up.push("--no-deps".into());
+            }
+            let started = runtime_docker(c, up.into_iter().chain(selected), deadline);
             if let Err(error) = started {
                 if !stopped.is_empty() {
                     // Compose up can leave part of the new layout running.
@@ -602,7 +630,7 @@ mod tests {
             "cms",
             json!({"status":"running","health":"healthy"}),
         ));
-        calls.push(command(&c, &["up", "-d", "api"], Ok(vec![])));
+        calls.push(command(&c, &["up", "-d", "--no-deps", "api"], Ok(vec![])));
         fake::with(calls, || start(&c, vec!["api".into()]).unwrap());
         let saved = receipt(&c);
         assert_eq!(saved["status"], "success");
@@ -618,6 +646,18 @@ mod tests {
         assert!(health < consumers);
         assert_eq!(phases[health]["status"], "passed");
         assert!(!STATE.contains("Config.Env"));
+    }
+    #[test]
+    fn finished_setup_repeats_only_for_a_target_with_an_unselected_dependency() {
+        let names = |list: &[&str]| list.iter().map(|s| (*s).to_owned()).collect::<Vec<_>>();
+        assert!(dependencies_ready(&names(&[
+            "api",
+            "webapp",
+            "task-scheduler"
+        ])));
+        assert!(dependencies_ready(&names(&["lite-background-worker"])));
+        assert!(!dependencies_ready(&names(&["webapp"])));
+        assert!(!dependencies_ready(&names(&["api", "promtail"])));
     }
     #[test]
     fn failed_setup_does_not_request_any_consumer_start() {
@@ -766,7 +806,7 @@ mod tests {
             "cms",
             json!({"status":"running","health":"healthy"}),
         ));
-        calls.push(command(c, &["up", "-d", "api"], Ok(vec![])));
+        calls.push(command(c, &["up", "-d", "--no-deps", "api"], Ok(vec![])));
         calls
     }
     #[test]

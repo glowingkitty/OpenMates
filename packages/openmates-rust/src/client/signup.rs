@@ -50,6 +50,19 @@ impl Client {
         Ok(())
     }
 
+    /// Whether the server says it is self-hosted. Such a server usually has no
+    /// e-mail set up and then creates accounts without an e-mail code, as the
+    /// web sign-up does (`auth.signup.transaction-bound`).
+    ///
+    /// # Errors
+    /// Transport errors of the public status request.
+    pub async fn signup_server_is_self_hosted(&mut self) -> SignupResult<bool> {
+        let status = self
+            .request(Method::GET, "/v1/settings/server-status", None)
+            .await?;
+        Ok(status["is_self_hosted"] == true)
+    }
+
     pub async fn request_signup_email_code(
         &mut self,
         email: &str,

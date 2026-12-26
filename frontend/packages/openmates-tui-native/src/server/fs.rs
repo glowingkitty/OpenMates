@@ -1,4 +1,5 @@
 //! Descriptor-relative local writes for server configuration and secrets.
+use super::operation;
 use crate::error::{Error, Result};
 use rustix::fs::{Mode, OFlags};
 use std::os::unix::fs::MetadataExt;
@@ -7,6 +8,7 @@ use std::{
     fs::File,
     io::{Read, Write},
     path::{Component, Path, PathBuf},
+    time::{Duration, Instant},
 };
 use zeroize::Zeroizing;
 // RawMode is u32 on Linux and u16 on Darwin.
@@ -413,10 +415,43 @@ impl Lock {
     /// it holds the marker, and the kernel lock ends with the process. Markers
     /// of the npm CLI, which takes no kernel lock, are never touched.
     ///
+    /// A closed terminal does not stop a setup step halfway, so the interrupted
+    /// command can live a little longer. This waits up to `patience` for it.
+    ///
     /// # Errors
-    /// The same as [`Self::acquire`].
-    pub(super) fn acquire_to_continue(root: &Path) -> Result<Self> {
-        Self::take(root, true)
+    /// The same as [`Self::acquire`], and cancellation while waiting.
+    pub(super) fn acquire_to_continue(root: &Path, patience: Duration) -> Result<Self> {
+        let deadline = Instant::now() + patience;
+        let mut told = false;
+        loop {
+            match Self::take(root, true) {
+                Err(Error::Invalid(SERVER_BUSY)) if Instant::now() < deadline => {}
+                result => return result,
+            }
+            // Not held: either the npm CLI's marker, or it ended just now.
+            if !Self::held_by_process(root)? {
+                return Self::take(root, true);
+            }
+            if !told {
+                eprintln!(
+                    "  An earlier OpenMates command is still finishing its step here. Waiting for it ..."
+                );
+                told = true;
+            }
+            operation::check()?;
+            std::thread::sleep(Duration::from_millis(500).min(patience));
+        }
+    }
+
+    /// Whether a living native command holds the kernel lock. False for a
+    /// marker alone, which nobody will ever release.
+    fn held_by_process(root: &Path) -> Result<bool> {
+        let file = match std::fs::File::open(root.join(".openmates/native-server.lock")) {
+            Ok(file) => file,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(false),
+            Err(_) => return Err(Error::Io),
+        };
+        Ok(fs2::FileExt::try_lock_shared(&file).is_err())
     }
 
     fn take(root: &Path, clear_interrupted: bool) -> Result<Self> {

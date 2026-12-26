@@ -50,6 +50,16 @@ def test_api_key_each_request_reads_authority_and_rejects_legacy_or_bad_expiry()
 
 
 # contract-test: direct surface=rest_api assertions=sdk.auth.approved-api-key-device
+def test_a_whole_key_is_refused_with_the_part_to_send_and_without_repeating_it():
+    directus = Directus()
+    service = ApiKeyAuthService(directus, SimpleNamespace())
+    with pytest.raises(ApiKeyNotFoundError, match="before the dot") as refused:
+        asyncio.run(service.authenticate_api_key("sk-api-bearer.private"))
+    assert "private" not in str(refused.value)
+    assert directus.lookups == 0
+
+
+# contract-test: direct surface=rest_api assertions=sdk.auth.approved-api-key-device
 @pytest.mark.parametrize("sdk", ["rust", "npm", "pip"])
 def test_sdk_device_identity_is_stable_and_never_bypasses_approval(sdk):
     async def run():

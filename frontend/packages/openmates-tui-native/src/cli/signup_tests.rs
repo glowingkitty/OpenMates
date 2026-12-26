@@ -197,7 +197,9 @@ async fn automated_signup_writes_secret_files_and_saves_credentials_twice() {
 
 #[tokio::test]
 async fn interactive_prompts_show_secrets_and_abort_keeps_the_new_account() {
-    let (mut client, requests) = server(full_flow()[..7].to_vec()).await;
+    let mut responses = vec![json!({"is_self_hosted":false})];
+    responses.extend_from_slice(&full_flow()[..7]);
+    let (mut client, requests) = server(responses).await;
     let mut terminal = script(
         &[
             "alice@example.org",
@@ -237,7 +239,7 @@ async fn interactive_prompts_show_secrets_and_abort_keeps_the_new_account() {
     ));
     assert_eq!(
         requests.await.unwrap().len(),
-        7,
+        8,
         "backup codes were never confirmed"
     );
 }
@@ -282,6 +284,7 @@ async fn passwords_never_come_from_flags_and_rejections_keep_server_messages() {
     .await;
     assert!(matches!(result, Err(CliError::Invalid(m)) if m == "Passwords do not match."));
     let (mut client, _requests) = server(vec![
+        json!({"is_self_hosted":false}),
         json!({"success":false,"message":"Invalid invite code."}),
     ])
     .await;
@@ -303,4 +306,78 @@ async fn passwords_never_come_from_flags_and_rejections_keep_server_messages() {
     assert!(
         matches!(result, Err(CliError::Contract { code: "command_failed", message }) if message == "Invalid invite code.")
     );
+}
+
+/// Runs `signup` with `--skip-2fa true --yes` and returns output, prompts and request lines.
+async fn self_hosted_signup(
+    responses: Vec<Value>,
+    answers: &[&'static str],
+) -> (Result<CliOutput, CliError>, String, Vec<String>) {
+    let (mut client, requests) = server(responses).await;
+    let mut terminal = script(answers, &[("OPENMATES_CLI_SIGNUP_PASSWORD", "pw")]);
+    let result = run(
+        &invocation(&[
+            "openmates",
+            "signup",
+            "--email",
+            "a@example.org",
+            "--username",
+            "a",
+            "--skip-2fa",
+            "true",
+            "--skip-recovery-key",
+            "true",
+            "--yes",
+        ]),
+        &mut client,
+        &mut terminal,
+        async |_: &mut Client| Ok(()),
+    )
+    .await;
+    let lines = requests
+        .await
+        .unwrap()
+        .iter()
+        .map(|r| r.split(" HTTP").next().unwrap().to_owned())
+        .collect();
+    (result, terminal.shown, lines)
+}
+
+#[tokio::test]
+async fn self_hosted_server_without_mail_needs_no_email_code() {
+    let (result, shown, lines) = self_hosted_signup(
+        vec![
+            json!({"is_self_hosted":true}),
+            json!({"success":true,"user":{"id":"new-user","username":"a"}}),
+        ],
+        &[],
+    )
+    .await;
+    assert_eq!(result.ok().unwrap().exit_code, 0);
+    assert!(!shown.contains("Email verification code"));
+    assert_eq!(
+        lines,
+        [
+            "GET /v1/settings/server-status",
+            "POST /v1/auth/setup_password"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn self_hosted_server_that_requires_the_email_code_still_gets_it() {
+    let (result, shown, lines) = self_hosted_signup(
+        vec![
+            json!({"is_self_hosted":true}),
+            json!({"success":false,"message":"Email verification required. Please verify your email first."}),
+            json!({"success":true}),
+            json!({"success":true,"signup_transaction_token":"txn"}),
+            json!({"success":true,"user":{"id":"new-user","username":"a"}}),
+        ],
+        &["111111"],
+    )
+    .await;
+    assert_eq!(result.ok().unwrap().exit_code, 0);
+    assert!(shown.contains("Email verification code: "));
+    assert_eq!(lines.len(), 5);
 }

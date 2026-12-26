@@ -125,7 +125,7 @@ specifications:
     version: 2
     status: approved
     path: architecture/server-management
-    fingerprint: a6fcc64a8fd6c3b3eefbfaab59d1fef3dedf69d49665782758b05609dbaaf283
+    fingerprint: 2259749ec5a36bb942fd7d037f3fea6b27455d07721fed35b9a20a0bff7d4401
     required_applies_to:
     - cli
   architecture.session-owner-consistency:
@@ -677,7 +677,7 @@ specifications:
     version: 1
     status: draft
     path: features/auth
-    fingerprint: fbc175ca3384d5987c2c1f8fae4b593b07a728161f7b0ad3d295b2a2353d9f2a
+    fingerprint: 1686bb750424633f84ad783791db42a9dfe0959c59a3de87517228625153f288
     required_applies_to:
     - rest_api
     - cli
@@ -1022,7 +1022,7 @@ specifications:
     version: 4
     status: draft
     path: features/notifications
-    fingerprint: 0af8b2614bd19d814714a2134ea35f95af81bebfddddc9668c60638a436d7d26
+    fingerprint: 61d8b9ad5482c95ca59dab4a2c5756b21bb449fd14263ffb030ced53b6f9d0e5
     required_applies_to:
     - rest_api
     - cli
@@ -1312,7 +1312,7 @@ specifications:
     version: 1
     status: draft
     path: surfaces/cli
-    fingerprint: c5d919f43f1d59cc3353783964163c3b496392e322047572d86cfbe8f6b51cfd
+    fingerprint: 4b578cf0e46a5660c8a836ed0f9b71da931886ed623626b0b1e9e49a6510d0ff
     required_applies_to:
     - rest_api
     - cli
@@ -1324,7 +1324,7 @@ specifications:
     version: 1
     status: draft
     path: surfaces/sdk
-    fingerprint: 653d641e025b9bef1e6a31b1f29dc523cdb5821d75a10cfcae7ae51c0b6b7bdd
+    fingerprint: fc0c76c6cf8a7eef27dc6670b4911bc17276650f0f641cfd58fb1912b3778da4
     required_applies_to:
     - rest_api
     - cli
@@ -2801,7 +2801,7 @@ assertions:
     specification: architecture.server-management@2
     specification_id: architecture.server-management
     type: failure
-    fingerprint: f29a621242733e21b945ecddaaccdb3e566bd25b6495514f2e4a8e627f808a92
+    fingerprint: fc768127ee62b41145d5dd4b33e1753c0aad98083eb48bfdda0a627f60b41653
     required_applies_to:
     - cli
   server-management.update.safety-sequence:
@@ -9502,7 +9502,7 @@ assertions:
     specification: feature.auth@1
     specification_id: feature.auth
     type: security
-    fingerprint: 5c2ac843ebf5b5d34d8090fa963c7994b4f86bdbe04c5a2ea5970ff8da096e14
+    fingerprint: c9ad1bfa23fe2586c847da437f61e71e548b018b87502c4e9ff9180feb38940e
     required_applies_to:
     - rest_api
     - cli
@@ -9532,7 +9532,7 @@ assertions:
     specification: feature.auth@1
     specification_id: feature.auth
     type: security
-    fingerprint: 5ec062fcc8a68379f26c5fb20a6d6ed2fa23c58c305aed39a832850ec3616626
+    fingerprint: 010e600067b4c9e97aeeaecc530b5bd98d502b53dfe2a01acd40af2d459506b8
     required_applies_to:
     - rest_api
     - cli
@@ -14106,7 +14106,7 @@ assertions:
     specification: feature.notifications@4
     specification_id: feature.notifications
     type: behavior
-    fingerprint: f8df6cf8ac9822ab3f8111da745776fe5a9c31f49b6099bfd26fa5388f16fad9
+    fingerprint: 54654b8108784c5e46819957beb416a2a2bda9b07f49a0e2225e1fe4ac86cd59
     required_applies_to:
     - rest_api
     - cli
@@ -19576,7 +19576,7 @@ assertions:
     specification: surface.cli@1
     specification_id: surface.cli
     type: security
-    fingerprint: 70a201873fb998ed4ea71f07f4856fcdd57eba5bf6dafd7062e51dd6e8f9c693
+    fingerprint: ee31b2741e7acab90efbf12946ef94061704cbc1d5099945c5a59123348b5daa
     required_applies_to:
     - rest_api
     - cli
@@ -19774,7 +19774,7 @@ assertions:
     specification: surface.sdk@1
     specification_id: surface.sdk
     type: security
-    fingerprint: 45db2d9b1bcb7840262ebf0b0581fafcc8cd5684cc9ad21ff8f3c6b6f40dcc72
+    fingerprint: 5dd8e6dba22d5be43256ff174b18e4f2265b556afa027e068f5fabbe26c1b27a
     required_applies_to:
     - rest_api
     - cli

@@ -180,6 +180,16 @@ fn interest_timestamp() -> Result<String, CliError> {
         .format(&time::format_description::well_known::Rfc3339)
         .map_err(|_| CliError::Client(crate::error::Error::Io))
 }
+/// The server changes API keys only within five minutes of a strong sign-in
+/// (`auth.sensitive-actions.recent-verification`). Only the web app can confirm
+/// that, and the terminal stays signed in.
+fn api_key_error(error: crate::error::Error) -> CliError {
+    match error {
+        crate::error::Error::VerificationRequired => CliError::Invalid("You are signed in, but changing API keys needs a fresh confirmation that it is you. Do it in the web app under Settings → Developers → API keys and confirm with your passkey or authenticator app.".into()),
+        other => other.into(),
+    }
+}
+
 /// Legacy SETTINGS_INFO_COMMANDS: (path, description, web section, reason,
 /// examples). Informational only, never an SDK operation or approval.
 const INFO: &[(&str, &str, Option<&str>, &str, &[&str])] = &[
@@ -512,7 +522,8 @@ async fn execute_command(
                     name,
                     ApiKeyCreateConfirmation::FullAccessUnlimitedNoExpiration,
                 )
-                .await?;
+                .await
+                .map_err(api_key_error)?;
             let mut value =
                 serde_json::to_value(&result).map_err(|_| crate::error::Error::Protocol)?;
             let output = if invocation.boolean("json") {
@@ -532,7 +543,8 @@ async fn execute_command(
             mutation = true;
             account
                 .revoke_api_key(&invocation.positionals[0], ApiKeyRevokeConfirmation::Revoke)
-                .await?
+                .await
+                .map_err(api_key_error)?
         }
         "whoami" | "account info" => {
             arguments(invocation, 0, &[])?;

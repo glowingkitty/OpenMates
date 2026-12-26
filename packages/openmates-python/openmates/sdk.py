@@ -154,7 +154,12 @@ class OpenMatesApiError(RuntimeError):
     """Raised when the OpenMates API returns a non-success response."""
 
     def __init__(self, status_code: int, data: Any):
-        super().__init__(f"OpenMates API request failed with HTTP {status_code}")
+        message = f"OpenMates API request failed with HTTP {status_code}"
+        # The server says what to do, e.g. approve a new device in Settings.
+        detail = data.get("detail") if isinstance(data, dict) else None
+        if status_code in (401, 403) and isinstance(detail, str) and detail:
+            message = f"{message}: {detail[:300]}"
+        super().__init__(message)
         self.status_code = status_code
         self.data = data
 

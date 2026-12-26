@@ -2825,7 +2825,7 @@ Headless SDKs (npm, PyPI, Rust) with the same capabilities, local encryption and
 | TUI | — | — | — |
 | REST API | **FAIL** 0/15 | 0 pass · 1 fail · 5 not run · 9 no test | [anonymous-cli-skill.spec.ts](../../frontend/apps/web_app/tests/anonymous-cli-skill.spec.ts)<br>9 unit test file(s), e.g. [test_sdk_chat_fork_rewind.py](../../backend/tests/test_sdk_chat_fork_rewind.py), [test_sdk_session.py](../../backend/tests/test_sdk_session.py)<br>❌ [test_api_key_scopes.py › test_approve_api_key_device_invalidates_injected_cache](../../backend/tests/test_api_key_scopes.py › test_approve_api_key_device_invalidates_injected_cache) |
 | npm SDK | partial 3/15 | 3 pass · 0 fail · 6 not run · 6 no test | [sdk-live-work-crud.spec.ts](../../frontend/apps/web_app/tests/sdk-live-work-crud.spec.ts)<br>21 unit test file(s), e.g. [sdk-anonymous.test.ts](../../frontend/packages/openmates-cli/tests/sdk-anonymous.test.ts), [sdk-credential-separation.test.ts](../../frontend/packages/openmates-cli/tests/sdk-credential-separation.test.ts) |
-| PyPI SDK | partial 3/15 | 3 pass · 0 fail · 7 not run · 5 no test | [sdk-live-work-crud.spec.ts](../../frontend/apps/web_app/tests/sdk-live-work-crud.spec.ts)<br>25 unit test file(s), e.g. [test_projects.py](../../packages/openmates-python/tests/test_projects.py), [test_sdk_anonymous.py](../../packages/openmates-python/tests/test_sdk_anonymous.py) |
+| PyPI SDK | partial 3/15 | 3 pass · 0 fail · 7 not run · 5 no test | [sdk-live-work-crud.spec.ts](../../frontend/apps/web_app/tests/sdk-live-work-crud.spec.ts)<br>25 unit test file(s), e.g. [test_sdk_anonymous.py](../../packages/openmates-python/tests/test_sdk_anonymous.py), [test_projects.py](../../packages/openmates-python/tests/test_projects.py) |
 
 </details>
 

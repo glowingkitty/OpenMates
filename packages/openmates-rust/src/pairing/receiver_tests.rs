@@ -71,6 +71,19 @@ fn pairing_rejects_wrong_pin_context_and_replays() {
 }
 
 #[test]
+fn a_pin_typed_as_the_browser_shows_it_is_the_same_pin() {
+    // contract-test: supporting surface=cli assertions=cli.pairing.expiry-upgrade
+    let f = fixture();
+    let pin = field(&f, "pin");
+    let shown = format!("{} {}", &pin[..3], &pin[3..]);
+    for typed in [shown.clone(), shown.to_lowercase(), format!(" {pin} ")] {
+        let receiver = PairReceiver::new(field(&f, "context"), &typed).unwrap();
+        assert_eq!(receiver.password.as_ref().unwrap().as_str(), pin);
+    }
+    assert!(PairReceiver::new(field(&f, "context"), &pin[..5]).is_err());
+}
+
+#[test]
 fn bundle_rejects_tampering_wrong_user_extra_fields_and_bad_grant() {
     let f = fixture();
     for field_name in ["encrypted_bundle", "iv"] {

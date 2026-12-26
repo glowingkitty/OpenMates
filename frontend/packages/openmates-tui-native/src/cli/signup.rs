@@ -289,37 +289,60 @@ pub(crate) async fn run<T: Terminal, S: AsyncFnMut(&mut Client) -> Result<(), Cl
             password
         }
     };
-    client
-        .request_signup_email_code(&email, invite, language)
-        .await
-        .map_err(signup_error)?;
-    let email_code = match terminal.env("OPENMATES_CLI_SIGNUP_EMAIL_CODE") {
-        Some(code) => code,
-        None => Zeroizing::new(
-            terminal
-                .line("Email verification code: ")
-                .await?
-                .trim()
-                .to_owned(),
-        ),
+    let account = || SignupAccount {
+        email: &email,
+        username: &username,
+        password: &password,
+        invite_code: invite,
+        language,
     };
-    let verification = client
-        .verify_signup_email_code(&email, &username, invite, &email_code, language)
-        .await
-        .map_err(signup_error)?;
-    let created = client
-        .setup_password_account(
-            SignupAccount {
-                email: &email,
-                username: &username,
-                password: &password,
-                invite_code: invite,
-                language,
-            },
-            verification["signup_transaction_token"].as_str(),
-        )
-        .await
-        .map_err(signup_error)?;
+    let given_code = terminal.env("OPENMATES_CLI_SIGNUP_EMAIL_CODE");
+    // A self-hosted server creates the account without an e-mail code unless it
+    // limits sign-up to e-mail domains; only its refusal leads to the code.
+    let mut created = None;
+    if given_code.is_none()
+        && client
+            .signup_server_is_self_hosted()
+            .await
+            .map_err(signup_error)?
+    {
+        match client.setup_password_account(account(), None).await {
+            Ok(user) => created = Some(user),
+            Err(SignupError::Rejected(message))
+                if message.starts_with("Email verification required") => {}
+            Err(error) => return Err(signup_error(error)),
+        }
+    }
+    let created = match created {
+        Some(user) => user,
+        None => {
+            client
+                .request_signup_email_code(&email, invite, language)
+                .await
+                .map_err(signup_error)?;
+            let email_code = match given_code {
+                Some(code) => code,
+                None => Zeroizing::new(
+                    terminal
+                        .line("Email verification code: ")
+                        .await?
+                        .trim()
+                        .to_owned(),
+                ),
+            };
+            let verification = client
+                .verify_signup_email_code(&email, &username, invite, &email_code, language)
+                .await
+                .map_err(signup_error)?;
+            client
+                .setup_password_account(
+                    account(),
+                    verification["signup_transaction_token"].as_str(),
+                )
+                .await
+                .map_err(signup_error)?
+        }
+    };
     drop(password);
     // The account exists now; keep its credentials even if a later step fails.
     save(client).await?;

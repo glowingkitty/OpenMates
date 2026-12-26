@@ -418,16 +418,19 @@ mod tests {
             json!({"detail":"Recent verification required"}),
         )])
         .await;
+        let mut client = client(&base, None);
         assert!(matches!(
-            client(&base, None)
+            client
                 .account()
                 .create_full_access_api_key(
                     "integration",
                     ApiKeyCreateConfirmation::FullAccessUnlimitedNoExpiration
                 )
                 .await,
-            Err(Error::Expired)
+            Err(Error::VerificationRequired)
         ));
+        // The session itself is fine, so the sign-in stays.
+        assert!(client.session().is_some());
         assert_eq!(server.await.unwrap().len(), 1);
     }
 }

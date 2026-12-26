@@ -253,7 +253,7 @@ assertions:
     depends_on: [models.SDKParityMapping, examples.sdk_architecture]
   - id: sdk.auth.approved-api-key-device
     type: security
-    must: Rust, npm and pip SDK account operations authenticate with the bearer component, SDK identity, and stable device identity; the backend must reject missing, malformed, expired, revoked, over-budget, under-scoped, or unapproved-device requests before executing the operation or charging credits, and SDK credential creation stores only bearer hashes, ciphertext labels, ciphertext prefixes, and wrapped key material. Explicitly anonymous operations use only the reviewed public anonymous routes and cannot access private account capabilities.
+    must: Rust, npm and pip SDK account operations authenticate with the bearer component, SDK identity, and stable device identity; the backend must reject missing, malformed, expired, revoked, over-budget, under-scoped, or unapproved-device requests before executing the operation or charging credits. An SDK error for a refused credential or device carries the server's reason, and the server answers a whole key with the request to send only the part before the dot; SDK credential creation stores only bearer hashes, ciphertext labels, ciphertext prefixes, and wrapped key material. Explicitly anonymous operations use only the reviewed public anonymous routes and cannot access private account capabilities.
     depends_on: [models.SDKDeviceIdentity, models.SDKAuthRequest, models.SDKApiKeyCreateMaterial, models.SDKSessionKeyWrapper.approval_state]
   - id: sdk.encryption.local-only
     type: privacy

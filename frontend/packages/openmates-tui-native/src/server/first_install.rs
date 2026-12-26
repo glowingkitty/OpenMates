@@ -8,6 +8,10 @@
 use super::*;
 use std::time::{Duration, Instant};
 
+/// How long a second run waits for the step an interrupted one is finishing.
+/// The database setup is the longest step on a slow computer.
+const INTERRUPTED_STEP: Duration = Duration::from_secs(20 * 60);
+
 /// Marks an install folder whose first setup was interrupted before
 /// `server.json` was saved. Only such a folder may be filled a second time.
 const UNFINISHED: &str = ".openmates-install-unfinished";
@@ -131,7 +135,7 @@ pub(super) fn run(flags: &Flags, state: &Path) -> Result<Value> {
         output["started"] = json!(false);
         return Ok(output);
     }
-    let _lock = fs::Lock::acquire_to_continue(&c.install_path)?;
+    let _lock = fs::Lock::acquire_to_continue(&c.install_path, INTERRUPTED_STEP)?;
     // The worker mode decides which services run and so which images are
     // needed. Settle it now: otherwise the download includes services that a
     // machine of this size never starts.
@@ -150,7 +154,7 @@ pub(super) fn run(flags: &Flags, state: &Path) -> Result<Value> {
         return Err(Error::Invalid(NOT_DOWNLOADED));
     }
     output["imagesPulled"] = json!(true);
-    eprintln!("\nStep 4 of 4: starting OpenMates (the first time takes up to 20 minutes)");
+    eprintln!("\nStep 4 of 4: starting OpenMates (the first time takes a few minutes)");
     if let Err(error) = lifecycle("start", &c, flags).and_then(|_| wait_until_ready(&c)) {
         if matches!(error, Error::Cancelled) {
             return Err(error);

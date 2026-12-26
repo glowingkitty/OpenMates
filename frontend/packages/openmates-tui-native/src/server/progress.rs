@@ -1,6 +1,6 @@
 //! Plain-language progress on stderr for long server operations.
 //!
-//! The first start sets up a database and can take 15 to 20 minutes, mostly in
+//! The first start sets up a database and takes several minutes, mostly in
 //! silent Docker commands. [`Step`] names the current work and repeats the
 //! elapsed time, so waiting never looks like a hang (CLI adapter,
 //! `server-management.installation.one-command-running`).
@@ -15,10 +15,9 @@ pub(super) fn phase_text(phase: &str) -> Option<&'static str> {
         "pull" => "Downloading missing parts",
         "build" => "Building the server from source",
         "bootstrap_dependencies" => "Starting the database",
-        "vault_setup" | "vault_full_health" => "Preparing the encrypted key store",
-        "cms_setup" => {
-            "Setting up the database (the longest step, 10 to 20 minutes the first time)"
-        }
+        "vault_setup" => "Preparing the encrypted key store",
+        "vault_full_health" => "Checking the encrypted key store",
+        "cms_setup" => "Setting up the database (the longest step, a few minutes the first time)",
         "cms_full_health" => "Waiting for the database service",
         "start_selected_services" => "Starting OpenMates",
         _ => return None,

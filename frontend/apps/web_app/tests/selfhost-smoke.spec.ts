@@ -119,7 +119,8 @@ test('self-host update completes setup before target email consumers run', async
  expect(fs.existsSync(updateStatusPath), 'the workflow must execute the image update before this spec').toBe(true);
  const updateStatus = JSON.parse(fs.readFileSync(updateStatusPath, 'utf-8'));
  expect(updateStatus.targetImageTag).toBe(tag);
- expect(updateStatus.step).toBe('completion-email');
+ // Without e-mail settings (the visitor's install) the update is complete; nothing waits for a mail.
+ expect(updateStatus.step).toBe('complete');
  expect(updateStatus.runtimeCompletedAt).toBeTruthy();
  const nativeCli = process.env.OPENMATES_NATIVE_CLI_PATH;
  const nativeStateDir = process.env.OPENMATES_NATIVE_STATE_DIR;

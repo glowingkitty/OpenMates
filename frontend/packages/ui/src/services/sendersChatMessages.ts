@@ -1040,7 +1040,7 @@ async function blockSendWithoutConfiguredAiModels(
 		return false;
 	}
 	notificationStore.error(
-		"Server setup incomplete. AI models not set up. Add an AI provider API key in your self-hosted .env file and restart OpenMates."
+		"Server setup incomplete. AI models not set up. To add a key, run this on the server: openmates server ai key openrouter"
 	);
 	if (message.status === "sending") {
 		await chatDB.updateMessageStatus(message.message_id, "failed");

@@ -86,9 +86,12 @@ pm2-runtime start ecosystem.config.cjs &
 directus_pid=$!
 trap 'kill -TERM "$directus_pid" 2>/dev/null || true' INT TERM
 
+# A slow computer needs minutes for the first start. Giving up early would restart
+# the container forever, so wait as long as the health check's start period (10
+# minutes); a process that ended is noticed at once.
 endpoint_status=""
 attempt=0
-while [ "$attempt" -lt 30 ]; do
+while [ "$attempt" -lt 300 ]; do
   if ! kill -0 "$directus_pid" 2>/dev/null; then
     wait "$directus_pid"
     exit 1

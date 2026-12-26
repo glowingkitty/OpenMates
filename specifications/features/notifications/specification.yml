@@ -395,7 +395,8 @@ assertions:
       The first time an event sound actually plays on a device, the client shows
       a one-time in-app notice that explains the sounds and offers one action
       that turns them off immediately. The notice itself makes no sound and is
-      not shown again on that device.
+      not shown again on that device. An error sound does not show it: the
+      notice waits for the next other event sound, so it never covers an error.
     depends_on: [applies_to.gui]
   - id: notifications.sounds.silent-mode
     type: behavior

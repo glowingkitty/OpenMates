@@ -48,7 +48,7 @@ describe('event sounds', () => {
   });
 
   // contract-test: direct surface=gui.web assertions=notifications.sounds.important-events,notifications.sounds.first-cue-opt-out
-  it('stays silent until a user gesture, then plays and shows the notice once', async () => {
+  it('stays silent until a user gesture, then plays, and shows the notice once but never over an error', async () => {
     const { sounds, notice } = await load();
     expect(sounds.playEventCue('error')).toBe('audio_locked');
     expect(notice).not.toHaveBeenCalled();
@@ -58,11 +58,14 @@ describe('event sounds', () => {
     // Earlier module instances keep their gesture listeners; only the current one plays.
     expect(ContextStub.instances.reduce((sum, context) => sum + context.started, 0))
       .toBe(sounds.EVENT_CUE_NOTES.error.length);
-    expect(notice).toHaveBeenCalledTimes(1);
+    expect(notice).not.toHaveBeenCalled();
 
     expect(sounds.playEventCue('notification')).toBe('quiet_window');
     vi.advanceTimersByTime(10_000);
     expect(sounds.playEventCue('notification')).toBe('played');
+    expect(notice).toHaveBeenCalledTimes(1);
+    vi.advanceTimersByTime(10_000);
+    expect(sounds.playEventCue('accepted')).toBe('played');
     expect(notice).toHaveBeenCalledTimes(1);
     expect(localStorage.getItem(sounds.EVENT_SOUND_NOTICE_STORAGE_KEY)).toBe('true');
   });

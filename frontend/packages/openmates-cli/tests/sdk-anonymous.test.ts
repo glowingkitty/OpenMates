@@ -103,6 +103,8 @@ test("automatic keyless mode and explicit free-only mode preserve credential bou
       reply(429, { detail: { code: "budget_exhausted" } });
       await assert.rejects(new OpenMates({ apiUrl, apiKey: "explicit-key", deviceId: "guest" }).apps.web.search({ query: "auth" }), error => error instanceof OpenMatesApiError && !(error instanceof OpenMatesSignupRequiredError));
       assert.equal(requests.length, 4);
+      reply(403, { detail: "Device not approved. Please confirm this device in Settings > Developers > Devices before using the API key." });
+      await assert.rejects(new OpenMates({ apiUrl, deviceId: "guest" }).apps.web.search({ query: "auth" }), /HTTP 403: .*Settings > Developers > Devices/);
     });
   } finally { if (previous === undefined) delete process.env.OPENMATES_API_KEY; else process.env.OPENMATES_API_KEY = previous; }
 });

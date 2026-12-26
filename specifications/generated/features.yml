@@ -27636,8 +27636,8 @@ features:
       e2e_tests:
       - frontend/apps/web_app/tests/sdk-live-work-crud.spec.ts
       key_unit_tests:
-      - packages/openmates-python/tests/test_projects.py
       - packages/openmates-python/tests/test_sdk_anonymous.py
+      - packages/openmates-python/tests/test_projects.py
       - packages/openmates-python/tests/test_sdk_credential_separation.py
       - packages/openmates-python/tests/test_key_wrappers.py
       - packages/openmates-python/tests/test_root_credential_boundary.py

@@ -163,7 +163,7 @@ assertions:
     depends_on: [models.CliCredentialStorage, examples.credential_storage]
   - id: cli.pairing.expiry-upgrade
     type: security
-    must: The CLI stops using paired credentials at the server-enforced absolute session deadline and removes their local session material. Legacy pairing cannot continue through the old protocol; a CLI version that cannot perform the safe pairing flow gives a minimum safe upgrade path and requires fresh login rather than falling back to legacy pairing. Sibling sessions are unaffected.
+    must: The CLI stops using paired credentials at the server-enforced absolute session deadline and removes their local session material. Legacy pairing cannot continue through the old protocol; a CLI version that cannot perform the safe pairing flow gives a minimum safe upgrade path and requires fresh login rather than falling back to legacy pairing. A PIN typed with the space the browser shows, a dash or lower case is accepted. Sibling sessions are unaffected.
     depends_on: [examples.pairing_session]
 
   - id: cli.generated-files.cwd-default

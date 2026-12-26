@@ -6779,6 +6779,7 @@
             "client.Client.set_totp_provider",
             "client.Client.setup_password_account",
             "client.Client.share_chat",
+            "client.Client.signup_server_is_self_hosted",
             "client.Client.start_image_enhance",
             "client.Client.start_monitor",
             "client.Client.start_owned_saved_send",

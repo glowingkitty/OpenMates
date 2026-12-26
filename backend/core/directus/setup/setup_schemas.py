@@ -416,8 +416,9 @@ def wait_for_directus():
     """Wait until Directus is ready and responsive."""
     print('Waiting for Directus to be ready...')
     
-    # Maximum wait time: 2 minutes
-    max_retries = 30
+    # At least 10 minutes, like the health check's start period: the first start
+    # takes longer than two minutes on a slow computer.
+    max_retries = 150
     retry_count = 0
     
     while retry_count < max_retries:
@@ -605,6 +606,25 @@ def check_field_type(token, collection_name, field_name):
         return None, None
     except Exception:
         return None, None
+
+
+def read_existing_fields(token, collection_name):
+    """Every field of a collection from one request, by name; empty when it cannot be read.
+
+    The setup runs on every start and update. Asking per field takes thousands of
+    requests; a field that is missing here is still looked up on its own.
+    """
+    try:
+        response = requests.get(
+            f"{CMS_URL}/fields/{collection_name}",
+            headers={"Authorization": f"Bearer {token}"}
+        )
+        if response.status_code != 200:
+            return {}
+        return {field['field']: field for field in response.json().get('data') or []}
+    except (requests.RequestException, ValueError, KeyError, TypeError) as error:
+        print(f"Could not read the fields of {collection_name} at once: {type(error).__name__}")
+        return {}
 
 
 def primary_field_special(field_type):
@@ -906,13 +926,13 @@ def field_definition(collection_name, field_name, field_config):
     }, is_relation
 
 
-def create_or_update_field(token, collection_name, field_name, field_config, is_system_collection):
+def create_or_update_field(token, collection_name, field_name, field_config, is_system_collection, known=None):
     """
     Creates a new field or updates an existing one (only for system collections).
     For custom collections, only creates missing fields - does not update existing ones
     to preserve user changes.
     """
-    field_exists_flag = field_exists(token, collection_name, field_name)
+    field_exists_flag = known is not None or field_exists(token, collection_name, field_name)
     
     field_data, is_relation = field_definition(collection_name, field_name, field_config)
 
@@ -943,7 +963,10 @@ def create_or_update_field(token, collection_name, field_name, field_config, is_
             # For existing custom collections, if field exists, we skip updating it
             # to preserve any user changes. This is expected behavior.
             # Note: This else block only executes when field exists and it's NOT a system collection
-            existing_type, existing_db_type = check_field_type(token, collection_name, field_name)
+            if known is None:
+                _, existing_db_type = check_field_type(token, collection_name, field_name)
+            else:
+                existing_db_type = (known.get('schema') or {}).get('data_type')
             desired_db_type = map_type(field_config.get('type'), field_config.get('length'))
             force_migrate = field_config.get('force_migrate', False)
             if existing_db_type and existing_db_type.lower() != desired_db_type.lower():
@@ -1188,6 +1211,7 @@ def create_collection_from_config(token, collection_name, collection):
                     if config.get('relation') and not config.get('primary')
                 ]
             elif collection.get('fields'):
+                existing_fields = read_existing_fields(token, collection_name) if exists else {}
                 for field_name, field_config in collection['fields'].items():
                     # Skip primary key fields (handled during collection creation or already exists)
                     if field_config.get('primary'):
@@ -1199,7 +1223,8 @@ def create_collection_from_config(token, collection_name, collection):
                     # For existing custom collections, create_or_update_field will only create
                     # missing fields, not update existing ones (to preserve user changes)
                     is_relation = create_or_update_field(
-                        token, collection_name, field_name, field_config, is_system_collection
+                        token, collection_name, field_name, field_config, is_system_collection,
+                        known=existing_fields.get(field_name)
                     )
                     
                     # If it's a relation field, store it for later processing

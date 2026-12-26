@@ -380,7 +380,7 @@ def _create_new_collection(monkeypatch, refuse_first: bool):
         posted.append(json)
         return FakeResponse(400 if refuse_first and len(posted) == 1 else 200, text="refused")
 
-    def add_single(token, collection, name, config, is_system):
+    def add_single(token, collection, name, config, is_system, known=None):
         single_fields.append(name)
         return bool(config.get("relation"))
 
@@ -413,6 +413,47 @@ def test_new_collection_falls_back_to_single_fields_when_directus_refuses_one(mo
     assert [len(body["fields"]) for body in posted] == [3, 1]
     assert single_fields == ["title", "owner"]
     assert relations == ["owner"]
+
+
+def test_existing_collection_is_checked_with_one_field_request(monkeypatch) -> None:
+    """The setup repeats on every start; asking per field cost thousands of requests."""
+    setup = load_setup_schemas_module()
+    asked: list[str] = []
+    created: list[str] = []
+    fields = [
+        {"field": "id", "schema": {"data_type": "uuid"}},
+        {"field": "title", "schema": {"data_type": "character varying"}},
+        {"field": "note", "schema": None},
+    ]
+
+    def fake_get(url: str, headers: dict[str, str]) -> FakeResponse:
+        path = url.split("/fields/")[1]
+        asked.append(path)
+        return FakeResponse(200, {"data": fields}) if path == "example_items" else FakeResponse(403)
+
+    def fake_post(url: str, json: dict[str, Any], headers: dict[str, str]) -> FakeResponse:
+        created.append(json["field"])
+        return FakeResponse(200)
+
+    monkeypatch.setattr(setup, "collection_exists", lambda *_: True)
+    monkeypatch.setattr(setup, "repair_primary_field_metadata", lambda *_: None)
+    monkeypatch.setattr(setup.requests, "get", fake_get)
+    monkeypatch.setattr(setup.requests, "post", fake_post)
+    monkeypatch.setattr(setup.time, "sleep", lambda _seconds: None)
+    config = {
+        "type": "collection",
+        "fields": {
+            "id": {"type": "uuid", "primary": True},
+            "title": {"type": "string"},
+            "note": {"type": "text"},
+            "added": {"type": "integer"},
+        },
+    }
+
+    assert setup.create_collection_from_config("token", "example_items", config) == (True, False)
+    # The new field is still looked up on its own before it is created.
+    assert asked == ["example_items", "example_items/added"]
+    assert created == ["added"]
 
 
 def test_create_collection_processes_all_top_level_collections(monkeypatch, tmp_path: Path) -> None:

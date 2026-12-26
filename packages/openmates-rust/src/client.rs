@@ -108,6 +108,7 @@ pub mod embed_version;
 pub mod embed_write;
 /// User-made embed versions (`POST /v1/embeds/{id}/user-revisions`).
 pub mod embed_user_revision;
+mod fresh_proof;
 /// The `embed_updated` chat system event: codec, writer, reconcile, grouping.
 pub mod embed_updated_event;
 /// Chat orchestration jobs, events and read bounds (`feature.chat-orchestration`).

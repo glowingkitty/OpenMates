@@ -875,6 +875,9 @@ impl Client {
             self.chat_list_freshness.invalidate();
         }
         if status.as_u16() == 401 && !path.starts_with("/v1/auth/login") {
+            if super::fresh_proof::covers(path) && super::fresh_proof::requested(&mut response).await {
+                return if self.generation == generation { Err(Error::VerificationRequired) } else { Err(Error::Cancelled) };
+            }
             self.note_monitor_http_denial(401, monitor_origin)?;
             if let Some(slot) = settings_http_error.as_mut() { **slot = Some(401); }
             self.forget_session();

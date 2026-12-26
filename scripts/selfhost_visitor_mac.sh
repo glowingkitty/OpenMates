@@ -76,20 +76,9 @@ export PATH="$HOME/.local/bin:$PATH"
 setting() { grep "^$1=" "$HOME/openmates/.env" | head -1 | cut -d= -f2-; }
 email=visitor@example.org
 export OPENMATES_CLI_SIGNUP_PASSWORD="Vs-$(openssl rand -hex 12)-Aa1!"
-export REDISCLI_AUTH="$(setting DRAGONFLY_PASSWORD)"
-fifo=$RUNNER_TEMP/code.fifo; mkfifo "$fifo"
 openmates signup --email $email --username visitor --invite-code "$(setting SELF_HOST_FIRST_INVITE_CODE)" \
-  --skip-2fa true --skip-recovery-key true --yes --json < "$fifo" > "$RUNNER_TEMP/signup.out" 2>&1 &
-signup=$!
-exec 3> "$fifo"
-code=
-for i in {1..60}; do
-  code=$(docker exec -e REDISCLI_AUTH cache redis-cli --no-auth-warning get "email_verification:$email" 2>/dev/null | tr -dc 0-9)
-  [ ${#code} = 6 ] && break
-  sleep 2
-done
-print -u3 -- "$code"; exec 3>&-
-wait $signup; echo "signup exit $?"
+  --skip-2fa true --skip-recovery-key true --yes < /dev/null > "$RUNNER_TEMP/signup.out" 2>&1
+echo "signup exit $?"
 start=$SECONDS
 out=$(openmates chats new "What is 17 times 23?" 2>&1); print -r -- "$out" | tail -15
 echo "TIMING first_answer_s=$((SECONDS - start))"

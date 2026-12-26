@@ -126,17 +126,25 @@ test('self-hosted chat and its text survive a server restart', async () => {
  await page.goto('/');
  await startNewChat(page);
  const prompt = 'Remember this harbour lantern note for after the restart.';
- // Without an AI key the server never accepts the send; only wait until the message is visible.
- await sendMessage(page, prompt, undefined, undefined, 'msg', LIVE_AI ? {} : { waitUntil: 'visible' });
  let reply = '';
  if (LIVE_AI) {
+  await sendMessage(page, prompt);
   const answer = await waitForAssistantMessage(page, { which: 'last', timeout: 240000 });
   reply = ((await answer.textContent()) || '').trim();
+  await expect(page.getByText(prompt).first()).toBeVisible();
  } else {
-  // The CI install has no AI provider key: the attendee must see what to do, not a silent failure.
-  await expect(page.getByText(/AI models not set up/i).first()).toBeVisible({ timeout: 30000 });
+  // The CI install has no AI provider key: the server refuses the send. The visitor must see why
+  // in front of every other notice, with the command that fixes it, and keep the text in the input.
+  const editor = page.getByTestId('message-editor');
+  await editor.click();
+  await page.keyboard.insertText(prompt);
+  await page.getByTestId('composer-send-button').click();
+  const front = page.getByTestId('notification-stack-item').first();
+  await expect(front).toContainText('AI models not set up', { timeout: 30000 });
+  await expect(front).toContainText('openmates server ai key openrouter');
+  await test.info().attach('no-ai-key-notice', { body: await page.screenshot(), contentType: 'image/png' });
+  await expect(editor).toContainText(prompt);
  }
- await expect(page.getByText(prompt).first()).toBeVisible();
  const chatUrl = page.url();
 
  runOpenMatesServer(['restart'], { stdio: 'inherit', timeout: 480000 });

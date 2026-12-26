@@ -2,7 +2,7 @@
 //! host limits, readiness, provider key verdicts, pull retries and final text.
 use super::tests::c;
 use super::*;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 fn flags(pairs: &[(&str, Value)]) -> Flags {
     pairs
@@ -263,15 +263,31 @@ fn install_continues_after_a_killed_command_but_never_takes_a_live_or_npm_lock()
 
     let live = fs::Lock::acquire(dir.path()).unwrap();
     let left_behind = std::fs::read(&marker).unwrap();
-    assert!(fs::Lock::acquire_to_continue(dir.path()).is_err());
+    assert!(fs::Lock::acquire_to_continue(dir.path(), Duration::ZERO).is_err());
     drop(live);
 
     fs::write(&marker, &left_behind, 0o600).unwrap();
     assert!(fs::Lock::acquire(dir.path()).is_err());
-    drop(fs::Lock::acquire_to_continue(dir.path()).unwrap());
+    drop(fs::Lock::acquire_to_continue(dir.path(), Duration::ZERO).unwrap());
     assert!(!marker.exists());
 
     fs::write(&marker, b"4242:0123456789abcdef0123456789abcdef", 0o600).unwrap();
-    assert!(fs::Lock::acquire_to_continue(dir.path()).is_err());
+    // Nobody will release that marker, so this does not wait either.
+    let started = Instant::now();
+    assert!(fs::Lock::acquire_to_continue(dir.path(), Duration::from_secs(60)).is_err());
+    assert!(started.elapsed() < Duration::from_secs(30));
     assert!(marker.exists());
+}
+
+// contract-test: direct surface=cli assertions=server-management.installation.resumable
+#[test]
+fn install_waits_for_the_step_an_interrupted_command_is_finishing() {
+    let dir = private_dir();
+    let live = fs::Lock::acquire(dir.path()).unwrap();
+    let finishing = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(700));
+        drop(live);
+    });
+    drop(fs::Lock::acquire_to_continue(dir.path(), Duration::from_secs(60)).unwrap());
+    finishing.join().unwrap();
 }
