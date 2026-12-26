@@ -17,6 +17,8 @@
 	import { dictation } from './dictation.svelte';
 	import { draftPlace, fieldOpened, goesAlong, inField, keepWords, moveFiles, wordsOf } from './drafts';
 	import { submit } from './send';
+	import { linkDraft, stillFromLink, takeLink } from './linkDraft.svelte';
+	import { startCall } from '../call/api.svelte';
 	import { closesAfterSending } from './closesAfterSending';
 	import { markPrivate, openAt } from './privateDetails.svelte';
 	import PrivateLine from './PrivateLine.svelte';
@@ -102,11 +104,11 @@
 			}
 			el.dataset.att = a.id;
 			if (a.fromDrawing) {
-				ed.prepend(el, document.createTextNode(' '));
+				ed.prepend(el, document.createTextNode('\u00a0'));
 				caretToEnd();
 			} else {
 				insertNode(el);
-				insertNode(document.createTextNode(' '));
+				insertNode(document.createTextNode('\u00a0'));
 			}
 		}
 		refreshEmpty();
@@ -196,7 +198,22 @@
 		};
 	});
 
+	// Words of a link go into the field of a new message only while it is empty.
+	$effect(() => {
+		if (linkDraft.waiting === undefined || draftPlace() !== '') return;
+		const words = takeLink();
+		refreshEmpty();
+		if (!words || !empty || input.attachments.length > 0 || dictation.active) return;
+		ed.focus({ preventScroll: true });
+		caretToEnd();
+		// As typed text: nothing in it is read as markup.
+		document.execCommand('insertText', false, words);
+		linkDraft.shown = words;
+	});
+	const fromLink = $derived(linkDraft.shown !== undefined && draftPlace() === '');
+
 	function onInput(): void {
+		stillFromLink(ed.innerText);
 		input.notSent = null;
 		syncRemoved();
 	}
@@ -265,6 +282,7 @@
 		if (parts.length === 0) return;
 		// The field may be closed, opened again or show another card by the time the message has left.
 		const from = place;
+		if (from === '') linkDraft.shown = undefined;
 		const taken = { html: ed.innerHTML, files: input.attachments.map((a) => a.id) };
 		if (!(await submit(parts, taken))) return;
 		if (closesAfterSending({ samePlace: inField(from), stillOpen: here, empty, dictating: dictation.active })) nav.typing = false;
@@ -272,7 +290,13 @@
 
 	function toggleDictation(): void {
 		if (dictation.active) void dictation.stop();
-		else {
+		else if (fromLink && !visitor.here && stillFromLink(ed.innerText)) {
+			// What the hint above the words says: the sentence is said in a call instead.
+			linkDraft.shown = undefined;
+			ed.textContent = '';
+			close();
+			void startCall();
+		} else {
 			input.dictation = 2;
 			void dictation.start();
 		}
@@ -302,6 +326,8 @@
 				<button type="button" onclick={() => void send()} data-testid="tl-not-sent">{S.notSent}</button>
 			{/if}
 		</p>
+	{:else if fromLink}
+		<p class="checking" data-testid="tl-link-hint">{S.fromLink}</p>
 	{/if}
 	<div class="words">
 		<PrivateMarks />
@@ -338,7 +364,7 @@
 		<button
 			class="chatb"
 			class:rec={dictation.active}
-			aria-label={S.dictate}
+			aria-label={fromLink && !visitor.here ? S.call : S.dictate}
 			aria-pressed={dictation.active}
 			onclick={toggleDictation}
 			data-testid="tl-dictate"><Glyph name="m" size={23} /></button

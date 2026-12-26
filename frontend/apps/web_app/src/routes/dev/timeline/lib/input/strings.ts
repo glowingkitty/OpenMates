@@ -11,6 +11,9 @@ export const S = {
 	send: 'Send',
 	dictate: 'Dictate',
 	placeholder: 'Write something',
+	/** Above the beginning of a message that a link brought along. */
+	fromLink: 'Finish the sentence, or tap the microphone and say it.',
+	call: 'Call',
 	message: 'Message',
 	plus: { photo: 'Photo', camera: 'Camera', file: 'File', sketch: 'Sketch', screen: 'Screen' },
 	model: {

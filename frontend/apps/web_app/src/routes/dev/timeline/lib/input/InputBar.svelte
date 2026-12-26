@@ -23,6 +23,7 @@
 	import { input, showToast, addAttachment } from './inputState.svelte';
 	import { dictation } from './dictation.svelte';
 	import { moveFiles } from './drafts';
+	import { dropLink } from './linkDraft.svelte';
 	import { handDrawingToField } from '../draw/handoff';
 	import { loadQuery } from '../shell/urlState';
 	import { startCall } from '../call/api.svelte';
@@ -60,6 +61,7 @@
 		// A call belongs to an account.
 		if (visitor.here) return dictate(2);
 		input.plusOpen = false;
+		dropLink();
 		void startCall();
 	}
 

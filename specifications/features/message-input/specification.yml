@@ -296,6 +296,16 @@ assertions:
   depends_on:
   - models.EmbedInputState
   - examples.quick_attachments
+- id: message-input.drafts.from-link
+  type: security
+  must: In the timeline interface a link `#new-message=<text>` opens the empty field of a new message with this
+    beginning, the caret behind it and a hint above it. Only a plain sentence of at most 200 characters is taken
+    (letters, digits, spaces and ordinary punctuation); a link with any other sign is refused as a whole, so that
+    nothing in it is markup, a mention, a command, an address or a file. It is never sent by itself, never replaces
+    words or files that are already in the field, and leaves the address once it was read. The microphone starts a
+    normal call and the untouched beginning goes away; a signed-out visitor, who has no calls, dictates after it.
+  depends_on:
+  - examples.drafts
 - id: message-input.drafts.preview-persistence
   type: behavior
   must: Meaningful text or embed content updates draft state against the current or temporary chat id; after blur,

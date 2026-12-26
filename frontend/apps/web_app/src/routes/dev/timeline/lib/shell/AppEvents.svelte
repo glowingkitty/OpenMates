@@ -19,6 +19,7 @@
 	import { closeResultMenu, mayDownload, maySave, resultMenu } from '../chat/resultMenu.svelte';
 	import { nav } from '../core/nav.svelte';
 	import { showToast } from '../input/inputState.svelte';
+	import { readLink } from '../input/linkDraft.svelte';
 	import { prefillOutput, prefillWords } from '../input/prefill';
 	import { follow, openProject, openSettings, runTargetOf, targetOf } from './links';
 	import { watchMenuScroll, type MenuScroll } from './menuScroll';
@@ -62,6 +63,7 @@
 	}
 
 	function onHash(): void {
+		if (readLink(location.hash)) return;
 		const target = targetOf(location.hash);
 		if (!target) return;
 		// Taken out of the address, so that the same link works a second time.
@@ -110,6 +112,7 @@
 		);
 		on<{ text: string }>(window, 'docsMessagePrefill', ({ text }) => prefillWords(text));
 		on<{ output?: string }>(window, 'codeRunOutputFollowup', ({ output }) => prefillOutput(output ?? ''));
+		readLink(location.hash);
 		window.addEventListener('hashchange', onHash);
 		document.addEventListener('click', onLink, true);
 		window.addEventListener('keydown', onKey, true);
