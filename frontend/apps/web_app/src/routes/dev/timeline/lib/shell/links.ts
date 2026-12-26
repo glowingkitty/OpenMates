@@ -97,6 +97,8 @@ export function follow(target: Target): void {
 	} else if (target.kind === 'pair') {
 		// The person still presses "allow" and passes the second check on that page; nothing is allowed here.
 		pendingPairToken.set(target.token);
+		// The pairing is no longer pending in this tab: the forced sign-out for a missing key applies again.
+		if (sessionStorage.getItem('pendingDeepLink')?.startsWith('#pair=')) sessionStorage.removeItem('pendingDeepLink');
 		openSettings('account/security/sessions/confirm-pair');
 	} else if (target.kind === 'workflow') go({ view: 'workflow', workflowId: target.id, workflowTab: 'steps', open: null });
 }

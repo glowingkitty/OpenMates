@@ -60,7 +60,10 @@ describe('the pairing link', () => {
 	// contract-test: tooling
 	it('names the token, in capitals, and follows to the confirmation page without allowing anything', () => {
 		expect(targetOf('#pair=a3fx9k')).toEqual({ kind: 'pair', token: 'A3FX9K' });
+		const store = new Map<string, string>([['pendingDeepLink', '#pair=A3FX9K']]);
+		vi.stubGlobal('sessionStorage', { getItem: (k: string) => store.get(k) ?? null, removeItem: (k: string) => store.delete(k) });
 		follow({ kind: 'pair', token: 'A3FX9K' });
+		expect(store.has('pendingDeepLink')).toBe(false);
 		expect(h.setPair).toHaveBeenCalledWith('A3FX9K');
 		expect(h.go).toHaveBeenCalledWith({ view: 'settings', open: null }, expect.anything());
 	});
