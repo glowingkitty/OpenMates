@@ -1,6 +1,7 @@
 // contract-test-file: tooling
 import { describe, expect, it } from 'vitest';
 import { fitBox, readable } from './fitBox';
+import { linesOf } from './fitText';
 
 const plain = (text: string) => text.replaceAll('­', '');
 
@@ -14,6 +15,14 @@ describe('letters that stay easy to read', () => {
 		expect(size).toBeGreaterThanOrEqual(11);
 		expect(text).toContain('­');
 		expect(plain(text)).toBe(word);
+	});
+	it.each(['8,848.86 m', '384,400 km', '40 minutes', '1 234 567 km²'])('keeps the unit of %s on the line of the number', (text) => {
+		for (const [most, width, height, easy] of [[56, 236, 150, 28], [76, 316, 150, 32], [22, 98, 80, 13], [88, 376, 330, 40], [32, 150, 130, 16]]) {
+			const { text: drawn, size } = fitBox(text, most, width, height, easy);
+			expect(drawn).toBe(text.replaceAll(' ', '\u00a0'));
+			expect(linesOf(text, size, width)).toBe(1);
+			expect(size).toBeGreaterThanOrEqual(easy / 2);
+		}
 	});
 	it('sets a very long title on two lines, large in every size', () => {
 		const word = 'Wärmepumpenaußeneinheiten';

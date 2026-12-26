@@ -151,7 +151,8 @@ Routing of what the user says or types: a card's chat is open -> `sendToCard`; o
 
 ## Card details before the back end is on
 
-State: running when the chat is processing (`processingChatIds`, `aiTypingByChatStore`),
+State: running when the chat is processing (`processingChatIds`, `aiTypingByChatStore`; the server is
+asked again when the finished answer is already here, `data/stillWorking.ts`),
 needs-you only from a real stored question, else done. Picture: newest visual embed of the
 chat found on this device, else project icon and title. Line: stored line, else nothing.
 "Chats that exist already show their newest result, or the project icon and the title.
@@ -177,7 +178,8 @@ Nothing is made up."
 - While an answer is made: the question as the person's message, until its picture is there. A
   finished answer without one: what it made or found itself, such as a table, or what the device can
   draw of it (a big number, steps, a yes or no), else its beginning as a message of OpenMates,
-  never a list of points on paper. The title stands below the picture, never in it. Never a stand-in picture.
+  never a list of points on paper. It does so at once when the answer was there before the page was
+  opened, also while its picture is still on its way. A number and its unit stay on one line. The title stands below the picture, never in it. Never a stand-in picture.
 
 ## Rules
 

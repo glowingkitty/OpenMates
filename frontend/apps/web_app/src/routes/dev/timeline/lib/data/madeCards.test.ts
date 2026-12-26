@@ -10,7 +10,9 @@ const h = vi.hoisted(() => ({
 	embed: { key: 'code-application', status: 'finished', shot: false },
 	question: 'Build me a focus timer',
 	/** Whether a picture for the answer is asked for, and how that ends. */
-	coming: undefined as Promise<boolean> | undefined
+	coming: undefined as Promise<boolean> | undefined,
+	/** When the answer was written, in seconds. */
+	at: undefined as number | undefined
 }));
 
 vi.mock('@repo/ui', () => ({
@@ -53,7 +55,7 @@ vi.mock('./chatContent', () => ({
 			{ role: 'user', content: 'Hello' },
 			{ role: 'assistant', content: 'Hello, what can I do?' },
 			{ role: 'user', content: h.question },
-			{ role: 'assistant', content: 'It counts 25 minutes.' }
+			{ role: 'assistant', content: 'It counts 25 minutes.', at: h.at }
 		]
 	}),
 	ownMessages: async () => ({ messages: ['Hello', h.question], whole: true }),
@@ -107,6 +109,7 @@ describe('the card of something that was made', () => {
 		vi.stubGlobal('Image', class { src = ''; decode = async () => undefined; });
 		h.kept.clear();
 		h.coming = undefined;
+		h.at = undefined;
 		h.embed = { key: 'code-application', status: 'finished', shot: false };
 	});
 	afterEach(() => vi.unstubAllGlobals());
@@ -150,6 +153,23 @@ describe('the card of something that was made', () => {
 		h.coming = undefined;
 		end(false);
 		await vi.waitFor(() => expect(pictureOf(card)?.drawn, 'drawn only when no picture comes').toBeDefined());
+	});
+
+	it('begins an answer from before a reload while its picture is on its way, never the question', async () => {
+		h.embed = { key: 'web-website', status: 'finished', shot: false };
+		h.at = 1;
+		let end: (made: boolean) => void = () => undefined;
+		h.coming = new Promise((resolve) => (end = resolve));
+		vi.resetModules();
+		const { nearScreen, pictureOf, questionNow } = await import('./cardPictures.svelte');
+		nearScreen({ parentElement: null } as HTMLElement, card);
+		await vi.waitFor(() => expect(pictureOf(card)?.drawn, 'what the device draws by itself').toMatchObject({ layout: 'number', heading: 'It counts' }));
+		expect(questionNow(card)).toBeUndefined();
+		expect(h.kept.get('timer'), 'looked for again after another reload').toMatchObject({ awaits: true });
+		h.coming = undefined;
+		h.kept.set('timer', { drawn: { layout: 'results', heading: 'Made' }, answer: undefined });
+		end(true);
+		await vi.waitFor(() => expect(pictureOf(card)?.drawn?.heading).toBe('Made'));
 	});
 
 	it.each(['docs-doc', 'code-code', 'app:maps:search'])('asks for none when the answer has %s', async (key) => {

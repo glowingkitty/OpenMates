@@ -38,6 +38,7 @@ import { firstMessage } from './firstMessage';
 import { AWAY_MS, freshAfter, movedOn } from './fresh';
 import { T } from '../timeline/strings';
 import { readCardDetails } from './cardMetaState';
+import { watchWorking } from './stillWorking';
 import { noteLooks, reportNameless, type LookResult } from './nameFault';
 import { forgetAnswered, hasUnsent, onUnsentChange } from './unsent.svelte';
 
@@ -631,6 +632,7 @@ export function startTimeline(): () => void {
 	const offRunning = runningChatIds.subscribe((ids) => {
 		running = new Set(ids);
 		for (const id of ids) hasRun.add(id);
+		watchWorking(ids);
 		rebuild();
 	});
 	const offUnsent = onUnsentChange(rebuild);
@@ -689,6 +691,7 @@ export function startTimeline(): () => void {
 		started = false;
 		run++;
 		offRunning();
+		watchWorking(new Set());
 		offUnsent();
 		offMovingOn();
 		offTeam();

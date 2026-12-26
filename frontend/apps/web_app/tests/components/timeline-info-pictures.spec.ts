@@ -99,6 +99,17 @@ test('words of the usual length stand whole on the small cards', async ({ page }
 			.map((el) => `${el.closest<HTMLElement>('[data-testid=tl-info]')?.dataset.template} ${el.closest<HTMLElement>('[data-size]')?.dataset.size}: ${el.textContent}`)
 	);
 	expect(cut).toEqual([]);
+	// A number and its unit stand on one line, in all four sizes.
+	const heights = await page.evaluate(() =>
+		[...document.querySelectorAll<HTMLElement>('[data-template=number] .ip-big')]
+			.filter((el) => el.textContent?.replace(/\s/g, ' ') === '8,848.86 m')
+			.map((el) => {
+				const range = document.createRange();
+				range.selectNodeContents(el);
+				return new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+			})
+	);
+	expect(heights).toEqual([1, 1, 1, 1]);
 	// Nothing runs to the edge: the words of a fact and of a verdict keep a margin above and below, too.
 	const close = await page.evaluate(() =>
 		[...document.querySelectorAll<HTMLElement>('[data-template=fact][data-size=card], [data-template=yesno][data-size=card]')].flatMap((root) => {

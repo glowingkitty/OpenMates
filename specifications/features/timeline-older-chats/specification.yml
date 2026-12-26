@@ -224,8 +224,8 @@ assertions:
     another needed field it refuses the picture. The log names the rule and the field, never words or numbers of the chat.
     While a new answer is made, and until its picture is there, the card
     shows the question as a message of
-    the person. The question stands there only while an answer is made. When no picture comes, and on a device that does
-    not have it, a finished answer shows what it made or found itself, such as its table, or the picture the
+    the person. The question stands there only while an answer is made. When no picture comes, on a device that does
+    not have it, and after a reload for as long as the picture is still on its way, a finished answer shows what it made or found itself, such as its table, or the picture the
     device draws of it without asking, which is one big number, steps to follow or a yes or no, else the beginning of the
     answer as a message of OpenMates, never a list of its points on paper. A table on a card has fewer rows or columns
     rather than cut words. A mere thank-you leaves the picture the chat

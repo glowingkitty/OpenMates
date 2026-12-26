@@ -25,11 +25,19 @@ export function readable(text: string, most: number, width: number, least: numbe
 	return { text: parts.text, size: fit(parts.seen, most, width, lines, least) };
 }
 
+/** A number with its unit and nothing else: "8,848.86 m", "40 minutes". */
+const MEASURE = /^[^\p{L}\d]{0,2}\d[\d.,\s]*[\p{L}°%€$£/²³]{1,12}$/u;
+
 /**
  * The largest letters, up to `most`, with which a text fits both the width and the height of its
  * place. Below `easy` a long word goes on two lines.
  */
 export function fitBox(text: string, most: number, width: number, height: number, easy: number): Fitted {
+	if (MEASURE.test(text.trim())) {
+		// The unit never stands alone on a second line; the letters get smaller instead.
+		const size = Math.min(fit(text.trim(), most, width, 1, 1), Math.floor((height / BIG_LINE) * 2) / 2);
+		if (size >= easy / 2) return { text: text.trim().replace(/\s+/g, '\u00a0'), size };
+	}
 	let seen = text;
 	let drawn = text;
 	let size = fit(text, most, width, Infinity, 1);

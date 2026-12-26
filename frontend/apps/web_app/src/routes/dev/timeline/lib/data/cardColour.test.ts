@@ -31,7 +31,7 @@ vi.mock('./chatContent', () => ({
 	hiddenNames: async () => (text: string) => text,
 	latestMessages: async () => ({
 		version: 1,
-		messages: [{ role: 'user', content: 'What do I need?' }, ...(h.there ? [{ role: 'assistant', content: h.answer || '- White paint\n- Red tiles\n- An oak worktop', id: h.answer ? 'later' : 'answer', at: h.answer ? 200 : 100 }] : [])]
+		messages: [{ role: 'user', content: 'What do I need?' }, ...(h.there ? [{ role: 'assistant', content: h.answer || '- White paint\n- Red tiles\n- An oak worktop', id: h.answer ? 'later' : 'answer', at: h.answer ? 4_000_000_200 : 4_000_000_100 }] : [])]
 	}),
 	ownMessages: async () => ({ messages: ['What do I need?'], whole: true }),
 	queued: (run: () => Promise<unknown>) => run()
@@ -120,7 +120,7 @@ describe('the colour of a card', () => {
 
 describe('the picture asked for a new answer', () => {
 	const info = { template: 'fact', about: 'The kitchen', answer: 'Oak' };
-	const made = { drawn: { layout: 'results', info }, answer: 'answer', answerAt: 100, tint: 'x' } as unknown as KeptPicture;
+	const made = { drawn: { layout: 'results', info }, answer: 'answer', answerAt: 4_000_000_100, tint: 'x' } as unknown as KeptPicture;
 
 	beforeEach(() => {
 		vi.stubGlobal('IntersectionObserver', Near);
@@ -205,7 +205,7 @@ describe('the picture asked for a new answer', () => {
 		next.show(one);
 		await vi.waitFor(() => expect(h.kept.get('paint'), 'kept for the new version').not.toBe(made));
 		expect((await import('./cardPictures.svelte')).pictureOf(one)?.drawn?.info).toEqual(info);
-		expect(h.kept.get('paint')).toMatchObject({ answer: 'answer', answerAt: 100 });
+		expect(h.kept.get('paint')).toMatchObject({ answer: 'answer', answerAt: 4_000_000_100 });
 		h.current = true;
 	});
 

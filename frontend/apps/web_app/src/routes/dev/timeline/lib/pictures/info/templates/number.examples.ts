@@ -38,6 +38,16 @@ export const rice: NumberInfo = {
 	emoji: '🍚'
 };
 
+/** The unit stays on the line of the number, also beside a symbol. */
+export const tightUnit: NumberInfo = {
+	template: 'number',
+	lang: 'en',
+	title: 'Height of Mount Everest',
+	value: '8,848.86 m',
+	text: '29,031.7 feet above sea level',
+	emoji: '🏔️'
+};
+
 /** In the order of time: the number that was asked for is the last one. */
 export const tightMonths: NumberInfo = {
 	template: 'number',

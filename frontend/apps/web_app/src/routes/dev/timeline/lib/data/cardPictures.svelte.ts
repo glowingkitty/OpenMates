@@ -48,6 +48,8 @@ const NEAR = '200% 0px';
 const KEEP_AWAY = 24;
 /** Messages already on this device that are searched for a real visual. */
 const WINDOW = 30;
+/** When this page was opened, in seconds. */
+const OPENED = Date.now() / 1000;
 /** Embeds one search may ask the server for; further ones are read from this device only. */
 const ASK_EMBEDS = 8;
 /** Registry name of a search for pictures. */
@@ -566,10 +568,19 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 			if (!missing) settle();
 			return;
 		}
-		/** True while a picture for the new answer is on its way: until then the question stands there. */
+		/**
+		 * True while a picture for the new answer is on its way: until then the question stands there. An
+		 * answer that was there before this page was opened begins on the card meanwhile.
+		 */
 		const waits = async (): Promise<boolean> => {
 			const coming = e.running || noAnswer ? undefined : answerPictureComing(chatId, latest.messages, named, nextTint(e.card, chatId));
 			if (!coming) return false;
+			const begins = !answered && newest && (newest.at ?? Infinity) < OPENED ? cardAnswer([wordsOf(named(newest.content))].filter(Boolean), chatId) : undefined;
+			if (says(begins)) {
+				useDrawn(begins, true);
+				lookAfter(chatId, coming);
+				return true;
+			}
 			asks = true;
 			await showQuestion();
 			if (gone()) return true;
