@@ -219638,7 +219638,7 @@ assertions:
     current_direct_proof: false
   video-call.audio.intentional-interruption:
     specification: feature.video-call@33
-    fingerprint: 104ec47fa082535cc7f4eae90b14006f30449277992598e71dacd9e223f58e1b
+    fingerprint: 2734f01792c2d98d4bc0b22da853fc7a7ed02ebf07b902d6d92706ea20baca1c
     direct_tests:
     - &id27576
       path: backend/tests/test_assistant_speech_call_lifecycle.py
@@ -223015,7 +223015,7 @@ assertions:
     current_direct_proof: false
   video-call.waiting.spoken-intent-and-merge:
     specification: feature.video-call@33
-    fingerprint: e5310339fe4b0d12eaff8eae0a4dfc048a23641f201bc58bf775345df85ec2f9
+    fingerprint: f2dad5a6a08ea77165b8ec2b14cb2cf5036cc3d1dadc8f8297ff3aab1082f97a
     direct_tests:
     - &id28024
       path: frontend/apps/web_app/tests/components/voice-call-bar.spec.ts
@@ -223062,7 +223062,7 @@ assertions:
     - &id28012
       path: backend/tests/test_voice_call_protocol.py
       line: 2144
-      name: test_a_question_ends_a_spoken_wait
+      name: test_a_question_to_somebody_else_does_not_end_a_spoken_wait
       surface: rest_api
     - &id28013
       path: backend/tests/test_voice_call_protocol.py
@@ -223097,17 +223097,17 @@ assertions:
     - &id28019
       path: backend/tests/test_voice_call_waiting.py
       line: 55
-      name: test_a_request_ends_a_spoken_wait_and_takes_the_held_words_along
+      name: test_a_question_during_a_wait_stays_held_until_the_caller_is_back
       surface: rest_api
     - &id28020
       path: backend/tests/test_voice_call_waiting.py
-      line: 69
+      line: 66
       name: test_a_return_that_carries_a_request_is_answered
       surface: rest_api
     - &id28021
       path: backend/tests/test_voice_call_waiting.py
-      line: 78
-      name: test_a_second_hold_keeps_its_words_and_the_hold_button_holds_requests
+      line: 77
+      name: test_a_second_hold_keeps_its_words
       surface: rest_api
     - &id28022
       path: backend/tests/test_voice_pause_decision.py

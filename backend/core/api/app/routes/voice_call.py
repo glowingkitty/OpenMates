@@ -1518,7 +1518,7 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                         await send({"type": "transcript.discarded", "call_id": call_id,
                                     "message_id": current.message_id, "reason": "waiting"})
                         current = None
-                    await waiting.set_active(event["active"], send=send, call_id=call_id, pending_text=pending, hard=True)
+                    await waiting.set_active(event["active"], send=send, call_id=call_id, pending_text=pending)
                 elif kind == "audio_stream_end":
                     audio.end()
                     listening = False

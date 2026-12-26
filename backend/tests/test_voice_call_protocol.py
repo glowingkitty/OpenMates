@@ -2141,16 +2141,16 @@ def _content_check(decisions):
 
 
 # contract-test: supporting surface=rest_api assertions=video-call.waiting.spoken-intent-and-merge
-async def test_a_question_ends_a_spoken_wait(runtime, monkeypatch):
+async def test_a_question_to_somebody_else_does_not_end_a_spoken_wait(runtime, monkeypatch):
     monkeypatch.setattr(route, "_complete", _content_check({
-        "Wait please.": ("wait", "nothing"), "What are you working on?": ("none", "request")}))
+        "Wait please.": ("wait", "nothing"), "Did you lock the door?": ("none", "request")}))
     socket, provider, _ = await runtime.start()
     await _say(provider, "Wait please.")
     await socket.event("waiting")
-    await _say(provider, "What are you working on?")
-    final = await socket.until(lambda _: next(iter(socket.finals()), None))
-    assert final["text"] == "What are you working on?"
-    assert [event["active"] for event in socket.sent if event["type"] == "waiting"] == [True, False]
+    await _say(provider, "Did you lock the door?")
+    await socket.until(lambda events: sum(event["type"] == "transcript.discarded" for event in events) == 2)
+    assert not socket.finals()
+    assert [event["active"] for event in socket.sent if event["type"] == "waiting"] == [True]
 
 
 # contract-test: supporting surface=rest_api assertions=video-call.waiting.spoken-intent-and-merge

@@ -614,10 +614,10 @@ waiting_merge:
   given: Jonas asked in a call for a pancake recipe for two eggs.
   when: He says "no wait, for six eggs" and the words arrive misheard.
   then: The call does not wait. The sentence is answered like any other.
-- id: question-ends-the-wait
+- id: question-to-somebody-else-keeps-the-wait
   given: Maya said "wait please" and the call is waiting.
-  when: She asks "what are you working on?".
-  then: The wait is over and her question is answered.
+  when: She asks somebody in the room "did you lock the door?".
+  then: The call keeps waiting and answers nothing until she says that she is back.
 - id: repeat-last-answer
   given: Maya missed the assistant's last spoken answer.
   when: She says "sorry, can you say that again?".

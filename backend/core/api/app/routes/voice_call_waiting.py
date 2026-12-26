@@ -11,8 +11,8 @@ The intent comes from the existing completion decision (`none|wait|resume|
 repeat`) and so does what the words carry besides it; this module never
 inspects words itself.
 
-A request the caller says while a spoken hold lasts ends it. Only the hold button
-and typing (`hard`) keep holding whatever is said.
+Only the caller's return ends a hold. A request alone does not: the decision cannot
+tell a question to somebody else in the room from one to the assistant.
 """
 from __future__ import annotations
 
@@ -34,8 +34,6 @@ class VoiceWaiting:
 
     active: bool = False
     held: list[str] = field(default_factory=list)
-    # Set by the client (hold button, typing, file picker): only the client ends it.
-    hard: bool = False
 
     def _hold(self, text: str) -> None:
         text = text.strip()
@@ -51,9 +49,8 @@ class VoiceWaiting:
 
     async def set_active(self, active: bool, *, send: Send, call_id: str, pending_text: str = "",
                          clip: dict[str, object] | None = None, categorized: bool = False,
-                         hard: bool = False, silent: bool = False) -> bool:
+                         silent: bool = False) -> bool:
         """Enter or leave waiting; `pending_text` is unsent speech to keep. `silent` plays no line."""
-        self.hard = active and (hard or self.hard)
         if active == self.active:
             return False
         self.active = active
@@ -88,9 +85,6 @@ class VoiceWaiting:
         if intent == "repeat":
             await send({"type": "repeat_last_answer", "call_id": call_id})
             return "repeat", text
-        if self.active and not self.hard and content == "request":
-            # The answer itself says that the wait is over.
-            await self.set_active(False, send=send, call_id=call_id, silent=True)
         if self.active:
             self._hold(text)
             return "waiting", text
