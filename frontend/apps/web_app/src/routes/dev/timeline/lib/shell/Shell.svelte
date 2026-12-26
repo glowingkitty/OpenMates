@@ -13,6 +13,7 @@
 	import Glyph from '../core/Glyph.svelte';
 	import { session, askLogin, boot, loginSucceeded } from './session.svelte';
 	import { leaveTimeline } from './deviceChoices';
+	import { startBackgroundParts } from './appStart';
 	import { readUrl, writeUrl, pending, type Overrides } from './urlState';
 	import { projectList } from '../data/projectList.svelte';
 	import { timeline } from '../data/cards.svelte';
@@ -124,6 +125,11 @@
 	// Next and For you may ask the server for something new, so they wait until it knows the person.
 	$effect(() => {
 		if (session.phase === 'signedIn' && session.confirmed) stopParts ??= startParts();
+	});
+
+	// The app's background parts (job runners, relays, expiry) start once the person is confirmed, after the first screen.
+	$effect(() => {
+		if (session.phase === 'signedIn' && session.confirmed) return untrack(startBackgroundParts);
 	});
 
 	// Load-only deep-link requests that need real data first.

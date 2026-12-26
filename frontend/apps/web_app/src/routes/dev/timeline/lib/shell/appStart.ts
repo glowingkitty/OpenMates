@@ -47,3 +47,27 @@ export function startScreenShown(state: typeof Session): void {
 	const signedIn = state.phase === 'signedIn';
 	requestAnimationFrame(() => requestAnimationFrame(() => reportNativeStartScreen({ signedIn, hasChats: signedIn })));
 }
+
+let backgroundStarted = false;
+
+/**
+ * The background parts of the app (job runners for tasks, memories, chat orchestration and project
+ * files, remote commands and their relays, memory expiry, log collection, tracing, test hooks) hang on
+ * the app's `initializeApp`. They start once, when the sign-in is confirmed and the screen has been
+ * drawn and the browser is idle, so they never add to the first load; the runners remove themselves
+ * when the person logs out. Returns what cancels a start that has not happened yet.
+ */
+export function startBackgroundParts(): () => void {
+	if (backgroundStarted) return () => undefined;
+	const run = (): void => {
+		if (backgroundStarted) return;
+		backgroundStarted = true;
+		void import('@openmates/ui/src/app').then(({ initializeApp }) => initializeApp({ skipAuthInitialization: true }));
+	};
+	if (typeof requestIdleCallback === 'function') {
+		const id = requestIdleCallback(run, { timeout: 3000 });
+		return () => cancelIdleCallback(id);
+	}
+	const id = setTimeout(run, 1000);
+	return () => clearTimeout(id);
+}

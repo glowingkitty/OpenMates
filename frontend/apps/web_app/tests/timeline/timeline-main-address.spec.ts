@@ -9,6 +9,7 @@ export {};
 import type { Page } from '@playwright/test';
 
 const { test, expect } = require('../helpers/cookie-audit');
+const { loginToTestAccount } = require('../helpers/chat-test-helpers');
 
 const base = () => process.env.PLAYWRIGHT_TEST_BASE_URL || '';
 
@@ -114,4 +115,14 @@ test('a public event link without a key shows the event to a visitor and stays t
 	// playwright-determinism: allow - the page must stay put for a while, no later page state to wait for
 	await page.waitForTimeout(3_000);
 	expect(new URL(page.url()).pathname).toMatch(/^\/events\//);
+});
+
+// contract-test: tooling
+test('after sign-in the background parts of the app start, after the first screen', async ({ page }) => {
+	test.setTimeout(240_000);
+	await loginToTestAccount(page);
+	await page.goto('/');
+	await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 90_000 });
+	// initializeApp installs the debug helpers together with the job runners and relays.
+	await page.waitForFunction(() => typeof (window as unknown as { debug?: unknown }).debug === 'function', undefined, { timeout: 60_000 });
 });
