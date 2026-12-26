@@ -40,6 +40,7 @@
 	import ChatPicture from './ChatPicture.svelte';
 	import { embedIdsOf, wordsOf, type CardResult } from '../card/result';
 	import { lookOf, type EmbedLook } from './embedLook';
+	import { SentPictures } from './sentPictures.svelte';
 	import { askedWords, expectedAbove, expectedDrawn, namesEmbed, picturesOf, shownWords, writtenEmbeds } from './words';
 
 	let {
@@ -265,9 +266,21 @@
 	/** What really stands above an answer, once its picture is made; empty for its words. */
 	let above = $state.raw<Record<string, string>>({});
 	/** Pictures by message id: those a person sent, and those of an answer besides the one above it. */
+	const sent = new SentPictures();
+	$effect(() => {
+		void thread.embedTick;
+		let current = true;
+		const asked = thread.messages.filter((m) => m.role === 'user').map((m) => m.content);
+		untrack(() => sent.look(asked, thread.chatId ?? undefined, () => current));
+		return () => (current = false);
+	});
 	const pictures = $derived.by(() => {
 		const found: Record<string, string[]> = {};
 		for (const m of thread.messages) {
+			if (m.role === 'user') {
+				found[m.id] = sent.of(m.content).pictures;
+				continue;
+			}
 			const ids = picturesOf(m.content);
 			const taken = m.role === 'assistant' && m.id !== beside ? (above[m.id] ?? expectedAbove(m.content, pictured[m.id])) : undefined;
 			found[m.id] = ids.filter((id) => id !== taken);
@@ -690,6 +703,7 @@
 		{#each pictures[m.id] ?? [] as embedId (embedId)}
 			<ChatPicture
 				{embedId}
+				chatId={thread.chatId ?? undefined}
 				tick={thread.embedTick}
 				glideName={glides && openedPicture === embedId ? cardName(card.id, 'open') : undefined}
 				onOpen={onMessagePicture}
@@ -717,7 +731,7 @@
 
 	{#snippet row({ id, message: m, place: isPlace }: Item)}
 		{#if m?.role === 'user'}
-			{@const said = askedWords(m.content)}
+			{@const said = askedWords(sent.of(m.content).words)}
 			{@const hidden = hiddenIn(m, namesFrom([m])(said))}
 			<div class="bubble-me" class:sizing={m.id === sizing} style:--w="{width}px" class:shows={pictures[m.id]?.length > 0} data-testid="tl-msg-user" use:onlyTells>
 				{@render messagePictures(m)}

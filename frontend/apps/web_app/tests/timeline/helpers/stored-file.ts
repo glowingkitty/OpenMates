@@ -15,9 +15,9 @@ export interface StoredFile {
 	fields: Record<string, unknown>;
 }
 
-/** Encrypts one picture; `size` in its own pixels. */
-export function storedPicture(picture: Buffer, size: { width: number; height: number }): StoredFile {
-	const [aesKey, nonce, key] = [randomBytes(32), randomBytes(12), `test/${randomUUID()}-preview.png`];
+/** Encrypts one picture; `size` in its own pixels. `like`: another file of the same result, whose key it shares. */
+export function storedPicture(picture: Buffer, size: { width: number; height: number }, like?: StoredFile): StoredFile {
+	const [aesKey, nonce, key] = [like ? Buffer.from(String(like.fields.aes_key), 'base64') : randomBytes(32), randomBytes(12), `test/${randomUUID()}-preview.png`];
 	const cipher = createCipheriv('aes-256-gcm', aesKey, nonce);
 	const body = Buffer.concat([cipher.update(picture), cipher.final(), cipher.getAuthTag()]);
 	const file = { s3_key: key, format: 'png', ...size };

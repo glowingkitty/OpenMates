@@ -15,12 +15,13 @@
  * no server list behind them.
  */
 import { get } from 'svelte/store';
+import { locale } from 'svelte-i18n';
 import { chatDB, chatSyncService, userProfile, websocketStatus, phasedSyncState, type Chat } from '@repo/ui';
 import { isLegalChat, isPublicChat } from '@repo/ui/demo_chats';
 import { activeTeamId } from '@openmates/ui/src/stores/teamStore';
 import { runningChatIds } from '@openmates/ui/src/stores/chatActivityStore';
 import { chatMetadataCache, CHAT_METADATA_KEY_READY_EVENT } from '@openmates/ui/src/services/chatMetadataCache';
-import { knownMentionProjectName, loadFirstMessageDisplayTitle } from '@openmates/ui/src/services/chatFirstMessageTitle';
+import { knownMentionProjectName, loadFirstMessageDisplayTitle, resolveMentionProjectNames } from '@openmates/ui/src/services/chatFirstMessageTitle';
 import { firstMessageDisplayTitle } from '@openmates/ui/src/utils/chatDisplayTitle';
 import { anonymousChatStorage } from '@openmates/ui/src/services/anonymousChatStorage';
 import { hiddenChatService } from '@openmates/ui/src/services/hiddenChatService';
@@ -34,6 +35,7 @@ import { dayKeyOf, dayLabel } from './days';
 import { inSteps, stillGood } from './cardsKept';
 import { isSilent } from './cardsSilent';
 import { hasStandIn, withHiddenWords } from './cardName';
+import { sentName, titleParts } from './titleWords';
 import { firstMessage } from './firstMessage';
 import { AWAY_MS, freshAfter, movedOn } from './fresh';
 import { T } from '../timeline/strings';
@@ -173,6 +175,11 @@ async function firstWordsOf(chatId: string): Promise<string | null> {
 		// Asked before the title is made: the app remembers a title for the whole visit.
 		const first = (await chatDB.getMessagesForChat(chatId)).find((message) => message.role === 'user');
 		if (typeof first?.content === 'string' && UNREADABLE.has(first.content)) return null;
+		const { words: said, sent } = titleParts(typeof first?.content === 'string' ? first.content : '');
+		if (first && sent) {
+			await resolveMentionProjectNames(said);
+			return firstMessageDisplayTitle([{ role: 'user', content: withHiddenWords(said, [first]) }], knownMentionProjectName) || sentName(sent, get(locale));
+		}
 		const words = await loadFirstMessageDisplayTitle(chatId);
 		if (!words || typeof first?.content !== 'string' || !hasStandIn(first.content)) return words;
 		return firstMessageDisplayTitle([{ role: 'user', content: withHiddenWords(first.content, [first]) }], knownMentionProjectName) || null;

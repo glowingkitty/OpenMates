@@ -79,6 +79,16 @@ test('a tap on a card opens its picture large, and only the speech bubble opens 
 			}
 		};
 	});
+	/** An answer with two results: one is its picture, the other stands among its words. */
+	const twice = ((): FinishedChat => {
+		const embeds = [cases[0], cases[1]].map((made): StoredEmbed => ({ id: randomUUID(), type: made.type, appId: made.app, skillId: made.skill, content: { type: made.type, app_id: made.app, skill_id: made.skill, status: 'finished', ...made.content } }));
+		const fence = '`'.repeat(3);
+		const named = embeds.map(({ id, type }) => `${fence}json\n${JSON.stringify({ type, embed_id: id })}\n${fence}`);
+		return {
+			id: randomUUID(), title: 'Two results', question: 'Make the file and a script beside it', icon: 'file-text', category: 'general_knowledge', embeds,
+			answer: `${named[0]}\n\nThe fox is ready.\n\n${named[1]}\n\nThe script is below.`, at: at + 90
+		};
+	})();
 	const words: FinishedChat = {
 		id: randomUUID(), title: 'Why the sky is blue', question: 'Why is the sky blue?', icon: 'cloud', category: 'science', embeds: [],
 		answer: 'Air scatters the short waves of light more than the long ones. That is why blue reaches us from every side.', at: at + 100
@@ -87,7 +97,7 @@ test('a tap on a card opens its picture large, and only the speech bubble opens 
 	const helper = await page.context().newPage();
 	await helper.goto('/dev/timeline?day=day');
 	await expect(helper.getByTestId('tl-ready')).toBeVisible({ timeout: 90_000 });
-	await storeFinishedChats(helper, [...chats.map(({ chat }) => chat), words]);
+	await storeFinishedChats(helper, [...chats.map(({ chat }) => chat), twice, words]);
 	await helper.close();
 
 	await page.setViewportSize(PHONE);
@@ -114,6 +124,17 @@ test('a tap on a card opens its picture large, and only the speech bubble opens 
 				await expect(large.getByTestId('tl-card-pic')).toHaveAttribute('data-picture', made.picture);
 				const open = page.getByTestId('tl-result-open');
 				await expect(open, 'the result itself is one more tap away').toBeVisible({ timeout: 30_000 });
+				if (made.picture !== 'drawn') {
+					// At the second visit the card shows a small kept copy; opened it is as sharp as at the first.
+					const pixels = (): Promise<number> =>
+						large.getByTestId('tl-card-shot').last().evaluate(async (el: HTMLElement) => {
+							const image = new Image();
+							image.src = /url\("(.+)"\)/.exec(getComputedStyle(el).backgroundImage)![1];
+							await image.decode();
+							return image.naturalWidth;
+						});
+					await expect.poll(pixels, { timeout: 30_000, message: 'the picture itself, not the small copy' }).toBeGreaterThan(700);
+				}
 				await expect(large.getByTestId('embed-preview'), 'never the small preview of the current app').toHaveCount(0);
 				expect((await large.boundingBox())?.width, 'from side to side').toBeGreaterThan(PHONE.width - 30);
 				await attach(page, testInfo, `${made.name}-large-${theme}`);
@@ -137,6 +158,18 @@ test('a tap on a card opens its picture large, and only the speech bubble opens 
 				await expect(screen).toHaveCount(0);
 			});
 		}
+		await test.step(`a result among the words of an answer, ${theme}`, async () => {
+			await page.goto(`/dev/timeline?day=day&theme=${theme}&card=${twice.id}&mode=chat`);
+			const among = page.getByTestId('tl-msg-assistant').getByTestId('embed-preview').first();
+			await expect(among).toBeVisible({ timeout: 90_000 });
+			await among.scrollIntoViewIfNeeded();
+			await attach(page, testInfo, `among-words-${theme}`);
+			await among.click();
+			await expect(page.getByTestId('tl-embed-full')).toBeVisible({ timeout: 30_000 });
+			await attach(page, testInfo, `among-words-full-${theme}`);
+			await page.goto(`/dev/timeline?day=day&theme=${theme}`);
+			await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 90_000 });
+		});
 		await test.step(`words alone, ${theme}`, async () => {
 			await cardOf(words.id).scrollIntoViewIfNeeded();
 			await expect(cardOf(words.id).getByTestId('tl-card-pic').first()).toHaveAttribute('data-drawn', 'answer', { timeout: 60_000 });

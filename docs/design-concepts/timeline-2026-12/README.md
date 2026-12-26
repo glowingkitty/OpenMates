@@ -96,6 +96,10 @@ Later rules in `src.html` override earlier ones; read computed styles in the bro
 - Line on the left runs over the full height; slide or hover opens the list.
 - Projects at the top centre, swipe between them. View menu top left. Settings top right.
 - A tap on a card fills the screen with its picture, whatever it is made of (photo, stitch pattern, page, code, document, table); only the speech bubble there opens the chat, and one more tap on the picture opens the result with all it has (owner, 26 Dec). A card that shows only a message opens its chat.
+- A picture in the person's own message is only the picture with round corners, however the message carries it (stored file, drawing as SVG code, older types); a tap opens it large. Never the preview of a file with an app symbol and buttons (owner, 26 Dec).
+- See-through pictures stand on the light ground of a finished embroidery (`--ground`), in light and dark: in the message, on the card and large (owner, 26 Dec).
+- The opened picture is always the full one, also when the card shows its small kept copy.
+- A name never holds a placeholder such as "[Image]": without a name a chat is called by the words of its first message, and a message without words by what was sent ("Picture", "Recording", "File").
 - Opened result: swipe to the next card. Buttons and pen: A4 and A5. Pens on every result that can be marked. Interactive results stay usable; an open pen row freezes them for drawing. No send button: the drawing goes with the next words or message. Drawing tools and chat button appear only while a result is open, never inside an open chat.
 - Choices act directly: camera, file picker, or an answer. Voice and typing always work too.
 - Call bar: one message at a time, at most two lines (approved 24 Dec, see below); text always in the normal colour, OpenMates icon in front of its words.

@@ -11,6 +11,7 @@
  */
 import { embedStore } from '@repo/ui';
 import { cardImageFile, type StoredImageFiles } from '@openmates/ui/src/components/embeds/images/cardImageFile';
+import type { AIDetectionMetadata } from '@openmates/ui/src/components/embeds/images/imageAuthenticity';
 import { fetchAndDecryptImage } from '@openmates/ui/src/components/embeds/images/imageEmbedCrypto';
 import { generatedMediaChildIds, isGeneratedMediaSkill } from '@openmates/ui/src/components/embeds/generatedMediaGroup';
 import type { VideoFiles, VideoFileVariant } from '@openmates/ui/src/components/embeds/videos/videoGenerateCard';
@@ -19,8 +20,10 @@ import {
 	decodeToonContent,
 	extractEmbedReferences,
 	resolveEmbed,
+	resolveEmbedForOpen,
 	type EmbedData
 } from '@openmates/ui/src/services/embedResolver';
+import { svgImageSource } from '@openmates/ui/src/utils/svgImage';
 import { hasMediaEncryptionMetadata } from '@openmates/ui/src/services/encryption/mediaEncryption';
 import { stripVoiceDeliveryCues } from '@openmates/ui/src/message_parsing/voiceDeliveryCues';
 import type { ThreadMessage } from '../chat/thread.svelte';
@@ -43,6 +46,10 @@ export interface CardResult {
 	title: string;
 	/** Decrypted picture; the caller makes and releases the object URL. */
 	image?: Blob;
+	/** The same picture in its full size, loaded only when it is opened. */
+	full?: () => Promise<Blob>;
+	/** What the check of an uploaded picture said about where it comes from. */
+	origin?: AIDetectionMetadata;
 	video?: VideoSource;
 	/** Source of a small page or app, run in the existing sandboxed frame. */
 	html?: string;
@@ -195,7 +202,14 @@ async function loadResult(embed: OpenedEmbed): Promise<CardResult> {
 			file,
 			file.format
 		);
-		return { kind, embedId, title, image };
+		const files = content.files as StoredImageFiles;
+		const large = files.full?.s3_key ? files.full : files.original?.format === 'svg' ? files.original : undefined;
+		const full =
+			large && large.s3_key !== file.s3_key
+				? () => fetchAndDecryptImage(text(content.s3_base_url), large.s3_key, aesKey, large.aes_nonce ?? aesNonce, large, large.format)
+				: undefined;
+		const checked = content.ai_detection;
+		return { kind, embedId, title, image, full, ...(checked && typeof checked === 'object' ? { origin: checked as AIDetectionMetadata } : {}) };
 	}
 	const shot = kind === 'app' ? appScreenshot(content) : undefined;
 	if (shot) {
@@ -214,10 +228,24 @@ async function loadResult(embed: OpenedEmbed): Promise<CardResult> {
 }
 
 /** One picture of a message; null while it is not readable on this device or when it is no picture. */
-export async function pictureOfEmbed(embedId: string): Promise<CardResult | null> {
-	const embed = await openEmbed(embedId, (id) => resolveEmbed(id));
-	return embed?.kind === 'image' ? loadResult(embed) : null;
+export async function pictureOfEmbed(embedId: string, chatId?: string): Promise<CardResult | null> {
+	// A drawing that stands in the message itself is no embed; its address says it all.
+	if (embedId.startsWith(DRAWING)) return drawing(embedId, '', embedId);
+	// Asked from the server for its chat where this device lacks it; without an answer its place would stay empty.
+	const embed = await openEmbed(embedId, (id) => resolveEmbedForOpen(id, { chatId }));
+	if (embed?.kind === 'image') return loadResult(embed);
+	const address = embed && svgImageSource(text(embed.content.code));
+	return address ? drawing(embedId, embed.title, address) : null;
 }
+
+const DRAWING = 'data:image/svg+xml;charset=utf-8,';
+/** Only ever drawn as an image, where nothing in it can run. */
+const drawing = (embedId: string, title: string, address: string): CardResult => ({
+	kind: 'image',
+	embedId,
+	title,
+	image: new Blob([decodeURIComponent(address.slice(DRAWING.length))], { type: 'image/svg+xml' })
+});
 
 /** Which embed is the result, known before its picture or video is loaded. */
 export type FoundResult = Pick<CardResult, 'kind' | 'embedId' | 'answerId'>;

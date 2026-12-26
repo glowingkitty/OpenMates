@@ -14,6 +14,7 @@
 -->
 <script lang="ts">
 	import EmbedReferencePreview from '@openmates/ui/src/components/embeds/EmbedReferencePreview.svelte';
+	import ImageAuthenticityBadge from '@openmates/ui/src/components/embeds/images/ImageAuthenticityBadge.svelte';
 	import InteractiveHtmlFrame from '@openmates/ui/src/components/embeds/code/InteractiveHtmlFrame.svelte';
 	import { untrack, type Snippet } from 'svelte';
 	import Glyph from '../core/Glyph.svelte';
@@ -66,6 +67,35 @@
 	let swiping = false;
 
 	const url = $derived(info ? undefined : card.picture?.url);
+	/** A picture is seen whole, in its own shape; everything else in the shape of a card. */
+	const itself = $derived(!!url && result?.kind === 'image' && result.embedId === card.picture?.embedId ? result : undefined);
+	let naturalWidth = $state(0);
+	let naturalHeight = $state(0);
+	const shape = $derived(itself && naturalWidth && naturalHeight ? naturalWidth / naturalHeight : undefined);
+	/** Its full size takes the place of the smaller file as soon as it is loaded. */
+	let full = $state.raw<string>();
+	$effect(() => {
+		const load = itself?.full;
+		if (!load) return;
+		let left = false;
+		let own: string | undefined;
+		const show = async (): Promise<void> => {
+			const address = URL.createObjectURL(await load());
+			own = address;
+			const image = new Image();
+			image.src = address;
+			await image.decode();
+			if (!left) full = address;
+		};
+		show()
+			.catch((error: unknown) => console.warn('[timeline] a picture could not be loaded in its full size', error))
+			.finally(() => left && own && URL.revokeObjectURL(own));
+		return () => {
+			left = true;
+			full = undefined;
+			if (own) URL.revokeObjectURL(own);
+		};
+	});
 	/** An entry of the picture opens as from the chat (EmbedOverlay). */
 	const openEntry = (embedId: string): void => void document.dispatchEvent(new CustomEvent('embedfullscreen', { detail: { embedId, embedType: '' } }));
 	/** The picture stands for its result: the document, the pattern, the code with all it has. */
@@ -202,6 +232,7 @@
 		class:out={moving === 'out'}
 		class:in={moving === 'in'}
 		style:transform="translateX({shift}%)"
+		style:--shape={shape}
 		ontransitionend={() => (moving = null)}
 		onpointerdown={down}
 		onpointermove={move}
@@ -229,11 +260,14 @@
 			{:else if url}
 				<img
 					class="pic"
-					src={url}
+					src={full ?? url}
+					bind:naturalWidth
+					bind:naturalHeight
 					alt={card.title}
 					data-shot-source
 					draggable="false"
 				/>
+				{#if itself?.origin}<ImageAuthenticityBadge aiDetection={itself.origin} variant="fullscreen" />{/if}
 			{:else if result?.video}
 				<div class="pic live">
 					<VideoResult source={result.video} title={result.title || card.title} />
@@ -258,7 +292,7 @@
 				</div>
 			{:else if pictured || !error}
 				<!-- The picture the card has where it was tapped: until its result is here, or for good. -->
-				<div class="first" role={loading ? 'status' : undefined} aria-label={loading ? S.loading : undefined} data-testid="tl-result-first"><CardPic {card} />
+				<div class="first" role={loading ? 'status' : undefined} aria-label={loading ? S.loading : undefined} data-testid="tl-result-first"><CardPic {card} large />
 					{#if opens}<button class="tap" aria-label={S.openResult} data-testid="tl-result-open" onclick={() => !swiped && openEntry(opens)}></button>{/if}
 				</div>
 			{:else}
@@ -307,7 +341,7 @@
 	.qp {
 		display: block;
 		box-sizing: border-box;
-		width: min(100%, calc(100cqh * 1.6 + 24px));
+		width: min(100%, calc(100cqh * var(--shape, 1.6) + 24px));
 		margin: 0 auto;
 		padding: 0 12px;
 	}
@@ -390,12 +424,15 @@
 	.pic {
 		display: block;
 		width: 100%;
-		aspect-ratio: 1.6;
+		aspect-ratio: var(--shape, 1.6);
 		object-fit: cover;
 		border-radius: 22px;
 		box-shadow: inset 0 0 0 1px var(--line);
 		user-select: none;
 		-webkit-user-drag: none;
+	}
+	img.pic {
+		background: var(--ground);
 	}
 	.live {
 		overflow: hidden;
@@ -463,11 +500,11 @@
 		}
 	}
 	:global(.lap) .vf .qp:not(.tall) {
-		width: min(800px, 100%, calc(100cqh * 1.6 + 24px));
+		width: min(800px, 100%, calc(100cqh * var(--shape, 1.6) + 24px));
 	}
 	/* The arrows end 88px from the side. */
 	:global(.lap) .vf.beside .qp:not(.tall) {
-		width: min(800px, calc(100% - 168px), calc(100cqh * 1.6 + 24px));
+		width: min(800px, calc(100% - 168px), calc(100cqh * var(--shape, 1.6) + 24px));
 	}
 	@media (prefers-reduced-motion: reduce) {
 		.out,

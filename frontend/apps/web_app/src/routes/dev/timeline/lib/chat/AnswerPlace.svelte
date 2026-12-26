@@ -176,7 +176,7 @@
 		{#key picture}
 			<span class="layer" in:fade={{ duration: same ? 0 : duration }}>
 				{#if picture.url}
-					<span class="layer shot" class:page={['web_page', 'text', 'app'].includes(picture.kind)} style:background-image={`url("${picture.url}")`}></span>
+					<span class="layer shot" class:page={['web_page', 'text', 'app'].includes(picture.kind)} class:ground={picture.kind === 'image'} style:background-image={`url("${picture.url}")`}></span>
 					{#if picture.source}<span class="from">{picture.source}</span>{/if}
 				{:else if drawn}<DrawnPic picture={drawn} chat={card.chatId} />{/if}
 				{#if comes}<span class="layer quiet" data-testid="tl-app-comes"></span>{/if}
@@ -229,6 +229,9 @@
 	}
 	.page {
 		background-position: top;
+	}
+	.ground {
+		background-color: var(--ground);
 	}
 	.from {
 		position: absolute;

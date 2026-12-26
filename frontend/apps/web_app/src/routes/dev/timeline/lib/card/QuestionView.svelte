@@ -166,6 +166,7 @@
 	.pic {
 		display: block;
 		aspect-ratio: 1.6;
+		background-color: var(--ground);
 		background-size: cover;
 		background-position: center;
 		border-radius: 22px;

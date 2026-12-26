@@ -158,13 +158,28 @@ test('a new question brings the timeline to Now from anywhere', async ({ page: f
 		await goFar('bottom');
 		await asks('plus-menu', 'What grows here?', send, 600);
 	});
+	await test.step('a picture without words', async () => {
+		await goFar('bottom');
+		await page.getByTestId('tl-plus').click();
+		await page.getByTestId('tl-plus-photo-input').setInputFiles({ name: 'garden.png', mimeType: 'image/png', buffer: await page.screenshot() });
+		await expect(page.locator('[data-testid="tl-field"] img')).toBeVisible();
+		await goFar('bottom');
+		await asks('only-picture', '', send, 0);
+	});
 	await test.step('the words of a link, far up in the past', async () => {
 		await goFar('top');
+		const before = await cards();
 		await page.evaluate(() => void (location.hash = `#new-message=${encodeURIComponent('Plan a walk along ')}`));
 		await expect(page.getByTestId('tl-field')).toBeFocused();
 		await page.keyboard.type('the river');
 		await goFar('top');
+		await settled(page);
+		expect(await cards(), 'a link only writes the message: nothing is sent before the person taps Send').toEqual(before);
 		await asks('link', 'Plan a walk along the river', send, 600);
+		const names = page.getByTestId('tl-card');
+		await expect(names.filter({ hasText: 'What grows here?' }).first()).toBeAttached();
+		await expect(names.filter({ hasText: /\bPicture\b/ }).first(), 'a picture without words has a plain name').toBeAttached();
+		await expect(names.filter({ hasText: /\[(Image|File|Audio|Recording)\]/ }), 'no placeholder in a name').toHaveCount(0);
 	});
 	await test.step('reduced motion: there at once', async () => {
 		await page.emulateMedia({ reducedMotion: 'reduce' });

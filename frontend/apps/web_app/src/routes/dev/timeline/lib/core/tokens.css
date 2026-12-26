@@ -6,6 +6,8 @@
 .tl-root {
 	--bg: #fbfbfd;
 	--card: #fff;
+	/* behind see-through pictures, light and dark alike: the fabric of a finished embroidery */
+	--ground: #f4f1ea;
 	--ink: #17191e;
 	--mut: #5a5f6a;
 	--line: #dfe3ec;

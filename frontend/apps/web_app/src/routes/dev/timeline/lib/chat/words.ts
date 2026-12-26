@@ -12,7 +12,8 @@ const OPEN_SKILL_BLOCK = /```json\n(?:(?!```)[\s\S])*"app[-_]skill[-_]use(?:(?!`
 const LARGE_PREVIEW = /\[!\]\(embed:[^)\n]*(?:\)|$)/g;
 const WORD_LINK = /\[([^\]\n]*)\]\(embed:([^)\s]+)\)/g;
 const LEFT_OVER = '\u0000';
-const PICTURE = 'image';
+/** A picture that was uploaded is named by either type, depending on when it was sent. */
+const PICTURE = /^(?:image|images-image)$/;
 const SKILL = /^app[-_]skill[-_]use$/;
 
 interface Shown {
@@ -39,7 +40,7 @@ function embedOf(json: string): { type: string; id: string; reference: boolean }
 
 /** The pictures of a message, in their order. */
 export function picturesOf(markdown: string): string[] {
-	const ids = [...markdown.matchAll(JSON_BLOCK)].map((m) => embedOf(m[1])).filter((e) => e?.type === PICTURE);
+	const ids = [...markdown.matchAll(JSON_BLOCK)].map((m) => embedOf(m[1])).filter((e) => !!e && PICTURE.test(e.type));
 	return [...new Set(ids.map((e) => e?.id ?? ''))];
 }
 
@@ -49,7 +50,7 @@ export const namesEmbed = (markdown: string): boolean => [...markdown.matchAll(J
 /** What stands in the words of an answer as a preview of its own: a page, code, a document. */
 export function writtenEmbeds(markdown: string): string[] {
 	const embeds = [...markdown.matchAll(JSON_BLOCK)].map((m) => embedOf(m[1]));
-	return [...new Set(embeds.flatMap((e) => (e && !SKILL.test(e.type) && e.type !== PICTURE ? [e.id] : [])))];
+	return [...new Set(embeds.flatMap((e) => (e && !SKILL.test(e.type) && !PICTURE.test(e.type) ? [e.id] : [])))];
 }
 
 /**
@@ -68,10 +69,14 @@ export function expectedAbove(markdown: string, page: string | undefined): strin
 	return image && page && markdown.lastIndexOf(page) > markdown.lastIndexOf(image) ? page : (image ?? page);
 }
 
+/** A message without the blocks of these embeds. */
+export const withoutEmbeds = (markdown: string, ids: string[]): string =>
+	markdown.replace(JSON_BLOCK, (block, json: string) => (ids.includes(embedOf(json)?.id ?? '') ? '' : block));
+
 /** What the person wrote, without the pictures sent with it. */
 export const withoutPictures = (markdown: string): string =>
 	markdown
-		.replace(JSON_BLOCK, (block, json: string) => (embedOf(json)?.type === PICTURE ? '' : block))
+		.replace(JSON_BLOCK, (block, json: string) => (PICTURE.test(embedOf(json)?.type ?? '') ? '' : block))
 		.replace(/\n{3,}/g, '\n\n')
 		.trim();
 
@@ -98,7 +103,7 @@ export function shownWords(markdown: string, { pictured, waits, isHere }: Shown)
 		.replace(JSON_BLOCK, (block, json: string) => {
 			const embed = embedOf(json);
 			if (!embed) return block;
-			const left = SKILL.test(embed.type) || embed.type === PICTURE || embed.id === pictured || waits?.(embed.id);
+			const left = SKILL.test(embed.type) || PICTURE.test(embed.type) || embed.id === pictured || waits?.(embed.id);
 			return left ? LEFT_OVER : block;
 		})
 		.replace(OPEN_SKILL_BLOCK, LEFT_OVER)
