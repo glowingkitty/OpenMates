@@ -59,6 +59,8 @@ export function targetOf(hash: string): Target | undefined {
 	if (link?.type === 'pair') return { kind: 'pair', token: String(link.data.token) };
 	if (link?.type === 'apps') return { kind: 'settings', page: 'apps' };
 	if (link?.type === 'chat') return { kind: 'chat', id: String(link.data.chatId) };
+	// A result by its id without a key: its owner's chat is named by a chat address; a public event is led to its page before this.
+	if (/^#embed-id=/.test(plain)) return { kind: 'none' };
 	return undefined;
 }
 

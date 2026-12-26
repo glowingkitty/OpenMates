@@ -3,8 +3,10 @@
  * (`/share/embed/<id>#key=...`) with a page that sends the browser to `/#share-chat-id=<id>&key=...`
  * or `/#embed-id=<id>&fullscreen=true&key=...`. This turns that address back into the page of the
  * shared chat or result. The key stays in the part after `#`: it is never part of a request to the
- * server. A public page that names a result without a key leads to its share page without one.
+ * server. A link to a public event without a key leads to the page of that event; any other result without a key is no share link.
  */
+import { getOpenMatesEventBySlug } from '../../../../../../../../packages/ui/src/data/openmatesEvents';
+
 const ID = /^[A-Za-z0-9_-]+$/;
 
 export function shareRedirect(hash: string): string | null {
@@ -13,7 +15,10 @@ export function shareRedirect(hash: string): string | null {
 	const embed = split(hash, '#embed-id=');
 	if (!embed) return null;
 	const rest = embed.rest.split('&').filter((part) => part && part !== 'fullscreen=true').join('&');
-	return rest.includes('key=') ? `/share/embed/${embed.id}#${rest}` : `/share/embed/${embed.id}`;
+	if (rest.includes('key=')) return `/share/embed/${embed.id}#${rest}`;
+	// A public event of the website needs no key: its own page shows it.
+	const event = rest ? undefined : getOpenMatesEventBySlug(embed.id);
+	return event ? `/events/${event.slug}` : null;
 }
 
 function split(hash: string, prefix: string): { id: string; rest: string } | null {

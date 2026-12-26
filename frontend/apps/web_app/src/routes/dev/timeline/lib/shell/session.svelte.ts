@@ -25,6 +25,7 @@ import {
 	resetForcedLogoutInProgress,
 	chatSyncService
 } from '@repo/ui';
+import { signupStepOf } from './signupLink';
 import { currentSignupStep, getStepFromPath, isInSignupProcess, isSignupPath, primeSignupLocation } from '@openmates/ui/src/stores/signupState';
 import { bindAccountCore } from './accountCore';
 import { askServer } from './confirmed';
@@ -166,6 +167,15 @@ export async function boot(): Promise<void> {
 			return;
 		}
 		visitor.here = !signedIn && !ok && (await (await import('./mayVisit')).mayVisit());
+		// A link to the sign-up (/#signup/<step>) opens the sign-up of the login at that step, for someone without an account here.
+		const signupStep = signedIn ? null : signupStepOf(location.hash);
+		if (signupStep) {
+			visitor.here = false;
+			currentSignupStep.set(getStepFromPath(`signup/${signupStep}`));
+			isInSignupProcess.set(true);
+			wasSigningUp = true;
+			history.replaceState(history.state, '', location.pathname + location.search);
+		}
 		session.phase = signedIn ? 'signedIn' : visitor.here ? 'visiting' : 'signedOut';
 		session.confirmed = signedIn || visitor.here;
 		answered(signedIn);

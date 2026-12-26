@@ -69,6 +69,14 @@ describe('the pairing link', () => {
 	});
 });
 
+describe('the address of a result', () => {
+	// contract-test: tooling
+	it('opens the chat that holds it, and says "not found" for a result that cannot be opened', () => {
+		expect(targetOf('#chat-id=c1&embed-id=e1')).toEqual({ kind: 'chat', id: 'c1' });
+		expect(targetOf('#embed-id=e1')).toEqual({ kind: 'none' });
+	});
+});
+
 describe('following it', () => {
 	it('opens a chat and a project here', () => {
 		follow({ kind: 'chat', id: 'c1' });

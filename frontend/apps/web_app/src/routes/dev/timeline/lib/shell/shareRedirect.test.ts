@@ -1,5 +1,6 @@
 /** The address that the server's share pages send the browser to leads to the shared chat or result. */
 import { describe, expect, it } from 'vitest';
+import { getAllOpenMatesEvents } from '../../../../../../../../packages/ui/src/data/openmatesEvents';
 import { shareRedirect } from './shareRedirect';
 
 describe('the address of a shared chat', () => {
@@ -23,8 +24,10 @@ describe('the address of a shared result', () => {
 		expect(shareRedirect('#embed-id=e1&key=k')).toBe('/share/embed/e1#key=k');
 	});
 	// contract-test: tooling
-	it('leads to the share page without a key when the link has none', () => {
-		expect(shareRedirect('#embed-id=e1')).toBe('/share/embed/e1');
-		expect(shareRedirect('#embed-id=e1&fullscreen=true')).toBe('/share/embed/e1');
+	it('leads a public event without a key to the page of the event, and no other keyless result anywhere', () => {
+		const event = getAllOpenMatesEvents()[0];
+		expect(shareRedirect(`#embed-id=${event.embed_id}`)).toBe(`/events/${event.slug}`);
+		expect(shareRedirect(`#embed-id=${event.embed_id}&fullscreen=true`)).toBe(`/events/${event.slug}`);
+		expect(shareRedirect('#embed-id=not-an-event')).toBeNull();
 	});
 });

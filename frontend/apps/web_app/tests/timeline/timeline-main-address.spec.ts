@@ -94,3 +94,24 @@ test('a shared result link from the server leads to the share page of the result
 	expect(new URL(page.url()).hash).toContain(`key=${key}`);
 	expect(requests.filter((url) => url.includes(key)), 'requests that carry the key').toEqual([]);
 });
+
+// contract-test: tooling
+test('a sign-up link opens the sign-up for someone without an account, and leaves no loop', async ({ page }: { page: Page }) => {
+	test.setTimeout(120_000);
+	await page.goto(`${base()}/#signup/basics`, { waitUntil: 'commit' });
+	// playwright-determinism: allow - the sign-up of the shared login has no test id
+	await expect(page.locator('.signup-content').first()).toBeVisible({ timeout: 90_000 });
+	expect(new URL(page.url()).pathname).toBe('/');
+	expect(new URL(page.url()).hash).toBe('');
+});
+
+// contract-test: tooling
+test('a public event link without a key shows the event to a visitor and stays there', async ({ page }: { page: Page }) => {
+	test.setTimeout(120_000);
+	await page.goto(`${base()}/#embed-id=openmates-community-hour-2026-09-29`, { waitUntil: 'commit' });
+	await expect.poll(() => new URL(page.url()).pathname, { timeout: 90_000 }).toMatch(/^\/events\/[A-Za-z0-9_-]+$/);
+	await expect(page.locator('h1').first()).toBeVisible({ timeout: 30_000 });
+	// playwright-determinism: allow - the page must stay put for a while, no later page state to wait for
+	await page.waitForTimeout(3_000);
+	expect(new URL(page.url()).pathname).toMatch(/^\/events\//);
+});
