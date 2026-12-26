@@ -82,6 +82,7 @@ fn asks_about_every_card_project_and_half() {
         "First: 'Mach das Logo größer'. Second: 'wie groß ist Köln?'."
     );
     assert_eq!(keys(&asked["second-split-1"]), keys(&asked["target"]));
+    assert_eq!(asked["amends"]["type"], "noul");
     assert_eq!(
         answer["state"]["messages"][0]["content"],
         "Mach das Logo größer und wie groß ist Köln?"
@@ -97,6 +98,7 @@ fn without_an_open_card_or_records_only_a_new_card_is_offered() {
         ["conversation", "new", "unclear"]
     );
     assert!(answer["questions"].get("split").is_none());
+    assert!(answer["questions"].get("amends").is_none());
 }
 
 // contract-test: supporting surface=rest_api assertions=conversation-routing.privacy.question

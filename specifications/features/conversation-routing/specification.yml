@@ -94,6 +94,15 @@ assertions:
   depends_on:
   - models.Route
   - examples.no_guess
+- id: conversation-routing.target.amends-last
+  type: behavior
+  must: A sentence that only changes, completes or takes back the request just made ("no, for four people") goes to the
+    card of that request and starts no new one. It never overrules a sentence that clearly names another card, or one
+    that says the request went to the wrong card. The answer is a separate one of the decision model with its own
+    confidence limit, asked only while a card is in Now.
+  depends_on:
+  - models.Route
+  - examples.target
 - id: conversation-routing.target.open-card
   type: behavior
   must: With a card open its chat receives exactly what is typed or dictated there, also when the words name another
@@ -165,7 +174,8 @@ assertions:
     It holds no ids and no message of any chat. Without the user's
     clear stored consent for this conversation no question leaves the device, and the words go into the conversation as
     without this feature. The server reads the stored consent for every question and refuses it when the consent is
-    missing, withdrawn or cannot be read. A withdrawn consent counts at once. Nothing of it is stored or logged.
+    missing, withdrawn or cannot be read. A withdrawn consent counts at once. Our server asks one provider only, with
+    no second one as a fallback, and neither stores nor logs anything of it.
   depends_on:
   - models.RouteQuestion
   - examples.privacy

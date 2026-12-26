@@ -319,6 +319,23 @@ def test_every_refusal_error_and_late_answer_is_null(monkeypatch, options, model
     assert sent.await_args.args[0]["payload"] == {"request_id": REQUEST_ID, "answers": None}
 
 
+# contract-test: direct surface=rest_api assertions=conversation-routing.privacy.question
+def test_a_failing_provider_is_never_replaced_by_another_one(monkeypatch):
+    asked = []
+
+    async def down(_self, _http, provider, *_):
+        asked.append(provider)
+        raise DecisionProviderUnavailable("down")
+
+    question = {"state": {}, "questions": {"correction": {"type": "noul", "instructions": "Is it a correction?"}}}
+    monkeypatch.setattr(handlers, "_orchestration_backend", lambda: SimpleNamespace(
+        post=AsyncMock(return_value=SimpleNamespace(status_code=200, json=lambda: question))))
+    monkeypatch.setattr(handlers.JevDecisionClient, "_evaluate_provider", down)
+    with pytest.raises(DecisionProviderUnavailable):
+        asyncio.run(handlers._route_answers(None, USER, {"chat_id": CREATOR, "route": ROUTE}))
+    assert asked == ["typesafe"]
+
+
 # contract-test: supporting surface=rest_api assertions=conversation-routing.switch.calm
 @pytest.mark.parametrize("request_id", [None, 7, "", "not-a-uuid"])
 def test_a_question_without_a_proper_id_does_nothing(monkeypatch, request_id):

@@ -16624,7 +16624,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 12
+  assertions: 13
   surfaces:
     web:
       status: not_run
@@ -16633,9 +16633,9 @@ features:
       assertions:
         passing: 0
         failing: 0
-        not_run: 8
+        not_run: 9
         missing: 4
-        counted: 12
+        counted: 13
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/real-inference-timeline-route.spec.ts
@@ -16701,8 +16701,8 @@ features:
         passing: 3
         failing: 0
         not_run: 0
-        missing: 9
-        counted: 12
+        missing: 10
+        counted: 13
       key_tests: []
       e2e_tests: []
       key_unit_tests:

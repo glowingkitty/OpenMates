@@ -48,6 +48,7 @@ const PROJECT: &str = "The sentence starts new work. Which project does the sent
 const GENERAL: &str = "A question of general knowledge that anyone could ask (science, history, cooking, how something works), with no project named.";
 const CHANGES_WORK: &str = "Does the sentence ask to change something that already exists, such as a picture, a page, a list or a text?";
 const CORRECTION: &str = "Is the sentence a correction such as 'no, that belongs to ...', 'wrong one' or 'I meant that for ...', saying that the words before it went to the wrong card?";
+const AMENDS: &str = "Does the sentence only change, complete or take back the request made just before it, such as 'no, for four people', 'make that Tuesday instead' or 'I meant the small one', without asking for anything new?";
 const SPLIT: &str = "Does the sentence ask for two separate things about two different subjects? Then choose where the second one starts.";
 
 type Error = (StatusCode, Json<Value>);
@@ -268,6 +269,13 @@ fn build(request: &Request) -> Option<Value> {
         "correction".into(),
         json!({ "type": "noul", "instructions": CORRECTION }),
     );
+    // Without a card there is no request before this one.
+    if request.open_card.is_some() {
+        ask(
+            "amends".into(),
+            json!({ "type": "noul", "instructions": AMENDS }),
+        );
+    }
     if !halves.is_empty() {
         let mut options = own(&[("one", "One request, or several about the same subject.")]);
         options.extend(numbered("split", &halves, |(first, second)| {

@@ -238,6 +238,8 @@ Specification: `feature.conversation-routing`. The device asks before it sends; 
 - Without the consent the device sends no `orchestrator_route_get` at all: no sentence, no card, no project name. The words
   go into the conversation as before. A withdrawn consent counts at once, also for a sentence on its way. A server that never answers is
   asked once per connection.
+- With a card in Now the server also asks `amends`: does the sentence only change the request just made? A client that
+  does not know this answer ignores it, and a client that misses it decides without it.
 - Nothing of the question or the answers is stored or logged.
 
 News for a running call (an answer is ready on its card, or it is unclear which card was meant):

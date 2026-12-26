@@ -5,8 +5,8 @@
  * (specifications/features/conversation-routing).
  *
  * The switch is off in the repository, so the spec is skipped there and is no proof. It runs on a
- * test source whose backend_config.dev.yml has `timeline_orchestrator: true` and the allowlist
- * `["*"]`. The attachment carries choices, confidence and times, never a sentence.
+ * test source with `--data-layer rust` whose backend_config.dev.yml has `timeline_orchestrator: true` and the allowlist
+ * `["*"]`. Every sentence is invented; the attachments carry them with choices, confidence and times.
  */
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -36,6 +36,11 @@ const SENTENCES = [
 	{ sentence: 'Such mir für die Reise nach Hamburg noch ein ruhiges Hotel.', choice: 'card-3' },
 	{ sentence: 'Wie lange dauert es, bis Beton ganz trocken ist?', choice: 'new' }
 ];
+
+type Said = { open: string | null; say: string; want: string; card?: string };
+/** Spoken-style sentences in German and English with the place each belongs to. */
+const SPOKEN: { cards: string[]; projects: string[]; sentences: Said[] } =
+	JSON.parse(readFileSync(path.resolve(__dirname, 'fixtures/timeline-route-sentences.json'), 'utf8'));
 
 /** The switch as the tested source ships it to the isolated stack. */
 function routingOnForEveryone(): boolean {
@@ -114,4 +119,42 @@ test('the decision model names the right card, only with the stored consent', as
 
 	expect(seen.map(({ target }) => (target as { choice?: string } | null)?.choice ?? null)).toEqual(SENTENCES.map(({ choice }) => choice));
 	for (const { ms } of seen) expect(ms as number, 'the device waits no longer').toBeLessThan(ANSWER_TIMEOUT_MS);
+});
+
+// The attachment is what orchestrator_route_measured.json in the Rust core is made of; the rules
+// that turn answers into a route are judged there, on every change and without a model.
+// contract-test: supporting surface=gui.web assertions=conversation-routing.target.belongs,conversation-routing.target.amends-last
+test('the decision model answers sentences as they are said in a call', async ({ page }: { page: Page }, testInfo: any) => {
+	test.setTimeout(600_000);
+	test.skip(!routingOnForEveryone(), 'The orchestrator is switched off in this source; run a source that has it on.');
+	requireRealInference('Timeline route sentences', BASE_URL);
+	test.skip(!getTestAccount().email, 'Test account credentials required.');
+	const log = createSignupLogger('TIMELINE_ROUTE_SPOKEN');
+	await keepAppSocket(page);
+	await page.goto(getE2EDebugUrl('/'), { waitUntil: 'domcontentloaded' });
+	await loginToTestAccount(page, log, createStepScreenshotter(log));
+	await expect.poll(() => page.evaluate(() => (window as Socketed).appSocket?.readyState), { timeout: 30_000 }).toBe(1);
+	const chatId = crypto.randomUUID();
+	await ask(page, 'orchestrator_consent_set', 'orchestrator_consent', { decision: 'granted', orchestrator_chat_id: chatId }, 15_000);
+
+	const asCard = (title: string) => ({ title, line: '', project: null });
+	const measured: Record<string, any>[] = [];
+	for (const said of SPOKEN.sentences) {
+		const cards = SPOKEN.cards.filter((title) => title !== said.open);
+		const { payload, ms } = await ask(page, 'orchestrator_route_get', 'orchestrator_route', {
+			request_id: crypto.randomUUID(), chat_id: chatId,
+			route: {
+				sentence: said.say, open_card: said.open ? asCard(said.open) : null,
+				cards: cards.slice(0, 8).map(asCard), projects: SPOKEN.projects, splits: []
+			}
+		}, 10_000);
+		measured.push({ ...said, cards: cards.slice(0, 8), answers: payload.answers, ms });
+	}
+	await ask(page, 'orchestrator_consent_set', 'orchestrator_consent', { decision: 'declined', orchestrator_chat_id: chatId }, 15_000);
+	await testInfo.attach('spoken-decisions', { body: JSON.stringify(measured), contentType: 'application/json' });
+	for (const { say, want, answers, ms } of measured) log(`spoken ${JSON.stringify({ say, want, answers, ms })}`);
+
+	const answered = measured.filter(({ answers }) => answers !== null);
+	expect(answered.length, 'sentences with an answer in time').toBeGreaterThanOrEqual(Math.ceil(measured.length * 0.95));
+	for (const { answers, open } of answered) expect(Boolean(answers.amends), 'asked only with a card in Now').toBe(open !== null);
 });

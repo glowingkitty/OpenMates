@@ -123,8 +123,9 @@ async def _route_answers(secrets_manager: Any, user_id: str, data: dict) -> tupl
         return None, f"refused_{asked.status_code}"
     question = asked.json()
     # No second model and no retry: the questions were measured with this one, and time is short.
-    client = JevDecisionClient(secrets_manager=secrets_manager, timeout_seconds=ROUTE_SECONDS,
-                               max_retries=0, allow_gemini=False)
+    # Naming the provider rules out every fallback: only one company ever sees the sentence.
+    client = JevDecisionClient(provider="typesafe", secrets_manager=secrets_manager,
+                               timeout_seconds=ROUTE_SECONDS, max_retries=0, allow_gemini=False)
     decision = await client.evaluate(state=question["state"], questions=question["questions"])
     return decision.model_dump()["answers"], "answered"
 

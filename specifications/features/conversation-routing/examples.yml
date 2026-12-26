@@ -13,6 +13,12 @@ target:
   given: '"Moon size" is in Now.'
   when: Alice types "Thanks!".
   then: The conversation answers and no card is started.
+- id: changed-request
+  assertion_ids:
+  - conversation-routing.target.amends-last
+  given: Alice just asked for a lasagne recipe, and its card is in Now.
+  when: She says "No, for four people".
+  then: The sentence goes to the lasagne card. No new card starts.
 no_guess:
 - id: unsure-change-asks
   assertion_ids:
