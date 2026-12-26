@@ -63,6 +63,21 @@ describe('pictures of answers from stored results', () => {
 		expect(info?.shows?.[1]).toEqual({ id: third });
 	});
 
+	it('shows every place the answer names, also when each was looked up by itself', async () => {
+		const places = entries(cafes).filter((one) => /^type: place_result/.test(one.content)).slice(0, 4);
+		expect(places).toHaveLength(4);
+		const nameOf = (one: (typeof places)[number]) => /^name: "?([^"\n]+)/m.exec(one.content)?.[1] ?? '';
+		const [a, b, c, unsaid] = places;
+		const all = Object.fromEntries(places.map((one) => [one.embed_id, one]));
+		const search = (id: string, ...ids: string[]) => ({ embed_id: id, type: 'app_skill_use', content: `app_id: maps\nskill_id: search\nembed_ids: ${ids.join('|')}` });
+		const stored: Record<string, { embed_id: string; type: string; content: string }> = { ...all, s1: search('s1', unsaid.embed_id, c.embed_id), s2: search('s2', b.embed_id), s3: search('s3', a.embed_id) };
+		const read = async (id: string) => (stored[id] ? ({ ...stored[id], status: 'finished' } as never) : null);
+		const content = ['s1', 's2', 's3'].map((id) => `\`\`\`json\n{"embed_id": "${id}"}\n\`\`\``).join('\n') + `\nSee ${nameOf(a)}, then ${nameOf(b)}, and [this one](embed:${c.embed_id}).`;
+		const info = await infoOfAnswer({ role: 'assistant', content, streaming: false }, read, undefined, 'en-GB');
+		expect(info).toMatchObject({ template: 'place', name: nameOf(a), others: [{ name: nameOf(b) }, { name: nameOf(c) }] });
+		expect(info?.shows).toEqual([a, b, c].map(({ embed_id }) => ({ id: embed_id })));
+	});
+
 	it('finds a named result by its short name before the app has read the names', async () => {
 		const thai = entries(recipes).find((e) => e.content.includes('title: Thai Chopped')) as (typeof recipes.embeds)[number];
 		const name = /^embed_ref: (\S+)/m.exec(thai.content)?.[1];

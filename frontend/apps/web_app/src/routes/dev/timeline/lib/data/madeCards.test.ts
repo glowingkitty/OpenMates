@@ -141,6 +141,29 @@ describe('the card of something that was made', () => {
 		await vi.waitFor(() => expect(picture()?.drawn).toMatchObject({ layout: 'document', heading: 'Welcome letter' }));
 	});
 
+	it('is still worked on while its picture is made after the answer ended', async () => {
+		h.embed = { key: 'docs-doc', status: 'processing', shot: false };
+		vi.resetModules();
+		const { nearScreen, pictureOf, isAtWork } = await import('./cardPictures.svelte');
+		const near = nearScreen({ parentElement: null } as HTMLElement, { ...card, state: 'running' });
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		near.update(card);
+		await vi.waitFor(() => expect(isAtWork(card)).toBe(true));
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(isAtWork(card), 'as long as neither the answer nor its picture is there').toBe(true);
+		h.embed.status = 'finished';
+		arrives();
+		await vi.waitFor(() => expect(pictureOf(card)?.drawn).toMatchObject({ layout: 'document' }));
+		await vi.waitFor(() => expect(isAtWork(card)).toBe(false));
+	});
+
+	it('is not worked on when the page opens on something that was never finished', async () => {
+		h.embed = { key: 'docs-doc', status: 'processing', shot: false };
+		await visit();
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect((await import('./cardPictures.svelte')).isAtWork(card)).toBe(false);
+	});
+
 	it.each(['sheets-sheet', 'web-website', 'app:web:search', 'app:news:search'])('asks for a picture first when the answer has only %s besides its words', async (key) => {
 		h.embed = { key, status: 'finished', shot: false };
 		let end: (made: boolean) => void = () => undefined;

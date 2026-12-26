@@ -152,14 +152,16 @@ describe('the picture asked for a new answer', () => {
 		const one = card('paint');
 		const { show } = await visit();
 		show(one);
-		const { messageOf, pictureOf, questionNow } = await import('./cardPictures.svelte');
+		const { isAtWork, messageOf, pictureOf, questionNow } = await import('./cardPictures.svelte');
 		await vi.waitFor(() => expect(questionNow(one)).toBe('What do I need?'));
+		expect(isAtWork(one), 'not finished for the person yet').toBe(true);
 		expect(messageOf(one)).toBe('What do I need?');
 		expect(pictureOf(one), 'the answer is not shown first').toBeUndefined();
 		h.kept.set('paint', made);
 		end(true);
 		await vi.waitFor(() => expect(pictureOf(one)?.drawn?.info).toEqual(info));
 		await vi.waitFor(() => expect(questionNow(one)).toBeUndefined());
+		expect(isAtWork(one)).toBe(false);
 	});
 
 	it('leaves the beginning of the answer when none can be made', async () => {

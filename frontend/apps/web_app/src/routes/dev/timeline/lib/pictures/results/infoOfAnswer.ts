@@ -10,7 +10,7 @@ import { withNames } from '../../data/hiddenNames';
 import { infoOf } from '../info/fromResults';
 import { TEMPLATES } from '../info/registry';
 import type { InfoPicture } from '../info/types';
-import { childIds } from './fields';
+import { childIds, text } from './fields';
 
 /** Entries of a search in which the results are looked for that the answer names by their short name. */
 const LOOKED = 24;
@@ -20,6 +20,7 @@ const NAMED = /\]\(embed:([^)\s]+)\)/g;
 const MOST = 8;
 const SEARCH = 'app:';
 const DATES = 'app:events:search';
+const PLACES = 'app:maps:search';
 /** What an answer made itself is its picture, not what it found on the way. */
 const MAKES = /^app:\w+:(generate|create)/;
 
@@ -49,6 +50,25 @@ export async function infoOfAnswer(
 		named.sort((a, b) => mention(a) - mention(b));
 	}
 	const entry = ({ embedId, content }: OpenedEmbed) => ({ id: embedId, content: withNames(content, names) });
+
+	// Several places are often looked up one by one: all the answer names belong into one picture, in its order.
+	const maps = searches.filter(({ embed }) => embed.key === PLACES);
+	if (maps.length > 1) {
+		const ids = [...new Set(maps.flatMap((search) => search.ids.slice(0, MOST)))].filter((id) => !named.some((one) => one.embedId === id));
+		const found = (await Promise.all(ids.map((id) => openEmbed(id, read)))).filter((one) => one !== null);
+		const where = (one: OpenedEmbed): number => {
+			const name = text(one.content, 'displayName', 'name');
+			const at = [name ? message.content.indexOf(name) : -1, mention(one) < 0 ? -1 : message.content.indexOf(`(embed:${short[mention(one)]})`)];
+			return Math.min(...at.filter((i) => i >= 0));
+		};
+		const inMaps = named.filter((one) => maps.some((search) => search.ids.includes(one.embedId)));
+		const said = [...inMaps, ...found].filter((one) => where(one) < Infinity || inMaps.includes(one)).sort((a, b) => (where(a) < where(b) ? -1 : where(a) > where(b) ? 1 : 0));
+		const from = maps.filter((search) => said.some((one) => search.ids.includes(one.embedId)));
+		if (from.length > 1) {
+			const info = infoOf({ kind: PLACES.slice(SEARCH.length), results: said.map(entry) }, locale);
+			if (info) return info;
+		}
+	}
 
 	/** The search with the result that is named first comes before the others; else the newest one. */
 	const place = (ids: string[]): number => {

@@ -23,7 +23,7 @@
 	import { loadOlder } from '../data/source';
 	import { dayLabel, dayLongLabel } from '../data/days';
 	import { longRows, titleKeeper, titleMeasure, type Held } from './titleLines';
-	import { lastIsQuestion } from '../data/cardPictures.svelte';
+	import { isAtWork, lastIsQuestion } from '../data/cardPictures.svelte';
 	import { hasUnsent } from '../data/unsent.svelte';
 	import { T } from './strings';
 
@@ -85,16 +85,16 @@
 		data-testid={current ? 'tl-card' : undefined}
 		data-card-id={current ? c.id : undefined}
 		data-name-unread={current && timeline.unread.has(c.id) ? '' : undefined}
-		data-state={c.state}
+		data-state={isAtWork(c) ? 'running' : c.state}
 		data-time={c.time}
 	>
 		<span class="pw tl-glide" style:view-transition-name={vt(c)}><CardPic card={c} /></span>
 		<span class="t">
 			<!-- The icon stands in the first line only, the second line has the full width. -->
 			<div>{#if c.project}<ProjectIcon icon={c.project.icon} category={c.project.category} />{/if}<h3 class:held={lines !== undefined} style:--lines={lines}>{waitsForName(c) ? '' : c.title}</h3></div>
-			{#if c.state === 'done' && lastIsQuestion(c.id) === false}
+			{#if c.state === 'done' && !isAtWork(c) && lastIsQuestion(c.id) === false}
 				<span class="tick" data-testid={current ? 'tl-tick' : undefined}><Glyph name="ck" size={13} width={3.2} label={T.answered} /></span>
-			{:else if c.state === 'done'}
+			{:else if c.state === 'done' && !isAtWork(c)}
 				<!-- No tick without a known answer. The room stays, so titles wrap the same. -->
 				<span class="unmarked"></span>
 			{:else if c.state === 'needs_you'}
@@ -164,7 +164,7 @@
 				data-testid={current ? 'tl-card' : undefined}
 				data-card-id={current ? c.id : undefined}
 				data-name-unread={current && timeline.unread.has(c.id) ? '' : undefined}
-				data-state={c.state}
+				data-state={isAtWork(c) ? 'running' : c.state}
 				data-hero="true"
 				style:view-transition-name={returning ? vt(c) : undefined}
 			>
@@ -177,7 +177,7 @@
 						<h3 class:unnamed={timeline.unnamed.has(c.id)}>{waitsForName(c) ? '' : c.title}</h3>
 						{#if c.state === 'needs_you'}
 							<p class="ni" data-testid={current ? 'tl-hero-asks' : undefined}><i class="qm">?</i> {hasUnsent(c.id) ? T.unsent : 'Needs your input'}</p>
-						{:else if c.state === 'done'}
+						{:else if c.state === 'done' && !isAtWork(c)}
 							<p class="w">
 								{c.line ?? dayLabel(c.time)}
 							</p>

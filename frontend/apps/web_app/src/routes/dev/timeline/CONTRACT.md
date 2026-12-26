@@ -152,7 +152,8 @@ Routing of what the user says or types: a card's chat is open -> `sendToCard`; o
 ## Card details before the back end is on
 
 State: running when the chat is processing (`processingChatIds`, `aiTypingByChatStore`; the server is
-asked again when the finished answer is already here, `data/stillWorking.ts`),
+asked again when the finished answer is already here, `data/stillWorking.ts`), and while a card that
+was being answered shows neither the answer nor its picture (`isAtWork`, `data/cardPictures.svelte.ts`),
 needs-you only from a real stored question, else done. Picture: newest visual embed of the
 chat found on this device, else project icon and title. Line: stored line, else nothing.
 "Chats that exist already show their newest result, or the project icon and the title.

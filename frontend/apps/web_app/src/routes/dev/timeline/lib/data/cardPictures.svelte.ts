@@ -89,6 +89,8 @@ interface Entry {
 	answered: boolean;
 	owner: PictureOwner | null;
 	loaded: LoadedPicture | null;
+	/** When this chat was last seen being answered on this page. */
+	ranAt?: number;
 }
 
 type Drawn = Omit<DrawnPicture, 'tint'>;
@@ -103,6 +105,10 @@ const drawn = new SvelteMap<string, Drawn>();
 const firstWords = new SvelteMap<string, string>();
 /** The question of a chat that is being answered now, or whose picture is on its way. */
 const questions = new SvelteMap<string, string>();
+/** Chats that no longer count as being answered while their result is still made, or their answer is not here yet. */
+const unfinished = new SvelteSet<string>();
+/** The last words of an answer reach this device at most this long after its chat stopped. */
+const LATE_MS = 15_000;
 /** Chats whose picture is on its way. */
 const awaited = new Set<string>();
 /** Chats that have neither a picture nor a message with words. */
@@ -151,6 +157,13 @@ askPictures((card) => !!pictureOf(card)?.drawn?.info);
  * and until its own picture is there (owner, 25 Dec). Returning nothing here leaves the old picture.
  */
 export const questionNow = (card: TimelineCard): string | undefined => (card.chatId ? questions.get(card.chatId) : undefined);
+
+/**
+ * True while a card that counts as done shows neither the answer nor its picture: it is not finished
+ * for the person yet. A question that was never answered is not worked on.
+ */
+export const isAtWork = ({ chatId, state }: TimelineCard): boolean =>
+	state === 'done' && !!chatId && (unfinished.has(chatId) || (questions.has(chatId) && lastOwn.get(chatId) !== true));
 
 /** The person's first message, while the chat has no picture of its own. A new chat brings it along. */
 export const messageOf = (card: TimelineCard): string | undefined =>
@@ -212,6 +225,7 @@ function clearAll(): void {
 	drawn.clear();
 	firstWords.clear();
 	questions.clear();
+	unfinished.clear();
 	awaited.clear();
 	wordless.clear();
 	lastOwn.clear();
@@ -336,6 +350,7 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 	/** Results that are still being made. */
 	const making = new Set<string>();
 	const { answered } = e;
+	if (e.running) e.ranAt = Date.now();
 	// The cards on the screen get their pictures first, also after scrolling.
 	const canWait = (): boolean => outOfSight(e);
 	e.answered = false;
@@ -710,7 +725,12 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 
 	try {
 		await search();
-		if (!asks && !gone()) questions.delete(chatId);
+		if (gone()) return;
+		if (!asks) questions.delete(chatId);
+		const late = lastOwn.get(chatId) === true ? (e.ranAt ?? 0) + LATE_MS - Date.now() : 0;
+		if (!e.running && e.ranAt && (making.size > 0 || late > 0)) unfinished.add(chatId);
+		else unfinished.delete(chatId);
+		if (!e.running && late > 0) setTimeout(() => gen === generation && making.size === 0 && lastOwn.get(chatId) === true && unfinished.delete(chatId), late);
 	} catch (error) {
 		missing = true;
 		if (gone()) return;
