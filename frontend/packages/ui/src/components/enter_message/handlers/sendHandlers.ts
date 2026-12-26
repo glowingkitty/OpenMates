@@ -551,6 +551,12 @@ function failEnhancedPrivacyScan(privacy: SendPrivacySnapshot): never {
   throw new PrivacyScanFailedError(notificationId);
 }
 
+/** Newer text or a settings reload dropped the scan before it had a verdict; the detector did not fail. */
+function scanNeverFinished(error: unknown): boolean {
+  const name = (error as Error | undefined)?.name;
+  return name === "WebPIISupersededError" || name === "WebPIIResetError";
+}
+
 /** Scan the composer text while the user types, under the policy a click would capture. */
 export function prewarmEnhancedPrivacyScan(editorJson: Parameters<typeof tipTapToCanonicalMarkdown>[0], exclusions: ReadonlySet<string>, modelSelection = "auto", knownPeopleStayVisible = false): void {
   if (!get(personalDataStore.enhancementReady) || !get(authStore).isAuthenticated) return;
@@ -594,7 +600,7 @@ export async function scanComposerTextForSend(
   // (the send then takes it too). A typing-time scan dropped for newer text never ran.
   const prewarmed = await peekPrewarmedScan<Scan>(markdown, snapshot.policy);
   let scan = prewarmed ? await prewarmed : await fresh();
-  if (prewarmed && "error" in scan && (scan.error as Error | undefined)?.name === "WebPIISupersededError") scan = await fresh();
+  if (prewarmed && "error" in scan && scanNeverFinished(scan.error)) scan = await fresh();
   if ("error" in scan) throw scan.error;
   return scan.result.detected;
 }
@@ -1156,8 +1162,8 @@ export async function handleSend(
         recordSendPreparationPhase(prewarmed ? 'privacy_scan_prewarm_reused' : 'privacy_scan_prewarm_missed');
         return prewarmed ?? fresh();
       })
-      // A typing-time scan dropped from the queue was never run: scan now, as strictly.
-      .then(scan => 'error' in scan && (scan.error as Error | undefined)?.name === 'WebPIISupersededError' ? fresh() : scan)
+      // A scan dropped from the queue or by a settings reload has no verdict: scan now, as strictly.
+      .then(scan => 'error' in scan && scanNeverFinished(scan.error) ? fresh() : scan)
       .finally(() => recordSendPreparationPhase('message_privacy_early_settled'));
   })();
 

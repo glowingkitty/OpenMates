@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { get } from 'svelte/store';
-import { createWebPIIDocumentScanContext, createWebPIIScanContext, WEB_PII_DOCUMENT_BUDGET_MS, WEB_PII_MAX_ENHANCED_CHARS, WEB_PII_PREVIEW_STALL_MS, WEB_PII_SCAN_BUDGET_MS, detectPIIForWeb, WebPIISupersededError, isWebPIIModelSupported, isWebPIIModelEnabled, preloadWebPIIDetector, resetWebPIIDetector, webPIIDetectorState } from '../webPIIDetectionService';
+import { createWebPIIDocumentScanContext, createWebPIIScanContext, WEB_PII_DOCUMENT_BUDGET_MS, WEB_PII_MAX_ENHANCED_CHARS, WEB_PII_PREVIEW_STALL_MS, WEB_PII_SCAN_BUDGET_MS, detectPIIForWeb, WebPIIResetError, WebPIISupersededError, isWebPIIModelSupported, isWebPIIModelEnabled, preloadWebPIIDetector, resetWebPIIDetector, webPIIDetectorState } from '../webPIIDetectionService';
 import * as basicDetector from '../piiDetectionService';
 import { buildWebPIIWindows } from '../webPIIWindows';
 
@@ -279,6 +279,25 @@ describe('browser PII runtime lifecycle', () => {
     worker.respond(2); await click; await tick();
     worker.respond(3); await latest;
     expect(worker.messages.map(m => m.text).filter(Boolean)).toEqual(['Amina', 'click text', 'final text']);
+  });
+
+  // figma-visual-proof: not-required (scan queue behavior, no UI)
+  // contract-test: supporting surface=gui.web assertions=pii.composer.detect-redact-exclude,pii.surface.semantic-parity
+  it('names a reset as the reason for every dropped scan, so that Send can scan the same text again', async () => {
+    const loading = preloadWebPIIDetector();
+    const worker = FakeWorker.workers[0];
+    await tick(); worker.respond(0); await loading;
+    const running = detectPIIForWeb('Amina', {}, { purpose: 'send', supersedable: true });
+    await tick();
+    const queued = detectPIIForWeb('click text', {});
+    const outcomes = Promise.all([running, queued].map(scan => scan.catch((error: Error) => error)));
+    resetWebPIIDetector();
+    for (const outcome of await outcomes) expect(outcome).toBeInstanceOf(WebPIIResetError);
+    const again = detectPIIForWeb('Amina', {}); await tick();
+    const next = FakeWorker.workers[FakeWorker.workers.length - 1];
+    next.respond(0); await tick();
+    next.respond(1, { items: [{ label: 'GIVEN_NAME', original: 'Amina', start: 0, end: 5, confidence: 1 }] });
+    await expect(again).resolves.toMatchObject([{ match: 'Amina' }]);
   });
 
   // contract-test: supporting surface=gui.web assertions=pii.composer.detect-redact-exclude,pii.surface.semantic-parity

@@ -295,11 +295,11 @@ async function drain(): Promise<void> {
         scan.phase = 'loading';
         await preloadWebPIIDetector();
         if (isScanDone(scan)) continue;
-        if (scanGeneration !== generation) throw new Error('Private data detection was reset');
+        if (scanGeneration !== generation) throw new WebPIIResetError();
         if (expireScan(scan)) continue;
         scan.phase = 'inference';
         const { entities, windowsDone, continued } = await scanWindows(scan, scanGeneration);
-        if (scanGeneration !== generation) throw new Error('Private data detection was reset');
+        if (scanGeneration !== generation) throw new WebPIIResetError();
         // Nothing arrived in time: basic result for this scan. A preview whose late answer
         // continues in the background is 'partial' (the model works), not 'timeout'.
         if (windowsDone === 0 && expireScan(scan, continued ? 'partial' : 'timeout')) continue;
@@ -414,7 +414,7 @@ export async function detectPIIForWeb(text: string, options: PIIDetectionOptions
       queue.push(scan);
       void drain();
     });
-    if (operationGeneration !== generation) throw new Error('Private data detection was reset');
+    if (operationGeneration !== generation) throw new WebPIIResetError();
     return matches;
   } catch (error) {
     // Logout, disabling protection and reset/retry invalidate ownership. Never
