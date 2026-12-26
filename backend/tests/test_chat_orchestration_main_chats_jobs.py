@@ -386,3 +386,51 @@ def test_the_part_shows_only_after_a_clear_yes_of_the_data_layer(monkeypatch, op
     post, answer, _ = ask_consent(monkeypatch, "timeline_capabilities_get", {}, on=False, **options)
     assert answer == {"type": "timeline_capabilities", "payload": {"card_details": False, "orchestrator": shown}}
     assert not post.await_count or post.await_args.kwargs["json"]["enabled"] is False
+
+
+NEWS = {"creator_chat_id": CONVERSATION, "spawned_chat_id": SPAWNED, "event_message_id": REQUEST_ID,
+        "title": SECRET_TITLE, "text": "Four portions, 25 minutes."}
+
+
+def tell_call(monkeypatch, payload, *, on=True, consent=STORED, call="call-1"):
+    """One piece of news through the real handler; returns what was queued for speaking."""
+    queue, reset = AsyncMock(return_value=True), AsyncMock()
+    monkeypatch.setattr(handlers, "conversation_rules", AsyncMock(return_value=consent))
+    monkeypatch.setattr(handlers.interpretation, "bound_call", AsyncMock(return_value=call))
+    monkeypatch.setattr(handlers.interpretation, "reset_streak", reset)
+    monkeypatch.setattr(handlers.interpretation, "queue_event", queue)
+    flags = {"timeline_orchestrator": on, "timeline_card_details_allowlist": ["*"]}
+    said = asyncio.run(handlers.handle_orchestrator_call_news(
+        cache_service=None, encryption_service=None, user_id=USER, payload=payload,
+        config_manager=SimpleNamespace(get_backend_config=lambda: {"feature_flags": flags})))
+    return said, queue, reset
+
+
+# contract-test: direct surface=rest_api assertions=conversation-routing.call.ready
+def test_a_running_call_is_told_which_answer_is_ready(monkeypatch):
+    said, queue, reset = tell_call(monkeypatch, NEWS | {"action": "user_wrote", "user_id": "someone-else"})
+    assert said is True
+    sent = queue.await_args.kwargs
+    assert sent["user_id"] == USER and sent["debounce"] is False
+    assert {k: v for k, v in sent["payload"].items() if k != "created_at"} == NEWS | {"action": "report"}
+    reset.assert_awaited_once()
+
+
+@pytest.mark.parametrize(("payload", "options"), [
+    (NEWS, {"on": False}),
+    (NEWS, {"consent": None}),
+    (NEWS, {"consent": STORED | {"state": "declined"}}),
+    (NEWS, {"consent": STORED | {"orchestrator_chat_id": CREATOR}}),
+    (NEWS, {"call": None}),
+    (NEWS | {"spawned_chat_id": "x"}, {}),
+    (NEWS | {"event_message_id": None}, {}),
+    (NEWS | {"text": ""}, {}),
+    (NEWS | {"text": "a" * 801}, {}),
+    (NEWS | {"title": "a" * 201}, {}),
+    ("not an object", {}),
+])
+# contract-test: direct surface=rest_api assertions=conversation-routing.call.ready,conversation-routing.privacy.question
+def test_nothing_is_said_without_the_yes_a_call_and_proper_news(monkeypatch, payload, options):
+    said, queue, _ = tell_call(monkeypatch, payload, **options)
+    assert said is False
+    queue.assert_not_awaited()

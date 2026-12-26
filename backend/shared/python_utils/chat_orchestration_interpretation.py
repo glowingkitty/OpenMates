@@ -80,8 +80,12 @@ async def _hourly_count(client: Any, user_id: str, chat_id: str) -> int:
     await client.zremrangebyscore(window_key, 0, time.time() - HOUR_SECONDS)
     return int(await client.zcard(window_key))
 
-async def queue_event(*, cache_service: Any, encryption_service: Any, user_id: str, payload: dict) -> bool:
-    """Buffer one stored creator event for interpretation; False when it is only stored."""
+async def queue_event(*, cache_service: Any, encryption_service: Any, user_id: str, payload: dict,
+                      debounce: bool = True) -> bool:
+    """Buffer one stored creator event for interpretation; False when it is only stored.
+
+    Without ``debounce`` a running call may speak it at its next quiet moment.
+    """
     chat_id = payload.get("creator_chat_id")
     event_id = payload.get("event_message_id")
     if payload.get("action") not in INTERPRETED_ACTIONS or not isinstance(chat_id, str) \
@@ -100,7 +104,7 @@ async def queue_event(*, cache_service: Any, encryption_service: Any, user_id: s
     buffer_key = _k("events", user_id, chat_id)
     await client.hset(buffer_key, event_id, json.dumps(sealed, separators=(",", ":")))
     await client.expire(buffer_key, BUFFER_TTL_SECONDS)
-    now = time.time()
+    now = time.time() - (0 if debounce else DEBOUNCE_SECONDS)
     meta_key = _k("meta", user_id, chat_id)
     meta_raw = await client.get(meta_key)
     first = json.loads(_text(meta_raw))["first"] if meta_raw is not None else now

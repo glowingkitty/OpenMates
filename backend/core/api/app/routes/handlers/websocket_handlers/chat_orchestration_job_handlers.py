@@ -18,6 +18,7 @@ from uuid import UUID
 import httpx
 
 from backend.core.api.app.services.sub_chat_orchestration_service import _orchestration_backend
+from backend.shared.python_utils import chat_orchestration_interpretation as interpretation
 from backend.shared.python_utils.chat_orchestration_jobs import (
     build_offer,
     claim_job,
@@ -34,6 +35,8 @@ RESULT_ACK_MESSAGE = "chat_orchestration_job_result_ack"
 ROUTE_MESSAGE = "orchestrator_route"
 # Both calls together; the device waits half a second longer (wire contract, section 5).
 ROUTE_SECONDS = 2.0
+# News of another chat for a running call: the start of an answer and the name of its card.
+CALL_NEWS_TEXT, CALL_NEWS_TITLE = 800, 200
 
 logger = logging.getLogger(__name__)
 
@@ -148,6 +151,37 @@ async def handle_orchestrator_message(*, manager: Any, config_manager: Any, user
         if storing and consent:
             await manager.broadcast_to_user(answer, user_id, exclude_device_hash=device_fingerprint_hash)
     await manager.send_personal_message(answer, user_id, device_fingerprint_hash)
+
+
+async def handle_orchestrator_call_news(*, cache_service: Any, encryption_service: Any, config_manager: Any,
+                                        user_id: str, payload: Any) -> bool:
+    """Speak news of another chat in the owner's running call; True when it was queued.
+
+    Stopgap until the Rust replacement: only connects the socket with the existing spoken updates.
+    The device has stored the entry already. Without the stored yes for exactly this conversation,
+    or without a call running in it, nothing is kept or said.
+    """
+    data = payload if isinstance(payload, dict) else {}
+    chat_id, title, text = data.get("creator_chat_id"), data.get("title"), data.get("text")
+    try:
+        ids = {name: str(UUID(data.get(name))) for name in ("creator_chat_id", "spawned_chat_id", "event_message_id")}
+    except (AttributeError, TypeError, ValueError):
+        return False
+    if not isinstance(text, str) or not 0 < len(text) <= CALL_NEWS_TEXT or not (
+            title is None or isinstance(title, str) and len(title) <= CALL_NEWS_TITLE):
+        return False
+    if not timeline_switch_on(config_manager, user_id, "timeline_orchestrator"):
+        return False
+    consent = await conversation_rules(user_id, "read_consent", enabled=True) or {}
+    if consent.get("state") != "granted" or consent.get("orchestrator_chat_id") != chat_id:
+        return False
+    if await interpretation.bound_call(cache_service=cache_service, user_id=user_id, chat_id=chat_id) is None:
+        return False
+    # The user asked for this work in the call, so it is no chain of automatic turns.
+    await interpretation.reset_streak(cache_service=cache_service, user_id=user_id, chat_id=chat_id)
+    return await interpretation.queue_event(
+        cache_service=cache_service, encryption_service=encryption_service, user_id=user_id, debounce=False,
+        payload={**ids, "action": "report", "title": title, "text": text, "created_at": int(time.time())})
 
 
 async def offer_job_to_devices(*, manager: Any, cache_service: Any, encryption_service: Any,

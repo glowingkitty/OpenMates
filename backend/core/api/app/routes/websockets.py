@@ -134,6 +134,7 @@ from .handlers.websocket_handlers.chat_orchestration_job_handlers import (
     handle_chat_orchestration_job_claim,
     handle_chat_orchestration_job_result,
     handle_orchestrator_message,
+    handle_orchestrator_call_news,
     handle_orchestrator_route,
     offer_job_to_devices,
     send_pending_chat_orchestration_jobs,
@@ -5042,6 +5043,10 @@ async def websocket_endpoint(
                 ))
                 route_tasks.add(route_task)
                 route_task.add_done_callback(route_tasks.discard)
+            elif message_type == "orchestrator_call_news":
+                await handle_orchestrator_call_news(
+                    cache_service=cache_service, encryption_service=encryption_service, user_id=user_id,
+                    config_manager=getattr(websocket.app.state, "config_manager", None), payload=payload)
             elif message_type == "team_notification_preview_capabilities":
                 await handle_team_notification_preview_capabilities(
                     user_otel_attrs=user_otel_attrs,

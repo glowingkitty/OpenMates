@@ -51,11 +51,39 @@ call:
 - id: two-calls-two-cards
   assertion_ids:
   - conversation-routing.call.interim-card
-  given: Alice looks at her timeline and no card is open.
+  given: Alice has not agreed. She looks at her timeline and no card is open.
   when: She calls and asks about herbs, hangs up, calls again and asks about eggs, then calls once more and hangs up
     without a word.
   then: Two new cards stand in the timeline, each with its own question and answer. Neither was there before its
     question was said, and the third call left no card.
+call_sorted:
+- id: two-subjects-in-one-call
+  assertion_ids:
+  - conversation-routing.call.sorted
+  given: Alice has agreed and is in a call.
+  when: She says "Find me a pasta recipe", at once "How large is the moon?", and then "The recipe for four people, please".
+  then: Two new cards stand in the timeline, one for the recipe and one for the moon. The third sentence is in the card
+    of the recipe, and none of the three is in the conversation.
+call_ready:
+- id: said-when-ready
+  assertion_ids:
+  - conversation-routing.call.ready
+  given: Alice asked for a pasta recipe in the running call and is talking about something else.
+  when: The recipe is complete on its card.
+  then: Once nobody is speaking, the call says briefly that the pasta recipe is ready. It says this once.
+- id: call-is-over
+  assertion_ids:
+  - conversation-routing.call.ready
+  given: Alice asked for a pasta recipe in a call and hung up.
+  when: The recipe is complete.
+  then: It stands on its card, and nothing is spoken.
+call_unsure:
+- id: pasta-or-curry
+  assertion_ids:
+  - conversation-routing.call.unsure
+  given: Alice has agreed, is in a call, and has a pasta card and a curry card.
+  when: She says "Make it spicier" and either card could be meant.
+  then: The call asks whether she means the pasta or the curry. Neither card has received the sentence.
 privacy:
 - id: replaced-name
   assertion_ids:

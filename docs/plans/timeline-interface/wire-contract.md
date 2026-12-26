@@ -235,3 +235,15 @@ Specification: `feature.conversation-routing`. The device asks before it sends; 
   go into the conversation as before. A withdrawn consent counts at once, also for a sentence on its way. A server that never answers is
   asked once per connection.
 - Nothing of the question or the answers is stored or logged.
+
+News for a running call (an answer is ready on its card, or it is unclear which card was meant):
+
+```
+-> {"type": "orchestrator_call_news", "payload": {
+      "creator_chat_id": "<orchestrator chat id>", "spawned_chat_id": "<chat of the card>",
+      "event_message_id": "<uuid>", "title": "..." | absent, "text": "..." } }   // personal data replaced; at most 200 and 800 characters
+```
+
+- No answer. The server speaks it through the existing spoken updates of a call (`chat_orchestration_interpretation.py`)
+  once nobody is speaking. It does nothing while the part is switched off, without the stored yes for exactly this
+  conversation, or without a call running in it. Until spoken the news is kept sealed in the cache, never logged.

@@ -19,7 +19,7 @@ scope:
   - Choosing the up to eight cards; feature.chat-awareness owns them and the consent for them.
   - Any choice, label or picker for the user.
   - Words typed or dictated in an open card; its own chat receives them.
-  - Speaking an answer from the target card in a call, and taking a wrongly placed sentence out of its card; later steps.
+  - Reading the whole answer of a target card aloud in a call, and taking a wrongly placed sentence out of its card; later steps.
 relationships:
   related_specifications:
   - feature.chat-awareness
@@ -110,12 +110,36 @@ assertions:
   - examples.two_requests
 - id: conversation-routing.call.interim-card
   type: behavior
-  must: Interim, until what is said in a call is sorted onto the cards. A call started from the timeline gets a new
+  must: Without the user's stored yes nothing said in a call is sorted. A call started from the timeline then gets a new
     chat with a card of its own, and the card appears together with the first question. A call without a word leaves no
     card. A call started from the opened conversation stays in that conversation. Neither the earlier conversation nor
-    the stored consent changes. One switch in the timeline's call code ends this once the sorting is live.
+    the stored consent changes.
   depends_on:
   - examples.call
+- id: conversation-routing.call.sorted
+  type: behavior
+  must: With the stored yes a call runs in the one conversation, and each finished sentence is sorted like a typed one. A
+    different subject starts a new card while the first is still being worked on, a follow-up goes to its earlier card, and a
+    correction changes the last request. The user hears at once that they can go on speaking. A sentence that was
+    placed on a card is not written into the conversation as well, and it is never sent twice. A sentence said about a
+    picture of the call's camera stays in the call.
+  depends_on:
+  - models.Route
+  - examples.call_sorted
+- id: conversation-routing.call.ready
+  type: behavior
+  must: When the answer to a sentence of the running call is complete on its card, the call says so once and briefly, with
+    the name of the card, at a moment when nobody is speaking. After a correction only the corrected answer is
+    announced. Name and text have personal data replaced before they leave the device. Without the stored yes for this
+    conversation, without a running call in it, or while the server part is switched off, the server says and keeps nothing.
+  depends_on:
+  - examples.call_ready
+- id: conversation-routing.call.unsure
+  type: behavior
+  must: When it is not clear which of two cards a spoken sentence belongs to, the call asks one short question that names
+    both, or an open one when no card can be named. The sentence is sent to neither until the user has said which one.
+  depends_on:
+  - examples.call_unsure
 - id: conversation-routing.project.default
   type: behavior
   must: New work is filed in the project the sentence names, else in the project the user picked. A question of general

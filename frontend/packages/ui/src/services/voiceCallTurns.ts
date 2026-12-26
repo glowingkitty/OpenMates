@@ -27,6 +27,19 @@ export interface VoiceCallTurn {
   early?: Promise<EarlyVoiceTurn>;
 }
 
+/**
+ * A page that runs several chats at once may put a finished sentence into another chat itself.
+ * True: it did, and nothing of the sentence is written into the call's chat. False: the sentence is
+ * a turn of the call. It must never send the same turn id twice: a turn that throws is tried again.
+ */
+export type VoiceTurnPlacer = (turn: Pick<VoiceCallTurn, 'callId' | 'chatId' | 'turnId' | 'text'>) => Promise<boolean>;
+let placeTurn: VoiceTurnPlacer | null = null;
+
+/** Without a placer (the current app never sets one) every sentence is a turn of the call. */
+export function setVoiceTurnPlacer(placer: VoiceTurnPlacer | null): void {
+  placeTurn = placer;
+}
+
 interface VoiceCallDeliveryFailure {
   errorClass?: string;
   errorCode?: string;
@@ -209,6 +222,17 @@ export async function sendVoiceCallTurn(turn: VoiceCallTurn): Promise<boolean> {
     const epoch = getWorkspaceCacheEpoch();
     const current = () => !!identity && identity === getWorkspaceCacheIdentity() && epoch === getWorkspaceCacheEpoch() && (turn.isCurrent?.() ?? true);
     if (!current()) return refuse('scope_changed');
+    // A sentence about pictures of the call's camera stays with them.
+    if (placeTurn && !turn.embedReferences?.length) {
+      enter('placing');
+      const { callId, chatId, turnId, text } = turn;
+      if (await placeTurn({ callId, chatId, turnId, text: text.trim() })) {
+        turn.onVisible?.();
+        enter('placed');
+        return true;
+      }
+      if (!current()) return refuse('scope_changed');
+    }
     enter('sender_loading');
     const { chatSyncService } = await import('./chatSyncService');
     if (!current()) return refuse('scope_changed');
