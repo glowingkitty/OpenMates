@@ -138,6 +138,171 @@ fn bars_need_small_numbers_too_and_their_own_length() {
     assert!(!kept(rice, "two cups", 2.0), "no number stands on the bar");
 }
 
+const TUBE: &str = "How do I change a bicycle tube?\nTake the wheel off, put the new tube in, pump it up to 4 bar.";
+
+/// A card with three steps, as a model may give it.
+fn tube(change: impl Fn(&mut Value)) -> openmates_answer_picture::Card {
+    let mut data = json!({"template": "steps", "title": "New tube in, wheel back on", "emoji": "🚲", "steps": [
+        {"title": "Wheel off", "text": "Open the lever"},
+        {"title": "Tube in", "text": "Start at the valve"},
+        {"title": "Pump up", "text": "Up to 4 bar"}]});
+    change(&mut data);
+    card(
+        &json!({"title": "Bicycle tube", "picture": data}),
+        "en",
+        TUBE,
+    )
+    .unwrap()
+}
+
+#[test]
+fn a_wrong_number_below_a_step_costs_only_that_sentence() {
+    let shown = tube(|data| data["steps"][1]["text"] = json!("Takes 25 minutes"));
+    let steps = &shown.picture.as_ref().unwrap()["steps"];
+    assert_eq!(steps[0]["text"], "Open the lever");
+    assert_eq!(steps[1], json!({"title": "Tube in"}));
+    assert_eq!(steps[2]["text"], "Up to 4 bar");
+    assert_eq!(
+        (shown.left_out, shown.fields),
+        (None, vec!["steps.text".to_owned()])
+    );
+
+    let two = tube(|data| {
+        data["steps"][0]["text"] = json!("With a 15 mm spanner");
+        data["steps"][2]["text"] = json!("Up to 60 psi");
+    });
+    let picture = two.picture.unwrap();
+    assert!(!picture.to_string().contains("15") && !picture.to_string().contains("60"));
+    assert_eq!(picture["steps"][1]["text"], "Start at the valve");
+    assert_eq!(two.fields, ["steps.text", "steps.text"]);
+}
+
+#[test]
+fn a_wrong_number_in_a_title_or_the_big_words_refuses_the_picture_and_names_the_field() {
+    let step = tube(|data| data["steps"][1]["title"] = json!("Tube in after 25 min"));
+    assert_eq!(step.picture, None);
+    assert_eq!(
+        (step.left_out, step.fields),
+        (Some(Reason::UnknownNumber), vec!["steps.title".to_owned()])
+    );
+
+    let big = tube(|data| data["title"] = json!("New tube in 25 minutes"));
+    assert_eq!(big.picture, None);
+    assert_eq!(
+        (big.left_out, big.fields),
+        (Some(Reason::UnknownNumber), vec!["title".to_owned()])
+    );
+
+    let given = json!({"title": "Tyre pressure", "picture": {"template": "number", "title": "for a city bike", "value": "60 psi"}});
+    let number = card(&given, "en", TUBE).unwrap();
+    assert_eq!(
+        (number.picture, number.fields),
+        (None, vec!["value".to_owned()])
+    );
+}
+
+#[test]
+fn a_needed_sentence_and_a_private_detail_still_refuse_the_picture() {
+    let mut data = herbs();
+    data["parts"][0]["text"] = json!("Grows 90 cm high");
+    let part = card(&json!({"title": "Herbs", "picture": data}), "en", HERBS).unwrap();
+    assert_eq!(
+        (part.picture, part.fields),
+        (None, vec!["parts.text".to_owned()])
+    );
+
+    let private = tube(|data| data["steps"][0]["text"] = json!("Ask [NAME_1]"));
+    assert_eq!(
+        (private.picture, private.left_out),
+        (None, Some(Reason::Placeholder))
+    );
+}
+
+#[test]
+fn numbers_in_words_are_stated_too() {
+    for (shown, stated) in [
+        ("16th century", "Belém Tower, a sixteenth-century fortress."),
+        ("Tram 28", "Take tram twenty-eight."),
+        ("1879", "Born in eighteen seventy-nine."),
+        ("1905", "Built in nineteen hundred and five."),
+        ("2025", "In two thousand and twenty-five."),
+        ("1960s", "Music of the nineteen-sixties."),
+        ("300,000 km", "Three hundred thousand kilometres."),
+        ("1½ cups", "Take one and a half cups."),
+        ("1.75 l", "One point seven five litres."),
+        ("¾ cup", "Take three quarters of a cup."),
+        (
+            "16. Jahrhundert",
+            "Eine Festung aus dem sechzehnten Jahrhundert.",
+        ),
+        ("28", "Nimm die Linie achtundzwanzig."),
+        ("16", "A sixteenth-century fortress."),
+        ("100", "A hundred or so people."),
+        ("105", "Ein Turm mit hundertfünf Stufen."),
+        ("1.5 l", "Nimm anderthalb Liter."),
+        ("0.5 l", "Take half a litre."),
+        ("1905", "Gebaut neunzehnhundertfünf."),
+        ("2025", "Im Jahr zweitausendfünfundzwanzig."),
+        ("2,5 Tassen", "Nimm zweieinhalb Tassen."),
+        ("1,5 Liter", "Eins Komma fünf Liter."),
+    ] {
+        assert!(
+            picture(&fact(shown), "en", stated).is_ok(),
+            "{shown} is stated in {stated}"
+        );
+    }
+}
+
+#[test]
+fn numbers_in_words_are_joined_as_they_are_spoken() {
+    for (shown, stated) in [
+        ("17th century", "A sixteenth-century fortress."),
+        ("2030", "Twenty, thirty or forty people."),
+        ("1870", "Born in eighteen seventy-nine."),
+        ("79", "Born in eighteen seventy-nine."),
+        ("28", "Twenty people and eight dogs."),
+        ("2.5", "Two people ate half."),
+        ("100", "Wir haben den Hund gesehen."),
+        ("80", "Achtundzwanzig Leute."),
+        ("1600", "A sixteenth-century fortress."),
+        ("150", "Ein Turm mit hundertfünf Stufen."),
+        ("13", "One of the three towers."),
+        ("100", "Several hundred people."),
+        ("100", "Ein paar hundert Leute."),
+        ("1,000,000", "Half a million people."),
+        ("1,000,000", "Three quarters of a million people."),
+        ("22", "A twenty second timer."),
+        ("20", "A twenty-second floor."),
+        ("1120", "At eleven twenty."),
+        ("3.5", "Um halb drei."),
+        ("0.5", "In the first half."),
+        ("0.25", "The old quarter of the town."),
+    ] {
+        assert_eq!(
+            picture(&fact(shown), "en", stated),
+            Err(Reason::UnknownNumber),
+            "{shown} is not stated in {stated}"
+        );
+    }
+}
+
+#[test]
+fn a_bar_may_show_a_small_number_written_in_words() {
+    let kept = |text: &str| {
+        let data = json!({"template": "number", "title": "for 1 cup of rice", "value": "2 cups of water",
+            "compared": [{"name": "White", "text": "2 cups", "v": 2}, {"name": "Brown", "text": "3 cups", "v": 3}]});
+        picture(&data, "en", text)
+            .unwrap()
+            .get("compared")
+            .is_some()
+    };
+    assert!(kept("White rice needs two cups, brown rice three."));
+    assert!(!kept(
+        "White rice needs a couple of cups, brown rice three."
+    ));
+    assert!(!kept("Wait a second, brown rice needs three cups."));
+}
+
 #[test]
 fn a_fraction_is_no_date_and_not_another_number() {
     for (shown, stated) in [

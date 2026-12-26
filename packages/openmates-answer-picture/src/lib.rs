@@ -8,6 +8,7 @@
 
 mod numbers;
 mod schema;
+mod words;
 
 use std::{fmt, sync::LazyLock};
 
@@ -91,6 +92,35 @@ pub struct Card {
     pub picture: Option<Value>,
     /// Why a picture that the model gave is not there.
     pub left_out: Option<Reason>,
+    /// The fields that refused the picture or are missing in it, like `steps.text`. Only names of the shared
+    /// forms, never words of the chat, so they may be logged.
+    pub fields: Vec<String>,
+}
+
+/// A reason with the field it was found in.
+#[derive(Debug)]
+struct Refusal {
+    reason: Reason,
+    field: String,
+}
+
+impl Refusal {
+    fn new(reason: Reason, field: &str) -> Self {
+        Self {
+            reason,
+            field: field.to_owned(),
+        }
+    }
+
+    /// The same refusal seen from the field around it.
+    fn inside(mut self, outer: &str) -> Self {
+        self.field = if self.field.is_empty() {
+            outer.to_owned()
+        } else {
+            format!("{outer}.{}", self.field)
+        };
+        self
+    }
 }
 
 /// The system instruction for one finished chat.
@@ -122,34 +152,50 @@ pub fn card(arguments: &Value, language: &str, chat_text: &str) -> Result<Card, 
     if title.is_empty() {
         return Err(Reason::NoTitle);
     }
-    let known = numbers::stated(chat_text);
-    refused_words(&Value::String(title.clone()), &known).map_or(Ok(()), Err)?;
-    let (picture, left_out) = match arguments.get("picture") {
-        None | Some(Value::Null) => (None, None),
-        Some(data) => match picture(data, language, chat_text) {
-            Ok(data) if repeats(&data[big_words(&data)], &title) => {
-                (None, Some(Reason::TitleRepeated))
-            }
-            Ok(data) => (Some(data), None),
-            Err(reason) => (None, Some(reason)),
+    let known = stated(chat_text);
+    refused_words(&Value::String(title.clone()), &known)
+        .map_or(Ok(()), |found| Err(found.reason))?;
+    let (picture, left_out, fields) = match arguments.get("picture") {
+        None | Some(Value::Null) => (None, None, Vec::new()),
+        Some(data) => match checked(data, language, chat_text) {
+            Ok((data, _)) if repeats(&data[big_words(&data)], &title) => (
+                None,
+                Some(Reason::TitleRepeated),
+                vec![big_words(&data).to_owned()],
+            ),
+            Ok((data, missing)) => (Some(data), None, missing),
+            Err(refusal) => (None, Some(refusal.reason), vec![refusal.field]),
         },
     };
     Ok(Card {
         title,
         picture,
         left_out,
+        fields,
     })
 }
 
 /// Check the data of one picture against its form and against the text it was made from.
 ///
-/// An optional field that is wrong is left out; nothing is ever filled in. The language is set here, because
-/// a model is never asked for it.
+/// An optional field that is wrong is left out, and so is the sentence below a step when it shows a number that
+/// the text does not state; nothing is ever filled in. The language is set here, because a model is never
+/// asked for it.
 ///
 /// # Errors
 /// A template that is not known, big words that would have to be cut, or a needed field that is missing,
 /// does not fit or states something else.
 pub fn picture(data: &Value, language: &str, known_text: &str) -> Result<Value, Reason> {
+    checked(data, language, known_text)
+        .map(|(data, _)| data)
+        .map_err(|refusal| refusal.reason)
+}
+
+/// [`picture`] with the names of the fields that were left out or that refused it.
+fn checked(
+    data: &Value,
+    language: &str,
+    known_text: &str,
+) -> Result<(Value, Vec<String>), Refusal> {
     let form = data["template"]
         .as_str()
         .and_then(|name| {
@@ -158,32 +204,73 @@ pub fn picture(data: &Value, language: &str, known_text: &str) -> Result<Value, 
                 .iter()
                 .find(|form| form["title"] == name)
         })
-        .ok_or(Reason::UnknownTemplate)?;
+        .ok_or_else(|| Refusal::new(Reason::UnknownTemplate, "template"))?;
     let Value::Object(mut fields) = schema::shorten(data, form) else {
-        return Err(Reason::DoesNotFit);
+        return Err(Refusal::new(Reason::DoesNotFit, ""));
     };
     let big = big_words(data);
     if fields.get(big).is_some_and(|words| *words != data[big]) {
-        return Err(Reason::BigWordsCut);
+        return Err(Refusal::new(Reason::BigWordsCut, big));
     }
     let fits = schema::fits(&Value::from(language), &form["properties"]["lang"]);
     fields.insert(
         "lang".into(),
         Value::from(if fits { language } else { "en" }),
     );
-    let known = numbers::stated(known_text);
+    let known = stated(known_text);
+    let mut missing = Vec::new();
     for name in fields.keys().cloned().collect::<Vec<_>>() {
-        if let Some(reason) = refused_field(&name, &fields, form, &known) {
+        if let Some(value) = fields.get_mut(&name) {
+            missing.extend(
+                drop_side_sentences(value, &form["properties"][&name], &known)
+                    .into_iter()
+                    .map(|inner| format!("{name}.{inner}")),
+            );
+        }
+        if let Some(refusal) = refused_field(&name, &fields, form, &known) {
             if schema::required(form).any(|needed| needed == name) {
-                return Err(reason);
+                return Err(refusal);
             }
+            missing.push(refusal.field);
             fields.remove(&name);
         }
     }
     let data = Value::Object(fields);
-    schema::fits(&data, form)
-        .then_some(data)
-        .ok_or(Reason::DoesNotFit)
+    if schema::fits(&data, form) {
+        Ok((data, missing))
+    } else {
+        Err(Refusal::new(Reason::DoesNotFit, ""))
+    }
+}
+
+/// Take the words that an entry of a list can do without when they show a number that the text does not state.
+/// A field the entry needs, such as its title, stays and refuses the picture. Returns the names of the fields.
+fn drop_side_sentences(list: &mut Value, form: &Value, known: &[String]) -> Vec<String> {
+    let mut dropped = Vec::new();
+    for entry in list.as_array_mut().into_iter().flatten() {
+        let Value::Object(entry) = entry else {
+            continue;
+        };
+        entry.retain(|name, words| {
+            let needed = schema::required(&form["items"]).any(|needed| needed == name.as_str());
+            let keep = needed
+                || NOT_A_FACT.contains(&name.as_str())
+                || refused_words(words, known)
+                    .is_none_or(|refusal| refusal.reason != Reason::UnknownNumber);
+            if !keep {
+                dropped.push(name.clone());
+            }
+            keep
+        });
+    }
+    dropped
+}
+
+/// Every number that the chat states, in digits or in words. What a picture shows is read in digits only.
+fn stated(text: &str) -> Vec<String> {
+    let mut known = numbers::stated(text);
+    known.extend(words::stated(text));
+    known
 }
 
 /// The field a picture shows huge.
@@ -213,18 +300,18 @@ fn refused_field(
     fields: &Map<String, Value>,
     form: &Value,
     known: &[String],
-) -> Option<Reason> {
+) -> Option<Refusal> {
     let value = &fields[name];
     if !schema::fits(value, &form["properties"][name]) {
-        return Some(Reason::DoesNotFit);
+        return Some(Refusal::new(Reason::DoesNotFit, name));
     }
     if NOT_A_FACT.contains(&name) {
         return None;
     }
     if name == BARS && !bars_are_stated(value, known) {
-        return Some(Reason::UnknownNumber);
+        return Some(Refusal::new(Reason::UnknownNumber, name));
     }
-    refused_words(value, known)
+    refused_words(value, known).map(|refusal| refusal.inside(name))
 }
 
 /// Whether the text states the number on every bar, and each bar has the length of its number.
@@ -238,22 +325,25 @@ fn bars_are_stated(bars: &Value, known: &[String]) -> bool {
     })
 }
 
-/// Look at every word and number that a value shows.
-fn refused_words(value: &Value, known: &[String]) -> Option<Reason> {
+/// Look at every word and number that a value shows. The field is named from inside the value.
+fn refused_words(value: &Value, known: &[String]) -> Option<Refusal> {
+    let refused = |wrong: bool, reason| wrong.then(|| Refusal::new(reason, ""));
     match value {
         Value::Object(fields) => fields
             .iter()
             .filter(|(name, _)| !NOT_A_FACT.contains(&name.as_str()))
-            .find_map(|(_, item)| refused_words(item, known)),
+            .find_map(|(name, item)| {
+                refused_words(item, known).map(|refusal| refusal.inside(name))
+            }),
         Value::Array(items) => items.iter().find_map(|item| refused_words(item, known)),
-        Value::String(text) if shows_placeholder(text) => Some(Reason::Placeholder),
-        Value::String(text) => (!numbers::all_known(text, known)).then_some(Reason::UnknownNumber),
+        Value::String(text) if shows_placeholder(text) => refused(true, Reason::Placeholder),
+        Value::String(text) => refused(!numbers::all_known(text, known), Reason::UnknownNumber),
         Value::Number(number) => {
             let text = number
                 .as_f64()
                 .map(|number| number.to_string())
                 .unwrap_or_default();
-            (!numbers::plain_known(&text, known)).then_some(Reason::UnknownNumber)
+            refused(!numbers::plain_known(&text, known), Reason::UnknownNumber)
         }
         Value::Bool(_) | Value::Null => None,
     }

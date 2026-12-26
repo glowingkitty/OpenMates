@@ -309,12 +309,15 @@ impl Cards {
 }
 
 /// The model's data after the check of the shared library, which also shortens a long title.
-/// A reason in the log names a rule, never words of the chat.
+/// The log names a rule and a field of the shared forms, never words or numbers of the chat.
 fn checked(data: &Value, language: &str, known: &str) -> Option<openmates_answer_picture::Card> {
     match openmates_answer_picture::card(data, language, known) {
         Ok(card) => {
+            let fields = card.fields.join(", ");
             if let Some(reason) = &card.left_out {
-                eprintln!("timeline cards: picture left out: {reason:?}");
+                eprintln!("timeline cards: picture left out: {reason:?} in {fields}");
+            } else if !fields.is_empty() {
+                eprintln!("timeline cards: picture without {fields}");
             }
             Some(card)
         }

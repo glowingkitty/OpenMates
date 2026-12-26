@@ -218,7 +218,11 @@ assertions:
     answer itself, readable without the question, never its topic. When they could only repeat the question it leaves the
     picture out. A picture whose big words are too long for it is left out too, never shown with half an answer, and so is
     one whose big words only say the title again. Every number on a bar
-    stands in the text, small ones too, and the bar has the length of its number; otherwise the picture has no bars. While a new answer is made, and until its picture is there, the card
+    stands in the text, small ones too, and the bar has the length of its number; otherwise the picture has no bars.
+    A number counts as stated in digits or in words, as an answer in a call writes it (English and German). When the
+    sentence below one step shows a number that is not stated, only that sentence goes; in the big words, a title or
+    another needed field it refuses the picture. The log names the rule and the field, never words or numbers of the chat.
+    While a new answer is made, and until its picture is there, the card
     shows the question as a message of
     the person. The question stands there only while an answer is made. When no picture comes, and on a device that does
     not have it, a finished answer shows what it made or found itself, such as its table, or the picture the
