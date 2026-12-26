@@ -25,7 +25,7 @@ import { hasMediaEncryptionMetadata } from '@openmates/ui/src/services/encryptio
 import { stripVoiceDeliveryCues } from '@openmates/ui/src/message_parsing/voiceDeliveryCues';
 import type { ThreadMessage } from '../chat/thread.svelte';
 import { VISUAL_KINDS, type ResultKind } from '../core/types';
-import { APP, isMade, madeFirst } from '../pictures/made';
+import { APP, isMade, madeFirst, STITCHES } from '../pictures/made';
 import { isRecord } from '../pictures/results/draw';
 import { appScreenshot } from '../pictures/real/appScreenshot';
 
@@ -125,6 +125,8 @@ export async function openEmbed(embedId: string, read: EmbedReader): Promise<Ope
 	const isPicture = /image/.test(embed.type) || text(content.app_id) === 'images';
 	let kind = kindOf(key);
 	if (isPicture && cardImageFile(content.files as StoredImageFiles | undefined) && text(content.aes_key)) kind = 'image';
+	// Its picture is on the card; opened it stays the pattern with its sizes, threads and files.
+	else if (key === STITCHES && cardImageFile(content.files as StoredImageFiles | undefined) && text(content.aes_key)) kind = 'chart';
 	else if (text(content.code) && text(content.language).toLowerCase() === 'html') kind = 'web_page';
 	return { embedId, key, kind, title, content };
 }

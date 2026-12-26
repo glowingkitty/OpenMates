@@ -27,7 +27,7 @@ import { askPictures } from '../core/screenOf';
 import type { CardPicture, DrawnPicture, TimelineCard } from '../core/types';
 import { cardAnswer, saidBy } from '../pictures/answer/cardAnswer';
 import { imageAddress, imageSource } from '../pictures/foundImage';
-import { APP, isMade, isOfTheWords, madeFirst } from '../pictures/made';
+import { APP, isMade, isOfTheWords, madeFirst, STITCHES } from '../pictures/made';
 import { loadPicture, type LoadedPicture, type PictureOwner } from '../pictures/real/realPicture';
 import { childIds } from '../pictures/results/fields';
 import { infoOfAnswer } from '../pictures/results/infoOfAnswer';
@@ -303,8 +303,8 @@ async function check(url: string): Promise<void> {
 	if (gen === generation) ready.add(url);
 }
 
-/** Pages and diagrams drawn from their own source need no request and no turn in the queue. */
-const madeHere = (embed: OpenedEmbed): boolean => typeof embed.content.code === 'string' || embed.kind === 'chart';
+/** Pages and diagrams drawn from their own source need no request and no turn in the queue. A stitch pattern has a stored picture. */
+const madeHere = (embed: OpenedEmbed): boolean => typeof embed.content.code === 'string' || (embed.kind === 'chart' && embed.key !== STITCHES);
 
 const says = (p: Drawn | null | undefined): p is Drawn => !!p && !!(p.heading || p.rows?.length || p.figure || p.code);
 

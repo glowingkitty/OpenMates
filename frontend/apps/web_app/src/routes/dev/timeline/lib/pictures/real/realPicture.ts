@@ -9,6 +9,7 @@ import {
 	cardImageFile,
 	type StoredImageFiles
 } from '@openmates/ui/src/components/embeds/images/cardImageFile';
+import { EMBROIDERY_FABRIC_COLOUR } from '@openmates/ui/src/components/embeds/design/embroideryDesign';
 import {
 	fetchAndDecryptImage,
 	getCachedImageUrl,
@@ -20,6 +21,7 @@ import {
 } from '@openmates/ui/src/components/embeds/videos/videoGenerateCard';
 import { getMetadataUrl, MAX_WIDTH_PREVIEW_THUMBNAIL, proxyImage } from '@openmates/ui/src/utils/imageProxy';
 import { firstPageKey, type OpenedEmbed } from '../../card/result';
+import { STITCHES } from '../made';
 import { appScreenshot } from './appScreenshot';
 import { measure, type Measured } from './pageReach';
 
@@ -150,6 +152,25 @@ async function drawDiagram(content: Record<string, unknown>): Promise<LoadedPict
 	return drawn(new XMLSerializer().serializeToString(doc));
 }
 
+const dataUrl = (blob: Blob): Promise<string> =>
+	new Promise((resolve, reject) => {
+		const reader = new FileReader();
+		reader.onload = () => resolve(String(reader.result));
+		reader.onerror = () => reject(reader.error ?? new Error('The picture could not be read'));
+		reader.readAsDataURL(blob);
+	});
+
+/** A stitch pattern, whole and in the middle of its fabric: a card cuts nothing of it off. */
+async function drawStitches(fetchIt: () => Promise<Blob>): Promise<LoadedPicture> {
+	const { width, height } = PAGE;
+	const edge = height * 0.05;
+	return drawn(
+		`<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}">` +
+			`<rect width="100%" height="100%" fill="${EMBROIDERY_FABRIC_COLOUR}"/>` +
+			`<image x="${edge}" y="${edge}" width="${width - 2 * edge}" height="${height - 2 * edge}" href="${await dataUrl(await fetchIt())}"/></svg>`
+	);
+}
+
 /** Address of the picture a linked page names for itself, stored with the embed or asked for it. */
 async function pagePicture(content: Record<string, unknown>): Promise<LoadedPicture | undefined> {
 	const stored = text(content.thumbnail_original) || text(content.image) || text(content.preview_image_url);
@@ -169,14 +190,14 @@ export async function loadPicture(embed: OpenedEmbed, owner: PictureOwner): Prom
 	const nonce = text(content.aes_nonce);
 	const page = firstPageKey(content);
 	if (page && aesKey) return decrypted(owner, page, () => fetchAndDecryptImage('', page, aesKey, nonce));
+	const stored = cardImageFile(content.files as StoredImageFiles | undefined);
+	const fetchStored = (): Promise<Blob> =>
+		stored
+			? fetchAndDecryptImage(text(content.s3_base_url), stored.s3_key, aesKey, stored.aes_nonce ?? nonce, stored, stored.format)
+			: Promise.reject(new Error('No picture is stored'));
 	switch (kind) {
-		case 'image': {
-			const file = cardImageFile(content.files as StoredImageFiles | undefined);
-			if (!file) return undefined;
-			return decrypted(owner, file.s3_key, () =>
-				fetchAndDecryptImage(text(content.s3_base_url), file.s3_key, aesKey, file.aes_nonce ?? nonce, file, file.format)
-			);
-		}
+		case 'image':
+			return stored && decrypted(owner, stored.s3_key, fetchStored);
 		case 'video': {
 			const still = await loadVideoThumbnail(videoThumbnailSourceOf(content), owner);
 			if (still) return still.startsWith('blob:') ? shared(still) : proxied(still);
@@ -195,6 +216,7 @@ export async function loadPicture(embed: OpenedEmbed, owner: PictureOwner): Prom
 		case 'map':
 			return proxied(text(content.map_image_url));
 		case 'chart':
+			if (key === STITCHES) return stored && drawStitches(fetchStored);
 			return /diagram|mermaid/.test(key) ? drawDiagram(content) : undefined;
 		default:
 			return undefined;

@@ -45,7 +45,7 @@
 		</div>
 	</section>
 {:else}
-	<section class="band first centre" style={paint(colours.main, 'second')}>
+	<section class="band first stays centre" style={paint(colours.main, 'second')}>
 		<div>
 			<div class="emoji" style:--fs={large ? 180 : 78}>{dish}</div>
 			<div class="ip-big" style:--fs={fit(data.title, large ? 52 : 23, large ? 370 : 150, 3, large ? 30 : 17)}>{data.title}</div>

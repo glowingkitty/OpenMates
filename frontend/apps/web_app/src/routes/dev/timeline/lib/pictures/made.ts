@@ -1,5 +1,5 @@
 /**
- * What an answer made itself: an app, a page, a document, an email, a table, code or a picture. This is
+ * What an answer made itself: an app, a page, a document, an email, a table, code, a picture or a stitch pattern. This is
  * the one place for the order made, found, words: for the card on the timeline, the opened card and
  * the picture above an answer. The newest answer that has a result decides, and the order counts
  * inside that answer; so an app of an early answer never covers what a later one found.
@@ -11,9 +11,11 @@ import { sentences } from './answer/words';
 /** Registry name of an app made of several files. */
 export const APP = 'code-application';
 const CODE = 'code-code';
+/** Registry name of a pattern for an embroidery machine. */
+export const STITCHES = 'design-embroidery';
 const MADE: ReadonlySet<string> = new Set([APP, 'docs-doc', 'mail-email', 'sheets-sheet', CODE]);
 
-export const isMade = ({ key, kind }: Pick<OpenedEmbed, 'key' | 'kind'>): boolean => MADE.has(key) || kind === 'image';
+export const isMade = ({ key, kind }: Pick<OpenedEmbed, 'key' | 'kind'>): boolean => MADE.has(key) || kind === 'image' || (key === STITCHES && kind === 'chart');
 
 /** A table of the answer, and the pages and news it read for its words. */
 const OF_THE_WORDS: ReadonlySet<string> = new Set(['sheets-sheet', 'web-website', 'news-article', 'app:web:search', 'app:web:read', 'app:web:browse', 'app:news:search']);

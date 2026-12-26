@@ -186,6 +186,11 @@ test('what an answer found is its picture on the card, large and in the chat', a
 					expect(there.opaque, `${name}: it fades while there is more`).toBeLessThan(there.foot - 100);
 					expect(there.chatInCorner, `${name}: the chat button stays while scrolling`).toBe(true);
 					await expect.poll(async () => (await edgeOf(reader)).top, { message: `${name}: the upper edge fades once it is scrolled` }).toBeGreaterThan(10);
+					if (template === 'recipe' && device !== 'phone') {
+						await expect(title, `${name}: the name stays in view while the other half scrolls`).toBeInViewport({ ratio: 1 });
+						// playwright-determinism: allow - see above
+						await expect(large.locator('.first .emoji').first(), `${name}: and so does the dish`).toBeInViewport({ ratio: 1 });
+					}
 					await shoot(reader, testInfo, `${name}-3-large-middle.png`);
 				}
 				const end = await reader.getByTestId('tl-result-holder').evaluate((el: HTMLElement) => {

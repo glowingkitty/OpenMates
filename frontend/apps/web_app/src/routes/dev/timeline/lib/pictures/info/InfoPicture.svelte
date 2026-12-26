@@ -219,6 +219,19 @@
 			align-content: start;
 			padding-top: calc(var(--u) * 48);
 		}
+		/* The dish and its name stay in view while the other half scrolls. Nothing on the way may be a scrolling box of its own. */
+		.large:has(:global(.stays)),
+		.large :global(.band.stays) {
+			overflow: clip;
+		}
+		.large :global(.band.first.stays) {
+			display: block;
+		}
+		.large :global(.stays > div) {
+			position: sticky;
+			/* Clear of the edge, where the picture fades while it is scrolled. */
+			top: max(calc(var(--u) * 48), 60px);
+		}
 		/* Both columns end together: the last part takes the room that is left. */
 		.large :global(.rest) {
 			display: flex;

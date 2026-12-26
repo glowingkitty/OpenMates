@@ -36,10 +36,12 @@ const STAND_IN = /\[[A-Z][A-Z0-9_]*_\d+(?:_[^\]\s]*)?\]/;
 /** Answers that were asked for on this page. */
 const asked = new Set<string>();
 
+type Answer = LatestMessage & { id: string };
+
 /** The newest finished answer, when it ends the chat. */
-export function lastAnswer(messages: LatestMessage[]): LatestMessage | undefined {
+export function lastAnswer(messages: LatestMessage[]): Answer | undefined {
 	const last = messages.at(-1);
-	return last?.role === 'assistant' && !last.streaming && last.id ? last : undefined;
+	return last?.role === 'assistant' && !last.streaming && last.id ? { ...last, id: last.id } : undefined;
 }
 
 /** Another page or device of the person has it made now. */
@@ -89,7 +91,7 @@ export function answerPictureComing(chatId: string, messages: LatestMessage[], n
 	return coming;
 }
 
-async function fetchAnswerPicture(chatId: string, answer: LatestMessage, messages: LatestMessage[], names: (text: string) => string, tint: string): Promise<boolean> {
+async function fetchAnswerPicture(chatId: string, answer: Answer, messages: LatestMessage[], names: (text: string) => string, tint: string): Promise<boolean> {
 	if (!(await mayAsk(chatId))) return false;
 
 	const question: CardQuestion = {
@@ -126,7 +128,7 @@ async function fetchAnswerPicture(chatId: string, answer: LatestMessage, message
 }
 
 /** Checks what came back and keeps it; false when there is no picture. */
-async function keepReply(chatId: string, answer: LatestMessage, reply: CardReply | undefined, names: (text: string) => string, tint: string): Promise<boolean> {
+async function keepReply(chatId: string, answer: Answer, reply: CardReply | undefined, names: (text: string) => string, tint: string): Promise<boolean> {
 	if (reply?.status !== 'ready' || !reply.picture) return false;
 	const info = checkedPicture(reply.picture);
 	if (!info) {

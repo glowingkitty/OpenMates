@@ -14,7 +14,8 @@ describe('isMade', () => {
 		['docs-doc', 'text'],
 		['mail-email', 'text'],
 		['sheets-sheet', 'list'],
-		['images-image', 'image']
+		['images-image', 'image'],
+		['design-embroidery', 'chart']
 	] as const)('%s was made by the answer', (key, kind) => expect(isMade(embed(key, kind))).toBe(true));
 
 	it('a page is made when its source is in the chat, found when it only has an address', () => {
@@ -22,6 +23,8 @@ describe('isMade', () => {
 		expect(isMade(embed('code-code', 'list', { code: 'pi = 3' }))).toBe(true);
 		expect(isMade(embed('web-website', 'web_page', { url: 'https://example.org' }))).toBe(false);
 	});
+
+	it('a stitch pattern without a stored picture does not take the place of the words', () => expect(isMade(embed('design-embroidery', 'list'))).toBe(false));
 
 	it.each(['app:web:search', 'app:mail:search', 'events-event'])('%s was found', (key) => expect(isMade(embed(key, 'list'))).toBe(false));
 });

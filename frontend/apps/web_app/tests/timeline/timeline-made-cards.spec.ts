@@ -2,7 +2,7 @@
 // proof-audio: not_required reason=stored chats only, no sound is played or recorded
 /**
  * What an answer made is its picture, on the card and above the answer: an app as its latest stored
- * screenshot, a document as the document, an email as the email, a table as the table. An app without
+ * screenshot, a stitch pattern as the whole pattern, a document as the document, an email as the email, a table as the table. An app without
  * a screenshot shows its name and never waits for something that is not on its way. One tap on the
  * picture opens the thing itself. Neither the timeline nor opening a chat starts a preview. Real
  * signed-in account, real stack, stored chats; the screenshot's encrypted file is handed out here.
@@ -22,6 +22,9 @@ const { storeFinishedChats } = require('./helpers/store-finished-chats');
 const { email, password, otpKey } = getTestAccount();
 const SIZES = [['phone', 390, 844], ['ipad', 820, 1180], ['laptop', 1280, 800]] as const;
 const SHOT_KEY = `application-previews/${randomUUID()}.png`;
+const STITCH_KEY = `design/${randomUUID()}-preview.png`;
+/** Its ears and chin reach the edges, so anything cut off is seen. */
+const FOX = `<body style="margin:0;background:#f4f1ea"><svg viewBox="0 0 360 296" width="720" height="592"><path d="M20 4 110 70h140L340 4l-20 170-140 118L40 174Z" fill="#d9702b"/><path d="M180 292 60 180l70-10 50 60 50-60 70 10Z" fill="#fff8ee"/><circle cx="120" cy="140" r="12"/><circle cx="240" cy="140" r="12"/><circle cx="180" cy="262" r="16"/></svg></body>`;
 const PAGE = `<body style="margin:0;height:100vh;background:#1d1b3a;color:#fff;font:700 120px system-ui;display:grid;place-content:center;text-align:center">
 24:36<div style="font-size:34px;color:#b9b4ff">Write the talk</div></body>`;
 
@@ -29,6 +32,8 @@ interface Made {
 	name: string;
 	type: string;
 	app: string;
+	/** Where it is another name than the type. */
+	skill?: string;
 	/** What the answer says; the second sentence is not on a card. */
 	words: string;
 	/** Words on the picture; undefined for a real one. */
@@ -44,9 +49,13 @@ const appContent = (more: Record<string, unknown>): Record<string, unknown> => (
 	name: 'Focus timer', framework: 'svelte', runtime: 'node', file_refs: [], entrypoints: [{ kind: 'web', command: 'npm run dev', port: 5173 }], ...more
 });
 
-function kinds(shot: Record<string, unknown>): Made[] {
+function kinds(shot: Record<string, unknown>, fox: Record<string, unknown>): Made[] {
 	return [
 		{ name: 'app', type: 'application', app: 'code', words: 'The timer is ready.', seen: undefined, picture: 'app', content: appContent({ latest_screenshot: shot }) },
+		{
+			name: 'stitch-pattern', type: 'embroidery_design', app: 'design', skill: 'embroidery', words: 'The fox is ready to sew.', seen: undefined, picture: 'chart',
+			content: { title: 'Fox', width_mm: 90, height_mm: 74, stitch_count: 12840, thread_changes: 3, estimated_minutes: 29, hoop: '130x180', fits_hoop: 'yes', fabric: 'normal', ...fox }
+		},
 		{
 			name: 'app-without-picture', type: 'application', app: 'code', words: 'It counts 25 minutes. Then it rings.', seen: ['It counts 25 minutes'],
 			above: ['Focus timer', 'It counts 25 minutes'], picture: 'drawn', drawn: 'answer', content: appContent({})
@@ -76,14 +85,14 @@ function kinds(shot: Record<string, unknown>): Made[] {
 }
 
 /** A picture of a running page, encrypted like a stored one. */
-async function screenshotOf(page: Page): Promise<{ file: Buffer; stored: Record<string, unknown> }> {
-	await page.setViewportSize({ width: 1280, height: 800 });
-	await page.setContent(PAGE);
+async function screenshotOf(page: Page, html: string, [width, height]: [number, number], s3Key: string): Promise<{ file: Buffer; stored: Record<string, unknown> }> {
+	await page.setViewportSize({ width, height });
+	await page.setContent(html);
 	const [key, nonce] = [randomBytes(32), randomBytes(12)];
 	const cipher = createCipheriv('aes-256-gcm', key, nonce);
 	const file = Buffer.concat([cipher.update(await page.screenshot()), cipher.final(), cipher.getAuthTag()]);
 	const stored = {
-		files: { preview: { s3_key: SHOT_KEY, format: 'png' } }, s3_base_url: 'https://files.example.org',
+		files: { preview: { s3_key: s3Key, format: 'png' } }, s3_base_url: 'https://files.example.org',
 		aes_key: key.toString('base64'), aes_nonce: nonce.toString('base64'), captured_at: 1_790_000_000
 	};
 	return { file, stored };
@@ -98,21 +107,23 @@ const attach = async (page: Page, testInfo: TestInfo, name: string): Promise<voi
 test('what an answer made is the picture of its card and of the answer, and a tap opens it', async ({ page }: { page: Page }, testInfo: TestInfo) => {
 	test.setTimeout(12 * 60_000);
 	skipWithoutCredentials(test, email, password, otpKey);
-	const { file, stored } = await screenshotOf(page);
-	await page.context().route('**/v1/embeds/presigned-url**', (route: Route) =>
-		route.request().url().includes(encodeURIComponent(SHOT_KEY)) || route.request().url().includes(SHOT_KEY)
-			? route.fulfill({ json: { url: `${new URL(page.url()).origin}/test-app-picture`, expires_in: 600 } })
-			: route.continue()
-	);
-	await page.context().route('**/test-app-picture', (route: Route) => route.fulfill({ body: file, contentType: 'application/octet-stream' }));
+	const shot = await screenshotOf(page, PAGE, [1280, 800], SHOT_KEY);
+	const fox = await screenshotOf(page, FOX, [720, 592], STITCH_KEY);
+	const files = { 'test-app-picture': [SHOT_KEY, shot.file], 'test-stitch-picture': [STITCH_KEY, fox.file] } as const;
+	await page.context().route('**/v1/embeds/presigned-url**', (route: Route) => {
+		const asked = decodeURIComponent(route.request().url());
+		const name = Object.entries(files).find(([, [key]]) => asked.includes(key))?.[0];
+		return name ? route.fulfill({ json: { url: `${new URL(page.url()).origin}/${name}`, expires_in: 600 } }) : route.continue();
+	});
+	for (const [name, [, body]] of Object.entries(files)) await page.context().route(`**/${name}`, (route: Route) => route.fulfill({ body, contentType: 'application/octet-stream' }));
 	let starts = 0;
 	await page.context().route('**/v1/applications/*/preview/start', (route: Route) => {
 		starts += 1;
 		return route.fulfill({ status: 403, json: { detail: { code: 'e2b_consent_required' } } });
 	});
 
-	const made = kinds(stored).map((kind, i) => {
-		const embed: StoredEmbed = { id: randomUUID(), type: kind.type, appId: kind.app, skillId: kind.type, content: { type: kind.type, app_id: kind.app, skill_id: kind.type, status: 'finished', ...kind.content } };
+	const made = kinds(shot.stored, fox.stored).map((kind, i) => {
+		const embed: StoredEmbed = { id: randomUUID(), type: kind.type, appId: kind.app, skillId: kind.skill ?? kind.type, content: { type: kind.type, app_id: kind.app, skill_id: kind.skill ?? kind.type, status: 'finished', ...kind.content } };
 		const fence = '`'.repeat(3);
 		const chat: FinishedChat = {
 			id: randomUUID(), title: `Made ${kind.name}`, question: `Please make this: ${kind.name}`, icon: 'file-text', category: 'general_knowledge', embeds: [embed],

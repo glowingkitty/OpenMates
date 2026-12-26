@@ -269,7 +269,7 @@ line counts only when it was seen next to the drawing at phone and iPad size.
 
 **Every answer has a picture.** Text alone is never the answer on a card.
 
-- Order on the card: real photo, video, map or app result; then the picture made
+- Order on the card: real photo, video, map, app or stitch pattern; then the picture made
   with the answer; then the one made by the step after the answer; then the
   template filled without a model. The opened card shows the same picture.
 - Leading models may draw freely; every cheaper or unknown model uses templates. One
