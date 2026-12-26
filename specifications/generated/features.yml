@@ -2220,6 +2220,7 @@ features:
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/chat-header-navigation-order.spec.ts
+      - frontend/apps/web_app/tests/chat-management-flow.spec.ts
       - frontend/apps/web_app/tests/chat-menu-parity.spec.ts
       - frontend/apps/web_app/tests/chat-sidebar-overlay.spec.ts
       - frontend/apps/web_app/tests/chat-sidebar-projects.spec.ts
@@ -2953,6 +2954,7 @@ features:
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/application-preview-share.spec.ts
+      - frontend/apps/web_app/tests/chat-management-flow.spec.ts
       - frontend/apps/web_app/tests/chat-settings-flow.spec.ts
       - frontend/apps/web_app/tests/components/chat-settings-preview.spec.ts
       - frontend/apps/web_app/tests/example-chats-load.spec.ts
@@ -3108,16 +3110,17 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 0
+        passing: 1
         failing: 4
         not_run: 0
-        missing: 1
+        missing: 0
         counted: 5
       failing_tests:
       - frontend/apps/web_app/tests/chat-unread-read-position.spec.ts › keeps a partially read reply unread in the sidebar
         and continue card until its last line is seen
       key_tests: []
       e2e_tests:
+      - frontend/apps/web_app/tests/chat-management-flow.spec.ts
       - frontend/apps/web_app/tests/chat-unread-read-position.spec.ts
       key_unit_tests:
       - backend/tests/test_phased_sync_handler.py
@@ -3345,6 +3348,7 @@ features:
       - frontend/apps/web_app/tests/chat-followup-recovery-disabled.spec.ts
       - frontend/apps/web_app/tests/chat-header-navigation-order.spec.ts
       - frontend/apps/web_app/tests/chat-interrupted-followup.spec.ts
+      - frontend/apps/web_app/tests/chat-management-flow.spec.ts
       - frontend/apps/web_app/tests/chat-metadata-recovery.spec.ts
       - frontend/apps/web_app/tests/chat-paste-long-list-send.spec.ts
       - frontend/apps/web_app/tests/chat-reload-followup-send.spec.ts
@@ -25498,9 +25502,9 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 9
+        passing: 10
         failing: 2
-        not_run: 4
+        not_run: 3
         missing: 14
         counted: 29
       failing_tests:
@@ -25517,6 +25521,7 @@ features:
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/chat-deletion-leaves-nothing.spec.ts
+      - frontend/apps/web_app/tests/chat-management-flow.spec.ts
       - frontend/apps/web_app/tests/components/embed-version-timeline.spec.ts
       - frontend/apps/web_app/tests/components/shared-auxiliary-load-button.spec.ts
       - frontend/apps/web_app/tests/diagram-html-editing.spec.ts

@@ -128,6 +128,15 @@ async function ensureSidebarOpen(page: any): Promise<void> {
 // Test 1: Pin / Unpin chat
 // ---------------------------------------------------------------------------
 
+/** Escape only for an open menu: with the focus in the sidebar it would close the sidebar. */
+async function closeOpenContextMenu(page: any): Promise<void> {
+	const menu = page.getByTestId('context-menu');
+	if (!(await menu.isVisible())) return;
+	await page.keyboard.press('Escape');
+	await expect(menu).toBeHidden({ timeout: 3000 });
+}
+
+// contract-test: supporting surface=gui.web assertions=chat-navigation.order.sidebar-header-match
 test('pins a chat via context menu and pin indicator appears, then unpins', async ({
 	page
 }: {
@@ -168,8 +177,8 @@ test('pins a chat via context menu and pin indicator appears, then unpins', asyn
 	// Retry right-click loop: the pin item renders async after menu shows (chat data may lag).
 	// Click INSIDE the retry block to avoid race where menu closes before we click.
 	await expect(async () => {
-		await page.keyboard.press('Escape');
-		await page.waitForTimeout(300);
+		await closeOpenContextMenu(page);
+		await ensureSidebarOpen(page);
 		await activeChatItem.click({ button: 'right' });
 		const pinButton = page.getByTestId('chat-context-pin');
 		await expect(pinButton).toBeVisible({ timeout: 3000 });
@@ -195,8 +204,8 @@ test('pins a chat via context menu and pin indicator appears, then unpins', asyn
 	// We click INSIDE the retry block to avoid a race where menu closes before we click.
 	let unpinClicked = false;
 	await expect(async () => {
-		await page.keyboard.press('Escape');
-		await page.waitForTimeout(300);
+		await closeOpenContextMenu(page);
+		await ensureSidebarOpen(page);
 		await activeChatItem.click({ button: 'right' });
 		const unpinButton = page.getByTestId('chat-context-unpin');
 		await expect(unpinButton).toBeVisible({ timeout: 3000 });
@@ -224,6 +233,7 @@ test('pins a chat via context menu and pin indicator appears, then unpins', asyn
 // Test 2: Mark Unread / Mark Read
 // ---------------------------------------------------------------------------
 
+// contract-test: supporting surface=gui.web assertions=chat-unread.manual.mark-unread
 test('marks a chat as unread showing unread badge, then marks as read removing badge', async ({
 	page
 }: {
@@ -308,6 +318,7 @@ test('marks a chat as unread showing unread badge, then marks as read removing b
 // Test 3: Download chat
 // ---------------------------------------------------------------------------
 
+// contract-test: supporting surface=gui.web assertions=chats.persistence.client-encrypted
 test('downloads the active chat as a file via context menu', async ({ page }: { page: any }) => {
 	test.slow();
 	test.setTimeout(300000);
@@ -373,6 +384,7 @@ test('downloads the active chat as a file via context menu', async ({ page }: { 
 	log('Test complete.');
 });
 
+// contract-test: supporting surface=gui.web assertions=chat-share-settings.shell-navigation
 test('reloads combined chat settings deep link with private chat context', async ({ page }: { page: any }) => {
 	test.slow();
 	test.setTimeout(300000);
@@ -416,6 +428,7 @@ test('reloads combined chat settings deep link with private chat context', async
 // Test 4: Mobile touch actions keep context menu interactive
 // ---------------------------------------------------------------------------
 
+// contract-test: supporting surface=gui.web assertions=storage.deletion.global-authoritative
 test('keeps chat context menu open when delete is tapped on touch devices', async ({
 	page
 }: {
