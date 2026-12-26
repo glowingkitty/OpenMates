@@ -17,9 +17,12 @@ import XCTest
 
 @MainActor
 final class WebShellRealStartUITests: XCTestCase {
-    /// Composer accessible names: the start screen's "ask anything" placeholder button.
+    /// Where a question starts. The timeline (the main page since 26 Dec 2026) has its "Type"
+    /// button; the previous build of the update case still has the "ask anything" field.
     private static let composer = NSPredicate(format:
-        "label CONTAINS[c] 'ask anything' OR label CONTAINS[c] 'start a new chat' OR placeholderValue CONTAINS[c] 'ask anything'")
+        "label CONTAINS[c] 'ask anything' OR label CONTAINS[c] 'start a new chat' OR placeholderValue CONTAINS[c] 'ask anything' OR label == 'Type'")
+    /// The timeline's text field, which its "Type" button opens.
+    private static let field = NSPredicate(format: "label == 'Message' OR placeholderValue == 'Write something'")
     /// How long a start may take before it counts as blank or stuck. Speed is judged
     /// separately against the script's limits (about 1 s for a normal start). On the
     /// GitHub simulator even Safari needs over 30 s to load the same site cold (run
@@ -166,9 +169,27 @@ final class WebShellRealStartUITests: XCTestCase {
         let page = app.webViews.firstMatch.frame
         XCTAssertEqual(page.minX, window.minX, accuracy: 1, "\(name): the page is not moved sideways.")
         XCTAssertEqual(page.width, window.width, accuracy: 1, "\(name): the page fills the width.")
-        let field = composer.frame
-        XCTAssertGreaterThanOrEqual(field.minX, window.minX - 1, "\(name): the composer is on screen.")
-        XCTAssertLessThanOrEqual(field.maxX, window.maxX + 1, "\(name): the composer is on screen.")
+        let place = composer.frame
+        XCTAssertGreaterThanOrEqual(place.minX, window.minX - 1, "\(name): the composer is on screen.")
+        XCTAssertLessThanOrEqual(place.maxX, window.maxX + 1, "\(name): the composer is on screen.")
+        if composer.label == "Type" { openField(app, with: composer, name: name) }
         return elapsed
+    }
+
+    /// The timeline draws its buttons before its code has loaded, so a drawn button alone does
+    /// not prove a usable start: a press on it must open the text field.
+    private func openField(_ app: XCUIApplication, with button: XCUIElement, name: String) {
+        let pressed = Date()
+        // By place: the page may replace the first drawing's button between finding and pressing it.
+        button.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        let field = app.descendants(matching: .any).matching(Self.field).firstMatch
+        let opened = field.waitForExistence(timeout: Self.usableWithin)
+        let elapsed = Int(Date().timeIntervalSince(pressed) * 1000)
+        print("REAL_APP_START_FIELD name=\(name.replacingOccurrences(of: " ", with: "_")) opened=\(opened) ms=\(elapsed)")
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = "\(name): \(opened ? "text field open after \(elapsed) ms" : "text field did not open")"
+        shot.lifetime = .keepAlways
+        add(shot)
+        XCTAssertTrue(opened, "\(name): the Type button opens the text field.")
     }
 }

@@ -21,6 +21,12 @@
 set -uo pipefail
 
 OUT="$PWD/test-results/apple-ui/real-start"
+# A run for several devices builds in one folder per device; this check uses the iPhone's.
+for part in DerivedData SourcePackages; do
+  if [ ! -e "test-results/apple-ui/$part" ] && [ -d "test-results/apple-ui/iphone/$part" ]; then
+    ln -s "iphone/$part" "test-results/apple-ui/$part"
+  fi
+done
 PRODUCTS="$PWD/test-results/apple-ui/DerivedData/Build/Products"
 PREV="${REAL_START_PREV_COMMIT:?REAL_START_PREV_COMMIT names the previous build}"
 SIM_NAME="${REAL_START_SIMULATOR:-iPhone 17}"

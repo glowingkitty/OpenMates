@@ -72620,7 +72620,7 @@ assertions:
       surface: gui.apple
     - &id8969
       path: apple/OpenMatesUITests/WebShellRealStartUITests.swift
-      line: 30
+      line: 33
       name: testRealAppStartsUsableFromTheIcon
       surface: gui.apple
     - &id8970
