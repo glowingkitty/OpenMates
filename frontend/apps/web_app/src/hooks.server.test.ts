@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { handle } from './hooks.server';
 
 describe('microphone permission for voice calls', () => {
@@ -45,6 +45,32 @@ describe('microphone and camera for the timeline preview', () => {
 		);
 		// Framing stays as it was: only component previews may be framed by this origin.
 		expect(response.headers.get('X-Frame-Options')).toBe(url.pathname.startsWith('/dev/preview/') ? 'SAMEORIGIN' : 'DENY');
+	});
+});
+
+describe('microphone and camera for the timeline in a build with its switch', () => {
+	afterEach(() => vi.unstubAllEnvs());
+
+	// contract-test: tooling
+	it.each([
+		['1', 'https://openmates.org/dev/timeline', '(self)'],
+		['1', 'https://app.openmates.org/dev/timeline', '(self)'],
+		['1', 'https://app.openmates.org/dev/timeline/pictures', '()'],
+		['1', 'https://app.openmates.org/dev/preview', '()'],
+		['1', 'https://openmates.org.example/dev/timeline', '()'],
+		['1', 'https://openmates-build.vercel.app/dev/timeline', '()'],
+		['', 'https://openmates.org/dev/timeline', '()'],
+		['0', 'https://openmates.org/dev/timeline', '()'],
+	])('switch "%s" on %s gives %s', async (open, address, devices) => {
+		vi.stubEnv('VITE_TIMELINE_OPEN', open);
+		const url = new URL(address);
+		const response = await handle({
+			event: { request: new Request(url), url } as Parameters<typeof handle>[0]['event'],
+			resolve: async () => new Response(''),
+		});
+		expect(response.headers.get('Permissions-Policy')).toBe(
+			`geolocation=(), microphone=${devices}, camera=${devices}, interest-cohort=()`
+		);
 	});
 });
 

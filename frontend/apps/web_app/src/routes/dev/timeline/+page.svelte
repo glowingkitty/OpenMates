@@ -1,7 +1,8 @@
 <!--
   /dev/timeline: the new timeline interface, development server only (the /dev layout
   refuses production hosts). Against the production API it shows one line and does not even
-  load the interface. Everything lives in ./lib; the current app is not touched.
+  load the interface, unless the build has the timeline switch ($lib/timelineOpen). Everything
+  lives in ./lib; the current app is not touched.
   The page is never blank and never just a line of text: the frame (top bar, line, three buttons)
   is the first drawing and stays until the interface knows who is here. Only a failed load and an
   error in the first drawing show a line. The interface is mounted by hand (as on /dev/preview) so
@@ -9,11 +10,12 @@
 -->
 <script lang="ts">
 	import { flushSync, getAllContexts, mount, onMount, tick, unmount } from 'svelte';
+	import { timelineOpen } from '$lib/timelineOpen';
 	import './lib/core/tokens.css';
 	import { usesProductionApi } from './lib/shell/environment';
 	import Frame from './lib/shell/Frame.svelte';
 
-	const refused = usesProductionApi();
+	const refused = usesProductionApi() && !timelineOpen();
 	const context = getAllContexts();
 	let phase = $state<'loading' | 'shown' | 'loadError' | 'drawError'>('loading');
 	let reason = $state('');

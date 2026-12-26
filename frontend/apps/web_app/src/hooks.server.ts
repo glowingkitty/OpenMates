@@ -5,6 +5,7 @@
  */
 import type { Handle, HandleFetch } from '@sveltejs/kit';
 import { assertWebNodeRuntimeSecurity } from './lib/server/webNodeRuntimeSecurity.mjs';
+import { opensTimeline } from './lib/timelineOpen';
 
 // SvelteKit loads this module before serving /_app/env.js. Enforce the runtime
 // floor at the decoding boundary, never by crashing environment initialization.
@@ -23,12 +24,15 @@ function isSeoRoute(pathname: string): boolean {
 
 /** The development server and a local or isolated test build; never a production or preview host. */
 const TIMELINE_DEVICE_HOSTS = ['app.dev.openmates.org', 'localhost', '127.0.0.1'];
+/** Added only in a build with the timeline switch. */
+const TIMELINE_PRODUCTION_HOSTS = ['app.openmates.org', 'openmates.org'];
 
 /**
  * The timeline (development only) starts calls with voice and camera from its own address, so
  * only this one page on these hosts may ask for both. Everywhere else the rule stays as it was.
  */
 function allowsTimelineDevices(url: URL): boolean {
+	if (opensTimeline(url.pathname) && TIMELINE_PRODUCTION_HOSTS.includes(url.hostname)) return true;
 	return url.pathname === '/dev/timeline' && TIMELINE_DEVICE_HOSTS.includes(url.hostname);
 }
 

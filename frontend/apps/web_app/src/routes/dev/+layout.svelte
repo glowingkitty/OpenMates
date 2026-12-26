@@ -4,9 +4,12 @@
   - Local dev server (localhost)
   - Dev deployment (app.dev.openmates.org)
   In production (app.openmates.org), this shows a "not available" message.
+  One exception: a build with the timeline switch opens /dev/timeline there ($lib/timelineOpen).
 -->
 <script lang="ts">
 	import { browser } from '$app/environment';
+	import { page } from '$app/state';
+	import { opensTimeline } from '$lib/timelineOpen';
 
 	let { children } = $props();
 
@@ -30,7 +33,7 @@
 	});
 </script>
 
-{#if isDevEnvironment}
+{#if isDevEnvironment || (browser && opensTimeline(page.url.pathname))}
 	{@render children()}
 {:else}
 	<div class="not-available">
