@@ -14,7 +14,7 @@ export {};
  * navigation and form-loading regression.
  *
  * Architecture:
- * - Settings opened via `.profile-container` click.
+ * - Settings opened via the profile picture (`tl-profile`).
  * - Navigation: main settings → "billing" item → "buy-credits" item.
  * - SettingsBuyCredits shows a list of SettingsItem pricing tiers.
  * - Clicking a tier dispatches `openSettings` event → navigates to
@@ -43,6 +43,7 @@ const {
 } = require('./signup-flow-helpers');
 
 const { loginToTestAccount } = require('./helpers/chat-test-helpers');
+const { expectSettingsPage, openBilling, openTimelineSettings } = require('./helpers/timeline-settings');
 const { skipWithoutCredentials } = require('./helpers/env-guard');
 
 const { email: TEST_EMAIL, password: TEST_PASSWORD, otpKey: TEST_OTP_KEY } = getTestAccount();
@@ -74,35 +75,17 @@ test('navigates to buy credits, shows pricing tiers, and loads payment form on s
 	await page.waitForTimeout(4000);
 
 	// Open settings
-	const profileContainer = page.locator('#settings-menu-toggle');
-	await expect(profileContainer).toBeVisible({ timeout: 10000 });
-	await profileContainer.click();
-	log('Opened settings menu.');
-
-	const settingsMenu = page.locator('[data-testid="settings-menu"].visible');
-	await expect(settingsMenu).toBeVisible({ timeout: 8000 });
-
-	// Wait for authenticated settings entries to load before navigating.
-	await expect(
-		page.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]').first()
-	).toBeVisible({ timeout: 15000 });
-	await screenshot(page, 'settings-menu-open');
-
-	// Click "billing" settings item (visible only for authenticated users)
-	const billingItem = page
-		.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]')
-		.filter({ hasText: /billing/i });
-	await expect(billingItem).toBeVisible({ timeout: 10000 });
-	await billingItem.click();
+	await openBilling(page);
 	log('Navigated to Billing.');
 	await screenshot(page, 'billing-page');
 
 	// Click "Buy Credits" submenu item
 	const buyCreditsItem = page
-		.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]')
+		.locator('[data-testid="tl-settings-page"] [data-testid="menu-item"][role="menuitem"]')
 		.filter({ hasText: /buy credits/i });
 	await expect(buyCreditsItem).toBeVisible({ timeout: 10000 });
 	await buyCreditsItem.click();
+	await expectSettingsPage(page, 'billing/buy-credits');
 	log('Navigated to Buy Credits.');
 	await screenshot(page, 'buy-credits-page');
 
@@ -110,7 +93,7 @@ test('navigates to buy credits, shows pricing tiers, and loads payment form on s
 	// Each tier shows a credit amount (e.g. "1.000") and a price (e.g. "€9")
 	// They render as [data-testid="menu-item"][role="menuitem"] with credit + price text
 	await expect(async () => {
-		const tierItems = page.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]');
+		const tierItems = page.locator('[data-testid="tl-settings-page"] [data-testid="menu-item"][role="menuitem"]');
 		const count = await tierItems.count();
 		log(`Pricing tier items visible: ${count}`);
 		expect(count).toBeGreaterThanOrEqual(3); // Expect at least 3 pricing tiers
@@ -120,7 +103,7 @@ test('navigates to buy credits, shows pricing tiers, and loads payment form on s
 	log('At least 3 pricing tiers are visible.');
 
 	// Click the first pricing tier
-	const firstTier = page.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]').first();
+	const firstTier = page.locator('[data-testid="tl-settings-page"] [data-testid="menu-item"][role="menuitem"]').first();
 	await expect(firstTier).toBeVisible({ timeout: 5000 });
 	log('Clicking first pricing tier...');
 	await firstTier.click();
@@ -146,10 +129,7 @@ test('navigates to buy credits, shows pricing tiers, and loads payment form on s
 	await assertNoMissingTranslations(page);
 
 	// Use the back button to go back without paying
-	const bannerBackButton = page.getByTestId('banner-back-button').first();
-	const backButton = (await bannerBackButton.isVisible({ timeout: 1000 }).catch(() => false))
-		? bannerBackButton
-		: page.locator('#settings-back-button');
+	const backButton = page.getByTestId('tl-back');
 	if (await backButton.isVisible({ timeout: 3000 }).catch(() => false)) {
 		await backButton.click();
 		log('Navigated back from payment form.');
@@ -180,21 +160,11 @@ test('shows current credit balance in settings main menu', async ({ page }: { pa
 	await page.waitForTimeout(2000);
 
 	// Open settings
-	const profileContainer = page.locator('#settings-menu-toggle');
-	await expect(profileContainer).toBeVisible({ timeout: 10000 });
-	await profileContainer.click();
-
-	const settingsMenu = page.locator('[data-testid="settings-menu"].visible');
-	await expect(settingsMenu).toBeVisible({ timeout: 8000 });
+	await openTimelineSettings(page);
 	await screenshot(page, 'settings-open');
 
 	// Verify credits balance is shown
-	// Credits location can vary slightly by layout/theme revisions.
-	const creditsAmount = page
-		.locator(
-			'[data-testid="settings-menu"].visible [data-testid="credits-amount"]'
-		)
-		.first();
+	const creditsAmount = page.getByTestId('tl-set-credits');
 	await expect(creditsAmount).toBeVisible({ timeout: 20000 });
 	const creditsText = await creditsAmount.textContent();
 	log(`Credits balance shown: "${creditsText}"`);
@@ -202,6 +172,7 @@ test('shows current credit balance in settings main menu', async ({ page }: { pa
 	// Credits text should contain a number (balance)
 	expect(creditsText).toBeTruthy();
 	expect(creditsText!.trim()).not.toBe('');
+	expect(creditsText).toMatch(/\d/);
 
 	await screenshot(page, 'credits-visible');
 	log('Credits balance confirmed visible in settings menu.');

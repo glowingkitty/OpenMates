@@ -46,7 +46,6 @@ const {
 	createSignupLogger,
 	archiveExistingScreenshots,
 	createStepScreenshotter,
-	expectVisibleSettingsMenu,
 	assertNoMissingTranslations,
 	fillStripeCardDetails,
 	getTestAccount,
@@ -55,6 +54,7 @@ const {
 } = require('./signup-flow-helpers');
 
 const { loginToTestAccount } = require('./helpers/chat-test-helpers');
+const { expectSettingsPage, openBilling } = require('./helpers/timeline-settings');
 const { skipWithoutCredentials } = require('./helpers/env-guard');
 
 const consoleLogs: string[] = [];
@@ -139,36 +139,23 @@ test('settings buy credits: completes full Stripe (EU card) purchase flow', asyn
 
 	// ─── Open Settings ───────────────────────────────────────────────────────────
 
-	const profileContainer = page.getByTestId('profile-container');
-	await expect(profileContainer).toBeVisible({ timeout: 10000 });
-	await profileContainer.click();
-	log('Opened settings menu.');
-
-	await expectVisibleSettingsMenu(page);
-	await screenshot(page, 'settings-menu-open');
-
-	// ─── Navigate: Settings → Billing → Buy Credits ───────────────────────────────
-
-	const billingItem = page
-		.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]')
-		.filter({ hasText: /billing/i });
-	await expect(billingItem).toBeVisible({ timeout: 10000 });
-	await billingItem.click();
+	await openBilling(page);
 	log('Navigated to Billing.');
 	await screenshot(page, 'billing-page');
 
 	const buyCreditsItem = page
-		.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]')
+		.locator('[data-testid="tl-settings-page"] [data-testid="menu-item"][role="menuitem"]')
 		.filter({ hasText: /buy credits/i });
 	await expect(buyCreditsItem).toBeVisible({ timeout: 10000 });
 	await buyCreditsItem.click();
+	await expectSettingsPage(page, 'billing/buy-credits');
 	log('Navigated to Buy Credits.');
 	await screenshot(page, 'buy-credits-page');
 
 	// Verify pricing tiers are rendered
 	await expect(async () => {
 		const tierItems = page.locator(
-			'[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]'
+			'[data-testid="tl-settings-page"] [data-testid="menu-item"][role="menuitem"]'
 		);
 		const count = await tierItems.count();
 		expect(count).toBeGreaterThanOrEqual(3);
@@ -179,7 +166,7 @@ test('settings buy credits: completes full Stripe (EU card) purchase flow', asyn
 	// ─── Select first pricing tier ────────────────────────────────────────────────
 
 	const firstTier = page
-		.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]')
+		.locator('[data-testid="tl-settings-page"] [data-testid="menu-item"][role="menuitem"]')
 		.first();
 	await expect(firstTier).toBeVisible({ timeout: 5000 });
 	await firstTier.click();

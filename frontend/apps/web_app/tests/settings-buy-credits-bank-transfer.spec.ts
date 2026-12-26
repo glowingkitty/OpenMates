@@ -20,11 +20,11 @@ const {
 	createSignupLogger,
 	archiveExistingScreenshots,
 	createStepScreenshotter,
-	expectVisibleSettingsMenu,
 	getTestAccount,
 } = require('./signup-flow-helpers');
 
 const { loginToTestAccount } = require('./helpers/chat-test-helpers');
+const { closeTimelineSettings, expectSettingsPage, openBilling } = require('./helpers/timeline-settings');
 const { mockCloudServerStatus, mockEmptyBuyerAddress } = require('./helpers/cloud-server-status');
 const { skipWithoutCredentials } = require('./helpers/env-guard');
 
@@ -185,28 +185,20 @@ test('settings buy credits: 110k EUR-only tier auto-routes to bank transfer view
 	await loginToTestAccount(page, log, screenshot);
 	await page.waitForTimeout(4000);
 
-	const profileContainer = page.getByTestId('profile-container');
-	await expect(profileContainer).toBeVisible({ timeout: 10000 });
-	await profileContainer.click();
-
-	await expectVisibleSettingsMenu(page);
-
-	const billingItem = page
-		.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]')
-		.filter({ hasText: /billing/i });
-	await billingItem.click();
+	await openBilling(page);
 
 	const buyCreditsItem = page
-		.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]')
+		.locator('[data-testid="tl-settings-page"] [data-testid="menu-item"][role="menuitem"]')
 		.filter({ hasText: /buy credits/i });
 	await expect(buyCreditsItem).toBeVisible({ timeout: 10000 });
 	await buyCreditsItem.click();
+	await expectSettingsPage(page, 'billing/buy-credits');
 	log('Navigated to Buy Credits.');
 	await screenshot(page, '01-buy-credits-page');
 
 	// Select the 110k tier (bank_transfer_only — shows "Bank transfer only" tag)
 	const tierItems = page.locator(
-		'[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]'
+		'[data-testid="tl-settings-page"] [data-testid="menu-item"][role="menuitem"]'
 	);
 	const bankTransferTier = tierItems.filter({ hasText: /110.*credits|110\.000/i });
 	await expect(bankTransferTier).toBeVisible({ timeout: 10000 });
@@ -234,21 +226,13 @@ test('settings buy credits: 110k EUR-only tier auto-routes to bank transfer view
 	await expect(page.getByTestId('bank-transfer-back')).not.toBeVisible();
 	log('No back button shown (correct for bank-transfer-only tier).');
 
-	await page.getByTestId('icon-button-close').click();
-	await expect(page.locator('[data-testid="settings-menu"].visible')).not.toBeVisible({ timeout: 5000 });
+	await closeTimelineSettings(page);
 	log('Closed settings after verifying bank-transfer details.');
 
-	await profileContainer.click();
-	const reopenedSettingsMenu = await expectVisibleSettingsMenu(page);
-
-	const billingAfterReopen = reopenedSettingsMenu
-		.locator('[data-testid="menu-item"][role="menuitem"]')
-		.filter({ hasText: /billing/i });
-	await expect(billingAfterReopen).toBeVisible({ timeout: 10000 });
-	await billingAfterReopen.click();
+	await openBilling(page);
 
 	const invoicesItem = page
-		.locator('[data-testid="settings-menu"].visible')
+		.locator('[data-testid="tl-settings-page"]')
 		.locator('[data-testid="menu-item"][role="menuitem"]')
 		.filter({ hasText: /invoices/i });
 	await expect(invoicesItem).toBeVisible({ timeout: 10000 });

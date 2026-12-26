@@ -49,7 +49,6 @@ const {
 	createStepScreenshotter,
 	generateTotp,
 	assertNoMissingTranslations,
-	expectVisibleSettingsMenu,
 	getTestAccount,
 	fillStripeCardDetails,
 	setToggleChecked,
@@ -57,6 +56,7 @@ const {
 } = require('./signup-flow-helpers');
 
 const { loginToTestAccount } = require('./helpers/chat-test-helpers');
+const { expectSettingsPage, openBilling } = require('./helpers/timeline-settings');
 const { skipWithoutCredentials } = require('./helpers/env-guard');
 
 // Stripe test card: Finland (FI) EU card — required because Radar blocks non-EU cards.
@@ -142,43 +142,29 @@ test('purchases credits with saved payment method, then verifies invoice is down
 
 	// ─── Step 2: Open Settings ───────────────────────────────────────────────────
 
-	const profileContainer = page.getByTestId('profile-container');
-	await expect(profileContainer).toBeVisible({ timeout: 10000 });
-	await profileContainer.click();
-	log('Opened settings menu.');
-
-	await expectVisibleSettingsMenu(page);
-
-	await screenshot(page, 'settings-menu-open');
-
-	// ─── Step 3: Navigate to Settings → Billing → Buy Credits ─────────────────────
-
-	const billingItem = page
-		.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]')
-		.filter({ hasText: /billing/i });
-	await expect(billingItem).toBeVisible({ timeout: 10000 });
-	await billingItem.click();
+	await openBilling(page);
 	log('Navigated to Billing.');
 	await screenshot(page, 'billing-page');
 
 	const buyCreditsItem = page
-		.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]')
+		.locator('[data-testid="tl-settings-page"] [data-testid="menu-item"][role="menuitem"]')
 		.filter({ hasText: /buy credits/i });
 	await expect(buyCreditsItem).toBeVisible({ timeout: 10000 });
 	await buyCreditsItem.click();
+	await expectSettingsPage(page, 'billing/buy-credits');
 	log('Navigated to Buy Credits.');
 	await screenshot(page, 'buy-credits-page');
 
 	// ─── Step 4: Select first pricing tier ────────────────────────────────────────
 
 	await expect(async () => {
-		const tierItems = page.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]');
+		const tierItems = page.locator('[data-testid="tl-settings-page"] [data-testid="menu-item"][role="menuitem"]');
 		const count = await tierItems.count();
 		expect(count).toBeGreaterThanOrEqual(3);
 	}).toPass({ timeout: 15000 });
 	log('Pricing tiers visible.');
 
-	const firstTier = page.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]').first();
+	const firstTier = page.locator('[data-testid="tl-settings-page"] [data-testid="menu-item"][role="menuitem"]').first();
 	await expect(firstTier).toBeVisible({ timeout: 5000 });
 	await firstTier.click();
 	log('Selected first pricing tier.');
@@ -258,22 +244,23 @@ test('purchases credits with saved payment method, then verifies invoice is down
 
 		// Navigate back to Buy Credits
 		const buyCreditsItemAgain = page
-			.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]')
+			.locator('[data-testid="tl-settings-page"] [data-testid="menu-item"][role="menuitem"]')
 			.filter({ hasText: /buy credits/i });
 		await expect(buyCreditsItemAgain).toBeVisible({ timeout: 10000 });
 		await buyCreditsItemAgain.click();
+		await expectSettingsPage(page, 'billing/buy-credits');
 		log('Navigated back to Buy Credits after seed payment.');
 		await screenshot(page, 'buy-credits-page-second');
 
 		// Select first tier again
 		await expect(async () => {
-			const tierItemsAgain = page.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]');
+			const tierItemsAgain = page.locator('[data-testid="tl-settings-page"] [data-testid="menu-item"][role="menuitem"]');
 			const countAgain = await tierItemsAgain.count();
 			expect(countAgain).toBeGreaterThanOrEqual(3);
 		}).toPass({ timeout: 15000 });
 
 		const firstTierAgain = page
-			.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]')
+			.locator('[data-testid="tl-settings-page"] [data-testid="menu-item"][role="menuitem"]')
 			.first();
 		await expect(firstTierAgain).toBeVisible({ timeout: 5000 });
 		await firstTierAgain.click();
@@ -379,7 +366,7 @@ test('purchases credits with saved payment method, then verifies invoice is down
 
 	// Click "Invoices" menu item in billing submenu
 	const invoicesItem = page
-		.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]')
+		.locator('[data-testid="tl-settings-page"] [data-testid="menu-item"][role="menuitem"]')
 		.filter({ hasText: /invoices/i });
 	await expect(invoicesItem).toBeVisible({ timeout: 10000 });
 	await invoicesItem.click();
@@ -465,9 +452,9 @@ test('purchases credits with saved payment method, then verifies invoice is down
 	}
 
 	// Verify no error notification appeared
-	const errorNotification = page.locator('[data-testid="notification"].error, [data-testid="notification-error"]');
-	const hasError = await errorNotification.isVisible({ timeout: 2000 }).catch(() => false);
-	expect(hasError).toBe(false);
+	const errorNotification = page.locator('[data-testid="notification"][data-type="error"], [data-testid="tl-toast"][data-type="error"]');
+	const hasError = await errorNotification.first().waitFor({ state: 'visible', timeout: 2000 }).then(() => true, () => false);
+	expect(hasError, 'no error notice is shown').toBe(false);
 
 	await screenshot(page, 'download-complete');
 	await assertNoMissingTranslations(page);

@@ -20,6 +20,7 @@ const {
 	configureCloudSignupUiForCi,
 } = require('./signup-flow-helpers');
 const { loginToTestAccount } = require('./helpers/chat-test-helpers');
+const { expectSettingsPage, openSettingsByAddress } = require('./helpers/timeline-settings');
 const { skipWithoutCredentials } = require('./helpers/env-guard');
 
 const { email: TEST_EMAIL, password: TEST_PASSWORD, otpKey: TEST_OTP_KEY } = getTestAccount();
@@ -60,12 +61,7 @@ test('settings gift cards: seeded code redeems through real payment API', async 
 	await configureCloudSignupUiForCi(page);
 	await loginToTestAccount(page, log, screenshot);
 
-	await page.evaluate(() => {
-		window.dispatchEvent(new CustomEvent('openSettingsMenu', { detail: { returnTo: 'billing/gift-cards/redeem' } }));
-	});
-
-	const settingsMenu = page.getByTestId('settings-menu');
-	await expect(settingsMenu).toHaveAttribute('data-active-view', 'billing/gift-cards/redeem', { timeout: 10000 });
+	const settingsPage = await openSettingsByAddress(page, 'billing/gift-cards/redeem');
 
 	const codeInput = page.getByTestId('gift-card-code-input');
 	await expect(codeInput).toBeVisible({ timeout: 10000 });
@@ -87,8 +83,8 @@ test('settings gift cards: seeded code redeems through real payment API', async 
 		credits_added: redemption?.payload?.credits_added
 	});
 
-	await expect(settingsMenu).toHaveAttribute('data-active-view', 'billing/gift-cards/redeemed', { timeout: 15000 });
-	const redeemedCardRow = settingsMenu.getByTestId('redeemed-gift-card-row').filter({ hasText: SEEDED_GIFT_CARD_CODE });
+	await expectSettingsPage(page, 'billing/gift-cards/redeemed', 15000);
+	const redeemedCardRow = settingsPage.getByTestId('redeemed-gift-card-row').filter({ hasText: SEEDED_GIFT_CARD_CODE });
 	await expect(redeemedCardRow).toBeVisible({ timeout: 15000 });
 	await expect(redeemedCardRow).toContainText(EXPECTED_CREDITS_TEXT);
 	await screenshot(page, '02-redeemed-list');

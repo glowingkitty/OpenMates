@@ -42,13 +42,13 @@ const {
 	createSignupLogger,
 	archiveExistingScreenshots,
 	createStepScreenshotter,
-	expectVisibleSettingsMenu,
 	fillStripeCardDetails,
 	getTestAccount,
 	configureCloudSignupUiForCi,
 } = require('./signup-flow-helpers');
 
 const { loginToTestAccount } = require('./helpers/chat-test-helpers');
+const { expectSettingsPage, openSettingsBySearch } = require('./helpers/timeline-settings');
 const { skipWithoutCredentials } = require('./helpers/env-guard');
 
 const consoleLogs: string[] = [];
@@ -130,36 +130,23 @@ test('settings support: completes one-time donation via Stripe card', async ({
 
 	// ─── Open Settings ────────────────────────────────────────────────────────
 
-	const profileContainer = page.getByTestId('profile-container');
-	await expect(profileContainer).toBeVisible({ timeout: 10000 });
-	await profileContainer.click();
-	log('Opened settings menu.');
-
-	await expectVisibleSettingsMenu(page);
-	await screenshot(page, '01-settings-menu-open');
-
-	// ─── Navigate: Support → One-Time ────────────────────────────────────────
-
-	const supportItem = page
-		.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]')
-		.filter({ hasText: /support/i });
-	await expect(supportItem).toBeVisible({ timeout: 10000 });
-	await supportItem.click();
+	await openSettingsBySearch(page, 'support', /support/i, 'support');
 	log('Navigated to Support.');
 	await screenshot(page, '02-support-page');
 
 	const oneTimeItem = page
-		.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]')
+		.locator('[data-testid="tl-settings-page"] [data-testid="menu-item"][role="menuitem"]')
 		.filter({ hasText: /one.time|one time/i });
 	await expect(oneTimeItem).toBeVisible({ timeout: 10000 });
 	await oneTimeItem.click();
+	await expectSettingsPage(page, 'support/one-time');
 	log('Navigated to Support → One-Time.');
 	await screenshot(page, '03-support-one-time');
 
 	// ─── Select €5 tier ──────────────────────────────────────────────────────
 
 	const fiveEurItem = page
-		.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]')
+		.locator('[data-testid="tl-settings-page"] [data-testid="menu-item"][role="menuitem"]')
 		.getByText('€5', { exact: true });
 	await expect(fiveEurItem).toBeVisible({ timeout: 10000 });
 	await fiveEurItem.click();

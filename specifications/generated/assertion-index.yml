@@ -92689,13 +92689,13 @@ assertions:
       surface: rest_api
     - &id11549
       path: frontend/apps/web_app/tests/buy-credits-flow.spec.ts
-      line: 55
+      line: 56
       name: navigates to buy credits, shows pricing tiers, and loads payment form
         on selection
       surface: gui.web
     - &id11550
       path: frontend/apps/web_app/tests/buy-credits-flow.spec.ts
-      line: 166
+      line: 146
       name: shows current credit balance in settings main menu
       surface: gui.web
     - &id11551
@@ -92739,12 +92739,12 @@ assertions:
       surface: gui.web
     - &id11558
       path: frontend/apps/web_app/tests/settings-gift-card-bank-transfer.spec.ts
-      line: 32
+      line: 33
       name: 'settings gift cards: bank transfer order is created as gift-card purchase'
       surface: gui.web
     - &id11559
       path: frontend/apps/web_app/tests/settings-gift-card-redemption.spec.ts
-      line: 33
+      line: 34
       name: 'settings gift cards: seeded code redeems through real payment API'
       surface: gui.web
     - &id11560
@@ -95358,13 +95358,13 @@ assertions:
       surface: cli
     - &id11909
       path: frontend/apps/web_app/tests/buy-credits-flow.spec.ts
-      line: 55
+      line: 56
       name: navigates to buy credits, shows pricing tiers, and loads payment form
         on selection
       surface: gui.web
     - &id11910
       path: frontend/apps/web_app/tests/buy-credits-flow.spec.ts
-      line: 166
+      line: 146
       name: shows current credit balance in settings main menu
       surface: gui.web
     - &id11915
@@ -95402,12 +95402,12 @@ assertions:
       surface: gui.web
     - &id11921
       path: frontend/apps/web_app/tests/settings-gift-card-bank-transfer.spec.ts
-      line: 32
+      line: 33
       name: 'settings gift cards: bank transfer order is created as gift-card purchase'
       surface: gui.web
     - &id11922
       path: frontend/apps/web_app/tests/settings-gift-card-redemption.spec.ts
-      line: 33
+      line: 34
       name: 'settings gift cards: seeded code redeems through real payment API'
       surface: gui.web
     - &id11923
@@ -95927,13 +95927,13 @@ assertions:
       surface: rest_api
     - &id11954
       path: frontend/apps/web_app/tests/buy-credits-flow.spec.ts
-      line: 55
+      line: 56
       name: navigates to buy credits, shows pricing tiers, and loads payment form
         on selection
       surface: gui.web
     - &id11955
       path: frontend/apps/web_app/tests/buy-credits-flow.spec.ts
-      line: 166
+      line: 146
       name: shows current credit balance in settings main menu
       surface: gui.web
     - &id11959
