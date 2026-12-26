@@ -1,4 +1,4 @@
-<!-- Number: one number set as large as its place allows, with bars for what it is compared to. Alone it is a statement. -->
+<!-- Number: one number set as large as its place allows, the line that belongs to it below, and bars for what it is compared to. Alone it is a statement. -->
 <script lang="ts">
 	import { paint, type Colours } from '../colours';
 	import { readable } from '../fitBox';
@@ -28,7 +28,7 @@
 			: size === 'card' ? (twoLines ? 44 : 60)
 				: large ? 92 : 36
 	);
-	const value = $derived(fit(data.value, most, width, 1, 12));
+	const value = $derived(fit(data.value, most, head, 1, 12));
 
 	/** Letters and thickness of the bars: the more there are, the slimmer they stand on a card. */
 	const label = $derived(large ? 20 : size === 'watchLarge' ? 13.5 : [15.5, 14, 13][Math.max(0, items.length - 2)]);
@@ -41,8 +41,8 @@
 	<section class="{still ? 'ip-hero' : 'band'} first {size}" class:sole={!more.length} style={paint(colours.main)}>
 		<div class="words">
 			{#if data.emoji && !still}<div class="emoji" style:--fs={large ? 96 : 44}>{data.emoji}</div>{/if}
-			<div class="ip-t half clip head" style:--fs={title} style:max-width="calc(var(--u) * {head})">{data.title}</div>
 			<div class="ip-big loud" style:--fs={value}>{data.value}</div>
+			<div class="ip-t half clip head" style:--fs={title} style:max-width="calc(var(--u) * {head})">{data.title}</div>
 			{#if data.text && !still}
 				<div class="ip-t clip note" style:--lines={large ? 6 : 4} style:--fs={fit(data.text, large ? 20 : 13.5, width, 3, large ? 17 : 13)}>{data.text}</div>
 			{/if}

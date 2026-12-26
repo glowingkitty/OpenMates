@@ -4,7 +4,7 @@ import type { NumberInfo } from './number';
 export const normal: NumberInfo = {
 	template: 'number',
 	lang: 'en',
-	title: 'This year you walked',
+	title: 'walked this year',
 	value: '1,460 km',
 	text: 'About four kilometres every day.',
 	emoji: '🥾',
@@ -28,11 +28,21 @@ export const hard: NumberInfo = {
 	]
 };
 
+/** Nothing to compare: the number, the line that belongs to it, and one more. */
+export const rice: NumberInfo = {
+	template: 'number',
+	lang: 'en',
+	title: 'for 1 cup of white rice',
+	value: '2 cups of water',
+	text: 'Simmer covered 15–18 minutes, then rest',
+	emoji: '🍚'
+};
+
 /** In the order of time: the number that was asked for is the last one. */
 export const tightMonths: NumberInfo = {
 	template: 'number',
 	lang: 'en',
-	title: 'Groceries in November',
+	title: 'for groceries in November',
 	value: '€412',
 	emoji: '🛒',
 	compared: [

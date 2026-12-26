@@ -29,7 +29,7 @@ import { askPictures } from '../core/screenOf';
 import type { CardPicture, DrawnPicture, TimelineCard } from '../core/types';
 import { cardAnswer, saysLittle } from '../pictures/answer/cardAnswer';
 import { imageAddress, imageSource } from '../pictures/foundImage';
-import { APP, isMade, madeFirst } from '../pictures/made';
+import { APP, isMade, isOfTheWords, madeFirst } from '../pictures/made';
 import { loadPicture, type LoadedPicture, type PictureOwner } from '../pictures/real/realPicture';
 import { childIds } from '../pictures/results/fields';
 import { infoOfAnswer } from '../pictures/results/infoOfAnswer';
@@ -610,8 +610,8 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 			if (gone()) return;
 			if (making.size > 0) return waitFor(latest.messages, newest);
 		}
-		// An answer of words alone has nothing of its own to show; what older answers found is not its picture.
-		if (newest && !(await holdsEmbeds(newest, read)) && (await waits())) return;
+		// An answer of words has nothing of its own to show, also with a table or pages it read; what older answers found is not its picture.
+		if (newest && !(await showsItself(newest, read)) && (await waits())) return;
 		if (gone()) return;
 
 		const seen = new Set<string>();
@@ -715,11 +715,13 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 	}
 }
 
-/** Something of the answer is no words: a result, or something it made. */
-async function holdsEmbeds(answer: AnswerMessage, read: EmbedReader): Promise<boolean> {
-	if (writtenEmbeds(answer.content).length > 0) return true;
-	for await (const { embeds } of answersNewestFirst([answer], read)) return embeds.length > 0;
-	return false;
+/** The answer has a picture of its own: something it made, or a result that says more than its words. */
+async function showsItself(answer: AnswerMessage, read: EmbedReader): Promise<boolean> {
+	const embeds: OpenedEmbed[] = [];
+	for await (const one of answersNewestFirst([answer], read)) embeds.push(...one.embeds);
+	if (!embeds.every(isOfTheWords)) return true;
+	// Something in its words cannot be read here yet.
+	return writtenEmbeds(answer.content).some((id) => !embeds.some(({ embedId }) => embedId === id));
 }
 
 /** The chat is looked at again once the picture on its way is here, or none comes. */

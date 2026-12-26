@@ -1,15 +1,16 @@
-<!-- Statement: a few large words, one line about them and a symbol beside or above. The card, and the first part of the large picture, of an explanation and of a number that stands alone. -->
+<!-- Statement: a few large words, up to two lines below them and a symbol beside or above. The card, and the first part of the large picture, of an explanation and of a number that stands alone. -->
 <script lang="ts">
 	import { paint, type Colours } from './colours';
 	import { fitBox, readable, type Fitted } from './fitBox';
 	import { linesOf } from './fitText';
 	import type { InfoSize } from './types';
 
-	let { title, say, text, emoji, size, colours, sole = false }: {
-		/** The small line above. */
-		title?: string;
+	let { say, title, text, emoji, size, colours, sole = false }: {
+		/** The large words. */
 		say: string;
-		/** The line below. */
+		/** The line that belongs to them, right below: "for 1 cup of white rice". */
+		title?: string;
+		/** The last line. */
 		text?: string;
 		emoji?: string;
 		size: InfoSize;
@@ -28,12 +29,12 @@
 		watchLarge: { width: 150, height: 130, small: 14, most: 32, least: 13, easy: 16 }
 	});
 	const at = $derived(PLACE[size]);
-	/** On the watch the line above has no room beside the words. */
-	const above = $derived(size === 'watch' && emoji ? undefined : title);
+	/** On the watch these lines have no room beside the symbol. */
+	const under = $derived(size === 'watch' && emoji ? undefined : title);
 	const below = $derived(size === 'watch' ? undefined : text);
-	/** The line above may take two lines on a card, the one below four. */
+	/** The line right below may take two lines on a card, the last one four. */
 	const small = (line: string | undefined, lines: number): Fitted | undefined => (line ? readable(line, at.small, at.width, at.least, still ? lines : Infinity) : undefined);
-	const first = $derived(small(above, 2));
+	const first = $derived(small(under, 2));
 	const last = $derived(small(below, 4));
 	const tall = (line: Fitted | undefined, lines: number): number => (line ? Math.min(lines, linesOf(line.text.replaceAll('\u00ad', '-'), line.size, at.width)) * line.size * 1.25 + 6 : 0);
 	const room = $derived(still ? at.height - tall(first, 2) - tall(last, 4) : at.height);
@@ -47,8 +48,8 @@
 	{/if}
 	<div class="words">
 		{#if emoji && !still}<div class="emoji" style:--fs={large ? 132 : 56}>{emoji}</div>{/if}
-		{#if first}<div class="ip-t half" class:clip={still} style:--fs={first.size}>{first.text}</div>{/if}
 		<div class="ip-big loud" class:clip={still} style:--lines={lines} style:--fs={main.size}>{main.text}</div>
+		{#if first}<div class="ip-t half" class:clip={still} style:--lines="2" style:--fs={first.size}>{first.text}</div>{/if}
 		{#if last}<div class="ip-t" class:clip={still} style:--lines="4" style:--fs={last.size}>{last.text}</div>{/if}
 	</div>
 </section>

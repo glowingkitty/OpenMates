@@ -8,7 +8,9 @@ const h = vi.hoisted(() => ({
 	kept: new Map<string, unknown>(),
 	events: new EventTarget(),
 	embed: { key: 'code-application', status: 'finished', shot: false },
-	question: 'Build me a focus timer'
+	question: 'Build me a focus timer',
+	/** Whether a picture for the answer is asked for, and how that ends. */
+	coming: undefined as Promise<boolean> | undefined
 }));
 
 vi.mock('@repo/ui', () => ({
@@ -38,7 +40,7 @@ vi.mock('../card/result', () => {
 vi.mock('../pictures/results/infoOfAnswer', () => ({ infoOfAnswer: async () => undefined }));
 vi.mock('../pictures/real/realPicture', () => ({ loadPicture: async () => (h.embed.shot ? { url: 'data:image/png;base64,AA', own: false } : undefined) }));
 vi.mock('../pictures/results/resultPicture', () => ({
-	resultPicture: async () => ({ layout: h.embed.key === 'docs-doc' ? 'document' : 'app', heading: 'Welcome letter' })
+	resultPicture: async () => ({ layout: { 'docs-doc': 'document', 'sheets-sheet': 'table' }[h.embed.key] ?? 'app', rows: [{ cells: ['Basmati'] }], heading: 'Welcome letter' })
 }));
 vi.mock('./accountScope', () => ({ onAccountChange: () => undefined }));
 vi.mock('./cardPhoto', () => ({ copyOf: async () => undefined, photoThere: async () => false }));
@@ -58,7 +60,7 @@ vi.mock('./chatContent', () => ({
 	queued: (run: () => Promise<unknown>) => run()
 }));
 vi.mock('./firstMessage', () => ({ firstMessage: async () => 'Hello', firstOf: (all: string[]) => all[0] ?? '' }));
-vi.mock('./newAnswerPicture', () => ({ answerPictureComing: () => undefined }));
+vi.mock('./newAnswerPicture', () => ({ answerPictureComing: () => h.coming }));
 vi.mock('./pictureStore', () => ({
 	answerThere: async () => true,
 	forgetPicture: async () => undefined,
@@ -96,6 +98,7 @@ describe('the card of something that was made', () => {
 		vi.stubGlobal('devicePixelRatio', 1);
 		vi.stubGlobal('Image', class { src = ''; decode = async () => undefined; });
 		h.kept.clear();
+		h.coming = undefined;
 		h.embed = { key: 'code-application', status: 'finished', shot: false };
 	});
 	afterEach(() => vi.unstubAllGlobals());
@@ -123,5 +126,29 @@ describe('the card of something that was made', () => {
 		h.embed.status = 'finished';
 		arrives();
 		await vi.waitFor(() => expect(picture()?.drawn).toMatchObject({ layout: 'document', heading: 'Welcome letter' }));
+	});
+
+	it.each(['sheets-sheet', 'web-website', 'app:web:search', 'app:news:search'])('asks for a picture first when the answer has only %s besides its words', async (key) => {
+		h.embed = { key, status: 'finished', shot: false };
+		let end: (made: boolean) => void = () => undefined;
+		h.coming = new Promise((resolve) => (end = resolve));
+		vi.resetModules();
+		const { nearScreen, pictureOf, questionNow } = await import('./cardPictures.svelte');
+		nearScreen({ parentElement: null } as HTMLElement, card);
+		await vi.waitFor(() => expect(questionNow(card)).toBe(h.question));
+		await new Promise((resolve) => setTimeout(resolve, 20));
+		expect(pictureOf(card)?.drawn, 'the question stands there meanwhile').toBeUndefined();
+		h.coming = undefined;
+		end(false);
+		await vi.waitFor(() => expect(pictureOf(card)?.drawn, 'drawn only when no picture comes').toBeDefined());
+	});
+
+	it.each(['docs-doc', 'code-code', 'app:maps:search'])('asks for none when the answer has %s', async (key) => {
+		h.embed = { key, status: 'finished', shot: false };
+		h.coming = new Promise(() => undefined);
+		vi.resetModules();
+		const { nearScreen, pictureOf } = await import('./cardPictures.svelte');
+		nearScreen({ parentElement: null } as HTMLElement, card);
+		await vi.waitFor(() => expect(pictureOf(card)?.drawn).toBeDefined());
 	});
 });

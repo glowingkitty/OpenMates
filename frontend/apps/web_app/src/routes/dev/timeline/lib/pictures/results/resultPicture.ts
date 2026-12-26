@@ -16,12 +16,15 @@ import { childIds, text } from './fields';
 /** A drawing shows at most six lines; more results are not opened. */
 const MAX_CHILDREN = 6;
 
+/** A stored table as its title and the words of its cells. */
+export const sheetOf: Parsers['sheet'] = (c) => {
+	const { title, parsedTable } = parseSheetEmbedContent(c);
+	const cells = (row: { content: string }[]) => row.map((cell) => stripInlineMarkdown(cell.content).trim());
+	return { title: title ?? '', headers: cells(parsedTable.headers), rows: parsedTable.rows.map(cells) };
+};
+
 const parsers: Parsers = {
-	sheet(c) {
-		const { title, parsedTable } = parseSheetEmbedContent(c);
-		const cells = (row: { content: string }[]) => row.map((cell) => stripInlineMarkdown(cell.content).trim());
-		return { title: title ?? '', headers: cells(parsedTable.headers), rows: parsedTable.rows.map(cells) };
-	},
+	sheet: sheetOf,
 	code(c) {
 		const file = parseCodeEmbedContent(typeof c.code === 'string' ? c.code : '', {
 			language: text(c, 'language'),

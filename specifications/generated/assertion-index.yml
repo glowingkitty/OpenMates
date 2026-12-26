@@ -208932,7 +208932,7 @@ assertions:
     current_direct_proof: false
   timeline-older-chats.answer.ready:
     specification: feature.timeline-older-chats@1
-    fingerprint: f34f032a504c3828ed99cd320c7032a220fc75eeacc42da08dd95b2c633b65f2
+    fingerprint: fc04488a0db5804ba7b710d4ec231be0dffccc54b9739377a45e1be9f163fab9
     direct_tests:
     - &id26231
       path: backend/tests/test_chat_timeline.py

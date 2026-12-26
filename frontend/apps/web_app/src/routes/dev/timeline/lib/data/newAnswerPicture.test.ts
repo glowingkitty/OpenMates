@@ -21,7 +21,7 @@ vi.mock('@openmates/ui/src/services/db', () => ({
 			messages: [...(h.last ? [{ role: 'assistant', created_at: 1, ...h.last }] : []), ...(h.note ? [{ role: 'system', created_at: 2, message_id: 'note', content: 'Call ended' }] : [])]
 		}) }
 }));
-vi.mock('../card/result', () => ({ wordsOf: (text: string) => text.replace(/\[result\]/, '') }));
+vi.mock('./answerText', () => ({ answerText: async (_chatId: string, { content }: { content: string }) => content.replace(/\[result\]/, '') }));
 vi.mock('./askCard', () => ({
 	cardsSwitchedOn: () => h.on,
 	askCard: async (question: CardQuestion) => {

@@ -15,6 +15,12 @@ const MADE: ReadonlySet<string> = new Set([APP, 'docs-doc', 'mail-email', 'sheet
 
 export const isMade = ({ key, kind }: Pick<OpenedEmbed, 'key' | 'kind'>): boolean => MADE.has(key) || kind === 'image';
 
+/** A table of the answer, and the pages and news it read for its words. */
+const OF_THE_WORDS: ReadonlySet<string> = new Set(['sheets-sheet', 'web-website', 'news-article', 'app:web:search', 'app:web:read', 'app:web:browse', 'app:news:search']);
+
+/** It only belongs to the words of an answer: a picture made for the whole answer goes before it. */
+export const isOfTheWords = ({ key }: Pick<OpenedEmbed, 'key'>): boolean => OF_THE_WORDS.has(key);
+
 /**
  * The results of one answer in the order in which they stand for it; each group keeps its own order.
  * Code beside an app is one of its files or the command that starts it, so the app goes before it.

@@ -47,7 +47,7 @@ const CHATS: { title: string; question: string; answer: string; shown: Shown }[]
 ];
 
 /** Where the bubble, its words and its tip are, read from the page itself. */
-const bubbleLook = (stage: Element): { side: string; tip: string; colour: string; inside: boolean; words: string; cut: boolean } => {
+const bubbleLook = (stage: Element): { side: string; tip: string; colour: string; ground: string; inside: boolean; words: string; cut: boolean } => {
 	const bubble = stage.querySelector('.bubble-me') as HTMLElement;
 	const words = stage.querySelector('.clamp') as HTMLElement;
 	const [area, box] = [stage.getBoundingClientRect(), bubble.getBoundingClientRect()];
@@ -57,6 +57,7 @@ const bubbleLook = (stage: Element): { side: string; tip: string; colour: string
 		side: area.right - box.right <= 27 && box.left - area.left >= 9 && parseFloat(tail.right) < 0 ? 'right' : box.left - area.left <= 27 ? 'left' : 'middle',
 		tip: tail.content === 'none' ? 'none' : parseFloat(tail.left) < 0 ? 'left' : parseFloat(tail.right) < 0 ? 'right' : 'inside',
 		colour: getComputedStyle(bubble).backgroundColor,
+		ground: getComputedStyle(stage).backgroundColor,
 		inside: box.left >= area.left - 0.5 && box.right <= area.right + 0.5 && box.top >= area.top - 0.5 && box.bottom <= area.bottom + 0.5,
 		words: words.textContent ?? '',
 		cut: words.scrollHeight > words.clientHeight + 1
@@ -85,6 +86,7 @@ test('timeline: a card without a picture shows the question or the answer as a m
 			await page.goto(`/dev/timeline?day=day&theme=${theme}`);
 			await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 90_000 });
 			const colours = new Map<string, string>();
+			const grounds = new Set<string>();
 			for (const chat of chats) {
 				const where = `${chat.title}, ${device}, ${theme}`;
 				const card: Locator = page.locator(`[data-testid="tl-card"][data-card-id="${chat.id}"]`).first();
@@ -112,12 +114,30 @@ test('timeline: a card without a picture shows the question or the answer as a m
 				expect(at, `the words are the message's own: ${where}`).toBeGreaterThanOrEqual(0);
 				expect(whole.charAt(at + words.length), `it ends after a whole word: ${where}`).not.toMatch(/\p{L}/u);
 				colours.set(chat.shown.from, look.colour);
+				grounds.add(look.ground);
+				expect(look.colour, `the bubble stands out from its ground: ${where}`).not.toBe(look.ground);
 			}
 			expect(colours.get('me'), `the two sides have different colours: ${device}, ${theme}`).not.toBe(colours.get('openmates'));
+			expect(grounds.size, `both sides have the same ground: ${device}, ${theme}`).toBe(1);
 			await page.locator(`[data-testid="tl-card"][data-card-id="${chats[0].id}"]`).first().scrollIntoViewIfNeeded();
 			await settled(page);
 			await testInfo.attach(`screen-${device}-${theme}.png`, { body: await page.screenshot(), contentType: 'image/png' });
 		}
 	}
 	for (const [where, all] of heights) expect([...all], `every picture has the same height: ${where}`).toHaveLength(1);
+});
+
+// contract-test: tooling
+test('timeline: the line that belongs to a number stands below it', async ({ page }: { page: Page }, testInfo: TestInfo) => {
+	await page.setViewportSize({ width: 1440, height: 900 });
+	await page.goto('/dev/timeline/pictures?template=number');
+	for (const [set, value, line] of [['rice', '2 cups of water', 'for 1 cup of white rice'], ['normal', '1,460 km', 'walked this year']]) {
+		const example = page.locator(`[data-example="number-${set}"]`);
+		for (const size of ['card', 'large']) {
+			const picture = example.locator(`[data-testid="tl-info"][data-size="${size}"]`);
+			const [number, below] = await Promise.all([picture.getByText(value, { exact: true }).first().boundingBox(), picture.getByText(line, { exact: true }).boundingBox()]);
+			expect(below?.y ?? 0, `${set}, ${size}`).toBeGreaterThanOrEqual((number?.y ?? Infinity) + (number?.height ?? 0) - 6);
+		}
+		await testInfo.attach(`number-${set}.png`, { body: await example.screenshot(), contentType: 'image/png' });
+	}
 });

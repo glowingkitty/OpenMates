@@ -11,9 +11,9 @@
 import { get } from 'svelte/store';
 import { locale } from 'svelte-i18n';
 import { chatDB } from '@openmates/ui/src/services/db';
-import { wordsOf } from '../card/result';
 import { checkedPicture } from '../pictures/info/checked';
 import type { InfoPicture } from '../pictures/info/types';
+import { answerText } from './answerText';
 import { askCard, cardsSwitchedOn, type CardQuestion, type CardReply } from './askCard';
 import type { LatestMessage } from './chatContent';
 import { withNames } from './hiddenNames';
@@ -85,7 +85,7 @@ async function fetchAnswerPicture(chatId: string, answer: LatestMessage, message
 	const question: CardQuestion = {
 		chatId,
 		answerId: answer.id,
-		messages: messages.map(({ role, content }) => ({ role, content: wordsOf(content) })),
+		messages: await Promise.all(messages.map(async (message) => ({ role: message.role, content: await answerText(chatId, message) }))),
 		language: (get(locale) ?? 'en').split('-')[0]
 	};
 	// Signing out ends the request by itself (askCard.ts).

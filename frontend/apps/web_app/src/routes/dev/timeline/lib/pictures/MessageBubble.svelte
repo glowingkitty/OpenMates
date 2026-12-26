@@ -127,15 +127,12 @@
 		background: var(--card);
 		mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 22'%3E%3Cpath d='M0 0h18c0 10 2 17 8 21.500q-2 .5-5 .5H0z'/%3E%3C/svg%3E") no-repeat;
 	}
-	/* The bubble has the colour of a card, so the area behind it is that of the page. */
-	:global(.tl-root.dark) .openmates {
-		background: var(--bg);
-	}
+	/* Both sides have the same area behind them, so in the dark this bubble is one step lighter than it. */
 	:global(.tl-root.dark) .openmates .bubble-me {
-		background: var(--card);
+		background: var(--line);
 	}
 	:global(.tl-root.dark) .openmates .bubble-me::after {
-		background: var(--card);
+		background: var(--line);
 	}
 	/* 8 px below the label, its 28 px and a gap of 4 px */
 	.openmates.labelled {

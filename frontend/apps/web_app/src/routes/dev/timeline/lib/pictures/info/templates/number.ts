@@ -4,7 +4,7 @@ import type { InfoBase } from '../types';
 
 export interface NumberInfo extends InfoBase {
 	template: 'number';
-	/** What the number is, at most 40 letters: "Distance to the Moon". */
+	/** The line that belongs to the number and stands below it, at most 40 letters: "for 1 cup of white rice". */
 	title: string;
 	/** The number with its unit, at most 16 letters: "2 cups of water". */
 	value: string;

@@ -217,7 +217,9 @@ assertions:
     one whose big words only say the title again. While a new answer is made, and until its picture is there, the card
     shows the question as a message of
     the person. Only when no picture comes does it show the points, steps or table of the answer, else the picture the
-    chat had before, else the beginning of the answer as a message of OpenMates. The title of a chat stands below its
+    chat had before, else the beginning of the answer as a message of OpenMates. A table of the
+    answer and the web pages and news it read belong to its words, so a picture is asked for all the same, and the table is
+    sent with the words, after the same check for private details. The title of a chat stands below its
     picture and never in it. The card keeps its size. The picture of a new answer is kept encrypted on the device that
     asked for it; other devices do not have it yet.
   depends_on:
