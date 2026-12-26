@@ -1,0 +1,24 @@
+[package]
+name = "openmates-voice-engine"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Server-only child process of the API. It keeps its own lockfile like the data layer.
+[workspace]
+resolver = "3"
+
+[dependencies]
+reqwest = { version = "0.12", default-features = false, features = ["http2", "json", "rustls-tls-webpki-roots", "stream"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2"
+tokio = { version = "1", features = ["io-std", "io-util", "macros", "rt", "sync", "time"] }
+zeroize = { version = "1.8", default-features = false, features = ["alloc"] }
+
+[dev-dependencies]
+tokio = { version = "1", features = ["net"] }
+
+[profile.release]
+lto = "thin"
+strip = true

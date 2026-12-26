@@ -1,0 +1,170 @@
+//! Speaks one approved answer and hands its text over for saving.
+//!
+//! The API's worker stays the owner of the message: it stores, bills and
+//! publishes the same text. The first sealed copy also claims the turn and fails
+//! once the worker has begun, so exactly one side owns the answer before the
+//! first word is heard.
+
+use std::time::Duration;
+
+use serde_json::{Value, json};
+use tokio::sync::watch;
+use tokio::time::{Instant, sleep, timeout_at};
+
+use crate::clauses::last_cut;
+use crate::host::Host;
+
+/// Longest age of the worker's copy while the answer grows.
+const SNAPSHOT: Duration = Duration::from_millis(400);
+const FINAL_ATTEMPTS: u32 = 3;
+
+/// The answer so far. `text` only ever grows.
+#[derive(Clone, Default)]
+pub(crate) struct Progress {
+    pub(crate) text: String,
+    pub(crate) end: Option<End>,
+}
+
+/// How an answer ended.
+#[derive(Clone)]
+pub(crate) enum End {
+    Done {
+        model: String,
+        usage: Value,
+        suggestion: Option<String>,
+    },
+    /// The worker continues with the ordinary answer.
+    Broken,
+}
+
+/// One approved answer.
+pub(crate) struct Speech {
+    pub(crate) host: Host,
+    pub(crate) turn: String,
+    pub(crate) utterance: String,
+    /// Mate, language and version of the turn for the API's playback.
+    pub(crate) track: Value,
+    /// Model named until the provider confirms the real one.
+    pub(crate) model: String,
+    pub(crate) progress: watch::Receiver<Progress>,
+}
+
+impl Speech {
+    async fn record(
+        &self,
+        first: bool,
+        state: &str,
+        model: &str,
+        text: &str,
+        rest: (&Value, Option<&str>),
+    ) -> bool {
+        let answer = json!({"state": state, "usage": rest.0, "suggestion": rest.1});
+        self.host
+            .allows(
+                "record",
+                &self.turn,
+                json!({"utterance": self.utterance, "text": text, "model": model, "first": first, "answer": answer}),
+            )
+            .await
+    }
+
+    async fn speak(&self, text: &str, done: bool) -> bool {
+        self.host
+            .allows("speak", &self.turn, json!({"text": text, "done": done}))
+            .await
+    }
+
+    /// Pass credit, permission and ownership, then release the checked words.
+    ///
+    /// The order is fixed: a paid, permitted track, the sealed copy that claims
+    /// the turn, and only then sound.
+    pub(crate) async fn begin(&self, first: &str) -> bool {
+        if !self
+            .host
+            .allows("track", &self.turn, self.track.clone())
+            .await
+        {
+            self.host.mark(&self.turn, "voice_direct_track_unavailable");
+            return false;
+        }
+        if !self
+            .record(true, "pending", &self.model, first, (&Value::Null, None))
+            .await
+        {
+            self.host.mark(&self.turn, "voice_direct_worker_was_first");
+            return false;
+        }
+        true
+    }
+
+    /// Follow the answer until it ends and its final copy is recorded.
+    pub(crate) async fn follow(mut self, first: String) {
+        let mut audible = self.speak(&first, false).await;
+        self.host.mark(&self.turn, "voice_direct_answer_enqueued");
+        let (mut spoken, mut written) = (first.len(), first.len());
+        let mut write_at = Instant::now() + SNAPSHOT;
+        let last = loop {
+            let now = self.progress.borrow_and_update().clone();
+            if let Some(end) = &now.end {
+                if audible && matches!(end, End::Done { .. }) {
+                    self.speak(&now.text, true).await;
+                }
+                break now;
+            }
+            if let Some(cut) = last_cut(&now.text, spoken).filter(|_| audible) {
+                spoken = cut;
+                // Refused playback was interrupted: the text goes on in silence.
+                audible = self.speak(&now.text[..cut], false).await;
+            }
+            if now.text.len() > written && Instant::now() >= write_at {
+                written = now.text.len();
+                write_at = Instant::now() + SNAPSHOT;
+                // A failed copy is replaced by the next one.
+                self.record(
+                    false,
+                    "pending",
+                    &self.model,
+                    &now.text,
+                    (&Value::Null, None),
+                )
+                .await;
+            }
+            let more = self.progress.changed();
+            let gone = if now.text.len() > written {
+                timeout_at(write_at, more)
+                    .await
+                    .is_ok_and(|more| more.is_err())
+            } else {
+                more.await.is_err()
+            };
+            if gone {
+                break now;
+            }
+        };
+        self.complete(last).await;
+    }
+
+    async fn complete(&self, last: Progress) {
+        let (state, model, usage, suggestion) = match &last.end {
+            Some(End::Done {
+                model,
+                usage,
+                suggestion,
+            }) => ("done", model.as_str(), usage, suggestion.as_deref()),
+            Some(End::Broken) | None => ("aborted", self.model.as_str(), &Value::Null, None),
+        };
+        self.host
+            .mark(&self.turn, &format!("voice_direct_answer_{state}"));
+        for attempt in 1..=FINAL_ATTEMPTS {
+            if self
+                .record(false, state, model, &last.text, (usage, suggestion))
+                .await
+            {
+                return;
+            }
+            sleep(Duration::from_millis(100) * attempt).await;
+        }
+        // Without a final copy the worker continues by itself after a pause.
+        self.host.mark(&self.turn, "voice_direct_answer_unrecorded");
+    }
+}

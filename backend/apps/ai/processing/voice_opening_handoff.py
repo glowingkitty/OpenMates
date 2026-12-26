@@ -5,9 +5,12 @@ from __future__ import annotations
 import asyncio
 from hashlib import sha256
 import hmac
+import json
 import logging
 import re
+from time import monotonic
 from typing import TYPE_CHECKING, Any
+from uuid import uuid4
 
 from fastapi import HTTPException
 from redis.exceptions import RedisError
@@ -18,7 +21,7 @@ from backend.apps.ai.processing.fast_voice_opening import (
 )
 from backend.core.api.app.utils.server_mode import is_payment_enabled
 from backend.shared.python_utils import turn_timeline
-from backend.shared.python_utils.chat_orchestration_spawns import OrchestrationError, seal, unseal
+from backend.shared.python_utils.chat_orchestration_spawns import OrchestrationError, redis_client, seal, unseal
 from backend.shared.python_utils.voice_call_admission import require_active_voice_dispatch
 
 if TYPE_CHECKING:
@@ -28,6 +31,8 @@ logger = logging.getLogger(__name__)
 HANDOFF_TTL_SECONDS = 12
 PENDING_HANDOFF_WAIT_SECONDS = 0.3
 PENDING_HANDOFF_POLL_SECONDS = 0.04
+CALL_ANSWER_STALLED_SECONDS = 12.0
+ENGINE_CALL_TTL_SECONDS = 24 * 3600
 _LOCAL_FILE_RESTATEMENT_MODEL = "local/file-request-restatement"
 _FILE_CREATION = re.compile(r"\s*(?:please\s+)?(?:create|make|add)\s+(?:a\s+)?(?:new\s+)?file\b", re.IGNORECASE)
 _FINAL_DRAFT_HEAD_START_SECONDS = 0.2
@@ -58,28 +63,96 @@ def _key(call_id: str, message_id: str) -> str:
     return f"voice:opening:{call_id}:{message_id}"
 
 
+def _engine_call_key(call_id: str) -> str:
+    return f"voice:engine-call:{call_id}"
+
+
+async def mark_engine_call(cache: Any, call_id: str) -> None:
+    """Tell the worker that a voice engine answers in this call.
+
+    The worker follows this mark and not its own setting. Two processes with
+    different settings would otherwise both answer and bill one turn.
+    """
+    if not await cache.set(_engine_call_key(call_id), True, ttl=ENGINE_CALL_TTL_SECONDS):
+        raise RuntimeError("Voice engine call could not be marked")
+
+
 async def record_call_prefix(
     *, cache: Any, encryption: Any, user_id: str, chat_id: str, message_id: str,
-    task_id: str, utterance: str, opening: VoiceOpening,
-) -> None:
-    """Keep accepted text for its canonical turn, including delivery after hangup."""
+    task_id: str, utterance: str, opening: VoiceOpening, first: bool = False,
+) -> bool:
+    """Keep accepted text for its canonical turn, including delivery after hangup.
+
+    The voice engine's ``first`` copy also claims the turn: it fails once the worker has begun.
+    """
     data = await seal(cache, encryption, user_id, {
         "chat": chat_id, "message": message_id, "task": task_id,
         "digest": sha256(utterance.encode()).hexdigest(),
-        "text": opening.text, "alone": opening.alone, "model": opening.model,
+        "text": opening.text, "alone": opening.alone, "model": opening.model, "answer": opening.answer,
     })
-    await cache.set(f"voice:spoken-prefix:{task_id}", data, ttl=600)
+    if opening.answer:
+        data = {**data, "answer": True}
+    if first:
+        client = await redis_client(cache)
+        return bool(await client.set(f"voice:spoken-prefix:{task_id}", json.dumps(data), ex=600, nx=True))
+    return bool(await cache.set(f"voice:spoken-prefix:{task_id}", data, ttl=600))
+
+
+async def call_answers(cache: Any, task_id: str) -> bool:
+    """Whether the voice engine already speaks this turn's complete answer."""
+    data = await cache.get(f"voice:spoken-prefix:{task_id}")
+    return isinstance(data, dict) and data.get("answer") is True
+
+
+def answer_report(opening: VoiceOpening, config: Any, *, cache_pricing_enabled: bool) -> tuple[Any, ...]:
+    """Bill a spoken answer like the worker's own: the provider's report with this route and price."""
+    from backend.apps.ai.llm_providers.anthropic_shared import AnthropicUsageMetadata
+    from backend.apps.ai.llm_providers.google_client import GoogleUsageMetadata
+    from backend.apps.ai.processing.model_usage_tracker import ModelUsageTracker
+    from backend.apps.ai.utils.llm_utils import _configured_server_region, _snapshot_for_customer_scope, _tag_main_usage
+
+    usage, suggestion = opening.answer["usage"], opening.answer["suggestion"]
+    server, (provider, model) = usage["server"], opening.model.split("/", 1)
+    region = _configured_server_region(opening.model, server, usage["server_model"])
+    pricing = config.get_model_pricing(provider, model, inference_host=server, region=region)
+    event = _tag_main_usage(
+        {"anthropic": AnthropicUsageMetadata, "google_ai_studio": GoogleUsageMetadata}[server](**usage["fields"]),
+        model_id=opening.model, server_id=server, attempt_id=uuid4().hex, region=region,
+        tariff_snapshot=_snapshot_for_customer_scope(pricing, cache_pricing_enabled=cache_pricing_enabled) if pricing else None,
+    )
+    tracker = ModelUsageTracker()
+    tracker.record_reported_usage(model_id=opening.model, normalized_usage=event._normalized_llm_usage)
+    tracker.mark_successful_model(opening.model)
+    return (*([{"__suggested_followup_message__": True, "suggested_followup_message": suggestion}] if suggestion else []),
+            tracker.sentinel(tool_inference_iterations=0), event)
 
 
 async def read_call_prefix(cache: Any, encryption: Any, request: Any, task_id: str) -> VoiceOpening | None:
-    """Recover the same approved prose only for the already admitted current request."""
+    """Recover the same approved prose, waiting while the voice engine still writes its answer."""
+    opening, moved = await _read_call_prefix(cache, encryption, request, task_id), monotonic()
+    while opening is not None and (opening.answer or {}).get("state") == "pending":
+        if monotonic() - moved > CALL_ANSWER_STALLED_SECONDS:
+            break
+        await asyncio.sleep(PENDING_HANDOFF_POLL_SECONDS)
+        newer = await _read_call_prefix(cache, encryption, request, task_id) or opening
+        opening, moved = newer, moved if newer == opening else monotonic()
+    return opening
+
+
+async def _read_call_prefix(cache: Any, encryption: Any, request: Any, task_id: str) -> VoiceOpening | None:
+    """Read one copy, only for the already admitted current request."""
     from backend.shared.python_utils.voice_call_admission import call_speech_task_id
 
     try:
         if not isinstance(request.message_id, str) or call_speech_task_id(request.message_id) != task_id:
             return None
         data = await cache.get(f"voice:spoken-prefix:{task_id}")
-        if data is None or not isinstance(request.current_user_content, str):
+        if data is None and request.voice_call_id and await cache.get(_engine_call_key(request.voice_call_id)):
+            # From here on the turn is the worker's, unless the engine was faster.
+            client = await redis_client(cache)
+            if not await client.set(f"voice:spoken-prefix:{task_id}", "worker", ex=600, nx=True):
+                data = await cache.get(f"voice:spoken-prefix:{task_id}")
+        if not isinstance(data, dict) or not isinstance(request.current_user_content, str):
             return None
         body = await unseal(cache, encryption, request.user_id, data)
         if (not isinstance(body, dict)
@@ -90,6 +163,8 @@ async def read_call_prefix(cache: Any, encryption: Any, request: Any, task_id: s
                 or not isinstance(body.get("text"), str) or not isinstance(body.get("model"), str)
                 or type(body.get("alone")) is not bool):
             return None
+        if body.get("answer"):
+            return VoiceOpening(body["text"], body["alone"], body["model"], body["answer"])
         route = "ALONE" if body["alone"] else "HANDOFF"
         return _parse_draft(f"{route}\n{body['text']}", body["model"])
     except (TypeError, ValueError, RuntimeError, OrchestrationError, RedisError) as error:

@@ -305,7 +305,8 @@ async def _handle_chat_turn_admit_impl(
                     "mate_category": request.get("current_mate_category"),
                     "wellbeing_scores": request.get("wellbeing_scores"),
                     "has_focus": bool(explicit_project or request.get("active_focus_id") or message.get("active_focus_id")),
-                    "has_model_or_skill_override": "@" in message["content"],
+                    "has_model_or_skill_override": "@" in message["content"], "chat_id": payload["chat_id"],
+                    "has_heard_boundary": bool(message.get("voice_heard_boundary") or request.get("voice_heard_boundary")),
                 },
             )
 

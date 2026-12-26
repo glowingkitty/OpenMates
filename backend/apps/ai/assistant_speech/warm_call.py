@@ -3,8 +3,11 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from datetime import datetime, timezone
 import hmac
+import json
+import os
 import logging
 import re
 from time import monotonic
@@ -15,16 +18,22 @@ from redis.exceptions import RedisError
 
 from backend.apps.ai.assistant_speech.call_mailbox import CallSpeechMailbox
 from backend.apps.ai.assistant_speech.streaming import ImmutableSpeechBoundaryTracker
+from backend.apps.ai.assistant_speech.voice_context import call_engine_setup
+from backend.apps.ai.processing import answer_safety
 from backend.apps.ai.processing.fast_voice_opening import VoiceOpening
-from backend.apps.ai.processing.voice_opening_handoff import record_call_prefix
+from backend.apps.ai.processing.voice_opening_handoff import mark_engine_call, record_call_prefix
 from backend.apps.ai.utils.mate_utils import load_mates_config
 from backend.apps.audio.assistant_speech.call_credit import CallSpeechCredit
 from backend.apps.audio.assistant_speech.realtime_turn import (
     RealtimeSpeechTurn, create_realtime_call_provider, create_realtime_speech_turn,
 )
 from backend.apps.audio.assistant_speech.voice_profiles import resolve_assistant_voice_profile
+from backend.core.api.app.services.ai_cached_history import load_cached_ai_history
 from backend.core.api.app.services.sub_chat_orchestration_service import SubChatOrchestrationProtocolError
 from backend.shared.python_utils.chat_orchestration_spawns import OrchestrationError
+from backend.shared.python_utils.learning_mode import build_learning_mode_context, is_learning_mode_enabled
+from backend.shared.python_utils.safety_decisions import evaluate_safety_decision
+from backend.shared.python_utils.voice_turn_completion import _client as call_jev_http_client
 from backend.shared.python_utils.fast_voice_settings import early_call_opening_enabled
 from backend.core.api.app.services.project_write_authorization_service import ProjectWriteAuthorizationService
 from backend.core.api.app.utils.server_mode import is_payment_enabled
@@ -40,9 +49,14 @@ _LANGUAGE = re.compile(r"[a-z]{2}")
 _WARM_PROVIDER_MAX_AGE = 45
 _MAX_PREPARED_PROVIDERS = 3
 _EARLY_OPENING_RECEIPT_WAIT = 10.0
+# The engine leaves a turn by itself about two seconds after its admission.
+_ENGINE_VERDICT_WAIT = 3.0
+# It may finish a spoken answer as text for ten seconds after the call.
+_ENGINE_EXIT_WAIT = 15.0
 _PREFIX_RECORD_ATTEMPTS = 3
 _PREFIX_RECORD_BACKOFF = 0.1
 active_warm_speech: dict[str, WarmCallSpeech] = {}
+_engine_tasks: set[asyncio.Task[None]] = set()
 logger = logging.getLogger(__name__)
 
 
@@ -117,6 +131,217 @@ class WarmCallSpeech:
         self._turn_lock = asyncio.Lock()
         self._funding: asyncio.Task[CallSpeechCredit | None] | None = None
         self._credits: dict[str, CallSpeechCredit] = {}
+        self._engine: asyncio.subprocess.Process | None = None
+        self._engine_user: dict[str, Any] = {}
+        self._engine_silent = False
+        self._verdicts: dict[str, asyncio.Future[bool]] = {}
+        self._claim_lock = asyncio.Lock()
+        self._engine_speech: dict[str, tuple[RealtimeSpeechTurn, ImmutableSpeechBoundaryTracker]] = {}
+        self._decisions: dict[str, asyncio.Task[Any]] = {}
+
+    async def open_engine(self, program: str | None, *, config: Any, restrictions: dict[str, Any]) -> None:
+        """Start the call's own voice engine. Without it every turn uses the ordinary path."""
+        if program is None:
+            return
+        user = self._engine_user = await self._cache.get_user_by_id(self.identity.user_id) or {}
+        if (is_learning_mode_enabled(build_learning_mode_context(user))
+                or is_payment_enabled() and (self._funding is None or await asyncio.shield(self._funding) is None)):
+            return
+        setup = await call_engine_setup(
+            chat_id=self.identity.chat_id, category=self._initial_mate_category, language=self._language,
+            preferences={**user, **restrictions}, cache=self._cache, secrets=self._secrets, config=config,
+        )
+        await mark_engine_call(self._cache, self.identity.call_id)
+        self._engine = await asyncio.create_subprocess_exec(
+            program, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL, limit=1 << 20,
+            env={"HTTPS_PROXY": os.environ.get("HTTPS_PROXY", "")},
+        )
+        self._engine_task(self._follow_engine(self._engine))
+        self.tell_engine("open", setup=setup)
+        logger.info("Voice engine started models=%d", len(setup["models"]))
+
+    @staticmethod
+    def _engine_task(work: Any) -> None:
+        # Outlives the call: a spoken answer still completes as text after a hang-up.
+        task = asyncio.create_task(work)
+        _engine_tasks.add(task)
+        task.add_done_callback(_engine_tasks.discard)
+        task.add_done_callback(lambda done: done.cancelled() or done.exception())
+
+    def tell_engine(self, operation: str, **fields: Any) -> None:
+        engine = self._engine
+        if engine is not None and engine.stdin is not None and not engine.stdin.is_closing():
+            engine.stdin.write(json.dumps({"op": operation, **fields}).encode() + b"\n")
+
+    async def _follow_engine(self, engine: asyncio.subprocess.Process) -> None:
+        try:
+            while line := await engine.stdout.readline():
+                event = json.loads(line)
+                if event["ev"] == "call":
+                    self._engine_task(self._serve_engine(event))
+                elif event["ev"] == "mark":
+                    turn_timeline.mark(event["name"], turn_id=event["turn"], user_id=self.identity.user_id)
+                elif event["turn"] in self._verdicts:
+                    self._settle(event["turn"], event["spoken"])
+        except (ValueError, KeyError, OSError) as error:
+            logger.warning("Voice engine stream ended category=%s", type(error).__name__)
+        finally:
+            self._engine = None
+            # A claim that is being written right now decides its own turn.
+            async with self._claim_lock:
+                for turn_id in self._verdicts:
+                    self._settle(turn_id, False)
+            if engine.returncode is None:
+                engine.stdin.close()
+
+    def _settle(self, turn_id: str, spoken: bool) -> None:
+        """Decide once who speaks a turn: the engine or the ordinary path."""
+        if not self._verdicts[turn_id].done():
+            self._verdicts[turn_id].set_result(spoken)
+
+    async def _end_engine(self, engine: asyncio.subprocess.Process) -> None:
+        """An engine that ignores the end of the call must not stay behind."""
+        try:
+            async with asyncio.timeout(_ENGINE_EXIT_WAIT):
+                await engine.wait()
+        except TimeoutError:
+            logger.warning("Voice engine stopped after the call")
+            engine.kill()
+
+    async def _serve_engine(self, event: dict[str, Any]) -> None:
+        """Run one existing function for the engine; a failure is answered with null, which means no."""
+        value = None
+        try:
+            value = await getattr(self, f"_engine_{event['name']}")(event["turn"], **event["args"] or {})
+        except (DecisionProviderError, HTTPException, OrchestrationError, SubChatOrchestrationProtocolError, RedisError,
+                TimeoutError, OSError, RuntimeError, ValueError, KeyError, TypeError) as error:
+            logger.info("Voice engine request failed name=%s category=%s", event["name"], type(error).__name__)
+        self.tell_engine("reply", id=event["id"], value=value)
+
+    async def _engine_history(self, turn_id: str) -> dict[str, Any]:
+        from backend.apps.ai.processing.main_processor import build_clock_instruction, validated_user_timezone
+        from backend.apps.ai.utils.llm_utils import _transform_message_history_for_llm
+
+        user_id, chat_id = self.identity.user_id, self.identity.chat_id
+        loaded, stored, (_, archived) = await asyncio.gather(
+            load_cached_ai_history(
+                cache_service=self._cache, encryption_service=self._encryption, directus_service=self._directus,
+                user_id=user_id, chat_id=chat_id, user_vault_key_id=await self._cache.get_user_vault_key_id(user_id),
+                message_id=turn_id, final_sender_name="user", seen_embed_refs={}, embed_file_path_index={},
+            ),
+            self._directus.get_items("messages", params={
+                "filter[chat_id][_eq]": chat_id, "filter[role][_in]": "user,assistant", "aggregate[count]": "*",
+            }, admin_required=True, no_cache=True, raise_on_error=True),
+            self._directus.chat.get_message_count_breakdown_for_chat(chat_id),
+        )
+        rows = [{"id": row.message_id, "role": row.role, "content": row.content, "category": row.category}
+                for row in loaded.history]
+        return {
+            "rows": rows, "failures": loaded.decryption_failures, "cached": loaded.cached_message_count,
+            "messages": await asyncio.to_thread(_transform_message_history_for_llm, [
+                {"role": row["role"], "content": row["content"]} for row in rows]),
+            "stored": int(stored[0]["count"]), "archived": archived,
+            "clock": build_clock_instruction(validated_user_timezone(self._engine_user), datetime.now(timezone.utc)),
+        }
+
+    async def _engine_message_ids(self, _turn_id: str) -> list[str]:
+        rows = await self._cache.get_ai_messages_history(self.identity.user_id, self.identity.chat_id)
+        return [str(json.loads(row).get("id") or "") for row in reversed(rows)]
+
+    async def _engine_decide(self, turn_id: str, *, utterance: str, history: list[dict[str, Any]],
+                             previous_category: str | None, wellbeing_scores: Any, extra: dict[str, Any]) -> Any:
+        from backend.apps.ai.processing.warm_call_decisions import decide_call_opening, prepare_history
+
+        rows = prepare_history(history, utterance)
+        decision = None if rows is None else await decide_call_opening(
+            history=rows, previous_category=previous_category, mates_by_category=self._mates, language=self._language,
+            wellbeing_scores=wellbeing_scores, secrets=self._secrets, telemetry_id=turn_id, memo=self._decisions, extra=extra,
+        )
+        return asdict(decision) if decision is not None else None
+
+    async def _engine_safe(self, turn_id: str, *, utterance: str, text: str) -> bool:
+        return await evaluate_safety_decision(
+            state={"user_message": utterance, "assistant_response": text}, task_id=turn_id,
+            questions=answer_safety.ANSWER_SAFETY_QUESTIONS, secrets_manager=self._secrets,
+            decode=lambda response: answer_safety.decide_withdrawal(
+                answer_safety.extract_answer_safety_scores(response)) is None,
+            purpose="voice_opening_answer_safety_decision", enable_test_fixtures=False,
+            http_client=call_jev_http_client(), timeout_seconds=.7,
+        )
+
+    async def _engine_track(self, turn_id: str, *, mate_id: str, language: str, source_version: int) -> bool:
+        if self._verdicts[turn_id].done():
+            return False
+        assistant_id = call_speech_task_id(turn_id)
+        track = await self.start_turn(turn_id, assistant_id=assistant_id, mate_id=mate_id, language=language,
+                                      source_version=source_version, require_funded=True)
+        if track is None or track.has_queued_speech():
+            return False
+        self._engine_speech[turn_id] = track, self._tracker(track, turn_id, mate_id, language, source_version)
+        return True
+
+    async def _engine_record(self, turn_id: str, *, utterance: str, text: str, model: str, first: bool,
+                             answer: dict[str, Any]) -> bool:
+        async def record() -> bool:
+            return await record_call_prefix(
+                cache=self._cache, encryption=self._encryption, user_id=self.identity.user_id,
+                chat_id=self.identity.chat_id, message_id=turn_id, task_id=call_speech_task_id(turn_id),
+                utterance=utterance, first=first,
+                opening=VoiceOpening(text, answer["state"] == "done", model, answer),
+            )
+
+        if not first:
+            return await record()
+        # The claim and the time limit exclude each other: whichever is first owns the turn.
+        async with self._claim_lock:
+            if self._verdicts[turn_id].done() or not await record():
+                return False
+            self._settle(turn_id, True)
+            return True
+
+    async def _engine_speak(self, turn_id: str, *, text: str, done: bool) -> bool:
+        await self._engine_speech[turn_id][1].enqueue_call_opening(text, is_final=done)
+        return True
+
+    async def _engine_answers(self, turn_id: str, fields: dict[str, Any], expected_version: int) -> bool:
+        """Let the engine answer an admitted turn; False leaves it to the opening and the worker."""
+        verdict = self._verdicts[turn_id] = asyncio.get_running_loop().create_future()
+        self.tell_engine("admitted", turn=turn_id, admission={
+            "chat": fields.get("chat_id"), "utterance": fields["utterance"], "history": fields["history"],
+            "previous_category": fields.get("mate_category"), "wellbeing_scores": fields.get("wellbeing_scores"),
+            "source_version": fields.get("source_version"), "special": bool(
+                self._project_focus or self._selected_focus or self._memory_categories or fields.get("has_focus")
+                or fields.get("has_model_or_skill_override") or fields.get("has_heard_boundary")),
+        })
+        try:
+            try:
+                async with asyncio.timeout(_ENGINE_VERDICT_WAIT):
+                    spoken = await asyncio.shield(verdict)
+            except TimeoutError:
+                async with self._claim_lock:
+                    self._settle(turn_id, False)
+                spoken = verdict.result()
+                if not spoken:
+                    # One silent turn is enough: the rest of the call uses the ordinary path.
+                    self._engine_silent = True
+                    turn_timeline.mark("voice_engine_silent")
+                    self.tell_engine("drop", turn=turn_id)
+        except asyncio.CancelledError:
+            verdict.cancel()
+            self.tell_engine("drop", turn=turn_id)
+            raise
+        if spoken:
+            self._engine_task(self._stop_unsaved(turn_id, expected_version))
+        return spoken
+
+    async def _stop_unsaved(self, turn_id: str, expected_version: int) -> None:
+        """The save still runs while the answer is heard. Without it neither sound nor text goes on."""
+        receipt = self._admission_receipt(turn_id)
+        if not await self._watch_early_receipt(receipt, expected_version) and not receipt.cancelled():
+            self.tell_engine("saved", turn=turn_id, ok=False)
+            await self._engine_speech[turn_id][0].cancel()
+            await self._release_credit(turn_id)
 
     def _refill_credit(self) -> None:
         if self._funding is None and is_payment_enabled():
@@ -235,6 +460,9 @@ class WarmCallSpeech:
         turn_timeline.mark("voice_call_scope_admitted")
         early = early_call_opening_enabled()
         receipt = self._admission_receipt(turn_id)
+        if (self._engine is not None and not self._engine_silent
+                and await self._engine_answers(turn_id, fields, expected_version)):
+            return
         try:
             turn_timeline.mark("voice_call_opening_jev_start")
             async with asyncio.timeout(1):
@@ -245,7 +473,7 @@ class WarmCallSpeech:
                     _marked(decide_call_opening(
                         history=history, previous_category=fields.get("mate_category"), mates_by_category=self._mates,
                         language=self._language, wellbeing_scores=fields.get("wellbeing_scores"),
-                        secrets=self._secrets, telemetry_id=turn_id,
+                        secrets=self._secrets, telemetry_id=turn_id, memo=self._decisions,
                     ), "voice_call_opening_decided"),
                     _marked(asyncio.shield(final[1]), "voice_call_opening_drafted"),
                 ]
@@ -286,11 +514,7 @@ class WarmCallSpeech:
         if track is None:
             turn_timeline.mark("voice_call_opening_track_unavailable")
             return
-        tracker = ImmutableSpeechBoundaryTracker(metadata={
-            "chat_id": self.identity.chat_id, "assistant_message_id": assistant_id, "source_version": version,
-            "selected_mate_id": decision.mate_id, "language": decision.language, "voice_mode": True,
-            "voice_call_id": self.identity.call_id, "voice_turn_id": turn_id,
-        }, dispatch_speech=track.enqueue, fast_call=True)
+        tracker = self._tracker(track, turn_id, decision.mate_id, decision.language, version)
         await tracker.enqueue_call_opening(f"{opening.text}\n\n")
         if track.has_queued_speech():
             turn_timeline.mark("voice_call_opening_enqueued")
@@ -302,6 +526,14 @@ class WarmCallSpeech:
             if early:
                 watch = asyncio.create_task(self._watch_early_receipt(receipt, expected_version))
                 watch.add_done_callback(lambda done: done.cancelled() or done.exception())
+
+    def _tracker(self, track: RealtimeSpeechTurn, turn_id: str, mate_id: str, language: str,
+                 version: int) -> ImmutableSpeechBoundaryTracker:
+        return ImmutableSpeechBoundaryTracker(metadata={
+            "chat_id": self.identity.chat_id, "assistant_message_id": call_speech_task_id(turn_id),
+            "source_version": version, "selected_mate_id": mate_id, "language": language, "voice_mode": True,
+            "voice_call_id": self.identity.call_id, "voice_turn_id": turn_id,
+        }, dispatch_speech=track.enqueue, fast_call=True)
 
     @staticmethod
     async def _watch_early_receipt(receipt: asyncio.Future[int | None], expected_version: int) -> bool:
@@ -509,6 +741,9 @@ class WarmCallSpeech:
         if active_warm_speech.get(self.identity.call_id) is self:
             active_warm_speech.pop(self.identity.call_id, None)
         await self._mailbox.close()
+        self.tell_engine("hangup")
+        if self._engine is not None:
+            self._engine_task(self._end_engine(self._engine))
         for task in tuple(self._openings):
             task.cancel()
         if self._openings:

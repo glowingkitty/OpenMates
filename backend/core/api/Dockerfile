@@ -2,6 +2,29 @@
 # This Dockerfile sets up the Python environment, copies the application code,
 # and prepares the container to run the Uvicorn server.
 
+# The voice engine answers simple questions inside a live call (one process per call).
+# It is compiled on the builder's own processor, also for the other one: no slow emulation.
+FROM --platform=$BUILDPLATFORM rust:1.98.1-slim-bookworm@sha256:ff521445a372125ed4f76e1453a1f8098f2d05332d1601d30db1c1f62757e730 AS voice-engine
+ARG TARGETARCH
+WORKDIR /build
+COPY backend/core/voice_engine/Cargo.toml backend/core/voice_engine/Cargo.lock ./
+COPY backend/core/voice_engine/src ./src
+RUN set -eu; \
+    own="$(dpkg --print-architecture)"; \
+    case "${TARGETARCH:-$own}" in \
+        amd64) cpu=x86_64; package=gcc-x86-64-linux-gnu; variable=X86_64 ;; \
+        arm64) cpu=aarch64; package=gcc-aarch64-linux-gnu; variable=AARCH64 ;; \
+        *) echo "Unsupported processor: $TARGETARCH" >&2; exit 1 ;; \
+    esac; \
+    if [ "${TARGETARCH:-$own}" != "$own" ]; then \
+        apt-get update; \
+        apt-get install -y --no-install-recommends "$package" "libc6-dev-$TARGETARCH-cross"; \
+        rustup target add "$cpu-unknown-linux-gnu"; \
+        export "CARGO_TARGET_${variable}_UNKNOWN_LINUX_GNU_LINKER=$cpu-linux-gnu-gcc"; \
+    fi; \
+    cargo build --locked --release --target "$cpu-unknown-linux-gnu"; \
+    mv "target/$cpu-unknown-linux-gnu/release/openmates-voice-engine" /build/openmates-voice-engine
+
 FROM python:3.13-slim
 
 # Set the working directory in the container
@@ -43,6 +66,8 @@ COPY scripts/storage_runtime_inventory.py /app/scripts/storage_runtime_inventory
 COPY config/media_encryption_rollout.yml /app/config/media_encryption_rollout.yml
 COPY frontend/apps/web_app/static/favicon.png /app/frontend/apps/web_app/static/favicon.png
 COPY frontend/packages/ui/src/i18n/locales /app/frontend/packages/ui/src/i18n/locales
+
+COPY --from=voice-engine /build/openmates-voice-engine /usr/local/bin/openmates-voice-engine
 
 # Runtime-owned directories also seed fresh Docker volumes with the right owner.
 RUN install -d -o celeryuser -g celeryuser -m 0750 /app/logs /app/backend/core/api/logs /app/data/apps-recommendations

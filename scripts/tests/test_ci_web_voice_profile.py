@@ -54,6 +54,7 @@ def test_provider_credentials_need_all_four_separate_names_and_live_speech_worke
         environment = services[name]["environment"]
         assert environment["OPENMATES_FAST_VOICE_ENABLED"] == "1"
         assert environment["OPENMATES_FAST_VOICE_EARLY_OPENING"] == "1"
+        assert "OPENMATES_FAST_VOICE_DIRECT_ANSWER" not in environment
         assert environment["OPENMATES_FAST_VOICE_MODEL"] == "haiku"
     assert "images-worker" not in services
     assert profile["networks"]["default"]["internal"] is True
@@ -127,3 +128,17 @@ def test_production_path_case_turns_the_dev_warm_chat_transport_off(monkeypatch)
         assert services[name]["environment"]["OPENMATES_DEV_WARM_PROJECT_TRANSPORT"] == "false"
         assert services[name]["environment"]["OPENMATES_FAST_VOICE_ENABLED"] == "1"
     assert ci.verify_web_voice_services(services)
+
+
+# contract-test: tooling
+def test_only_the_engine_case_switches_the_voice_engine_on(monkeypatch):
+    from scripts import ci_worker_benchmark as benchmark
+
+    for title in benchmark.PRODUCTION_PATH_CASES:
+        monkeypatch.setenv("CI_CASE_TITLE", title)
+        services = ci.compose_profile("a" * 40, real_inference=True, codex_web_voice=True)["services"]
+        for name in ("api", "ai-worker", "speech-worker"):
+            environment = services[name]["environment"]
+            assert environment["OPENMATES_DEV_WARM_PROJECT_TRANSPORT"] == "false"
+            assert (environment.get("OPENMATES_FAST_VOICE_DIRECT_ANSWER") == "1") == (title == benchmark.VOICE_ENGINE_CASE)
+        assert ci.verify_web_voice_services(services)

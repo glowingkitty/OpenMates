@@ -1,6 +1,6 @@
 schema_version: 1
 id: feature.video-call
-version: 33
+version: 34
 status: draft
 title: Chat-bound Voice And Video Calls
 summary: Voxtral transcription and AssemblyAI TTS-1 speech with ElevenLabs fallback connect authenticated web and supported Apple calls to the existing encrypted chat pre/main/post
@@ -394,7 +394,28 @@ assertions:
     still pass first. The heard sentence is recorded for the turn at once, so the turn's worker keeps it as
     the start of its one message and never drafts or speaks a second opening; a failed record is retried.
     If the turn's save never confirms, the sentence was heard but is absent from the chat, and no broken or
-    duplicated message results. The main answer keeps its normal admission and saving. For an eligible first-party Personal voice turn, the live call receives that
+    duplicated message results. The main answer keeps its normal admission and saving.
+    A call can also answer a simple question itself behind its own operator switch,
+    OPENMATES_FAST_VOICE_DIRECT_ACCOUNTS for listed accounts or OPENMATES_FAST_VOICE_DIRECT_ANSWER set to 1.
+    The API marks such a call, and the turn's worker follows that mark instead of its own setting, so
+    processes with different settings never both answer or bill one turn. An engine that gives no verdict within
+    three seconds loses the turn to the ordinary path, and the rest of the call no longer asks it. The time limit
+    and the engine's claim on a turn exclude each other, so only one voice speaks.
+    One engine process per call holds the prompt, the complete authorized history and open model connections
+    in memory only. It may start the ordinary answer model on unfinished words and discards that text when
+    the final words differ in meaning. Words shaped like an address, phone or account number are never sent
+    to it early; such a turn takes the ordinary path, where the device replaces private details first.
+    Jev decides on the exact final text whether the question is simple and needs no tools, current facts,
+    personal data, Focus, preview or stronger model. The first clause is spoken only after the admission of
+    exactly this message in this chat, that decision, the safety check of its exact text, the call's
+    permission and the funded credit check, and after its sealed copy has claimed the turn. It may precede the
+    encrypted save, which still follows. A sentence that is sorted into another chat is never admitted here.
+    Its prepared text is neither spoken, saved nor billed, and is discarded after 10 seconds, with the next
+    sentence or at the end of the call. A turn that never saves stops the speech and the client shows the
+    failure. The turn's worker adopts the sealed answer, saves and bills it once as the one assistant
+    message, and no clause is spoken twice. If the history is not provably complete, the engine is missing or
+    fails, or no clause is ready in time, the ordinary opening and worker answer apply.
+    For an eligible first-party Personal voice turn, the live call receives that
     durable receipt while the ordinary path binds its context and sends the client acknowledgement.
     The ordinary worker retains its authorization and encryption checks. One internal durable transaction
     verifies the current recovery protocol, admission pause, account and chat fences, existing wrapped key,

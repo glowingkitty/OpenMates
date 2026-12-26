@@ -1,6 +1,8 @@
 """Server-only rollout settings for signed-in voice calls."""
 
+from hashlib import sha256
 import os
+import shutil
 
 HAIKU_VOICE_MODEL = "anthropic/claude-haiku-5-5"
 MERCURY_VOICE_MODEL = "inception/mercury-3"
@@ -27,3 +29,16 @@ def early_call_opening_enabled() -> bool:
     the turn is awaited afterwards and gates only the opening's own chat record.
     """
     return os.environ.get("OPENMATES_FAST_VOICE_EARLY_OPENING") == "1"
+
+
+def call_engine_program(user_id: str) -> str | None:
+    """Return the voice engine for this account's calls; off by default and without the program.
+
+    "1" in OPENMATES_FAST_VOICE_DIRECT_ANSWER turns it on for everybody. Otherwise
+    OPENMATES_FAST_VOICE_DIRECT_ACCOUNTS lists the sha256 of each permitted user id.
+    """
+    listed = os.environ.get("OPENMATES_FAST_VOICE_DIRECT_ACCOUNTS", "").replace(" ", "").split(",")
+    if (os.environ.get("OPENMATES_FAST_VOICE_DIRECT_ANSWER") != "1"
+            and sha256(user_id.encode()).hexdigest() not in listed):
+        return None
+    return shutil.which(os.environ.get("OPENMATES_VOICE_ENGINE_PATH", "openmates-voice-engine"))

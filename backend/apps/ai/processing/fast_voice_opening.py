@@ -98,6 +98,7 @@ class VoiceOpening:
     text: str
     alone: bool
     model: str
+    answer: dict[str, Any] | None = None  # State and usage of a complete answer.
 
 
 def _parse_draft(raw: str, model: str) -> VoiceOpening | None:

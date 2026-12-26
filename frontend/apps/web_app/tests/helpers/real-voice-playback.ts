@@ -12,6 +12,8 @@ type ProseWireObservation = {
   started?: true;
   chunked?: true;
   failed?: true;
+  /** Start of each spoken word in ms after the first sound, as the player receives it. */
+  words?: [number, number][];
 };
 
 export const VOICE_PCM_PHASES = [
@@ -377,6 +379,10 @@ export async function installRealVoicePlayback(
               && starts.has(key) && finishedPcmTurns.size < 32) finishedPcmTurns.add(key);
           if (statusError || frame.phase === 'error') observeProse(key, identity, 'failed');
           if (statusError) return;
+          if (frame.phase === 'words' && Array.isArray(frame.word_starts)) {
+            const entry = proseWire.get(key);
+            if (entry && (entry.words?.length ?? 0) < 512) entry.words = [...(entry.words ?? []), ...frame.word_starts];
+          }
           if (frame.phase === 'start') {
             observeProse(key, identity, 'started');
             if (!starts.has(key)) starts.set(key, clockFrame());

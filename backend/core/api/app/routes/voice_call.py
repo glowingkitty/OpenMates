@@ -68,7 +68,7 @@ from backend.shared.python_utils.voice_call_registry import (
     ACTIVE_TTL_SECONDS, finalize_active_call, issue_message_id, register_active_call, renew_active_call,
 )
 from backend.shared.python_utils.assistant_speech_audio import CallPlaybackSocket, call_playback_sockets
-from backend.shared.python_utils.fast_voice_settings import fast_voice_model
+from backend.shared.python_utils.fast_voice_settings import call_engine_program, fast_voice_model
 from backend.core.api.app.routes.voice_call_orchestration import CallInterpretationGate
 from backend.core.api.app.routes.voice_call_waiting import VoiceWaiting
 from backend.shared.testing.voice_call_fixture import (
@@ -855,6 +855,14 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
         job.add_done_callback(opening_jobs.discard)
         job.add_done_callback(lambda task: task.cancelled() or task.exception())
 
+    def tell_engine(turn: _SpeechTurn, *, final: bool = False, drop: bool = False) -> None:
+        """Let the voice engine prepare an ordinary question; every other turn stays with the present path."""
+        if warm_speech is not None:
+            drop = (drop or turn.assistant_active or turn.interrupted or turn.continues_from is not None
+                    or is_prerecorded_clip_echo(turn.text, turn.clip_text))
+            warm_speech.tell_engine("drop" if drop else "finished" if final else "heard", turn=turn.message_id,
+                                    **({} if drop else {"text": turn.text}))
+
     def discard_opening(turn: _SpeechTurn) -> None:
         draft = opening_drafts.pop(turn.message_id, None)
         if draft:
@@ -943,6 +951,7 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                             "data": frame.data, "captured_at": frame.captured_at,
                             "created_at": turn.created_at, "source": frame.source})
         if final and spoken:
+            tell_engine(turn, final=True)
             transfer_opening(turn)
             turn_timeline.mark("voice_transcript_publish", turn_id=turn.message_id, user_id=user_id)
         await send({"type": "transcript", "role": "user", "call_id": call_id,
@@ -1251,6 +1260,7 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                     last_finished = (turn.message_id, turn.text, time.monotonic())
             if reason is not None:
                 discard_opening(turn)
+                tell_engine(turn, drop=True)
                 # No transcript text is logged; the reason makes discards diagnosable.
                 logger.info("Voice transcript discarded call_id=%s message_id=%s reason=%s",
                             call_id, turn.message_id, reason)
@@ -1344,7 +1354,13 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                     account_language=user_data.get("language") or "en", selected_context=selected_voice_context,
                     send=send, mate_category=start_options.get("mate_category"), raw_pcm=raw_pcm_playback,
                 )
-                track_opening(asyncio.create_task(warm_speech.open()))
+                async def open_speech(speech: WarmCallSpeech) -> None:
+                    await speech.open()
+                    if opening_preferences is not None:
+                        await speech.open_engine(call_engine_program(user_id), config=state.config_manager,
+                                                 restrictions=opening_preferences)
+
+                track_opening(asyncio.create_task(open_speech(warm_speech)))
         # Updates from chats this chat started are spoken at quiet moments.
         gate = CallInterpretationGate(
             cache_service=websocket.app.state.cache_service, directus_service=websocket.app.state.directus_service,
@@ -1669,6 +1685,7 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                                 gate.user_spoke()
                             await transcript(current, final=False)
                             await barge_in(current)
+                            tell_engine(current)
                             await classify_latest(current)
                 elif kind == "transcription.text.revision" and fast_voice:
                     # A revision covers the whole utterance. After a split its start is already
@@ -1690,6 +1707,7 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                             current.last_text_at = time.monotonic()
                             current.stall_endpointed = False
                             await transcript(current, final=False)
+                            tell_engine(current)
                             await classify_latest(current)
                             turn_timeline.mark("voice_stt_revision", turn_id=current.message_id, user_id=user_id)
                         else:

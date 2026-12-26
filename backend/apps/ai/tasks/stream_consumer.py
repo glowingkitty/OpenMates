@@ -82,7 +82,7 @@ from backend.core.api.app.schemas.chat import AIHistoryMessage
 from backend.shared.python_schemas.app_metadata_schemas import AppYAML
 from backend.apps.ai.utils.mate_utils import MateConfig
 from backend.apps.ai.utils.sheet_formatting import SheetFormattingError, split_formatted_sheet
-from backend.apps.ai.processing.main_processor import AuthenticatedReservationLimitError, handle_main_processing, INTERNAL_API_BASE_URL, INTERNAL_API_SHARED_TOKEN
+from backend.apps.ai.processing.main_processor import _customer_cache_pricing_scope, AuthenticatedReservationLimitError, handle_main_processing, INTERNAL_API_BASE_URL, INTERNAL_API_SHARED_TOKEN
 from backend.apps.ai.processing.active_artifact_steering import (
     ArtifactSnapshot, artifact_reference, load_artifact_snapshot,
 )
@@ -6419,11 +6419,13 @@ async def _with_leading_text(text: str, stream: AsyncIterator[Any]) -> AsyncIter
         yield item
 
 
-async def _with_voice_opening(opening, stream: AsyncIterator[Any]) -> AsyncIterator[Any]:
+async def _with_voice_opening(opening, stream: AsyncIterator[Any], report: tuple[Any, ...] = ()) -> AsyncIterator[Any]:
     """Keep accepted speech in the canonical assistant response stream."""
     if opening is not None:
         yield opening.text if opening.alone else f"{opening.text}\n\n"
         if opening.alone:
+            for item in report:
+                yield item
             return
     async for item in stream:
         yield item
@@ -7889,10 +7891,10 @@ async def _consume_main_processing_stream(
     # The message that replaces a warm Project edit its safety verdict refused.
     warm_edit_withdrawal_notice: Optional[str] = None
     wellbeing_assessment = await publish_wellbeing(cache_service, request_data, preprocessing_result)
-    voice_opening = None
+    voice_opening, answer_events = None, ()
     if not live_answer_gate.enabled and not wellbeing_card_due(wellbeing_assessment):
         from backend.apps.ai.processing.fast_voice_opening import VoiceOpening, approved_voice_opening
-        from backend.apps.ai.processing.voice_opening_handoff import read_call_prefix
+        from backend.apps.ai.processing.voice_opening_handoff import answer_report, read_call_prefix
         from backend.shared.python_utils.fast_voice_settings import fast_voice_model
 
         recorded = None
@@ -7916,12 +7918,24 @@ async def _consume_main_processing_stream(
             # The already accepted clause stays in the same canonical message.
             # Only ordinary routing can decide to omit the main response.
             voice_opening = VoiceOpening(recorded.text, standalone, recorded.model)
+            if recorded.answer:
+                voice_opening = recorded
+                answer_events = answer_report(
+                    recorded, celery_config.config_manager,
+                    cache_pricing_enabled=_customer_cache_pricing_scope(request_data),
+                ) if recorded.alone else ()
         if voice_opening is not None and voice_opening.alone:
             provider_id, model_id = voice_opening.model.split("/", 1)
             settings = celery_config.config_manager
             voice_model_name = settings.get_model_display_name(model_id, provider_id) if settings else None
             stream_model_name = voice_model_name or model_id
             successful_model_id = voice_opening.model
+    elif cache_service is not None and realtime_speech_turn is not None:
+        from backend.apps.ai.processing.voice_opening_handoff import call_answers
+
+        if await call_answers(cache_service, task_id):
+            # This turn needs a reviewed answer after all: stop the spoken one.
+            await realtime_speech_turn.cancel()
     wellbeing_card_ref = ""
     if (not independent_reply and wellbeing_card_due(wellbeing_assessment)
             and directus_service and encryption_service and user_vault_key_id):
@@ -7935,7 +7949,7 @@ async def _consume_main_processing_stream(
     pre_main_open = True
     try:
         async for chunk in _with_leading_text(wellbeing_card_ref, _with_chunks_after_closing_fence(
-            _with_voice_opening(voice_opening, main_processing_stream), chunks_after_closing_fence
+            _with_voice_opening(voice_opening, main_processing_stream, answer_events), chunks_after_closing_fence
         )):
             # Internal setup frames do not publish answer content. Let the
             # provider run while sealed metadata persists, then join before

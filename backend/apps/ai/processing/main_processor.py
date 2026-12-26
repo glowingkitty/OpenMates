@@ -1108,6 +1108,12 @@ COMPOSER_FOLLOWUP_OUTPUT_REMINDER = (
     "<<suggested_followup_message>>\nThe user's possible next message\n<</suggested_followup_message>>"
 )
 
+FAST_VOICE_DELIVERY_INSTRUCTION = (
+    "For long or code-heavy results, keep all requested content in the usual chat cards and artifacts. "
+    "Start your prose with the verified outcome and any next action in at most two short sentences, "
+    "so those sentences serve as the spoken summary. Put expanded material in the cards. "
+    "Begin directly with useful information and omit greetings and progress statements."
+)
 FOLLOW_UP_SUGGESTIONS_DISABLED_INSTRUCTION = (
     "The user has turned off follow-up suggestions. Answer the request directly and avoid ending "
     "with optional next-step questions, suggested prompts, or phrases like 'Would you like me to...' "
@@ -5955,12 +5961,7 @@ async def handle_main_processing(
     if voice_main_instruction:
         prompt_parts.append(voice_main_instruction)
     if fast_voice_call and getattr(request_data, "voice_mode", False):
-        prompt_parts.append(
-            "For long or code-heavy results, keep all requested content in the usual chat cards and artifacts. "
-            "Start your prose with the verified outcome and any next action in at most two short sentences, "
-            "so those sentences serve as the spoken summary. Put expanded material in the cards. "
-            "Begin directly with useful information and omit greetings and progress statements."
-        )
+        prompt_parts.append(FAST_VOICE_DELIVERY_INSTRUCTION)
     prompt_parts.extend(volatile_prompt_tail)
     full_system_prompt = "\n\n".join(filter(None, prompt_parts))
     answer_recovery_system_prompt = "\n\n".join(

@@ -1,0 +1,157 @@
+//! Puts the API's instruction texts in the order the ordinary answer uses for
+//! a turn without tools.
+//!
+//! The part that stays the same during the call comes first, so the provider
+//! can keep it in its cache. The texts themselves belong to the API.
+
+use serde_json::Value;
+
+use crate::history::History;
+use crate::marker::HANDOFF;
+use crate::protocol::Context;
+use crate::provider::{MODEL_ID, MODEL_NAME};
+use crate::wire::PromptParts;
+
+const LANGUAGES: [(&str, &str); 19] = [
+    ("de", "German"),
+    ("zh", "Chinese"),
+    ("es", "Spanish"),
+    ("fr", "French"),
+    ("pt", "Portuguese"),
+    ("ru", "Russian"),
+    ("ja", "Japanese"),
+    ("ko", "Korean"),
+    ("it", "Italian"),
+    ("tr", "Turkish"),
+    ("vi", "Vietnamese"),
+    ("id", "Indonesian"),
+    ("pl", "Polish"),
+    ("nl", "Dutch"),
+    ("ar", "Arabic"),
+    ("hi", "Hindi"),
+    ("th", "Thai"),
+    ("cs", "Czech"),
+    ("sv", "Swedish"),
+];
+
+/// Instructions of one call.
+pub(crate) struct Prompt {
+    stable: String,
+    identity: String,
+    parts: PromptParts,
+}
+
+fn joined(parts: &[&str]) -> String {
+    let filled: Vec<&str> = parts
+        .iter()
+        .copied()
+        .filter(|part| !part.is_empty())
+        .collect();
+    filled.join("\n\n")
+}
+
+impl Prompt {
+    /// Prepare the shared part; `None` when a required instruction is missing.
+    pub(crate) fn new(parts: PromptParts) -> Option<Self> {
+        let base = |name: &str| parts.base.get(name).and_then(Value::as_str).unwrap_or("");
+        let required = |name: &str| Some(base(name)).filter(|text| !text.is_empty());
+        let when = |wanted: bool, name: &str| if wanted { base(name) } else { "" };
+        let apps = !parts.apps.is_empty();
+        let names = if apps {
+            parts.apps.join(", ")
+        } else {
+            "none (no apps available)".to_owned()
+        };
+        let wikipedia = format!(
+            "For all `wiki:` inline links, use article titles from {}.wikipedia.org only. Do not use English \
+             Wikipedia titles unless the user's UI language is English.",
+            parts.wikipedia
+        );
+        let stable = joined(&[
+            required("base_ethics_instruction")?,
+            required("base_privacy_instruction")?,
+            when(parts.suggestions, "follow_up_instruction"),
+            base("base_answer_composition_instruction"),
+            base("base_link_encouragement_instruction"),
+            base("base_wikipedia_linking_instruction"),
+            base("base_url_sourcing_instruction"),
+            base("base_code_block_instruction"),
+            base("base_document_generation_instruction"),
+            base("base_sheet_formulas_instruction"),
+            base("base_temporal_awareness_instruction"),
+            &base("base_capabilities_instruction").replace("{AVAILABLE_APPS}", &names),
+            &wikipedia,
+            when(
+                apps && parts.apps_enabled,
+                "base_app_deep_linking_instruction",
+            ),
+            when(apps, "base_settings_memories_deep_link_instruction"),
+            if parts.suggestions {
+                ""
+            } else {
+                &parts.no_suggestions
+            },
+            &parts.questions,
+        ]);
+        // The provider module fills in the model that really answers.
+        let identity = required("creator_and_used_model_instruction")?
+            .replace("{MODEL_NAME}", MODEL_NAME)
+            .replace("{MODEL_ID}", MODEL_ID);
+        Some(Self {
+            stable,
+            identity,
+            parts,
+        })
+    }
+
+    /// Context of one answer; `None` for an unknown Mate.
+    pub(crate) fn context(
+        &self,
+        category: &str,
+        language: &str,
+        history: Option<&History>,
+    ) -> Option<Context> {
+        let mate = self.parts.mates.get(category)?;
+        let spoken = LANGUAGES
+            .iter()
+            .find(|(code, _)| *code == language)
+            .map_or(language, |(_, name)| name);
+        let reply_language = if language == "en" {
+            String::new()
+        } else {
+            format!(
+                "IMPORTANT: The user is communicating in {spoken}. You MUST respond entirely in {spoken}. \
+                 Do not switch to any other language under any circumstances."
+            )
+        };
+        let handoff = format!(
+            "This turn has no tools and no access to other information. If a correct and complete answer needs a \
+             tool or app, current or external information, files, the user's saved data or other chats, an action, \
+             or careful long work, reply with exactly {HANDOFF} and nothing else. Never say that you cannot look \
+             something up or do something, and never announce a later step: hand over instead."
+        );
+        let reminder = if self.parts.suggestions {
+            self.parts.suggestion_reminder.as_str()
+        } else {
+            ""
+        };
+        Some(Context {
+            stable: self.stable.clone(),
+            tail: joined(&[
+                mate,
+                &self.identity,
+                &reply_language,
+                &self.parts.voice,
+                &self.parts.delivery,
+                history.map_or("", |history| history.clock.as_str()),
+                &handoff,
+                reminder,
+            ]),
+            history: history.map_or_else(Vec::new, |history| history.messages.clone()),
+        })
+    }
+}
+
+#[cfg(test)]
+#[path = "prompt_tests.rs"]
+mod tests;

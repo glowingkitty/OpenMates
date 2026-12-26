@@ -1,6 +1,10 @@
 """Verify the short call opening may play before its turn save, and what happens when the save fails."""
 
 import asyncio
+from hashlib import sha256
+import json
+import stat
+import sys
 from types import SimpleNamespace
 from unittest.mock import AsyncMock
 
@@ -8,10 +12,13 @@ import pytest
 
 from backend.apps.ai.assistant_speech import warm_call
 from backend.apps.ai.assistant_speech.warm_call import CallSpeechIdentity, WarmCallSpeech
-from backend.apps.ai.processing import warm_call_decisions
+from backend.apps.ai.processing import voice_opening_handoff, warm_call_decisions
 from backend.apps.ai.processing.fast_voice_opening import VoiceOpening
+from backend.shared.python_utils.fast_voice_settings import call_engine_program
+from backend.shared.python_utils.voice_call_admission import call_speech_task_id
 
 TURN = "00000000-0000-4000-8000-000000000001"
+CALL = "0" * 32
 KEY = "chat-key"
 UTTERANCE = "Make the heading blue."
 OPENING = VoiceOpening("You want the blue heading.", False, "inception/mercury-3")
@@ -24,7 +31,7 @@ class Harness:
         self.events: list[str] = []
         self.marks: list[str] = []
         self.speech = WarmCallSpeech(
-            CallSpeechIdentity("owner", "session", "chat", "0" * 32), cache=None, encryption=None, directus=None,
+            CallSpeechIdentity("owner", "session", "chat", CALL), cache=None, encryption=None, directus=None,
             secrets=None, chat_key=KEY, account_language="en", selected_context={}, send=AsyncMock(),
         )
         decision = None if withheld else SimpleNamespace(mate_id="mate", language="en")
@@ -143,3 +150,318 @@ async def test_prefix_failure_after_all_retries_never_raises_into_the_call(monke
     await harness.speak()
     assert harness.record.await_count == warm_call._PREFIX_RECORD_ATTEMPTS
     assert "voice_call_opening_prefix_unsaved" in harness.marks
+
+
+FAKE_ENGINE = f"""#!{sys.executable} -I
+import json, sys
+def say(**event): print(json.dumps(event), flush=True)
+def ask(name, turn, **args):
+    say(ev="call", id=1, name=name, turn=turn, args=args or None)
+    while (message := json.loads(sys.stdin.readline()))["op"] != "reply":
+        waiting.append(message)
+    return message["value"]
+waiting, turn = [], "{TURN}"
+while line := waiting or sys.stdin.readline():
+    request = waiting.pop(0) if waiting else json.loads(line)
+    if request["op"] == "admitted":
+        words = request["admission"]["utterance"]
+        if "crash" in words:
+            sys.exit(1)
+        if "silent" in words:
+            continue
+        heard = (not request["admission"]["special"] and ask("safe", turn, utterance=words, text="Blue it is.") is True
+                 and ask("track", turn, mate_id="mate", language="en", source_version=5) is True
+                 and ask("record", turn, utterance=words, text="Blue it is.", model="anthropic/claude-haiku-5-5",
+                         first=True, answer=dict(state="pending", usage=None, suggestion=None)) is True)
+        say(ev="verdict", turn=turn, spoken=heard)
+        if heard:
+            ask("speak", turn, text="Blue it is. ", done=False)
+    elif request["op"] == "saved":
+        say(ev="mark", turn=turn, name="engine_told_unsaved")
+    elif request["op"] == "hangup":
+        break
+"""
+
+
+class Store:
+    """In-memory cache with the operations the handover uses."""
+
+    def __init__(self):
+        self.values = {}
+
+        async def client():
+            return self
+
+        self._client = client
+
+    @property
+    def client(self):
+        return self._client()
+
+    async def set(self, key, value, ttl=None, ex=None, nx=False):
+        if nx and key in self.values:
+            return None
+        self.values[key] = value
+        return True
+
+    async def get(self, key):
+        value = self.values.get(key)
+        return json.loads(value) if isinstance(value, str) and value.startswith("{") else value
+
+
+@pytest.fixture
+def store(monkeypatch):
+    async def seal(_cache, _encryption, owner, body):
+        return {"ct": json.dumps([owner, body])}
+
+    async def unseal(_cache, _encryption, owner, data):
+        sealed_for, body = json.loads(data["ct"])
+        if sealed_for != owner:
+            raise ValueError("wrong owner")
+        return body
+
+    monkeypatch.setattr(voice_opening_handoff, "seal", seal)
+    monkeypatch.setattr(voice_opening_handoff, "unseal", unseal)
+    marked = Store()
+    marked.values[f"voice:engine-call:{CALL}"] = True
+    return marked
+
+
+async def with_engine(harness, monkeypatch, tmp_path, *, safe=True):
+    path = tmp_path / "engine"
+    path.write_text(FAKE_ENGINE)
+    path.chmod(path.stat().st_mode | stat.S_IXUSR)
+    harness.speech._cache = SimpleNamespace(
+        get_user_by_id=AsyncMock(return_value={}), set=AsyncMock(return_value=True))
+    monkeypatch.setattr(warm_call, "is_payment_enabled", lambda: False)
+    monkeypatch.setattr(warm_call, "call_engine_setup", AsyncMock(return_value={"models": []}))
+    monkeypatch.setattr(warm_call, "evaluate_safety_decision", AsyncMock(return_value=safe))
+    harness.record.side_effect = lambda **_: harness.events.append("recorded") or True
+    await harness.speech.open_engine(str(path), config=None, restrictions={})
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff
+async def test_the_engine_answer_replaces_the_opening(monkeypatch, early, tmp_path):
+    harness = Harness(monkeypatch)
+    await with_engine(harness, monkeypatch, tmp_path)
+    harness.commit(5)
+    await harness.speak()
+    async with asyncio.timeout(3):
+        while len(harness.events) < 2:
+            await asyncio.sleep(0.01)
+    # The sealed copy that claims the turn comes before any sound, and no opening follows.
+    assert harness.events == ["recorded", "enqueued"]
+    assert harness.record.await_args.kwargs["first"] is True
+    assert harness.start_turn.await_args.kwargs["require_funded"] is True
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff
+@pytest.mark.parametrize("case", ["unsafe", "crash", "special", "no credit"])
+async def test_without_an_engine_answer_the_present_way_speaks(monkeypatch, early, tmp_path, case):
+    harness = Harness(monkeypatch)
+    await with_engine(harness, monkeypatch, tmp_path, safe=case != "unsafe")
+    harness.commit(5)
+    if case == "no credit":
+        harness.start_turn.side_effect = [None, harness.start_turn.return_value]
+    if case == "special":
+        harness.speech._selected_focus = "focus"
+    if case == "crash":
+        monkeypatch.setattr(sys.modules[__name__], "UTTERANCE", "crash")
+    await asyncio.wait_for(harness.speak(), 3)
+    assert harness.events == ["enqueued", "recorded"]
+    assert harness.record.await_args.kwargs["opening"] == OPENING
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff
+async def test_an_unsaved_question_stops_the_engine_answer(monkeypatch, early, tmp_path):
+    harness = Harness(monkeypatch)
+    harness.start_turn.return_value.cancel = AsyncMock(side_effect=lambda: harness.events.append("cancelled"))
+    marks = []
+    monkeypatch.setattr(warm_call.turn_timeline, "mark", lambda name, **_: marks.append(name))
+    await with_engine(harness, monkeypatch, tmp_path)
+    harness.commit(None)
+    await harness.speak()
+    async with asyncio.timeout(3):
+        while "engine_told_unsaved" not in marks:
+            await asyncio.sleep(0.01)
+    assert "cancelled" in harness.events
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff
+async def test_a_silent_engine_loses_the_turn_and_the_present_way_speaks(monkeypatch, early, tmp_path):
+    harness = Harness(monkeypatch)
+    monkeypatch.setattr(sys.modules[__name__], "UTTERANCE", "silent")
+    monkeypatch.setattr(warm_call, "_ENGINE_VERDICT_WAIT", 0.2)
+    monkeypatch.setattr(warm_call, "_ENGINE_EXIT_WAIT", 0.2)
+    await with_engine(harness, monkeypatch, tmp_path)
+    engine = harness.speech._engine
+    harness.commit(5)
+    await asyncio.wait_for(harness.speak(), 3)
+    assert harness.events == ["enqueued", "recorded"]
+    # An engine that wakes up late may neither claim nor speak the turn, and later turns skip it.
+    assert not await harness.speech._engine_record(TURN, utterance=UTTERANCE, text="Late.", model="m", first=True,
+                                                   answer={"state": "pending"})
+    assert not await harness.speech._engine_track(TURN, mate_id="mate", language="en", source_version=5)
+    assert harness.events == ["enqueued", "recorded"] and harness.speech._engine_silent
+    await harness.speech._end_engine(engine)
+    assert await asyncio.wait_for(engine.wait(), 3) != 0
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff
+@pytest.mark.parametrize("claimed", [True, False])
+async def test_the_time_limit_waits_for_a_claim_that_is_being_written(monkeypatch, early, tmp_path, claimed):
+    harness = Harness(monkeypatch)
+    monkeypatch.setattr(warm_call, "_ENGINE_VERDICT_WAIT", 0.5)
+    await with_engine(harness, monkeypatch, tmp_path)
+    writing, finish = asyncio.Event(), asyncio.Event()
+
+    async def record(**fields):
+        if fields.get("first"):
+            writing.set()
+            await finish.wait()
+            return claimed
+        harness.events.append("recorded")
+        return True
+
+    harness.record.side_effect = record
+    harness.commit(5)
+    turn = asyncio.create_task(harness.speak())
+    await asyncio.wait_for(writing.wait(), 3)
+    await asyncio.sleep(0.7)
+    assert not harness.events and not turn.done()
+    finish.set()
+    await asyncio.wait_for(turn, 3)
+    async with asyncio.timeout(3):
+        while not harness.events:
+            await asyncio.sleep(0.01)
+    # One voice: the engine's sentence, or the present way's sentence with its own record.
+    assert harness.events == (["enqueued"] if claimed else ["enqueued", "recorded"])
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff
+async def test_without_the_setting_no_engine_starts_and_the_worker_claims_nothing(monkeypatch, early, store):
+    monkeypatch.delenv("OPENMATES_FAST_VOICE_DIRECT_ANSWER", raising=False)
+    monkeypatch.delenv("OPENMATES_FAST_VOICE_DIRECT_ACCOUNTS", raising=False)
+    monkeypatch.setenv("OPENMATES_VOICE_ENGINE_PATH", sys.executable)
+    start = AsyncMock()
+    monkeypatch.setattr(warm_call.asyncio, "create_subprocess_exec", start)
+    harness = Harness(monkeypatch)
+    harness.speech._cache = store
+    store.values.clear()
+    await harness.speech.open_engine(call_engine_program("owner"), config=None, restrictions={})
+    harness.commit(5)
+    await harness.speak()
+    assert harness.events == ["enqueued", "recorded"]
+    assert await voice_opening_handoff.read_call_prefix(store, None, request(), TASK) is None
+    start.assert_not_awaited()
+    assert store.values == {}
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff
+async def test_the_worker_follows_the_mark_of_the_call_and_not_its_own_setting(monkeypatch, store):
+    # Only the API has the setting. Still exactly one of the two gets the turn.
+    monkeypatch.delenv("OPENMATES_FAST_VOICE_DIRECT_ANSWER", raising=False)
+    monkeypatch.delenv("OPENMATES_FAST_VOICE_DIRECT_ACCOUNTS", raising=False)
+    store.values.clear()
+    await voice_opening_handoff.mark_engine_call(store, CALL)
+    assert await voice_opening_handoff.read_call_prefix(store, None, request(), TASK) is None
+    assert not await record(store, first=True)
+
+
+TASK = call_speech_task_id(TURN)
+ANSWER = {"state": "done", "suggestion": "Why?", "usage": {
+    "server": "anthropic", "server_model": "claude-haiku-5-5",
+    "fields": {"input_tokens": 12, "output_tokens": 9, "total_tokens": 21, "cache_read_input_tokens": 3000}}}
+
+
+def request(content=UTTERANCE, user="owner"):
+    return SimpleNamespace(user_id=user, chat_id="chat", message_id=TURN, current_user_content=content,
+                           voice_call_id=CALL)
+
+
+async def record(store, state="done", first=False, text="Blue it is. Done."):
+    return await voice_opening_handoff.record_call_prefix(
+        cache=store, encryption=None, user_id="owner", chat_id="chat", message_id=TURN, task_id=TASK,
+        utterance=UTTERANCE, first=first,
+        opening=VoiceOpening(text, state == "done", "anthropic/claude-haiku-5-5", {**ANSWER, "state": state}))
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff
+async def test_only_the_same_turn_of_the_same_owner_gets_the_answer(store):
+    assert await record(store, first=True)
+    assert await voice_opening_handoff.call_answers(store, TASK)
+    assert (await voice_opening_handoff.read_call_prefix(store, None, request(), TASK)).text == "Blue it is. Done."
+    for other in (request("Another question"), request(user="somebody else")):
+        assert await voice_opening_handoff.read_call_prefix(store, None, other, TASK) is None
+    assert await voice_opening_handoff.read_call_prefix(store, None, request(), "0" * 64) is None
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff
+async def test_a_worker_that_was_first_keeps_the_turn(store):
+    assert await voice_opening_handoff.read_call_prefix(store, None, request(), TASK) is None
+    assert not await record(store, first=True)
+    assert not await voice_opening_handoff.call_answers(store, TASK)
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff
+async def test_the_worker_waits_for_the_whole_answer_and_continues_a_broken_one(store, monkeypatch):
+    await record(store, "pending", first=True, text="Blue it is. ")
+    waiting = asyncio.create_task(voice_opening_handoff.read_call_prefix(store, None, request(), TASK))
+    await asyncio.sleep(0.1)
+    assert not waiting.done()
+    await record(store)
+    assert (await waiting).text == "Blue it is. Done." and waiting.result().alone
+    monkeypatch.setattr(voice_opening_handoff, "CALL_ANSWER_STALLED_SECONDS", 0.05)
+    for state in ("pending", "aborted"):
+        await record(store, state)
+        assert (await voice_opening_handoff.read_call_prefix(store, None, request(), TASK)).alone is False
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff
+async def test_a_spoken_answer_is_billed_once_with_its_own_route():
+    from backend.core.api.app.utils.config_manager import config_manager
+
+    opening = VoiceOpening("Blue it is.", True, "anthropic/claude-haiku-5-5", ANSWER)
+    suggestion, summary, usage = voice_opening_handoff.answer_report(opening, config_manager, cache_pricing_enabled=True)
+    assert suggestion["suggested_followup_message"] == "Why?"
+    assert summary["__cumulative_llm_usage__"] is True
+    assert (usage.input_tokens, usage.output_tokens, usage.cache_read_input_tokens) == (12, 9, 3000)
+    assert usage._normalized_llm_usage.model_id == "anthropic/claude-haiku-5-5"
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff
+async def test_identical_conversations_of_a_call_share_one_decision(monkeypatch):
+    asked = []
+
+    async def evaluate(**kwargs):
+        asked.append(set(kwargs["questions"]))
+        return SimpleNamespace(answers=dict.fromkeys(kwargs["questions"]))
+
+    monkeypatch.setattr(warm_call_decisions, "evaluate_jev_decisions", evaluate)
+    monkeypatch.setattr(warm_call_decisions, "call_jev_http_client", lambda: None)
+    monkeypatch.setattr(warm_call_decisions, "noul_value", lambda *_: 2.0)
+    memo = {}
+
+    async def decide(**extra):
+        return await warm_call_decisions.decide_call_opening(
+            history=[{"role": "user", "content": UTTERANCE}], previous_category=None, mates_by_category={"m": "mate"},
+            language="en", wellbeing_scores=None, secrets=None, telemetry_id=TURN, memo=memo, **extra)
+
+    # Scores out of range still refuse the turn, with and without the engine's questions.
+    assert await decide(extra={"complexity": None, "direct_needs_tools": {"type": "noul", "instructions": "x"}}) is None
+    assert await decide() is None
+    assert len(asked) == 1 and {"complexity", "direct_needs_tools"} <= asked[0]
+    await decide(extra=None)
+    memo.clear()
+    await decide()
+    assert "direct_needs_tools" not in asked[1]
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff
+def test_the_engine_is_off_unless_the_account_is_listed(monkeypatch):
+    monkeypatch.setenv("OPENMATES_VOICE_ENGINE_PATH", sys.executable)
+    monkeypatch.delenv("OPENMATES_FAST_VOICE_DIRECT_ANSWER", raising=False)
+    monkeypatch.delenv("OPENMATES_FAST_VOICE_DIRECT_ACCOUNTS", raising=False)
+    assert call_engine_program("owner") is None
+    monkeypatch.setenv("OPENMATES_FAST_VOICE_DIRECT_ACCOUNTS", sha256(b"owner").hexdigest())
+    assert call_engine_program("owner") and call_engine_program("other") is None

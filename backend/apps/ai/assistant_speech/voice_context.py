@@ -1,6 +1,7 @@
 """Project playback delivery context without changing canonical rich history."""
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Mapping, Sequence
 from functools import lru_cache
@@ -52,6 +53,51 @@ def build_voice_heard_context(boundary: VoiceHeardBoundary | None, history: Sequ
         "do not restart the answer or repeat completed clauses.\n"
         + json.dumps(context, ensure_ascii=False)
     )
+
+
+async def call_engine_setup(
+    *, chat_id: str, category: str | None, language: str, preferences: dict[str, Any], cache: Any, secrets: Any, config: Any,
+) -> dict[str, Any]:
+    """Collect the existing instructions and permitted models for the voice engine, which puts them in order."""
+    from backend.apps.ai.llm_providers.google_client import _get_google_ai_studio_api_key
+    from backend.apps.ai.processing import main_processor as main
+    from backend.apps.ai.processing.model_routing import (
+        LOW_TIER, automatic_model_allowed_servers, automatic_model_candidates, tier_preference_key,
+    )
+    from backend.apps.ai.utils.instruction_loader import load_base_instructions
+    from backend.apps.ai.utils.mate_utils import load_mates_config, select_mate_system_prompt
+    from backend.shared.providers.wikipedia.wikipedia_api import normalize_wikipedia_language
+    from backend.shared.python_utils.server_policy import effective_default_server_id
+
+    keys = {"anthropic": await secrets.get_secret("kv/data/providers/anthropic", "api_key"),
+            "google_ai_studio": await _get_google_ai_studio_api_key(secrets)}
+    models, exact = [], preferences.get(tier_preference_key(LOW_TIER))
+    for model_id in [exact] if isinstance(exact, str) and "/" in exact else automatic_model_candidates(LOW_TIER):
+        provider, name = model_id.split("/", 1)
+        settings = config.get_provider_config(provider) or {}
+        model = next((entry for entry in settings.get("models", []) if entry.get("id") == name), {})
+        # Only the server the ordinary path would use first, within the account's limits.
+        server = effective_default_server_id(model, preferences.get("server_region_preference", "eu"))
+        if server is not None and server in automatic_model_allowed_servers(model_id, preferences, settings):
+            models.append({
+                "id": model_id, "name": model.get("name") or name, "server": server, "key": keys.get(server),
+                "server_model": next(entry["model_id"] for entry in model["servers"] if entry["id"] == server),
+            })
+    base, apps = await asyncio.to_thread(load_base_instructions), await cache.get_discovered_apps_metadata() or {}
+    mates = {mate.category: select_mate_system_prompt(mate, voice_mode=True, learning_mode=False)
+             for mate in load_mates_config()}
+    return {
+        "chat": chat_id, "category": category if category in mates else "general_knowledge",
+        "language": language[:2].lower(), "models": models, "prompt": {
+            "base": base, "mates": mates, "voice": build_voice_main_instruction(base, voice_mode=True),
+            "delivery": main.FAST_VOICE_DELIVERY_INSTRUCTION, "questions": main.INTERACTIVE_QUESTIONS_INSTRUCTION,
+            "no_suggestions": main.FOLLOW_UP_SUGGESTIONS_DISABLED_INSTRUCTION,
+            "suggestion_reminder": main.COMPOSER_FOLLOWUP_OUTPUT_REMINDER, "apps": sorted(apps),
+            "apps_enabled": preferences.get("apps_enabled") is not False,
+            "suggestions": preferences.get("follow_up_suggestions_enabled") is not False,
+            "wikipedia": normalize_wikipedia_language(preferences.get("language")),
+        },
+    }
 
 
 VOICE_MAIN_INSTRUCTION_KEY = "base_voice_conversation_instruction"

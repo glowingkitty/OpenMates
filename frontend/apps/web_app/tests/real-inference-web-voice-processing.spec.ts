@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Repository Playwright helpers use CommonJS. */
 import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import type { BrowserContext, Page, TestInfo } from '@playwright/test';
@@ -7,10 +8,11 @@ import {
   installRealVoicePlayback, qualifiedVoiceTiming, VOICE_PCM_PHASES, voicePcmProgress, type RealVoicePlayback,
 } from './helpers/real-voice-playback';
 import { installProofAudio, proofAudioLaunchArgs } from './helpers/proof-audio';
+import { ENGINE_STEPS, mainAnswerMs, ORDINARY_STEPS, SPOKEN_QUESTIONS, STEPPED_ASIDE } from './helpers/spoken-questions';
 
 const { test, expect } = require('./helpers/cookie-audit');
 const {
-  createIsolatedBrowserContext, declareTestState, loginToTestAccount, sendMessage,
+  createIsolatedBrowserContext, declareTestState, loginToTestAccount, sendMessage, startNewChat,
   waitForAssistantMessage, waitForChatReady,
 } = require('./helpers/chat-test-helpers');
 const { getTestAccount } = require('./signup-flow-helpers');
@@ -34,6 +36,8 @@ const CASES = new Map([
 ]);
 const CASE_TITLE = process.env.CI_CASE_TITLE ?? '';
 const PRODUCTION_PATH_CASE = 'voice turn on the production path without the warm chat transport';
+const SPOKEN_QUESTIONS_CASE = 'ten spoken questions on the ordinary path';
+const VOICE_ENGINE_CASE = 'ten spoken questions with the voice engine';
 const TEXT_ONLY = CASE_TITLE.startsWith('worker benchmark text ');
 const BENCHMARK = CASES.get(CASE_TITLE.replace('worker benchmark text ', 'worker benchmark '));
 const concurrentAccountState = declareTestState({
@@ -99,6 +103,12 @@ function recordVoiceProgress(file: string) {
     persist();
   };
   return Object.assign(phase, {
+    /** One measured value of a spoken question, in ms after its last voiced sample. */
+    question(name: string, ms: number | null) {
+      if (ms === null || !SERVER_PHASE.test(name) || !Number.isFinite(ms) || ms < 0 || ms > 180_000) return;
+      serverPhases[name] = Math.round(ms);
+      persist();
+    },
     /** Server stage marks (epoch ms) of one turn, as offsets from the test start. */
     server(marks: Record<string, unknown> | null) {
       for (const [name, epoch] of Object.entries(marks ?? {})) {
@@ -604,6 +614,127 @@ async function exerciseText({ page: loginPage }: { page: Page }, testInfo: TestI
   }
 }
 
+// Ten spoken questions, each in its own call, at laptop and at phone size.
+const callState = declareTestState({
+  auth: 'Isolated CI account signs in with password and TOTP', browserStorage: 'fresh',
+  account: 'Fresh account of this isolated run', chat: 'Every spoken question starts a new chat',
+  notifications: 'Fresh account defaults', securityReminders: 'Handled by the shared sign-in helper',
+});
+
+async function tenSpokenQuestions({ page: first }: { page: Page }, testInfo: TestInfo) {
+  test.setTimeout(25 * 60_000);
+  const phase = recordVoiceProgress(testInfo.outputPath('real-web-voice-progress.json'));
+  const { app, api, commit } = exactVoiceProofRuntime();
+  phase('runtime_verified');
+  const browser = first.context().browser();
+  if (!browser) throw new Error('The ten questions need their own browser contexts');
+  const videos: string[] = [];
+  let sample: ReturnType<typeof qualifiedVoiceTiming> = null;
+  let measured = 0;
+  let saved = 0;
+  for (const [tag, viewport, mobile] of [['l', { width: 1280, height: 800 }, false], ['p', { width: 390, height: 844 }, true]] as const) {
+    const context: BrowserContext = await createIsolatedBrowserContext(browser, callState, {
+      viewport, isMobile: mobile, hasTouch: mobile, permissions: ['microphone'],
+      recordVideo: { dir: testInfo.outputPath(`calls-${tag}`), size: viewport },
+    });
+    await loginToTestAccount(await context.newPage());
+    phase('signed_in');
+    let modelSaved = false;
+    for (const [index, question] of SPOKEN_QUESTIONS.entries()) {
+      const name = `voice_q${String(index + 1).padStart(2, '0')}${tag}_`;
+      // The step a call stopped at, so a failed call is counted and never hidden.
+      let step = 1;
+      const page = await context.newPage();
+      const recording = await installProofAudio(page, testInfo.outputPath(`sound-${tag}-${index + 1}`));
+      try {
+        const clip = readFileSync(path.join(ROOT, `scripts/fixtures/ten-spoken-questions/q${String(index + 1).padStart(2, '0')}.flac`));
+        await installRealVoicePlayback(page, clip, undefined, { roomNoise: true });
+        await page.goto(app + '/', { waitUntil: 'domcontentloaded' });
+        await waitForChatReady(page);
+        if (!modelSaved) await saveModel(page, api);
+        modelSaved = true;
+        if (await page.getByTestId('message-user').count()) await startNewChat(page);
+        step = 2;
+        await page.locator('[data-testid="voice-call-start"]:visible').click();
+        const listening = page.getByTestId('voice-call-status-text').filter({ hasText: /Listening/ });
+        const privacy = page.getByTestId('notification').filter({ hasText: 'Before your first voice call' });
+        await expect(listening.or(privacy).first()).toBeVisible({ timeout: 20_000 });
+        if (await privacy.isVisible()) await privacy.getByRole('button', { name: 'Continue', exact: true }).click();
+        await expect(listening).toBeVisible({ timeout: 20_000 });
+        step = 3;
+        await page.evaluate(() => (window as unknown as { __omRealVoicePlayback: RealVoicePlayback }).__omRealVoicePlayback.playQuestion());
+        let timing: ReturnType<typeof qualifiedVoiceTiming> = null;
+        let owner = { callId: '', chatId: '', messageId: '', userMessageId: '' };
+        let inputEnd = 0;
+        await expect.poll(async () => {
+          const snapshot = await probeSnapshot(page);
+          const turn = snapshot.turns[0];
+          if (!turn) return false;
+          step = Math.max(step, 4);
+          const spoken = snapshot.proseSources.find(item => item.identity.callId === turn.callId);
+          if (!spoken) return false;
+          step = Math.max(step, 5);
+          owner = { callId: turn.callId, chatId: spoken.identity.chatId, messageId: spoken.identity.messageId, userMessageId: turn.messageId };
+          inputEnd = snapshot.inputEndEpochMs ?? 0;
+          timing = qualifiedVoiceTiming(snapshot, owner);
+          return timing !== null;
+        }, { timeout: 60_000, intervals: [250] }).toBe(true);
+        step = 6;
+        const result = timing as ReturnType<typeof qualifiedVoiceTiming>;
+        if (!result) throw new Error('The spoken answer was not measured');
+        phase.question(name + 'answer', result.substantiveMs);
+        phase.question(name + 'cue', result.cueMs);
+        measured += 1;
+        sample ??= result;
+        await expect.poll(async () => (await probeSnapshot(page)).output.some(span => span.ended !== undefined),
+          { timeout: 45_000 }).toBe(true).catch(() => {});
+        const wanted = page.getByTestId('message-assistant').filter({ hasText: question.answer });
+        const right = await expect(wanted.first()).toBeVisible({ timeout: 30_000 })
+          .then(() => page.getByTestId('message-user').filter({ hasText: question.heard }).count(), () => 0);
+        const marks = await readServerMarks(page, api, owner.userMessageId) ?? {};
+        const after = (mark: string) => marks[mark] === undefined ? null : marks[mark] - inputEnd;
+        const engine = marks.voice_direct_answer_enqueued !== undefined;
+        for (const [step, mark] of Object.entries(engine ? ENGINE_STEPS : ORDINARY_STEPS)) phase.question(name + step, after(mark));
+        if (engine) phase.question(name + 'main', result.substantiveMs);
+        else {
+          const left = Object.keys(marks).find(mark => STEPPED_ASIDE.test(mark));
+          if (left) phase.question(name + left.replace('voice_direct_', 'why_'), after(left));
+          phase.question(name + 'main', await mainAnswerMs(page, await probeSnapshot(page), owner, result.substantiveMs, after('voice_tts_second_text'),
+            marks.voice_call_opening_enqueued !== undefined));
+        }
+        await page.getByTestId('voice-call-hangup').click({ timeout: 4_000 });
+        const stored = await expect.poll(() => verifyEncryptedRows(page, api, owner.chatId, [owner.userMessageId, owner.messageId]),
+          { timeout: 20_000 }).toBe('ok').then(() => true, () => false);
+        if (stored) saved += 1;
+        // 1: the expected words are in question and answer. 2: both messages are stored encrypted.
+        phase.question(name + 'ok', (right ? 1 : 0) + (stored ? 2 : 0));
+      } catch {
+        phase.question(name + 'stopped_at', step);
+      }
+      await page.getByTestId('voice-call-hangup').click({ timeout: 1_000 }).catch(() => {});
+      videos.push(...await recording.finish());
+    }
+    await context.close();
+  }
+  if (!sample || measured < 10) throw new Error('Fewer than ten spoken answers were measured');
+  // The receipt admits this identity only when every measured call was stored encrypted.
+  if (saved !== measured) throw new Error('A measured spoken answer was not stored encrypted');
+  const artifact = testInfo.outputPath('real-web-voice-timing.json');
+  writeFileSync(artifact, JSON.stringify({ sourceCommit: commit, lastVoicedToCueMs: sample.cueMs,
+    lastVoicedToSubstantiveMs: sample.substantiveMs, sampleRate: sample.sampleRate, sameEncryptedChat: true }));
+  phase('timing_written');
+  const proof = testInfo.outputPath('signed-in-voice-with-audio.webm');
+  const size = 'scale=1280:844:force_original_aspect_ratio=decrease,pad=1280:844:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=15';
+  const joined = spawnSync('ffmpeg', ['-v', 'error', '-y', ...videos.flatMap(file => ['-i', file]), '-filter_complex',
+    videos.map((_, i) => `[${i}:v]${size}[v${i}];[${i}:a]aresample=48000,aformat=channel_layouts=mono[a${i}];`).join('')
+      + videos.map((_, i) => `[v${i}][a${i}]`).join('') + `concat=n=${videos.length}:v=1:a=1[v][a]`,
+    '-map', '[v]', '-map', '[a]', '-c:v', 'libvpx', '-deadline', 'realtime', '-cpu-used', '8', '-b:v', '900k', '-c:a', 'libopus', proof],
+  { timeout: 10 * 60_000 });
+  if (joined.status !== 0) renameSync(videos[0], proof);
+  phase('mux_finished');
+  phase('passed');
+}
+
 if (TEXT_ONLY && BENCHMARK === 'baseline') {
   // contract-test: tooling
   test('worker benchmark text baseline', exerciseText);
@@ -626,6 +757,12 @@ if (TEXT_ONLY && BENCHMARK === 'baseline') {
   // The same turn with the dev-only warm chat transport off, as production runs it.
   // contract-test: supporting surface=gui.web assertions=video-call.chat.transcripts,video-call.audio.spoken-rich-response,video-call.audio.complete-turn-admission,video-call.audio.authenticated-playback-socket,assistant-speech.safety.provider-after-approval
   test(PRODUCTION_PATH_CASE, exerciseVoice);
+} else if (CASE_TITLE === SPOKEN_QUESTIONS_CASE) {
+  // contract-test: supporting surface=gui.web assertions=video-call.chat.transcripts,video-call.audio.spoken-rich-response
+  test(SPOKEN_QUESTIONS_CASE, tenSpokenQuestions);
+} else if (CASE_TITLE === VOICE_ENGINE_CASE) {
+  // contract-test: supporting surface=gui.web assertions=video-call.chat.transcripts,video-call.audio.spoken-rich-response,assistant-speech.safety.provider-after-approval
+  test(VOICE_ENGINE_CASE, tenSpokenQuestions);
 } else {
   // contract-test: supporting surface=gui.web assertions=video-call.chat.transcripts,video-call.audio.spoken-rich-response,video-call.audio.complete-turn-admission,video-call.audio.authenticated-playback-socket,assistant-speech.safety.provider-after-approval
   test('a real signed-in web voice turn plays audible speech and keeps its encrypted chat for the typed follow-up', exerciseVoice);

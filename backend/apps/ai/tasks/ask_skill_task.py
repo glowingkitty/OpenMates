@@ -3371,12 +3371,14 @@ async def _async_process_ai_skill_ask_task(
             and not request_data.is_connected_account_permission_continuation
             and not request_data.is_sub_chat_continuation):
         from backend.apps.ai.processing.fast_voice_opening import VoiceOpening, draft_voice_opening
-        from backend.apps.ai.processing.voice_opening_handoff import take_call_opening
+        from backend.apps.ai.processing.voice_opening_handoff import call_answers, take_call_opening
 
         opening_request = request_data.model_copy()
 
         async def open_voice_turn() -> VoiceOpening | None:
             opening = await take_call_opening(opening_request, cache_service_instance, encryption_service_instance)
+            if await call_answers(cache_service_instance, task_id):
+                return None
             if opening is not None:
                 return opening
             return await draft_voice_opening(

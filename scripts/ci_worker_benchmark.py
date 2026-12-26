@@ -7,8 +7,12 @@ CASES = {f"worker benchmark {name}": name for name in ("baseline", "lite", "stan
 TEXT_CASES = {f"worker benchmark text {mode}": mode for mode in CASES.values()}
 # The voice turn as production runs it: the dev-only warm chat transport off.
 PRODUCTION_PATH_CASE = "voice turn on the production path without the warm chat transport"
+# Ten spoken questions at laptop and phone size, without and with the voice engine.
+SPOKEN_QUESTIONS_CASE = "ten spoken questions on the ordinary path"
+VOICE_ENGINE_CASE = "ten spoken questions with the voice engine"
+PRODUCTION_PATH_CASES = frozenset({PRODUCTION_PATH_CASE, SPOKEN_QUESTIONS_CASE, VOICE_ENGINE_CASE})
 BENCHMARK_CASES = frozenset(
-    (VOICE_SPEC, title) for title in CASES.keys() | TEXT_CASES.keys() | {PRODUCTION_PATH_CASE}
+    (VOICE_SPEC, title) for title in CASES.keys() | TEXT_CASES.keys() | PRODUCTION_PATH_CASES
 )
 
 CORE = "persistence,health_check,server_stats,demo,e2e_tests,push,leaderboard"
