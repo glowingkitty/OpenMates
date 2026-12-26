@@ -1945,16 +1945,19 @@ features:
       assertions:
         passing: 0
         failing: 0
-        not_run: 1
-        missing: 10
+        not_run: 2
+        missing: 9
         counted: 11
       key_tests: []
       evidence: enter_message/services/mentionSearchService.ts, ActiveChat.svelte (@chat mentions)
       e2e_tests:
       - frontend/apps/web_app/tests/real-inference-fast-voice-call.spec.ts
+      - frontend/apps/web_app/tests/timeline/timeline-consent-unavailable.spec.ts
+      - frontend/apps/web_app/tests/timeline/timeline-consent.spec.ts
       key_unit_tests:
       - backend/tests/test_main_agentic_context.py
-      unit_test_files: 1
+      - frontend/packages/ui/src/services/__tests__/orchestratorConversation.test.ts
+      unit_test_files: 2
     apple:
       status: not_planned
       source: intent
@@ -16618,7 +16621,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 11
+  assertions: 12
   surfaces:
     web:
       status: not_run
@@ -16627,18 +16630,20 @@ features:
       assertions:
         passing: 0
         failing: 0
-        not_run: 7
+        not_run: 8
         missing: 4
-        counted: 11
+        counted: 12
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/real-inference-timeline-route.spec.ts
+      - frontend/apps/web_app/tests/timeline/timeline-consent.spec.ts
       - frontend/apps/web_app/tests/timeline/timeline-open-chat-direct.spec.ts
       - frontend/apps/web_app/tests/voice-call-timeline-again.spec.ts
       key_unit_tests:
       - frontend/apps/web_app/src/routes/dev/timeline/lib/data/routing.svelte.test.ts
+      - frontend/packages/ui/src/services/__tests__/orchestratorConversation.test.ts
       - frontend/apps/web_app/src/routes/dev/timeline/lib/conversation/openChatDirect.test.ts
-      unit_test_files: 2
+      unit_test_files: 3
     apple:
       status: not_planned
       source: intent
@@ -16693,8 +16698,8 @@ features:
         passing: 3
         failing: 0
         not_run: 0
-        missing: 8
-        counted: 11
+        missing: 9
+        counted: 12
       key_tests: []
       e2e_tests: []
       key_unit_tests:

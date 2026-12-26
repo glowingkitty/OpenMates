@@ -143,6 +143,10 @@ the user speaks with no card open.
 
 ### Sending what the user said
 
+Now: the message carries no chat records. The device finds the card the sentence belongs to (section 5) and sends the
+words there itself. The records on the message and the writing by the conversation's own model, described in the rest
+of this section, are a later step and not built.
+
 The user's words go as a normal message in the conversation's chat through the existing send path
 (`chat_turn_preflight` / `chat_turn_admit` / `chat_message_added`). Before send, the device ranks
 the user's chats ON THE DEVICE (a new ranking in the Rust client core over locally decrypted titles

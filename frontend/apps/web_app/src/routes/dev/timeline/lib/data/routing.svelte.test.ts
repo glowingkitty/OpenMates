@@ -36,6 +36,10 @@ vi.mock('../conversation/ready', () => ({
 		if (!same()) throw new Error('changed');
 	}
 }));
+// The same path as in the code: it is looked up at build time, not imported by its package name.
+vi.mock('../../../../../../../../packages/ui/src/services/orchestratorConversation.ts', () => ({
+	orchestratorRoutingContext: async () => ({ orchestrator_chat_records: [] })
+}));
 vi.mock('../card/api', () => ({ sendPartsToCard: h.sendPartsToCard }));
 vi.mock('../input/composerSend', () => ({ sendParts: h.sendParts }));
 vi.mock('./cards.svelte', () => ({

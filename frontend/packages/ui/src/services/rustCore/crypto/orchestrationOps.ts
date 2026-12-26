@@ -14,7 +14,7 @@ import type { WebCryptoOp } from './webCryptoClient';
 export type OrchestrationOp =
   | 'orchestrationParseJob' | 'orchestrationPlan' | 'orchestrationClaimFrame' | 'orchestrationResultFrame'
   | 'orchestrationBoundRead' | 'orchestrationParseEvent' | 'orchestrationEventLine'
-  | 'orchestrationCreatorFromSenderName';
+  | 'orchestrationCreatorFromSenderName' | 'orchestratorRankChats';
 
 /** Worker export behind each op; spread into the crypto unit's async export table. */
 export const ORCHESTRATION_ASYNC_EXPORTS: Record<OrchestrationOp, string> = {
@@ -26,6 +26,7 @@ export const ORCHESTRATION_ASYNC_EXPORTS: Record<OrchestrationOp, string> = {
   orchestrationParseEvent: 'orchestrationParseEvent',
   orchestrationEventLine: 'orchestrationEventLine',
   orchestrationCreatorFromSenderName: 'orchestrationCreatorFromSenderName',
+  orchestratorRankChats: 'orchestratorRankChats',
 };
 
 export type OrchestrationJob = { job_id: string; kind: 'start_chat'|'creator_event'|'read_chat'|'send_message'; payload: Record<string, unknown>; created_at: number; expires_at: number };
@@ -53,6 +54,22 @@ export async function orchestrationParseJob(payload: unknown): Promise<Orchestra
 /** What the page must do for a validated job (`localCreatorChatId` = the stored creator link of the target chat). */
 export async function orchestrationPlan(job: OrchestrationJob, localCreatorChatId: string | null): Promise<OrchestrationEffect> {
   return JSON.parse(await call<string>('orchestrationPlan', JSON.stringify(job), localCreatorChatId));
+}
+
+export type OrchestratorChatState = 'running' | 'needs_you' | 'done';
+export type OrchestratorChatCandidate = {
+  chat_id: string; title: string; line: string | null; summary: string | null;
+  state: OrchestratorChatState; project_id: string | null; last_activity: number;
+};
+export type OrchestratorChatRecord = {
+  chat_id: string; title: string; line: string; state: OrchestratorChatState; project_id: string | null;
+};
+
+/** The at most eight chats that fit the message; ranked in the core, on this device. */
+export async function orchestratorRankChats(
+  message: string, candidates: OrchestratorChatCandidate[],
+): Promise<OrchestratorChatRecord[]> {
+  return JSON.parse(await call<string>('orchestratorRankChats', message, JSON.stringify(candidates)));
 }
 
 /** Payload of the `chat_orchestration_job_claim` frame. */

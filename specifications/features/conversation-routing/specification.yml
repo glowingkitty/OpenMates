@@ -147,6 +147,16 @@ assertions:
   depends_on:
   - models.Route
   - examples.project
+- id: conversation-routing.cards.chosen-on-device
+  type: privacy
+  must: The user's device chooses the at most eight cards a question may name. It compares the sentence with the titles
+    and summaries it decrypted itself; a word of the title counts more than one of the summary, then come chats that
+    wait for the user or are working, then the ones used last. A summary only helps to find a chat and never leaves the
+    device, also not as the short line. Team, incognito, hidden and sub-chats and chats without a title are never among
+    them. Without a yes given on this very device and still stored on the server nothing is chosen, read or sent.
+  depends_on:
+  - models.RouteQuestion
+  - examples.cards
 - id: conversation-routing.privacy.question
   type: privacy
   must: The question holds only the sentence, title and project name of the card in Now and of at most eight cards, and
@@ -197,6 +207,7 @@ applies_to:
 examples:
   file: examples.yml
   required_groups:
+  - cards
   - target
   - no_guess
   - open_card

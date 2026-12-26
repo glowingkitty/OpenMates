@@ -111,7 +111,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | [Webhooks](#webhooks) | impl | impl |  | impl | impl | impl | — | — | on (no flag) | on (no flag) | unverified |
 | [Website and Web App Language Preferences](#language-preferences) | **FAIL** 2/5 | impl |  | impl | impl | partial 1/5 | — | — | on (no flag) | on (no flag) | v0.5.0-alpha |
 | [Wellbeing Support In Chats](#wellbeing-support) | not run 0/9 | planned |  | planned | — | not run 0/9 | — | — | on (no flag) | on (no flag) | unverified |
-| [Which Card a Sentence Belongs To](#conversation-routing) | not run 0/11 | — |  | — | — | partial 3/11 | — | — | on (no flag) | on (no flag) | unverified |
+| [Which Card a Sentence Belongs To](#conversation-routing) | not run 0/12 | — |  | — | — | partial 3/12 | — | — | on (no flag) | on (no flag) | unverified |
 | [Wikipedia Mentions](#wikipedia-mentions) | **FAIL** 2/14 | wip |  | not run 0/14 | impl | not run 0/14 | not run 0/14 | not run 0/14 | on (no flag) | on (no flag) | v0.19.0 |
 | [Workspace Shell](#workspace-shell) | **FAIL** 6/15 | tested 2/2 |  | — | **FAIL** 0/1 | **live** 1/1 | — | — | on (no flag) | on (no flag) | v0.11.0-alpha |
 
@@ -1303,7 +1303,7 @@ The assistant may use other chats only when the user explicitly grants it (@chat
 
 | Surface | Status | Assertions | Proof |
 |---|---|---|---|
-| Web | not run 0/11 | 0 pass · 0 fail · 1 not run · 10 no test | [real-inference-fast-voice-call.spec.ts](../../frontend/apps/web_app/tests/real-inference-fast-voice-call.spec.ts)<br>1 unit test file(s), e.g. [test_main_agentic_context.py](../../backend/tests/test_main_agentic_context.py) |
+| Web | not run 0/11 | 0 pass · 0 fail · 2 not run · 9 no test | [real-inference-fast-voice-call.spec.ts](../../frontend/apps/web_app/tests/real-inference-fast-voice-call.spec.ts)<br>[timeline-consent-unavailable.spec.ts](../../frontend/apps/web_app/tests/timeline/timeline-consent-unavailable.spec.ts)<br>[timeline-consent.spec.ts](../../frontend/apps/web_app/tests/timeline/timeline-consent.spec.ts)<br>2 unit test file(s), e.g. [test_main_agentic_context.py](../../backend/tests/test_main_agentic_context.py), [orchestratorConversation.test.ts](../../frontend/packages/ui/src/services/__tests__/orchestratorConversation.test.ts) |
 | Apple | — | — | — |
 | CLI | not run 0/1 | 0 pass · 0 fail · 1 not run · 0 no test | 1 unit test file(s), e.g. [test_related_work.py](../../backend/tests/test_related_work.py) |
 | TUI | — | — | — |
@@ -3336,18 +3336,18 @@ Risk signals scored in the existing preprocessing call, a rolling level kept cli
 
 In the timeline interface each sentence typed to the one conversation goes to the card it belongs to: the one in Now, an earlier one it names, or a new one.
 
-- Specifications: [feature.conversation-routing](../../specifications/features/conversation-routing/specification.yml) (draft) · 11 assertion(s)
+- Specifications: [feature.conversation-routing](../../specifications/features/conversation-routing/specification.yml) (draft) · 12 assertion(s)
 - Flags: none · dev on (no flag) · prod on (no flag) · release unverified
 
 <details><summary>Tests per surface</summary>
 
 | Surface | Status | Assertions | Proof |
 |---|---|---|---|
-| Web | not run 0/11 | 0 pass · 0 fail · 7 not run · 4 no test | [real-inference-timeline-route.spec.ts](../../frontend/apps/web_app/tests/real-inference-timeline-route.spec.ts)<br>[timeline-open-chat-direct.spec.ts](../../frontend/apps/web_app/tests/timeline/timeline-open-chat-direct.spec.ts)<br>[voice-call-timeline-again.spec.ts](../../frontend/apps/web_app/tests/voice-call-timeline-again.spec.ts)<br>2 unit test file(s), e.g. [routing.svelte.test.ts](../../frontend/apps/web_app/src/routes/dev/timeline/lib/data/routing.svelte.test.ts), [openChatDirect.test.ts](../../frontend/apps/web_app/src/routes/dev/timeline/lib/conversation/openChatDirect.test.ts) |
+| Web | not run 0/12 | 0 pass · 0 fail · 8 not run · 4 no test | [real-inference-timeline-route.spec.ts](../../frontend/apps/web_app/tests/real-inference-timeline-route.spec.ts)<br>[timeline-consent.spec.ts](../../frontend/apps/web_app/tests/timeline/timeline-consent.spec.ts)<br>[timeline-open-chat-direct.spec.ts](../../frontend/apps/web_app/tests/timeline/timeline-open-chat-direct.spec.ts)<br>[voice-call-timeline-again.spec.ts](../../frontend/apps/web_app/tests/voice-call-timeline-again.spec.ts)<br>3 unit test file(s), e.g. [routing.svelte.test.ts](../../frontend/apps/web_app/src/routes/dev/timeline/lib/data/routing.svelte.test.ts), [orchestratorConversation.test.ts](../../frontend/packages/ui/src/services/__tests__/orchestratorConversation.test.ts) |
 | Apple | — | — | — |
 | CLI | — | — | — |
 | TUI | — | — | — |
-| REST API | partial 3/11 | 3 pass · 0 fail · 0 not run · 8 no test | 1 unit test file(s), e.g. [test_chat_orchestration_main_chats_jobs.py](../../backend/tests/test_chat_orchestration_main_chats_jobs.py) |
+| REST API | partial 3/12 | 3 pass · 0 fail · 0 not run · 9 no test | 1 unit test file(s), e.g. [test_chat_orchestration_main_chats_jobs.py](../../backend/tests/test_chat_orchestration_main_chats_jobs.py) |
 | npm SDK | — | — | — |
 | PyPI SDK | — | — | — |
 

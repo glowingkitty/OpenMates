@@ -116,6 +116,8 @@ pub mod chat_orchestration;
 pub mod orchestrator_route;
 /// What the device asks about a sentence and what it makes of the answer.
 pub mod orchestrator_moment;
+/// Ranks the chats an orchestrator turn may name (`feature.conversation-routing`).
+pub mod orchestrator_rank;
 /// Image Enhance: start, wait and save the result as the next embed version.
 pub mod image_enhance;
 /// Version history with provenance and the edit head of a native shell's edit.

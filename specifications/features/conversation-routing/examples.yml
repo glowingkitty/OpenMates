@@ -84,6 +84,19 @@ call_unsure:
   given: Alice has agreed, is in a call, and has a pasta card and a curry card.
   when: She says "Make it spicier" and either card could be meant.
   then: The call asks whether she means the pasta or the curry. Neither card has received the sentence.
+cards:
+- id: found-by-its-summary
+  assertion_ids:
+  - conversation-routing.cards.chosen-on-device
+  given: Alice has agreed on this device. The summary of her chat "Drafts" says "Bakery sign".
+  when: She types "Make the bakery sign blue" with no card open.
+  then: The question names "Drafts" first. The words of its summary are nowhere in what leaves the device.
+- id: agreed-on-another-device
+  assertion_ids:
+  - conversation-routing.cards.chosen-on-device
+  given: Alice has agreed on her phone and opens the conversation on her laptop for the first time.
+  when: She types a sentence there.
+  then: The laptop asks her itself. Until she says yes there, it names no chat.
 privacy:
 - id: replaced-name
   assertion_ids:
