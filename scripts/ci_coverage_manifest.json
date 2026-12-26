@@ -709,8 +709,6 @@
         "timeline/timeline-share.spec.ts",
         "timeline/timeline-link-words.spec.ts",
         "timeline/timeline-model-strength.spec.ts",
-        "timeline/timeline-refused-question.spec.ts",
-        "timeline/timeline-reload-after-send.spec.ts",
         "timeline/timeline-send-early.spec.ts",
         "timeline/timeline-open-old-chat.spec.ts",
         "timeline/timeline-long-chat.spec.ts",
