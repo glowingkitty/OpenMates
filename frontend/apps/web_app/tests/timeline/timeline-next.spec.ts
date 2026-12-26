@@ -220,7 +220,7 @@ test('timeline: Next shows what is really planned and leads there', async ({ pag
 	// ── One source fails: it is named, the others stay ──
 	await page.route('**/v1/settings/reminders', (route) => route.fulfill({ status: 503, body: '{}' }));
 	await openTimeline(page, 'day=day&theme=light', 'tl-card');
-	await expect(page.getByTestId('tl-next-error')).toHaveText('Reminders could not be loaded: HTTP 503', { timeout: 60_000 });
+	await expect(page.getByTestId('tl-next-error')).toHaveText("Reminders can't be loaded right now.", { timeout: 60_000 });
 	// The two workflows and the task stay when the reminders cannot be read.
 	await expect(all).toHaveCount(3);
 	await expect(flow).toBeVisible();

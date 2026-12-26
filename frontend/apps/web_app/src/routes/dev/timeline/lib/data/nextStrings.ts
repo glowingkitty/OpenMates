@@ -13,9 +13,10 @@ export const S = {
 	reminder: 'Reminder',
 	wantedReminder: 'You wanted a reminder',
 	failed: {
-		workflows: (reason: string) => `Workflows could not be loaded: ${reason}`,
-		tasks: (reason: string) => `Tasks could not be loaded: ${reason}`,
-		reminders: (reason: string) => `Reminders could not be loaded: ${reason}`
+		// A plain sentence: the reason (such as a status code) goes to the console only.
+		workflows: () => "Workflows can't be loaded right now.",
+		tasks: () => "Tasks can't be loaded right now.",
+		reminders: () => "Reminders can't be loaded right now."
 	},
 	refused: 'the server refused the list',
 	stripTitle: (when: string, title: string) => `${when} ${title}`.trim(),

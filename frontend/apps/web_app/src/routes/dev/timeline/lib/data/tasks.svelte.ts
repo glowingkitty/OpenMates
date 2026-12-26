@@ -57,7 +57,7 @@ export function taskById(id: string | null): TasksBoardItem | undefined {
 
 function fail(what: string, err: unknown): void {
 	console.error(`[timeline/tasks] ${what}`, err);
-	tasksData.error = `${what}: ${err instanceof Error ? err.message : String(err)}`;
+	tasksData.error = `${what.replace(/ could not be loaded$/, '')} can't be loaded right now.`;
 }
 
 function takePeek(): void {

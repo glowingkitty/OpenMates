@@ -54,7 +54,7 @@ export const ideas = new Ideas();
 
 function reason(what: string, error: unknown): string {
 	console.error(`[timeline ideas] ${what}`, error);
-	return `${what}: ${error instanceof Error ? error.message : String(error)}`;
+	return `${what.replace(/ could not be loaded$/, '')} can't be loaded right now.`;
 }
 
 async function loadOwn(): Promise<void> {

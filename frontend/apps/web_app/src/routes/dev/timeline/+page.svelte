@@ -18,7 +18,6 @@
 	const refused = usesProductionApi() && !timelineOpen();
 	const context = getAllContexts();
 	let phase = $state<'loading' | 'shown' | 'loadError' | 'drawError'>('loading');
-	let reason = $state('');
 	let target = $state<HTMLDivElement>();
 	/** The frame stands while the code loads and while the interface still checks the sign-in. */
 	let checking = $state(true);
@@ -35,7 +34,6 @@
 
 	function fail(kind: 'loadError' | 'drawError', error: unknown): void {
 		console.error(`[timeline] ${kind}:`, error);
-		reason = error instanceof Error ? error.message : String(error);
 		phase = kind;
 	}
 
@@ -73,9 +71,9 @@
 	{#if phase === 'loading' || (phase === 'shown' && checking)}
 		<Frame onpress={(testid) => (pressed = testid)} />
 	{:else if phase === 'loadError'}
-		<p class="line" role="alert" data-testid="tl-load-error">The timeline could not be loaded: {reason}</p>
+		<p class="line" role="alert" data-testid="tl-load-error">The timeline could not be loaded right now.</p>
 	{:else if phase === 'drawError'}
-		<p class="line" role="alert" data-testid="tl-draw-error">The timeline could not be shown: {reason}</p>
+		<p class="line" role="alert" data-testid="tl-draw-error">The timeline could not be shown right now.</p>
 	{/if}
 {/if}
 

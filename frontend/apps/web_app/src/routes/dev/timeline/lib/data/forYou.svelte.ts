@@ -57,7 +57,7 @@ export const forYou = new ForYou();
 
 function reason(what: string, error: unknown): string {
 	console.error(`[timeline for you] ${what}`, error);
-	return `${what}: ${error instanceof Error ? error.message : String(error)}`;
+	return `${what.replace(/ could not be loaded$/, '')} can't be loaded right now.`;
 }
 
 const loadGeneral = (): Promise<void> => loadDefaultInspirations({ allowIndexedDB: true, surface: 'chats' });

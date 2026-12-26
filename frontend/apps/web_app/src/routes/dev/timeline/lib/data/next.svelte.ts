@@ -62,8 +62,8 @@ class NextUp {
 	});
 
 	error: string | null = $derived(
-		(Object.entries(this.failed) as [Source, string][])
-			.map(([source, reason]) => S.failed[source](reason))
+		(Object.keys(this.failed) as Source[])
+			.map((source) => S.failed[source]())
 			.join(' ') || null
 	);
 }

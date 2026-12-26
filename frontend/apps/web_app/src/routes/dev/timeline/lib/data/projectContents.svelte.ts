@@ -48,10 +48,6 @@ export const projectsData = $state<{
 const RULE_PATH = /^\.openmates\/(?:memories|rules)\/[a-zA-Z0-9_-]+\.md$/;
 const HIDDEN_PREFIX = '.openmates/';
 
-function message(error: unknown): string {
-	return error instanceof Error ? error.message : String(error);
-}
-
 let started = 0;
 let unsubscribe: (() => void) | null = null;
 
@@ -82,7 +78,7 @@ async function refreshProjects(): Promise<void> {
 		for (const project of list) if (projectsData.contents[project.project_id]) void loadContents(project);
 	} catch (error) {
 		console.error('[timeline/projects] Project list failed:', error);
-		projectsData.error = `Projects could not be loaded: ${message(error)}`;
+		projectsData.error = "Projects can't be loaded right now.";
 	} finally {
 		projectsData.ready = true;
 	}
@@ -130,7 +126,7 @@ function startLoading(project: ProjectViewModel): Promise<void> {
 			failedAt.delete(id);
 		} catch (error) {
 			console.error('[timeline/projects] Contents failed for a project:', error);
-			projectsData.contents[id] = { status: 'error', message: `Files could not be loaded: ${message(error)}` };
+			projectsData.contents[id] = { status: 'error', message: "Files can't be loaded right now." };
 			shown.delete(id);
 			failedAt.set(id, Date.now());
 		} finally {
@@ -255,6 +251,6 @@ export async function loadGoodToKnow(project: ProjectViewModel, contents: Projec
 		};
 	} catch (error) {
 		console.error('[timeline/projects] Good to know failed:', error);
-		projectsData.goodToKnow[id] = { status: 'error', message: `Good to know could not be read: ${message(error)}` };
+		projectsData.goodToKnow[id] = { status: 'error', message: "Good to know can't be read right now." };
 	}
 }
