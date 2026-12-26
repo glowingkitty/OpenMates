@@ -15937,7 +15937,7 @@
               "text": "GLM models (Z.ai)"
             },
             "description": {
-              "text": "Z.ai develops the GLM models. OpenMates does not send data to Z.ai: these models are run by AWS Bedrock or OpenRouter, as listed in this policy, and only that host receives your chat messages."
+              "text": "Z.ai develops the GLM models. OpenMates does not send data to Z.ai: these models are run by Mistral, Hetzner, AWS Bedrock or OpenRouter, as listed in this policy, and only that host receives your chat messages."
             }
           },
           "description_v2": {
@@ -15948,7 +15948,7 @@
               "text": "Mistral AI"
             },
             "description": {
-              "text": "Mistral receives the current speakable assistant-message segment and curated voice settings when you choose Speak, or enable spoken responses outside voice calls. It processes eligible chat messages when normal routing selects a Mistral model and processes realtime or uploaded voice audio for transcription, including microphone audio during voice calls. Voice audio can contain personal or sensitive information and does not receive typed-message placeholder substitution. Completed call transcripts enter the ordinary encrypted chat pipeline with its applicable text privacy protections; call answers use the normal AI routing and skills. Mistral states that ordinary API inputs and outputs may be retained for 30 rolling days for abuse monitoring unless zero-data retention is activated; OpenMates does not promise zero-data retention for this path. Mistral also hosts some open models from other companies (such as DeepSeek) and receives your chat messages with recognised personal data already replaced by placeholders on your device when one of them is used."
+              "text": "Mistral receives the current speakable assistant-message segment and curated voice settings when you choose Speak, or enable spoken responses outside voice calls. It processes eligible chat messages when normal routing selects a Mistral model and processes realtime or uploaded voice audio for transcription, including microphone audio during voice calls. Voice audio can contain personal or sensitive information and does not receive typed-message placeholder substitution. Completed call transcripts enter the ordinary encrypted chat pipeline with its applicable text privacy protections; call answers use the normal AI routing and skills. Mistral states that ordinary API inputs and outputs may be retained for 30 rolling days for abuse monitoring unless zero-data retention is activated; OpenMates does not promise zero-data retention for this path. Mistral also hosts some open models from other companies (such as DeepSeek and GLM) and receives your chat messages with recognised personal data already replaced by placeholders on your device when one of them is used."
             }
           },
           "openai_v2": {

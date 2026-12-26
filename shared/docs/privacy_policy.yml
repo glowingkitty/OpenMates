@@ -534,7 +534,7 @@ provider_groups:
           - realtime voice-recording transcription via Mistral Voxtral
           - batch transcription of uploaded recordings via Mistral Voxtral
           - text recognition (OCR) of scanned or image-only PDF pages
-          - hosting some open models from other companies (such as DeepSeek) when one of them is used
+          - hosting some open models from other companies (such as DeepSeek and GLM) when one of them is used
         data_shared:
           - Chat messages with recognised personal data replaced by placeholders on the device
           - Current speakable assistant-message segment and curated voice settings for message playback
@@ -683,7 +683,7 @@ provider_groups:
         privacy_policy: https://docs.z.ai/legal-agreement/privacy-policy
         location: none (OpenMates sends no data to this company)
         used_for:
-          - none: the GLM models are developed by this company but run by AWS Bedrock or OpenRouter, as listed in this policy
+          - none: the GLM models are developed by this company but run by Mistral, Hetzner, AWS Bedrock or OpenRouter, as listed in this policy
         data_shared:
           - none
 

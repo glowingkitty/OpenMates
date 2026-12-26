@@ -12909,6 +12909,14 @@
               "text": "OpenRouter är värd för vissa modeller (till exempel DeepSeek V4 och GLM 5.2) och är sista reservvägen för många andra modeller, bland annat Claude, Gemini, Mistral och Kimi, när den direkta leverantören misslyckas. Den tar emot dina chattmeddelanden där igenkända personuppgifter redan har ersatts med platshållare på din enhet och vidarebefordrar dem till en värd som OpenRouter väljer, så behandlingsplatsen är inte fast. Om direkta TypeSafe-inloggningsuppgifter saknas, eller om direkt autentisering, överföring eller tillfälliga tjänstefel uppstår, kan OpenRouter även dirigera textbaserade TypeSafe Jev-beslut med samma minimerade beslutsunderlag som beskrivs nedan. För ai.decide-textbeslut som anroparen begär ingår det angivna tillståndet, instruktionerna och kriterierna. Bildbeslut faller inte tillbaka på OpenRouter."
             }
           },
+          "typesafe": {
+            "heading": {
+              "text": "TypeSafe Jev (USA)"
+            },
+            "description": {
+              "text": "OpenMates skickar i första hand begränsade beslutsförfrågningar direkt till TypeSafe Jev på tjänster som drivs i USA. Jev får begränsad senaste chattkontext och metadata om kandidater för att fatta interna beslut om routning, modellnivå, färdigheter, fokusläge, språk och säkerhet. Jev kontrollerar också extern text och utvalda importerade chattmeddelanden med avseende på prompt injection. Vid säkerhetskontroller kan Jev få begärd uppläsningstext och standardröstinställningar, prompter för granskning av media med namngivna personer, förberedda referensbilder eller genererade bilder och deras prompter, eller exakta källbelagda länkar och relevant svarstext. Vid diktering i ett textfält enbart för text kontrollerar TypeSafe korta delar av transkriptet för nödvändiga korrigeringar. Det tar emot det råa transkriptet, som kan innehålla personuppgifter, och det upptäckta språket om det finns, utan ljudet och utan OpenMates användaridentifierare. Dikteringskontrollen använder TypeSafe direkt. För valfri relevansrankning av sökresultat tar det emot de angivna relevanskriterierna, sökparametrarna och minimerade kandidatdata från sökningar i öppna källor som stöds. För valfri visuell matchning vid shopping, endast när referensbilder anges, tar TypeSafe emot upp till tre behöriga referensbilder som användaren laddat upp eller assistenten genererat samt ett begränsat antal offentliga produktfoton. Dessa bilder skalas ned till en maximal dimension på 336 pixlar och konverteras till JPEG utan metadata; synligt bildinnehåll kan fortfarande innehålla personuppgifter. Dessa interna beslutsförfrågningar innehåller inga OpenMates användaridentifierare. Jev returnerar typade beslut i stället för genererad chattext. När du anropar ai.decide tar TypeSafe emot tillstånd, instruktioner, kriterier och eventuellt inbäddat PNG/JPEG-bildinnehåll som du skickar; ta bara med det beslutet behöver. Råa API-indata och bildbytes skyddas inte av ersättning med platshållare som för skrivna meddelanden. OpenMates skapar ingen sparad chatt, embed eller lagrad uppladdning för dessa inbäddade beslut, men OpenMates tillfälliga behandling garanterar inte noll lagring hos TypeSafe. OpenRouter används endast som reserv för förfrågningar med enbart text när direkta autentiseringsuppgifter saknas, eller när direkt autentisering, överföring eller tillfälliga tjänstefel uppstår; det tar emot samma minimerade beslutsindata och vidarebefordrar dem till TypeSafe Jev. Bildförfrågningar faller aldrig tillbaka på OpenRouter. Under röstsamtal tar TypeSafe Jev också emot de ord du hittills har sagt, och meningen före dem när en korrigering bedöms, som rå transkripttext utan ersättning med platshållare, vilken kan innehålla personuppgifter. Jev använder dem för att avgöra om du har pratat klart, vill att assistenten väntar eller ber den upprepa. Samma text kan också skickas parallellt via OpenRouter, som vidarebefordrar den till TypeSafe Jev."
+            }
+          },
           "cerebras": {
             "heading": {
               "text": "Cerebras (US)"
@@ -12975,7 +12983,15 @@
               "text": "GLM-modeller (Z.ai)"
             },
             "description": {
-              "text": "Z.ai utvecklar GLM-modellerna. OpenMates skickar inga data till Z.ai: modellerna körs av AWS Bedrock eller OpenRouter, som anges i denna policy, och bara den värden tar emot dina chattmeddelanden."
+              "text": "Z.ai utvecklar GLM-modellerna. OpenMates skickar inga data till Z.ai: dessa modeller körs av Mistral, Hetzner, AWS Bedrock eller OpenRouter, som anges i denna policy, och endast den driftleverantören tar emot dina chattmeddelanden."
+            }
+          },
+          "mistral_v2": {
+            "heading": {
+              "text": "Mistral AI"
+            },
+            "description": {
+              "text": "Mistral tar emot det aktuella uppläsningsbara segmentet av assistentens meddelande och utvalda röstinställningar när du väljer Läs upp, eller aktiverar talade svar utanför röstsamtal. Mistral behandlar lämpliga chattmeddelanden när den vanliga routningen väljer en Mistral-modell och behandlar röstljud i realtid eller uppladdat för transkribering, inklusive mikrofonljud under röstsamtal. Röstljud kan innehålla personlig eller känslig information och får ingen ersättning med platshållare som skrivna meddelanden. Färdiga samtalstranskript går in i det vanliga krypterade chattflödet med tillämpligt integritetsskydd för text; svar under samtal använder den vanliga AI-routningen och färdigheterna. Mistral uppger att vanliga API-indata och -utdata kan lagras i 30 rullande dagar för missbruksövervakning om inte noll datalagring är aktiverad; OpenMates lovar inte noll datalagring för den här vägen. Mistral är också värd för vissa öppna modeller från andra företag (som DeepSeek och GLM) och tar, när en av dem används, emot dina chattmeddelanden med igenkända personuppgifter som redan ersatts med platshållare på din enhet."
             }
           }
         },

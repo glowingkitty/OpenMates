@@ -15740,7 +15740,7 @@
               "text": "GLM-Modelle (Z.ai)"
             },
             "description": {
-              "text": "Z.ai entwickelt die GLM-Modelle. OpenMates sendet keine Daten an Z.ai: Diese Modelle werden von AWS Bedrock oder OpenRouter betrieben, wie in dieser Erklärung aufgeführt, und nur dieser Betreiber erhält deine Chat-Nachrichten."
+              "text": "Z.ai entwickelt die GLM-Modelle. OpenMates sendet keine Daten an Z.ai: Diese Modelle werden von Mistral, Hetzner, AWS Bedrock oder OpenRouter betrieben, wie in dieser Erklärung aufgeführt, und nur dieser Betreiber erhält deine Chat-Nachrichten."
             }
           },
           "description_v2": {
@@ -15751,7 +15751,7 @@
               "text": "Mistral AI"
             },
             "description": {
-              "text": "Mistral erhält den aktuellen vorlesbaren Abschnitt der Assistentennachricht und die kuratierten Stimmeinstellungen, wenn du Vorlesen auswählst oder außerhalb von Sprachanrufen gesprochene Antworten aktivierst. Mistral verarbeitet geeignete Chatnachrichten, wenn die normale KI-Auswahl ein Mistral-Modell bestimmt, sowie Echtzeit- oder hochgeladenes Sprachaudio zur Transkription, einschließlich Mikrofon-Audio während Sprachanrufen. Sprachaudio kann personenbezogene oder sensible Informationen enthalten und erhält nicht die Platzhalterersetzung für eingetippte Nachrichten. Abgeschlossene Anruftranskripte durchlaufen die normale verschlüsselte Chat-Verarbeitung mit den jeweils geltenden Text-Datenschutzfunktionen; Anrufantworten nutzen die normale KI-Auswahl und Skills. Laut Mistral können gewöhnliche API-Eingaben und -Ausgaben für einen gleitenden Zeitraum von 30 Tagen zur Missbrauchsüberwachung aufbewahrt werden, sofern die Null-Datenaufbewahrung nicht aktiviert ist; OpenMates verspricht für diesen Verarbeitungspfad keine Null-Datenaufbewahrung. Mistral hostet außerdem einige offene Modelle anderer Unternehmen (wie DeepSeek) und erhält deine Chat-Nachrichten, in denen erkannte personenbezogene Daten bereits auf deinem Gerät durch Platzhalter ersetzt wurden, wenn eines davon verwendet wird."
+              "text": "Mistral erhält den aktuellen vorlesbaren Abschnitt der Assistentennachricht und die kuratierten Stimmeinstellungen, wenn du Vorlesen auswählst oder außerhalb von Sprachanrufen gesprochene Antworten aktivierst. Mistral verarbeitet geeignete Chatnachrichten, wenn die normale KI-Auswahl ein Mistral-Modell bestimmt, sowie Echtzeit- oder hochgeladenes Sprachaudio zur Transkription, einschließlich Mikrofon-Audio während Sprachanrufen. Sprachaudio kann personenbezogene oder sensible Informationen enthalten und erhält nicht die Platzhalterersetzung für eingetippte Nachrichten. Abgeschlossene Anruftranskripte durchlaufen die normale verschlüsselte Chat-Verarbeitung mit den jeweils geltenden Text-Datenschutzfunktionen; Anrufantworten nutzen die normale KI-Auswahl und Skills. Laut Mistral können gewöhnliche API-Eingaben und -Ausgaben für einen gleitenden Zeitraum von 30 Tagen zur Missbrauchsüberwachung aufbewahrt werden, sofern die Null-Datenaufbewahrung nicht aktiviert ist; OpenMates verspricht für diesen Verarbeitungspfad keine Null-Datenaufbewahrung. Mistral hostet außerdem einige offene Modelle anderer Unternehmen (wie DeepSeek und GLM) und erhält deine Chat-Nachrichten, in denen erkannte personenbezogene Daten bereits auf deinem Gerät durch Platzhalter ersetzt wurden, wenn eines davon verwendet wird."
             }
           },
           "openai_v2": {

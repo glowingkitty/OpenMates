@@ -12909,6 +12909,14 @@
               "text": "OpenRouter hostuje některé modely (například DeepSeek V4 a GLM 5.2) a je poslední záložní cestou pro mnoho dalších modelů, včetně Claude, Gemini, Mistral a Kimi, když selže přímý poskytovatel. Přijímá tvé zprávy v chatu, v nichž jsou rozpoznané osobní údaje již na tvém zařízení nahrazeny zástupnými symboly, a předává je hostiteli, kterého OpenRouter vybere, takže místo zpracování není pevně dané. Pokud nejsou k dispozici přímé přístupové údaje TypeSafe, nebo pokud nastane chyba přímého ověření, přenosu či přechodná chyba služby, může OpenRouter také směrovat pouze textová rozhodnutí TypeSafe Jev se stejnými minimalizovanými vstupy rozhodnutí, které jsou popsány níže. U textových rozhodnutí ai.decide vyžádaných volajícím to zahrnuje dodaný stav, pokyny a kritéria. Rozhodnutí o obrázcích se na OpenRouter nepřesměrovávají."
             }
           },
+          "typesafe": {
+            "heading": {
+              "text": "TypeSafe Jev (USA)"
+            },
+            "description": {
+              "text": "OpenMates primárně posílá omezené žádosti o rozhodnutí přímo do TypeSafe Jev na službách hostovaných v USA. Jev dostává omezený nedávný kontext chatu a metadata kandidátů, aby mohl činit vnitřní rozhodnutí o směrování, úrovni modelu, dovednostech, režimech soustředění, jazyce a bezpečnosti. Také kontroluje externí text a vybrané importované zprávy chatu na prompt injection. Při bezpečnostních kontrolách může Jev obdržet požadovaný text k přečtení nahlas a standardní hlasové nastavení, prompty pro posouzení médií s jmenovanými osobami, připravené referenční nebo vygenerované obrázky a jejich prompty, nebo přesné odkazy podložené zdroji a související text odpovědi. Při diktování v textovém poli pro psaní zpráv TypeSafe kontroluje krátké části přepisu, zda jsou nutné opravy. Obdrží nezpracovaný přepis, který může obsahovat osobní údaje, a zjištěný jazyk, je-li k dispozici, bez zvuku a bez identifikátorů uživatele OpenMates. Kontrola diktování využívá přímo TypeSafe. Pro volitelné řazení výsledků hledání podle relevance obdrží uvedená kritéria relevance, parametry hledání a minimalizovaná data kandidátů z podporovaných veřejných vyhledávání. Pro volitelné vizuální porovnání při nakupování, pouze pokud jsou poskytnuty referenční obrázky, TypeSafe obdrží až tři oprávněné referenční obrázky nahrané uživatelem nebo vygenerované asistentem a omezený počet veřejných fotografií produktů. Tyto obrázky se zmenší na maximální rozměr 336 pixelů a převedou do formátu JPEG bez metadat; viditelný obsah obrázku může stále obsahovat osobní údaje. Tyto vnitřní žádosti o rozhodnutí neobsahují identifikátory uživatele OpenMates. Jev vrací typovaná rozhodnutí, nikoli vygenerovaný text chatu. Když voláte ai.decide, TypeSafe obdrží stav, pokyny, kritéria a veškerý vložený obsah obrázků PNG/JPEG, který poskytnete; uvádějte jen to, co rozhodnutí potřebuje. Nezpracované vstupy API a bajty obrázků nechrání nahrazování zástupnými symboly jako u psaných zpráv. OpenMates pro tato vložená rozhodnutí nevytváří uložený chat, embed ani uložené nahrání, ale přechodné zpracování v OpenMates nezaručuje nulové uchovávání u TypeSafe. OpenRouter se používá pouze jako záloha pro žádosti pouze s textem, když nejsou k dispozici přímé přihlašovací údaje nebo nastane chyba přímého ověření, přenosu či přechodná chyba služby; obdrží stejné minimalizované vstupy rozhodnutí a předá je TypeSafe Jev. Žádosti s obrázky se nikdy nepřesměrují na OpenRouter. Během hlasových hovorů TypeSafe Jev dále obdrží slova, která jste dosud řekli, a větu před nimi, když se posuzuje oprava, jako nezpracovaný text přepisu bez nahrazení zástupnými symboly, který může obsahovat osobní údaje. Používá je k rozhodnutí, zda jste domluvili, chcete, aby asistent počkal, nebo ho žádáte o zopakování. Stejný text může být také paralelně odeslán přes OpenRouter, který jej předá TypeSafe Jev."
+            }
+          },
           "cerebras": {
             "heading": {
               "text": "Cerebras (US)"
@@ -12975,7 +12983,15 @@
               "text": "Modely GLM (Z.ai)"
             },
             "description": {
-              "text": "Z.ai vyvíjí modely GLM. OpenMates neposílá společnosti Z.ai žádná data: tyto modely provozuje AWS Bedrock nebo OpenRouter, jak je uvedeno v těchto zásadách, a pouze tento hostitel přijímá tvé zprávy v chatu."
+              "text": "Z.ai vyvíjí modely GLM. OpenMates neposílá Z.ai žádná data: tyto modely provozuje Mistral, Hetzner, AWS Bedrock nebo OpenRouter, jak je uvedeno v těchto zásadách, a vaše zprávy v chatu dostává pouze tento poskytovatel hostingu."
+            }
+          },
+          "mistral_v2": {
+            "heading": {
+              "text": "Mistral AI"
+            },
+            "description": {
+              "text": "Mistral obdrží aktuální část zprávy asistenta určenou k přečtení nahlas a vybrané hlasové nastavení, když zvolíte Přečíst nebo zapnete mluvené odpovědi mimo hlasové hovory. Zpracovává způsobilé zprávy v chatu, když běžné směrování vybere model Mistral, a zpracovává hlasový zvuk v reálném čase nebo nahraný k přepisu, včetně zvuku z mikrofonu během hlasových hovorů. Hlasový zvuk může obsahovat osobní nebo citlivé informace a neprochází nahrazováním zástupnými symboly jako psané zprávy. Dokončené přepisy hovorů vstupují do běžného šifrovaného chatového procesu s příslušnou ochranou soukromí textu; odpovědi v hovoru používají běžné směrování AI a dovednosti. Mistral uvádí, že běžné vstupy a výstupy API mohou být uchovávány po dobu 30 klouzavých dnů za účelem sledování zneužití, pokud není aktivováno nulové uchovávání dat; OpenMates pro tuto cestu nulové uchovávání dat neslibuje. Mistral také hostuje některé otevřené modely jiných společností (například DeepSeek a GLM) a když je použit některý z nich, obdrží vaše zprávy v chatu s rozpoznanými osobními údaji, které již byly na vašem zařízení nahrazeny zástupnými symboly."
             }
           }
         },

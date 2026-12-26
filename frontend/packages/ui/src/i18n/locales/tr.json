@@ -12909,6 +12909,14 @@
               "text": "OpenRouter bazı modelleri (örneğin DeepSeek V4 ve GLM 5.2) barındırır ve doğrudan sağlayıcı başarısız olduğunda Claude, Gemini, Mistral ve Kimi dahil diğer birçok model için son yedek yoldur. Sohbet mesajlarını, tanınan kişisel veriler cihazında zaten yer tutucularla değiştirilmiş olarak alır ve OpenRouter'ın seçtiği bir ev sahibine iletir; bu nedenle işleme konumu sabit değildir. Doğrudan TypeSafe kimlik bilgileri kullanılamıyorsa veya doğrudan kimlik doğrulama, aktarım ya da geçici hizmet hataları oluşursa OpenRouter, aşağıda açıklanan aynı en aza indirilmiş karar girdileriyle yalnızca metin tabanlı TypeSafe Jev kararlarını da yönlendirebilir. Çağıranın istediği ai.decide metin kararlarında bu, sağlanan durumu, talimatları ve ölçütleri içerir. Görsel kararları OpenRouter'a yedek olarak yönlendirilmez."
             }
           },
+          "typesafe": {
+            "heading": {
+              "text": "TypeSafe Jev (ABD)"
+            },
+            "description": {
+              "text": "OpenMates, sınırlı karar isteklerini öncelikle ABD'de barındırılan hizmetlerde doğrudan TypeSafe Jev'e gönderir. Jev; dahili yönlendirme, model katmanı, beceri, odak modu, dil ve güvenlik kararlarını vermek için sınırlı miktarda yakın tarihli sohbet bağlamını ve aday meta verilerini alır. Ayrıca harici metinleri ve seçilmiş içe aktarılan sohbet mesajlarını istem enjeksiyonu açısından denetler. Güvenlik denetimleri için Jev; istenen konuşma metnini ve hazır ses ayarlarını, adı geçen kişilere ilişkin medya incelemesi için istemleri, hazırlanmış referans veya üretilmiş görselleri ve bunların istemlerini ya da kaynaklara dayalı tam bağlantıları ve ilgili yanıt metnini alabilir. Yalnızca metin içeren mesaj yazma alanında dikte için TypeSafe, gerekli düzeltmeler açısından kısa döküm parçalarını denetler. Kişisel veriler içerebilen ham dökümü ve varsa algılanan dili alır; ses kaydını veya OpenMates kullanıcı tanımlayıcılarını almaz. Dikte denetimi doğrudan TypeSafe'i kullanır. İsteğe bağlı arama ilgi sıralaması için, desteklenen herkese açık aramalardan belirtilen ilgi ölçütlerini, arama parametrelerini ve en aza indirilmiş aday verilerini alır. İsteğe bağlı alışveriş görsel eşleştirmesi için, yalnızca referans görselleri sağlandığında, TypeSafe kullanıcı tarafından yüklenen veya asistan tarafından üretilen, yetkilendirilmiş en fazla üç referans görseli ve sınırlı sayıda herkese açık ürün fotoğrafı alır. Bu görseller en fazla 336 piksel boyutuna küçültülür ve meta verileri kaldırılarak JPEG'e dönüştürülür; görünür görsel içeriği yine de kişisel veriler içerebilir. Bu dahili karar istekleri OpenMates kullanıcı tanımlayıcılarını içermez. Jev, üretilmiş sohbet metni yerine türlendirilmiş kararlar döndürür. ai.decide çağırdığında TypeSafe; sağladığın durumu, talimatları, ölçütleri ve satır içi gönderdiğin PNG/JPEG görsel içeriğini alır; yalnızca karar için gerekenleri ekle. Ham API girdileri ve görsel baytları, yazılan mesajlardaki yer tutucu ile değiştirme ile korunmaz. OpenMates bu satır içi kararlar için kaydedilmiş bir sohbet, gömülü içerik veya saklanan bir yükleme oluşturmaz; ancak OpenMates tarafındaki geçici işleme, TypeSafe tarafında sıfır saklama garantisi vermez. OpenRouter yalnızca metin içeren isteklerde, doğrudan kimlik bilgileri yokken veya doğrudan kimlik doğrulama, aktarım ya da geçici hizmet hataları oluştuğunda yedek olarak kullanılır; aynı en aza indirilmiş karar girdilerini alır ve bunları TypeSafe Jev'e iletir. Görsel istekleri asla OpenRouter'a yönlendirilmez. Sesli görüşmeler sırasında TypeSafe Jev ayrıca o ana kadar söylediğin sözcükleri ve bir düzeltme değerlendirilirken öncesindeki cümleyi, yer tutucu ile değiştirme yapılmamış ham döküm metni olarak alır; bu metin kişisel veriler içerebilir. Bunları konuşmayı bitirip bitirmediğine, asistanın beklemesini isteyip istemediğine veya tekrar etmesini isteyip istemediğine karar vermek için kullanır. Aynı metin, OpenRouter üzerinden paralel olarak da gönderilebilir; OpenRouter bunu TypeSafe Jev'e iletir."
+            }
+          },
           "cerebras": {
             "heading": {
               "text": "Cerebras (US)"
@@ -12975,7 +12983,15 @@
               "text": "GLM modelleri (Z.ai)"
             },
             "description": {
-              "text": "Z.ai, GLM modellerini geliştirir. OpenMates, Z.ai'ye veri göndermez: bu modeller bu politikada listelendiği gibi AWS Bedrock veya OpenRouter tarafından çalıştırılır ve sohbet mesajlarını yalnızca bu ev sahibi alır."
+              "text": "Z.ai, GLM modellerini geliştirir. OpenMates, Z.ai'ye veri göndermez: bu modeller, bu politikada listelendiği gibi Mistral, Hetzner, AWS Bedrock veya OpenRouter tarafından çalıştırılır ve sohbet mesajlarını yalnızca bu barındırıcı alır."
+            }
+          },
+          "mistral_v2": {
+            "heading": {
+              "text": "Mistral AI"
+            },
+            "description": {
+              "text": "Mistral, Konuş'u seçtiğinde veya sesli görüşmeler dışında sesli yanıtları etkinleştirdiğinde, asistan mesajının o anda seslendirilecek bölümünü ve seçilmiş ses ayarlarını alır. Normal yönlendirme bir Mistral modeli seçtiğinde uygun sohbet mesajlarını işler; ayrıca gerçek zamanlı veya yüklenen ses kayıtlarını, sesli görüşmeler sırasındaki mikrofon sesi dahil, yazıya dökmek için işler. Ses kaydı kişisel veya hassas bilgiler içerebilir ve yazılan mesajlardaki yer tutucu ile değiştirme uygulanmaz. Tamamlanan görüşme dökümleri, geçerli metin gizlilik korumalarıyla birlikte normal şifreli sohbet hattına girer; görüşme yanıtları normal yapay zekâ yönlendirmesini ve becerileri kullanır. Mistral, olağan API girdi ve çıktılarının, sıfır veri saklama etkinleştirilmediği sürece kötüye kullanım izleme amacıyla 30 gün boyunca kayan pencerede saklanabileceğini belirtir; OpenMates bu yol için sıfır veri saklama vaat etmez. Mistral ayrıca diğer şirketlerin bazı açık modellerini (DeepSeek ve GLM gibi) barındırır; bunlardan biri kullanıldığında, tanınan kişisel verileri cihazında zaten yer tutucularla değiştirilmiş sohbet mesajlarını alır."
             }
           }
         },
