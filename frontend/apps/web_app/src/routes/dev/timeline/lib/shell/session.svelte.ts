@@ -102,11 +102,17 @@ function watchSignup(): void {
 		}
 		if (!wasSigningUp) return;
 		wasSigningUp = false;
-		if (session.phase === 'signedOut' && get(authStore).isAuthenticated) void finishSignup();
+		// The app ends the sign-up first and signs in right after, in the same step: look when that step is over.
+		// Somebody who left the sign-up has no account by then, and a later login opens the timeline itself.
+		queueMicrotask(() => {
+			if (session.phase === 'signedOut' && !get(isInSignupProcess) && get(authStore).isAuthenticated) void finishSignup();
+		});
 	});
 }
 
 async function finishSignup(): Promise<void> {
+	// As after a login: until these are read every question is held, also the first one of a new account.
+	if (!(await readDeviceChoices())) return refuse();
 	await cryptoReady;
 	if (session.phase === 'signedIn') return;
 	session.error = null;

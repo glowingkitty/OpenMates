@@ -5,6 +5,8 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const app = vi.hoisted(() => {
 	vi.stubGlobal('$state', <T>(value: T): T => value);
+	// The start reads the address of the page; here it names nothing.
+	vi.stubGlobal('location', { hash: '', pathname: '/', search: '' });
 	return { order: [] as string[], saved: null as unknown, key: true as boolean, guests: false as boolean, leaves: false as boolean, wrote: 0, answer: null as Promise<boolean> | null };
 });
 const profile = writable<Record<string, unknown>>({});
@@ -69,6 +71,7 @@ import { CHOICES_UNREAD, enterTimeline, leaveTimeline, readDeviceChoices } from 
 import { signInConfirmed } from './confirmed';
 import { askLogin, boot, loginSucceeded, session } from './session.svelte';
 import { visitor } from './visitor.svelte';
+import { isInSignupProcess } from '@openmates/ui/src/stores/signupState';
 
 const CHOICES = { disabled_ai_models: ['model-a'], disabled_ai_servers: { 'model-b': ['server-c'] }, server_region_preference: 'global' };
 
@@ -86,6 +89,7 @@ beforeEach(() => {
 	app.answer = null;
 	app.leaves = false;
 	profile.set({});
+	isInSignupProcess.set(false);
 	vi.spyOn(console, 'error').mockImplementation(() => undefined);
 });
 
@@ -151,6 +155,59 @@ it('a visitor gets in without an account, nothing is read, and the login ends th
 	await loginSucceeded({ user: { id: 'u' } });
 	expect(session.phase).toBe('signedIn');
 	expect(get(profile)).toMatchObject(CHOICES);
+});
+
+/** A page without an account, on which somebody has begun the sign-up. */
+async function signingUp(): Promise<void> {
+	app.key = false;
+	auth.set({ isInitialized: true, isAuthenticated: false });
+	await boot();
+	expect(session).toMatchObject({ phase: 'signedOut', error: null });
+	isInSignupProcess.set(true);
+}
+const settle = () => new Promise((resolve) => setTimeout(resolve, 5));
+const signIn = () => auth.set({ isInitialized: true, isAuthenticated: true });
+
+it.each([
+	['ends before the account is signed in', [() => isInSignupProcess.set(false), signIn]],
+	['ends after the account is signed in', [signIn, () => isInSignupProcess.set(false)]]
+])('a sign-up that %s opens the timeline, and the first question may go out', async (_order, steps) => {
+	await signingUp();
+	expect(rules).toThrow();
+	steps.forEach((step) => step());
+	await vi.waitFor(() => expect(session).toMatchObject({ phase: 'signedIn', confirmed: true, error: null }));
+	expect(await signInConfirmed()).toBe(true);
+	expect(rules()).toEqual(CHOICES);
+});
+
+it('a sign-up that was left does not open the timeline in the middle of a later login', async () => {
+	await signingUp();
+	isInSignupProcess.set(false);
+	await settle();
+	signIn();
+	await settle();
+	expect(session.phase).toBe('signedOut');
+	await loginSucceeded({ user: { id: 'u' } });
+	expect(session.phase).toBe('signedIn');
+});
+
+it('an account whose sign-up goes on stays in it', async () => {
+	await signingUp();
+	isInSignupProcess.set(false);
+	isInSignupProcess.set(true);
+	signIn();
+	await settle();
+	expect(session.phase).toBe('signedOut');
+});
+
+it('after a sign-up nobody gets in while the choices cannot be read', async () => {
+	await signingUp();
+	app.saved = new Error('blocked');
+	isInSignupProcess.set(false);
+	signIn();
+	await vi.waitFor(() => expect(session.error).toBe(CHOICES_UNREAD));
+	expect(session.phase).toBe('signedOut');
+	expect(rules).toThrow();
 });
 
 it('with an account nobody is a visitor', async () => {
