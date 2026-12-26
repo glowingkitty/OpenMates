@@ -518,6 +518,8 @@ class _SpeechTurn:
     stall_endpointed: bool = False
     # The user asked to hold: never endpointed by the stall timer.
     held: bool = False
+    # What the words carry besides a hold or return, as the last decision judged them.
+    content: str = ""
     # The turn this one goes on from, closed at the length limit in the middle of speech.
     continues_from: str | None = None
     # The sentence finished just before, and whether these words correct or continue it.
@@ -1174,6 +1176,8 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                 # The model-judged intent (hold, back, repeat) is acted on by the
                 # waiting state below, whatever the verdict.
                 intent = decision.intent if decision is not None else "none"
+                if decision is not None:
+                    turn.content = decision.content
                 if explicit_stop and intent not in {"wait", "pause_playback"}:
                     await interrupt(turn, "explicit_stop")
                     intent = "stop"
@@ -1226,7 +1230,7 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                         from backend.apps.audio.assistant_speech.acknowledgements import build_waiting_line_clip
                         clip = build_waiting_line_clip(line="waiting_start", language=decision.feedback_language)
                 reason, text = await waiting.route(text, intent, send=send, call_id=call_id, clip=clip,
-                                                   categorized=feedback_enabled)
+                                                   categorized=feedback_enabled, content=turn.content)
                 if reason in {"waiting", "pause_playback"} and turn.assistant_active:
                     await interrupt(turn, "waiting")
                 if reason is None:
@@ -1514,7 +1518,7 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                         await send({"type": "transcript.discarded", "call_id": call_id,
                                     "message_id": current.message_id, "reason": "waiting"})
                         current = None
-                    await waiting.set_active(event["active"], send=send, call_id=call_id, pending_text=pending)
+                    await waiting.set_active(event["active"], send=send, call_id=call_id, pending_text=pending, hard=True)
                 elif kind == "audio_stream_end":
                     audio.end()
                     listening = False

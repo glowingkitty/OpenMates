@@ -382,7 +382,7 @@ async def guest_voice_call(websocket: WebSocket) -> None:
                             )
                         discard, words = await waiting.route(
                             turn.text, intent, send=send_feedback_event, call_id=call_id,
-                            clip=clip, categorized=feedback_enabled,
+                            clip=clip, categorized=feedback_enabled, content=decision.content,
                         )
                         if discard is None:
                             turn.text = words

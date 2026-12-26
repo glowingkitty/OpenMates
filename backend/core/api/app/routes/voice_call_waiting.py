@@ -8,7 +8,11 @@ client (no inference, no credits). The `repeat` intent asks the client to
 replay the stored last answer; the server never regenerates it.
 
 The intent comes from the existing completion decision (`none|wait|resume|
-repeat`); this module never inspects words itself.
+repeat`) and so does what the words carry besides it; this module never
+inspects words itself.
+
+A request the caller says while a spoken hold lasts ends it. Only the hold button
+and typing (`hard`) keep holding whatever is said.
 """
 from __future__ import annotations
 
@@ -30,6 +34,8 @@ class VoiceWaiting:
 
     active: bool = False
     held: list[str] = field(default_factory=list)
+    # Set by the client (hold button, typing, file picker): only the client ends it.
+    hard: bool = False
 
     def _hold(self, text: str) -> None:
         text = text.strip()
@@ -44,8 +50,10 @@ class VoiceWaiting:
         return " ".join(part for part in parts if part)
 
     async def set_active(self, active: bool, *, send: Send, call_id: str, pending_text: str = "",
-                         clip: dict[str, object] | None = None, categorized: bool = False) -> bool:
-        """Enter or leave waiting; `pending_text` is unsent speech to keep."""
+                         clip: dict[str, object] | None = None, categorized: bool = False,
+                         hard: bool = False, silent: bool = False) -> bool:
+        """Enter or leave waiting; `pending_text` is unsent speech to keep. `silent` plays no line."""
+        self.hard = active and (hard or self.hard)
         if active == self.active:
             return False
         self.active = active
@@ -53,28 +61,36 @@ class VoiceWaiting:
             self._hold(pending_text)
         event = {"type": "waiting", "call_id": call_id, "active": active,
                  "line": WAITING_START_LINE if active else WAITING_RESUME_LINE}
-        if active and categorized:
+        if silent or (active and categorized):
             event["clip"] = clip
         await send(event)
         return True
 
     async def route(self, text: str, intent: str, *, send: Send, call_id: str,
-                    clip: dict[str, object] | None = None, categorized: bool = False) -> tuple[str | None, str]:
+                    clip: dict[str, object] | None = None, categorized: bool = False,
+                    content: str = "") -> tuple[str | None, str]:
         """Decide a complete utterance: (discard reason or None, text to send)."""
         if intent == "pause_playback":
             return "pause_playback", text
         if intent == "stop":
             return "stop", text
         if intent == "wait":
-            await self.set_active(True, send=send, call_id=call_id, pending_text=text,
-                                  clip=clip, categorized=categorized)
+            if content != "nothing":
+                self._hold(text)
+            await self.set_active(True, send=send, call_id=call_id, clip=clip, categorized=categorized)
             return "waiting", text
         if intent == "resume" and self.active:
-            await self.set_active(False, send=send, call_id=call_id)
-            return "resume", text
+            await self.set_active(False, send=send, call_id=call_id, silent=content == "request")
+            if content == "unfinished":
+                self._hold(text)
+            if content != "request":
+                return "resume", text
         if intent == "repeat":
             await send({"type": "repeat_last_answer", "call_id": call_id})
             return "repeat", text
+        if self.active and not self.hard and content == "request":
+            # The answer itself says that the wait is over.
+            await self.set_active(False, send=send, call_id=call_id, silent=True)
         if self.active:
             self._hold(text)
             return "waiting", text

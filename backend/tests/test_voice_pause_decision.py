@@ -34,7 +34,7 @@ async def test_verdict_maps_to_wait_and_one_call_carries_both_questions(verdict,
     assert (decision.verdict, decision.intent, decision.wait_seconds) == (verdict, "repeat", seconds)
     assert decision.completion == legacy
     assert request["state"] == {"speech": "say that again"}
-    assert set(request["questions"]) == {"verdict", "intent"}
+    assert set(request["questions"]) == {"verdict", "intent", "content"}
     assert set(request["questions"]["verdict"]["criteria"]) == set(vpd.VERDICTS)
     assert set(request["questions"]["intent"]["criteria"]) == set(vpd.INTENTS)
 
@@ -43,6 +43,25 @@ async def test_verdict_maps_to_wait_and_one_call_carries_both_questions(verdict,
 @pytest.mark.parametrize("intent", ["none", "wait", "resume", "repeat"])
 def test_every_intent_parses(intent):
     assert vpd.parse_pause_decision(response("finished", intent).answers).intent == intent
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.waiting.spoken-intent-and-merge
+@pytest.mark.parametrize("intent", ["wait", "pause_playback"])
+@pytest.mark.parametrize("content,confidence,held", [
+    ("nothing", .95, True), ("unfinished", .95, True),
+    ("request", .95, False), ("aside", .95, True), ("unfinished", .4, True), ("request", .4, True),
+])
+def test_a_clear_request_never_holds_a_call(intent, content, confidence, held):
+    answers = response("finished", intent).answers | {"content": answer(content, confidence)}
+    assert vpd.parse_pause_decision(answers, playback_control=True).intent == (intent if held else "none")
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.waiting.spoken-intent-and-merge
+def test_a_request_is_never_left_open_without_a_deadline():
+    answers = response("wait", "none").answers
+    for content, verdict in (("request", "finished"), ("aside", "wait"), ("unfinished", "wait")):
+        decision = vpd.parse_pause_decision(answers | {"content": answer(content)})
+        assert (decision.verdict, decision.content) == (verdict, content)
 
 
 # contract-test: supporting surface=rest_api assertions=video-call.audio.pause-verdict
@@ -62,7 +81,7 @@ async def test_feedback_uses_the_same_transcript_only_decision():
         decision = await vpd.classify_voice_pause("Schreib mir eine Einladung.", None, with_feedback=True)
         call = client.return_value.evaluate.call_args.kwargs
     assert call["state"] == {"speech": "Schreib mir eine Einladung."}
-    assert set(call["questions"]) == {"verdict", "intent", "feedback", "feedback_language"}
+    assert set(call["questions"]) == {"verdict", "intent", "content", "feedback", "feedback_language"}
     assert (decision.feedback, decision.feedback_language) == ("working", "de")
     result = vpd.parse_pause_decision(answers | {"feedback_language": answer("other")})
     assert result.feedback_language is None
@@ -155,7 +174,7 @@ async def test_playback_control_uses_same_bounded_decision_only_when_requested()
         decision = await vpd.classify_voice_pause("give me a second", None, playback_control=True)
         request = client.return_value.evaluate.call_args.kwargs
     assert "pause_playback" in request["questions"]["intent"]["criteria"]
-    assert set(request["questions"]) == {"verdict", "intent"}
+    assert set(request["questions"]) == {"verdict", "intent", "content"}
     assert decision.intent == "pause_playback"
 
 

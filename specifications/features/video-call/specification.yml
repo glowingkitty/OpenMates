@@ -799,7 +799,10 @@ assertions:
     inference or paid synthesis. The guest fast check is reserved and settled against the shared allowance. While waiting the assistant stays quiet and any current speech stops. A spoken
     request to wait comes from the completion decision's intent field (none, wait, resume, repeat), never
     from keyword lists, and a hard signal always wins. What the caller said before waiting and what they say after it
-    are sent as one turn. The intent "repeat" replays the stored last answer's audio and text without new inference
+    are sent as one turn. A sentence that can be answered is never a wait, also when a word such as "wait" introduces a
+    correction in it or was misheard. Only the bare wish, also with what the caller does meanwhile ("let me check"), or a
+    request that breaks off holds the call. A request the caller says during a spoken wait ends that wait and is answered
+    at once; only a hard signal keeps holding it. The intent "repeat" replays the stored last answer's audio and text without new inference
     and without credits.
     Categorized web feedback uses a matching Mate's prerecorded wait clip when the current voice and supported language
     are known. A playing clip cannot become user input or trigger a completion or hold decision. Confirmed independent

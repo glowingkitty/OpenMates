@@ -2024,7 +2024,7 @@ async def test_spoken_wait_intent_enters_waiting_and_starts_no_turn(runtime, mon
     from backend.shared.python_utils.voice_pause_decision import PauseDecision
 
     async def complete(text, _socket):
-        return PauseDecision("wait", "wait", None)
+        return PauseDecision("wait", "wait", None, content="nothing")
 
     monkeypatch.setattr(route, "_complete", complete)
     monkeypatch.setattr(route, "UNCERTAIN_SILENCE_FALLBACK_SECONDS", 0.1)
@@ -2044,7 +2044,7 @@ async def test_spoken_wait_intent_enters_waiting_and_starts_no_turn(runtime, mon
 async def test_web_hold_on_interrupts_a_playing_answer_and_admits_no_chat_turn(runtime, monkeypatch):
     async def complete(text, _socket, _timeout, *, with_feedback):
         assert text == "Hold on." and with_feedback
-        return route.PauseDecision("wait", "wait", None)
+        return route.PauseDecision("wait", "wait", None, content="nothing")
 
     monkeypatch.setattr(route, "_complete", complete)
     socket, provider, _ = await runtime.start(instant_feedback=True)
@@ -2131,6 +2131,26 @@ async def test_spoken_wait_holds_speech_resume_merges_one_turn_without_inference
     final = await socket.until(lambda _: next(iter(socket.finals()), None))
     assert final["text"] == "Wait a second. With two stops. By train please."
     assert len(runtime.issued) <= 1
+
+
+def _content_check(decisions):
+    async def complete(text, _socket, *_args, **_options):
+        intent, content = decisions[text]
+        return PauseDecision("finished", intent, 0, content=content)
+    return complete
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.waiting.spoken-intent-and-merge
+async def test_a_question_ends_a_spoken_wait(runtime, monkeypatch):
+    monkeypatch.setattr(route, "_complete", _content_check({
+        "Wait please.": ("wait", "nothing"), "What are you working on?": ("none", "request")}))
+    socket, provider, _ = await runtime.start()
+    await _say(provider, "Wait please.")
+    await socket.event("waiting")
+    await _say(provider, "What are you working on?")
+    final = await socket.until(lambda _: next(iter(socket.finals()), None))
+    assert final["text"] == "What are you working on?"
+    assert [event["active"] for event in socket.sent if event["type"] == "waiting"] == [True, False]
 
 
 # contract-test: supporting surface=rest_api assertions=video-call.waiting.spoken-intent-and-merge
