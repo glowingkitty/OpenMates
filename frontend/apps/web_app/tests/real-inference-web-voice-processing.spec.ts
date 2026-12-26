@@ -8,11 +8,14 @@ import {
   installRealVoicePlayback, qualifiedVoiceTiming, VOICE_PCM_PHASES, voicePcmProgress, type RealVoicePlayback,
 } from './helpers/real-voice-playback';
 import { installProofAudio, proofAudioLaunchArgs } from './helpers/proof-audio';
-import { ENGINE_STEPS, mainAnswerMs, ORDINARY_STEPS, SPOKEN_QUESTIONS, STEPPED_ASIDE } from './helpers/spoken-questions';
+import {
+  acceptVoiceNotice, answerCharges, conversationShows, ENGINE_STEPS, hangUp, mainAnswerMs, openStartPage, ORDINARY_STEPS,
+  SPOKEN_QUESTIONS, startSpokenCall, STEPPED_ASIDE, storedOnce,
+} from './helpers/spoken-questions';
 
 const { test, expect } = require('./helpers/cookie-audit');
 const {
-  createIsolatedBrowserContext, declareTestState, loginToTestAccount, sendMessage, startNewChat,
+  createIsolatedBrowserContext, declareTestState, loginToTestAccount, sendMessage,
   waitForAssistantMessage, waitForChatReady,
 } = require('./helpers/chat-test-helpers');
 const { getTestAccount } = require('./signup-flow-helpers');
@@ -632,14 +635,18 @@ async function tenSpokenQuestions({ page: first }: { page: Page }, testInfo: Tes
   let sample: ReturnType<typeof qualifiedVoiceTiming> = null;
   let measured = 0;
   let saved = 0;
+  let charged = 0;
   for (const [tag, viewport, mobile] of [['l', { width: 1280, height: 800 }, false], ['p', { width: 390, height: 844 }, true]] as const) {
     const context: BrowserContext = await createIsolatedBrowserContext(browser, callState, {
       viewport, isMobile: mobile, hasTouch: mobile, permissions: ['microphone'],
       recordVideo: { dir: testInfo.outputPath(`calls-${tag}`), size: viewport },
     });
-    await loginToTestAccount(await context.newPage());
+    const account: Page = await context.newPage();
+    await loginToTestAccount(account);
     phase('signed_in');
-    let modelSaved = false;
+    await saveModel(account, api);
+    await acceptVoiceNotice(account, api);
+    const answered: { name: string; ok: number; chatId: string; turn: string[] }[] = [];
     for (const [index, question] of SPOKEN_QUESTIONS.entries()) {
       const name = `voice_q${String(index + 1).padStart(2, '0')}${tag}_`;
       // The step a call stopped at, so a failed call is counted and never hidden.
@@ -649,18 +656,9 @@ async function tenSpokenQuestions({ page: first }: { page: Page }, testInfo: Tes
       try {
         const clip = readFileSync(path.join(ROOT, `scripts/fixtures/ten-spoken-questions/q${String(index + 1).padStart(2, '0')}.flac`));
         await installRealVoicePlayback(page, clip, undefined, { roomNoise: true });
-        await page.goto(app + '/', { waitUntil: 'domcontentloaded' });
-        await waitForChatReady(page);
-        if (!modelSaved) await saveModel(page, api);
-        modelSaved = true;
-        if (await page.getByTestId('message-user').count()) await startNewChat(page);
+        await openStartPage(page, app);
         step = 2;
-        await page.locator('[data-testid="voice-call-start"]:visible').click();
-        const listening = page.getByTestId('voice-call-status-text').filter({ hasText: /Listening/ });
-        const privacy = page.getByTestId('notification').filter({ hasText: 'Before your first voice call' });
-        await expect(listening.or(privacy).first()).toBeVisible({ timeout: 20_000 });
-        if (await privacy.isVisible()) await privacy.getByRole('button', { name: 'Continue', exact: true }).click();
-        await expect(listening).toBeVisible({ timeout: 20_000 });
+        await startSpokenCall(page);
         step = 3;
         await page.evaluate(() => (window as unknown as { __omRealVoicePlayback: RealVoicePlayback }).__omRealVoicePlayback.playQuestion());
         let timing: ReturnType<typeof qualifiedVoiceTiming> = null;
@@ -688,9 +686,7 @@ async function tenSpokenQuestions({ page: first }: { page: Page }, testInfo: Tes
         sample ??= result;
         await expect.poll(async () => (await probeSnapshot(page)).output.some(span => span.ended !== undefined),
           { timeout: 45_000 }).toBe(true).catch(() => {});
-        const wanted = page.getByTestId('message-assistant').filter({ hasText: question.answer });
-        const right = await expect(wanted.first()).toBeVisible({ timeout: 30_000 })
-          .then(() => page.getByTestId('message-user').filter({ hasText: question.heard }).count(), () => 0);
+        const right = await conversationShows(page, question);
         const marks = await readServerMarks(page, api, owner.userMessageId) ?? {};
         const after = (mark: string) => marks[mark] === undefined ? null : marks[mark] - inputEnd;
         const engine = marks.voice_direct_answer_enqueued !== undefined;
@@ -702,23 +698,31 @@ async function tenSpokenQuestions({ page: first }: { page: Page }, testInfo: Tes
           phase.question(name + 'main', await mainAnswerMs(page, await probeSnapshot(page), owner, result.substantiveMs, after('voice_tts_second_text'),
             marks.voice_call_opening_enqueued !== undefined));
         }
-        await page.getByTestId('voice-call-hangup').click({ timeout: 4_000 });
-        const stored = await expect.poll(() => verifyEncryptedRows(page, api, owner.chatId, [owner.userMessageId, owner.messageId]),
-          { timeout: 20_000 }).toBe('ok').then(() => true, () => false);
+        await hangUp(page, 4_000);
+        const turn = [owner.userMessageId, owner.messageId];
+        const stored = await expect.poll(() => storedOnce(page, api, owner.chatId, turn), { timeout: 20_000 }).toBe(true)
+          .then(() => true, () => false);
         if (stored) saved += 1;
-        // 1: the expected words are in question and answer. 2: both messages are stored encrypted.
-        phase.question(name + 'ok', (right ? 1 : 0) + (stored ? 2 : 0));
+        answered.push({ name, ok: (right ? 1 : 0) + (stored ? 2 : 0), chatId: owner.chatId, turn });
       } catch {
         phase.question(name + 'stopped_at', step);
       }
-      await page.getByTestId('voice-call-hangup').click({ timeout: 1_000 }).catch(() => {});
+      await hangUp(page, 1_000).catch(() => {});
       videos.push(...await recording.finish());
+    }
+    // Read after all calls of this device, so a late second charge is seen too.
+    for (const { name, ok, chatId, turn } of answered) {
+      const once = await expect.poll(() => answerCharges(account, api, chatId, turn), { timeout: 24_000, intervals: [1_000, 6_000] }).toBe(1).then(() => true, () => false);
+      if (once) charged += 1;
+      // 1: the expected words are in question and answer. 2: stored encrypted, once. 4: charged once.
+      phase.question(name + 'ok', ok + (once ? 4 : 0));
     }
     await context.close();
   }
   if (!sample || measured < 10) throw new Error('Fewer than ten spoken answers were measured');
   // The receipt admits this identity only when every measured call was stored encrypted.
-  if (saved !== measured) throw new Error('A measured spoken answer was not stored encrypted');
+  if (saved !== measured) throw new Error('A measured spoken answer was not stored encrypted exactly once');
+  if (charged !== measured) throw new Error('A measured spoken answer was not charged exactly once');
   const artifact = testInfo.outputPath('real-web-voice-timing.json');
   writeFileSync(artifact, JSON.stringify({ sourceCommit: commit, lastVoicedToCueMs: sample.cueMs,
     lastVoicedToSubstantiveMs: sample.substantiveMs, sampleRate: sample.sampleRate, sameEncryptedChat: true }));

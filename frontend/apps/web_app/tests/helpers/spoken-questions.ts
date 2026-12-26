@@ -1,6 +1,9 @@
 /** Ten short everyday questions as synthetic speech, and how one spoken answer to them is measured. */
+/* eslint-disable @typescript-eslint/no-require-imports -- Existing shared helpers use CommonJS. */
 import type { Page } from '@playwright/test';
 import type { RealVoicePlayback } from './real-voice-playback';
+
+const { expect } = require('./cookie-audit');
 
 export const SPOKEN_QUESTIONS: { heard: RegExp; answer: RegExp }[] = [
   { heard: /herbs/i, answer: /mint|parsley|chives|lemon balm|coriander|cilantro/i },
@@ -33,9 +36,71 @@ export async function mainAnswerMs(page: Page, snapshot: Awaited<ReturnType<Real
   if (!opening) return firstSound;
   const spoken = snapshot.proseWire?.find(item =>
     item.identity.callId === owner.callId && item.identity.messageId === owner.messageId)?.words;
-  const paragraph = await page.getByTestId('message-assistant').last().locator('p').first().textContent().catch(() => null);
-  const openingWords = paragraph?.trim().split(/\s+/).length ?? 0;
+  const paragraph = await page.getByTestId('tl-conversation-answer').last().locator('p').first().textContent().catch(() => null);
+  const openingWords = paragraph?.trim().split(/\n\s*\n/)[0].split(/\s+/).length ?? 0;
   const start = spoken?.find(([word]) => word === openingWords)?.[1];
   if (start === undefined || !openingWords || synthesized === null) return null;
   return Math.max(firstSound + start - (spoken?.[0]?.[1] ?? 0), synthesized);
+}
+
+/** Save that the voice notice was read, so the first call starts without it. */
+export async function acceptVoiceNotice(page: Page, api: string): Promise<void> {
+  const saved = await page.evaluate(async (api: string) => (await fetch(api + '/v1/settings/voice-processing-ack', {
+    method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ version: 3 }),
+  })).ok, api);
+  expect(saved).toBe(true);
+}
+
+export async function openStartPage(page: Page, app: string): Promise<void> {
+  await page.goto(app + '/', { waitUntil: 'domcontentloaded' });
+  await expect(page.getByTestId('tl-mic')).toBeVisible({ timeout: 45_000 });
+}
+
+export async function startSpokenCall(page: Page): Promise<void> {
+  await page.getByTestId('tl-mic').click();
+  await expect(page.getByTestId('tl-call-bar')).toHaveAttribute('data-status', 'live', { timeout: 45_000 });
+  await expect(page.getByTestId('tl-call-line')).toContainText('Listening', { timeout: 20_000 });
+}
+
+/** Open the conversation above the running call and look for the expected words on both sides. */
+export async function conversationShows(page: Page, question: { heard: RegExp; answer: RegExp }): Promise<boolean> {
+  await page.getByTestId('tl-call-grab').click();
+  const shown = async (id: string, words: RegExp) => expect(page.getByTestId(id).filter({ hasText: words }).first())
+    .toBeVisible({ timeout: 30_000 }).then(() => true, () => false);
+  return await shown('tl-conversation-answer', question.answer) && shown('tl-conversation-user', question.heard);
+}
+
+export async function hangUp(page: Page, timeout: number): Promise<void> {
+  await page.getByTestId('tl-call-end').click({ timeout });
+}
+
+/**
+ * Whether the chat ends with exactly this encrypted question and its one answer. A second answer, a
+ * missing one or readable text on the server all fail. The chat may hold earlier turns.
+ */
+export async function storedOnce(page: Page, api: string, chatId: string, turn: string[]): Promise<boolean> {
+  return page.evaluate(async ({ api, chatId, turn }) => {
+    const query = new URLSearchParams({ direction: 'latest', limit: '20', respect_compression_boundary: 'false' });
+    const response = await fetch(api + '/v1/chats/' + encodeURIComponent(chatId) + '/messages/window?' + query,
+      { credentials: 'include', cache: 'no-store' });
+    if (!response.ok) return false;
+    const rows = ((await response.json()).messages as Record<string, unknown>[]).filter(row => row.role === 'user' || row.role === 'assistant');
+    const asked = rows.findIndex(row => row.message_id === turn[0]);
+    const newestFirst = asked >= 0 && rows[asked - 1]?.message_id === turn[1];
+    const last = newestFirst ? rows.slice(0, asked + 1).reverse() : rows.slice(asked);
+    return asked >= 0 && last.length === 2 && last[1].message_id === turn[1] && last[1].role === 'assistant'
+      && last.every(row => typeof row.encrypted_content === 'string' && row.encrypted_content.length > 24
+        && typeof row.content !== 'string');
+  }, { api, chatId, turn });
+}
+
+/** How often the main answer of this turn was charged. */
+export async function answerCharges(page: Page, api: string, chatId: string, turn: string[]): Promise<number> {
+  return page.evaluate(async ({ api, chatId, turn }) => {
+    const response = await fetch(api + '/v1/settings/usage/chat-entries?chat_id=' + encodeURIComponent(chatId),
+      { credentials: 'include', cache: 'no-store' });
+    if (!response.ok) return -1;
+    return ((await response.json()).entries as Record<string, unknown>[]).filter(entry =>
+      entry.app_id === 'ai' && entry.skill_id === 'ask' && turn.includes(String(entry.message_id))).length;
+  }, { api, chatId, turn });
 }
