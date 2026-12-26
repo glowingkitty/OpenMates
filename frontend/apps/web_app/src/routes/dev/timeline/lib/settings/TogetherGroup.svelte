@@ -1,5 +1,5 @@
 <!--
-  TogetherGroup: teams, projects, mates and shared chats on the start page of Settings (drawing
+  TogetherGroup: teams, projects and shared chats on the start page of Settings (drawing
   `more()`). A row the server has switched off, or that a restricted session may not open, is not
   shown, as in the current app.
 -->
@@ -27,6 +27,5 @@
 	{#if has('platform:projects')}
 		<SettingRow glyph="al" title={T.projects} testId="tl-set-projects" onOpen={() => go({ view: 'projects', open: null })} />
 	{/if}
-	<SettingRow glyph="sp" title={T.mates} testId="tl-set-mates" onOpen={() => openAppPage('mates')} />
 	<SettingRow glyph="lk" title={T.shared} testId="tl-set-shared" onOpen={() => openAppPage('shared')} />
 </SettingGroup>

@@ -137,6 +137,7 @@ Own address on the development server so it opens on real devices. The dev API a
 - Source: `source/p14/set.css`, `set.js`, `set.html`. The profile button top right opens it through `sett()`.
 - Names and numbers in the drawing (Sam, 2,480 and so on) are examples and are never shipped.
 - The fonts Figtree and Atkinson are not embedded in the prototype; they fall back to the embedded Lexend.
+- Group "Together" (owner, 26 Dec 2026): teams, projects and shared chats. No row "Mates"; the drawing still shows one.
 - Icons: every card title, list row, section heading and main button has its icon, in the whole new interface
 - Quiet hours (owner, 24 Dec 2026) live at the top of the Settings page "Notifications": From and Until, the switch, the days, what may still reach you, then the two summaries, then the notification switches. The times are stored with the user's other settings, valid on all devices, in the user's time zone, also across midnight; they drive the evening view, the quiet hours part of the timeline and the night screen.
 

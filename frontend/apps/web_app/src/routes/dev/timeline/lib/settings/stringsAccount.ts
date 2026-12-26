@@ -47,5 +47,5 @@ export const A = {
 		accounts: 'Connected accounts',
 		all: 'All apps'
 	},
-	together: { title: 'Together', teams: 'Teams', projects: 'Projects', mates: 'Mates', shared: 'Shared' }
+	together: { title: 'Together', teams: 'Teams', projects: 'Projects', shared: 'Shared' }
 } as const;
