@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TimelineCard } from '../core/types';
 import type { KeptPicture } from './pictureStore';
 
-const h = vi.hoisted(() => ({ kept: new Map<string, unknown>(), categories: new Map<string, string>(), there: true, gone: (_: string): void => undefined, answer: '', current: true, coming: undefined as Promise<boolean> | undefined }));
+const h = vi.hoisted(() => ({ kept: new Map<string, unknown>(), categories: new Map<string, string>(), there: true, gone: (_: string): void => undefined, answer: '', current: true, coming: undefined as Promise<boolean> | undefined, older: undefined as Promise<boolean> | undefined, olderAsked: 0 }));
 
 vi.mock('@repo/ui', () => ({
 	chatDB: { getChat: async () => ({ messages_v: 1 }), getMessageWindowForChat: async () => ({ messages: [] }) },
@@ -36,6 +36,7 @@ vi.mock('./chatContent', () => ({
 	ownMessages: async () => ({ messages: ['What do I need?'], whole: true }),
 	queued: (run: () => Promise<unknown>) => run()
 }));
+vi.mock('./olderPicture', () => ({ olderPictureComing: () => (h.older && h.olderAsked++, h.older), olderWanted: () => !!h.older, onOlderMade: () => undefined }));
 vi.mock('./newAnswerPicture', () => ({
 	answerPictureComing: () => h.coming
 }));
@@ -130,6 +131,8 @@ describe('the picture asked for a new answer', () => {
 		h.there = true;
 		h.answer = '';
 		h.coming = undefined;
+		h.older = undefined;
+		h.olderAsked = 0;
 	});
 	afterEach(() => vi.unstubAllGlobals());
 
@@ -207,6 +210,36 @@ describe('the picture asked for a new answer', () => {
 		expect((await import('./cardPictures.svelte')).pictureOf(one)?.drawn?.info).toEqual(info);
 		expect(h.kept.get('paint')).toMatchObject({ answer: 'answer', answerAt: 4_000_000_100 });
 		h.current = true;
+	});
+
+	it('comes later for an older answer, and the card stays as it is until then', async () => {
+		const own = { drawn: { layout: 'answer', heading: 'White paint' }, tint: 'x' } as unknown as KeptPicture;
+		h.kept.set('paint', own);
+		let end!: (kept: boolean) => void;
+		h.older = new Promise((resolve) => (end = resolve));
+		const one = card('paint');
+		const { show, drawn } = await visit();
+		show(one);
+		const { pictureOf, questionNow } = await import('./cardPictures.svelte');
+		await vi.waitFor(() => expect(h.olderAsked).toBe(1));
+		await drawn(one);
+		expect(questionNow(one), 'the question does not come back').toBeUndefined();
+		h.older = undefined;
+		h.kept.set('paint', made);
+		end(true);
+		await vi.waitFor(() => expect(pictureOf(one)?.drawn?.info).toEqual(info));
+	});
+
+	it('is not asked for again for an older answer that has one', async () => {
+		h.kept.set('paint', made);
+		h.older = Promise.resolve(false);
+		const one = card('paint');
+		const { show } = await visit();
+		show(one);
+		const { pictureOf } = await import('./cardPictures.svelte');
+		await vi.waitFor(() => expect(pictureOf(one)?.drawn?.info).toEqual(info));
+		await new Promise((done) => setTimeout(done, 30));
+		expect(h.olderAsked).toBe(0);
 	});
 
 	it('is gone, also from the screen, when its answer was deleted', async () => {

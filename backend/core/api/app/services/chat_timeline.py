@@ -97,6 +97,7 @@ async def timeline_page(*, directus: Any, s3: Any, chat_id: str, archived: bool,
 # messages. Who may ask, what is sent and what it may cost is decided by backend/core/timeline_service.
 CARD_CHAT_FIELDS = ("id,hashed_user_id,hashed_team_id,chat_visibility,participant_user_hashes,"
                     "participant_key_envelopes,is_shared,shared_public,shared_with_user_hashes")
+LOOKED_AT_CHATS = 50  # Newest first; how many of them count is decided by the service.
 MAX_WAITING_CARDS = 4  # Per open connection, the one being answered included.
 
 
@@ -125,11 +126,18 @@ async def answer_timeline_card(*, manager: Any, directus: Any, secrets_manager: 
 
 async def _timeline_card(service: httpx.AsyncClient, directus: Any, secrets_manager: Any, user_id: str,
                          request: dict[str, Any], privacy_checked: bool, is_live: Callable[[], bool]) -> dict[str, Any]:
-    row = await directus.chat.get_chat_metadata(str(request.get("chat_id")), admin_required=True, fields=CARD_CHAT_FIELDS)
+    chat_id, owner = str(request.get("chat_id")), hashlib.sha256(user_id.encode()).hexdigest()
+    row = await directus.chat.get_chat_metadata(chat_id, admin_required=True, fields=CARD_CHAT_FIELDS)
     chat = row and {
-        "personal": is_personal_retention_chat(row, hashlib.sha256(user_id.encode()).hexdigest()),
+        "personal": is_personal_retention_chat(row, owner),
         "is_shared": row.get("is_shared"), "shared_public": row.get("shared_public"),
         "shared_with": len(row.get("shared_with_user_hashes") or [])}
+    if chat and chat["personal"] and chat["is_shared"] is False and not request.get("answer_id"):
+        newest = await directus.get_items("chats", params={
+            "filter[hashed_user_id][_eq]": owner, "filter[hashed_team_id][_null]": True, "filter[parent_id][_null]": True,
+            "filter[last_edited_overall_timestamp][_nnull]": True, "sort": "-last_edited_overall_timestamp,id",
+            "fields": "id", "limit": LOOKED_AT_CHATS}, admin_required=True, raise_on_error=True)
+        chat["newer"] = next((place for place, other in enumerate(newest) if other["id"] == chat_id), None)
     if not is_live():
         raise ConnectionError  # Nobody is left to receive it, so nothing is booked or sent.
     begun = (await service.post("/internal/v1/cards/begin", json={

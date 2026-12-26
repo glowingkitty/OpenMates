@@ -39,6 +39,7 @@ import { chatLook, messageWith } from './cards.svelte';
 import { hiddenNames, latestMessages, ownMessages, queued } from './chatContent';
 import { firstMessage, firstOf } from './firstMessage';
 import { answerPictureComing } from './newAnswerPicture';
+import { olderPictureComing, olderWanted, onOlderMade } from './olderPicture';
 import { isLater } from './answerGone';
 import { eachKept, keepPhoto, keepPicture, keepTint, keptPicture, onPhotoGone, type KeptPicture } from './pictureStore';
 
@@ -467,7 +468,8 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 		} else if (kept && 'drawn' in kept) {
 			showDrawn(kept.drawn);
 			// The picture of an app may have been stored since then.
-			if (!kept.awaits || e.running) return settle();
+			// Nor was the server asked yet for one of an answer that is only drawn from its words.
+			if (e.running || (!kept.awaits && (kept.answer || !olderWanted(chatId)))) return settle();
 		} else if (kept) {
 			setTimeout(() => {
 				if (gone() || shown.has(chatId)) return;
@@ -620,7 +622,12 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 			if (making.size > 0) return waitFor(latest.messages, newest);
 		}
 		// An answer of words has nothing of its own to show, also with a table or pages it read; what older answers found is not its picture.
-		if (newest && !(await showsItself(newest, read)) && (await waits())) return;
+		if (newest && !(await showsItself(newest, read))) {
+			if (await waits()) return;
+			// The card stays as it is until the picture of an older answer is here.
+			const older = gone() || e.running || noAnswer ? undefined : olderPictureComing(chatId, latest.messages, () => e.near.size > 0, named, nextTint(e.card, chatId));
+			if (older) lookAfter(chatId, older);
+		}
 		if (gone()) return;
 
 		const seen = new Set<string>();
@@ -802,6 +809,15 @@ onPhotoGone((chatId) => {
 	if (!e) return;
 	e.settled = null;
 	ask(e);
+});
+
+/** Cards that were settled before the server said that it makes pictures of older chats. */
+onOlderMade(() => {
+	for (const e of entries.values()) {
+		if (e.running) continue;
+		e.settled = null;
+		ask(e);
+	}
 });
 
 let listening = false;

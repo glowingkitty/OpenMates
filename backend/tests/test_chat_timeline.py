@@ -167,17 +167,19 @@ class CardStage:
         self.sent = AsyncMock(return_value=True)
         self.chat = {"id": CARD_REQUEST["chat_id"], "hashed_user_id": hashlib.sha256(CARD_USER.encode()).hexdigest(),
                      "is_shared": False, "shared_public": False}
-        self.directus = SimpleNamespace(chat=SimpleNamespace(get_chat_metadata=AsyncMock(return_value=self.chat)))
+        self.directus = SimpleNamespace(chat=SimpleNamespace(get_chat_metadata=AsyncMock(return_value=self.chat)),
+                                        get_items=AsyncMock(return_value=[{"id": CARD_REQUEST["chat_id"]}]))
         result = WIRE["finished"]["result"]
         self.model = model or AsyncMock(return_value=SimpleNamespace(
             usage=SimpleNamespace(model_dump=lambda include: result["usage"]), error_message=None,
             tool_calls_made=[SimpleNamespace(function_arguments_parsed=result["arguments"])]))
         monkeypatch.setenv("OPENMATES_TIMELINE_SERVICE_URL", "http://timeline.invalid")
         monkeypatch.setenv("OPENMATES_TIMELINE_SERVICE_TOKEN", "service-token")
+        # Before the client is replaced: the provider's library derives its own from the real one.
+        monkeypatch.setattr("backend.apps.ai.llm_providers.anthropic_client.invoke_anthropic_chat_completions", self.call)
         real = httpx.AsyncClient
         monkeypatch.setattr(chat_timeline.httpx, "AsyncClient",
                             lambda **options: real(transport=httpx.MockTransport(self.service), **options))
-        monkeypatch.setattr("backend.apps.ai.llm_providers.anthropic_client.invoke_anthropic_chat_completions", self.call)
 
     def service(self, request):
         assert request.headers["authorization"] == "Bearer service-token"
@@ -295,6 +297,24 @@ async def test_the_service_is_told_what_the_api_itself_knows(monkeypatch):
     assert stage.seen[-1][1]["chat"] is None
     assert (await stage.ask(payload="nonsense"))["request_id"] is None
     assert "model" not in stage.steps
+
+
+# contract-test: direct surface=rest_api assertions=timeline-older-chats.money.newest-only
+@pytest.mark.anyio
+async def test_the_service_is_told_how_many_chats_are_newer(monkeypatch):
+    stage = CardStage(monkeypatch, *[{"answer": {"status": "skipped", "reason": "not_newest"}}] * 3)
+    stage.directus.get_items.return_value = [{"id": "newest"}, {"id": "second"}, {"id": CARD_REQUEST["chat_id"]}]
+    await stage.ask()
+    params = stage.directus.get_items.await_args.kwargs["params"]
+    assert params["filter[hashed_user_id][_eq]"] == stage.chat["hashed_user_id"]
+    assert params["sort"].startswith("-last_edited_overall_timestamp") and params["fields"] == "id"
+    stage.directus.get_items.return_value = [{"id": "newest"}]
+    await stage.ask()
+    assert [body["chat"]["newer"] for _, body in stage.seen] == [2, None]
+    stage.directus.get_items.reset_mock()
+    await stage.ask(payload={**CARD_REQUEST, "answer_id": "dddddddd-0000-4000-8000-000000000001"})
+    stage.directus.get_items.assert_not_awaited()
+    assert "newer" not in stage.seen[-1][1]["chat"]
 
 
 # contract-test: direct surface=rest_api assertions=timeline-older-chats.money.one-retry

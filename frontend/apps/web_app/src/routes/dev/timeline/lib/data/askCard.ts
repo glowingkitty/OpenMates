@@ -136,6 +136,28 @@ export function cardsAreMade(question: Omit<CardQuestion, 'messages'> & { answer
 	return answer;
 }
 
+/**
+ * Whether the server makes cards of older chats for this account, asked without any text. Null when
+ * nobody answered, or when the answer was only about this chat, such as one that is shared. A chat that is not
+ * among the newest is refused only after the list was read, so that says yes.
+ */
+export function olderCardsAreMade(chatId: string, language: string): Promise<boolean | null> {
+	const mine = account;
+	const { signal } = running;
+	const gone = (): boolean => signal.aborted || mine !== account;
+	const turn = queue.then(async (): Promise<boolean | null> => {
+		if (gone() || !cardsSwitchedOn() || stopped || reached.has('older_chat')) return false;
+		if (allowed.has('older_chat')) return true;
+		const connection = webSocketService.getConnectionForSend();
+		if (!connection) return null;
+		const reply = await askFirst({ chatId, language, messages: [] }, connection, signal, gone);
+		if (!reply || (reply.status === 'skipped' && reply.reason === 'not_newest')) return !gone();
+		return reply.status === 'stopped' ? false : null;
+	});
+	queue = turn.catch(() => undefined);
+	return turn;
+}
+
 /** Newest first until the server's limits are reached; what is too long alone loses its end. */
 function fitting(messages: CardText[]): CardText[] {
 	const kept: CardText[] = [];

@@ -89,6 +89,7 @@ models:
       required: false
       values:
       - already_done
+      - not_newest
       - running
       - not_allowed
       - privacy_check
@@ -193,9 +194,24 @@ assertions:
   depends_on:
   - models.MoneyGuard
   - examples.money
+- id: timeline-older-chats.money.older-once
+  type: invariant
+  must: The server pays for an older chat once per account, whatever came of the call, also when a page, a reload or a second
+    device asks again or says that the result was lost. A run that broke off goes on with the chats that were not paid
+    yet. A device that cannot get a picture that was paid already gets already_done, keeps the card it has and does not
+    ask for this chat again. Only a call that never reached the provider does not count.
+  depends_on:
+  - examples.money
+- id: timeline-older-chats.money.newest-only
+  type: invariant
+  must: Only the 20 newest personal chats of an account count, without the chats that belong to another chat. The server finds
+    their order in the database for every request. Every other older chat, also one whose place is unknown, is
+    skipped with not_newest before anything is booked or sent to a model. New answers are not concerned.
+  depends_on:
+  - examples.money
 - id: timeline-older-chats.money.one-retry
   type: invariant
-  must: A chat is paid at most twice, the second time only after a failed call or when the device says the result never
+  must: A new answer is paid at most twice, the second time only after a failed call or when the device says the result never
     arrived. A call whose end is unknown counts as paid with its highest possible cost. One permission
     allows exactly one request to the provider, without an automatic repeat; normal chats keep their repeats. The call
     is finished and booked also when the connection closes in the middle.
@@ -234,7 +250,10 @@ assertions:
     answer and the web pages and news it read belong to its words, so a picture is asked for all the same, and the table is
     sent with the words, after the same check for private details. The title of a chat stands below its
     picture and never in it. The card keeps its size. The picture of a new answer is kept encrypted on the device that
-    asked for it; other devices do not have it yet. It stays while its answer is only missing on the device, as before
+    asked for it; other devices do not have it yet. An older chat is asked for when its card comes near the view and its
+    last answer has nothing of its own to show, one chat after the other. A visit that broke off goes on where it stopped. Its card stays as it is until the picture is there, and also when none comes; its title does not change.
+    A chat with a call in it, one that other chats wrote in, a hidden or locked one and one this device is not sure about
+    stay out. The picture stays while its answer is only missing on the device, as before
     a sync, and goes when the answer is really deleted.
   depends_on:
   - models.CardResult

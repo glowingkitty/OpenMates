@@ -32,7 +32,7 @@ vi.mock('@openmates/ui/src/services/preparedPrivacyForSend', () => ({
 vi.mock('../shell/environment', () => ({ usesProductionApi: h.production }));
 vi.mock('./accountScope', () => ({ onAccountChange: (forget: () => void) => void (h.accountChanged.run = forget) }));
 
-import { askCard, cardsAreMade, MAX_CHARACTERS, MAX_MESSAGES, OLDER_CHAT_PAUSE_MS, type CardQuestion } from './askCard';
+import { askCard, cardsAreMade, MAX_CHARACTERS, MAX_MESSAGES, olderCardsAreMade, OLDER_CHAT_PAUSE_MS, type CardQuestion } from './askCard';
 
 const CHAT = '11111111-1111-4111-8111-111111111111';
 const ANSWER = '22222222-2222-4222-8222-222222222222';
@@ -129,6 +129,19 @@ describe('what leaves the device', () => {
 		first = body;
 		expect(await askCard(question(), never)).toMatchObject({ reason });
 		expect(h.redact).not.toHaveBeenCalled();
+		expect(sent).toHaveLength(0);
+	});
+
+	it.each([
+		['makes them', { status: 'skipped', reason: 'no_text' }, true],
+		['makes only new answers', { status: 'stopped', reason: 'older_chats_off' }, false],
+		['makes them, but not of this one', { status: 'skipped', reason: 'not_newest' }, true],
+		['refuses this chat', { status: 'skipped', reason: 'not_allowed' }, null]
+	])('is no text when older chats are asked about and the server %s', async (_, body, made) => {
+		first = body;
+		expect(await olderCardsAreMade(CHAT, 'en')).toBe(made);
+		expect(h.send.mock.calls[0][1]).toMatchObject({ chat_id: CHAT, messages: [] });
+		expect(h.send.mock.calls[0][1]).not.toHaveProperty('answer_id');
 		expect(sent).toHaveLength(0);
 	});
 

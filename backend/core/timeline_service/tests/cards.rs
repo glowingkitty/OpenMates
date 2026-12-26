@@ -418,11 +418,20 @@ async fn a_failed_call_says_so_and_an_unknown_cost_stays_booked() {
     ] {
         let running = start(World::default(), ACCOUNT).await;
         let begun = running.begin(&wire("question")).await;
-        let answer = running.finish(&finished(&begun["call_id"], result)).await;
+        let answer = running
+            .finish(&finished(&begun["call_id"], result.clone()))
+            .await;
+        // An older chat is paid once; a new answer may be asked for once more.
         assert_eq!(
             answer["answer"],
-            json!({"status": "failed", "reason": "model", "retry": true, "left": 18})
+            json!({"status": "failed", "reason": "model", "retry": false, "left": 18})
         );
+        let mut new = wire("question");
+        new["request"]["answer_id"] = json!(ANSWER);
+        let begun = start(World::default(), ACCOUNT).await;
+        let call = begun.begin(&new).await;
+        let answer = begun.finish(&finished(&call["call_id"], result)).await;
+        assert_eq!(answer["answer"]["retry"], true);
         let settled = running.bodies(SETTLE);
         assert_eq!(
             (&settled[0]["outcome"], &settled[0]["actual_microusd"]),
@@ -491,6 +500,30 @@ async fn an_account_can_be_on_for_new_answers_only() {
     let mut answer = wire("question");
     answer["request"]["answer_id"] = json!(ANSWER);
     assert!(running.begin(&answer).await["call_id"].is_string());
+}
+
+// contract-test: direct surface=rest_api assertions=timeline-older-chats.money.newest-only
+#[tokio::test]
+async fn only_the_newest_chats_count_as_older_ones_that_may_be_paid() {
+    for (newer, handed_out) in [
+        (json!(0), true),
+        (json!(19), true),
+        (json!(20), false),
+        (Value::Null, false),
+    ] {
+        let running = start(World::default(), ACCOUNT).await;
+        let question = changed("/chat/newer", newer.clone());
+        if handed_out {
+            assert!(running.begin(&question).await["call_id"].is_string());
+            continue;
+        }
+        running.refuses(&question, "skipped", "not_newest").await;
+        assert!(running.paths().is_empty(), "nothing is booked");
+        // A new answer is never about the age of its chat.
+        let mut answer = question;
+        answer["request"]["answer_id"] = json!(ANSWER);
+        assert!(running.begin(&answer).await["call_id"].is_string());
+    }
 }
 
 // contract-test: direct surface=rest_api assertions=timeline-older-chats.money.limits-first

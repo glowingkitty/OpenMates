@@ -34,7 +34,7 @@ use crate::{
     model::{Model, Returned, prepare},
     money::{Entry, Money, Outcome, RESERVED_FOR_MINUTES},
     pace::Pace,
-    request::{CardRequest, Question, is_uuid},
+    request::{CardRequest, Chat, Question, is_uuid},
 };
 
 const MAX_BODY_BYTES: usize = 256 * 1024;
@@ -183,12 +183,15 @@ impl Cards {
         else {
             return json!({"answer": {"status": "failed", "reason": "invalid_request", "retry": false}});
         };
-        if !question.chat.is_some_and(|chat| chat.private()) {
+        let Some(chat) = question.chat.filter(Chat::private) else {
             return no("skipped", "not_allowed");
-        }
+        };
         // Before the text is asked for, so nothing is booked and nothing goes to the model.
         if request.answer_id.is_none() && !self.older_accounts.contains(&question.account_id) {
             return no("stopped", "older_chats_off");
+        }
+        if request.answer_id.is_none() && !chat.among_the_newest() {
+            return no("skipped", "not_newest");
         }
         if !self.pace.admits(&question.account_id) {
             return json!({"answer": {"status": "failed", "reason": "too_many_requests", "retry": true}});
@@ -287,7 +290,9 @@ impl Cards {
                 json!({"status": "stopped", "reason": "credits_used_up", "left": left})
             }
             None => {
-                json!({"status": "failed", "reason": "model", "retry": call.attempt == 1, "left": left})
+                // An older chat is paid once, whatever came of it.
+                let retry = call.entry.kind == "new_answer" && call.attempt == 1;
+                json!({"status": "failed", "reason": "model", "retry": retry, "left": left})
             }
         })
     }

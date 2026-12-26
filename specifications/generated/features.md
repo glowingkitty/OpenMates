@@ -89,7 +89,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | [Notifications](#notifications) | **FAIL** 15/30 | partial 8/30 |  | not run 0/30 | impl | partial 5/30 | impl | impl | on (no flag) | on (no flag) | v0.5.0-alpha |
 | [Online Documentation](#online-docs) | partial 1/9 | — |  | — | — | — | — | — | on (no flag) | on (no flag) | unreleased |
 | [OpenMates Terminal UI](#terminal-ui) | — | — |  | **FAIL** 0/14 | **FAIL** 1/11 | — | — | — | on (no flag) | on (no flag) | untagged-main |
-| [Pictures and Short Titles for Older Chats](#timeline-older-chats) | partial 1/10 | — |  | — | — | not run 0/10 | — | — | on (no flag) | on (no flag) | unverified |
+| [Pictures and Short Titles for Older Chats](#timeline-older-chats) | partial 1/12 | — |  | — | — | not run 0/12 | — | — | on (no flag) | on (no flag) | unverified |
 | [Privacy Protection (personal data placeholders)](#pii-protection) | **FAIL** 13/18 | partial 4/18 |  | partial 2/18 | **live** 1/1 | not run 0/1 | not run 0/1 | not run 0/1 | on (no flag) | on (no flag) | v0.5.0-alpha |
 | [Public Example Chats](#public-example-chats) | **FAIL** 4/9 | tested 1/1 |  | not run 0/1 | — | not run 0/2 | — | — | on (no flag) | on (no flag) | v0.8.0-alpha |
 | [Public News, Blog, Press, and Social Publications](#public-publications) | **FAIL** 1/9 | — |  | — | — | — | — | — | on (no flag) | on (no flag) | v0.19.0 |
@@ -2495,18 +2495,18 @@ Upload PDFs and read or search their content.
 
 The person's own device can ask for a picture and a short title for chats from before the timeline interface, within hard money limits and without the server keeping any text.
 
-- Specifications: [feature.timeline-older-chats](../../specifications/features/timeline-older-chats/specification.yml) (draft) · 10 assertion(s)
+- Specifications: [feature.timeline-older-chats](../../specifications/features/timeline-older-chats/specification.yml) (draft) · 12 assertion(s)
 - Flags: none · dev on (no flag) · prod on (no flag) · release unverified
 
 <details><summary>Tests per surface</summary>
 
 | Surface | Status | Assertions | Proof |
 |---|---|---|---|
-| Web | partial 1/10 | 1 pass · 0 fail · 1 not run · 8 no test | [timeline-service-container.spec.ts](../../frontend/apps/web_app/tests/timeline-service-container.spec.ts)<br>1 unit test file(s), e.g. [websocketService.test.ts](../../frontend/packages/ui/src/services/__tests__/websocketService.test.ts) |
+| Web | partial 1/12 | 1 pass · 0 fail · 1 not run · 10 no test | [timeline-service-container.spec.ts](../../frontend/apps/web_app/tests/timeline-service-container.spec.ts)<br>1 unit test file(s), e.g. [websocketService.test.ts](../../frontend/packages/ui/src/services/__tests__/websocketService.test.ts) |
 | Apple | — | — | — |
 | CLI | — | — | — |
 | TUI | — | — | — |
-| REST API | not run 0/10 | 0 pass · 0 fail · 9 not run · 1 no test | [timeline-service-container.spec.ts](../../frontend/apps/web_app/tests/timeline-service-container.spec.ts)<br>1 unit test file(s), e.g. [test_chat_timeline.py](../../backend/tests/test_chat_timeline.py) |
+| REST API | not run 0/12 | 0 pass · 0 fail · 10 not run · 2 no test | [timeline-service-container.spec.ts](../../frontend/apps/web_app/tests/timeline-service-container.spec.ts)<br>1 unit test file(s), e.g. [test_chat_timeline.py](../../backend/tests/test_chat_timeline.py) |
 | npm SDK | — | — | — |
 | PyPI SDK | — | — | — |
 

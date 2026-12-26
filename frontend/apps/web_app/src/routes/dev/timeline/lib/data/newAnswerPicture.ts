@@ -6,7 +6,7 @@
  * not have it made a second time either: that costs again (sentAnswers.ts).
  *
  * Only for a person's own ordinary chats that are not shared, and only for answers written since
- * this page was opened; older chats are asked for elsewhere, with the person's consent. Nothing is
+ * this page was opened; older ones are asked for in olderPicture.ts. Nothing is
  * kept of an answer that was deleted or changed, or that is no longer the last one, meanwhile.
  */
 import { get } from 'svelte/store';
@@ -62,7 +62,7 @@ export async function mayAsk(chatId: string): Promise<boolean> {
 }
 
 /** The answer still ends the chat, with the same words. */
-async function stillThere(chatId: string, answer: LatestMessage): Promise<boolean> {
+export async function stillThere(chatId: string, answer: LatestMessage): Promise<boolean> {
 	const { messages } = await chatDB.getMessageWindowForChat(chatId, { direction: 'latest', limit: NEWEST });
 	// A note of the app, as after a call, is no message.
 	const last = [...messages].sort((a, b) => a.created_at - b.created_at).findLast((m) => m.role !== 'system');
@@ -128,7 +128,7 @@ async function fetchAnswerPicture(chatId: string, answer: Answer, messages: Late
 }
 
 /** Checks what came back and keeps it; false when there is no picture. */
-async function keepReply(chatId: string, answer: Answer, reply: CardReply | undefined, names: (text: string) => string, tint: string): Promise<boolean> {
+export async function keepReply(chatId: string, answer: Answer, reply: CardReply | undefined, names: (text: string) => string, tint: string): Promise<boolean> {
 	if (reply?.status !== 'ready' || !reply.picture) return false;
 	const info = checkedPicture(reply.picture);
 	if (!info) {

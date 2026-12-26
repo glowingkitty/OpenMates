@@ -55,7 +55,13 @@ pub struct Chat {
     pub shared_public: Option<bool>,
     #[serde(default)]
     pub shared_with: usize,
+    /// How many of the person's own chats are newer. `None`: unknown, or older than the API looked.
+    #[serde(default)]
+    pub newer: Option<usize>,
 }
+
+/// Only this many of the newest chats of an account may get a picture as an older chat.
+const NEWEST_CHATS: usize = 20;
 
 impl Chat {
     /// Nobody but the person can read it.
@@ -65,6 +71,12 @@ impl Chat {
             && self.is_shared == Some(false)
             && self.shared_public != Some(true)
             && self.shared_with == 0
+    }
+
+    /// One of the newest chats of the person; an unknown place is none.
+    #[must_use]
+    pub fn among_the_newest(&self) -> bool {
+        self.newer.is_some_and(|newer| newer < NEWEST_CHATS)
     }
 }
 

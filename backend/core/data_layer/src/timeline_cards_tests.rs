@@ -32,7 +32,7 @@ fn totals(chats: i64, account_microusd: i64, day_microusd: i64) -> Totals {
 #[test]
 fn a_new_chat_gets_its_first_attempt() {
     assert_eq!(
-        decide(&LIMITS, 20, None, &totals(0, 0, 0), CENT, false),
+        decide(&LIMITS, 20, 2, None, &totals(0, 0, 0), CENT, false),
         Ok(1)
     );
 }
@@ -43,13 +43,24 @@ fn a_finished_chat_is_paid_again_only_when_its_result_was_lost_and_only_once() {
     let none = totals(1, CENT, CENT);
     let done = run("done", 1, false);
     assert_eq!(
-        decide(&LIMITS, 20, Some(&done), &none, CENT, false),
+        decide(&LIMITS, 20, 2, Some(&done), &none, CENT, false),
         Err(Refusal::AlreadyDone)
     );
-    assert_eq!(decide(&LIMITS, 20, Some(&done), &none, CENT, true), Ok(2));
+    assert_eq!(
+        decide(&LIMITS, 20, 2, Some(&done), &none, CENT, true),
+        Ok(2)
+    );
     for state in ["done", "failed"] {
         assert_eq!(
-            decide(&LIMITS, 20, Some(&run(state, 2, false)), &none, CENT, true),
+            decide(
+                &LIMITS,
+                20,
+                2,
+                Some(&run(state, 2, false)),
+                &none,
+                CENT,
+                true
+            ),
             Err(Refusal::AlreadyDone)
         );
     }
@@ -57,6 +68,7 @@ fn a_finished_chat_is_paid_again_only_when_its_result_was_lost_and_only_once() {
         decide(
             &LIMITS,
             20,
+            2,
             Some(&run("failed", 1, false)),
             &none,
             CENT,
@@ -64,6 +76,31 @@ fn a_finished_chat_is_paid_again_only_when_its_result_was_lost_and_only_once() {
         ),
         Ok(2)
     );
+}
+
+// contract-test: direct surface=rest_api assertions=timeline-older-chats.money.older-once
+#[test]
+fn an_older_chat_is_paid_once_whatever_came_of_it() {
+    let once = Kind::OlderChat.attempts();
+    let none = totals(1, CENT, CENT);
+    assert_eq!(decide(&LIMITS, 20, once, None, &none, CENT, false), Ok(1));
+    for (state, abandoned) in [("done", false), ("failed", false), ("running", true)] {
+        for retry in [false, true] {
+            assert_eq!(
+                decide(
+                    &LIMITS,
+                    20,
+                    once,
+                    Some(&run(state, 1, abandoned)),
+                    &none,
+                    CENT,
+                    retry
+                ),
+                Err(Refusal::AlreadyDone),
+                "{state}"
+            );
+        }
+    }
 }
 
 // contract-test: direct surface=rest_api assertions=timeline-older-chats.money.one-retry
@@ -75,6 +112,7 @@ fn a_running_chat_waits_until_its_call_counts_as_abandoned() {
             decide(
                 &LIMITS,
                 20,
+                2,
                 Some(&run("running", 1, false)),
                 &none,
                 CENT,
@@ -87,6 +125,7 @@ fn a_running_chat_waits_until_its_call_counts_as_abandoned() {
         decide(
             &LIMITS,
             20,
+            2,
             Some(&run("running", 1, true)),
             &none,
             CENT,
@@ -98,6 +137,7 @@ fn a_running_chat_waits_until_its_call_counts_as_abandoned() {
         decide(
             &LIMITS,
             20,
+            2,
             Some(&run("running", 2, true)),
             &none,
             CENT,
@@ -112,17 +152,25 @@ fn a_running_chat_waits_until_its_call_counts_as_abandoned() {
 fn the_limits_hold_to_the_last_micro_dollar() {
     let full = LIMITS.older_chats;
     assert_eq!(
-        decide(&LIMITS, 20, None, &totals(full - 1, 0, 0), CENT, false),
+        decide(&LIMITS, 20, 2, None, &totals(full - 1, 0, 0), CENT, false),
         Ok(1)
     );
     assert_eq!(
-        decide(&LIMITS, 20, None, &totals(full, 0, 0), CENT, false),
+        decide(&LIMITS, 20, 2, None, &totals(full, 0, 0), CENT, false),
         Err(Refusal::AccountLimit)
     );
     // The second attempt of a counted chat adds no chat.
     let failed = run("failed", 1, false);
     assert_eq!(
-        decide(&LIMITS, 20, Some(&failed), &totals(full, 0, 0), CENT, false),
+        decide(
+            &LIMITS,
+            20,
+            2,
+            Some(&failed),
+            &totals(full, 0, 0),
+            CENT,
+            false
+        ),
         Ok(2)
     );
     for (account, day, refusal) in [
@@ -136,12 +184,12 @@ fn the_limits_hold_to_the_last_micro_dollar() {
         (0, LIMITS.day_microusd - CENT + 1, Some(Refusal::DayLimit)),
     ] {
         assert_eq!(
-            decide(&LIMITS, 20, None, &totals(1, account, day), CENT, false).err(),
+            decide(&LIMITS, 20, 2, None, &totals(1, account, day), CENT, false).err(),
             refusal
         );
     }
     assert_eq!(
-        decide(&LIMITS, 20, None, &totals(1, 0, 0), i64::MAX, false),
+        decide(&LIMITS, 20, 2, None, &totals(1, 0, 0), i64::MAX, false),
         Err(Refusal::AccountLimit)
     );
 }
@@ -183,7 +231,7 @@ fn the_limits_are_settings_and_a_broken_one_stops_the_start() {
 fn new_answers_are_off_until_their_own_count_is_set() {
     assert_eq!(Kind::NewAnswer.limit(&LIMITS), 0);
     assert_eq!(
-        decide(&LIMITS, 0, None, &totals(0, 0, 0), CENT, false),
+        decide(&LIMITS, 0, 2, None, &totals(0, 0, 0), CENT, false),
         Err(Refusal::AccountLimit)
     );
 }

@@ -62,6 +62,7 @@ vi.mock('./chatContent', () => ({
 	queued: (run: () => Promise<unknown>) => run()
 }));
 vi.mock('./firstMessage', () => ({ firstMessage: async () => 'Hello', firstOf: (all: string[]) => all[0] ?? '' }));
+vi.mock('./olderPicture', () => ({ olderPictureComing: () => undefined, olderWanted: () => false, onOlderMade: () => undefined }));
 vi.mock('./newAnswerPicture', () => ({ answerPictureComing: () => h.coming }));
 vi.mock('./pictureStore', () => ({
 	eachKept: async () => undefined,

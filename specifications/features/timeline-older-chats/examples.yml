@@ -54,7 +54,7 @@ money:
 - id: result-got-lost
   assertion_ids:
   - timeline-older-chats.money.one-retry
-  given: The connection broke while the picture of "Kitchen quotes" was on its way.
+  given: The connection broke while the picture of a new answer in "Kitchen quotes" was on its way.
   when: The laptop asks again with retry, and later a third time.
   then: The second request gets a picture; the third is skipped with already_done.
 - id: connection-closes-in-the-middle
@@ -62,7 +62,20 @@ money:
   - timeline-older-chats.money.one-retry
   given: The model is writing the picture of "Kitchen quotes" when Alice closes her laptop.
   when: The model answers a second later.
-  then: The real cost is booked. The laptop may ask once more later.
+  then: The real cost is booked. For a new answer the laptop may ask once more later.
+- id: older-chat-is-paid-once
+  assertion_ids:
+  - timeline-older-chats.money.older-once
+  given: Alice's laptop got the pictures of five older chats, and she closed the page while the sixth was being made.
+  when: She opens the timeline again, and later on her phone.
+  then: The laptop goes on with the seventh chat. The sixth is skipped with already_done and keeps its card. The phone gets
+    already_done for all that were paid, keeps its cards and does not ask for them again.
+- id: only-the-newest-chats
+  assertion_ids:
+  - timeline-older-chats.money.newest-only
+  given: Alice has 300 chats and is on the list for older chats.
+  when: She scrolls to a chat from two years ago.
+  then: It is skipped with not_newest, nothing is booked, and its card stays as it was.
 - id: two-pages-at-once
   assertion_ids:
   - timeline-older-chats.money.limits-first
@@ -83,6 +96,13 @@ answer:
   when: Her laptop asks for it.
   then: Some seconds later the laptop gets the title "Dentist on Friday" and the data
     of one picture.
+- id: older-chats-get-their-picture-in-view
+  assertion_ids:
+  - timeline-older-chats.answer.ready
+  given: Alice's account is on the list for older chats, and her chat about water for rice is from last month.
+  when: She opens the timeline and the card comes into view.
+  then: The card first looks as before. Some seconds later it says "2 cups of water" at the same place and size. Chats
+    she did not scroll to are not sent. She closes the page in the middle, opens it again, and the rest follows.
 - id: large-words-are-the-answer
   assertion_ids:
   - timeline-older-chats.answer.ready

@@ -141,9 +141,9 @@ async fn number(url: &str, sql: &str) -> i64 {
 const DAY_TOTAL: &str =
     "SELECT coalesce(sum(committed_microusd), 0)::bigint FROM public.timeline_card_days";
 
-/// What the operator runs by hand for one account; nothing runs it by itself.
+/// What the operator runs by hand for the new answers of one account; nothing runs it by itself.
 const REPEAT: &str = "UPDATE public.timeline_card_runs SET state = 'failed', attempts = 1
-      WHERE account_id = 'ACCOUNT' AND kind = 'older_chat' AND state <> 'running'";
+      WHERE account_id = 'ACCOUNT' AND kind = 'new_answer' AND state <> 'running'";
 
 async fn start_service() -> (Service, String) {
     let base = base();
@@ -206,7 +206,7 @@ async fn start_service() -> (Service, String) {
     panic!("the service did not start");
 }
 
-// contract-test: direct surface=rest_api assertions=timeline-older-chats.money.limits-first,timeline-older-chats.money.one-retry,timeline-older-chats.privacy.nothing-kept
+// contract-test: direct surface=rest_api assertions=timeline-older-chats.money.limits-first,timeline-older-chats.money.one-retry,timeline-older-chats.money.older-once,timeline-older-chats.privacy.nothing-kept
 #[tokio::test(flavor = "multi_thread")]
 async fn older_chats_never_cost_more_than_allowed() {
     let (_service, url) = start_service().await;
@@ -227,10 +227,29 @@ async fn older_chats_never_cost_more_than_allowed() {
     assert_eq!(settle(&alice, 1, 1, "done", json!(0)).0, 409);
     assert_eq!(settle(&bob, 1, 1, "done", json!(0)).0, 409);
 
-    // A lost result is paid once more, never a third time.
-    assert_eq!(reserve(&alice, 1, 400, true), admitted(2, 2));
-    assert_eq!(settle(&alice, 1, 2, "failed", json!(100)).0, 200);
+    // An older chat is paid once, also when a device says that its result was lost.
     assert_eq!(reserve(&alice, 1, 400, true), refused("already_done", 2));
+    assert_eq!(number(&url, DAY_TOTAL).await, 100);
+    // A new answer is paid once more then, never a third time.
+    let new = |attempt: Option<i64>| {
+        let mut body = json!({"account_id": alice, "kind": "new_answer", "entry_id": chat(1)});
+        let step = if let Some(attempt) = attempt {
+            body["attempt"] = json!(attempt);
+            body["outcome"] = json!("done");
+            body["actual_microusd"] = json!(50);
+            "settle"
+        } else {
+            body["upper_bound_microusd"] = json!(400);
+            body["retry"] = json!(true);
+            "reserve"
+        };
+        send(step, &hash("token"), &body)
+    };
+    for attempt in [1, 2] {
+        assert_eq!(new(None), (200, admitted(attempt, 0)));
+        assert_eq!(new(Some(attempt)).0, 200);
+    }
+    assert_eq!(new(None), (200, refused("already_done", 0)));
 
     // Nothing was sent: the attempt, its money and its place come back.
     assert_eq!(reserve(&alice, 2, 400, false), admitted(1, 1));
@@ -247,17 +266,17 @@ async fn older_chats_never_cost_more_than_allowed() {
     assert_eq!(reserve(&alice, 3, 300, false), admitted(1, 0));
     assert_eq!(reserve(&alice, 4, 1, false), refused("account_limit", 0));
 
-    // The service died during this call: after a while it may run again, and both are paid.
+    // The service died during this call: it counts as paid and is not paid again.
     execute(
         &url,
         "UPDATE public.timeline_card_runs SET started_at = now() - interval '1 hour', held_microusd = 100
           WHERE state = 'running'; UPDATE public.timeline_card_days SET committed_microusd = 800",
     )
     .await;
-    assert_eq!(reserve(&alice, 3, 200, false), admitted(2, 0));
-    assert_eq!(number(&url, DAY_TOTAL).await, 1000);
+    assert_eq!(reserve(&alice, 3, 200, false), refused("already_done", 0));
+    assert_eq!(number(&url, DAY_TOTAL).await, 800);
 
-    // 500 are left today for everybody. Twenty requests at the same moment get exactly five places.
+    // 700 are left today for everybody. Twenty requests at the same moment get exactly seven places.
     let senders: Vec<_> = (0..20_u32)
         .map(|index| {
             let owner = account(index / 2);
@@ -273,7 +292,7 @@ async fn older_chats_never_cost_more_than_allowed() {
         .iter()
         .filter(|a| a["reason"] == "day_limit")
         .count();
-    assert_eq!((places, stopped), (5, 15), "{answers:?}");
+    assert_eq!((places, stopped), (7, 13), "{answers:?}");
     assert_eq!(number(&url, DAY_TOTAL).await, 1500);
     assert_eq!(reserve(&carol, 1, 1, false), refused("day_limit", 3));
 
@@ -301,8 +320,8 @@ async fn older_chats_never_cost_more_than_allowed() {
         twice.contains(&admitted(1, 2)) && twice.contains(&refused("running", 2)),
         "{twice:?}"
     );
-    assert_eq!(settle(&alice, 3, 2, "done", json!(50)).0, 200);
-    assert_eq!(number(&url, DAY_TOTAL).await, 1500 - 150 + 100);
+    assert_eq!(settle(&alice, 3, 1, "done", json!(50)).0, 200);
+    assert_eq!(number(&url, DAY_TOTAL).await, 1500 - 50 + 100);
 
     // A new answer has its own count and shares the money of the account.
     let answer = |number: u32, upper: i64| {
@@ -314,13 +333,17 @@ async fn older_chats_never_cost_more_than_allowed() {
     assert_eq!(answer(9, 1), (200, admitted(1, 0)));
     assert_eq!(answer(10, 1), (200, refused("account_limit", 0)));
 
-    // The operator may let one account repeat its finished chats, for results its device has lost.
+    // The operator may let one account repeat its finished answers, for results its device has lost.
     // What was paid stays counted, so the repeat ends at the same limit.
     assert_eq!(settle(&carol, 9, 1, "done", json!(100)).0, 200);
-    assert_eq!(reserve(&carol, 9, 100, false), refused("already_done", 2));
+    let finished = json!({"account_id": carol, "kind": "new_answer", "entry_id": chat(9), "attempt": 1,
+                          "outcome": "done", "actual_microusd": 1});
+    assert_eq!(send("settle", &hash("token"), &finished).0, 200);
+    assert_eq!(answer(9, 1), (200, refused("already_done", 0)));
     execute(&url, &REPEAT.replace("ACCOUNT", &carol)).await;
-    assert_eq!(reserve(&carol, 9, 900, false), refused("account_limit", 2));
-    assert_eq!(reserve(&carol, 9, 100, false), admitted(2, 2));
+    assert_eq!(answer(9, 900), (200, refused("account_limit", 0)));
+    assert_eq!(answer(9, 100), (200, admitted(2, 0)));
+    assert_eq!(reserve(&carol, 9, 1, true), refused("already_done", 2));
 
     // Deleting an account deletes its rows only, and works the same without any.
     let rows = "SELECT count(*) FROM public.timeline_card_runs";
@@ -329,7 +352,7 @@ async fn older_chats_never_cost_more_than_allowed() {
     execute(&url, &delete(bob.clone())).await;
     assert_eq!(number(&url, rows).await, before);
     execute(&url, &delete(alice.clone())).await;
-    assert_eq!(number(&url, rows).await, before - 3);
+    assert_eq!(number(&url, rows).await, before - 4);
     // Nothing is booked for an account that is gone, and an open call ends quietly.
     let gone = json!({"account_id": alice, "kind": "older_chat", "entry_id": chat(1),
                       "upper_bound_microusd": 1, "retry": false});

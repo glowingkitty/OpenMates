@@ -16636,7 +16636,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 10
+  assertions: 12
   surfaces:
     web:
       status: partial
@@ -16646,8 +16646,8 @@ features:
         passing: 1
         failing: 0
         not_run: 1
-        missing: 8
-        counted: 10
+        missing: 10
+        counted: 12
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/timeline-service-container.spec.ts
@@ -16707,9 +16707,9 @@ features:
       assertions:
         passing: 0
         failing: 0
-        not_run: 9
-        missing: 1
-        counted: 10
+        not_run: 10
+        missing: 2
+        counted: 12
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/timeline-service-container.spec.ts

@@ -101,11 +101,17 @@ impl Kind {
             Self::NewAnswer => limits.new_answers,
         }
     }
+
+    /// An older chat is paid once, also when its result was lost. A new answer may be asked for once more.
+    fn attempts(self) -> i16 {
+        match self {
+            Self::OlderChat => 1,
+            Self::NewAnswer => 2,
+        }
+    }
 }
 
-/// The first attempt and one more.
-const MAX_ATTEMPTS: i16 = 2;
-/// A call that never reported back counts as paid; after this time its chat may be asked again.
+/// A call that never reported back counts as paid; after this time it is no longer waited for.
 const ABANDONED_AFTER_SECONDS: i64 = 300;
 
 #[derive(Deserialize)]
@@ -115,7 +121,7 @@ struct Reserve {
     kind: Kind,
     entry_id: String,
     upper_bound_microusd: i64,
-    /// The device says that the finished result of this chat never reached it.
+    /// The device says that the finished result never reached it. Counts for a new answer only.
     retry: bool,
 }
 
@@ -184,10 +190,12 @@ struct Totals {
     day_microusd: i64,
 }
 
-/// Decide about one entry; `entries` is how many of its kind an account may have. Returns the number of the attempt that may run now.
+/// Decide about one entry; `entries` is how many of its kind an account may have, `attempts` how often one may be paid.
+/// Returns the number of the attempt that may run now.
 fn decide(
     limits: &Limits,
     entries: i64,
+    attempts: i16,
     run: Option<&Run>,
     totals: &Totals,
     upper: i64,
@@ -199,7 +207,7 @@ fn decide(
             if run.state == "running" && !run.abandoned {
                 return Err(Refusal::Running);
             }
-            if run.attempts >= MAX_ATTEMPTS || (run.state == "done" && !retry) {
+            if run.attempts >= attempts || (run.state == "done" && !retry) {
                 return Err(Refusal::AlreadyDone);
             }
             run.attempts + 1
@@ -308,6 +316,7 @@ async fn reserve_locked(
     let attempt = match decide(
         limits,
         entries,
+        request.kind.attempts(),
         run.as_ref(),
         &totals,
         request.upper_bound_microusd,

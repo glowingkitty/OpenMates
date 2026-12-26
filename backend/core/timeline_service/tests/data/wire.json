@@ -2,7 +2,7 @@
   "question": {
     "account_id": "bbbbbbbb-0000-4000-8000-000000000001",
     "privacy_checked": true,
-    "chat": {"personal": true, "is_shared": false, "shared_public": false, "shared_with": 0},
+    "chat": {"personal": true, "is_shared": false, "shared_public": false, "shared_with": 0, "newer": 0},
     "request": {
       "request_id": "cccccccc-0000-4000-8000-000000000001",
       "turn_id": "cccccccc-0000-4000-8000-000000000001",
