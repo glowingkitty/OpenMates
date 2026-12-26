@@ -82,8 +82,6 @@ export async function submit(content: Part[], taken: Taken): Promise<boolean> {
 }
 
 export async function startNewChat(parts: Part[]): Promise<void> {
-	let chatId = crypto.randomUUID();
-	// The app gives a visitor's chat an id of its own.
-	await sendParts(chatId, parts, { onLocalMessage: (message) => (chatId = message.chat_id as typeof chatId) });
-	nav.freshCardId = chatId;
+	// From the first moment of the card on. The app gives a visitor's chat an id of its own.
+	await sendParts(crypto.randomUUID(), parts, { onLocalMessage: (message) => (nav.freshCardId = message.chat_id) });
 }

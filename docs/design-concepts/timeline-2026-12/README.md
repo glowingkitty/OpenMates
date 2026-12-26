@@ -238,7 +238,7 @@ The reference is `first-steps/index.html` in this folder, complete and runnable.
 ### B. NOTHING IS RUNNING (chats exist)
 
 - B1. There is no "Now" section at all. "Next" and "For you" move up. The text "Nothing is running here." goes.
-- B2. "Now" exists only for what is running, needs input, or has just finished in this visit. A fresh answer stays large there until the person moves on (opens something else, asks something new, or comes back later).
+- B2. "Now" exists only for what is running, needs input, or has just finished in this visit. A fresh answer stays large there until the person moves on (opens something else, asks something new, or comes back later). A new question brings the timeline to "Now" by itself, from wherever it was asked and however (tapped suggestion, typed, spoken, plus menu, link): the view glides there in half a second, with reduced motion it is there at once (owner, 26 Dec).
 
 ### C. "FOR YOU", always, directly below "Next"
 

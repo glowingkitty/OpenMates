@@ -6,7 +6,7 @@
   chats near the top while keeping the view still.
 -->
 <script lang="ts">
-	import { onMount, tick } from 'svelte';
+	import { onMount, tick, untrack } from 'svelte';
 	import { nav, opening } from '../core/nav.svelte';
 	import Glyph from '../core/Glyph.svelte';
 	import { timeline, sectionsOf, byUrgency } from '../data/cards.svelte';
@@ -20,6 +20,7 @@
 	import { forYouCards, nextCards, summaryOf } from './parts';
 	import { starters } from '../first/starters.svelte';
 	import { jumpToHeading, nowOffset, scrollToEl, topIn } from './jump';
+	import { glideToNow } from './glide';
 	import { holdOf, nowTop, restore, type Hold } from './hold';
 	import { keepPlaces } from './keepPlaces';
 	import { scrolled } from './scrolled.svelte';
@@ -110,7 +111,7 @@
 	/** Puts a list that rests at Now back there. */
 	function rest(scroller: HTMLElement): void {
 		if (frame) measure();
-		if (!atNow || pending.at || swipe.dragging) return;
+		if (!atNow || stopGlide || pending.at || swipe.dragging) return;
 		restore({ sc: scroller, atNow, marks: [] }, lap);
 		stood = scroller.scrollTop;
 	}
@@ -177,7 +178,7 @@
 		}
 		const was = hold;
 		hold = null;
-		if (!sc || was?.sc !== sc) return;
+		if (!sc || stopGlide || was?.sc !== sc) return;
 		restore(was, lap);
 		if (was.atNow) stood = sc.scrollTop;
 		onScroll();
@@ -230,7 +231,42 @@
 	let placed = $state(false);
 	const userMoves = (): void => {
 		pending.at = null;
+		endGlide();
 	};
+
+	// --- a new question brings the view to Now, wherever it was asked from ---
+	let stopGlide: (() => void) | null = null;
+	function endGlide(): void {
+		stopGlide?.();
+		stopGlide = null;
+	}
+	function toNewCard(): void {
+		endGlide();
+		if (!sc || !placed) return;
+		if (frame) measure();
+		pending.at = null;
+		// A list that rests at Now stays there by itself.
+		if (atNow) return;
+		const scroller = sc;
+		let there = false;
+		const stop = glideToNow(scroller, () => lap, () => {
+			there = true;
+			stopGlide = null;
+			if (sc !== scroller) return;
+			atNow = true;
+			reading = false;
+			stood = scroller.scrollTop;
+			onScroll();
+		});
+		if (!there) stopGlide = stop;
+	}
+	let lastFresh = nav.freshCardId;
+	$effect(() => {
+		const id = nav.freshCardId;
+		if (id === lastFresh) return;
+		lastFresh = id;
+		if (id) untrack(toNewCard);
+	});
 	async function placeAtNow(): Promise<void> {
 		await tick();
 		placeNow();
@@ -308,6 +344,7 @@
 	}
 
 	onMount(() => () => {
+		endGlide();
 		if (frame) cancelAnimationFrame(frame);
 		if (dateTimer) clearTimeout(dateTimer);
 		scrolled.far = false;
