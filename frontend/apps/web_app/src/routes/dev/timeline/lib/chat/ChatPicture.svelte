@@ -46,7 +46,8 @@
 		if (picture) return;
 		let current = true;
 		const read = async (): Promise<void> => {
-			for (const wait of [...AGAIN_MS, 0]) {
+			for (const [reads, wait] of [...AGAIN_MS, 0].entries()) {
+				let why = 'nothing found';
 				try {
 					const found = await pictureOfEmbed(embedId, chatId);
 					if (!current) return;
@@ -56,10 +57,13 @@
 						failed = false;
 						return;
 					}
+					if (found) why = 'found without a picture';
 				} catch (error) {
 					if (!current) return;
-					console.warn('[timeline/chat] a picture of a message could not be read', error);
+					why = error instanceof Error ? error.name : 'unknown error';
 				}
+				// The cause of a broken first read is not known yet; the entry holds no id, name or content.
+				console.warn(`[timeline/chat] a picture of a message did not come: ${why}, read ${reads + 1}, ${Math.round(performance.now())} ms after the page began`);
 				if (wait) await new Promise((resolve) => setTimeout(resolve, wait));
 				if (!current) return;
 			}
