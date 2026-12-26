@@ -12,9 +12,8 @@
 	import SettingGroup from './SettingGroup.svelte';
 	import SettingRow from './SettingRow.svelte';
 	import TogetherGroup from './TogetherGroup.svelte';
-	import { openAppPage } from './appPage';
 	import { CARDS } from './cards/list';
-	import { findPage } from './pageList';
+	import { findOwnPage } from './pageList';
 	import { PAGES } from './pages/list';
 	import { openPage } from './place.svelte';
 	import { searchPages } from './searchPages';
@@ -22,7 +21,7 @@
 	import { S } from './strings';
 
 	/** A card without its page is not even started: it would read data that nobody sees. */
-	const cards = CARDS.filter(({ id }) => findPage(PAGES, id));
+	const cards = CARDS.filter(({ id }) => findOwnPage(PAGES, id));
 	let query = $state('');
 	const hits = $derived(searchPages(PAGES, query, getSettingsSearchCatalog()));
 	const username = $derived(($userProfile.username ?? '').trim());
@@ -60,11 +59,6 @@
 	</div>
 	<OwnRow />
 	{#if SHOWN.together}<TogetherGroup />{/if}
-	<SettingGroup heading={S.openMates} glyph="sp">
-		<!-- Goes with the last page that is still missing here. The address there names
-		     this page, so the browser's back returns to it. -->
-		<SettingRow glyph="gr4" title={S.others} testId="tl-set-others" onOpen={() => openAppPage()} />
-	</SettingGroup>
 {/if}
 
 <style>

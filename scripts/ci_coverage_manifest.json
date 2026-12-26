@@ -876,6 +876,7 @@
         "timeline/timeline-next.spec.ts",
         "timeline/timeline-summary.spec.ts",
         "timeline/timeline-settings.spec.ts",
+        "timeline/timeline-settings-leaf.spec.ts",
         "timeline/timeline-projects-calm.spec.ts",
         "timeline/timeline-project-many-chats.spec.ts",
         "apple-web-interface-privacy.spec.ts",

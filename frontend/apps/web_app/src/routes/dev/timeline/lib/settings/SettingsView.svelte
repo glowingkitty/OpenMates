@@ -6,6 +6,7 @@
 <script lang="ts">
 	import { setContext } from 'svelte';
 	import { loadQuery } from '../shell/urlState';
+	import LeafHost from './leaf/LeafHost.svelte';
 	import SettingsHome from './SettingsHome.svelte';
 	import { findPage } from './pageList';
 	import { PAGES } from './pages/list';
@@ -39,11 +40,15 @@
 		{#key page.id}
 			<div class="tl-set page" data-testid="tl-settings-page" data-page={page.id}>
 				<div class="in">
+					{#if page.leaf}
+						<LeafHost route={page.id} />
+					{:else}
 					{#await page.load() then { default: Page }}
 						<Page />
 					{:catch error}
 						<p role="alert" data-testid="tl-settings-page-error">{S.pageFailed(String(error))}</p>
 					{/await}
+					{/if}
 				</div>
 			</div>
 		{/key}

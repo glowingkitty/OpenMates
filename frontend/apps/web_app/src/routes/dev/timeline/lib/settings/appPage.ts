@@ -1,9 +1,11 @@
 /**
- * Opens a page of the current app's settings for everything that is not built here. The address of
- * the page the person leaves names it, so the browser's back returns to it.
+ * Opens a page of Settings that is not one of the new design's own pages by name, as the current app
+ * calls it (`settingsRoutes.ts`, e.g. `billing/invoices`). It is drawn in the new frame
+ * (`leaf/LeafHost.svelte`) and back returns to the page it was opened from.
  */
+import { openPage } from './place.svelte';
 
-/** `route` as in the app's settingsRoutes, for example `billing/invoices`; without it the start page. */
+/** `route` as in the app's settingsRoutes; without it the start page. */
 export function openAppPage(route = ''): void {
-	location.assign(route ? `/#settings/${route}` : '/#settings');
+	openPage(route);
 }

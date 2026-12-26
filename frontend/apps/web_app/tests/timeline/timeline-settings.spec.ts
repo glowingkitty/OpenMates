@@ -139,18 +139,15 @@ test('timeline: Settings opens from the picture, saves for real and says when it
 		await expect(rough).toBeEnabled();
 	});
 
-	await test.step('only "All other settings" leads into the current app', async () => {
+	await test.step('pages not yet drawn in the new design open in the new frame, never in the current app', async () => {
 		const away = /^tl-set-(hide-(name|address|birthday|custom)|delete-chats|logs|policy|teams|mates|shared|projects)$/;
 		await expect(page.getByTestId(away)).toHaveCount(0);
-		// A page that is not whole here yet has no address, no card and no hit: the start page stands there.
-		for (const hidden of ['account', 'settings_memories', 'apps']) {
-			await openTimeline(page, `view=settings&set=${hidden}`, 'tl-settings');
-			await expect(page.getByTestId('tl-set-search')).toBeVisible();
-			await expect(page.getByTestId('tl-settings-page')).toHaveCount(0);
-			await expect(page.getByTestId(away)).toHaveCount(0);
+		for (const open of ['account', 'settings_memories', 'apps']) {
+			await openTimeline(page, `view=settings&set=${open}`, 'tl-settings');
+			await expect(page.getByTestId('tl-settings-page')).toHaveAttribute('data-page', open);
+			await expect(page.getByTestId('tl-settings-leaf')).toBeVisible();
+			await expect(page.getByTestId('settings-menu')).toHaveCount(0);
 		}
-		await page.getByTestId('tl-set-search').fill('passkey');
-		await expect(page.getByTestId('tl-set-search-none')).toBeVisible();
 	});
 
 	await test.step('dark mode applies at once and stays', async () => {
@@ -181,12 +178,12 @@ test('timeline: Settings opens from the picture, saves for real and says when it
 		await expect(page.getByTestId('tl-set-followup-switch')).not.toBeChecked();
 	});
 
-	await test.step('all other settings open in the current app, and back returns to Settings here', async () => {
-		await openTimeline(page, 'view=settings', 'tl-settings');
-		await page.getByTestId('tl-set-others').click();
-		await expect(page.getByTestId('settings-menu')).toBeVisible({ timeout: 60_000 });
-		await page.goBack();
-		await expect(page.getByTestId('tl-set-search')).toBeVisible({ timeout: 60_000 });
+	await test.step('a page of the current app opens in the new frame, and back returns to Settings here', async () => {
+		await openTimeline(page, 'view=settings&set=privacy/share-debug-logs', 'tl-settings');
+		await expect(page.getByTestId('tl-settings-leaf')).toBeVisible({ timeout: 60_000 });
+		await expect(page.getByTestId('tl-settings-leaf-none')).toHaveCount(0);
+		await expect(page.getByTestId('settings-menu')).toHaveCount(0);
+		await expect(page.getByTestId('tl-set-others')).toHaveCount(0);
 	});
 
 	await test.step('the account gets a name and everyday chats, for the pictures', async () => {

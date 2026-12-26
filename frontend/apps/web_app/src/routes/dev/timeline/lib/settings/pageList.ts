@@ -8,6 +8,8 @@
  * Each owner adds entries to the list of their own file under `pages/`; this file joins them.
  */
 import type { Component } from 'svelte';
+import { parentRoute } from './leaf/leafRoutes';
+import { titleOf } from './leaf/leafTitles';
 
 export interface SettingsPage {
 	/** Address, e.g. `privacy/hide-personal-data`. */
@@ -20,11 +22,24 @@ export interface SettingsPage {
 	/** Other addresses that open the same page (old links). */
 	also?: readonly string[];
 	load: () => Promise<{ default: Component }>;
+	/** A page of the current app drawn in the new frame (`leaf/LeafHost.svelte`). */
+	leaf?: boolean;
 }
 
 /** The one page for an address, also for an old one. */
 export function findPage(pages: readonly SettingsPage[], id: string): SettingsPage | undefined {
+	return findOwnPage(pages, id) ?? leafPageOf(id);
+}
+
+/** Only the pages built in the new design (no frame page): what the start page and its cards may show. */
+export function findOwnPage(pages: readonly SettingsPage[], id: string): SettingsPage | undefined {
 	return pages.find((page) => page.id === id) ?? pages.find((page) => page.also?.includes(id));
+}
+
+/** Any other address of the current app: its page is drawn by `LeafHost`, back goes one level up. */
+function leafPageOf(id: string): SettingsPage | undefined {
+	if (!id) return undefined;
+	return { id, title: titleOf(id), glyph: 'zbr', parent: parentRoute(id), leaf: true, load: () => import('./leaf/LeafHost.svelte') as unknown as ReturnType<SettingsPage['load']> };
 }
 
 /** The pages from the start page down to this one; back goes along it, last entry first. */

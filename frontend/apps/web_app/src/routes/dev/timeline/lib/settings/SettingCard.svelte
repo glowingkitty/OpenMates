@@ -6,13 +6,13 @@
 <script lang="ts">
 	import { getContext, type Snippet } from 'svelte';
 	import Glyph from '../core/Glyph.svelte';
-	import { findPage } from './pageList';
+	import { findOwnPage } from './pageList';
 	import { PAGES } from './pages/list';
 	import { openPage } from './place.svelte';
 
 	let { id, line, tint, picture }: { id: string; /** Ground of the picture; none = like a card. */ tint?: string; /** Empty when the state is not known. */ line?: string; picture: Snippet } = $props();
 
-	const page = $derived(findPage(PAGES, id));
+	const page = $derived(findOwnPage(PAGES, id));
 	const shown = getContext<(() => string | undefined) | undefined>('tl-settings-shown');
 	const current = $derived(shown?.() === id);
 </script>

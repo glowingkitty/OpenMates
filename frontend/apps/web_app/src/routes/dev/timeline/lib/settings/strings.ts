@@ -7,7 +7,7 @@ export const S = {
 	pageFailed: (reason: string) => `This page could not be opened: ${reason}`,
 	silent: 'Silent',
 	openMates: 'OpenMates',
-	others: 'All other settings',
+	pageNotHere: 'This page is not available for you.',
 	cards: {
 		ai: { title: 'AI', auto: 'Models are chosen for you', own: 'You chose the models' },
 		look: { title: 'Look', auto: 'Follows your device', light: 'Always light', dark: 'Always dark' }
