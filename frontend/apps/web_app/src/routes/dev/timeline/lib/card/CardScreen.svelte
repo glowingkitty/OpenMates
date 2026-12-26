@@ -410,7 +410,7 @@
 	let overlay = $state<EmbedOverlay>();
 	let article = $state<ArticleOverlay>();
 	function onKey(e: KeyboardEvent): void {
-		if (e.key !== 'Escape' || !open || nav.typing || e.defaultPrevented) return;
+		if (e.key !== 'Escape' || !open || nav.drawer || nav.typing || e.defaultPrevented) return;
 		if (closeSheet() || article?.close() || overlay?.close()) {
 			// The view inside listens for Escape as well; one press goes one step back.
 			e.preventDefault();
@@ -559,6 +559,7 @@
 			title={card.title}
 			{icon}
 			{onReport}
+			listening={!nav.drawer}
 		/>
 		<ArticleOverlay bind:this={article} cardId={card.id} hasChat={!!thread.chat} {onReport} />
 		{#if !session.confirmed}<!-- as the menu -->

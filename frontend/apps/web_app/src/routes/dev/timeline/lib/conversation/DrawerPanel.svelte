@@ -4,7 +4,7 @@
   cubic-bezier(.2,.8,.2,1), down .35 s (View Transition `talk`). Everything the user said or
   typed and every answer, across calls and days; the last answer is the largest, with
   "In this answer" (max 3 cards) and "Say it again". Mounted by
-  ConversationDrawer while `nav.drawer`; takes no props.
+  ConversationDrawer while `nav.drawer`; `bottom` tells it where the bar begins.
 -->
 <script lang="ts">
 	import { get } from 'svelte/store';
@@ -12,6 +12,7 @@
 	import { assistantSpeechController } from '@openmates/ui/src/services/assistantSpeechController';
 	import { replayLastAnswer } from '@openmates/ui/src/services/voiceCallWaiting';
 	import { localChatTitle } from '@openmates/ui/src/services/chatOrchestrationNavigation';
+	import { openResultMenu } from '../chat/resultMenu.svelte';
 	import Glyph from '../core/Glyph.svelte';
 	import { glide, nav, openCard, go } from '../core/nav.svelte';
 	import {
@@ -26,7 +27,8 @@
 	import { S } from './strings';
 
 	let list: HTMLDivElement | undefined = $state();
-	let bottom = $state(150);
+	/** Height of the bar below; the drawer, and a result opened from it, end above it. */
+	let { bottom = $bindable(150) }: { bottom?: number } = $props();
 	let titles = $state<Record<string, string | null>>({});
 	let sayError = $state<string | null>(null);
 
@@ -75,7 +77,7 @@
 	$effect(() => {
 		void inCall;
 		const el = document.querySelector<HTMLElement>(
-			'[data-testid="tl-call-bar"], [data-testid="tl-input-bar"], [data-testid="tl-bottom"]'
+			'[data-testid="tl-call-bar"], [data-testid="tl-bottom"]'
 		);
 		if (!el) return;
 		const measure = () => (bottom = el.offsetHeight - (inCall ? 26 : 0));
@@ -144,7 +146,7 @@
 			{:else if item.kind === 'user'}
 				<div class="me" class:files={item.withFiles} data-testid="tl-conversation-user">
 					{#if item.withFiles}
-						<ReadOnlyMessage content={item.markdown} role="user" chatId={conversation.chatId ?? ''} selectable />
+						<ReadOnlyMessage content={item.markdown} role="user" chatId={conversation.chatId ?? ''} selectable on:message-embed-click={(e) => openResultMenu(e.detail, item.id)} />
 					{:else}{item.text}{/if}
 				</div>
 			{:else if item.kind === 'switch'}
@@ -155,7 +157,7 @@
 				{@const isLast = item === last && !live}
 				<div class="tka" class:last={isLast} data-testid="tl-conversation-answer" data-last={isLast}>
 					{#if item.rich}
-						<div class="rich"><ReadOnlyMessage content={item.markdown} role="assistant" chatId={conversation.chatId ?? ''} selectable /></div>
+						<div class="rich"><ReadOnlyMessage content={item.markdown} role="assistant" chatId={conversation.chatId ?? ''} selectable on:message-embed-click={(e) => openResultMenu(e.detail, item.id)} /></div>
 					{:else}<p>{item.text}</p>{/if}
 					{#if item.cards.length}
 						<small class="tkl">{S.inThisAnswer}</small>

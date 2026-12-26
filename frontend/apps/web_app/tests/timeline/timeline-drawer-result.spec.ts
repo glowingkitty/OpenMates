@@ -1,9 +1,9 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Playwright specs share CommonJS helpers. */
 // proof-audio: not_required reason=opening a stored result, no sound is played or recorded
 /**
- * A result that is the whole answer opens from the drawer while no card is open (beside words
- * the drawer shows only the words), and every way back goes one step: out of the result, then
- * out of the drawer.
+ * A result that is the whole answer opens from the drawer, with and without a card open below
+ * (beside words the drawer shows only the words); its "..." opens the app's menu; and every way
+ * back goes one step: out of the menu or the result, then out of the drawer, then out of the card.
  * The chats are stored by a client; only the first words use a committed reply fixture.
  */
 import type { Page, TestInfo } from '@playwright/test';
@@ -68,7 +68,24 @@ test('a result in the conversation opens from the drawer and closes back to it',
 		await expect(full.getByTestId('tl-page-title')).toHaveText(TITLE, { timeout: 30_000 });
 		// A real click has to reach it: nothing, not even the drawer, lies on top.
 		await full.getByTestId('tl-full-title').click({ trial: true });
+		// At its lower end as well: the result ends above the bar with the three buttons.
+		await glideOver(page);
+		await full.getByTestId('tl-page-go').click({ trial: true });
+		const bar = page.getByTestId('tl-bar');
+		await expect(bar).toBeVisible();
+		const seen = (el: HTMLElement): string => getComputedStyle(el).backgroundColor;
+		expect(['rgba(0, 0, 0, 0)', await full.evaluate(seen)], 'the bar shows no strip of its own').toContain(await bar.evaluate(seen));
 	};
+
+	// playwright-determinism: allow -- the current app's menu has no test id, and it stays as it is.
+	const menu = page.locator('.menu-container.show');
+	const openMenu = async (): Promise<void> => {
+		await glideOver(page);
+		await preview.hover();
+		await preview.getByTestId('result-preview-more').click();
+		await expect(menu).toBeVisible();
+	};
+	await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(page.url()).origin });
 
 	for (const device of [...DEVICES, IPAD]) {
 		await test.step(device.name, async () => {
@@ -93,6 +110,38 @@ test('a result in the conversation opens from the drawer and closes back to it',
 			await expect(page.getByTestId('tl-card-screen')).toHaveAttribute('data-card-id', started.id);
 			await glideOver(page);
 			await expect(full, 'the card does not open the result by itself').toHaveCount(0);
+
+			// The same with the card open below: the drawer answers, and the card stays for last.
+			const card = page.getByTestId('tl-card-screen');
+			await page.getByTestId('tl-conversation-handle').click();
+			await openResult();
+			await picture(page, testInfo, `result-over-card-${device.name}`);
+			await page.keyboard.press('Escape');
+			await expect(full).toHaveCount(0);
+			await expect(drawer).toBeVisible();
+
+			await openMenu();
+			await picture(page, testInfo, `result-menu-${device.name}`);
+			await page.keyboard.press('Escape');
+			await expect(menu, 'the first step back closes only the menu').toHaveCount(0);
+			await expect(drawer).toBeVisible();
+			await openMenu();
+			await menu.getByRole('button', { name: 'Copy', exact: true }).click();
+			await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toMatch(TITLE);
+			await expect(menu).toHaveCount(0);
+			await openMenu();
+			await menu.getByRole('button', { name: 'View', exact: true }).click();
+			await expect(full, 'View opens it once').toHaveCount(1, { timeout: 30_000 });
+			await expect(full.getByTestId('tl-page-title')).toHaveText(TITLE, { timeout: 30_000 });
+			await full.getByTestId('tl-full-back').click();
+			await expect(full).toHaveCount(0);
+
+			await page.keyboard.press('Escape');
+			await expect(drawer, 'then the conversation closes').toHaveCount(0);
+			await expect(card, 'the card is still open').toHaveAttribute('data-card-id', started.id);
+			await glideOver(page);
+			await page.keyboard.press('Escape');
+			await expect(card, 'and closes last').toHaveCount(0);
 		});
 	}
 });
