@@ -92749,7 +92749,7 @@ assertions:
       surface: gui.web
     - &id11559
       path: frontend/apps/web_app/tests/settings-buy-credits-stripe-eu.spec.ts
-      line: 91
+      line: 104
       name: 'settings buy credits: completes full Stripe (EU card) purchase flow'
       surface: gui.web
     - &id11560
@@ -95412,7 +95412,7 @@ assertions:
       surface: gui.web
     - &id11922
       path: frontend/apps/web_app/tests/settings-buy-credits-stripe-eu.spec.ts
-      line: 91
+      line: 104
       name: 'settings buy credits: completes full Stripe (EU card) purchase flow'
       surface: gui.web
     - &id11923
@@ -95971,7 +95971,7 @@ assertions:
       surface: gui.web
     - &id11964
       path: frontend/apps/web_app/tests/settings-buy-credits-stripe-eu.spec.ts
-      line: 91
+      line: 104
       name: 'settings buy credits: completes full Stripe (EU card) purchase flow'
       surface: gui.web
     - &id11965

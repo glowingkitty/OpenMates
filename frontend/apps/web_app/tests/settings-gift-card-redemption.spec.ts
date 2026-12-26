@@ -70,6 +70,9 @@ test('settings gift cards: seeded code redeems through real payment API', async 
 
 	const redeemButton = page.getByTestId('gift-card-redeem-submit');
 	await expect(redeemButton).toBeEnabled({ timeout: 10000 });
+	// The new credits change the profile while this page is open. The page must stay as it is and
+	// tell the result; it was once built anew by every change of the profile and lost what was typed.
+	const told = settingsPage.getByText(/redeemed successfully/i).first().waitFor({ state: 'visible', timeout: 45000 }).then(() => true, () => false);
 	await redeemButton.click();
 
 	await expect.poll(() => redemptionResponses.length, { timeout: 30000 }).toBeGreaterThan(0);
@@ -83,6 +86,7 @@ test('settings gift cards: seeded code redeems through real payment API', async 
 		credits_added: redemption?.payload?.credits_added
 	});
 
+	expect(await told, 'the page stays open and says that the code was redeemed').toBe(true);
 	await expectSettingsPage(page, 'billing/gift-cards/redeemed', 15000);
 	const redeemedCardRow = settingsPage.getByTestId('redeemed-gift-card-row').filter({ hasText: SEEDED_GIFT_CARD_CODE });
 	await expect(redeemedCardRow).toBeVisible({ timeout: 15000 });

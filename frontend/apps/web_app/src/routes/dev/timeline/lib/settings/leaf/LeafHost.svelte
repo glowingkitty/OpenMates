@@ -30,9 +30,11 @@
 		admin: $userProfile.is_admin === true
 	});
 
+	/** Only the answer counts: the profile changes often (credits, sync), and the page must not be built anew then. */
+	const may = $derived(leafAllowed(route, person));
+
 	$effect(() => {
 		const wanted = route;
-		const may = leafAllowed(wanted, person);
 		if (!may) {
 			phase = 'closed';
 			return;
