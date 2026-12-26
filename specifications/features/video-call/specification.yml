@@ -1,6 +1,6 @@
 schema_version: 1
 id: feature.video-call
-version: 32
+version: 33
 status: draft
 title: Chat-bound Voice And Video Calls
 summary: Voxtral transcription and AssemblyAI TTS-1 speech with ElevenLabs fallback connect authenticated web and supported Apple calls to the existing encrypted chat pre/main/post
@@ -752,6 +752,18 @@ assertions:
     intent of none, wait, resume or repeat for a request to hold, a return, or a repeat of the last answer. A low-confidence
     or unknown answer is unsure and none; a timeout or outage fails open like a finished turn and never blocks it.
     When the user starts speaking again the assistant's speech stops at once.
+  depends_on:
+  - examples.complete_turn
+- id: video-call.audio.continued-sentence
+  type: behavior
+  must: >-
+    When the user speaks again within 8 seconds of a finished sentence, a second bounded check beside the pause
+    check judges by meaning whether the new words correct, narrow, complete or take back that sentence. If they
+    do, the turn waits up to one further second once, so that a correction spoken in several short parts stays
+    one message, and its final transcript names the message it belongs to in `continues_message_id`. A client
+    that sorts spoken sentences into chats keeps such a message with the named one. Every message keeps exactly
+    the spoken words. A request of its own, a low-confidence answer, a timeout or an outage is not linked and
+    does not wait longer.
   depends_on:
   - examples.complete_turn
 - id: video-call.sounds.ambient-skill-loop

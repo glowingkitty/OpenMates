@@ -1,5 +1,5 @@
 schema_version: 1
-specification: feature.video-call@32
+specification: feature.video-call@33
 authenticated_playback_socket:
 - id: two-tabs-one-call
   given: Maya is signed in to two browser tabs with the same session and starts a voice call in the first tab.

@@ -225,6 +225,7 @@ async def runtime(monkeypatch):
     monkeypatch.setattr(route, "issue_message_id", issue)
     monkeypatch.setattr(route, "finalize_active_call", finalize)
     monkeypatch.setattr(route, "_complete", complete)
+    monkeypatch.setattr(route, "_continues", AsyncMock(return_value=False))
     # Spawned-chat interpretation needs Redis and is covered by
     # test_voice_call_orchestration_gate.py; these tests stub it to stay in memory.
     monkeypatch.setattr(route, "CallInterpretationGate", QuietInterpretationGate)
@@ -777,6 +778,54 @@ async def test_uncertain_decision_submits_once_after_continued_silence(runtime, 
     assert [event["text"] for event in final] == ["What is the weather in Berlin"]
     assert final[0]["message_id"] == pending["message_id"]
     assert checks == ["What is the weather in Berlin"] and len(runtime.issued) == 1
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.audio.continued-sentence
+async def test_correction_in_parts_names_the_sentence_it_belongs_to(runtime, monkeypatch):
+    judged = []
+
+    async def continues(text, previous, _socket):
+        judged.append((previous, text))
+        return True
+
+    monkeypatch.setattr(route, "_continues", continues)
+    monkeypatch.setattr(route, "CONTINUED_SPEECH_SILENCE_SECONDS", 0.4)
+    socket, provider, _ = await runtime.start()
+    await _say(provider, "How often should I water the parsley?")
+    first = (await socket.until(lambda _: socket.finals()))[0]
+    assert "continues_message_id" not in first and not judged
+    # The parts of the correction arrive with a pause between them and stay one message.
+    await _say(provider, "No. Wait. I mean the mint.")
+    await asyncio.sleep(0.2)
+    assert len(socket.finals()) == 1
+    await _say(provider, "Not the parsley.")
+    await socket.until(lambda _: len(socket.finals()) == 2)
+    second = socket.finals()[1]
+    assert second["text"] == "No. Wait. I mean the mint. Not the parsley."
+    assert second["continues_message_id"] == first["message_id"] and len(runtime.issued) == 2
+    assert judged[-1] == ("How often should I water the parsley?", second["text"])
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.audio.continued-sentence
+async def test_new_question_after_a_finished_one_neither_waits_nor_is_linked(runtime, monkeypatch):
+    monkeypatch.setattr(route, "CONTINUED_SPEECH_SILENCE_SECONDS", 30)
+    socket, provider, _ = await runtime.start()
+    await _say(provider, "How often should I water the parsley?")
+    await socket.until(lambda _: socket.finals())
+    await _say(provider, "What is the capital of Peru?")
+    await socket.until(lambda _: len(socket.finals()) == 2)
+    assert all("continues_message_id" not in event for event in socket.finals())
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.audio.continued-sentence
+async def test_failed_relation_check_leaves_an_ordinary_turn(runtime, monkeypatch):
+    monkeypatch.setattr(route, "_continues", AsyncMock(side_effect=KeyError("answer")))
+    socket, provider, _ = await runtime.start()
+    await _say(provider, "How often should I water the parsley?")
+    await socket.until(lambda _: socket.finals())
+    await _say(provider, "I mean the mint.")
+    await socket.until(lambda _: len(socket.finals()) == 2)
+    assert "continues_message_id" not in socket.finals()[1]
 
 
 # contract-test: supporting surface=gui.web assertions=video-call.audio.complete-turn-admission

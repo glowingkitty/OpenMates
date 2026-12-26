@@ -57,7 +57,7 @@ from backend.shared.providers.voxtral_voice import (
     VOXTRAL_VOICE_MODEL, VoxtralVoiceSession,
 )
 from backend.shared.python_utils.voice_pause_decision import (
-    PAUSE_WAIT_SECONDS, PauseDecision, as_pause_decision, classify_voice_pause,
+    PAUSE_WAIT_SECONDS, PauseDecision, as_pause_decision, classify_voice_pause, continues_previous_speech,
     instant_feedback_enabled, voice_feedback_key,
 )
 from backend.shared.python_utils.voice_call_intent import is_prerecorded_clip_echo
@@ -101,6 +101,10 @@ MAX_TEXT_IDENTITIES = 2048
 UNCERTAIN_SILENCE_FALLBACK_SECONDS = PAUSE_WAIT_SECONDS["unsure"]
 # A "still thinking" verdict submits after this much further silence.
 STILL_THINKING_SILENCE_SECONDS = PAUSE_WAIT_SECONDS["still_thinking"]
+# Speech this soon after a finished sentence may still belong to it.
+CONTINUED_SPEECH_WINDOW_SECONDS = 8.0
+# People correct themselves in several short parts; only such a part waits this much longer.
+CONTINUED_SPEECH_SILENCE_SECONDS = 1.0
 # Hard overall deadline of the "done talking?" check after turn.end. A miss or
 # provider outage counts as complete (logged), so the check cannot block a turn.
 COMPLETION_CHECK_DEADLINE_SECONDS = 0.6  # transport budget; the model call itself targets 0.25s
@@ -516,6 +520,11 @@ class _SpeechTurn:
     held: bool = False
     # The turn this one goes on from, closed at the length limit in the middle of speech.
     continues_from: str | None = None
+    # The sentence finished just before, and whether these words correct or continue it.
+    previous: tuple[str, str] | None = None
+    relation: asyncio.Task[bool] | None = None
+    continued_wait: bool = False
+    continues_message_id: str | None = None
 
 
 async def _classify(text: str, assistant_text: str, websocket: WebSocket, language: str,
@@ -567,6 +576,13 @@ async def _complete(text: str, websocket: WebSocket, timeout: float = COMPLETION
     except Exception as exc:
         logger.warning("VOICE_COMPLETION_CHECK unavailable category=%s", type(exc).__name__)
         return as_pause_decision("unavailable")
+
+
+async def _continues(text: str, previous: str, websocket: WebSocket) -> bool:
+    """Judge, beside the completion gate, whether the words belong to the sentence before."""
+    if isolated_voice_fixture_enabled():
+        return False
+    return await continues_previous_speech(text, previous, websocket.app.state.secrets_manager)
 
 
 async def _prewarm_completion() -> None:
@@ -665,6 +681,8 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
     opening_drafts: dict[str, tuple[str, asyncio.Task[VoiceOpening | None]]] = {}
     opening_jobs: set[asyncio.Task[Any]] = set()
     current: _SpeechTurn | None = None
+    # Identity, words and time of the latest finished spoken turn.
+    last_finished: tuple[str, str, float] | None = None
     local_endpoint_bytes: int | None = None
     verified_quiet_frame: int | None = None
     closed_local_turn = False
@@ -770,6 +788,8 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                            assistant["text"], bool(assistant["speaking"] or assistant["generating"]),
                            assistant_task_id=assistant["assistant_task_id"],
                            assistant_speaking=bool(assistant["speaking"]), clip_text=clip_text or echo_reference())
+        if last_finished is not None and time.monotonic() - last_finished[2] <= CONTINUED_SPEECH_WINDOW_SECONDS:
+            turn.previous = last_finished[:2]
         turns[message_id] = turn
         return turn
 
@@ -920,7 +940,9 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
         await send({"type": "transcript", "role": "user", "call_id": call_id,
                     "message_id": turn.message_id, "user_message_id": turn.message_id,
                     "turn_id": turn.message_id, "created_at": turn.created_at,
-                    "text": turn.text, "final": final, "interrupted": False})
+                    "text": turn.text, "final": final, "interrupted": False,
+                    **({"continues_message_id": turn.continues_message_id}
+                       if final and turn.continues_message_id is not None else {})})
         if final:
             await settle_cleanup()
 
@@ -1019,6 +1041,9 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
             # A cancelled decision never settled this text revision. A later
             # stable endpoint may retry it even when STT added no new words.
             turn.completion_text = ""
+        if turn.relation is not None:
+            turn.relation.cancel()
+            turn.relation = None
         # Resumed speech revokes a silence fallback and earns a fresh retry.
         turn.submit_on_silence = False
         turn.completion_retried = False
@@ -1040,6 +1065,11 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
         turn.completion = asyncio.create_task(check)
         completion_tasks.add(turn.completion)
         turn.completion.add_done_callback(lambda task: completion_finished(task, timeline))
+        if turn.previous is not None and turn.continues_from is None:
+            if turn.relation is not None:
+                turn.relation.cancel()
+            turn.relation = asyncio.create_task(_continues(text, turn.previous[1], websocket))
+            turn.relation.add_done_callback(lambda task: task.cancelled() or task.exception())
 
     def schedule_endpoint(turn: _SpeechTurn, now: float, *, local: bool, drained: bool = False) -> None:
         if local and (turn.deadline is not None or turn.submit_on_silence):
@@ -1068,7 +1098,7 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
             turn_timeline.mark("voice_pause_check_end", **timeline)
 
     async def finish_ready_turns(now: float) -> None:
-        nonlocal current, closed_local_turn
+        nonlocal current, closed_local_turn, last_finished
         from backend.shared.python_utils.voice_call_intent import (
             assistant_question_pending, is_explicit_voice_stop, is_listener_acknowledgement, is_microphone_recapture)
         for turn in list(turns.values()):
@@ -1122,7 +1152,7 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                         if turn.completion_text != text:
                             start_completion(turn, text)
                         continue
-                    if not turn.completion.done():
+                    if not turn.completion.done() or (turn.relation is not None and not turn.relation.done()):
                         continue
                     decision = as_pause_decision(turn.completion.result())
                     verdict = decision.completion
@@ -1165,6 +1195,15 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                                 "reason": "incomplete" if verdict == "incomplete" or (
                                     decision is not None and decision.verdict == "wait") else "uncertain"})
                     continue
+                if turn.relation is not None and intent == "none" and turn.previous is not None:
+                    relation, turn.relation = turn.relation, None
+                    related = (relation.done() and not relation.cancelled() and relation.exception() is None
+                               and relation.result())
+                    turn.continues_message_id = turn.previous[0] if related else None
+                    if related and decision is not None and not turn.continued_wait:
+                        turn.continued_wait = turn.submit_on_silence = True
+                        turn.deadline = now + CONTINUED_SPEECH_SILENCE_SECONDS
+                        continue
                 if intent == "wait" and turn.assistant_active:
                     await interrupt(turn, "waiting")
                 clip = None
@@ -1192,6 +1231,7 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                     turn.text = text
                     feedback = prepare_voice_feedback(turn, decision) if feedback_enabled else None
                     await transcript(turn, final=True, feedback=feedback)
+                    last_finished = (turn.message_id, turn.text, time.monotonic())
             if reason is not None:
                 discard_opening(turn)
                 # No transcript text is logged; the reason makes discards diagnosable.

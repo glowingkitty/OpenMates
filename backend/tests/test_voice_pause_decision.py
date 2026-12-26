@@ -157,3 +157,22 @@ async def test_playback_control_uses_same_bounded_decision_only_when_requested()
     assert "pause_playback" in request["questions"]["intent"]["criteria"]
     assert set(request["questions"]) == {"verdict", "intent"}
     assert decision.intent == "pause_playback"
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.audio.continued-sentence
+@pytest.mark.parametrize("choice,confidence,expected", [("same", .95, True), ("same", .4, False), ("new", .95, False)])
+async def test_only_a_confident_answer_joins_two_sentences(choice, confidence, expected):
+    reply = DecisionResponse(model="jev", answers={"continues": answer(choice, confidence)})
+    with patch(f"{MODULE}.JevDecisionClient") as client:
+        client.return_value.evaluate = AsyncMock(return_value=reply)
+        assert await vpd.continues_previous_speech("I mean the mint.", "Water the parsley?", None) is expected
+        request = client.return_value.evaluate.call_args.kwargs
+    assert request["state"] == {"previous": "Water the parsley?", "speech": "I mean the mint."}
+    assert set(request["questions"]) == {"continues"}
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.audio.continued-sentence
+async def test_unavailable_relation_check_joins_nothing():
+    with patch(f"{MODULE}.JevDecisionClient") as client:
+        client.return_value.evaluate = AsyncMock(side_effect=RuntimeError("PRIVATE"))
+        assert await vpd.continues_previous_speech("I mean the mint.", "Water the parsley?", None) is False
