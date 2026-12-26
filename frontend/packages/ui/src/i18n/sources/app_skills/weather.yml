@@ -1,0 +1,144 @@
+forecast:
+  context: Skill name for forecast in Weather app
+  en: Get forecast
+  de: Vorhersage abrufen
+  zh: 预报
+  es: Pronóstico
+  fr: Prévision
+  pt: Previsão
+  ru: Прогноз
+  ja: 予報
+  ko: 예보
+  it: Previsione
+  tr: Tahmin
+  vi: Dự báo
+  id: Prakiraan
+  pl: Prognoza
+  nl: Verwachting
+  ar: التوقعات
+  hi: पूर्वानुमान
+  th: พยากรณ์
+  cs: Předpověď
+  sv: Prognos
+  he: תחזית
+  verified_by_human: [en, de]
+forecast.description:
+  context: Description for forecast skill in Weather app
+  en: Get daily and hourly weather forecasts.
+  de: Tägliche und stündliche Wettervorhersagen abrufen.
+  zh: 获取每日和每小时天气预报。
+  es: Obtén pronósticos diarios y por hora.
+  fr: Obtenez des prévisions météo quotidiennes et horaires.
+  pt: Obtenha previsões diárias e horárias.
+  ru: Получайте дневные и почасовые прогнозы.
+  ja: 日別・時間別の天気予報を取得します。
+  ko: 일별 및 시간별 날씨 예보를 확인하세요.
+  it: Ottieni previsioni giornaliere e orarie.
+  tr: Günlük ve saatlik hava tahminleri alın.
+  vi: Xem dự báo thời tiết theo ngày và giờ.
+  id: Dapatkan prakiraan cuaca harian dan per jam.
+  pl: Sprawdzaj prognozy dzienne i godzinowe.
+  nl: Krijg dagelijkse en uurlijkse weersverwachtingen.
+  ar: احصل على توقعات يومية وساعية للطقس.
+  hi: दैनिक और प्रति घंटा मौसम पूर्वानुमान पाएं।
+  th: รับพยากรณ์อากาศรายวันและรายชั่วโมง
+  cs: Získejte denní a hodinové předpovědi počasí.
+  sv: Få dagliga och timvisa väderprognoser.
+  he: קבלת תחזית יומית ושעתית.
+  verified_by_human: [en, de]
+rain_radar:
+  context: Skill name for rain radar in Weather app
+  en: Rain radar
+  de: Regenradar
+  zh: Rain radar
+  es: Rain radar
+  fr: Rain radar
+  pt: Rain radar
+  ru: Rain radar
+  ja: Rain radar
+  ko: Rain radar
+  it: Rain radar
+  tr: Rain radar
+  vi: Rain radar
+  id: Rain radar
+  pl: Rain radar
+  nl: Rain radar
+  ar: Rain radar
+  hi: Rain radar
+  th: Rain radar
+  cs: Rain radar
+  sv: Rain radar
+  he: Rain radar
+  verified_by_human: [en, de]
+rain_radar.description:
+  context: Description for rain radar skill in Weather app
+  en: Show nearby rain radar with an interactive timeline.
+  de: Zeigt Regenradar in der Nähe mit interaktiver Zeitleiste.
+  zh: Show nearby rain radar with an interactive timeline.
+  es: Show nearby rain radar with an interactive timeline.
+  fr: Show nearby rain radar with an interactive timeline.
+  pt: Show nearby rain radar with an interactive timeline.
+  ru: Show nearby rain radar with an interactive timeline.
+  ja: Show nearby rain radar with an interactive timeline.
+  ko: Show nearby rain radar with an interactive timeline.
+  it: Show nearby rain radar with an interactive timeline.
+  tr: Show nearby rain radar with an interactive timeline.
+  vi: Show nearby rain radar with an interactive timeline.
+  id: Show nearby rain radar with an interactive timeline.
+  pl: Show nearby rain radar with an interactive timeline.
+  nl: Show nearby rain radar with an interactive timeline.
+  ar: Show nearby rain radar with an interactive timeline.
+  hi: Show nearby rain radar with an interactive timeline.
+  th: Show nearby rain radar with an interactive timeline.
+  cs: Show nearby rain radar with an interactive timeline.
+  sv: Show nearby rain radar with an interactive timeline.
+  he: Show nearby rain radar with an interactive timeline.
+  verified_by_human: [en, de]
+forecast.start:
+  context: Beginning of a message about this skill. The person finishes the sentence, so it ends open
+  en: "What is the weather in"
+  de: "Wie ist das Wetter in"
+  zh: "天气怎么样："
+  es: "¿Qué tiempo hace en"
+  fr: "Quel temps fait-il à"
+  pt: "Como está o tempo em"
+  ru: "Какая погода в городе"
+  ja: "天気を教えて："
+  ko: "날씨를 알려 줘:"
+  it: "Che tempo fa a"
+  tr: "Şurada hava nasıl:"
+  vi: "Thời tiết thế nào ở"
+  id: "Bagaimana cuaca di"
+  pl: "Jaka jest pogoda w miejscu"
+  nl: "Wat voor weer is het in"
+  ar: "كيف الطقس في"
+  hi: "यहाँ मौसम कैसा है:"
+  th: "อากาศเป็นอย่างไรที่"
+  cs: "Jaké je počasí v místě"
+  sv: "Hur är vädret i"
+  he: "מה מזג האוויר ב"
+  verified_by_human: []
+rain_radar.start:
+  context: Beginning of a message about this skill. The person finishes the sentence, so it ends open
+  en: "When does it rain in"
+  de: "Wann regnet es in"
+  zh: "什么时候下雨："
+  es: "¿Cuándo llueve en"
+  fr: "Quand va-t-il pleuvoir à"
+  pt: "Quando chove em"
+  ru: "Когда будет дождь в городе"
+  ja: "雨はいつ降る？ 場所："
+  ko: "비가 언제 와? 장소:"
+  it: "Quando piove a"
+  tr: "Şurada ne zaman yağmur yağacak:"
+  vi: "Khi nào trời mưa ở"
+  id: "Kapan hujan di"
+  pl: "Kiedy będzie padać w miejscu"
+  nl: "Wanneer regent het in"
+  ar: "متى تمطر في"
+  hi: "यहाँ बारिश कब होगी:"
+  th: "ฝนจะตกเมื่อไรที่"
+  cs: "Kdy bude pršet v místě"
+  sv: "När regnar det i"
+  he: "מתי יירד גשם ב"
+  verified_by_human: []

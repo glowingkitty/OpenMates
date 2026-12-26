@@ -7,7 +7,11 @@ import { defineConfig } from 'vitest/config';
 export default defineConfig({
   resolve: {
     // The package exports its entry to Svelte builds only; tests that replace it need it to resolve.
-    alias: [{ find: /^@repo\/ui$/, replacement: fileURLToPath(new URL('../../packages/ui/index.ts', import.meta.url)) }],
+    alias: [
+      { find: /^@repo\/ui$/, replacement: fileURLToPath(new URL('../../packages/ui/index.ts', import.meta.url)) },
+      // The same short name as in svelte.config.js.
+      { find: /^@openmates\/ui(?=\/)/, replacement: fileURLToPath(new URL('../../packages/ui', import.meta.url)) },
+    ],
   },
   test: {
     include: ['src/**/*.test.{js,ts}'],

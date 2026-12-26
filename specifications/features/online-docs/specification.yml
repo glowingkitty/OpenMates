@@ -1,0 +1,125 @@
+schema_version: 1
+id: feature.online-docs
+version: 1
+status: draft
+title: Online Documentation
+summary: >
+  The documentation at /docs explains OpenMates in short pages made from the
+  Markdown files in docs/use, docs/how, docs/dev and docs/own. The same file is
+  read on GitHub, online and by agents. The directory of apps and skills is made
+  from the code.
+
+scope:
+  includes:
+    - Overview pages, one page per Markdown file, the directory of apps with one page per app and per skill.
+    - Search, side menu, light and dark, phone and laptop.
+    - Raw Markdown of every page and one index for agents.
+    - Old addresses of the documentation lead to the new pages.
+  excludes:
+    - The API reference at /docs/api, which keeps its own look.
+    - Documents for people who work on the code; they stay in the repository and are not online.
+
+assertions:
+  - id: online-docs.pages.readable
+    type: behavior
+    must: >
+      Every page fits the window on a phone and on a laptop, in light and in
+      dark, without scrolling sideways. A page starts with its picture, then the
+      title, one or two sentences and steps or rows with icons. Apps are always
+      shown as a round icon in the colours of the app with a white symbol.
+    depends_on: [examples.pages]
+  - id: online-docs.pages.complete
+    type: behavior
+    must: >
+      The side menu lists every page of docs/pages.yml and every link opens its
+      page. Each page names the code it describes with links to one fixed
+      version of the repository, and the day it was last checked against the code.
+    depends_on: [examples.pages]
+  - id: online-docs.claims.from-code
+    type: behavior
+    must: >
+      Prices, credits and limits marked in the Markdown are filled from the
+      configuration and code of OpenMates and never typed by hand; the build
+      fails when a marked number differs. No page states a price for a question.
+      No page calls the storage end-to-end encrypted.
+    depends_on: [examples.numbers]
+  - id: online-docs.search.finds
+    type: behavior
+    must: >
+      The search finds pages, apps and skills while typing, and works with the
+      keyboard alone: opening, choosing a result and closing. What is typed
+      stays in the browser.
+    depends_on: [examples.search]
+  - id: online-docs.code.copy
+    type: behavior
+    must: >
+      Every command and code block has a copy button. It copies the text without
+      the prompt sign and says that it did.
+    depends_on: [examples.copy]
+  - id: online-docs.apps.directory
+    type: behavior
+    must: >
+      /docs/apps lists the apps and skills that are live, made from their
+      app.yml files, with a search and a filter for what works without an
+      account. Each app and each skill has its own page with its price in credits
+      from the configuration. A skill is listed only when it needs no provider
+      or when one of its official providers works on openmates.org; an app
+      without such a skill is not there. No text or example names anything else.
+    depends_on: [examples.directory]
+  - id: online-docs.directory.try-a-skill
+    type: behavior
+    must: >
+      "Try it in OpenMates" on the page of a skill opens the app with the beginning
+      of a message about that skill in the message field and the cursor at its end.
+      A short hint asks to finish the sentence or to say it. Nothing is sent and
+      no credit is used by opening the link, and the text stays in the part of the
+      address no server sees. Every listed skill has such a beginning in every language.
+    depends_on: [examples.directory]
+  - id: online-docs.models.words-for-a-euro
+    type: behavior
+    must: >
+      /docs/models compares the AI models a person can choose on openmates.org by
+      one number: about how many English words a model writes for 1 €, at 0.75
+      words a token. It follows from the tokens for 1 credit, with prices for a limited time as
+      they are that day, and the credits for 1 € of the 10,000 pack. Four groups
+      follow capability_level, shown with the strength tiles of the app; each has
+      the newest models, a button shows all. Opening a model shows the exact tokens
+      that 1 credit pays for, reading and writing. The build fails when a chosen
+      model cannot be used there.
+  - id: online-docs.models.where-text-goes
+    type: behavior
+    must: >
+      Every model on /docs/models names the country of the server that is used
+      first with the default server region, not the home of its maker, and
+      when opened who processes the text and which servers step in, in their real
+      order. The first one's own privacy policy is linked when its address is known,
+      and the end of the page links to the providers in the policy of OpenMates.
+      When OpenRouter picks the host, the page says so and names no country.
+      "Only in the EU" shows only models whose every way is in the EU, and says that
+      helper models elsewhere can read the message. No sentence says that a model
+      runs in China or promises a country the code does not hold to.
+    depends_on: [examples.models]
+
+applies_to:
+  rest_api:
+    required: false
+    role: No endpoint is involved.
+  cli:
+    required: false
+    role: Reads the search data of the documentation; its own behavior has its own Specification.
+  sdks:
+    required: false
+    role: Read the search data of the documentation.
+    implementations:
+      npm: {required: false}
+      pip: {required: false}
+  gui:
+    required: true
+    parity: semantic
+    implementations:
+      web: {required: true}
+      apple: {required: false}
+    exceptions: []
+examples:
+  file: examples.yml
+  required_groups: [pages, numbers, search, copy, directory, models]

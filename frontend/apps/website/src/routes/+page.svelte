@@ -4,8 +4,8 @@
   import Landing from '$lib/design/Landing.svelte';
   import type { PageData } from './$types';
   let { data }: { data: PageData } = $props();
-  let pageTitle = $derived(data.language === 'de' ? 'OpenMates — Deine KI-Teamkollegen mit Privatsphäre' : 'OpenMates — Your privacy first AI team mates');
-  let description = $derived(data.language === 'de' ? 'Deine KI-Teamkollegen mit Privatsphäre für Alltag, Recherche und kreative Arbeit.' : 'Your privacy first AI team mates for everyday work, research, and creation.');
+  let pageTitle = $derived(data.language === 'de' ? 'OpenMates — KI, die dir ihre Arbeit zeigt' : 'OpenMates — AI that shows you its work');
+  let description = $derived(data.language === 'de' ? 'KI mit Privatsphäre für Alltag, Recherche und kreative Arbeit.' : 'Privacy first AI for everyday work, research, and creation.');
   onMount(() => {
     // Fragments never reach the server. Keep old private links entirely in-browser.
     if (/^#\/?(?:chat[-_]?id=|team-id=|embed[-_]id=|settings(?:\/|=)|signup\/|pair=|(?:new-)?message=|compose$|apps(?:\/|=)|404=)/.test(window.location.hash)) {

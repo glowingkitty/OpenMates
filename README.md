@@ -1,187 +1,176 @@
-# OpenMates
+<h1 align="center">OpenMates</h1>
 
-**Your agentic operating system for everyday tasks, learning & work. With user interests & privacy first.**
+<p align="center">Ask or call it, and see the answer.<br>Private by design, open source, on your server if you like.</p>
 
-OpenMates is an open-source, provider-independent AI assistant platform with built-in apps, rich results inside chat, client-side encrypted storage, automatic model selection, a terminal CLI, JavaScript and Python SDKs, and self-hosting support.
+<p align="center"><b><a href="https://app.openmates.org">Open the app</a></b> &nbsp;·&nbsp; <b><a href="./docs/how/README.md">How it works</a></b> &nbsp;·&nbsp; <b><a href="./docs/own/README.md">Run your own</a></b> &nbsp;·&nbsp; <b><a href="https://signal.group/#CjQKIOlYZ63Rz7sibDjQ680wO1a0NcKxtfL0in2BA6Yvbr82EhDNd6GJYtaPfHn4BFcsETQq">Signal group</a></b></p>
 
-[Open the web app](https://app.openmates.org) | [Documentation](https://app.openmates.org/docs) | [Self-host](./docs/self-hosting/setup.md) | [Releases](https://github.com/glowingkitty/OpenMates/releases)
+<p align="center"><a href="#what-it-does">What it does</a> · <a href="#privacy">Privacy</a> · <a href="#your-own-server">Your own server</a> · <a href="#for-developers">For developers</a> · <a href="#architecture">Architecture</a> · <a href="#documentation">Documentation</a> · <a href="#take-part">Take part</a></p>
 
-[![OpenMates daily inspiration screenshot](./docs/images/readme-daily-inspiration.png)](https://app.openmates.org)
+## What it does
 
-> [!NOTE]
-> OpenMates is under active development, and new functions arrive regularly. The web app is the most complete product surface, and capabilities can differ between the web app, CLI, SDKs, and native clients. The current user-facing product line is **v0.37**.
+OpenMates is an assistant for everyday tasks, learning and work. It searches, plans, writes, builds and explains. Everything you asked for stands on one timeline.
 
-## See it in action
+### Answers you can see
 
-The image above shows a daily inspiration starter in the OpenMates web app. Select it to open OpenMates.
+Each answer gets the picture that fits it.
 
-Public example chats open without an account. Each is a complete, interactive conversation with the finished result, not a static mockup.
+<!-- picture: answers | Four answers as cards: going by bike, a recipe, videos and a planet -->
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/readme/answers-dark.webp"><img width="900" alt="Four answers as cards: going by bike, a recipe, videos and a planet" src="./docs/images/readme/answers-light.webp"></picture></p>
+<!-- /picture -->
 
-### Developer and technical workflows
+### Tap one to see more
 
-- [Build an interactive habit garden](https://app.openmates.org/example/habit-garden-web-application): generate a Svelte web application for tracking habits.
-- [Research Rust vector databases](https://app.openmates.org/example/rust-vector-database-repos): search GitHub and compare repositories in a structured table.
+The same picture unfolds, with all the details.
 
-### Other real workflows
+<!-- picture: open | Three opened answers: going by bike, a recipe and the Moon -->
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/readme/open-dark.webp"><img width="900" alt="Three opened answers: going by bike, a recipe and the Moon" src="./docs/images/readme/open-light.webp"></picture></p>
+<!-- /picture -->
 
-- [Research right-to-repair laws in the EU and US](https://app.openmates.org/example/right-to-repair-laws-eu-us): compare legislation with source-linked research.
+### And there is more
 
-New to the project? Read [who develops OpenMates](https://app.openmates.org/intro/who-develops-openmates) or explore the real workflows above.
+Tap a picture to read about it.
 
-## What makes OpenMates different
+<!-- pictures: use calling projects workflows memories files apps share devices -->
+<p align="center">
+<a href="./docs/use/calling.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/pages/use-calling-dark.webp"><img width="164" alt="Calling" src="./docs/images/pages/use-calling-light.webp"></picture></a>
+<a href="./docs/use/projects.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/pages/use-projects-dark.webp"><img width="164" alt="Projects" src="./docs/images/pages/use-projects-light.webp"></picture></a>
+<a href="./docs/use/workflows.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/pages/use-workflows-dark.webp"><img width="164" alt="Workflows" src="./docs/images/pages/use-workflows-light.webp"></picture></a>
+<a href="./docs/use/memories.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/pages/use-memories-dark.webp"><img width="164" alt="Memories" src="./docs/images/pages/use-memories-light.webp"></picture></a>
+<a href="./docs/use/files.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/pages/use-files-dark.webp"><img width="164" alt="Files" src="./docs/images/pages/use-files-light.webp"></picture></a>
+<a href="https://app.openmates.org/docs/apps"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/pages/use-apps-dark.webp"><img width="164" alt="Apps and prices" src="./docs/images/pages/use-apps-light.webp"></picture></a>
+<a href="./docs/use/share.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/pages/use-share-dark.webp"><img width="164" alt="Share" src="./docs/images/pages/use-share-light.webp"></picture></a>
+<a href="./docs/use/devices.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/pages/use-devices-dark.webp"><img width="164" alt="Devices" src="./docs/images/pages/use-devices-light.webp"></picture></a>
+</p>
 
-- **Apps inside chat:** Mates can search the web, read documents, work with code, create media, find places and events, plan travel, set reminders, and perform many other structured tasks.
-- **Rich, reusable results:** App output becomes interactive embeds for sources, documents, maps, travel connections, images, videos, plots, code, and other result types.
-- **Automatic model selection:** OpenMates routes requests to suitable AI models and skills instead of binding the product to one model vendor.
-- **Privacy by design:** Private content is encrypted on the client before persistence, and selected sensitive details can be replaced with placeholders before a prompt is sent.
-- **Credits instead of a required monthly plan:** Cloud usage is pay-per-use, with optional automatic top-ups.
-- **Open and self-hostable:** Run the published stack on your own Linux server and connect API-based or local OpenAI-compatible models.
-- **More than a web app:** Use OpenMates through the web, terminal CLI, JavaScript SDK, Python SDK, or the native Apple clients under active development.
+<p align="center"><a href="./docs/use/README.md">All 16 pages about using OpenMates</a></p>
+<!-- /pictures -->
 
-Learn more about [apps and skills](./docs/user-guide/apps/README.md), [focus modes](./docs/user-guide/apps/focus-modes.md), and [embeds](./docs/architecture/messaging/embeds.md).
+## Privacy
 
-## Use OpenMates your way
+Your device looks for private details and replaces them before a message is sent. It does not find all of them. Chats are encrypted on your device before they are stored.
 
-| Surface               | Best for                                                 | Start here                                         |
-| --------------------- | -------------------------------------------------------- | -------------------------------------------------- |
-| Cloud web app         | Using OpenMates without managing infrastructure          | [app.openmates.org](https://app.openmates.org)     |
-| CLI and terminal chat | Interactive terminal use, scripts, and server management | `npm install -g openmates`                         |
-| JavaScript SDK        | Node.js applications and automation                      | `npm install openmates`                            |
-| Python SDK            | Python applications and automation                       | `pip install openmates`                            |
-| Self-hosted edition   | Running OpenMates on your own infrastructure             | [Self-hosting guide](./docs/self-hosting/setup.md) |
+<!-- picture: privacy | On your device the email address is found, a placeholder is sent, the address is put back, and the stored chat is unreadable -->
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/readme/privacy-dark.webp"><img width="900" alt="On your device the email address is found, a placeholder is sent, the address is put back, and the stored chat is unreadable" src="./docs/images/readme/privacy-light.webp"></picture></p>
+<!-- /picture -->
 
-### CLI quick start
+The server reads a message in memory to answer it, and keeps the last 3 chats for up to 72 hours in a form it can open. So this is **not** end-to-end encryption.
 
-The npm package includes an interactive terminal UI, explicit subcommands, and the JavaScript SDK. It requires Node.js 20 or newer.
+<!-- pictures: how message privatedetails encryption servers -->
+<p align="center">
+<a href="./docs/how/message.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/pages/how-message-dark.webp"><img width="164" alt="Your message" src="./docs/images/pages/how-message-light.webp"></picture></a>
+<a href="./docs/how/privatedetails.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/pages/how-privatedetails-dark.webp"><img width="164" alt="Private details" src="./docs/images/pages/how-privatedetails-light.webp"></picture></a>
+<a href="./docs/how/encryption.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/pages/how-encryption-dark.webp"><img width="164" alt="Encryption" src="./docs/images/pages/how-encryption-light.webp"></picture></a>
+<a href="./docs/how/servers.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/pages/how-servers-dark.webp"><img width="164" alt="Servers and data" src="./docs/images/pages/how-servers-light.webp"></picture></a>
+</p>
 
-```bash
-npm install -g openmates
-openmates
+<p align="center"><a href="./docs/how/README.md">All 9 pages about how it works</a></p>
+<!-- /pictures -->
+
+## Your own server
+
+Two commands on a Mac or a Linux machine. It needs Docker, 8 GB of memory and 30 GB of disk.
+
+```sh
+curl -fsSL https://openmates.org/install.sh | sh
+openmates server install
 ```
 
-Common commands:
+The second one asks for your AI provider key or your local model, downloads everything and starts it. Then open `http://localhost:5173`.
 
-```bash
-openmates login
-openmates chats list
-openmates apps list
-openmates docs search "API keys"
+<!-- pictures: own install aikeys localai update online harden adddata fix -->
+<p align="center">
+<a href="./docs/own/install.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/pages/own-install-dark.webp"><img width="164" alt="Install" src="./docs/images/pages/own-install-light.webp"></picture></a>
+<a href="./docs/own/aikeys.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/pages/own-aikeys-dark.webp"><img width="164" alt="Connect an AI" src="./docs/images/pages/own-aikeys-light.webp"></picture></a>
+<a href="./docs/own/localai.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/pages/own-localai-dark.webp"><img width="164" alt="Local models" src="./docs/images/pages/own-localai-light.webp"></picture></a>
+<a href="./docs/own/update.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/pages/own-update-dark.webp"><img width="164" alt="Update" src="./docs/images/pages/own-update-light.webp"></picture></a>
+<a href="./docs/own/online.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/pages/own-online-dark.webp"><img width="164" alt="Reachable" src="./docs/images/pages/own-online-light.webp"></picture></a>
+<a href="./docs/own/harden.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/pages/own-harden-dark.webp"><img width="164" alt="Secure it" src="./docs/images/pages/own-harden-light.webp"></picture></a>
+<a href="./docs/own/adddata.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/pages/own-adddata-dark.webp"><img width="164" alt="Own sources" src="./docs/images/pages/own-adddata-light.webp"></picture></a>
+<a href="./docs/own/fix.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/pages/own-fix-dark.webp"><img width="164" alt="Fix problems" src="./docs/images/pages/own-fix-light.webp"></picture></a>
+</p>
+<!-- /pictures -->
+
+## For developers
+
+Use the skills of OpenMates in your own app: search, maps, weather, images and more. <!-- number: free -->14<!-- /number --> of them work without an account.
+
+```sh
+npm install openmates
 ```
 
-Read the [CLI guide](./docs/user-guide/cli/README.md) or the [npm package documentation](./frontend/packages/openmates-cli/README.md).
-
-### SDK quick start
-
-Create an API key under **Settings > Developers > API Keys**, then use the generated app and skill methods.
-
-```ts
+```js
 import { OpenMates } from "openmates";
 
-const openmates = new OpenMates({
-  apiKey: process.env.OPENMATES_API_KEY,
-});
-
-const result = await openmates.apps.web.search({
-  requests: [{ query: "OpenMates SDK examples" }],
+const om = new OpenMates({ apiKey });
+const result = await om.apps.web.search({
+  requests: [{ query: "solar energy" }],
 });
 ```
 
-The [SDK guide](https://app.openmates.org/docs/user-guide/developers/sdk) covers JavaScript and Python. The Python package has additional examples in [`packages/openmates-python`](./packages/openmates-python/README.md).
+<!-- pictures: dev first js python rest terminal skills webhooks keys -->
+<p align="center">
+<a href="./docs/dev/first.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/pages/dev-first-dark.webp"><img width="164" alt="First request" src="./docs/images/pages/dev-first-light.webp"></picture></a>
+<a href="./docs/dev/js.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/pages/dev-js-dark.webp"><img width="164" alt="JavaScript" src="./docs/images/pages/dev-js-light.webp"></picture></a>
+<a href="./docs/dev/python.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/pages/dev-python-dark.webp"><img width="164" alt="Python" src="./docs/images/pages/dev-python-light.webp"></picture></a>
+<a href="./docs/dev/rest.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/pages/dev-rest-dark.webp"><img width="164" alt="REST" src="./docs/images/pages/dev-rest-light.webp"></picture></a>
+<a href="./docs/dev/terminal.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/pages/dev-terminal-dark.webp"><img width="164" alt="Terminal" src="./docs/images/pages/dev-terminal-light.webp"></picture></a>
+<a href="https://app.openmates.org/docs/apps"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/pages/dev-skills-dark.webp"><img width="164" alt="All skills" src="./docs/images/pages/dev-skills-light.webp"></picture></a>
+<a href="./docs/dev/webhooks.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/pages/dev-webhooks-dark.webp"><img width="164" alt="Webhooks" src="./docs/images/pages/dev-webhooks-light.webp"></picture></a>
+<a href="./docs/dev/keys.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/pages/dev-keys-dark.webp"><img width="164" alt="Keys and limits" src="./docs/images/pages/dev-keys-light.webp"></picture></a>
+</p>
 
-## Self-host OpenMates
+<p align="center"><a href="./docs/dev/README.md">All 9 pages for developers</a></p>
+<!-- /pictures -->
 
-The published CLI installs and manages the Docker Compose stack. A default installation needs Linux with systemd, Docker with Compose support, Node.js/npm, at least 4 GB RAM, and at least 20 GB of free disk space. 8 GB or more RAM is recommended.
+## Architecture
 
-Run this fresh-install sequence in a root shell (for example, enter one with `sudo -i`). Node.js/npm and the globally installed CLI must be available in that shell; a user-only Node installation is insufficient. Install and update automatically provision the systemd monitor and require host administrator privileges.
+<!-- picture: architecture | Web, Apple, terminal and SDKs share one Rust core and talk to the OpenMates server, which uses skills, AI models, Postgres and Vault -->
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/readme/architecture-dark.webp"><img width="900" alt="Web, Apple, terminal and SDKs share one Rust core and talk to the OpenMates server, which uses skills, AI models, Postgres and Vault" src="./docs/images/readme/architecture-light.webp"></picture></p>
+<!-- /picture -->
 
-```bash
-npm install -g openmates
-openmates server install --path "$HOME/openmates"
-openmates server start --path "$HOME/openmates"
-openmates server status --path "$HOME/openmates"
-```
+| Folder | What is inside |
+| --- | --- |
+| [`frontend/`](./frontend) | Web app and shared interface, Svelte |
+| [`packages/`](./packages) | Rust core, terminal, SDKs |
+| [`backend/core/`](./backend/core) | API, workers, data |
+| [`backend/apps/`](./backend/apps) | Apps and their skills |
+| [`apple/`](./apple) | iPhone, iPad, Mac, Watch |
 
-The monitor refreshes the complete API process inventory every minute; its lease expires after 180 seconds. Migration waits for exact-source release eligibility and pauses safely if inventory renewal fails.
+<!-- pictures: how call pictures models sync -->
+<p align="center">
+<a href="./docs/how/call.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/pages/how-call-dark.webp"><img width="164" alt="Calls" src="./docs/images/pages/how-call-light.webp"></picture></a>
+<a href="./docs/how/pictures.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/pages/how-pictures-dark.webp"><img width="164" alt="Answer pictures" src="./docs/images/pages/how-pictures-light.webp"></picture></a>
+<a href="./docs/how/models.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/pages/how-models-dark.webp"><img width="164" alt="AI models" src="./docs/images/pages/how-models-light.webp"></picture></a>
+<a href="./docs/how/sync.md"><picture><source media="(prefers-color-scheme: dark)" srcset="./docs/images/pages/how-sync-dark.webp"><img width="164" alt="Sync" src="./docs/images/pages/how-sync-light.webp"></picture></a>
+</p>
 
-Open `http://localhost:5173` after startup. A server can start without provider keys, but AI chat and model-backed features remain unavailable until an LLM provider or local OpenAI-compatible model is configured.
+<p align="center"><a href="./docs/how/README.md">All 9 pages about how it works</a></p>
+<!-- /pictures -->
 
-See the [self-hosting setup](./docs/self-hosting/setup.md) for profiles, provider setup, local models, backups, updates, HTTPS, and hardening.
+## Documentation
 
-## Privacy model
+Everything is written once, here in the repository, and shown at [app.openmates.org/docs](https://app.openmates.org/docs) too. Each page links to the code it describes and says when it was last checked.
 
-OpenMates encrypts chat content on the client before persistence. Databases, persistent caches, and backups store ciphertext. When an AI response or another requested operation requires plaintext, the relevant content is decrypted transiently in server memory and is not written to disk, logs, or traces.
+| Start here | For whom |
+| --- | --- |
+| [Use OpenMates](./docs/use/README.md) | Everybody. What you can do, with pictures |
+| [How it works](./docs/how/README.md) | The curious. What happens to a message, and who can read what |
+| [Your own server](./docs/own/README.md) | Hosts. Install, update, back up, secure |
+| [For developers](./docs/dev/README.md) | Programmers. JavaScript, Python, REST, terminal |
+| [Specifications](./specifications) | Contributors. What each part must do, and its tests |
 
-This is **client-side encryption with in-memory-only server processing**, not end-to-end encryption. The server can decrypt relevant content on the user's behalf while processing a request.
+## Where we are
 
-OpenMates also includes client-side detection and placeholder substitution for supported sensitive-data types before sending. Users remain in control of exclusions and can restore placeholders in their own interface.
+- ✅ **Live:** chats, apps, calls, terminal, own server
+- 🔨 **Being built:** the timeline and the answer pictures shown above
+- 🧪 **In testing:** iPhone, iPad, Mac and Apple Watch
 
-Read the [encryption architecture](./docs/architecture/core/encryption-architecture.md), [PII protection architecture](./docs/architecture/privacy/pii-protection.md), and [privacy policy](https://openmates.org/legal/privacy).
+## Take part
 
-## Architecture at a glance
+One person builds OpenMates so far. The most useful help is to try it and say what breaks or confuses you.
 
-```mermaid
-flowchart LR
-    Clients[Web / CLI / SDK / Apple] --> API[FastAPI API and WebSockets]
-    API --> Skills[Apps and skill registry]
-    Skills --> Providers[AI and external providers]
-    API --> Workers[Celery workers]
-    API --> Data[Directus / PostgreSQL]
-    API --> Cache[Dragonfly cache]
-    API --> Vault[HashiCorp Vault]
-```
+- [Signal group](https://signal.group/#CjQKIOlYZ63Rz7sibDjQ680wO1a0NcKxtfL0in2BA6Yvbr82EhDNd6GJYtaPfHn4BFcsETQq) for questions and ideas
+- [GitHub issues](https://github.com/glowingkitty/OpenMates/issues) for bugs
+- [CONTRIBUTING.md](./CONTRIBUTING.md) for your first change
 
-The repository is organized as a pnpm/Turborepo frontend monorepo plus a Python/FastAPI backend:
-
-```text
-OpenMates/
-|-- frontend/
-|   |-- apps/web_app/          # SvelteKit web product and public docs
-|   `-- packages/
-|       |-- ui/                # Shared Svelte UI, services, i18n, and tokens
-|       `-- openmates-cli/     # npm CLI and JavaScript SDK
-|-- backend/
-|   |-- core/                  # FastAPI, workers, Compose, Directus, and Vault
-|   |-- apps/                  # Apps, skills, focus modes, and app metadata
-|   `-- shared/                # Shared Python schemas, providers, and utilities
-|-- packages/openmates-python/ # Python SDK
-|-- apple/                     # Native iPhone, iPad, Mac, and Watch sources
-|-- docs/                      # User, architecture, contributing, and hosting docs
-`-- scripts/                   # Tests, audits, sessions, and operational tooling
-```
-
-See the [architecture index](./docs/architecture/README.md) for detailed system documentation.
-
-## Contributing
-
-OpenMates is currently maintained as a single-person project. The most helpful contributions are clear bug reports, product feedback, documentation improvements, self-hosting feedback, and small scoped fixes. Please discuss larger changes before starting implementation.
-
-For a source checkout:
-
-```bash
-git clone https://github.com/glowingkitty/OpenMates.git
-cd OpenMates
-git switch dev
-corepack enable
-corepack prepare pnpm@10.36.0 --activate
-pnpm install --frozen-lockfile
-```
-
-Contributor development uses Node.js 24.x and pnpm 10.36.0. Pull requests should normally target `dev`.
-
-Read [CONTRIBUTING.md](./CONTRIBUTING.md), the [frontend standards](./docs/contributing/standards/frontend.md), [backend standards](./docs/contributing/standards/backend.md), and [testing guide](./docs/contributing/guides/testing.md) before making code changes.
-
-## Documentation and community
-
-- [User guide](./docs/user-guide/README.md)
-- [CLI documentation](./docs/user-guide/cli/README.md)
-- [Self-hosting documentation](./docs/self-hosting/README.md)
-- [Architecture documentation](./docs/architecture/README.md)
-- [Design guidelines](./docs/design-guide/README.md)
-- [GitHub issues](https://github.com/glowingkitty/OpenMates/issues)
-- [Signal developer group](https://signal.group/#CjQKIOlYZ63Rz7sibDjQ680wO1a0NcKxtfL0in2BA6Yvbr82EhDNd6GJYtaPfHn4BFcsETQq)
-- [Discord community](https://discord.gg/bHtkxZB5cc)
-- [Support OpenMates](https://app.openmates.org/#settings/support)
-
-## License
-
-The OpenMates repository is licensed under the [GNU Affero General Public License v3.0](./LICENSE). If you modify OpenMates and provide the modified program to users over a network, the AGPL requires you to offer those users the corresponding source code under the same license. Official Apple app binaries built from the [`apple/`](./apple/) directory may also be distributed through Apple-operated app stores under the additional permission in [`APPLE-APP-STORE-EXCEPTION.md`](./APPLE-APP-STORE-EXCEPTION.md). Refer to the license text and exception notice for the complete terms.
+Open source under the [AGPL 3.0](./LICENSE)

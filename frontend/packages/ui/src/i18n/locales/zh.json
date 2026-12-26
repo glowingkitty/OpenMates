@@ -530,6 +530,9 @@
           "3": {
             "text": "帮我写一封向老板要求加薪的专业邮件"
           }
+        },
+        "start": {
+          "text": "请给我解释一下"
         }
       },
       "decide": {
@@ -544,6 +547,9 @@
           "2": {
             "text": "为这个请求选择一个客服类别：账单、技术或账户。"
           }
+        },
+        "start": {
+          "text": "帮我在以下选项中做决定："
         }
       }
     },
@@ -625,6 +631,9 @@
           "3": {
             "text": "Generate a warm two-second transition whoosh for the app"
           }
+        },
+        "start": {
+          "text": "制作一段短音效："
         }
       },
       "speak": {
@@ -642,6 +651,9 @@
           "3": {
             "text": "Make this product tip a brief friendly voice clip"
           }
+        },
+        "start": {
+          "text": "请朗读这段文字："
         }
       }
     },
@@ -669,6 +681,9 @@
         "text": "Get company financials",
         "description": {
           "text": "Look up revenue, profit, balance-sheet data, and filing sources from SEC EDGAR."
+        },
+        "start": {
+          "text": "这家公司去年赚了多少："
         }
       },
       "search_trademarks": {
@@ -687,6 +702,9 @@
         "text": "公司所有权",
         "description": {
           "text": "在德国、英国和法国的官方登记册中查询公司的所有者和管理人员，或某人持有哪些公司。"
+        },
+        "start": {
+          "text": "谁在管理这家法国公司："
         }
       }
     },
@@ -695,30 +713,45 @@
         "text": "列出日历",
         "description": {
           "text": "列出已连接账号中的日历、时区和访问角色。"
+        },
+        "start": {
+          "text": "我的哪些日历"
         }
       },
       "get_events": {
         "text": "搜索",
         "description": {
           "text": "从已连接的日历读取事件、议程、可用时间和事件详情。"
+        },
+        "start": {
+          "text": "我的日历上有什么安排："
         }
       },
       "create_event": {
         "text": "创建事件",
         "description": {
           "text": "在你批准建议的详情后创建日历事件。"
+        },
+        "start": {
+          "text": "把这个加到我的日历："
         }
       },
       "update_event": {
         "text": "更新事件",
         "description": {
           "text": "在权限检查后更新现有日历事件。"
+        },
+        "start": {
+          "text": "调整我日历中的这个日程："
         }
       },
       "delete_event": {
         "text": "删除事件",
         "description": {
           "text": "仅在获得明确许可或符合允许的自动化规则后删除日历事件。"
+        },
+        "start": {
+          "text": "从我的日历中删除这个日程："
         }
       }
     },
@@ -738,6 +771,9 @@
           "3": {
             "text": "FastAPI中错误处理的最佳实践是什么？"
           }
+        },
+        "start": {
+          "text": "查一下最新文档，如何"
         }
       },
       "run": {
@@ -861,6 +897,9 @@
         },
         "cancelling": {
           "text": "正在停止代码运行..."
+        },
+        "start": {
+          "text": "编写并运行一个小程序，用来"
         }
       },
       "run_code": {
@@ -881,6 +920,9 @@
           "3": {
             "text": "Turn this website mockup into clean **HTML and CSS** I can inspect fullscreen."
           }
+        },
+        "start": {
+          "text": "把我的图片变成网页，带有"
         }
       },
       "preview_show": {
@@ -916,6 +958,9 @@
           "3": {
             "text": "查找热门 Rust web server 仓库。"
           }
+        },
+        "start": {
+          "text": "找一个开源项目，用于"
         }
       },
       "clean_repo": {
@@ -954,24 +999,36 @@
         "text": "搜索图标",
         "description": {
           "text": "从 Iconify 图标库中查找开源 SVG 图标。"
+        },
+        "start": {
+          "text": "查找图标，用于"
         }
       },
       "embroidery": {
         "text": "刺绣",
         "description": {
           "text": "将矢量图形转换为带针迹预览的刺绣机文件。"
+        },
+        "start": {
+          "text": "把我的图形制成绣花文件，用于"
         }
       },
       "get_design": {
         "text": "获取设计",
         "description": {
           "text": "读取 Figma 设计，获取结构、样式和代码交接信息。"
+        },
+        "start": {
+          "text": "读取这个 Figma 设计："
         }
       },
       "author": {
         "text": "创建设计",
         "description": {
           "text": "创建可编辑的传单、帖子或原型。"
+        },
+        "start": {
+          "text": "设计一张传单，用于"
         }
       }
     },
@@ -1013,6 +1070,9 @@
         },
         "pricing_note": {
           "text": "一次典型的活动搜索约需 15–25 积分:网页搜索 10 积分,加上 Mercury 3 阅读最多五个公开网页所用的 token。仅由官方会议日程回答的搜索需 1 积分。失败或没有结果的搜索免费。"
+        },
+        "start": {
+          "text": "帮我找一场演讲，主题是"
         }
       }
     },
@@ -1021,6 +1081,9 @@
         "text": "Check accounts",
         "description": {
           "text": "Read connected accounts and CSV statements to summarize balances, spending, and projections."
+        },
+        "start": {
+          "text": "这个月我花了多少钱在"
         }
       }
     },
@@ -1192,6 +1255,9 @@
           "3": {
             "text": "生成一个温馨的阅读角落，配有暖色灯光和书架"
           }
+        },
+        "start": {
+          "text": "画一张图："
         }
       },
       "generate_draft": {
@@ -1209,6 +1275,9 @@
           "3": {
             "text": "画一幅简单的四季树木插画草图"
           }
+        },
+        "start": {
+          "text": "快速画一张草图："
         }
       },
       "vectorize": {
@@ -1226,6 +1295,9 @@
           "3": {
             "text": "将这个 PNG 图标转换为 SVG，使其在任何尺寸下都清晰"
           }
+        },
+        "start": {
+          "text": "把我的图片转成矢量文件，用于"
         }
       },
       "modify": {
@@ -1243,12 +1315,18 @@
           "3": {
             "text": "把这张照片裁成以灯塔为中心的正方形，并让颜色稍微暖一点"
           }
+        },
+        "start": {
+          "text": "这样修改我的图片："
         }
       },
       "search": {
         "text": "搜索",
         "description": {
           "text": "通过文字搜索图片或找到相似图片。"
+        },
+        "start": {
+          "text": "查找图片："
         }
       }
     },
@@ -1260,11 +1338,14 @@
         },
         "how_to_use": {
           "1": {
-            "text": "Find climate policy jobs in Berlin posted this month."
+            "text": "查找本月在斯德哥尔摩发布的气候政策职位。"
           },
           "2": {
             "text": "Find software engineering jobs in Stockholm that work on clean energy."
           }
+        },
+        "start": {
+          "text": "在瑞典查找职位："
         }
       }
     },
@@ -1285,6 +1366,16 @@
             "text": "显示今天未读的邮件"
           }
         }
+      },
+      "read_thread": {
+        "start": {
+          "text": "找到这封邮件，关于"
+        }
+      },
+      "create_draft": {
+        "start": {
+          "text": "起草一封邮件给"
+        }
       }
     },
     "maps": {
@@ -1303,6 +1394,9 @@
           "3": {
             "text": "查找我附近现在营业的药店"
           }
+        },
+        "start": {
+          "text": "在我附近找地方："
         }
       }
     },
@@ -1322,6 +1416,9 @@
           "3": {
             "text": "1/(1 + x²) 的积分是什么？"
           }
+        },
+        "start": {
+          "text": "计算"
         }
       }
     },
@@ -1344,6 +1441,9 @@
         "text": "Generate",
         "description": {
           "text": "Create songs, instrumentals, loops, and background music."
+        },
+        "start": {
+          "text": "创作一首歌，关于"
         }
       }
     },
@@ -1363,6 +1463,9 @@
           "3": {
             "text": "今天科技行业发生了什么？"
           }
+        },
+        "start": {
+          "text": "最新消息，关于"
         }
       }
     },
@@ -1382,6 +1485,9 @@
           "3": {
             "text": "给我看无麸质甜点创意"
           }
+        },
+        "start": {
+          "text": "我可以用这些做什么菜："
         }
       }
     },
@@ -1403,7 +1509,10 @@
       "view": {
         "text": "PDF",
         "skill_name": {
-          "text": "查看"
+          "text": "查看",
+          "start": {
+            "text": "查看我的 PDF，解释这一页的图："
+          }
         },
         "description": {
           "text": "已上传的PDF"
@@ -1451,6 +1560,9 @@
           "3": {
             "text": "读取PDF的引言章节"
           }
+        },
+        "start": {
+          "text": "阅读我的 PDF 并告诉我"
         }
       },
       "search": {
@@ -1471,6 +1583,9 @@
           "3": {
             "text": "在此报告中搜索所有关于\"预算\"的引用"
           }
+        },
+        "start": {
+          "text": "在我的 PDF 中查找："
         }
       }
     },
@@ -1674,12 +1789,18 @@
         "text": "获取帖子",
         "description": {
           "text": "从社交媒体页面获取近期帖子和评论。"
+        },
+        "start": {
+          "text": "给我看最新的帖子，来自"
         }
       },
       "search": {
         "text": "搜索",
         "description": {
           "text": "搜索某个主题的近期社交媒体帖子。"
+        },
+        "start": {
+          "text": "网上大家怎么说："
         }
       }
     },
@@ -1760,6 +1881,9 @@
         },
         "pricing_note": {
           "text": "生成的片段:每秒 35(360p)、105(720p)、160(1080p)或 315(4K)积分。合成视频:编写模型使用的 token,加上每开始一分钟渲染 10 积分。修改只按新增的部分计费。如果没有交付视频,则不收费。合成视频中的声音:旁白每秒 2 积分,音效每秒 15 积分,每首音乐 120 积分;只对某个版本新生成的音频收费。"
+        },
+        "start": {
+          "text": "制作一段短视频："
         }
       },
       "create": {
@@ -1822,14 +1946,17 @@
         },
         "how_to_use": {
           "1": {
-            "text": "获取这个YouTube视频的文字记录：https://youtube.com/watch?v=..."
+            "text": "**获取**这个 media.ccc.de 演讲的**文字稿**"
           },
           "2": {
-            "text": "转录这个讲座并突出重点内容"
+            "text": "用五点**总结**这个 media.ccc.de 演讲"
           },
           "3": {
-            "text": "获取文字记录并总结他们关于气候变化的内容"
+            "text": "获取这个 media.ccc.de 演讲的文字稿，并**找出**关于气候变化的内容"
           }
+        },
+        "start": {
+          "text": "总结 media.ccc.de 上的这个演讲："
         }
       },
       "search": {
@@ -1847,6 +1974,29 @@
           "3": {
             "text": "查找自制意大利面的烹饪视频"
           }
+        },
+        "start": {
+          "text": "找一个视频，演示如何"
+        }
+      }
+    },
+    "weather": {
+      "forecast": {
+        "text": "预报",
+        "description": {
+          "text": "获取每日和每小时天气预报。"
+        },
+        "start": {
+          "text": "天气怎么样："
+        }
+      },
+      "rain_radar": {
+        "text": "Rain radar",
+        "description": {
+          "text": "Show nearby rain radar with an interactive timeline."
+        },
+        "start": {
+          "text": "什么时候下雨："
         }
       }
     },
@@ -1866,12 +2016,15 @@
           "3": {
             "text": "搜索适合初学者的健康备餐创意"
           }
+        },
+        "start": {
+          "text": "在网上搜索"
         }
       },
       "read": {
         "text": "阅读",
         "description": {
-          "text": "浏览网站、研究主题等。"
+          "text": "阅读网页并据此回答。"
         },
         "how_to_use": {
           "1": {
@@ -1883,6 +2036,9 @@
           "3": {
             "text": "阅读维基百科关于罗马帝国的页面并告诉我关键事实"
           }
+        },
+        "start": {
+          "text": "阅读这个网页并告诉我内容："
         }
       },
       "browse": {
@@ -1952,13 +2108,13 @@
     "business": {
       "text": "Business",
       "description": {
-        "text": "Research companies and public business data."
+        "text": "查询公司及其数据。"
       }
     },
     "calendar": {
       "text": "日历",
       "description": {
-        "text": "连接你的日历，让 Mates 在获得你许可后读取、创建、更新和删除事件。"
+        "text": "查看并安排你的日程。"
       }
     },
     "social_media": {
@@ -1984,7 +2140,7 @@
     "web": {
       "text": "网页",
       "description": {
-        "text": "浏览网站、研究主题等。"
+        "text": "搜索网络并阅读网页。"
       },
       "skills": {
         "search": {
@@ -2010,7 +2166,7 @@
     "audio": {
       "text": "音频",
       "description": {
-        "text": "录制语音笔记并获取转录。"
+        "text": "用文字生成语音和声音。"
       }
     },
     "videos": {
@@ -2064,7 +2220,7 @@
     "images": {
       "text": "图片",
       "description": {
-        "text": "根据文字描述生成图像。"
+        "text": "查找、制作和修改图片。"
       },
       "skills": {
         "generate": {
@@ -2180,7 +2336,7 @@
     "events": {
       "text": "活动",
       "description": {
-        "text": "保存活动信息。"
+        "text": "查找聚会、讲座和音乐会。"
       },
       "search": {
         "text": "搜索",
@@ -2300,7 +2456,7 @@
     "jobs": {
       "text": "工作",
       "description": {
-        "text": "获取职业洞察和求职建议。"
+        "text": "查找空缺职位。"
       }
     },
     "pdf": {
@@ -9608,6 +9764,11 @@
       "microphone_blocked": {
         "text": "麦克风已被屏蔽——请在浏览器设置中启用"
       }
+    },
+    "starter": {
+      "finish_sentence": {
+        "text": "把句子写完，或点按麦克风说出来。"
+      }
     }
   },
   "example_chats": {
@@ -9824,25 +9985,28 @@
         "text": "我今晚在柏林米特区，需要找一家可以工作一小时的餐厅。你能帮我找找附近确实有空调和免费 Wi-Fi 的地方吗？请明确说明哪些是已验证的，哪些是未知的。"
       },
       "message_2": {
-        "text": "[!](embed:3f0be98b-77d2-4616-9523-89d1a0277ceb)\n\n[!](embed:e92237bd-e2e8-445a-9adb-cb1a0d595e6a)\n\n在柏林米特区（Berlin Mitte）寻找一个既能保证有**空调**又有**免费 Wi-Fi** 的地方可能比较困难，因为公共数据集（如 OpenStreetMap）和标准地图平台通常将 Wi-Fi 和室内温控列为**未知**，而非官方验证。\n\n以下是米特区一些人们经常工作或学习的热门地点。让我们来看看这些地点的已验证信息与未知信息：\n\n### 1. [St. Oberholz](embed:st-oberholz-gBh)\n* **地点：** Rosenthaler Str. 72A\n* **已验证：** 营业状态、作为柏林远程办公/咖啡馆地标的中心位置，且营业至深夜（晚上 9:00）。\n* **未知 / 未验证：** 地图元数据中未正式确认空调状态；虽然传统上这里会有免费 Wi-Fi，但具体的网络政策或稳定性可能会有所不同。\n\n### 2. [19grams Alex – Coffee Roastery](embed:19grams-alex-coffee-DAf)\n* **地点：** Karl-Liebknecht-Str. 13\n* **已验证：** 位于亚历山大广场（Alexanderplatz）附近的高品质精品咖啡烘焙店，营业至下午 5:00 / 6:00。\n* **未知 / 未验证：** 官方场馆标签未确认是否提供空调和 Wi-Fi。\n\n### 3. [Coffee Fellows (Rosa-Luxemburg-Straße)](embed:coffee-fellows-06g)\n* **地点：** Rosa-Luxemburg-Straße 2\n* **已验证：** 连锁咖啡馆模式，通常提供客户 Wi-Fi 和室内座位；营业至晚上 8:30。\n* **未知 / 未验证：** 未确认是否有空调，且连锁店的 Wi-Fi 接入政策有时可能会限制笔记本电脑的使用或有时间限制。\n\n***\n\n### 接下来你可以考虑：\n由于柏林咖啡馆的实时空调状态很少能得到保证（许多老建筑依靠风扇或开窗而不是中央空调），你是否想查看附近保证有空调和可靠高速网络的专门联合办公空间？\n\n```embeds_map_view\ntitle: 地图结果\nembeds: st-oberholz-gBh, 19grams-alex-coffee-DAf, coffee-fellows-06g\n```"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"52f201e5-4b65-4881-84a7-70f29b329284\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"d40e77ef-6041-4dde-ac30-f9df5c8b5343\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"650161e3-5abd-4b55-bf5a-6659ce6300c9\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"fc559720-1c9a-4fe5-a803-3bce13bef550\",\"app_id\":\"web\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"f7637ca5-9a1f-46f2-a4bd-9b5bfd897cea\",\"app_id\":\"web\",\"skill_id\":\"search\"}\n```\n\nFinding an independent restaurant in [Berlin](wiki:Berlin) [Mitte](wiki:Mitte_(locality)) that combines late evening hours, confirmed air conditioning, and verified free Wi-Fi is challenging, as most local laptop-friendly spots close early and rarely specify AC.\n\nMitte cafes and work spots\n\n### What is verified vs. unknown\n\n* **Opening hours tonight:** Most independent cafés known for remote work—such as [St. Oberholz](embed:st-oberholz-lH4) (closes 8:00 PM), [Cappuccino Grand Café](embed:cappuccino-grand-caf-C1g), and [LAP COFFEE](embed:lap-coffee-PVg)—close between 5:00 PM and 8:00 PM. They are **not open late night**.\n* **Air conditioning:** **Unknown / unverified** across standard independent restaurants in the area. Air conditioning is generally rare in pre-war Mitte buildings.\n* **Wi-Fi:** [St. Oberholz](embed:st-oberholz-lH4) is established as a hybrid coworking café with reliable Wi-Fi, but standard dinner restaurants in Mitte generally do not guarantee public Wi-Fi or laptop-friendly policies during evening dining service.\n\n### Recommended alternative for tonight\n\nIf you need a workspace later in the evening with both climate control and internet access, head to a **hotel lobby lounge or hotel restaurant** around [Alexanderplatz](wiki:Alexanderplatz) or Friedrichstraße (such as a major international hotel bar). These venues consistently provide confirmed Wi-Fi, modern air conditioning/heating, and late seating suitable for working with a laptop.\n\n```embeds_results_view\ntitle: Mapped results\nsources: maps-search-650161\nhighlight: st-oberholz-lH4, cappuccino-grand-caf-C1g, lap-coffee-PVg\n```"
+      },
+      "message_2_thinking": {
+        "text": "**Locating Berlin Mitte workspaces**\n\nI am narrowing down suitable dining spots in Mitte that offer reliable climate control and connectivity for your brief work session. I am carefully distinguishing between verified amenities and unconfirmed details so you can make an informed choice for tonight.\n\n**Filtering Berlin restaurant amenities**\n\nI am now executing a targeted geospatial query to identify Mitte eateries, applying strict filters for free Wi-Fi and air conditioning. I must evaluate how effectively OpenStreetMap tags these features in Germany, weighing whether to relax certain constraints if initial verified results prove too sparse.\n\n**Investigating missing German amenity data**\n\nI am realizing that the lack of air conditioning and internet access data across Berlin locations stems from regional OSM tagging practices. Since contributors rarely map these specific amenities in Germany, the enrichment pipeline consistently returns unavailable statuses, pointing to a geographical data gap I need to account for.\n\n**Locating Berlin Mitte cafés**\n\nI am mapping out suitable café options in Berlin Mitte for tonight's workspace needs, filtering specifically for reliable Wi-Fi and climate control. I will cross-reference verified amenities against uncertain details to ensure a productive hour-long session in the city center.\n\n**Filtering late evening operating hours**\n\nI realize most mapped options close by late afternoon, rendering them useless for tonight. St. Oberholz remains the sole viable contender despite unknown air conditioning and Wi-Fi metadata, prompting me to weigh its historical laptop-friendly reputation against these persistent data gaps.\n\n**Evaluating hotel lobby alternatives**\n\nRealizing standard cafés close early, I am pivoting toward hotel lobbies and modern chains around Alexanderplatz and Friedrichstraße. These venues offer the crucial late-night access, reliable Wi-Fi, and modern climate control that traditional Berlin establishments simply lack.\n\n**Embedding valid location results**\n\nI am now structuring the final recommendations by integrating verified hotel venues like Motel One into a compact results view, ensuring the user gets precise, late-night workspace options with confirmed amenities despite lingering metadata gaps."
       },
       "follow_up_1": {
-        "text": "搜索附近有空调认证的联合办公空间"
+        "text": "Search for hotel lobbies in Berlin Mitte with Wi-Fi"
       },
       "follow_up_2": {
-        "text": "柏林米特区有哪些不错的联合办公空间？"
+        "text": "Explain why air conditioning is rare in Berlin restaurants"
       },
       "follow_up_3": {
-        "text": "查找柏林米特区经过认证的联合办公空间"
+        "text": "Find quiet hotel bars in Friedrichstrasse for working"
       },
       "follow_up_4": {
-        "text": "你知道柏林米特区有哪些联合办公空间吗？"
+        "text": "List laptop friendly hotel lounges in Mitte"
       },
       "follow_up_5": {
-        "text": "向我展示柏林米特区经过认证的联合办公空间"
+        "text": "Search for late night cafes near Alexanderplatz"
       },
       "follow_up_6": {
-        "text": "你能推荐一下柏林米特区的联合办公空间吗？"
+        "text": "Compare working in cafes versus hotel lobbies"
       }
     },
     "berlin_morning_bike_forecast": {
@@ -9856,25 +10020,25 @@
         "text": "@skill:weather:forecast 柏林明天早上的天气预报如何，我应该骑车去滕佩尔霍夫机场（Tempelhofer Feld）吗？请简短回答。"
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"app_skill_use\", \"embed_id\": \"324eba33-3622-409c-b401-183f95d6183e\", \"app_id\": \"weather\", \"skill_id\": \"forecast\", \"query\": \"Berlin weather forecast\", \"provider\": \"Deutscher Wetterdienst (DWD) + Open-Meteo\", \"location\": \"Berlin\"}\n```\n\n明天早上在[柏林](wiki:Berlin)（2026年6月19日，星期五），天气干燥且多云，气温从 18–20°C 左右开始，并迅速升至最高温 32°C。\n\n**你应该骑车去[滕佩尔霍夫机场](wiki:Tempelhofer_Feld)吗？**\n是的，这是个好主意！天气条件非常适合骑行：\n*   **干燥：** 预计无雨（降水概率 4%）。\n*   **风力微弱：** 风速较小（约 11 公里/小时）。\n*   **早间时段：** 强烈建议在早上骑行，以避开下午 32°C 的高温巅峰，尤其是因为机场跑道几乎没有遮荫处。\n\n**你今天剩下的时间有什么计划？**\n*   你想在滕佩尔霍夫附近找一家[啤酒花园](wiki:Beer_garden)或咖啡馆消暑吗？\n*   你需要更详细的[逐小时预报](/#settings/apps/weather)来完美规划你的骑行时间吗？"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5856ea76-d41f-4f6a-b07e-b15e96906ccd\",\"app_id\":\"weather\",\"skill_id\":\"forecast\"}\n```\n\nTomorrow (Sunday, December 27) in [Berlin](wiki:Berlin), the weather will be mostly dry but overcast, with morning temperatures hovering around **5°C to 7°C** and maximum daytime highs reaching **8.4°C**. Rain risk is low (around 15% probability and 0 mm expected precipitation).\n\n**Biking to [Tempelhofer Feld](wiki:Tempelhofer_Feld):**\nYou can definitely go, but keep wind and temperature in mind:\n- **Wind & exposure:** Sustained winds will reach around 18–19 km/h with gusts up to **41 km/h**. Because the former airfield is completely open and flat, headwinds and crosswinds will feel noticeable and chillier than on sheltered city streets.\n- **Gear:** Dress in warm, wind-resistant layers, gloves, and ear protection. If you don't mind cold breezes, it will be a crisp, dry morning ride."
       },
       "follow_up_1": {
-        "text": "搜索滕佩尔霍夫机场（Tempelhofer Feld）附近的自行车友好型咖啡馆"
+        "text": "Search for rainy day activities in Berlin"
       },
       "follow_up_2": {
-        "text": "滕佩尔霍夫机场有哪些必去景点？"
+        "text": "Compare cycling through parks versus city streets"
       },
       "follow_up_3": {
-        "text": "查询柏林明天的逐小时天气预报"
+        "text": "Check the hourly weather forecast for Berlin"
       },
       "follow_up_4": {
-        "text": "在柏林的夏季高温下骑行，我该做哪些准备？"
+        "text": "List essential winter cycling gear for cold winds"
       },
       "follow_up_5": {
-        "text": "显示前往滕佩尔霍夫机场的最佳骑行路线"
+        "text": "Find indoor fitness studios near Tempelhofer Feld"
       },
       "follow_up_6": {
-        "text": "明天滕佩尔霍夫机场有什么活动吗？"
+        "text": "Explain how open flat areas amplify wind gusts"
       }
     },
     "berlin_weather_bike_commute": {
@@ -10370,25 +10534,28 @@
         "text": "为仪表板侧边栏寻找简洁 UI 图标集中的开源 SVG 主页和设置图标。请包含图标名称、集合和许可协议。"
       },
       "message_2": {
-        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"d89f7daf-2f5e-4ca9-aa05-3871914d93b8\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"e95be2ea-c388-4bab-adeb-b06a8db98153\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"754b1718-0b62-4236-a605-1d1e1dc6883b\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"c7102976-dc67-48f3-9406-824fb9959068\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n这里有一些适用于仪表板侧边栏的简洁开源 SVG 图标选项，按集合分类，并附有其许可协议和预览：\n\n---\n\n### 1. Tabler Icons (简洁轮廓 / 线条美学)\n\n**许可协议：** MIT  \n**作者：** Paweł Kuna  \n**集合：** Tabler Icons  \n\n* **轮廓风格 (推荐用于标准侧边栏导航)：**\n  * **主页：** `tabler:home`  \n    [!](embed:home-qsF)\n  * **设置：** `tabler:settings`  \n    [!](embed:settings-cwz)\n\n* **填充风格 (适用于激活或选中状态)：**\n  * **主页：** `tabler:home-filled`  \n    [!](embed:home-filled-DZ8)\n  * **设置：** `tabler:settings-filled`  \n    [!](embed:settings-filled-ZtD)\n\n---\n\n### 2. Material Symbols Light (精致、现代几何风格)\n\n**许可协议：** Apache 2.0  \n**作者：** Google  \n**集合：** Material Symbols Light  \n\n* **轮廓风格：**\n  * **主页：** `material-symbols-light:home-outline`  \n    [!](embed:home-outline-yJt)\n  * **设置：** `material-symbols-light:settings-outline`  \n    [!](embed:settings-outline-nOD)\n\n* **圆角轮廓风格 (更柔和的边角)：**\n  * **主页：** `material-symbols-light:home-outline-rounded`  \n    [!](embed:home-outline-rounded-joT)\n  * **设置：** `material-symbols-light:settings-outline-rounded`  \n    [!](embed:settings-outline-rounded-fX5)\n\n---\n\n### 3. Material Symbols (标准字重)\n\n**许可协议：** Apache 2.0  \n**作者：** Google  \n**集合：** Material Symbols  \n\n* **轮廓风格：**\n  * **主页：** `material-symbols:home-outline`  \n    [!](embed:home-outline-IoS)\n  * **设置：** `material-symbols:settings-outline`  \n    [!](embed:settings-outline-t5y)\n\n* **填充风格：**\n  * **主页：** `material-symbols:home`  \n    [!](embed:home-99u)\n  * **设置：** `material-symbols:settings`  \n    [!](embed:settings-2Pu)\n\n---\n\n### 总结表\n\n```json\n{\"type\": \"sheet\", \"embed_id\": \"a332ffe9-78e3-437b-926d-8c432bb8df51\"}\n```\n\nMIT 和 Apache 2.0 都是宽松的开源许可协议，允许在仪表板和 Web 应用程序中进行商业和个人使用。\n\n[!](embed:home-JeT)\n[!](embed:settings-DM2)"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"9b5b7641-1d24-47b5-970a-499c3c178896\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"1189fd5d-4f73-480b-bd26-da8ae2e0ceab\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"57b2edea-c16d-4684-8149-99b10d43602a\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5df51bad-c100-466e-a127-45db5a32e959\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\nHere are matching pairs of open-source SVG icons from two clean icon collections suitable for a dashboard sidebar:\n\n### 1. Tabler Icons\nA stroke-based, 24×24 grid design that provides uniform line weight across sidebar items.\n\n* **Collection**: Tabler Icons (by Paweł Kuna)\n* **License**: [MIT License](wiki:MIT_License) (`MIT`)\n* **Home**: `tabler:home`\n* **Settings**: `tabler:settings`\n\n[!](embed:home-hwE)\n[!](embed:settings-0z0)\n\n### 2. Material Symbols (Rounded Outline)\nA geometric style with soft rounded corners that fits modern dashboard interfaces.\n\n* **Collection**: Material Symbols (by Google)\n* **License**: [Apache License](wiki:Apache_License) 2.0 (`Apache-2.0`)\n* **Home**: `material-symbols:home-outline-rounded`\n* **Settings**: `material-symbols:settings-outline-rounded`\n\n[!](embed:home-outline-rounded-vqL)\n[!](embed:settings-outline-rounded-BzT)\n\n```json\n{\"type\": \"sheet\", \"embed_id\": \"082b469d-6923-44a2-9f39-baaee0dea179\"}\n```\n\n[!](embed:home-7Ve)\n[!](embed:home-4a8)\n[!](embed:settings-Lwb)"
+      },
+      "message_2_thinking": {
+        "text": "**Searching available icon search tools**\n\nI am now examining the `design-search_icons` tool schema to figure out how to query for open-source home and settings icons. I need to identify the correct parameters to retrieve names, collections, and licenses from clean UI icon sets for your dashboard sidebar.\n\n**Querying permissive icon options**\n\nI have parsed the tool schema and prepared a single batched request targeting permissive home and settings icons. By combining these queries into one payload, I will efficiently retrieve clean UI options to populate your dashboard sidebar with properly licensed visual assets.\n\n**Expanding Icon Library Selection**\n\nI am now broadening my search beyond Google's Material sets to incorporate popular alternatives like Lucide, Heroicons, Tabler, and Feather. This ensures I can curate a diverse and robust selection of UI icons tailored to your specific design preferences.\n\n**Cataloging available icon assets**\n\nI am compiling the primary icon set, focusing on Tabler Icons under the MIT license. I've mapped out specific outline and filled variants for home and settings, recording their exact identifiers and corresponding embed codes to streamline the upcoming UI asset integration process.\n\n**Expanding icon inventory options**\n\nI am now integrating Material Symbols into the asset catalog, capturing various rounded and sharp outline styles for home and settings alongside their specific embed codes. This broadens our stylistic range, ensuring we have flexible alternatives that adhere to the Apache 2.0 license standards for the upcoming interface design phase.\n\n**Formulating final icon presentation**\n\nI am aligning the exact embed references and canonical metadata while ensuring large preview cards render as carousels. I am now structuring the response to cleanly compare the two selected open-source icon styles for the dashboard sidebar, maintaining strict accuracy without exposing raw IDs.\n\n**Formatting final icon recommendations**\n\nI am structuring the final response to present the selected Tabler and Material Symbols icon pairs clearly. I am incorporating the requested markdown formatting rules, inline links, and specific embed references to ensure the dashboard sidebar icons render as functional interactive cards.\n\n**Refining markdown layout compliance**\n\nI am verifying that every large card embed sits strictly on its own line without adjacent text. I am reviewing the license details for Tabler and Material Symbols to guarantee all formatting adheres to our strict structural requirements before final output."
       },
       "follow_up_1": {
-        "text": "搜索用户个人资料和通知 SVG 图标"
+        "text": "Search for user and profile SVG icons in Lucide"
       },
       "follow_up_2": {
-        "text": "比较 Tabler 和 Material Symbols 的描边粗细"
+        "text": "Compare the stroke weight and visual style of both icon sets"
       },
       "follow_up_3": {
-        "text": "搜索分析和图表 UI 图标集"
+        "text": "Search for notification bell SVG icons in Bootstrap Icons"
       },
       "follow_up_4": {
-        "text": "列出 React 项目中组织 SVG 图标的最佳实践"
+        "text": "Explain how to integrate these SVG icons into a React project"
       },
       "follow_up_5": {
-        "text": "搜索导航折线和箭头图标"
+        "text": "Search for analytics and chart SVG icons in Heroicons"
       },
       "follow_up_6": {
-        "text": "说明如何针对 Web 性能优化 SVG 文件"
+        "text": "List best practices for organizing SVG icon components in a frontend app"
       }
     },
     "email_verification_sequence_diagram": {
@@ -10956,25 +11123,28 @@
         "text": "我的厨房水龙头已经滴水三天了。你能帮我起草一封语气友好的邮件给水管工，询问他们是否有空以及预估的维修费用吗？请附上我的邮箱 [EMAIL_1_com] 和电话号码 [PHONE_1_123]，以便他们联系我。"
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"mail\", \"embed_id\": \"f5b9420e-f3cb-4457-9385-27edeacc96fb\"}\n```\n\n***\n\n**后续步骤建议：**\n1. 你是否想要创建一个[提醒](/#settings/apps/reminder)来检查他们的回复，或者在滴水加重时暂时关闭水总阀？\n2. 如果你打算在等待期间尝试自己修理，我可以指导你如何检查阀芯或垫圈。"
+        "text": "Here is a draft you can send to your plumber:\n\n```json\n{\"type\": \"mail\", \"embed_id\": \"d5e39434-c161-45d2-964b-bbf75ea3f5fc\"}\n```\n\nBefore sending, be sure to fill in the plumber's name or business name, their email address, and your name. If you know the brand or type of faucet (such as single-handle mixer or traditional dual taps), mentioning it or attaching a clear photo can help them give a more accurate quote up front."
+      },
+      "message_2_thinking": {
+        "text": "**Drafting the plumber inquiry**\n\nI am shaping the outreach by addressing the three-day kitchen tap leak directly. I am focusing on securing their schedule and an upfront cost estimate while keeping the tone warm and approachable for a professional.\n\n**Evaluating the drafting tool protocols**\n\nI am weighing whether the user's request requires the specific Gmail creation tool or simply a standard text-based draft formatted for output. Reviewing the tool constraints carefully, I must ensure I adhere strictly to the directives regarding plain text formatting and explicit authorization before invoking external actions.\n\n**Applying specific output protocols**\n\nI am deciding to present the plumbing email directly within a standard text block rather than an external draft, noting the strict constraints regarding user data privacy and the conditional rules for utilizing external integrations.\n\n**Integrating exact placeholder constraints**\n\nI am finalizing the email draft by ensuring the placeholders are preserved precisely as specified. I am aligning the contact details with the required formatting while maintaining a natural, polite tone for the plumbing service request."
       },
       "follow_up_1": {
-        "text": "如果两天内没有收到回复，请设置提醒以跟进水管工的情况"
+        "text": "Search for local plumbers in my area"
       },
       "follow_up_2": {
-        "text": "询问水管工维修的大致时间估算"
+        "text": "Explain what common causes lead to a dripping tap"
       },
       "follow_up_3": {
-        "text": "在选择致电之前查看当地水管工的评价"
+        "text": "Schedule a reminder to follow up with the plumber"
       },
       "follow_up_4": {
-        "text": "确认如果忽视漏水是否会导致水损害"
+        "text": "List questions I should ask the plumber before they arrive"
       },
       "follow_up_5": {
-        "text": "比较我所在地区的紧急管道维修服务费率"
+        "text": "Search for videos on fixing a dripping tap"
       },
       "follow_up_6": {
-        "text": "记下水管工的回复以备将来参考"
+        "text": "Compare the cost of repairing versus replacing a kitchen faucet"
       }
     },
     "product_launch_synth_loop": {
@@ -11055,28 +11225,31 @@
         "text": "观看 OpenMates 如何把价格卡片截图转换成带有视觉 QA 元数据的独立内联 HTML 代码嵌入。"
       },
       "message_1": {
-        "text": "请把这个截图转换成一个独立的 inline HTML 代码 embed。请尽量贴近截图，并保持自包含。\n[!](embed:simple-card-input-png-fcfe81c4-5baa-4580-afa07b)"
+        "text": "Please turn this screenshot into a standalone inline HTML code embed. Match the screenshot closely and keep it self-contained.\n[!](embed:simple-card-input-png-1226a9a7-b812-42b4-fc725c)"
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"app_skill_use\", \"embed_id\": \"9e8e6efb-61e2-4eec-bf44-42f5db72ac09\", \"app_id\": \"code\", \"skill_id\": \"image_to_html\"}\n```\n\n我现在正根据你的截图生成独立的 HTML 代码 embed。\n\n```json\n{\"type\": \"code\", \"embed_id\": \"395f8816-7e0b-4753-8058-f1f5c49d0482\", \"app_id\": \"code\", \"skill_id\": \"image_to_html\", \"language\": \"html\"}\n```\n\n我已把完成的 HTML 添加为下面的代码预览，你可以全屏打开并检查这个自包含卡片。"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"ac0e1863-5a85-414c-8913-4c002d1a63f9\",\"app_id\":\"code\",\"skill_id\":\"image_to_html\"}\n```\n\nHere is the standalone HTML converted from your screenshot:\n\n[!](embed:code-image-to-html-ac0e18)\n\nThis embed contains the self-contained HTML and CSS matching the card layout, input fields, and styling from the provided image."
+      },
+      "message_2_thinking": {
+        "text": "**Integrating generated code output**\n\nI am now processing the returned embed reference to seamlessly integrate the generated HTML code directly into the response, ensuring the visual asset is accurately rendered and properly aligned with the overarching user requirements."
       },
       "follow_up_1": {
-        "text": "运行这段 HTML 代码看看效果"
+        "text": "Run this code in an interactive sandbox to test it"
       },
       "follow_up_2": {
-        "text": "说明如何自定义这张卡片的颜色"
+        "text": "Explain how the CSS layout and flexbox were structured"
       },
       "follow_up_3": {
-        "text": "寻找类似的 HTML 卡片设计作为灵感"
+        "text": "Search GitHub repositories for similar card layout templates"
       },
       "follow_up_4": {
-        "text": "教我如何添加交互元素"
+        "text": "List suggestions for making the HTML code responsive on mobile screens"
       },
       "follow_up_5": {
-        "text": "生成这张卡片的匹配移动端版本"
+        "text": "Get documentation for modern CSS styling and flexbox properties"
       },
       "follow_up_6": {
-        "text": "教我响应式设计原则"
+        "text": "Help me customize the color scheme and fonts of this component"
       }
     },
     "svelte_runes_docs": {
@@ -11168,25 +11341,28 @@
         "text": "有什么素食食谱推荐吗？我冰箱里还有菠菜、胡萝卜、甜椒和鹰嘴豆。"
       },
       "message_2": {
-        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"fc9bde68-0bdb-4f14-bda2-2335c21e792b\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\n有了**菠菜、胡萝卜、甜椒和鹰嘴豆**，你就有了制作美味、富含纤维的素食餐的坚实基础。\n\n根据你渴望的菜肴风格，这里有三个不同的烹饪方向：\n\n---\n\n### 1. 清爽脆口：泰式碎沙拉\n如果你想吃点快速、轻盈且爽口的东西，可以将切碎的生甜椒、胡萝卜和菠菜与鹰嘴豆混合，拌入酸甜的[花生](wiki:Peanut)青柠酱汁。\n\n[!](embed:thai-chopped-spinach-Gfw)\n\n---\n\n### 2. 咸香小饼：酥脆鹰嘴豆蔬菜饼\n如果你想吃点温热且小巧的食物（非常适合夹在卷饼、皮塔饼中，或搭配酸奶蘸酱），可以将鹰嘴豆捣碎，拌入胡萝卜碎、甜椒碎和烫熟的菠菜。\n\n[!](embed:chickpea-fritters-with-qY9)\n\n---\n\n### 3. 快速工作日晚餐：温热鹰嘴豆蔬菜平底锅咖喱\n如果你想用基本的橱柜主食（如罐装椰奶或碎番茄）做一锅出料理：\n1. **炒香佐料：** 在平底锅中加热橄榄油，炒香洋葱丁、蒜末和姜末。\n2. **加入硬质蔬菜：** 将胡萝卜和甜椒切成一口大小。放入锅中，加入孜然粉、[姜黄](wiki:Turmeric)以及一小撮辣椒粉或咖喱粉。\n3. **炖煮：** 加入冲洗干净的鹰嘴豆，以及一杯蔬菜高汤或椰奶。盖上盖子炖煮 10–12 分钟，直到胡萝卜变软。\n4. **烫熟菠菜：** 最后加入新鲜菠菜，翻炒 1–2 分钟，直到菠菜变软且颜色鲜绿。最后挤入一点柠檬汁。\n\n---\n\n```interactive_question\n{\n  \"type\": \"choice\",\n  \"id\": \"recipe_preference\",\n  \"multiple\": false,\n  \"question\": \"你今天更想尝试哪种烹饪风格？\",\n  \"options\": [\n    { \"id\": \"salad\", \"text\": \"清爽脆口的碎沙拉\", \"embed_ids\": [\"thai-chopped-spinach-Gfw\"] },\n    { \"id\": \"fritters\", \"text\": \"酥脆的煎饼或小饼\", \"embed_ids\": [\"chickpea-fritters-with-qY9\"] },\n    { \"id\": \"curry\", \"text\": \"温热的一锅出平底锅咖喱或炖菜\" }\n  ]\n}\n```"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"3bd4bb9b-bfdf-4400-b04d-a1a79c9ae70d\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5712d2e1-55a5-4996-a06f-6d360df8d3d9\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\nWith chickpeas, spinach, carrots, and bell peppers, you have the ideal foundation for either a vibrant cold salad or a quick, comforting warm skillet meal. \n\n[!](embed:thai-chopped-spinach-3OA)\n[!](embed:chickpea-salad-recipe-4B1)\n\n### Warm One-Pan Skillet Idea\nIf you prefer a hot dinner rather than a salad, sauté them together into a 15-minute Mediterranean or spiced curry hash:\n\n1. **Stagger the vegetables**: Dice carrots finely and cook them first in olive oil for 3–4 minutes, as dense root vegetables take longest to soften.\n2. **Add the peppers & aromatics**: Toss in chopped bell peppers along with garlic and spices—[cumin](wiki:Cumin), smoked paprika, or curry powder work beautifully.\n3. **Warm the chickpeas**: Add rinsed chickpeas so they absorb the toasted spices and develop slightly crisp edges.\n4. **Wilt the spinach last**: Turn off the heat and fold in fresh spinach, letting the residual skillet steam gently wilt the leaves in under 60 seconds without turning them mushy. Finish with fresh lemon juice or a dollop of yogurt."
+      },
+      "message_2_thinking": {
+        "text": "**Identifying matching vegetarian recipes**\n\nI am currently searching my recipe database, leveraging specific ingredient criteria to curate optimal vegetarian dishes featuring spinach, carrots, bell peppers, and chickpeas, ensuring the suggestions align with the user's culinary preferences.\n\n**Curating optimal chickpea salad recipes**\n\nI am now reviewing our selected chickpea recipe cards, analyzing the pasta salad, classic salad, and Thai chopped spinach variations to ensure we highlight the best culinary options for your request.\n\n**Synthesizing warm vegetarian dish options**\n\nRecognizing the user's fridge staples of spinach, carrots, bell peppers, and chickpeas, I am expanding beyond cold salads to evaluate warm skillet meals and curries, ensuring I properly format the recipe preview cards using the exact embedded references provided.\n\n**Structuring final recipe recommendations**\n\nI am organizing the top matching salad cards into a carousel and drafting a concise warm skillet alternative. By keeping the response focused and adhering to length guidelines, I will present these tailored culinary options clearly for your review.\n\n**Formatting tailored culinary recommendations**\n\nI am finalizing the response by leading with versatile options for the user's ingredients, embedding the precise recipe cards, and outlining a quick warm skillet method with professional cooking tips to ensure tender carrots and perfectly wilted spinach."
       },
       "follow_up_1": {
-        "text": "搜索平底锅咖喱的更详细说明和完整配料用量"
+        "text": "Search for more chickpea curry recipes"
       },
       "follow_up_2": {
-        "text": "解释如何准备和储存剩余的熟鹰嘴豆饼以用于备餐"
+        "text": "Explain how to season roasted chickpeas"
       },
       "follow_up_3": {
-        "text": "搜索适合搭配鹰嘴豆饼的纯素酸奶蘸酱食谱"
+        "text": "Search for Mediterranean salad dressings"
       },
       "follow_up_4": {
-        "text": "如果我没有平底锅餐所需的咖喱粉，请列出简单的香料替代品"
+        "text": "List alternative spices for this skillet"
       },
       "follow_up_5": {
-        "text": "搜索使用芝麻酱的泰式切碎沙拉替代酱汁食谱"
+        "text": "Find instructions to roast bell peppers"
       },
       "follow_up_6": {
-        "text": "比较这三种素食食谱选项的蛋白质和纤维含量"
+        "text": "Describe healthy dressing options for salads"
       }
     },
     "vital_farms_sec_financials": {
@@ -11843,10 +12019,10 @@
   },
   "guest_onboarding": {
     "landing_intro_headline_line1": {
-      "text": "你的 AI 团队"
+      "text": "向你展示"
     },
     "landing_intro_headline_line2": {
-      "text": "帮你把事情做完"
+      "text": "工作过程的 AI"
     },
     "landing_intro_request_document": {
       "text": "写一份文档"
@@ -14520,10 +14696,10 @@
         "text": "OpenMates"
       },
       "description": {
-        "text": "AI团队伙伴，助您完成日常任务与学习。规划旅行、讨论新闻、建设项目——以及更多。将用户利益与隐私置于首位。"
+        "text": "向你展示工作过程的 AI。用于日常任务、学习和工作。隐私优先。"
       },
       "keywords": {
-        "text": "人工智能,AI,团队伙伴,数字,虚拟助手,自动化,生产力,隐私,安全"
+        "text": "人工智能,AI,数字,虚拟助手,自动化,生产力,隐私,安全"
       },
       "author": {
         "text": "OpenMates 团队"
@@ -14582,7 +14758,7 @@
     },
     "for_all_of_us": {
       "title": {
-        "text": "OpenMates | 面向所有人的数字团队伙伴"
+        "text": "OpenMates | 向你展示工作过程的 AI"
       }
     },
     "for_developers": {

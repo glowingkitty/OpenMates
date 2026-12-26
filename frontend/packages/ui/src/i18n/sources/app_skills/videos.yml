@@ -508,77 +508,77 @@ get_transcript.description:
 
 get_transcript.how_to_use.1:
   context: Example instruction for get transcript skill - get transcript from URL
-  en: "**Get the transcript** of this YouTube video: https://youtube.com/watch?v=..."
-  de: "Hole das Transkript dieses YouTube-Videos: https://youtube.com/watch?v=..."
-  zh: "获取这个YouTube视频的文字记录：https://youtube.com/watch?v=..."
-  es: "Obtén la transcripción de este video de YouTube: https://youtube.com/watch?v=..."
-  fr: "Obtiens la transcription de cette vidéo YouTube : https://youtube.com/watch?v=..."
-  pt: "Obtenha a transcrição deste vídeo do YouTube: https://youtube.com/watch?v=..."
-  ru: "Получи транскрипт этого видео YouTube: https://youtube.com/watch?v=..."
-  ja: "このYouTube動画の文字起こしを取得して：https://youtube.com/watch?v=..."
-  ko: "이 YouTube 동영상의 자막을 가져와줘: https://youtube.com/watch?v=..."
-  it: "Ottieni la trascrizione di questo video YouTube: https://youtube.com/watch?v=..."
-  tr: "Bu YouTube videosunun transkriptini al: https://youtube.com/watch?v=..."
-  vi: "Lấy bản ghi của video YouTube này: https://youtube.com/watch?v=..."
-  id: "Dapatkan transkrip video YouTube ini: https://youtube.com/watch?v=..."
-  pl: "Pobierz transkrypcję tego filmu YouTube: https://youtube.com/watch?v=..."
-  nl: "Haal het transcript op van deze YouTube-video: https://youtube.com/watch?v=..."
-  ar: "احصل على نص هذا الفيديو على YouTube: https://youtube.com/watch?v=..."
-  hi: "इस YouTube वीडियो की प्रतिलिपि प्राप्त करें: https://youtube.com/watch?v=..."
-  th: "รับสำเนาของวิดีโอ YouTube นี้: https://youtube.com/watch?v=..."
-  cs: "Získej přepis tohoto YouTube videa: https://youtube.com/watch?v=..."
-  sv: "Hämta transkriptionen av denna YouTube-video: https://youtube.com/watch?v=..."
-  he: "**קבל את התמלול** של סרטון ה-YouTube הזה: https://youtube.com/watch?v=..."
+  en: "**Get the transcript** of this media.ccc.de talk"
+  de: "**Hole das Transkript** dieses Vortrags auf media.ccc.de"
+  zh: "**获取**这个 media.ccc.de 演讲的**文字稿**"
+  es: "**Obtén la transcripción** de esta charla de media.ccc.de"
+  fr: "**Récupère la transcription** de cette conférence de media.ccc.de"
+  pt: "**Pegue a transcrição** desta palestra do media.ccc.de"
+  ru: "**Получи расшифровку** этого доклада с media.ccc.de"
+  ja: この media.ccc.de の講演の**文字起こしを取得**して
+  ko: 이 media.ccc.de 강연의 **자막을 가져와줘**
+  it: "**Ottieni la trascrizione** di questo talk di media.ccc.de"
+  tr: Bu media.ccc.de konuşmasının **transkriptini getir**
+  vi: "**Lấy bản chép lời** của bài nói này trên media.ccc.de"
+  id: "**Ambil transkrip** ceramah media.ccc.de ini"
+  pl: "**Pobierz transkrypcję** tego wykładu z media.ccc.de"
+  nl: "**Haal het transcript op** van deze lezing op media.ccc.de"
+  ar: "**احصل على النص** المكتوب لهذه المحاضرة على media.ccc.de"
+  hi: इस media.ccc.de टॉक का **ट्रांसक्रिप्ट प्राप्त करें**
+  th: "**ดึงบทถอดความ**ของการบรรยายนี้บน media.ccc.de"
+  cs: "**Získej přepis** této přednášky z media.ccc.de"
+  sv: "**Hämta transkriptionen** av det här föredraget på media.ccc.de"
+  he: "**קבל את התמלול** של ההרצאה הזו ב-media.ccc.de"
   verified_by_human: [en, de]
 
 get_transcript.how_to_use.2:
   context: Example instruction for get transcript skill - transcribe and analyze
-  en: "**Transcribe** this lecture and highlight the key points"
-  de: Transkribiere diese Vorlesung und hebe die wichtigsten Punkte hervor
-  zh: 转录这个讲座并突出重点内容
-  es: Transcribe esta conferencia y resalta los puntos clave
-  fr: Transcris cette conférence et mets en évidence les points clés
-  pt: Transcreva esta palestra e destaque os pontos principais
-  ru: Транскрибируй эту лекцию и выдели ключевые моменты
-  ja: この講義を文字起こしして、要点をハイライトして
-  ko: 이 강의를 자막으로 변환하고 핵심 포인트를 강조해줘
-  it: Trascrivi questa lezione e evidenzia i punti chiave
-  tr: Bu dersi transkribe et ve önemli noktaları vurgula
-  vi: Phiên âm bài giảng này và nêu bật các điểm chính
-  id: Transkripsikan kuliah ini dan soroti poin-poin utamanya
-  pl: Transkrybuj ten wykład i podkreśl kluczowe punkty
-  nl: Transcribeer dit college en markeer de belangrijkste punten
-  ar: انسخ هذه المحاضرة وأبرز النقاط الرئيسية
-  hi: इस व्याख्यान को ट्रांसक्राइब करें और मुख्य बिंदुओं को हाइलाइट करें
-  th: ถอดเสียงการบรรยายนี้และเน้นประเด็นสำคัญ
-  cs: Přepiš tuto přednášku a zvýrazni klíčové body
-  sv: Transkribera denna föreläsning och markera nyckelpunkterna
-  he: "**תמלל** את ההרצאה הזו והדגש את נקודות המפתח"
+  en: "**Summarize** this media.ccc.de talk in five points"
+  de: "**Fasse** diesen Vortrag auf media.ccc.de in fünf Punkten **zusammen**"
+  zh: 用五点**总结**这个 media.ccc.de 演讲
+  es: "**Resume** esta charla de media.ccc.de en cinco puntos"
+  fr: "**Résume** cette conférence de media.ccc.de en cinq points"
+  pt: "**Resuma** esta palestra do media.ccc.de em cinco pontos"
+  ru: "**Кратко изложи** этот доклад с media.ccc.de в пяти пунктах"
+  ja: この media.ccc.de の講演を5つのポイントで**要約**して
+  ko: 이 media.ccc.de 강연을 다섯 가지로 **요약해줘**
+  it: "**Riassumi** questo talk di media.ccc.de in cinque punti"
+  tr: Bu media.ccc.de konuşmasını beş maddede **özetle**
+  vi: "**Tóm tắt** bài nói này trên media.ccc.de trong năm ý"
+  id: "**Rangkum** ceramah media.ccc.de ini dalam lima poin"
+  pl: "**Podsumuj** ten wykład z media.ccc.de w pięciu punktach"
+  nl: "**Vat** deze lezing op media.ccc.de in vijf punten **samen**"
+  ar: "**لخّص** هذه المحاضرة على media.ccc.de في خمس نقاط"
+  hi: इस media.ccc.de टॉक का पाँच बिंदुओं में **सारांश** दें
+  th: "**สรุป**การบรรยายนี้บน media.ccc.de เป็นห้าประเด็น"
+  cs: "**Shrň** tuto přednášku z media.ccc.de do pěti bodů"
+  sv: "**Sammanfatta** det här föredraget på media.ccc.de i fem punkter"
+  he: "**סכם** את ההרצאה הזו ב-media.ccc.de בחמש נקודות"
   verified_by_human: [en, de]
 
 get_transcript.how_to_use.3:
   context: Example instruction for get transcript skill - summarize from transcript
-  en: Get the transcript and **summarize** what they said about climate change
-  de: Hole das Transkript und fasse zusammen, was über den Klimawandel gesagt wurde
-  zh: 获取文字记录并总结他们关于气候变化的内容
-  es: Obtén la transcripción y resume lo que dijeron sobre el cambio climático
-  fr: Obtiens la transcription et résume ce qu'ils ont dit sur le changement climatique
-  pt: Obtenha a transcrição e resuma o que disseram sobre mudanças climáticas
-  ru: Получи транскрипт и подведи итог того, что было сказано об изменении климата
-  ja: 文字起こしを取得して、気候変動について話された内容を要約して
-  ko: 자막을 가져와서 기후 변화에 대해 말한 내용을 요약해줘
-  it: Ottieni la trascrizione e riassumi quello che hanno detto sul cambiamento climatico
-  tr: Transkripti al ve iklim değişikliği hakkında söylediklerini özetle
-  vi: Lấy bản ghi và tóm tắt những gì họ nói về biến đổi khí hậu
-  id: Dapatkan transkrip dan rangkum apa yang mereka katakan tentang perubahan iklim
-  pl: Pobierz transkrypcję i podsumuj, co powiedziano o zmianach klimatu
-  nl: Haal het transcript op en vat samen wat ze zeiden over klimaatverandering
-  ar: احصل على النص ولخص ما قالوه عن تغير المناخ
-  hi: प्रतिलिपि प्राप्त करें और जलवायु परिवर्तन के बारे में उन्होंने जो कहा उसका सारांश दें
-  th: รับสำเนาและสรุปสิ่งที่พวกเขาพูดเกี่ยวกับการเปลี่ยนแปลงสภาพภูมิอากาศ
-  cs: Získej přepis a shrň, co řekli o změně klimatu
-  sv: Hämta transkriptionen och sammanfatta vad de sa om klimatförändringarna
-  he: "קבל את התמלול ו**סכם** את מה שנאמר על שינויי אקלים"
+  en: Get the transcript of this media.ccc.de talk and **find** what was said about climate change
+  de: Hole das Transkript dieses Vortrags auf media.ccc.de und **finde**, was zum Klimawandel gesagt wurde
+  zh: 获取这个 media.ccc.de 演讲的文字稿，并**找出**关于气候变化的内容
+  es: Obtén la transcripción de esta charla de media.ccc.de y **encuentra** lo que se dijo sobre el cambio climático
+  fr: Récupère la transcription de cette conférence de media.ccc.de et **trouve** ce qui a été dit sur le changement climatique
+  pt: Pegue a transcrição desta palestra do media.ccc.de e **encontre** o que foi dito sobre mudanças climáticas
+  ru: Получи расшифровку этого доклада с media.ccc.de и **найди**, что говорили об изменении климата
+  ja: この media.ccc.de の講演の文字起こしを取得して、気候変動について話された内容を**探して**
+  ko: 이 media.ccc.de 강연의 자막을 가져와서 기후 변화에 대해 한 말을 **찾아줘**
+  it: Ottieni la trascrizione di questo talk di media.ccc.de e **trova** cosa è stato detto sul cambiamento climatico
+  tr: Bu media.ccc.de konuşmasının transkriptini getir ve iklim değişikliği hakkında söylenenleri **bul**
+  vi: Lấy bản chép lời của bài nói này trên media.ccc.de và **tìm** những gì được nói về biến đổi khí hậu
+  id: Ambil transkrip ceramah media.ccc.de ini dan **temukan** apa yang dikatakan tentang perubahan iklim
+  pl: Pobierz transkrypcję tego wykładu z media.ccc.de i **znajdź**, co powiedziano o zmianie klimatu
+  nl: Haal het transcript van deze lezing op media.ccc.de op en **zoek** wat er over klimaatverandering werd gezegd
+  ar: احصل على النص المكتوب لهذه المحاضرة على media.ccc.de و**ابحث** عمّا قيل عن تغيّر المناخ
+  hi: इस media.ccc.de टॉक का ट्रांसक्रिप्ट लें और जलवायु परिवर्तन के बारे में जो कहा गया उसे **खोजें**
+  th: ดึงบทถอดความของการบรรยายนี้บน media.ccc.de และ**หา**ว่ามีการพูดถึงการเปลี่ยนแปลงสภาพภูมิอากาศว่าอย่างไร
+  cs: Získej přepis této přednášky z media.ccc.de a **najdi**, co zaznělo o změně klimatu
+  sv: Hämta transkriptionen av det här föredraget på media.ccc.de och **hitta** vad som sades om klimatförändringar
+  he: קבל את התמלול של ההרצאה הזו ב-media.ccc.de ו**מצא** מה נאמר על שינויי האקלים
   verified_by_human: [en, de]
 
 search:
@@ -733,3 +733,75 @@ generate.pricing_note:
   sv: "Genererade klipp: 35 (360p), 105 (720p), 160 (1080p) eller 315 (4K) krediter per sekund. Komponerade videor: de tokens som skrivmodellen använder plus 10 krediter per påbörjad renderingsminut. Ändringar debiteras bara för det de lägger till. Ingen debitering sker om ingen video levereras. Ljud i komponerade videor: 2 krediter per sekund berättarröst, 15 krediter per sekund ljudeffekt och 120 krediter per musikspår; bara klipp som nyskapats för en version debiteras."
   he: "קליפים שנוצרו: 35 (360p), 105 (720p), 160 (1080p) או 315 (4K) קרדיטים לשנייה. סרטונים מורכבים: הטוקנים שמודל הכתיבה משתמש בהם ועוד 10 קרדיטים לכל דקת רינדור שהתחילה. שינויים מחויבים רק על מה שהם מוסיפים. אין חיוב כאשר לא נמסר סרטון. צליל בסרטונים מורכבים: 2 קרדיטים לשנייה של קריינות, 15 קרדיטים לשנייה של אפקט קולי ו-120 קרדיטים לכל קטע מוזיקה; מחויבים רק קליפים שנוצרו מחדש עבור גרסה."
   verified_by_human: [en, de]
+generate.start:
+  context: Beginning of a message about this skill. The person finishes the sentence, so it ends open
+  en: "Make a short video of"
+  de: "Mach ein kurzes Video von"
+  zh: "制作一段短视频："
+  es: "Haz un vídeo corto de"
+  fr: "Fais une courte vidéo de"
+  pt: "Faz um vídeo curto de"
+  ru: "Сделай короткое видео:"
+  ja: "短い動画を作って："
+  ko: "짧은 동영상을 만들어 줘:"
+  it: "Fai un breve video di"
+  tr: "Şunun kısa bir videosunu yap:"
+  vi: "Tạo một video ngắn về"
+  id: "Buat video pendek"
+  pl: "Zrób krótki film:"
+  nl: "Maak een korte video van"
+  ar: "اصنع فيديو قصيرًا لـ"
+  hi: "इसका छोटा वीडियो बनाओ:"
+  th: "สร้างวิดีโอสั้น ๆ ของ"
+  cs: "Udělej krátké video:"
+  sv: "Gör en kort video av"
+  he: "צרו סרטון קצר של"
+  verified_by_human: []
+get_transcript.start:
+  context: Beginning of a message about this skill. The person finishes the sentence, so it ends open
+  en: "Sum up this talk from media.ccc.de:"
+  de: "Fass diesen Vortrag von media.ccc.de zusammen:"
+  zh: "总结 media.ccc.de 上的这个演讲："
+  es: "Resume esta charla de media.ccc.de:"
+  fr: "Résume cette conférence de media.ccc.de :"
+  pt: "Resume esta palestra de media.ccc.de:"
+  ru: "Кратко перескажи этот доклад с media.ccc.de:"
+  ja: "media.ccc.de のこの講演を要約して："
+  ko: "media.ccc.de의 이 강연을 요약해 줘:"
+  it: "Riassumi questo intervento di media.ccc.de:"
+  tr: "media.ccc.de'deki bu konuşmayı özetle:"
+  vi: "Tóm tắt bài nói này từ media.ccc.de:"
+  id: "Ringkas ceramah ini dari media.ccc.de:"
+  pl: "Streść ten wykład z media.ccc.de:"
+  nl: "Vat deze lezing van media.ccc.de samen:"
+  ar: "لخّص هذه المحاضرة من media.ccc.de:"
+  hi: "media.ccc.de की इस वार्ता का सार बताओ:"
+  th: "สรุปการบรรยายนี้จาก media.ccc.de:"
+  cs: "Shrň tuto přednášku z media.ccc.de:"
+  sv: "Sammanfatta det här föredraget från media.ccc.de:"
+  he: "סכמו את ההרצאה הזו מ-media.ccc.de:"
+  verified_by_human: []
+search.start:
+  context: Beginning of a message about this skill. The person finishes the sentence, so it ends open
+  en: "Find a video that shows how to"
+  de: "Finde ein Video, das zeigt, wie man"
+  zh: "找一个视频，演示如何"
+  es: "Busca un vídeo que muestre cómo"
+  fr: "Trouve une vidéo qui montre comment"
+  pt: "Encontra um vídeo que mostre como"
+  ru: "Найди видео о том, как"
+  ja: "やり方の動画を探して："
+  ko: "방법을 보여 주는 동영상을 찾아 줘:"
+  it: "Trova un video che mostri come"
+  tr: "Şunun nasıl yapıldığını gösteren bir video bul:"
+  vi: "Tìm video hướng dẫn cách"
+  id: "Cari video yang menunjukkan cara"
+  pl: "Znajdź film, który pokazuje, jak"
+  nl: "Zoek een video die laat zien hoe je"
+  ar: "ابحث عن فيديو يوضح كيف"
+  hi: "ऐसा वीडियो खोजो जो दिखाए कि कैसे"
+  th: "หาวิดีโอที่สอนวิธี"
+  cs: "Najdi video, které ukazuje, jak"
+  sv: "Hitta en video som visar hur man"
+  he: "מצאו סרטון שמראה איך"
+  verified_by_human: []

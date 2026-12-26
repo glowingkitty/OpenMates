@@ -103,3 +103,51 @@ search.description:
   he: חפש פוסטים אחרונים ברשתות חברתיות סביב נושא.
   verified_by_human:
     - en
+get_posts.start:
+  context: Beginning of a message about this skill. The person finishes the sentence, so it ends open
+  en: "Show me the latest posts of"
+  de: "Zeig mir die neuesten Beiträge von"
+  zh: "给我看最新的帖子，来自"
+  es: "Muéstrame las últimas publicaciones de"
+  fr: "Montre-moi les dernières publications de"
+  pt: "Mostra-me as últimas publicações de"
+  ru: "Покажи последние посты от"
+  ja: "最新の投稿を見せて："
+  ko: "최신 게시물을 보여 줘:"
+  it: "Mostrami gli ultimi post di"
+  tr: "Şunun son gönderilerini göster:"
+  vi: "Cho tôi xem bài đăng mới nhất của"
+  id: "Tampilkan kiriman terbaru dari"
+  pl: "Pokaż mi najnowsze posty od"
+  nl: "Laat me de nieuwste berichten zien van"
+  ar: "أرني أحدث منشورات"
+  hi: "इनकी नई पोस्ट दिखाओ:"
+  th: "แสดงโพสต์ล่าสุดของ"
+  cs: "Ukaž mi nejnovější příspěvky od"
+  sv: "Visa mig de senaste inläggen från"
+  he: "הראו לי את הפוסטים האחרונים של"
+  verified_by_human: []
+search.start:
+  context: Beginning of a message about this skill. The person finishes the sentence, so it ends open
+  en: "What do people write online about"
+  de: "Was schreiben Leute im Netz über"
+  zh: "网上大家怎么说："
+  es: "¿Qué escribe la gente en internet sobre"
+  fr: "Qu'écrivent les gens en ligne sur"
+  pt: "O que escrevem as pessoas na internet sobre"
+  ru: "Что люди пишут в сети о"
+  ja: "ネットの声を調べて："
+  ko: "사람들이 온라인에서 뭐라고 하는지 찾아 줘:"
+  it: "Cosa scrive la gente online su"
+  tr: "İnsanlar internette şu konuda ne yazıyor:"
+  vi: "Mọi người viết gì trên mạng về"
+  id: "Apa yang ditulis orang di internet tentang"
+  pl: "Co ludzie piszą w sieci o"
+  nl: "Wat schrijven mensen online over"
+  ar: "ماذا يكتب الناس على الإنترنت عن"
+  hi: "लोग इस बारे में ऑनलाइन क्या लिख रहे हैं:"
+  th: "คนในอินเทอร์เน็ตเขียนอะไรเกี่ยวกับ"
+  cs: "Co lidé píšou na internetu o"
+  sv: "Vad skriver folk på nätet om"
+  he: "מה אנשים כותבים ברשת על"
+  verified_by_human: []

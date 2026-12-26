@@ -3741,7 +3741,8 @@
 				// Dispatch after a short delay to let ActiveChat mount and render MessageInput
 				setTimeout(() => {
 					window.dispatchEvent(new CustomEvent('docsMessagePrefill', {
-						detail: { text: messageText, autoSend }
+						// A new message that ends with a space is a beginning to finish (documentation of a skill).
+						detail: { text: messageText, autoSend, starter: newChat && messageText.endsWith(' ') }
 					}));
 				}, 500);
 			},

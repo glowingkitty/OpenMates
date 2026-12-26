@@ -11,10 +11,7 @@
 //     - The public events index page (/events)
 //     - Public event pages (/events/{slug})
 //
-//   Documentation pages are mostly excluded for now. Add /docs back to the
-//   sitemap once the docs web UI and content are cleaned up for public SEO.
-//   The SDK docs page is included because it is the canonical OpenMates-owned
-//   landing URL for the npm and PyPI packages.
+//     - The documentation (/docs and every page, app and skill below it)
 //
 //   Example chats are hardcoded in the frontend — no backend API calls needed.
 //
@@ -23,6 +20,7 @@
 
 import type { RequestHandler } from './$types';
 import { getAllExampleChatData, getAllActiveNewsletterChats, newsletterKindFromChatId, getAllOpenMatesEvents } from '@repo/ui';
+import { docsPaths } from '$lib/docs/data';
 import { getPublicationSitemapEntries } from '$lib/server/publications';
 import { isOfficialOpenMatesPublicationHost } from '$lib/server/publicationHosting';
 
@@ -81,12 +79,14 @@ export const GET: RequestHandler = async ({ url }) => {
     <changefreq>weekly</changefreq>
     <priority>0.8</priority>
   </url>`,
-		`  <url>
-    <loc>${siteOrigin}/docs/user-guide/developers/sdk</loc>
+		...docsPaths().map(
+			(path) => `  <url>
+    <loc>${siteOrigin}${path}</loc>
     <lastmod>${BUILD_DATE}</lastmod>
     <changefreq>monthly</changefreq>
-    <priority>0.7</priority>
+    <priority>0.6</priority>
   </url>`
+		)
 	];
 
 	// Example chat pages (hardcoded static data — no backend fetch needed)

@@ -530,6 +530,9 @@
           "3": {
             "text": "Giúp tôi viết email chuyên nghiệp cho sếp về việc tăng lương"
           }
+        },
+        "start": {
+          "text": "Giải thích cho tôi"
         }
       },
       "decide": {
@@ -544,6 +547,9 @@
           "2": {
             "text": "Chọn danh mục hỗ trợ cho yêu cầu này: thanh toán, kỹ thuật hoặc tài khoản."
           }
+        },
+        "start": {
+          "text": "Giúp tôi chọn giữa"
         }
       }
     },
@@ -625,6 +631,9 @@
           "3": {
             "text": "Generate a warm two-second transition whoosh for the app"
           }
+        },
+        "start": {
+          "text": "Tạo một âm thanh ngắn của"
         }
       },
       "speak": {
@@ -642,6 +651,9 @@
           "3": {
             "text": "Make this product tip a brief friendly voice clip"
           }
+        },
+        "start": {
+          "text": "Đọc to đoạn này:"
         }
       }
     },
@@ -669,6 +681,9 @@
         "text": "Get company financials",
         "description": {
           "text": "Look up revenue, profit, balance-sheet data, and filing sources from SEC EDGAR."
+        },
+        "start": {
+          "text": "Năm ngoái công ty này kiếm được bao nhiêu:"
         }
       },
       "search_trademarks": {
@@ -687,6 +702,9 @@
         "text": "Quyền sở hữu công ty",
         "description": {
           "text": "Tra cứu ai sở hữu hoặc điều hành một công ty, hoặc một người nắm giữ những công ty nào, trong sổ đăng ký chính thức của Đức, Anh và Pháp."
+        },
+        "start": {
+          "text": "Ai điều hành công ty Pháp"
         }
       }
     },
@@ -695,30 +713,45 @@
         "text": "Liệt kê lịch",
         "description": {
           "text": "Liệt kê lịch, múi giờ và quyền truy cập trong tài khoản đã kết nối."
+        },
+        "start": {
+          "text": "Lịch nào của tôi"
         }
       },
       "get_events": {
         "text": "Tìm kiếm",
         "description": {
           "text": "Đọc sự kiện, lịch trình, thời gian rảnh và chi tiết sự kiện từ lịch đã kết nối."
+        },
+        "start": {
+          "text": "Lịch của tôi có gì vào"
         }
       },
       "create_event": {
         "text": "Tạo sự kiện",
         "description": {
           "text": "Tạo sự kiện lịch sau khi bạn phê duyệt các chi tiết được đề xuất."
+        },
+        "start": {
+          "text": "Thêm việc này vào lịch của tôi:"
         }
       },
       "update_event": {
         "text": "Cập nhật sự kiện",
         "description": {
           "text": "Cập nhật sự kiện lịch hiện có sau khi kiểm tra quyền."
+        },
+        "start": {
+          "text": "Dời sự kiện này trong lịch của tôi:"
         }
       },
       "delete_event": {
         "text": "Xóa sự kiện",
         "description": {
           "text": "Chỉ xóa sự kiện lịch sau khi có quyền rõ ràng hoặc quy tắc tự động hóa được cho phép."
+        },
+        "start": {
+          "text": "Xóa sự kiện này khỏi lịch của tôi:"
         }
       }
     },
@@ -738,6 +771,9 @@
           "3": {
             "text": "Các phương pháp tốt nhất để xử lý lỗi trong FastAPI là gì?"
           }
+        },
+        "start": {
+          "text": "Xem trong tài liệu mới nhất cách"
         }
       },
       "run": {
@@ -861,6 +897,9 @@
         },
         "cancelling": {
           "text": "Đang dừng chạy mã..."
+        },
+        "start": {
+          "text": "Viết và chạy một chương trình nhỏ để"
         }
       },
       "run_code": {
@@ -881,6 +920,9 @@
           "3": {
             "text": "Turn this website mockup into clean **HTML and CSS** I can inspect fullscreen."
           }
+        },
+        "start": {
+          "text": "Biến hình của tôi thành trang web với"
         }
       },
       "preview_show": {
@@ -916,6 +958,9 @@
           "3": {
             "text": "Tìm repo Rust web server phổ biến."
           }
+        },
+        "start": {
+          "text": "Tìm một dự án mã nguồn mở để"
         }
       },
       "clean_repo": {
@@ -954,24 +999,36 @@
         "text": "Tìm biểu tượng",
         "description": {
           "text": "Tìm biểu tượng SVG mã nguồn mở từ các bộ sưu tập Iconify."
+        },
+        "start": {
+          "text": "Tìm biểu tượng cho"
         }
       },
       "embroidery": {
         "text": "Thêu",
         "description": {
           "text": "Chuyển đồ họa vector thành tệp cho máy thêu kèm bản xem trước mũi thêu."
+        },
+        "start": {
+          "text": "Tạo tệp thêu từ hình của tôi cho"
         }
       },
       "get_design": {
         "text": "Lấy thiết kế",
         "description": {
           "text": "Đọc thiết kế Figma và lấy cấu trúc, kiểu dáng và bàn giao mã."
+        },
+        "start": {
+          "text": "Đọc thiết kế Figma này:"
         }
       },
       "author": {
         "text": "Tạo thiết kế",
         "description": {
           "text": "Tạo tờ rơi, bài đăng hoặc bản mẫu có thể chỉnh sửa."
+        },
+        "start": {
+          "text": "Thiết kế tờ rơi cho"
         }
       }
     },
@@ -1013,6 +1070,9 @@
         },
         "pricing_note": {
           "text": "Một lần tìm sự kiện thông thường tốn khoảng 15–25 credit: 10 credit cho tìm kiếm web cộng với token mà Mercury 3 dùng để đọc tối đa năm trang công khai. Lần tìm chỉ được trả lời bằng lịch hội nghị chính thức tốn 1 credit. Lần tìm thất bại hoặc không có kết quả thì miễn phí."
+        },
+        "start": {
+          "text": "Tìm một bài nói về"
         }
       }
     },
@@ -1021,6 +1081,9 @@
         "text": "Check accounts",
         "description": {
           "text": "Read connected accounts and CSV statements to summarize balances, spending, and projections."
+        },
+        "start": {
+          "text": "Tháng này tôi đã tiêu bao nhiêu cho"
         }
       }
     },
@@ -1192,6 +1255,9 @@
           "3": {
             "text": "Tạo một góc đọc sách ấm cúng với ánh sáng ấm và giá sách"
           }
+        },
+        "start": {
+          "text": "Tạo một bức hình về"
         }
       },
       "generate_draft": {
@@ -1209,6 +1275,9 @@
           "3": {
             "text": "Phác thảo một hình minh họa đơn giản về một cái cây qua bốn mùa"
           }
+        },
+        "start": {
+          "text": "Phác nhanh một bức hình về"
         }
       },
       "vectorize": {
@@ -1226,6 +1295,9 @@
           "3": {
             "text": "Chuyển đổi icon PNG này sang SVG để trông sắc nét ở mọi kích thước"
           }
+        },
+        "start": {
+          "text": "Chuyển hình của tôi thành tệp vector cho"
         }
       },
       "modify": {
@@ -1243,12 +1315,18 @@
           "3": {
             "text": "Cắt ảnh này thành hình vuông quanh ngọn hải đăng và làm màu ấm hơn một chút"
           }
+        },
+        "start": {
+          "text": "Sửa hình của tôi như sau:"
         }
       },
       "search": {
         "text": "Tìm kiếm",
         "description": {
           "text": "Tìm kiếm hình ảnh bằng văn bản hoặc tìm hình ảnh tương tự."
+        },
+        "start": {
+          "text": "Tìm hình ảnh về"
         }
       }
     },
@@ -1260,11 +1338,14 @@
         },
         "how_to_use": {
           "1": {
-            "text": "Find climate policy jobs in Berlin posted this month."
+            "text": "Tìm các việc làm về chính sách khí hậu tại Stockholm được đăng trong tháng này."
           },
           "2": {
             "text": "Find software engineering jobs in Stockholm that work on clean energy."
           }
+        },
+        "start": {
+          "text": "Tìm việc làm ở Thụy Điển với vị trí"
         }
       }
     },
@@ -1285,6 +1366,16 @@
             "text": "Hiển thị email chưa đọc hôm nay"
           }
         }
+      },
+      "read_thread": {
+        "start": {
+          "text": "Tìm email về"
+        }
+      },
+      "create_draft": {
+        "start": {
+          "text": "Soạn email gửi"
+        }
       }
     },
     "maps": {
@@ -1303,6 +1394,9 @@
           "3": {
             "text": "Tìm nhà thuốc đang mở gần tôi"
           }
+        },
+        "start": {
+          "text": "Tìm chỗ gần tôi để"
         }
       }
     },
@@ -1322,6 +1416,9 @@
           "3": {
             "text": "Tích phân của 1/(1 + x²) là gì?"
           }
+        },
+        "start": {
+          "text": "Tính"
         }
       }
     },
@@ -1344,6 +1441,9 @@
         "text": "Generate",
         "description": {
           "text": "Create songs, instrumentals, loops, and background music."
+        },
+        "start": {
+          "text": "Tạo một bài hát về"
         }
       }
     },
@@ -1363,6 +1463,9 @@
           "3": {
             "text": "Hôm nay ngành công nghệ có gì mới?"
           }
+        },
+        "start": {
+          "text": "Tin mới nhất về"
         }
       }
     },
@@ -1382,6 +1485,9 @@
           "3": {
             "text": "Cho tôi xem ý tưởng tráng miệng không gluten"
           }
+        },
+        "start": {
+          "text": "Tôi có thể nấu gì với"
         }
       }
     },
@@ -1403,7 +1509,10 @@
       "view": {
         "text": "PDF",
         "skill_name": {
-          "text": "Xem"
+          "text": "Xem",
+          "start": {
+            "text": "Xem PDF của tôi và giải thích hình ở trang"
+          }
         },
         "description": {
           "text": "PDF đã tải lên"
@@ -1451,6 +1560,9 @@
           "3": {
             "text": "Đọc chương giới thiệu của PDF"
           }
+        },
+        "start": {
+          "text": "Đọc PDF của tôi và cho tôi biết"
         }
       },
       "search": {
@@ -1471,6 +1583,9 @@
           "3": {
             "text": "Tìm tất cả các tham chiếu đến “ngân sách” trong báo cáo này"
           }
+        },
+        "start": {
+          "text": "Tìm trong PDF của tôi chỗ nói về"
         }
       }
     },
@@ -1674,12 +1789,18 @@
         "text": "Lấy bài đăng",
         "description": {
           "text": "Lấy bài đăng và bình luận gần đây từ một trang mạng xã hội."
+        },
+        "start": {
+          "text": "Cho tôi xem bài đăng mới nhất của"
         }
       },
       "search": {
         "text": "Tìm kiếm",
         "description": {
           "text": "Tìm các bài đăng mạng xã hội gần đây về một chủ đề."
+        },
+        "start": {
+          "text": "Mọi người viết gì trên mạng về"
         }
       }
     },
@@ -1760,6 +1881,9 @@
         },
         "pricing_note": {
           "text": "Clip được tạo: 35 (360p), 105 (720p), 160 (1080p) hoặc 315 (4K) credit mỗi giây. Video dựng bằng mã: token mà mô hình viết sử dụng cộng 10 credit cho mỗi phút kết xuất đã bắt đầu. Thay đổi chỉ bị tính phí cho phần được thêm. Không bị tính phí nếu không có video nào được giao. Âm thanh trong video dựng bằng mã: 2 credit mỗi giây lời thuyết minh, 15 credit mỗi giây hiệu ứng âm thanh và 120 credit mỗi bản nhạc; chỉ các clip mới được tạo cho một phiên bản mới bị tính phí."
+        },
+        "start": {
+          "text": "Tạo một video ngắn về"
         }
       },
       "create": {
@@ -1822,14 +1946,17 @@
         },
         "how_to_use": {
           "1": {
-            "text": "Lấy bản ghi của video YouTube này: https://youtube.com/watch?v=..."
+            "text": "**Lấy bản chép lời** của bài nói này trên media.ccc.de"
           },
           "2": {
-            "text": "Phiên âm bài giảng này và nêu bật các điểm chính"
+            "text": "**Tóm tắt** bài nói này trên media.ccc.de trong năm ý"
           },
           "3": {
-            "text": "Lấy bản ghi và tóm tắt những gì họ nói về biến đổi khí hậu"
+            "text": "Lấy bản chép lời của bài nói này trên media.ccc.de và **tìm** những gì được nói về biến đổi khí hậu"
           }
+        },
+        "start": {
+          "text": "Tóm tắt bài nói này từ media.ccc.de:"
         }
       },
       "search": {
@@ -1847,6 +1974,29 @@
           "3": {
             "text": "Tìm video nấu ăn về mì ý tự làm"
           }
+        },
+        "start": {
+          "text": "Tìm video hướng dẫn cách"
+        }
+      }
+    },
+    "weather": {
+      "forecast": {
+        "text": "Dự báo",
+        "description": {
+          "text": "Xem dự báo thời tiết theo ngày và giờ."
+        },
+        "start": {
+          "text": "Thời tiết thế nào ở"
+        }
+      },
+      "rain_radar": {
+        "text": "Rain radar",
+        "description": {
+          "text": "Show nearby rain radar with an interactive timeline."
+        },
+        "start": {
+          "text": "Khi nào trời mưa ở"
         }
       }
     },
@@ -1866,12 +2016,15 @@
           "3": {
             "text": "Tìm ý tưởng chuẩn bị bữa ăn lành mạnh cho người mới"
           }
+        },
+        "start": {
+          "text": "Tìm trên mạng"
         }
       },
       "read": {
         "text": "Đọc",
         "description": {
-          "text": "Duyệt trang web, nghiên cứu chủ đề."
+          "text": "Đọc một trang web và trả lời dựa trên đó."
         },
         "how_to_use": {
           "1": {
@@ -1883,6 +2036,9 @@
           "3": {
             "text": "Đọc trang Wikipedia về Đế chế La Mã và cho tôi các sự kiện chính"
           }
+        },
+        "start": {
+          "text": "Đọc trang web này và cho tôi biết nội dung:"
         }
       },
       "browse": {
@@ -1952,13 +2108,13 @@
     "business": {
       "text": "Business",
       "description": {
-        "text": "Research companies and public business data."
+        "text": "Tra cứu công ty và số liệu của họ."
       }
     },
     "calendar": {
       "text": "Lịch",
       "description": {
-        "text": "Kết nối lịch của bạn để mates có thể đọc, tạo, cập nhật và xóa sự kiện khi bạn cho phép."
+        "text": "Xem và lên kế hoạch cho sự kiện của bạn."
       }
     },
     "social_media": {
@@ -1984,7 +2140,7 @@
     "web": {
       "text": "Web",
       "description": {
-        "text": "Duyệt trang web, nghiên cứu chủ đề."
+        "text": "Tìm kiếm trên web và đọc trang."
       },
       "skills": {
         "search": {
@@ -2010,7 +2166,7 @@
     "audio": {
       "text": "Âm thanh",
       "description": {
-        "text": "Ghi âm ghi chú giọng nói và nhận bản ghi."
+        "text": "Tạo giọng nói và âm thanh từ văn bản."
       }
     },
     "videos": {
@@ -2064,7 +2220,7 @@
     "images": {
       "text": "Hình ảnh",
       "description": {
-        "text": "Tạo hình ảnh từ mô tả văn bản."
+        "text": "Tìm, tạo và chỉnh sửa hình ảnh."
       },
       "skills": {
         "generate": {
@@ -2180,7 +2336,7 @@
     "events": {
       "text": "Sự kiện",
       "description": {
-        "text": "Lưu giữ thông tin sự kiện đã lưu."
+        "text": "Tìm meetup, buổi nói chuyện và hòa nhạc."
       },
       "search": {
         "text": "Tìm kiếm",
@@ -2300,7 +2456,7 @@
     "jobs": {
       "text": "Việc làm",
       "description": {
-        "text": "Nhận thông tin nghề nghiệp và lời khuyên việc làm."
+        "text": "Tìm các vị trí đang tuyển."
       }
     },
     "pdf": {
@@ -9608,6 +9764,11 @@
       "microphone_blocked": {
         "text": "Microphone bị chặn - bật trong cài đặt trình duyệt"
       }
+    },
+    "starter": {
+      "finish_sentence": {
+        "text": "Viết nốt câu, hoặc chạm vào micro và nói."
+      }
     }
   },
   "example_chats": {
@@ -9824,25 +9985,28 @@
         "text": "Tối nay mình đang ở Berlin Mitte và cần tìm một nhà hàng để làm việc trong khoảng một tiếng. Bạn có thể tìm các địa điểm gần đây thực sự có máy lạnh và Wi-Fi miễn phí, đồng thời nêu rõ thông tin nào đã được xác minh và thông tin nào chưa rõ không?"
       },
       "message_2": {
-        "text": "[!](embed:3f0be98b-77d2-4616-9523-89d1a0277ceb)\n\n[!](embed:e92237bd-e2e8-445a-9adb-cb1a0d595e6a)\n\nTìm một địa điểm ở Berlin Mitte đảm bảo **cả** máy lạnh và Wi-Fi miễn phí có thể khá khó khăn, vì các bộ dữ liệu công cộng (như OpenStreetMap) và các nền tảng bản đồ tiêu chuẩn thường liệt kê Wi-Fi và kiểm soát khí hậu trong nhà là **không xác định** thay vì được xác minh chính thức. \n\nDưới đây là một số địa điểm phổ biến ở Mitte nơi mọi người thường xuyên làm việc hoặc học tập. Hãy cùng xem xét những gì đã được xác minh và những gì chưa xác định cho các địa điểm này:\n\n### 1. [St. Oberholz](embed:st-oberholz-gBh)\n* **Địa điểm:** Rosenthaler Str. 72A\n* **Đã xác minh:** Trạng thái mở cửa, vị trí trung tâm được biết đến như một biểu tượng cho trung tâm làm việc từ xa/quán cà phê tại Berlin, và mở cửa muộn (đến 9:00 tối).\n* **Chưa xác định / Chưa xác minh:** Trạng thái máy lạnh không được xác nhận chính thức trong siêu dữ liệu bản đồ, và mặc dù Wi-Fi miễn phí thường được mong đợi ở đây, các chính sách mạng cá nhân hoặc độ ổn định có thể thay đổi.\n\n### 2. [19grams Alex – Coffee Roastery](embed:19grams-alex-coffee-DAf)\n* **Địa điểm:** Karl-Liebknecht-Str. 13\n* **Đã xác minh:** Xưởng rang cà phê đặc sản chất lượng cao ngay gần Alexanderplatz, hoạt động đến 5:00 chiều / 6:00 chiều.\n* **Chưa xác định / Chưa xác minh:** Tình trạng máy lạnh và Wi-Fi chưa được xác nhận bởi các thẻ địa điểm chính thức.\n\n### 3. [Coffee Fellows (Rosa-Luxemburg-Straße)](embed:coffee-fellows-06g)\n* **Địa điểm:** Rosa-Luxemburg-Straße 2\n* **Đã xác minh:** Mô hình quán cà phê chuỗi thường cung cấp Wi-Fi cho khách hàng và chỗ ngồi trong nhà; mở cửa đến 8:30 tối.\n* **Chưa xác định / Chưa xác minh:** Sự hiện diện của máy lạnh chưa được xác nhận, và các chính sách truy cập Wi-Fi của chuỗi đôi khi có thể hạn chế việc sử dụng laptop hoặc giới hạn thời gian.\n\n***\n\n### Những gì bạn nên cân nhắc tiếp theo:\nVì trạng thái máy lạnh theo thời gian thực hiếm khi được đảm bảo tại các quán cà phê ở Berlin (nhiều tòa nhà cũ dựa vào quạt hoặc mở cửa sổ thay vì máy lạnh trung tâm), bạn có muốn xem qua các không gian làm việc chung (coworking space) chuyên dụng gần đó đảm bảo có máy lạnh và internet tốc độ cao đáng tin cậy không?\n\n```embeds_map_view\ntitle: Kết quả trên bản đồ\nembeds: st-oberholz-gBh, 19grams-alex-coffee-DAf, coffee-fellows-06g\n```"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"52f201e5-4b65-4881-84a7-70f29b329284\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"d40e77ef-6041-4dde-ac30-f9df5c8b5343\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"650161e3-5abd-4b55-bf5a-6659ce6300c9\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"fc559720-1c9a-4fe5-a803-3bce13bef550\",\"app_id\":\"web\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"f7637ca5-9a1f-46f2-a4bd-9b5bfd897cea\",\"app_id\":\"web\",\"skill_id\":\"search\"}\n```\n\nFinding an independent restaurant in [Berlin](wiki:Berlin) [Mitte](wiki:Mitte_(locality)) that combines late evening hours, confirmed air conditioning, and verified free Wi-Fi is challenging, as most local laptop-friendly spots close early and rarely specify AC.\n\nMitte cafes and work spots\n\n### What is verified vs. unknown\n\n* **Opening hours tonight:** Most independent cafés known for remote work—such as [St. Oberholz](embed:st-oberholz-lH4) (closes 8:00 PM), [Cappuccino Grand Café](embed:cappuccino-grand-caf-C1g), and [LAP COFFEE](embed:lap-coffee-PVg)—close between 5:00 PM and 8:00 PM. They are **not open late night**.\n* **Air conditioning:** **Unknown / unverified** across standard independent restaurants in the area. Air conditioning is generally rare in pre-war Mitte buildings.\n* **Wi-Fi:** [St. Oberholz](embed:st-oberholz-lH4) is established as a hybrid coworking café with reliable Wi-Fi, but standard dinner restaurants in Mitte generally do not guarantee public Wi-Fi or laptop-friendly policies during evening dining service.\n\n### Recommended alternative for tonight\n\nIf you need a workspace later in the evening with both climate control and internet access, head to a **hotel lobby lounge or hotel restaurant** around [Alexanderplatz](wiki:Alexanderplatz) or Friedrichstraße (such as a major international hotel bar). These venues consistently provide confirmed Wi-Fi, modern air conditioning/heating, and late seating suitable for working with a laptop.\n\n```embeds_results_view\ntitle: Mapped results\nsources: maps-search-650161\nhighlight: st-oberholz-lH4, cappuccino-grand-caf-C1g, lap-coffee-PVg\n```"
+      },
+      "message_2_thinking": {
+        "text": "**Locating Berlin Mitte workspaces**\n\nI am narrowing down suitable dining spots in Mitte that offer reliable climate control and connectivity for your brief work session. I am carefully distinguishing between verified amenities and unconfirmed details so you can make an informed choice for tonight.\n\n**Filtering Berlin restaurant amenities**\n\nI am now executing a targeted geospatial query to identify Mitte eateries, applying strict filters for free Wi-Fi and air conditioning. I must evaluate how effectively OpenStreetMap tags these features in Germany, weighing whether to relax certain constraints if initial verified results prove too sparse.\n\n**Investigating missing German amenity data**\n\nI am realizing that the lack of air conditioning and internet access data across Berlin locations stems from regional OSM tagging practices. Since contributors rarely map these specific amenities in Germany, the enrichment pipeline consistently returns unavailable statuses, pointing to a geographical data gap I need to account for.\n\n**Locating Berlin Mitte cafés**\n\nI am mapping out suitable café options in Berlin Mitte for tonight's workspace needs, filtering specifically for reliable Wi-Fi and climate control. I will cross-reference verified amenities against uncertain details to ensure a productive hour-long session in the city center.\n\n**Filtering late evening operating hours**\n\nI realize most mapped options close by late afternoon, rendering them useless for tonight. St. Oberholz remains the sole viable contender despite unknown air conditioning and Wi-Fi metadata, prompting me to weigh its historical laptop-friendly reputation against these persistent data gaps.\n\n**Evaluating hotel lobby alternatives**\n\nRealizing standard cafés close early, I am pivoting toward hotel lobbies and modern chains around Alexanderplatz and Friedrichstraße. These venues offer the crucial late-night access, reliable Wi-Fi, and modern climate control that traditional Berlin establishments simply lack.\n\n**Embedding valid location results**\n\nI am now structuring the final recommendations by integrating verified hotel venues like Motel One into a compact results view, ensuring the user gets precise, late-night workspace options with confirmed amenities despite lingering metadata gaps."
       },
       "follow_up_1": {
-        "text": "Tìm các không gian làm việc chung gần đây có điều hòa đã xác minh"
+        "text": "Search for hotel lobbies in Berlin Mitte with Wi-Fi"
       },
       "follow_up_2": {
-        "text": "Một số không gian làm việc chung tốt ở Berlin Mitte là gì?"
+        "text": "Explain why air conditioning is rare in Berlin restaurants"
       },
       "follow_up_3": {
-        "text": "Tìm các không gian làm việc chung đã xác minh ở Berlin Mitte"
+        "text": "Find quiet hotel bars in Friedrichstrasse for working"
       },
       "follow_up_4": {
-        "text": "Bạn có biết không gian làm việc chung nào ở Berlin Mitte không?"
+        "text": "List laptop friendly hotel lounges in Mitte"
       },
       "follow_up_5": {
-        "text": "Cho tôi xem các không gian làm việc chung đã xác minh ở Berlin Mitte"
+        "text": "Search for late night cafes near Alexanderplatz"
       },
       "follow_up_6": {
-        "text": "Bạn có thể đề xuất các không gian làm việc chung ở Berlin Mitte không?"
+        "text": "Compare working in cafes versus hotel lobbies"
       }
     },
     "berlin_morning_bike_forecast": {
@@ -9856,25 +10020,25 @@
         "text": "@skill:weather:forecast Dự báo thời tiết Berlin sáng mai thế nào, và tôi có nên đạp xe đến Tempelhofer Feld không? Trả lời ngắn gọn thôi nhé."
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"app_skill_use\", \"embed_id\": \"324eba33-3622-409c-b401-183f95d6183e\", \"app_id\": \"weather\", \"skill_id\": \"forecast\", \"query\": \"Berlin weather forecast\", \"provider\": \"Deutscher Wetterdienst (DWD) + Open-Meteo\", \"location\": \"Berlin\"}\n```\n\nSáng mai tại [Berlin](wiki:Berlin) (Thứ Sáu, ngày 19 tháng 6 năm 2026), thời tiết sẽ khô ráo và có mây rải rác, nhiệt độ bắt đầu khoảng 18–20°C và tăng nhanh lên mức cao nhất là 32°C.\n\n**Bạn có nên đạp xe đến [Tempelhofer Feld](wiki:Tempelhofer_Feld) không?**\nCó, đó là một ý tưởng tuyệt vời! Các điều kiện rất lý tưởng để đạp xe:\n*   **Khô ráo:** Dự kiến không mưa (xác suất 4%).\n*   **Lặng gió:** Tốc độ gió nhẹ (khoảng 11 km/h).\n*   **Khung giờ buổi sáng:** Rất nên đạp xe vào buổi sáng để tránh cái nóng đỉnh điểm 32°C vào buổi chiều, đặc biệt là vì khu sân bay này có rất ít bóng râm.\n\n**Kế hoạch cho thời gian còn lại trong ngày của bạn là gì?**\n*   Bạn có muốn tìm một [vườn bia](wiki:Beer_garden) hoặc quán cà phê gần Tempelhof để giải nhiệt sau đó không?\n*   Bạn có cần bản [dự báo theo giờ](/#settings/apps/weather) chi tiết hơn để chọn thời điểm đạp xe hoàn hảo không?"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5856ea76-d41f-4f6a-b07e-b15e96906ccd\",\"app_id\":\"weather\",\"skill_id\":\"forecast\"}\n```\n\nTomorrow (Sunday, December 27) in [Berlin](wiki:Berlin), the weather will be mostly dry but overcast, with morning temperatures hovering around **5°C to 7°C** and maximum daytime highs reaching **8.4°C**. Rain risk is low (around 15% probability and 0 mm expected precipitation).\n\n**Biking to [Tempelhofer Feld](wiki:Tempelhofer_Feld):**\nYou can definitely go, but keep wind and temperature in mind:\n- **Wind & exposure:** Sustained winds will reach around 18–19 km/h with gusts up to **41 km/h**. Because the former airfield is completely open and flat, headwinds and crosswinds will feel noticeable and chillier than on sheltered city streets.\n- **Gear:** Dress in warm, wind-resistant layers, gloves, and ear protection. If you don't mind cold breezes, it will be a crisp, dry morning ride."
       },
       "follow_up_1": {
-        "text": "Tìm các quán cà phê thân thiện với người đi xe đạp gần Tempelhofer Feld"
+        "text": "Search for rainy day activities in Berlin"
       },
       "follow_up_2": {
-        "text": "Những địa điểm không thể bỏ qua tại Tempelhofer Feld là gì?"
+        "text": "Compare cycling through parks versus city streets"
       },
       "follow_up_3": {
-        "text": "Tìm dự báo thời tiết theo giờ tại Berlin cho ngày mai"
+        "text": "Check the hourly weather forecast for Berlin"
       },
       "follow_up_4": {
-        "text": "Tôi nên chuẩn bị gì để đạp xe trong cái nóng mùa hè ở Berlin?"
+        "text": "List essential winter cycling gear for cold winds"
       },
       "follow_up_5": {
-        "text": "Cho tôi xem những tuyến đường đạp xe tốt nhất đến Tempelhofer Feld"
+        "text": "Find indoor fitness studios near Tempelhofer Feld"
       },
       "follow_up_6": {
-        "text": "Có sự kiện nào diễn ra tại Tempelhofer Feld vào ngày mai không?"
+        "text": "Explain how open flat areas amplify wind gusts"
       }
     },
     "berlin_weather_bike_commute": {
@@ -10370,25 +10534,28 @@
         "text": "Tìm các biểu tượng SVG trang chủ và cài đặt mã nguồn mở từ các bộ biểu tượng giao diện người dùng tinh tế cho thanh bên bảng điều khiển. Bao gồm tên biểu tượng, bộ sưu tập và giấy phép."
       },
       "message_2": {
-        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"d89f7daf-2f5e-4ca9-aa05-3871914d93b8\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"e95be2ea-c388-4bab-adeb-b06a8db98153\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"754b1718-0b62-4236-a605-1d1e1dc6883b\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"c7102976-dc67-48f3-9406-824fb9959068\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\nDưới đây là các tùy chọn biểu tượng SVG mã nguồn mở, tinh tế, phù hợp cho thanh bên bảng điều khiển, được sắp xếp theo bộ sưu tập kèm theo giấy phép và bản xem trước:\n\n---\n\n### 1. Tabler Icons (Thẩm mỹ Đường nét / Viền tinh tế)\n\n**Giấy phép:** MIT  \n**Tác giả:** Paweł Kuna  \n**Bộ sưu tập:** Tabler Icons  \n\n* **Kiểu Đường nét (Khuyên dùng cho điều hướng thanh bên tiêu chuẩn):**\n  * **Trang chủ:** `tabler:home`  \n    [!](embed:home-qsF)\n  * **Cài đặt:** `tabler:settings`  \n    [!](embed:settings-cwz)\n\n* **Kiểu Đổ màu (Lý tưởng cho trạng thái đang hoạt động hoặc được chọn):**\n  * **Trang chủ:** `tabler:home-filled`  \n    [!](embed:home-filled-DZ8)\n  * **Cài đặt:** `tabler:settings-filled`  \n    [!](embed:settings-filled-ZtD)\n\n---\n\n### 2. Material Symbols Light (Hình học Hiện đại, Tinh xảo)\n\n**Giấy phép:** Apache 2.0  \n**Tác giả:** Google  \n**Bộ sưu tập:** Material Symbols Light  \n\n* **Kiểu Đường nét:**\n  * **Trang chủ:** `material-symbols-light:home-outline`  \n    [!](embed:home-outline-yJt)\n  * **Cài đặt:** `material-symbols-light:settings-outline`  \n    [!](embed:settings-outline-nOD)\n\n* **Kiểu Đường nét Bo góc (Các góc mềm mại hơn):**\n  * **Trang chủ:** `material-symbols-light:home-outline-rounded`  \n    [!](embed:home-outline-rounded-joT)\n  * **Cài đặt:** `material-symbols-light:settings-outline-rounded`  \n    [!](embed:settings-outline-rounded-fX5)\n\n---\n\n### 3. Material Symbols (Độ dày Tiêu chuẩn)\n\n**Giấy phép:** Apache 2.0  \n**Tác giả:** Google  \n**Bộ sưu tập:** Material Symbols  \n\n* **Kiểu Đường nét:**\n  * **Trang chủ:** `material-symbols:home-outline`  \n    [!](embed:home-outline-IoS)\n  * **Cài đặt:** `material-symbols:settings-outline`  \n    [!](embed:settings-outline-t5y)\n\n* **Kiểu Đổ màu:**\n  * **Trang chủ:** `material-symbols:home`  \n    [!](embed:home-99u)\n  * **Cài đặt:** `material-symbols:settings`  \n    [!](embed:settings-2Pu)\n\n---\n\n### Bảng Tổng hợp\n\n```json\n{\"type\": \"sheet\", \"embed_id\": \"a332ffe9-78e3-437b-926d-8c432bb8df51\"}\n```\n\nCả MIT và Apache 2.0 đều là các giấy phép mã nguồn mở cho phép sử dụng thương mại và cá nhân trong các bảng điều khiển và ứng dụng web.\n\n[!](embed:home-JeT)\n[!](embed:settings-DM2)"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"9b5b7641-1d24-47b5-970a-499c3c178896\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"1189fd5d-4f73-480b-bd26-da8ae2e0ceab\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"57b2edea-c16d-4684-8149-99b10d43602a\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5df51bad-c100-466e-a127-45db5a32e959\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\nHere are matching pairs of open-source SVG icons from two clean icon collections suitable for a dashboard sidebar:\n\n### 1. Tabler Icons\nA stroke-based, 24×24 grid design that provides uniform line weight across sidebar items.\n\n* **Collection**: Tabler Icons (by Paweł Kuna)\n* **License**: [MIT License](wiki:MIT_License) (`MIT`)\n* **Home**: `tabler:home`\n* **Settings**: `tabler:settings`\n\n[!](embed:home-hwE)\n[!](embed:settings-0z0)\n\n### 2. Material Symbols (Rounded Outline)\nA geometric style with soft rounded corners that fits modern dashboard interfaces.\n\n* **Collection**: Material Symbols (by Google)\n* **License**: [Apache License](wiki:Apache_License) 2.0 (`Apache-2.0`)\n* **Home**: `material-symbols:home-outline-rounded`\n* **Settings**: `material-symbols:settings-outline-rounded`\n\n[!](embed:home-outline-rounded-vqL)\n[!](embed:settings-outline-rounded-BzT)\n\n```json\n{\"type\": \"sheet\", \"embed_id\": \"082b469d-6923-44a2-9f39-baaee0dea179\"}\n```\n\n[!](embed:home-7Ve)\n[!](embed:home-4a8)\n[!](embed:settings-Lwb)"
+      },
+      "message_2_thinking": {
+        "text": "**Searching available icon search tools**\n\nI am now examining the `design-search_icons` tool schema to figure out how to query for open-source home and settings icons. I need to identify the correct parameters to retrieve names, collections, and licenses from clean UI icon sets for your dashboard sidebar.\n\n**Querying permissive icon options**\n\nI have parsed the tool schema and prepared a single batched request targeting permissive home and settings icons. By combining these queries into one payload, I will efficiently retrieve clean UI options to populate your dashboard sidebar with properly licensed visual assets.\n\n**Expanding Icon Library Selection**\n\nI am now broadening my search beyond Google's Material sets to incorporate popular alternatives like Lucide, Heroicons, Tabler, and Feather. This ensures I can curate a diverse and robust selection of UI icons tailored to your specific design preferences.\n\n**Cataloging available icon assets**\n\nI am compiling the primary icon set, focusing on Tabler Icons under the MIT license. I've mapped out specific outline and filled variants for home and settings, recording their exact identifiers and corresponding embed codes to streamline the upcoming UI asset integration process.\n\n**Expanding icon inventory options**\n\nI am now integrating Material Symbols into the asset catalog, capturing various rounded and sharp outline styles for home and settings alongside their specific embed codes. This broadens our stylistic range, ensuring we have flexible alternatives that adhere to the Apache 2.0 license standards for the upcoming interface design phase.\n\n**Formulating final icon presentation**\n\nI am aligning the exact embed references and canonical metadata while ensuring large preview cards render as carousels. I am now structuring the response to cleanly compare the two selected open-source icon styles for the dashboard sidebar, maintaining strict accuracy without exposing raw IDs.\n\n**Formatting final icon recommendations**\n\nI am structuring the final response to present the selected Tabler and Material Symbols icon pairs clearly. I am incorporating the requested markdown formatting rules, inline links, and specific embed references to ensure the dashboard sidebar icons render as functional interactive cards.\n\n**Refining markdown layout compliance**\n\nI am verifying that every large card embed sits strictly on its own line without adjacent text. I am reviewing the license details for Tabler and Material Symbols to guarantee all formatting adheres to our strict structural requirements before final output."
       },
       "follow_up_1": {
-        "text": "Tìm kiếm biểu tượng SVG cho hồ sơ người dùng và thông báo"
+        "text": "Search for user and profile SVG icons in Lucide"
       },
       "follow_up_2": {
-        "text": "So sánh độ dày nét vẽ giữa Tabler và Material Symbols"
+        "text": "Compare the stroke weight and visual style of both icon sets"
       },
       "follow_up_3": {
-        "text": "Tìm kiếm các bộ biểu tượng giao diện cho phân tích và biểu đồ"
+        "text": "Search for notification bell SVG icons in Bootstrap Icons"
       },
       "follow_up_4": {
-        "text": "Liệt kê các phương pháp hay nhất để tổ chức biểu tượng SVG trong dự án React"
+        "text": "Explain how to integrate these SVG icons into a React project"
       },
       "follow_up_5": {
-        "text": "Tìm kiếm biểu tượng dấu ngoặc nhọn điều hướng và mũi tên"
+        "text": "Search for analytics and chart SVG icons in Heroicons"
       },
       "follow_up_6": {
-        "text": "Giải thích cách tối ưu hóa tệp SVG để tăng hiệu suất web"
+        "text": "List best practices for organizing SVG icon components in a frontend app"
       }
     },
     "email_verification_sequence_diagram": {
@@ -10956,25 +11123,28 @@
         "text": "Vòi nước trong bếp của tôi đã bị rò rỉ suốt ba ngày nay. Bạn có thể soạn một email thân thiện gửi cho thợ sửa ống nước để hỏi về thời gian rảnh và chi phí sửa chữa ước tính không? Hãy bao gồm email của tôi, [EMAIL_1_com], và số điện thoại, [PHONE_1_123], để họ có thể liên hệ với tôi."
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"mail\", \"embed_id\": \"f5b9420e-f3cb-4457-9385-27edeacc96fb\"}\n```\n\n***\n\n**Dự đoán các bước tiếp theo:**\n1. Bạn có muốn tạo một [nhắc nhở](/#settings/apps/reminder) để kiểm tra phản hồi của họ hoặc tạm thời khóa van nước chính nếu tình trạng rò rỉ trở nên tệ hơn không?\n2. Nếu bạn định tự mình kiểm tra trong khi chờ đợi, tôi có thể hướng dẫn bạn cách kiểm tra lõi van hoặc vòng đệm."
+        "text": "Here is a draft you can send to your plumber:\n\n```json\n{\"type\": \"mail\", \"embed_id\": \"d5e39434-c161-45d2-964b-bbf75ea3f5fc\"}\n```\n\nBefore sending, be sure to fill in the plumber's name or business name, their email address, and your name. If you know the brand or type of faucet (such as single-handle mixer or traditional dual taps), mentioning it or attaching a clear photo can help them give a more accurate quote up front."
+      },
+      "message_2_thinking": {
+        "text": "**Drafting the plumber inquiry**\n\nI am shaping the outreach by addressing the three-day kitchen tap leak directly. I am focusing on securing their schedule and an upfront cost estimate while keeping the tone warm and approachable for a professional.\n\n**Evaluating the drafting tool protocols**\n\nI am weighing whether the user's request requires the specific Gmail creation tool or simply a standard text-based draft formatted for output. Reviewing the tool constraints carefully, I must ensure I adhere strictly to the directives regarding plain text formatting and explicit authorization before invoking external actions.\n\n**Applying specific output protocols**\n\nI am deciding to present the plumbing email directly within a standard text block rather than an external draft, noting the strict constraints regarding user data privacy and the conditional rules for utilizing external integrations.\n\n**Integrating exact placeholder constraints**\n\nI am finalizing the email draft by ensuring the placeholders are preserved precisely as specified. I am aligning the contact details with the required formatting while maintaining a natural, polite tone for the plumbing service request."
       },
       "follow_up_1": {
-        "text": "Đặt lời nhắc để theo dõi với thợ sửa ống nước nếu tôi không nhận được phản hồi sau hai ngày"
+        "text": "Search for local plumbers in my area"
       },
       "follow_up_2": {
-        "text": "Hỏi thợ sửa ống nước về thời gian sửa chữa ước tính sơ bộ"
+        "text": "Explain what common causes lead to a dripping tap"
       },
       "follow_up_3": {
-        "text": "Kiểm tra các đánh giá về thợ sửa ống nước tại địa phương trước khi chọn một người để gọi"
+        "text": "Schedule a reminder to follow up with the plumber"
       },
       "follow_up_4": {
-        "text": "Xác nhận xem việc rò rỉ có thể gây hư hỏng do nước nếu bị bỏ qua hay không"
+        "text": "List questions I should ask the plumber before they arrive"
       },
       "follow_up_5": {
-        "text": "So sánh giá dịch vụ sửa ống nước khẩn cấp trong khu vực của tôi"
+        "text": "Search for videos on fixing a dripping tap"
       },
       "follow_up_6": {
-        "text": "Ghi lại phản hồi của thợ sửa ống nước để tham khảo sau này"
+        "text": "Compare the cost of repairing versus replacing a kitchen faucet"
       }
     },
     "product_launch_synth_loop": {
@@ -11055,28 +11225,31 @@
         "text": "Xem OpenMates biến ảnh chụp thẻ giá thành một embed mã HTML inline độc lập kèm siêu dữ liệu QA trực quan."
       },
       "message_1": {
-        "text": "Hãy biến ảnh chụp màn hình này thành một embed mã HTML inline độc lập. Hãy khớp sát ảnh chụp và giữ mọi thứ tự chứa.\n[!](embed:simple-card-input-png-fcfe81c4-5baa-4580-afa07b)"
+        "text": "Please turn this screenshot into a standalone inline HTML code embed. Match the screenshot closely and keep it self-contained.\n[!](embed:simple-card-input-png-1226a9a7-b812-42b4-fc725c)"
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"app_skill_use\", \"embed_id\": \"9e8e6efb-61e2-4eec-bf44-42f5db72ac09\", \"app_id\": \"code\", \"skill_id\": \"image_to_html\"}\n```\n\nBây giờ tôi đang tạo embed mã HTML độc lập dựa trên ảnh chụp màn hình của bạn.\n\n```json\n{\"type\": \"code\", \"embed_id\": \"395f8816-7e0b-4753-8058-f1f5c49d0482\", \"app_id\": \"code\", \"skill_id\": \"image_to_html\", \"language\": \"html\"}\n```\n\nTôi đã thêm HTML hoàn chỉnh dưới dạng bản xem trước mã bên dưới để bạn có thể mở toàn màn hình và kiểm tra thẻ tự chứa."
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"ac0e1863-5a85-414c-8913-4c002d1a63f9\",\"app_id\":\"code\",\"skill_id\":\"image_to_html\"}\n```\n\nHere is the standalone HTML converted from your screenshot:\n\n[!](embed:code-image-to-html-ac0e18)\n\nThis embed contains the self-contained HTML and CSS matching the card layout, input fields, and styling from the provided image."
+      },
+      "message_2_thinking": {
+        "text": "**Integrating generated code output**\n\nI am now processing the returned embed reference to seamlessly integrate the generated HTML code directly into the response, ensuring the visual asset is accurately rendered and properly aligned with the overarching user requirements."
       },
       "follow_up_1": {
-        "text": "Chạy mã HTML này để xem nó hoạt động thế nào"
+        "text": "Run this code in an interactive sandbox to test it"
       },
       "follow_up_2": {
-        "text": "Giải thích cách tùy chỉnh màu của thẻ này"
+        "text": "Explain how the CSS layout and flexbox were structured"
       },
       "follow_up_3": {
-        "text": "Tìm các thiết kế thẻ HTML tương tự để lấy cảm hứng"
+        "text": "Search GitHub repositories for similar card layout templates"
       },
       "follow_up_4": {
-        "text": "Chỉ tôi cách thêm các yếu tố tương tác"
+        "text": "List suggestions for making the HTML code responsive on mobile screens"
       },
       "follow_up_5": {
-        "text": "Tạo phiên bản di động phù hợp của thẻ này"
+        "text": "Get documentation for modern CSS styling and flexbox properties"
       },
       "follow_up_6": {
-        "text": "Dạy tôi các nguyên tắc thiết kế responsive"
+        "text": "Help me customize the color scheme and fonts of this component"
       }
     },
     "svelte_runes_docs": {
@@ -11168,25 +11341,28 @@
         "text": "Gợi ý cho mình vài món chay nhé? Mình còn cải bó xôi, cà rốt, ớt chuông và đậu gà trong tủ lạnh."
       },
       "message_2": {
-        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"fc9bde68-0bdb-4f14-bda2-2335c21e792b\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\nVới **cải bó xôi, cà rốt, ớt chuông và đậu gà**, bạn đã có một nền tảng vững chắc cho những bữa ăn chay ngon miệng và giàu chất xơ. \n\nDưới đây là ba hướng chế biến khác nhau tùy thuộc vào phong cách món ăn mà bạn đang thèm:\n\n---\n\n### 1. Tươi mát & Giòn rụm: Salad thái nhỏ kiểu Thái\nNếu bạn muốn món gì đó nhanh gọn, nhẹ nhàng và giòn, hãy kết hợp ớt chuông, cà rốt và cải bó xôi sống thái nhỏ với đậu gà trong nước sốt chanh [lạc](wiki:Peanut) chua thanh.\n\n[!](embed:thai-chopped-spinach-Gfw)\n\n---\n\n### 2. Bánh mặn: Chả đậu gà & rau củ giòn\nNếu bạn thích món gì đó ấm nóng và vừa miệng (tuyệt vời khi cuốn, ăn kèm bánh pita hoặc chấm với sốt sữa chua), hãy nghiền đậu gà rồi trộn với cà rốt, ớt chuông băm nhỏ và cải bó xôi đã làm chín.\n\n[!](embed:chickpea-fritters-with-qY9)\n\n---\n\n### 3. Lựa chọn nhanh cho ngày trong tuần: Cà ri đậu gà & rau củ áp chảo ấm nóng\nNếu bạn muốn một bữa ăn nấu trong một chảo bằng các nguyên liệu cơ bản có sẵn (như nước cốt dừa đóng hộp hoặc cà chua nghiền):\n1. **Xào các loại gia vị:** Đun nóng dầu ô liu trong chảo, sau đó xào hành tây thái hạt lựu, tỏi băm và gừng cho đến khi thơm.\n2. **Thêm các loại rau củ cứng:** Thái cà rốt và ớt chuông thành miếng vừa ăn. Cho chúng vào chảo cùng với bột thì là Ai Cập, [nghệ](wiki:Turmeric) và một chút bột ớt hoặc bột cà ri.\n3. **Ninh nhỏ lửa:** Thêm đậu gà đã rửa sạch cùng với một cốc nước dùng rau củ hoặc nước cốt dừa. Đậy nắp và ninh trong 10–12 phút cho đến khi cà rốt mềm.\n4. **Làm chín cải bó xôi:** Cho cải bó xôi tươi vào cuối cùng, đảo trong 1–2 phút cho đến khi rau có màu xanh tươi và hơi héo. Hoàn tất bằng một chút nước cốt chanh.\n\n---\n\n```interactive_question\n{\n  \"type\": \"choice\",\n  \"id\": \"recipe_preference\",\n  \"multiple\": false,\n  \"question\": \"Bạn muốn nấu theo phong cách nào hôm nay?\",\n  \"options\": [\n    { \"id\": \"salad\", \"text\": \"Salad thái nhỏ tươi mát & giòn rụm\", \"embed_ids\": [\"thai-chopped-spinach-Gfw\"] },\n    { \"id\": \"fritters\", \"text\": \"Chả hoặc bánh rau củ áp chảo giòn\", \"embed_ids\": [\"chickpea-fritters-with-qY9\"] },\n    { \"id\": \"curry\", \"text\": \"Cà ri hoặc món hầm áp chảo ấm nóng\" }\n  ]\n}\n```"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"3bd4bb9b-bfdf-4400-b04d-a1a79c9ae70d\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5712d2e1-55a5-4996-a06f-6d360df8d3d9\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\nWith chickpeas, spinach, carrots, and bell peppers, you have the ideal foundation for either a vibrant cold salad or a quick, comforting warm skillet meal. \n\n[!](embed:thai-chopped-spinach-3OA)\n[!](embed:chickpea-salad-recipe-4B1)\n\n### Warm One-Pan Skillet Idea\nIf you prefer a hot dinner rather than a salad, sauté them together into a 15-minute Mediterranean or spiced curry hash:\n\n1. **Stagger the vegetables**: Dice carrots finely and cook them first in olive oil for 3–4 minutes, as dense root vegetables take longest to soften.\n2. **Add the peppers & aromatics**: Toss in chopped bell peppers along with garlic and spices—[cumin](wiki:Cumin), smoked paprika, or curry powder work beautifully.\n3. **Warm the chickpeas**: Add rinsed chickpeas so they absorb the toasted spices and develop slightly crisp edges.\n4. **Wilt the spinach last**: Turn off the heat and fold in fresh spinach, letting the residual skillet steam gently wilt the leaves in under 60 seconds without turning them mushy. Finish with fresh lemon juice or a dollop of yogurt."
+      },
+      "message_2_thinking": {
+        "text": "**Identifying matching vegetarian recipes**\n\nI am currently searching my recipe database, leveraging specific ingredient criteria to curate optimal vegetarian dishes featuring spinach, carrots, bell peppers, and chickpeas, ensuring the suggestions align with the user's culinary preferences.\n\n**Curating optimal chickpea salad recipes**\n\nI am now reviewing our selected chickpea recipe cards, analyzing the pasta salad, classic salad, and Thai chopped spinach variations to ensure we highlight the best culinary options for your request.\n\n**Synthesizing warm vegetarian dish options**\n\nRecognizing the user's fridge staples of spinach, carrots, bell peppers, and chickpeas, I am expanding beyond cold salads to evaluate warm skillet meals and curries, ensuring I properly format the recipe preview cards using the exact embedded references provided.\n\n**Structuring final recipe recommendations**\n\nI am organizing the top matching salad cards into a carousel and drafting a concise warm skillet alternative. By keeping the response focused and adhering to length guidelines, I will present these tailored culinary options clearly for your review.\n\n**Formatting tailored culinary recommendations**\n\nI am finalizing the response by leading with versatile options for the user's ingredients, embedding the precise recipe cards, and outlining a quick warm skillet method with professional cooking tips to ensure tender carrots and perfectly wilted spinach."
       },
       "follow_up_1": {
-        "text": "Tìm hướng dẫn chi tiết hơn và định lượng nguyên liệu đầy đủ cho món cà ri chảo"
+        "text": "Search for more chickpea curry recipes"
       },
       "follow_up_2": {
-        "text": "Giải thích cách sơ chế và bảo quản bánh đậu gà rán còn thừa để chuẩn bị bữa ăn (meal prep)"
+        "text": "Explain how to season roasted chickpeas"
       },
       "follow_up_3": {
-        "text": "Tìm công thức sốt chấm sữa chua thuần chay phù hợp với bánh đậu gà rán"
+        "text": "Search for Mediterranean salad dressings"
       },
       "follow_up_4": {
-        "text": "Liệt kê các loại gia vị thay thế đơn giản nếu tôi thiếu bột cà ri cho món xào chảo"
+        "text": "List alternative spices for this skillet"
       },
       "follow_up_5": {
-        "text": "Tìm các công thức nước sốt thay thế sử dụng xốt vừng (tahini) cho món salad thái nhỏ kiểu Thái"
+        "text": "Find instructions to roast bell peppers"
       },
       "follow_up_6": {
-        "text": "So sánh hàm lượng protein và chất xơ của ba lựa chọn công thức món chay này"
+        "text": "Describe healthy dressing options for salads"
       }
     },
     "vital_farms_sec_financials": {
@@ -11843,10 +12019,10 @@
   },
   "guest_onboarding": {
     "landing_intro_headline_line1": {
-      "text": "Đội ngũ AI của bạn"
+      "text": "AI cho bạn thấy"
     },
     "landing_intro_headline_line2": {
-      "text": "để hoàn thành mọi việc"
+      "text": "công việc của nó"
     },
     "landing_intro_request_document": {
       "text": "Viết tài liệu"
@@ -14520,10 +14696,10 @@
         "text": "OpenMates"
       },
       "description": {
-        "text": "Đồng đội AI cho các nhiệm vụ hàng ngày và học tập. Lập kế hoạch chuyến đi, thảo luận tin tức, xây dựng dự án - và nhiều hơn nữa. Với lợi ích người dùng và quyền riêng tư trên hết."
+        "text": "AI cho bạn thấy công việc của nó. Cho việc hằng ngày, học tập và công việc. Quyền riêng tư là trên hết."
       },
       "keywords": {
-        "text": "AI,trí tuệ nhân tạo,đồng đội,số,trợ lý ảo,tự động hóa,năng suất,quyền riêng tư,an toàn"
+        "text": "AI,trí tuệ nhân tạo,số,trợ lý ảo,tự động hóa,năng suất,quyền riêng tư,an toàn"
       },
       "author": {
         "text": "Đội ngũ OpenMates"
@@ -14582,7 +14758,7 @@
     },
     "for_all_of_us": {
       "title": {
-        "text": "OpenMates | Đồng đội kỹ thuật số cho tất cả chúng ta"
+        "text": "OpenMates | AI cho bạn thấy công việc của nó"
       }
     },
     "for_developers": {

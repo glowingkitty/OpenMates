@@ -79,6 +79,7 @@ async function measurePageLoad(page: Page, url: string): Promise<TimingResult> {
 test.describe('Page load performance — docs regression guard', () => {
 	test.setTimeout(120_000);
 
+	// contract-test: supporting surface=gui.web assertions=online-docs.pages.readable
 	test('measure and compare load times: / vs /docs vs /docs/<slug>', async ({ page }) => {
 		test.slow();
 
@@ -146,6 +147,7 @@ test.describe('Page load performance — docs regression guard', () => {
 		).toBeLessThan(THRESHOLDS.docsSlugNetworkIdle);
 	});
 
+	// contract-test: supporting surface=gui.web assertions=online-docs.pages.readable
 	test('root "/" does not fetch docs-data.json or docs-specific JS chunks', async ({ page }) => {
 		test.slow();
 
@@ -190,7 +192,8 @@ test.describe('Page load performance — docs regression guard', () => {
 		).toHaveLength(0);
 	});
 
-	test('/docs page renders sidebar and doc links without JS errors', async ({ page }) => {
+	// contract-test: supporting surface=gui.web assertions=online-docs.pages.readable
+	test('/docs page renders its pictures and links without JS errors', async ({ page }) => {
 		test.slow();
 
 		const pageErrors: string[] = [];
@@ -202,11 +205,11 @@ test.describe('Page load performance — docs regression guard', () => {
 
 		expect(response?.status(), '/docs should return HTTP 200').toBe(200);
 
-		// Landing page section cards must be present — key output of the lightweight docs shell.
-		await expect(page.getByTestId('docs-section-grid')).toBeVisible({ timeout: 10_000 });
+		// The overview and its pictures must be there.
+		await expect(page.getByTestId('docs')).toBeVisible({ timeout: 10_000 });
 
 		// At least one doc link must be present
-		await expect(page.getByTestId('docs-section-card').first()).toBeVisible({ timeout: 10_000 });
+		await expect(page.getByTestId('docs-tile').first()).toBeVisible({ timeout: 10_000 });
 
 		console.log(`\n  /docs total load: ${elapsed}ms\n`);
 

@@ -530,6 +530,9 @@
           "3": {
             "text": "मेरे बॉस को वेतन वृद्धि के बारे में एक पेशेवर ईमेल लिखने में मदद करें"
           }
+        },
+        "start": {
+          "text": "मुझे यह समझाओ:"
         }
       },
       "decide": {
@@ -544,6 +547,9 @@
           "2": {
             "text": "इस अनुरोध के लिए सहायता श्रेणी चुनें: बिलिंग, तकनीकी या खाता।"
           }
+        },
+        "start": {
+          "text": "इनमें से चुनने में मेरी मदद करो:"
         }
       }
     },
@@ -625,6 +631,9 @@
           "3": {
             "text": "Generate a warm two-second transition whoosh for the app"
           }
+        },
+        "start": {
+          "text": "इसकी छोटी आवाज़ बनाओ:"
         }
       },
       "speak": {
@@ -642,6 +651,9 @@
           "3": {
             "text": "Make this product tip a brief friendly voice clip"
           }
+        },
+        "start": {
+          "text": "इसे ज़ोर से पढ़ो:"
         }
       }
     },
@@ -669,6 +681,9 @@
         "text": "Get company financials",
         "description": {
           "text": "Look up revenue, profit, balance-sheet data, and filing sources from SEC EDGAR."
+        },
+        "start": {
+          "text": "इस कंपनी ने पिछले साल कितना कमाया:"
         }
       },
       "search_trademarks": {
@@ -687,6 +702,9 @@
         "text": "कंपनी का स्वामित्व",
         "description": {
           "text": "जर्मनी, ब्रिटेन और फ़्रांस के आधिकारिक रजिस्टरों में देखें कि किसी कंपनी का मालिक या संचालक कौन है, या किसी व्यक्ति के पास कौन-सी कंपनियाँ हैं।"
+        },
+        "start": {
+          "text": "इस फ़्रांसीसी कंपनी को कौन चलाता है:"
         }
       }
     },
@@ -695,30 +713,45 @@
         "text": "कैलेंडर सूची",
         "description": {
           "text": "जुड़े खाते के कैलेंडर, समय क्षेत्र और पहुँच भूमिकाएँ सूचीबद्ध करें।"
+        },
+        "start": {
+          "text": "मेरे कैलेंडरों में से कौन सा"
         }
       },
       "get_events": {
         "text": "खोजें",
         "description": {
           "text": "कनेक्टेड कैलेंडर से इवेंट, एजेंडा, उपलब्धता और इवेंट विवरण पढ़ें।"
+        },
+        "start": {
+          "text": "मेरे कैलेंडर में इस दिन क्या है:"
         }
       },
       "create_event": {
         "text": "इवेंट बनाएं",
         "description": {
           "text": "प्रस्तावित विवरणों को आपकी मंज़ूरी के बाद कैलेंडर इवेंट बनाएं।"
+        },
+        "start": {
+          "text": "इसे मेरे कैलेंडर में डालो:"
         }
       },
       "update_event": {
         "text": "इवेंट अपडेट करें",
         "description": {
           "text": "अनुमति जांच के बाद मौजूदा कैलेंडर इवेंट अपडेट करें।"
+        },
+        "start": {
+          "text": "मेरे कैलेंडर में यह कार्यक्रम बदलो:"
         }
       },
       "delete_event": {
         "text": "इवेंट हटाएं",
         "description": {
           "text": "स्पष्ट अनुमति या अनुमत ऑटोमेशन नियम के बाद ही कैलेंडर इवेंट हटाएं।"
+        },
+        "start": {
+          "text": "मेरे कैलेंडर से यह कार्यक्रम हटाओ:"
         }
       }
     },
@@ -738,6 +771,9 @@
           "3": {
             "text": "FastAPI में एरर हैंडलिंग के लिए सर्वोत्तम प्रथाएं क्या हैं?"
           }
+        },
+        "start": {
+          "text": "नए दस्तावेज़ों में देखो कि कैसे"
         }
       },
       "run": {
@@ -861,6 +897,9 @@
         },
         "cancelling": {
           "text": "कोड रन रोका जा रहा है..."
+        },
+        "start": {
+          "text": "एक छोटा प्रोग्राम लिखकर चलाओ जो"
         }
       },
       "run_code": {
@@ -881,6 +920,9 @@
           "3": {
             "text": "Turn this website mockup into clean **HTML and CSS** I can inspect fullscreen."
           }
+        },
+        "start": {
+          "text": "मेरी तस्वीर को वेब पेज में बदलो:"
         }
       },
       "preview_show": {
@@ -916,6 +958,9 @@
           "3": {
             "text": "लोकप्रिय Rust web server repo खोजें।"
           }
+        },
+        "start": {
+          "text": "इसके लिए ओपन सोर्स प्रोजेक्ट खोजो:"
         }
       },
       "clean_repo": {
@@ -954,24 +999,36 @@
         "text": "आइकन खोजें",
         "description": {
           "text": "Iconify संग्रहों से ओपन-सोर्स SVG आइकन खोजें।"
+        },
+        "start": {
+          "text": "इसके लिए आइकन खोजो:"
         }
       },
       "embroidery": {
         "text": "कढ़ाई",
         "description": {
           "text": "किसी वेक्टर ग्राफ़िक को टांकों के पूर्वावलोकन के साथ कढ़ाई मशीन फ़ाइलों में बदलें।"
+        },
+        "start": {
+          "text": "मेरे ग्राफ़िक से कढ़ाई फ़ाइल बनाओ:"
         }
       },
       "get_design": {
         "text": "डिज़ाइन प्राप्त करें",
         "description": {
           "text": "Figma डिज़ाइन पढ़ें और संरचना, स्टाइल और कोड हैंडऑफ़ पाएँ।"
+        },
+        "start": {
+          "text": "यह Figma डिज़ाइन पढ़ो:"
         }
       },
       "author": {
         "text": "डिज़ाइन बनाएँ",
         "description": {
           "text": "संपादन योग्य फ़्लायर, पोस्ट या मॉकअप बनाएँ।"
+        },
+        "start": {
+          "text": "इसके लिए एक पर्चा डिज़ाइन करो:"
         }
       }
     },
@@ -1013,6 +1070,9 @@
         },
         "pricing_note": {
           "text": "एक सामान्य इवेंट खोज में लगभग 15–25 क्रेडिट लगते हैं: वेब खोज के 10 क्रेडिट और वे टोकन जिनसे Mercury 3 अधिकतम पाँच सार्वजनिक पेज पढ़ता है। जिस खोज का जवाब केवल किसी आधिकारिक कॉन्फ़्रेंस शेड्यूल से मिलता है, उसमें 1 क्रेडिट लगता है। विफल या बिना परिणाम वाली खोजें मुफ़्त हैं।"
+        },
+        "start": {
+          "text": "इस विषय पर कोई वार्ता खोजो:"
         }
       }
     },
@@ -1021,6 +1081,9 @@
         "text": "Check accounts",
         "description": {
           "text": "Read connected accounts and CSV statements to summarize balances, spending, and projections."
+        },
+        "start": {
+          "text": "इस महीने मैंने इस पर कितना खर्च किया:"
         }
       }
     },
@@ -1192,6 +1255,9 @@
           "3": {
             "text": "गर्म रोशनी और बुकशेल्फ़ के साथ एक आरामदायक रीडिंग कॉर्नर बनाएं"
           }
+        },
+        "start": {
+          "text": "इसकी तस्वीर बनाओ:"
         }
       },
       "generate_draft": {
@@ -1209,6 +1275,9 @@
           "3": {
             "text": "चार मौसमों में एक पेड़ का सरल चित्रण ड्राफ्ट करें"
           }
+        },
+        "start": {
+          "text": "इसका जल्दी से स्केच बनाओ:"
         }
       },
       "vectorize": {
@@ -1226,6 +1295,9 @@
           "3": {
             "text": "इस PNG आइकन को SVG में बदलें ताकि यह किसी भी आकार में तेज दिखे"
           }
+        },
+        "start": {
+          "text": "मेरी तस्वीर को वेक्टर फ़ाइल में बदलो:"
         }
       },
       "modify": {
@@ -1243,12 +1315,18 @@
           "3": {
             "text": "इस फ़ोटो को लाइटहाउस के चारों ओर वर्गाकार काटें और रंग थोड़े गर्म करें"
           }
+        },
+        "start": {
+          "text": "मेरी तस्वीर को ऐसे बदलो:"
         }
       },
       "search": {
         "text": "खोज",
         "description": {
           "text": "टेक्स्ट द्वारा चित्र खोजें या समान चित्र खोजें।"
+        },
+        "start": {
+          "text": "इसकी तस्वीरें खोजो:"
         }
       }
     },
@@ -1260,11 +1338,14 @@
         },
         "how_to_use": {
           "1": {
-            "text": "Find climate policy jobs in Berlin posted this month."
+            "text": "इस महीने स्टॉकहोम में पोस्ट की गई जलवायु नीति की नौकरियाँ खोजें।"
           },
           "2": {
             "text": "Find software engineering jobs in Stockholm that work on clean energy."
           }
+        },
+        "start": {
+          "text": "स्वीडन में नौकरी खोजो:"
         }
       }
     },
@@ -1285,6 +1366,16 @@
             "text": "आज के अपठित ईमेल दिखाएं"
           }
         }
+      },
+      "read_thread": {
+        "start": {
+          "text": "इस बारे में ईमेल खोजो:"
+        }
+      },
+      "create_draft": {
+        "start": {
+          "text": "इनके लिए ईमेल का मसौदा लिखो:"
+        }
       }
     },
     "maps": {
@@ -1303,6 +1394,9 @@
           "3": {
             "text": "मेरे पास अभी खुली हुई फार्मेसी खोजें"
           }
+        },
+        "start": {
+          "text": "मेरे पास इसके लिए जगहें खोजो:"
         }
       }
     },
@@ -1322,6 +1416,9 @@
           "3": {
             "text": "1/(1 + x²) का समाकल क्या है?"
           }
+        },
+        "start": {
+          "text": "इसकी गणना करो:"
         }
       }
     },
@@ -1344,6 +1441,9 @@
         "text": "Generate",
         "description": {
           "text": "Create songs, instrumentals, loops, and background music."
+        },
+        "start": {
+          "text": "इस पर एक गाना बनाओ:"
         }
       }
     },
@@ -1363,6 +1463,9 @@
           "3": {
             "text": "आज टेक इंडस्ट्री में क्या हुआ?"
           }
+        },
+        "start": {
+          "text": "इस पर ताज़ा ख़बर क्या है:"
         }
       }
     },
@@ -1382,6 +1485,9 @@
           "3": {
             "text": "ग्लूटेन-फ्री डेसर्ट आइडिया दिखाएं"
           }
+        },
+        "start": {
+          "text": "इनसे मैं क्या पका सकता/सकती हूँ:"
         }
       }
     },
@@ -1403,7 +1509,10 @@
       "view": {
         "text": "PDF",
         "skill_name": {
-          "text": "देखें"
+          "text": "देखें",
+          "start": {
+            "text": "मेरी PDF देखकर इस पेज की तस्वीर समझाओ:"
+          }
         },
         "description": {
           "text": "अपलोड किया गया PDF"
@@ -1451,6 +1560,9 @@
           "3": {
             "text": "PDF का परिचय अध्याय पढ़ें"
           }
+        },
+        "start": {
+          "text": "मेरी PDF पढ़कर बताओ:"
         }
       },
       "search": {
@@ -1471,6 +1583,9 @@
           "3": {
             "text": "इस रिपोर्ट में “बजट” के सभी संदर्भ खोजें"
           }
+        },
+        "start": {
+          "text": "मेरी PDF में यह खोजो:"
         }
       }
     },
@@ -1674,12 +1789,18 @@
         "text": "पोस्ट प्राप्त करें",
         "description": {
           "text": "किसी सोशल मीडिया पेज से हाल की पोस्ट और टिप्पणियां प्राप्त करें।"
+        },
+        "start": {
+          "text": "इनकी नई पोस्ट दिखाओ:"
         }
       },
       "search": {
         "text": "खोजें",
         "description": {
           "text": "किसी विषय पर हाल की सोशल मीडिया पोस्ट खोजें।"
+        },
+        "start": {
+          "text": "लोग इस बारे में ऑनलाइन क्या लिख रहे हैं:"
         }
       }
     },
@@ -1760,6 +1881,9 @@
         },
         "pricing_note": {
           "text": "जनरेट किए गए क्लिप: प्रति सेकंड 35 (360p), 105 (720p), 160 (1080p) या 315 (4K) क्रेडिट। कंपोज़ किए गए वीडियो: लिखने वाले मॉडल के टोकन और रेंडरिंग के हर शुरू हुए मिनट के 10 क्रेडिट। बदलावों पर केवल उतना ही शुल्क लगता है जितना वे जोड़ते हैं। वीडियो न मिलने पर कोई शुल्क नहीं लगता। कंपोज़ किए गए वीडियो में ध्वनि: नैरेशन के प्रति सेकंड 2 क्रेडिट, साउंड इफ़ेक्ट के प्रति सेकंड 15 क्रेडिट और प्रति संगीत ट्रैक 120 क्रेडिट; केवल किसी संस्करण के लिए नए बनाए गए क्लिप पर शुल्क लगता है।"
+        },
+        "start": {
+          "text": "इसका छोटा वीडियो बनाओ:"
         }
       },
       "create": {
@@ -1822,14 +1946,17 @@
         },
         "how_to_use": {
           "1": {
-            "text": "इस YouTube वीडियो की प्रतिलिपि प्राप्त करें: https://youtube.com/watch?v=..."
+            "text": "इस media.ccc.de टॉक का **ट्रांसक्रिप्ट प्राप्त करें**"
           },
           "2": {
-            "text": "इस व्याख्यान को ट्रांसक्राइब करें और मुख्य बिंदुओं को हाइलाइट करें"
+            "text": "इस media.ccc.de टॉक का पाँच बिंदुओं में **सारांश** दें"
           },
           "3": {
-            "text": "प्रतिलिपि प्राप्त करें और जलवायु परिवर्तन के बारे में उन्होंने जो कहा उसका सारांश दें"
+            "text": "इस media.ccc.de टॉक का ट्रांसक्रिप्ट लें और जलवायु परिवर्तन के बारे में जो कहा गया उसे **खोजें**"
           }
+        },
+        "start": {
+          "text": "media.ccc.de की इस वार्ता का सार बताओ:"
         }
       },
       "search": {
@@ -1847,6 +1974,29 @@
           "3": {
             "text": "घर पर बनी पास्ता के लिए कुकिंग वीडियो खोजें"
           }
+        },
+        "start": {
+          "text": "ऐसा वीडियो खोजो जो दिखाए कि कैसे"
+        }
+      }
+    },
+    "weather": {
+      "forecast": {
+        "text": "पूर्वानुमान",
+        "description": {
+          "text": "दैनिक और प्रति घंटा मौसम पूर्वानुमान पाएं।"
+        },
+        "start": {
+          "text": "यहाँ मौसम कैसा है:"
+        }
+      },
+      "rain_radar": {
+        "text": "Rain radar",
+        "description": {
+          "text": "Show nearby rain radar with an interactive timeline."
+        },
+        "start": {
+          "text": "यहाँ बारिश कब होगी:"
         }
       }
     },
@@ -1866,12 +2016,15 @@
           "3": {
             "text": "शुरुआती लोगों के लिए स्वस्थ मील प्रेप आइडिया खोजें"
           }
+        },
+        "start": {
+          "text": "इंटरनेट पर यह खोजो:"
         }
       },
       "read": {
         "text": "पढ़ें",
         "description": {
-          "text": "वेबसाइट ब्राउज़ करें, विषय शोध करें।"
+          "text": "वेब पेज पढ़ें और उसके आधार पर जवाब दें।"
         },
         "how_to_use": {
           "1": {
@@ -1883,6 +2036,9 @@
           "3": {
             "text": "रोमन साम्राज्य के बारे में विकिपीडिया पेज पढ़ें और मुझे मुख्य तथ्य बताएं"
           }
+        },
+        "start": {
+          "text": "यह वेब पेज पढ़कर बताओ इसमें क्या है:"
         }
       },
       "browse": {
@@ -1952,13 +2108,13 @@
     "business": {
       "text": "Business",
       "description": {
-        "text": "Research companies and public business data."
+        "text": "कंपनियों और उनके आंकड़ों की जानकारी देखें।"
       }
     },
     "calendar": {
       "text": "कैलेंडर",
       "description": {
-        "text": "अपना कैलेंडर कनेक्ट करें ताकि mates आपकी अनुमति से इवेंट पढ़, बना, अपडेट और हटा सकें।"
+        "text": "अपने इवेंट देखें और प्लान करें।"
       }
     },
     "social_media": {
@@ -1984,7 +2140,7 @@
     "web": {
       "text": "वेब",
       "description": {
-        "text": "वेबसाइट ब्राउज़ करें, विषय शोध करें।"
+        "text": "वेब पर खोजें और पेज पढ़ें।"
       },
       "skills": {
         "search": {
@@ -2010,7 +2166,7 @@
     "audio": {
       "text": "ऑडियो",
       "description": {
-        "text": "वॉयस नोट रिकॉर्ड करें और ट्रांस्क्रिप्ट प्राप्त करें।"
+        "text": "टेक्स्ट से आवाज़ और ध्वनियाँ बनाएं।"
       }
     },
     "videos": {
@@ -2064,7 +2220,7 @@
     "images": {
       "text": "छवियां",
       "description": {
-        "text": "टेक्स्ट विवरण से छवियां बनाएं।"
+        "text": "तस्वीरें खोजें, बनाएं और बदलें।"
       },
       "skills": {
         "generate": {
@@ -2180,7 +2336,7 @@
     "events": {
       "text": "इवेंट्स",
       "description": {
-        "text": "सहेजी गई कार्यक्रम जानकारी रखें।"
+        "text": "मीटअप, टॉक और कॉन्सर्ट खोजें।"
       },
       "search": {
         "text": "खोजें",
@@ -2300,7 +2456,7 @@
     "jobs": {
       "text": "नौकरियां",
       "description": {
-        "text": "करियर अंतर्दृष्टि और नौकरी सलाह प्राप्त करें।"
+        "text": "खुले पद खोजें।"
       }
     },
     "pdf": {
@@ -9608,6 +9764,11 @@
       "microphone_blocked": {
         "text": "माइक्रोफ़ोन ब्लॉक है — ब्राउज़र सेटिंग्स में इसे सक्षम करें"
       }
+    },
+    "starter": {
+      "finish_sentence": {
+        "text": "वाक्य पूरा करें, या माइक्रोफ़ोन दबाकर बोलें।"
+      }
     }
   },
   "example_chats": {
@@ -9824,25 +9985,28 @@
         "text": "मैं आज रात बर्लिन मिट्टे में हूँ और मुझे एक ऐसे रेस्टोरेंट की ज़रूरत है जहाँ मैं एक घंटे काम कर सकूँ। क्या तुम आस-पास ऐसी जगहें ढूँढ सकते हो जहाँ वास्तव में एयर कंडीशनिंग और मुफ्त वाई-फाई हो, और यह स्पष्ट कर सकते हो कि क्या सत्यापित है और क्या अज्ञात?"
       },
       "message_2": {
-        "text": "[!](embed:3f0be98b-77d2-4616-9523-89d1a0277ceb)\n\n[!](embed:e92237bd-e2e8-445a-9adb-cb1a0d595e6a)\n\nबर्लिन मिट्टे (Berlin Mitte) में ऐसी जगह ढूँढना जहाँ एयर कंडीशनिंग और मुफ़्त वाई-फ़ाई **दोनों** की गारंटी हो, थोड़ा मुश्किल हो सकता है, क्योंकि सार्वजनिक डेटासेट (जैसे OpenStreetMap) और मानक मैपिंग प्लेटफ़ॉर्म अक्सर वाई-फ़ाई और इनडोर क्लाइमेट कंट्रोल को आधिकारिक तौर पर सत्यापित करने के बजाय **अज्ञात (unknown)** के रूप में सूचीबद्ध करते हैं। \n\nयहाँ मिट्टे में कुछ लोकप्रिय जगहें दी गई हैं जहाँ लोग अक्सर काम करते हैं या पढ़ाई करते हैं। आइए इन स्थानों के लिए देखें कि क्या सत्यापित है और क्या अज्ञात है:\n\n### 1. [St. Oberholz](embed:st-oberholz-gBh)\n* **स्थान:** Rosenthaler Str. 72A\n* **सत्यापित:** ओपन स्टेटस, बर्लिन के रिमोट वर्क/कैफे हब के रूप में प्रसिद्ध केंद्रीय स्थान, और देर तक खुला रहता है (रात 9:00 बजे तक)।\n* **अज्ञात / असत्यापित:** मैप मेटाडेटा में एयर कंडीशनिंग की स्थिति की आधिकारिक पुष्टि नहीं की गई है, और हालांकि यहाँ पारंपरिक रूप से मुफ़्त वाई-फ़ाई की उम्मीद की जाती है, व्यक्तिगत नेटवर्क नीतियां या स्थिरता अलग-अलग हो सकती हैं।\n\n### 2. [19grams Alex – Coffee Roastery](embed:19grams-alex-coffee-DAf)\n* **स्थान:** Karl-Liebknecht-Str. 13\n* **सत्यापित:** अलेक्जेंडरप्लात्ज़ (Alexanderplatz) के ठीक पास उच्च गुणवत्ता वाली स्पेशलिटी कॉफी रोस्टरी, शाम 5:00 बजे / 6:00 बजे तक संचालित होती है।\n* **अज्ञात / असत्यापित:** आधिकारिक वेन्यू टैग्स द्वारा एयर कंडीशनिंग और वाई-फ़ाई की उपलब्धता की पुष्टि नहीं की गई है।\n\n### 3. [Coffee Fellows (Rosa-Luxemburg-Straße)](embed:coffee-fellows-06g)\n* **स्थान:** Rosa-Luxemburg-Straße 2\n* **सत्यापित:** चेन कैफे फॉर्मेट जो अक्सर ग्राहकों को वाई-फ़ाई और इनडोर बैठने की सुविधा प्रदान करता है; रात 8:30 बजे तक खुला रहता है।\n* **अज्ञात / असत्यापित:** एसी (AC) की उपस्थिति की पुष्टि नहीं हुई है, और चेन वाई-फ़ाई एक्सेस नीतियां कभी-कभी लैपटॉप के उपयोग या समय सीमा को प्रतिबंधित कर सकती हैं।\n\n***\n\n### आपको आगे क्या विचार करना चाहिए:\nचूंकि बर्लिन के कैफे में रीयल-टाइम एसी की स्थिति की गारंटी शायद ही कभी दी जाती है (कई पुरानी इमारतें सेंट्रल एसी के बजाय पंखों या खुली खिड़कियों पर निर्भर करती हैं), क्या आप पास के समर्पित कोवर्किंग स्पेस देखना चाहेंगे जो एयर कंडीशनिंग और विश्वसनीय हाई-स्पीड इंटरनेट की गारंटी देते हैं?\n\n```embeds_map_view\ntitle: Mapped results\nembeds: st-oberholz-gBh, 19grams-alex-coffee-DAf, coffee-fellows-06g\n```"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"52f201e5-4b65-4881-84a7-70f29b329284\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"d40e77ef-6041-4dde-ac30-f9df5c8b5343\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"650161e3-5abd-4b55-bf5a-6659ce6300c9\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"fc559720-1c9a-4fe5-a803-3bce13bef550\",\"app_id\":\"web\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"f7637ca5-9a1f-46f2-a4bd-9b5bfd897cea\",\"app_id\":\"web\",\"skill_id\":\"search\"}\n```\n\nFinding an independent restaurant in [Berlin](wiki:Berlin) [Mitte](wiki:Mitte_(locality)) that combines late evening hours, confirmed air conditioning, and verified free Wi-Fi is challenging, as most local laptop-friendly spots close early and rarely specify AC.\n\nMitte cafes and work spots\n\n### What is verified vs. unknown\n\n* **Opening hours tonight:** Most independent cafés known for remote work—such as [St. Oberholz](embed:st-oberholz-lH4) (closes 8:00 PM), [Cappuccino Grand Café](embed:cappuccino-grand-caf-C1g), and [LAP COFFEE](embed:lap-coffee-PVg)—close between 5:00 PM and 8:00 PM. They are **not open late night**.\n* **Air conditioning:** **Unknown / unverified** across standard independent restaurants in the area. Air conditioning is generally rare in pre-war Mitte buildings.\n* **Wi-Fi:** [St. Oberholz](embed:st-oberholz-lH4) is established as a hybrid coworking café with reliable Wi-Fi, but standard dinner restaurants in Mitte generally do not guarantee public Wi-Fi or laptop-friendly policies during evening dining service.\n\n### Recommended alternative for tonight\n\nIf you need a workspace later in the evening with both climate control and internet access, head to a **hotel lobby lounge or hotel restaurant** around [Alexanderplatz](wiki:Alexanderplatz) or Friedrichstraße (such as a major international hotel bar). These venues consistently provide confirmed Wi-Fi, modern air conditioning/heating, and late seating suitable for working with a laptop.\n\n```embeds_results_view\ntitle: Mapped results\nsources: maps-search-650161\nhighlight: st-oberholz-lH4, cappuccino-grand-caf-C1g, lap-coffee-PVg\n```"
+      },
+      "message_2_thinking": {
+        "text": "**Locating Berlin Mitte workspaces**\n\nI am narrowing down suitable dining spots in Mitte that offer reliable climate control and connectivity for your brief work session. I am carefully distinguishing between verified amenities and unconfirmed details so you can make an informed choice for tonight.\n\n**Filtering Berlin restaurant amenities**\n\nI am now executing a targeted geospatial query to identify Mitte eateries, applying strict filters for free Wi-Fi and air conditioning. I must evaluate how effectively OpenStreetMap tags these features in Germany, weighing whether to relax certain constraints if initial verified results prove too sparse.\n\n**Investigating missing German amenity data**\n\nI am realizing that the lack of air conditioning and internet access data across Berlin locations stems from regional OSM tagging practices. Since contributors rarely map these specific amenities in Germany, the enrichment pipeline consistently returns unavailable statuses, pointing to a geographical data gap I need to account for.\n\n**Locating Berlin Mitte cafés**\n\nI am mapping out suitable café options in Berlin Mitte for tonight's workspace needs, filtering specifically for reliable Wi-Fi and climate control. I will cross-reference verified amenities against uncertain details to ensure a productive hour-long session in the city center.\n\n**Filtering late evening operating hours**\n\nI realize most mapped options close by late afternoon, rendering them useless for tonight. St. Oberholz remains the sole viable contender despite unknown air conditioning and Wi-Fi metadata, prompting me to weigh its historical laptop-friendly reputation against these persistent data gaps.\n\n**Evaluating hotel lobby alternatives**\n\nRealizing standard cafés close early, I am pivoting toward hotel lobbies and modern chains around Alexanderplatz and Friedrichstraße. These venues offer the crucial late-night access, reliable Wi-Fi, and modern climate control that traditional Berlin establishments simply lack.\n\n**Embedding valid location results**\n\nI am now structuring the final recommendations by integrating verified hotel venues like Motel One into a compact results view, ensuring the user gets precise, late-night workspace options with confirmed amenities despite lingering metadata gaps."
       },
       "follow_up_1": {
-        "text": "पास में सत्यापित एयर कंडीशनिंग वाले कोवर्किंग स्पेस खोजें"
+        "text": "Search for hotel lobbies in Berlin Mitte with Wi-Fi"
       },
       "follow_up_2": {
-        "text": "बर्लिन मिट्टे में कुछ अच्छे कोवर्किंग स्पेस कौन से हैं?"
+        "text": "Explain why air conditioning is rare in Berlin restaurants"
       },
       "follow_up_3": {
-        "text": "बर्लिन मिट्टे में सत्यापित कोवर्किंग स्पेस खोजें"
+        "text": "Find quiet hotel bars in Friedrichstrasse for working"
       },
       "follow_up_4": {
-        "text": "क्या तुम बर्लिन मिट्टे में किसी कोवर्किंग स्पेस को जानते हो?"
+        "text": "List laptop friendly hotel lounges in Mitte"
       },
       "follow_up_5": {
-        "text": "मुझे बर्लिन मिट्टे में सत्यापित कोवर्किंग स्पेस दिखाओ"
+        "text": "Search for late night cafes near Alexanderplatz"
       },
       "follow_up_6": {
-        "text": "क्या तुम बर्लिन मिट्टे में कोवर्किंग स्पेस की सिफारिश कर सकते हो?"
+        "text": "Compare working in cafes versus hotel lobbies"
       }
     },
     "berlin_morning_bike_forecast": {
@@ -9856,25 +10020,25 @@
         "text": "@skill:weather:forecast कल सुबह बर्लिन के मौसम का पूर्वानुमान क्या है, और क्या मुझे टेम्पेलहोफ़र फेल्ड तक बाइक से जाना चाहिए? उत्तर संक्षिप्त रखें।"
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"app_skill_use\", \"embed_id\": \"324eba33-3622-409c-b401-183f95d6183e\", \"app_id\": \"weather\", \"skill_id\": \"forecast\", \"query\": \"Berlin weather forecast\", \"provider\": \"Deutscher Wetterdienst (DWD) + Open-Meteo\", \"location\": \"Berlin\"}\n```\n\nकल सुबह [बर्लिन](wiki:Berlin) में (शुक्रवार, 19 जून, 2026), मौसम शुष्क और आंशिक रूप से बादल छाए रहेंगे, तापमान लगभग 18–20°C से शुरू होकर तेजी से 32°C के अधिकतम स्तर तक बढ़ जाएगा।\n\n**क्या तुम्हें [टेम्पेलहोफ़र फेल्ड](wiki:Tempelhofer_Feld) तक बाइक से जाना चाहिए?**\nहाँ, यह एक बेहतरीन विचार है! बाइक चलाने के लिए स्थितियाँ आदर्श हैं:\n*   **शुष्क:** बारिश की कोई संभावना नहीं है (4% संभावना)।\n*   **शांत:** हवा की गति धीमी है (लगभग 11 किमी/घंटा)।\n*   **सुबह का समय:** दोपहर की 32°C की भीषण गर्मी से बचने के लिए सुबह बाइक चलाने की अत्यधिक सलाह दी जाती है, खासकर इसलिए क्योंकि एयरफील्ड में बहुत कम छाया मिलती है।\n\n**दिन के बाकी समय के लिए तुम्हारी क्या योजना है?**\n*   क्या तुम बाद में ठंडक पाने के लिए टेम्पेलहोफ़ के पास कोई [बियर गार्डन](wiki:Beer_garden) या कैफे ढूंढना चाहोगे?\n*   क्या तुम्हें अपनी सवारी का सही समय तय करने के लिए अधिक विस्तृत [प्रति घंटा पूर्वानुमान](/#settings/apps/weather) की आवश्यकता है?"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5856ea76-d41f-4f6a-b07e-b15e96906ccd\",\"app_id\":\"weather\",\"skill_id\":\"forecast\"}\n```\n\nTomorrow (Sunday, December 27) in [Berlin](wiki:Berlin), the weather will be mostly dry but overcast, with morning temperatures hovering around **5°C to 7°C** and maximum daytime highs reaching **8.4°C**. Rain risk is low (around 15% probability and 0 mm expected precipitation).\n\n**Biking to [Tempelhofer Feld](wiki:Tempelhofer_Feld):**\nYou can definitely go, but keep wind and temperature in mind:\n- **Wind & exposure:** Sustained winds will reach around 18–19 km/h with gusts up to **41 km/h**. Because the former airfield is completely open and flat, headwinds and crosswinds will feel noticeable and chillier than on sheltered city streets.\n- **Gear:** Dress in warm, wind-resistant layers, gloves, and ear protection. If you don't mind cold breezes, it will be a crisp, dry morning ride."
       },
       "follow_up_1": {
-        "text": "टेम्पेलहोफ़र फेल्ड के पास बाइक-फ्रेंडली कैफे खोजें"
+        "text": "Search for rainy day activities in Berlin"
       },
       "follow_up_2": {
-        "text": "टेम्पेलहोफ़र फेल्ड में देखने लायक कुछ खास जगहें कौन सी हैं?"
+        "text": "Compare cycling through parks versus city streets"
       },
       "follow_up_3": {
-        "text": "कल के लिए बर्लिन का प्रति घंटा मौसम पूर्वानुमान खोजें"
+        "text": "Check the hourly weather forecast for Berlin"
       },
       "follow_up_4": {
-        "text": "बर्लिन की गर्मियों की गर्मी में बाइक चलाने के लिए मुझे कैसे तैयारी करनी चाहिए?"
+        "text": "List essential winter cycling gear for cold winds"
       },
       "follow_up_5": {
-        "text": "मुझे टेम्पेलहोफ़र फेल्ड के लिए सबसे अच्छे साइकिलिंग मार्ग दिखाएं"
+        "text": "Find indoor fitness studios near Tempelhofer Feld"
       },
       "follow_up_6": {
-        "text": "क्या कल टेम्पेलहोफ़र फेल्ड में कोई कार्यक्रम हो रहा है?"
+        "text": "Explain how open flat areas amplify wind gusts"
       }
     },
     "berlin_weather_bike_commute": {
@@ -10370,25 +10534,28 @@
         "text": "डैशबोर्ड साइडबार के लिए क्लीन UI आइकन सेट से ओपन-सोर्स SVG होम और सेटिंग्स आइकन खोजें। आइकन के नाम, संग्रह और लाइसेंस शामिल करें।"
       },
       "message_2": {
-        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"d89f7daf-2f5e-4ca9-aa05-3871914d93b8\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"e95be2ea-c388-4bab-adeb-b06a8db98153\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"754b1718-0b62-4236-a605-1d1e1dc6883b\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"c7102976-dc67-48f3-9406-824fb9959068\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\nयहाँ डैशबोर्ड साइडबार के लिए उपयुक्त साफ़, ओपन-सोर्स SVG आइकन विकल्प दिए गए हैं, जिन्हें उनके लाइसेंस और प्रीव्यू के साथ संग्रह के अनुसार व्यवस्थित किया गया है:\n\n---\n\n### 1. Tabler Icons (साफ़ आउटलाइन / स्ट्रोक एस्थेटिक)\n\n**लाइसेंस:** MIT  \n**लेखक:** Paweł Kuna  \n**संग्रह:** Tabler Icons  \n\n* **आउटलाइन स्टाइल (मानक साइडबार नेविगेशन के लिए अनुशंसित):**\n  * **होम:** `tabler:home`  \n    [!](embed:home-qsF)\n  * **सेटिंग्स:** `tabler:settings`  \n    [!](embed:settings-cwz)\n\n* **फिल्ड स्टाइल (सक्रिय या चयनित स्थिति के लिए आदर्श):**\n  * **होम:** `tabler:home-filled`  \n    [!](embed:home-filled-DZ8)\n  * **सेटिंग्स:** `tabler:settings-filled`  \n    [!](embed:settings-filled-ZtD)\n\n---\n\n### 2. Material Symbols Light (परिष्कृत, आधुनिक ज्यामितीय)\n\n**लाइसेंस:** Apache 2.0  \n**लेखक:** Google  \n**संग्रह:** Material Symbols Light  \n\n* **आउटलाइन स्टाइल:**\n  * **होम:** `material-symbols-light:home-outline`  \n    [!](embed:home-outline-yJt)\n  * **सेटिंग्स:** `material-symbols-light:settings-outline`  \n    [!](embed:settings-outline-nOD)\n\n* **राउंडेड आउटलाइन स्टाइल (नरम कोने):**\n  * **होम:** `material-symbols-light:home-outline-rounded`  \n    [!](embed:home-outline-rounded-joT)\n  * **सेटिंग्स:** `material-symbols-light:settings-outline-rounded`  \n    [!](embed:settings-outline-rounded-fX5)\n\n---\n\n### 3. Material Symbols (मानक वेट)\n\n**लाइसेंस:** Apache 2.0  \n**लेखक:** Google  \n**संग्रह:** Material Symbols  \n\n* **आउटलाइन स्टाइल:**\n  * **होम:** `material-symbols:home-outline`  \n    [!](embed:home-outline-IoS)\n  * **सेटिंग्स:** `material-symbols:settings-outline`  \n    [!](embed:settings-outline-t5y)\n\n* **फिल्ड स्टाइल:**\n  * **होम:** `material-symbols:home`  \n    [!](embed:home-99u)\n  * **सेटिंग्स:** `material-symbols:settings`  \n    [!](embed:settings-2Pu)\n\n---\n\n### सारांश तालिका\n\n```json\n{\"type\": \"sheet\", \"embed_id\": \"a332ffe9-78e3-437b-926d-8c432bb8df51\"}\n```\n\nMIT और Apache 2.0 दोनों ही उदार ओपन-सोर्स लाइसेंस हैं जो डैशबोर्ड और वेब एप्लिकेशन में व्यावसायिक और व्यक्तिगत उपयोग की अनुमति देते हैं।\n\n[!](embed:home-JeT)\n[!](embed:settings-DM2)"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"9b5b7641-1d24-47b5-970a-499c3c178896\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"1189fd5d-4f73-480b-bd26-da8ae2e0ceab\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"57b2edea-c16d-4684-8149-99b10d43602a\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5df51bad-c100-466e-a127-45db5a32e959\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\nHere are matching pairs of open-source SVG icons from two clean icon collections suitable for a dashboard sidebar:\n\n### 1. Tabler Icons\nA stroke-based, 24×24 grid design that provides uniform line weight across sidebar items.\n\n* **Collection**: Tabler Icons (by Paweł Kuna)\n* **License**: [MIT License](wiki:MIT_License) (`MIT`)\n* **Home**: `tabler:home`\n* **Settings**: `tabler:settings`\n\n[!](embed:home-hwE)\n[!](embed:settings-0z0)\n\n### 2. Material Symbols (Rounded Outline)\nA geometric style with soft rounded corners that fits modern dashboard interfaces.\n\n* **Collection**: Material Symbols (by Google)\n* **License**: [Apache License](wiki:Apache_License) 2.0 (`Apache-2.0`)\n* **Home**: `material-symbols:home-outline-rounded`\n* **Settings**: `material-symbols:settings-outline-rounded`\n\n[!](embed:home-outline-rounded-vqL)\n[!](embed:settings-outline-rounded-BzT)\n\n```json\n{\"type\": \"sheet\", \"embed_id\": \"082b469d-6923-44a2-9f39-baaee0dea179\"}\n```\n\n[!](embed:home-7Ve)\n[!](embed:home-4a8)\n[!](embed:settings-Lwb)"
+      },
+      "message_2_thinking": {
+        "text": "**Searching available icon search tools**\n\nI am now examining the `design-search_icons` tool schema to figure out how to query for open-source home and settings icons. I need to identify the correct parameters to retrieve names, collections, and licenses from clean UI icon sets for your dashboard sidebar.\n\n**Querying permissive icon options**\n\nI have parsed the tool schema and prepared a single batched request targeting permissive home and settings icons. By combining these queries into one payload, I will efficiently retrieve clean UI options to populate your dashboard sidebar with properly licensed visual assets.\n\n**Expanding Icon Library Selection**\n\nI am now broadening my search beyond Google's Material sets to incorporate popular alternatives like Lucide, Heroicons, Tabler, and Feather. This ensures I can curate a diverse and robust selection of UI icons tailored to your specific design preferences.\n\n**Cataloging available icon assets**\n\nI am compiling the primary icon set, focusing on Tabler Icons under the MIT license. I've mapped out specific outline and filled variants for home and settings, recording their exact identifiers and corresponding embed codes to streamline the upcoming UI asset integration process.\n\n**Expanding icon inventory options**\n\nI am now integrating Material Symbols into the asset catalog, capturing various rounded and sharp outline styles for home and settings alongside their specific embed codes. This broadens our stylistic range, ensuring we have flexible alternatives that adhere to the Apache 2.0 license standards for the upcoming interface design phase.\n\n**Formulating final icon presentation**\n\nI am aligning the exact embed references and canonical metadata while ensuring large preview cards render as carousels. I am now structuring the response to cleanly compare the two selected open-source icon styles for the dashboard sidebar, maintaining strict accuracy without exposing raw IDs.\n\n**Formatting final icon recommendations**\n\nI am structuring the final response to present the selected Tabler and Material Symbols icon pairs clearly. I am incorporating the requested markdown formatting rules, inline links, and specific embed references to ensure the dashboard sidebar icons render as functional interactive cards.\n\n**Refining markdown layout compliance**\n\nI am verifying that every large card embed sits strictly on its own line without adjacent text. I am reviewing the license details for Tabler and Material Symbols to guarantee all formatting adheres to our strict structural requirements before final output."
       },
       "follow_up_1": {
-        "text": "यूज़र प्रोफ़ाइल और नोटिफिकेशन SVG आइकन खोजें"
+        "text": "Search for user and profile SVG icons in Lucide"
       },
       "follow_up_2": {
-        "text": "Tabler और Material Symbols के बीच स्ट्रोक वेट की तुलना करें"
+        "text": "Compare the stroke weight and visual style of both icon sets"
       },
       "follow_up_3": {
-        "text": "एनालिटिक्स और चार्ट UI आइकन सेट खोजें"
+        "text": "Search for notification bell SVG icons in Bootstrap Icons"
       },
       "follow_up_4": {
-        "text": "React प्रोजेक्ट्स में SVG आइकन व्यवस्थित करने के सर्वोत्तम तरीके सूचीबद्ध करें"
+        "text": "Explain how to integrate these SVG icons into a React project"
       },
       "follow_up_5": {
-        "text": "नेविगेशन शेवरॉन और एरो आइकन खोजें"
+        "text": "Search for analytics and chart SVG icons in Heroicons"
       },
       "follow_up_6": {
-        "text": "वेब परफॉरमेंस के लिए SVG फ़ाइलों को ऑप्टिमाइज़ करने का तरीका बताएं"
+        "text": "List best practices for organizing SVG icon components in a frontend app"
       }
     },
     "email_verification_sequence_diagram": {
@@ -10956,25 +11123,28 @@
         "text": "मेरी रसोई का नल तीन दिनों से टपक रहा है। क्या आप प्लंबर को भेजने के लिए एक विनम्र ईमेल ड्राफ्ट कर सकते हैं जिसमें उनकी उपलब्धता और मरम्मत की अनुमानित लागत के बारे में पूछा गया हो? इसमें मेरा ईमेल, [EMAIL_1_com], और फ़ोन नंबर, [PHONE_1_123], शामिल करें ताकि वे मुझसे संपर्क कर सकें।"
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"mail\", \"embed_id\": \"f5b9420e-f3cb-4457-9385-27edeacc96fb\"}\n```\n\n***\n\n**अगले चरणों का अनुमान लगाएं:**\n1. क्या आप उनके जवाब की प्रतीक्षा करने के लिए एक [रिमाइंडर](/#settings/apps/reminder) सेट करना चाहेंगे या यदि टपकना बढ़ जाता है तो अस्थायी रूप से अपनी मुख्य पानी की लाइन बंद करना चाहेंगे?\n2. यदि आप प्रतीक्षा करते समय इसे स्वयं देखने की योजना बना रहे हैं, तो मैं कार्ट्रिज या वॉशर की जांच करने में आपका मार्गदर्शन कर सकता हूं।"
+        "text": "Here is a draft you can send to your plumber:\n\n```json\n{\"type\": \"mail\", \"embed_id\": \"d5e39434-c161-45d2-964b-bbf75ea3f5fc\"}\n```\n\nBefore sending, be sure to fill in the plumber's name or business name, their email address, and your name. If you know the brand or type of faucet (such as single-handle mixer or traditional dual taps), mentioning it or attaching a clear photo can help them give a more accurate quote up front."
+      },
+      "message_2_thinking": {
+        "text": "**Drafting the plumber inquiry**\n\nI am shaping the outreach by addressing the three-day kitchen tap leak directly. I am focusing on securing their schedule and an upfront cost estimate while keeping the tone warm and approachable for a professional.\n\n**Evaluating the drafting tool protocols**\n\nI am weighing whether the user's request requires the specific Gmail creation tool or simply a standard text-based draft formatted for output. Reviewing the tool constraints carefully, I must ensure I adhere strictly to the directives regarding plain text formatting and explicit authorization before invoking external actions.\n\n**Applying specific output protocols**\n\nI am deciding to present the plumbing email directly within a standard text block rather than an external draft, noting the strict constraints regarding user data privacy and the conditional rules for utilizing external integrations.\n\n**Integrating exact placeholder constraints**\n\nI am finalizing the email draft by ensuring the placeholders are preserved precisely as specified. I am aligning the contact details with the required formatting while maintaining a natural, polite tone for the plumbing service request."
       },
       "follow_up_1": {
-        "text": "यदि दो दिनों में कोई जवाब नहीं मिलता है, तो प्लंबर से दोबारा संपर्क करने के लिए एक रिमाइंडर सेट करें"
+        "text": "Search for local plumbers in my area"
       },
       "follow_up_2": {
-        "text": "प्लंबर से मरम्मत के लिए लगने वाले अनुमानित समय के बारे में पूछें"
+        "text": "Explain what common causes lead to a dripping tap"
       },
       "follow_up_3": {
-        "text": "किसी को कॉल करने से पहले स्थानीय प्लंबर की समीक्षाएं (reviews) देखें"
+        "text": "Schedule a reminder to follow up with the plumber"
       },
       "follow_up_4": {
-        "text": "पुष्टि करें कि क्या अनदेखा करने पर टपकते पानी से नुकसान हो सकता है"
+        "text": "List questions I should ask the plumber before they arrive"
       },
       "follow_up_5": {
-        "text": "मेरे क्षेत्र में आपातकालीन प्लंबिंग सेवा दरों की तुलना करें"
+        "text": "Search for videos on fixing a dripping tap"
       },
       "follow_up_6": {
-        "text": "भविष्य के संदर्भ के लिए प्लंबर की प्रतिक्रिया लिख लें"
+        "text": "Compare the cost of repairing versus replacing a kitchen faucet"
       }
     },
     "product_launch_synth_loop": {
@@ -11055,28 +11225,31 @@
         "text": "देखें कि OpenMates कैसे एक मूल्य कार्ड स्क्रीनशॉट को विज़ुअल QA मेटाडेटा वाले स्वतंत्र inline HTML कोड embed में बदलता है।"
       },
       "message_1": {
-        "text": "कृपया इस स्क्रीनशॉट को एक स्वतंत्र inline HTML code embed में बदल दें। इसे स्क्रीनशॉट से जितना हो सके मिलाएं और self-contained रखें।\n[!](embed:simple-card-input-png-fcfe81c4-5baa-4580-afa07b)"
+        "text": "Please turn this screenshot into a standalone inline HTML code embed. Match the screenshot closely and keep it self-contained.\n[!](embed:simple-card-input-png-1226a9a7-b812-42b4-fc725c)"
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"app_skill_use\", \"embed_id\": \"9e8e6efb-61e2-4eec-bf44-42f5db72ac09\", \"app_id\": \"code\", \"skill_id\": \"image_to_html\"}\n```\n\nमैं अब आपके स्क्रीनशॉट के आधार पर स्वतंत्र HTML code embed बना रहा हूं।\n\n```json\n{\"type\": \"code\", \"embed_id\": \"395f8816-7e0b-4753-8058-f1f5c49d0482\", \"app_id\": \"code\", \"skill_id\": \"image_to_html\", \"language\": \"html\"}\n```\n\nमैंने तैयार HTML को नीचे code preview के रूप में जोड़ दिया है ताकि आप इसे fullscreen खोलकर self-contained card जांच सकें।"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"ac0e1863-5a85-414c-8913-4c002d1a63f9\",\"app_id\":\"code\",\"skill_id\":\"image_to_html\"}\n```\n\nHere is the standalone HTML converted from your screenshot:\n\n[!](embed:code-image-to-html-ac0e18)\n\nThis embed contains the self-contained HTML and CSS matching the card layout, input fields, and styling from the provided image."
+      },
+      "message_2_thinking": {
+        "text": "**Integrating generated code output**\n\nI am now processing the returned embed reference to seamlessly integrate the generated HTML code directly into the response, ensuring the visual asset is accurately rendered and properly aligned with the overarching user requirements."
       },
       "follow_up_1": {
-        "text": "यह HTML कोड चलाकर देखें कि यह कैसे काम करता है"
+        "text": "Run this code in an interactive sandbox to test it"
       },
       "follow_up_2": {
-        "text": "बताएं कि इस कार्ड के रंग कैसे अनुकूलित करें"
+        "text": "Explain how the CSS layout and flexbox were structured"
       },
       "follow_up_3": {
-        "text": "प्रेरणा के लिए समान HTML कार्ड डिजाइन खोजें"
+        "text": "Search GitHub repositories for similar card layout templates"
       },
       "follow_up_4": {
-        "text": "मुझे दिखाएं कि इंटरैक्टिव तत्व कैसे जोड़ें"
+        "text": "List suggestions for making the HTML code responsive on mobile screens"
       },
       "follow_up_5": {
-        "text": "इस कार्ड का मेल खाता मोबाइल संस्करण बनाएं"
+        "text": "Get documentation for modern CSS styling and flexbox properties"
       },
       "follow_up_6": {
-        "text": "मुझे responsive design के सिद्धांत सिखाएं"
+        "text": "Help me customize the color scheme and fonts of this component"
       }
     },
     "svelte_runes_docs": {
@@ -11168,25 +11341,28 @@
         "text": "शाकाहारी रेसिपी के लिए कुछ सुझाव? मेरे पास फ्रिज में अभी भी पालक, गाजर, शिमला मिर्च और छोले हैं।"
       },
       "message_2": {
-        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"fc9bde68-0bdb-4f14-bda2-2335c21e792b\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\n**पालक, गाजर, शिमला मिर्च और छोले** के साथ, आपके पास स्वादिष्ट, फाइबर से भरपूर शाकाहारी भोजन के लिए एक ठोस आधार है।\n\nआप किस तरह का व्यंजन खाना चाहते हैं, इसके आधार पर यहाँ तीन अलग-अलग पाक दिशाएँ दी गई हैं:\n\n---\n\n### 1. ताज़ा और कुरकुरा: थाई-स्टाइल चॉप्ड सलाद\nयदि आप कुछ जल्दी बनने वाला, हल्का और कुरकुरा चाहते हैं, तो बारीक कटी हुई कच्ची मिर्च, गाजर और पालक को छोलों के साथ तीखी [मूंगफली](wiki:Peanut) और नींबू की ड्रेसिंग में मिलाएँ।\n\n[!](embed:thai-chopped-spinach-Gfw)\n\n---\n\n### 2. नमकीन पैटीज़: क्रिस्पी छोले और वेजी फ्रिटर्स\nयदि आप कुछ गर्म और छोटे आकार का (रैप्स, पीटा पॉकेट्स में बढ़िया, या दही के डिप के साथ) चाहते हैं, तो छोलों को मैश करें और उसमें बारीक कटी हुई गाजर, मिर्च और हल्का पका हुआ पालक मिलाएँ।\n\n[!](embed:chickpea-fritters-with-qY9)\n\n---\n\n### 3. झटपट बनने वाला विकल्प: वार्म चिकपी एंड वेजिटेबल स्किलेट करी\nयदि आप बुनियादी पेंट्री स्टेपल (जैसे डिब्बाबंद नारियल का दूध या पिसे हुए टमाटर) का उपयोग करके वन-पैन मील बनाना चाहते हैं:\n1. **सुगंधित चीज़ों को भूनें:** एक कड़ाही में जैतून का तेल गरम करें, फिर कटा हुआ प्याज, बारीक कटा हुआ लहसुन और अदरक खुशबू आने तक पकाएं।\n2. **सख्त सब्जियां डालें:** गाजर और शिमला मिर्च को छोटे टुकड़ों में काट लें। उन्हें पिसा हुआ जीरा, [हल्दी](wiki:Turmeric), और एक चुटकी मिर्च पाउडर या करी पाउडर के साथ डालें।\n3. **धीमी आंच पर पकाएं:** धुले हुए छोले के साथ एक कप सब्जियों का शोरबा या नारियल का दूध डालें। ढककर 10-12 मिनट तक धीमी आंच पर पकाएं जब तक कि गाजर नरम न हो जाए।\n4. **पालक डालें:** अंत में ताज़ा पालक डालें और 1-2 मिनट तक पकाएं जब तक कि वह गहरा हरा और नरम न हो जाए। नींबू के रस के साथ समाप्त करें।\n\n---\n\n```interactive_question\n{\n  \"type\": \"choice\",\n  \"id\": \"recipe_preference\",\n  \"multiple\": false,\n  \"question\": \"आज आप कौन सी कुकिंग स्टाइल पसंद करेंगे?\",\n  \"options\": [\n    { \"id\": \"salad\", \"text\": \"ताज़ा और कुरकुरा चॉप्ड सलाद\", \"embed_ids\": [\"thai-chopped-spinach-Gfw\"] },\n    { \"id\": \"fritters\", \"text\": \"कुरकुरे पैन-फ्राइड फ्रिटर्स या पैटीज़\", \"embed_ids\": [\"chickpea-fritters-with-qY9\"] },\n    { \"id\": \"curry\", \"text\": \"गरमागरम वन-पैन स्किलेट करी या स्टू\" }\n  ]\n}\n```"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"3bd4bb9b-bfdf-4400-b04d-a1a79c9ae70d\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5712d2e1-55a5-4996-a06f-6d360df8d3d9\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\nWith chickpeas, spinach, carrots, and bell peppers, you have the ideal foundation for either a vibrant cold salad or a quick, comforting warm skillet meal. \n\n[!](embed:thai-chopped-spinach-3OA)\n[!](embed:chickpea-salad-recipe-4B1)\n\n### Warm One-Pan Skillet Idea\nIf you prefer a hot dinner rather than a salad, sauté them together into a 15-minute Mediterranean or spiced curry hash:\n\n1. **Stagger the vegetables**: Dice carrots finely and cook them first in olive oil for 3–4 minutes, as dense root vegetables take longest to soften.\n2. **Add the peppers & aromatics**: Toss in chopped bell peppers along with garlic and spices—[cumin](wiki:Cumin), smoked paprika, or curry powder work beautifully.\n3. **Warm the chickpeas**: Add rinsed chickpeas so they absorb the toasted spices and develop slightly crisp edges.\n4. **Wilt the spinach last**: Turn off the heat and fold in fresh spinach, letting the residual skillet steam gently wilt the leaves in under 60 seconds without turning them mushy. Finish with fresh lemon juice or a dollop of yogurt."
+      },
+      "message_2_thinking": {
+        "text": "**Identifying matching vegetarian recipes**\n\nI am currently searching my recipe database, leveraging specific ingredient criteria to curate optimal vegetarian dishes featuring spinach, carrots, bell peppers, and chickpeas, ensuring the suggestions align with the user's culinary preferences.\n\n**Curating optimal chickpea salad recipes**\n\nI am now reviewing our selected chickpea recipe cards, analyzing the pasta salad, classic salad, and Thai chopped spinach variations to ensure we highlight the best culinary options for your request.\n\n**Synthesizing warm vegetarian dish options**\n\nRecognizing the user's fridge staples of spinach, carrots, bell peppers, and chickpeas, I am expanding beyond cold salads to evaluate warm skillet meals and curries, ensuring I properly format the recipe preview cards using the exact embedded references provided.\n\n**Structuring final recipe recommendations**\n\nI am organizing the top matching salad cards into a carousel and drafting a concise warm skillet alternative. By keeping the response focused and adhering to length guidelines, I will present these tailored culinary options clearly for your review.\n\n**Formatting tailored culinary recommendations**\n\nI am finalizing the response by leading with versatile options for the user's ingredients, embedding the precise recipe cards, and outlining a quick warm skillet method with professional cooking tips to ensure tender carrots and perfectly wilted spinach."
       },
       "follow_up_1": {
-        "text": "स्किलिट करी के लिए अधिक विस्तृत निर्देश और सामग्री के सटीक माप खोजें"
+        "text": "Search for more chickpea curry recipes"
       },
       "follow_up_2": {
-        "text": "मील प्रेप के लिए बचे हुए पके हुए छोले के पकोड़ों (चिकपी फ्रिटर्स) को तैयार करने और स्टोर करने का तरीका बताएं"
+        "text": "Explain how to season roasted chickpeas"
       },
       "follow_up_3": {
-        "text": "छोले के पकोड़ों के साथ अच्छे लगने वाले वीगन योगर्ट डिप की रेसिपी खोजें"
+        "text": "Search for Mediterranean salad dressings"
       },
       "follow_up_4": {
-        "text": "अगर मेरे पास स्किलिट मील के लिए करी पाउडर नहीं है, तो मसालों के सरल विकल्पों की सूची दें"
+        "text": "List alternative spices for this skillet"
       },
       "follow_up_5": {
-        "text": "थाई-स्टाइल चॉप्ड सलाद के लिए ताहिनी का उपयोग करने वाली वैकल्पिक ड्रेसिंग रेसिपी खोजें"
+        "text": "Find instructions to roast bell peppers"
       },
       "follow_up_6": {
-        "text": "इन तीन शाकाहारी रेसिपी विकल्पों के प्रोटीन और फाइबर सामग्री की तुलना करें"
+        "text": "Describe healthy dressing options for salads"
       }
     },
     "vital_farms_sec_financials": {
@@ -11843,10 +12019,10 @@
   },
   "guest_onboarding": {
     "landing_intro_headline_line1": {
-      "text": "तुम्हारी AI टीम"
+      "text": "AI जो आपको"
     },
     "landing_intro_headline_line2": {
-      "text": "हर काम पूरा करने के लिए"
+      "text": "अपना काम दिखाता है"
     },
     "landing_intro_request_document": {
       "text": "दस्तावेज़ लिखो"
@@ -14520,10 +14696,10 @@
         "text": "OpenMates"
       },
       "description": {
-        "text": "रोजमर्रा के कार्यों और सीखने के लिए AI टीम साथी। यात्राएं योजना बनाएं, खबरें चर्चा करें, परियोजनाएं बनाएं - और बहुत कुछ। उपयोगकर्ता की रुचियों और गोपनीयता को सर्वोपरि रखते हुए।"
+        "text": "AI जो आपको अपना काम दिखाता है। रोज़मर्रा के काम, सीखने और काम के लिए। गोपनीयता सबसे पहले।"
       },
       "keywords": {
-        "text": "AI,कृत्रिम बुद्धिमत्ता,टीम साथी,डिजिटल,वर्चुअल सहायक,स्वचालन,उत्पादकता,गोपनीयता,सुरक्षा"
+        "text": "AI,कृत्रिम बुद्धिमत्ता,डिजिटल,वर्चुअल सहायक,स्वचालन,उत्पादकता,गोपनीयता,सुरक्षा"
       },
       "author": {
         "text": "OpenMates टीम"
@@ -14582,7 +14758,7 @@
     },
     "for_all_of_us": {
       "title": {
-        "text": "OpenMates | हम सभी के लिए डिजिटल टीम साथी"
+        "text": "OpenMates | AI जो आपको अपना काम दिखाता है"
       }
     },
     "for_developers": {

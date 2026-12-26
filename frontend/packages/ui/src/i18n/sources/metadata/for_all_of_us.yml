@@ -1,24 +1,24 @@
 title:
   context: Title for the 'For all of us' page
-  en: OpenMates | Your AI team for getting things done
-  de: OpenMates | Digitale Teamkollegen für uns alle
-  zh: OpenMates | 面向所有人的数字团队伙伴
-  es: OpenMates | Compañeros de equipo digitales para todos nosotros
-  fr: OpenMates | Coéquipiers numériques pour nous tous
-  pt: OpenMates | Companheiros de equipe digitais para todos nós
-  ru: OpenMates | Цифровые товарищи по команде для всех нас
-  ja: OpenMates | みんなのためのデジタルチームメイト
-  ko: OpenMates | 우리 모두를 위한 디지털 팀원
-  it: OpenMates | Compagni di squadra digitali per tutti noi
-  tr: OpenMates | Hepimiz için dijital takım arkadaşları
-  vi: OpenMates | Đồng đội kỹ thuật số cho tất cả chúng ta
-  id: OpenMates | Rekan tim digital untuk kita semua
-  pl: OpenMates | Cyfrowi współpracownicy dla nas wszystkich
-  nl: OpenMates | Digitale teamgenoten voor ons allemaal
-  ar: OpenMates | زملاء الفريق الرقميون لنا جميعًا
-  hi: OpenMates | हम सभी के लिए डिजिटल टीम साथी
-  th: OpenMates | เพื่อนร่วมทีมดิจิทัลสำหรับเราทุกคน
-  cs: OpenMates | Digitální spolupracovníci pro nás všechny
-  sv: OpenMates | Digitala lagkamrater för oss alla
-  he: "OpenMates | חברי צוות דיגיטליים לכולנו"
+  en: "OpenMates | AI that shows you its work"
+  de: "OpenMates | KI, die dir ihre Arbeit zeigt"
+  zh: "OpenMates | 向你展示工作过程的 AI"
+  es: "OpenMates | IA que te muestra su trabajo"
+  fr: "OpenMates | L'IA qui vous montre son travail"
+  pt: "OpenMates | IA que mostra o seu trabalho"
+  ru: "OpenMates | ИИ, который показывает свою работу"
+  ja: "OpenMates | 仕事の過程を見せるAI"
+  ko: "OpenMates | 작업 과정을 보여 주는 AI"
+  it: "OpenMates | L'IA che ti mostra il suo lavoro"
+  tr: "OpenMates | Yaptığı işi sana gösteren yapay zeka"
+  vi: "OpenMates | AI cho bạn thấy công việc của nó"
+  id: "OpenMates | AI yang menunjukkan pekerjaannya"
+  pl: "OpenMates | AI, która pokazuje ci swoją pracę"
+  nl: "OpenMates | AI die je zijn werk laat zien"
+  ar: "OpenMates | ذكاء اصطناعي يريك عمله"
+  hi: "OpenMates | AI जो आपको अपना काम दिखाता है"
+  th: "OpenMates | AI ที่แสดงงานของมัน ให้คุณเห็น"
+  cs: "OpenMates | AI, která vám ukáže svou práci"
+  sv: "OpenMates | AI som visar dig sitt arbete"
+  he: "OpenMates | בינה מלאכותית שמראה לך את עבודתה"
   verified_by_human: []

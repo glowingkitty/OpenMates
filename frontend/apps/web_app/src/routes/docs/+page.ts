@@ -1,13 +1,3 @@
-/**
- * Docs index page — prerender + SSR config for SEO.
- * Loads only the lightweight docs manifest so the landing page does not hydrate
- * the full documentation corpus.
- */
-import manifest from '$lib/generated/docs-manifest.json';
-
+/** The first page of the documentation is built once and served as a finished page. */
 export const prerender = true;
 export const ssr = true;
-
-export function load() {
-	return { manifest };
-}

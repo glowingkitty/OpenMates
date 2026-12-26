@@ -1,0 +1,70 @@
+# The online documentation: sections, order of the pages, names in the side menu and the tint of the
+# picture (p1 to p5). One page is one Markdown file, docs/<section>/<page>.md. How to write one:
+# docs/contributing/guides/online-docs.md
+sections:
+  - id: use
+    title: Use OpenMates
+    intro: What you can do, with pictures.
+    icon: heart
+    featured: [start, answers, credits, calling, projects, apps]
+    pages:
+      - {id: start, menu: Start here, tint: p1}
+      - {id: answers, menu: Answers, tint: p2}
+      - {id: apps, menu: Apps and prices, tint: p3, href: /docs/apps}
+      - {id: credits, menu: Prices, tint: p4}
+      - {id: bills, menu: Credits, tint: p1}
+      - {id: calling, menu: Calling, tint: p2}
+      - {id: files, menu: Files, tint: p5}
+      - {id: projects, menu: Projects, tint: p3}
+      - {id: workflows, menu: Workflows, tint: p1}
+      - {id: find, menu: Find, tint: p4}
+      - {id: share, menu: Share, tint: p2}
+      - {id: private, menu: Private, tint: p5}
+      - {id: memories, menu: Memories, tint: p3}
+      - {id: yourdata, menu: Your data, tint: p1}
+      - {id: devices, menu: Devices, tint: p2}
+      - {id: help, menu: Help, tint: p4}
+  - id: how
+    title: How it works
+    intro: What happens behind it, and who can read what.
+    icon: insight
+    featured: [message, call, encryption, privatedetails]
+    pages:
+      - {id: message, menu: Your message, tint: p1}
+      - {id: call, menu: Calls, tint: p2}
+      - {id: pictures, menu: Answer pictures, tint: p5}
+      - {id: encryption, menu: Encryption, tint: p3}
+      - {id: privatedetails, menu: Private details, tint: p4}
+      - {id: sync, menu: Sync, tint: p1}
+      - {id: models, menu: AI models, tint: p2}
+      - {id: safety, menu: Safety, tint: p3}
+      - {id: servers, menu: Servers and data, tint: p1}
+  - id: dev
+    title: For developers
+    intro: Use OpenMates in your own software.
+    icon: coding
+    featured: [first, skills]
+    pages:
+      - {id: first, menu: First request, tint: p1}
+      - {id: skills, menu: All skills, tint: p2, href: /docs/apps}
+      - {id: js, menu: JavaScript, tint: p4}
+      - {id: python, menu: Python, tint: p1}
+      - {id: rest, menu: REST, tint: p3}
+      - {id: terminal, menu: Terminal, tint: p2}
+      - {id: keys, menu: Keys and limits, tint: p5}
+      - {id: webhooks, menu: Webhooks, tint: p2}
+      - {id: build, menu: How we build, tint: p3}
+  - id: own
+    title: Your own server
+    intro: Run all of it yourself.
+    icon: server
+    featured: [install, aikeys]
+    pages:
+      - {id: install, menu: Install, tint: p3}
+      - {id: aikeys, menu: Connect an AI, tint: p2}
+      - {id: localai, menu: Local models, tint: p1}
+      - {id: update, menu: Update, tint: p4}
+      - {id: online, menu: Reachable, tint: p1}
+      - {id: harden, menu: Secure it, tint: p5}
+      - {id: adddata, menu: Own sources, tint: p3}
+      - {id: fix, menu: Fix problems, tint: p4}

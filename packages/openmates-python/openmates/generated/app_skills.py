@@ -10313,7 +10313,7 @@ APP_SKILL_METADATA = [{'app_id': 'ai',
                  'temperatures, rain likelihood, and hourly details stored in day embeds. Use '
                  'start_date and end_date for an inclusive date range. Use this for weather '
                  'questions, forecast requests, and trip/day planning involving weather.',
-  'description_key': 'apps.weather.forecast.description',
+  'description_key': 'weather.forecast.description',
   'output_schema': {'properties': {'end_date': {'example': '2026-09-21',
                                                 'format': 'date',
                                                 'type': 'string',
@@ -10688,7 +10688,7 @@ APP_SKILL_METADATA = [{'app_id': 'ai',
                  'and compact frame-by-frame rain intensity metadata. Use this for rain radar, '
                  'precipitation radar, and hyperlocal "will it rain here soon" questions in '
                  'Germany.',
-  'description_key': 'apps.weather.rain_radar.description',
+  'description_key': 'weather.rain_radar.description',
   'schema': {'properties': {'latitude': {'description': 'Optional latitude in decimal degrees. Use '
                                                         'with longitude for exact coordinates. V1 '
                                                         'supports Germany only.',
@@ -11979,7 +11979,7 @@ class WeatherAppSkills:
     def forecast(self, input_data: dict[str, Any], *, prompt_injection_protection: bool | None = None) -> dict[str, Any]:
         """Get current and upcoming weather forecasts for a place, including daily weather, temperatures, rain likelihood, and hourly details stored in day embeds. Use start_date and end_date for an inclusive date range. Use this for weather questions, forecast requests, and trip/day planning involving weather.
 
-        Description key: apps.weather.forecast.description
+        Description key: weather.forecast.description
         Skill: weather/forecast
         """
         return self._run_skill("weather", "forecast", input_data, prompt_injection_protection=prompt_injection_protection)
@@ -11987,7 +11987,7 @@ class WeatherAppSkills:
     def rain_radar(self, input_data: dict[str, Any], *, prompt_injection_protection: bool | None = None) -> dict[str, Any]:
         """Get nearby German rain radar with a timeline, including whether rain is visible now, whether rain is expected around the selected location in about 10 minutes, and compact frame-by-frame rain intensity metadata. Use this for rain radar, precipitation radar, and hyperlocal "will it rain here soon" questions in Germany.
 
-        Description key: apps.weather.rain_radar.description
+        Description key: weather.rain_radar.description
         Skill: weather/rain_radar
         """
         return self._run_skill("weather", "rain_radar", input_data, prompt_injection_protection=prompt_injection_protection)

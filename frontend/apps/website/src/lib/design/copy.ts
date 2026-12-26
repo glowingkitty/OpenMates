@@ -23,9 +23,9 @@ const en = {
   docs: 'Documentation', press: 'Press', terms: 'Terms', imprint: 'Imprint', footer: 'Footer', main: 'Main navigation', channels: 'OpenMates channels',
   language: 'Language', automatic: 'Automatic (browser)', openWebApp: 'Open web app', getApp: 'Get the app',
   hero: {
-    title: 'AI team mates that show you their work',
+    title: 'AI that shows you its work',
     text: 'Say what you need, all at once. OpenMates works on everything side by side, and each result appears as a picture on your timeline.',
-    day: 'See a day with it', note: 'Private by design. Open source. Pay for what you use.',
+    day: 'See a day with it', note: 'Private by design. Open source.', pay: 'Pay per use, no subscription',
     label: 'A call with three topics. Three cards appear on the timeline.',
   },
   morning: {
@@ -42,7 +42,7 @@ const en = {
     film: 'ask', icon: 'question', time: '10:00', title: 'It asks when it needs you. Otherwise it keeps going.',
     text: 'A small sign on the card tells you. Open it, and you see what is missing, why it matters, and how to solve it with one tap.',
     label: 'A question about a missing receipt, answered with a photo',
-    say: '“I can’t find one train receipt. Without it, you would lose about 25 € of your refund.”',
+    say: '“I can’t find one receipt. Without it, you would lose about 25 € of your refund.”',
   } as DayMoment,
   draw: {
     film: 'draw', icon: 'pen', time: '14:00', title: 'Point at it, instead of describing it',
@@ -51,8 +51,8 @@ const en = {
   } as DayMoment,
   gallery: {
     title: 'Everything becomes something you can see',
-    text: 'Websites, letters, trips, lessons. You recognise your work at a glance, without reading through chats.',
-    items: { bakery: 'A website for a bakery', lease: 'A lease, checked', sights: 'A trip, planned', words: 'Fifteen new words', slide: 'Slides for a talk', chart: 'Numbers, explained', pasta: 'Dinner for Friday', logos: 'Ideas for a logo' },
+    text: 'Websites, letters, slides, lessons. You recognise your work at a glance, without reading through chats.',
+    items: { bakery: 'A website for a bakery', lease: 'A lease, checked', moon: 'A question, answered', words: 'Fifteen new words', slide: 'Slides for a talk', chart: 'Numbers, explained', pasta: 'Dinner for Friday', logos: 'Ideas for a logo' },
   },
   flow: {
     film: 'flow', icon: 'flow', time: '16:00', title: 'Let the regular things run on their own',
@@ -72,16 +72,21 @@ const en = {
   facts: {
     title: 'Your life stays yours',
     items: [
-      { icon: 'lock', title: 'Encrypted before it is stored', text: 'Your chats are encrypted on your device first. To answer you, our server reads only what it needs, in memory, and does not write it to disk.' },
+      { icon: 'lock', title: 'Encrypted before it is stored', text: 'Your chats are encrypted on your device first. To answer you, our server reads your message in memory. It keeps your last 3 chats for up to 72 hours in a form it can open.' },
       { icon: 'code', title: 'Open source', text: 'Everyone can read the code and check what it does. You can also run OpenMates on your own server.' },
       { icon: 'flow', title: 'Not tied to one AI company', text: 'OpenMates picks a suitable model for each task. You can choose one yourself at any time.' },
-      { icon: 'euro', title: 'Pay for what you use', text: 'You use credits. No monthly plan is required.' },
     ] as ReadonlyArray<{ icon: IconName; title: string; text: string }>,
   },
   devices: {
     title: 'The same timeline on every device',
     text: 'In your browser today. Apps for iPhone, iPad and Mac are being tested. For developers, there is a command line and a JavaScript and Python kit.',
     laptop: 'OpenMates on a laptop', phone: 'OpenMates on a phone',
+  },
+  prices: {
+    title: 'Pay per use', text: 'No subscription. This is what real chats cost.',
+    questions: { plumber: 'Write to a plumber', bike: 'Bike tomorrow?', places: 'Where can I work tonight?', recipes: 'Cook what is in my fridge', icons: 'Find icons for my app', page: 'Turn a picture into a web page' },
+    cents: 'cents', note: (credits: string, euro: number, small: string, smallEuro: number) => `Tap one to open the real chat. In cents with ${credits} credits for ${euro} €, in the EU. Smallest pack: ${small} credits for ${smallEuro} €.`,
+    all: 'See all apps and prices',
   },
   events: 'Meet us at the next events',
   end: 'What should be done by tomorrow morning?',
@@ -106,9 +111,9 @@ const de: SiteCopy = {
   docs: 'Dokumentation', press: 'Presse', terms: 'AGB', imprint: 'Impressum', footer: 'Fußzeile', main: 'Hauptnavigation', channels: 'OpenMates-Kanäle',
   language: 'Sprache', automatic: 'Automatisch (Browser)', openWebApp: 'Web-App öffnen', getApp: 'App holen',
   hero: {
-    title: 'KI im Team, die dir ihre Arbeit zeigt',
+    title: 'KI, die dir ihre Arbeit zeigt',
     text: 'Sag alles auf einmal, was du brauchst. OpenMates arbeitet an allem nebeneinander, und jedes Ergebnis erscheint als Bild auf deiner Zeitleiste.',
-    day: 'Einen Tag damit ansehen', note: 'Privat von Grund auf. Open Source. Du zahlst, was du nutzt.',
+    day: 'Einen Tag damit ansehen', note: 'Privat von Grund auf. Open Source.', pay: 'Zahle pro Nutzung, ohne Abo',
     label: 'Ein Gespräch mit drei Themen. Drei Karten erscheinen auf der Zeitleiste.',
   },
   morning: {
@@ -125,7 +130,7 @@ const de: SiteCopy = {
     film: 'ask', icon: 'question', time: '10:00', title: 'Es fragt, wenn es dich braucht. Sonst macht es weiter.',
     text: 'Ein kleines Zeichen auf der Karte sagt es dir. Öffne sie, und du siehst, was fehlt, warum es wichtig ist und wie du es mit einem Tippen löst.',
     label: 'Eine Frage zu einem fehlenden Beleg, mit einem Foto beantwortet',
-    say: '„Ich finde einen Zugbeleg nicht. Ohne ihn würdest du etwa 25 € deiner Erstattung verlieren.“',
+    say: '„Ich finde einen Beleg nicht. Ohne ihn würdest du etwa 25 € deiner Erstattung verlieren.“',
   },
   draw: {
     film: 'draw', icon: 'pen', time: '14:00', title: 'Zeig darauf, statt es zu beschreiben',
@@ -134,8 +139,8 @@ const de: SiteCopy = {
   },
   gallery: {
     title: 'Alles wird zu etwas, das du sehen kannst',
-    text: 'Websites, Briefe, Reisen, Lektionen. Du erkennst deine Arbeit auf einen Blick, ohne Chats durchzulesen.',
-    items: { bakery: 'Eine Website für eine Bäckerei', lease: 'Ein Mietvertrag, geprüft', sights: 'Eine Reise, geplant', words: 'Fünfzehn neue Wörter', slide: 'Folien für einen Vortrag', chart: 'Zahlen, erklärt', pasta: 'Abendessen für Freitag', logos: 'Ideen für ein Logo' },
+    text: 'Websites, Briefe, Folien, Lektionen. Du erkennst deine Arbeit auf einen Blick, ohne Chats durchzulesen.',
+    items: { bakery: 'Eine Website für eine Bäckerei', lease: 'Ein Mietvertrag, geprüft', moon: 'Eine Frage, beantwortet', words: 'Fünfzehn neue Wörter', slide: 'Folien für einen Vortrag', chart: 'Zahlen, erklärt', pasta: 'Abendessen für Freitag', logos: 'Ideen für ein Logo' },
   },
   flow: {
     film: 'flow', icon: 'flow', time: '16:00', title: 'Lass Regelmäßiges von selbst laufen',
@@ -155,16 +160,21 @@ const de: SiteCopy = {
   facts: {
     title: 'Dein Leben bleibt deins',
     items: [
-      { icon: 'lock', title: 'Verschlüsselt, bevor es gespeichert wird', text: 'Deine Chats werden zuerst auf deinem Gerät verschlüsselt. Um dir zu antworten, liest unser Server nur, was er braucht, im Arbeitsspeicher, und schreibt es nicht auf die Festplatte.' },
+      { icon: 'lock', title: 'Verschlüsselt, bevor es gespeichert wird', text: 'Deine Chats werden zuerst auf deinem Gerät verschlüsselt. Um dir zu antworten, liest unser Server deine Nachricht im Arbeitsspeicher. Deine letzten 3 Chats behält er bis zu 72 Stunden in einer Form, die er öffnen kann.' },
       { icon: 'code', title: 'Open Source', text: 'Jeder Mensch kann den Code lesen und prüfen, was er tut. Du kannst OpenMates auch auf deinem eigenen Server betreiben.' },
       { icon: 'flow', title: 'Nicht an eine KI-Firma gebunden', text: 'OpenMates wählt für jede Aufgabe ein passendes Modell. Du kannst jederzeit selbst eines wählen.' },
-      { icon: 'euro', title: 'Zahle, was du nutzt', text: 'Du nutzt Credits. Ein Monatsabo ist nicht nötig.' },
     ],
   },
   devices: {
     title: 'Dieselbe Zeitleiste auf jedem Gerät',
     text: 'Heute in deinem Browser. Apps für iPhone, iPad und Mac werden getestet. Zum Entwickeln gibt es eine Kommandozeile und ein Kit für JavaScript und Python.',
     laptop: 'OpenMates auf einem Laptop', phone: 'OpenMates auf einem Telefon',
+  },
+  prices: {
+    title: 'Zahle pro Nutzung', text: 'Kein Abo. So viel kosten echte Chats.',
+    questions: { plumber: 'Schreib einem Klempner', bike: 'Morgen mit dem Rad?', places: 'Wo kann ich heute Abend arbeiten?', recipes: 'Koch, was im Kühlschrank ist', icons: 'Finde Icons für meine App', page: 'Mach aus einem Bild eine Website' },
+    cents: 'Cent', note: (credits, euro, small, smallEuro) => `Tippe auf eines, um den echten Chat zu öffnen. In Cent bei ${credits} Credits für ${euro} €, in der EU. Kleinstes Paket: ${small} Credits für ${smallEuro} €.`,
+    all: 'Alle Apps und Preise ansehen',
   },
   events: 'Triff uns bei den nächsten Veranstaltungen',
   end: 'Was soll bis morgen früh fertig sein?',

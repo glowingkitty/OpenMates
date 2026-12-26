@@ -8,8 +8,8 @@ landing:
     de: Prüfe das Wetter
   example_chat_id: example-berlin-weather-bike-commute
 
-name_translation_key: apps.weather
-description_translation_key: apps.weather.description
+name_translation_key: weather
+description_translation_key: weather.description
 icon_image: |
   weather.svg
 category: personal
@@ -53,8 +53,8 @@ instructions:
 skills:
   - id: forecast
     anonymous_access: inline
-    name_translation_key: apps.weather.forecast
-    description_translation_key: apps.weather.forecast.description
+    name_translation_key: weather.forecast
+    description_translation_key: weather.forecast.description
     icon_image: search.svg
     preprocessor_hint: >
       Get current and upcoming weather forecasts for a place, including daily weather, temperatures,
@@ -649,8 +649,8 @@ skills:
               probability_pct: 60
   - id: rain_radar
     anonymous_access: authenticated
-    name_translation_key: apps.weather.rain_radar
-    description_translation_key: apps.weather.rain_radar.description
+    name_translation_key: weather.rain_radar
+    description_translation_key: weather.rain_radar.description
     icon_image: weather.svg
     preprocessor_hint: >
       Get nearby German rain radar with a timeline, including whether rain is visible now,

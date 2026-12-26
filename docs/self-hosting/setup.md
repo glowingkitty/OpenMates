@@ -45,10 +45,7 @@ coverage:
 
 This guide sets up your own OpenMates instance with the `openmates` CLI and prebuilt Docker images. You control the server, the Docker stack, the `.env` file, provider keys and backups. It also works as a hands-on handout: every command below is meant to be copied exactly as written.
 
-The setup has two parts:
-
-1. **Install** (`openmates server install`): creates the instance, asks for your OpenRouter key, and downloads every Docker image (about 7 GB on disk for the `minimal` profile). Do this at home, on a good connection.
-2. **Start** (`openmates server start`): starts OpenMates from the downloaded images. It needs no big download.
+One command does the setup: `openmates server install` creates the instance, asks for your OpenRouter key, downloads every Docker image, sets up the database and starts OpenMates. Do this at home, on a good connection. With `--no-start` it only prepares everything. After a stop, `openmates server start` starts it again from the downloaded images, without a big download.
 
 ## Before the workshop
 
@@ -60,7 +57,7 @@ Do this at home, at least a day before. It takes about 45-75 minutes, mostly wai
 - [ ] The CLI installed: `curl -fsSL https://openmates.org/install.sh | sh` (or `cargo install openmates` if you have Rust). Check with `openmates --version`.
 - [ ] The instance installed, with your key and all images: `openmates server install --profile minimal --path ~/openmates`.
 - [ ] The final installation check is all green: `openmates server check --path ~/openmates`.
-- [ ] One first start, then stop: `openmates server start --path ~/openmates`, wait until it prints `Server started.` (15-20 minutes the first time, for the database setup), then `openmates server stop --path ~/openmates`. Later starts take a few minutes.
+- [ ] It has run once: the installation starts OpenMates by itself (15-20 minutes the first time, for the database setup). Then stop it: `openmates server stop --path ~/openmates`. Later starts take a few minutes.
 
 Bring: the prepared laptop and its charger, and the invite code the installer printed (it is also in `~/openmates/.env` as `SELF_HOST_FIRST_INVITE_CODE`).
 
@@ -77,12 +74,12 @@ For daily use beyond the workshop, separate keys per provider (Google AI Studio,
   curl -fsSL https://get.docker.com | sh
   ```
 
-- The `openmates` CLI: a single binary for Linux and macOS (x86_64 and arm64), no Node.js needed. The npm package (`npm install -g openmates`, Node.js 20 or newer) still works.
+- The `openmates` CLI: a single binary for Linux and macOS (x86_64 and arm64), no Node.js needed. The npm package (`npm install -g openmates`, Node.js 20 or newer) still works; it does not start the server after the installation, so run `openmates server start` there.
 - 8 GB RAM or more. Below 16 GB the CLI starts OpenMates in **Lite** mode: two combined background workers instead of one per app, about 2.5 GB in total at rest. With 16 GB or more it uses **Standard** mode (more workers, faster with several users). `openmates server start` prints the chosen mode; force one with `--worker-mode lite` or `--worker-mode standard`. The default `production` profile adds monitoring containers and needs more memory; the workshop uses `minimal`. In a VM, give it at least 8 GB.
 - 30 GB free disk. The `minimal` images take about 7 GB; the rest is room for the database, logs and updates.
 - Internet access during install. Starting and using OpenMates later only needs access to your AI provider.
 
-macOS and Windows: run OpenMates in a Linux VM (for example UTM, Multipass, or WSL2 with systemd enabled), with the resources above.
+macOS: Docker Desktop or OrbStack is enough. Windows: use a Linux VM with the resources above.
 
 ## One OpenRouter key
 
@@ -171,7 +168,9 @@ Check that everything is ready:
 openmates server check --path ~/openmates
 ```
 
-## Start
+## Start again
+
+The installation already started OpenMates. After a stop, or after an installation with `--no-start`:
 
 ```bash
 openmates server start --path ~/openmates

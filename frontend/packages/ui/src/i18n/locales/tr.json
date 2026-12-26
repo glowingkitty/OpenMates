@@ -530,6 +530,9 @@
           "3": {
             "text": "Patronuma zam hakkında profesyonel bir e-posta yazmama yardım et"
           }
+        },
+        "start": {
+          "text": "Bana şunu açıkla:"
         }
       },
       "decide": {
@@ -544,6 +547,9 @@
           "2": {
             "text": "Bu talep için bir destek kategorisi seçin: faturalandırma, teknik veya hesap."
           }
+        },
+        "start": {
+          "text": "Şunlar arasında karar vermeme yardım et:"
         }
       }
     },
@@ -625,6 +631,9 @@
           "3": {
             "text": "Generate a warm two-second transition whoosh for the app"
           }
+        },
+        "start": {
+          "text": "Şunun kısa bir sesini yap:"
         }
       },
       "speak": {
@@ -642,6 +651,9 @@
           "3": {
             "text": "Make this product tip a brief friendly voice clip"
           }
+        },
+        "start": {
+          "text": "Bunu sesli oku:"
         }
       }
     },
@@ -669,6 +681,9 @@
         "text": "Get company financials",
         "description": {
           "text": "Look up revenue, profit, balance-sheet data, and filing sources from SEC EDGAR."
+        },
+        "start": {
+          "text": "Bu şirket geçen yıl ne kadar kazandı:"
         }
       },
       "search_trademarks": {
@@ -687,6 +702,9 @@
         "text": "Şirket sahipliği",
         "description": {
           "text": "Almanya, Birleşik Krallık ve Fransa'nın resmi sicillerinde bir şirketin sahiplerini ve yöneticilerini ya da bir kişinin hangi şirketlere sahip olduğunu sorgulayın."
+        },
+        "start": {
+          "text": "Bu Fransız şirketini kim yönetiyor:"
         }
       }
     },
@@ -695,30 +713,45 @@
         "text": "Takvimleri listele",
         "description": {
           "text": "Bağlı bir hesaptaki takvimleri, saat dilimlerini ve erişim rollerini listeler."
+        },
+        "start": {
+          "text": "Takvimlerimden hangisi"
         }
       },
       "get_events": {
         "text": "Ara",
         "description": {
           "text": "Bağlı bir takvimden etkinlikleri, gündemleri, uygunluğu ve etkinlik ayrıntılarını okuyun."
+        },
+        "start": {
+          "text": "Takvimimde şu gün ne var:"
         }
       },
       "create_event": {
         "text": "Etkinlik oluştur",
         "description": {
           "text": "Önerilen ayrıntıları onayladıktan sonra bir takvim etkinliği oluşturun."
+        },
+        "start": {
+          "text": "Bunu takvimime ekle:"
         }
       },
       "update_event": {
         "text": "Etkinliği güncelle",
         "description": {
           "text": "İzin kontrollerinden sonra mevcut bir takvim etkinliğini güncelleyin."
+        },
+        "start": {
+          "text": "Takvimimdeki bu etkinliği taşı:"
         }
       },
       "delete_event": {
         "text": "Etkinliği sil",
         "description": {
           "text": "Takvim etkinliklerini yalnızca açık izin veya izin verilen bir otomasyon kuralından sonra silin."
+        },
+        "start": {
+          "text": "Bu etkinliği takvimimden sil:"
         }
       }
     },
@@ -738,6 +771,9 @@
           "3": {
             "text": "FastAPI'de hata yönetimi için en iyi uygulamalar nelerdir?"
           }
+        },
+        "start": {
+          "text": "Güncel belgelerde şuna bak:"
         }
       },
       "run": {
@@ -861,6 +897,9 @@
         },
         "cancelling": {
           "text": "Kod çalıştırma durduruluyor..."
+        },
+        "start": {
+          "text": "Küçük bir program yazıp çalıştır:"
         }
       },
       "run_code": {
@@ -881,6 +920,9 @@
           "3": {
             "text": "Turn this website mockup into clean **HTML and CSS** I can inspect fullscreen."
           }
+        },
+        "start": {
+          "text": "Resmimi web sayfasına dönüştür:"
         }
       },
       "preview_show": {
@@ -916,6 +958,9 @@
           "3": {
             "text": "Popüler Rust web server repolarını bul."
           }
+        },
+        "start": {
+          "text": "Şunun için açık kaynaklı bir proje bul:"
         }
       },
       "clean_repo": {
@@ -954,24 +999,36 @@
         "text": "Simge ara",
         "description": {
           "text": "Iconify koleksiyonlarından açık kaynak SVG simgeleri bulun."
+        },
+        "start": {
+          "text": "Şunun için simge bul:"
         }
       },
       "embroidery": {
         "text": "Nakış",
         "description": {
           "text": "Bir vektör grafiği, dikiş önizlemeli nakış makinesi dosyalarına dönüştürün."
+        },
+        "start": {
+          "text": "Grafiğimden nakış dosyası yap:"
         }
       },
       "get_design": {
         "text": "Tasarımı al",
         "description": {
           "text": "Bir Figma tasarımını okuyup yapı, stiller ve kod aktarımı sağlar."
+        },
+        "start": {
+          "text": "Bu Figma tasarımını oku:"
         }
       },
       "author": {
         "text": "Tasarım oluştur",
         "description": {
           "text": "Düzenlenebilir bir broşür, gönderi veya taslak oluşturun."
+        },
+        "start": {
+          "text": "Şunun için bir el ilanı tasarla:"
         }
       }
     },
@@ -1013,6 +1070,9 @@
         },
         "pricing_note": {
           "text": "Tipik bir etkinlik araması yaklaşık 15–25 kredi tutar: web araması için 10 kredi artı Mercury 3'ün en fazla beş herkese açık sayfayı okumak için kullandığı tokenler. Yalnızca resmi bir konferans programının yanıtladığı arama 1 kredi tutar. Başarısız olan veya hiçbir şey bulamayan aramalar ücretsizdir."
+        },
+        "start": {
+          "text": "Şu konuda bir konuşma bul:"
         }
       }
     },
@@ -1021,6 +1081,9 @@
         "text": "Check accounts",
         "description": {
           "text": "Read connected accounts and CSV statements to summarize balances, spending, and projections."
+        },
+        "start": {
+          "text": "Bu ay şuna ne kadar harcadım:"
         }
       }
     },
@@ -1192,6 +1255,9 @@
           "3": {
             "text": "Sıcak aydınlatma ve kitaplıklarla rahat bir okuma köşesi oluştur"
           }
+        },
+        "start": {
+          "text": "Şunun resmini yap:"
         }
       },
       "generate_draft": {
@@ -1209,6 +1275,9 @@
           "3": {
             "text": "Dört mevsimde bir ağacın basit bir çizim taslağını yap"
           }
+        },
+        "start": {
+          "text": "Şunu hızlıca çiz:"
         }
       },
       "vectorize": {
@@ -1226,6 +1295,9 @@
           "3": {
             "text": "Bu PNG simgesini SVG'ye dönüştür, böylece her boyutta keskin görünsün"
           }
+        },
+        "start": {
+          "text": "Resmimi vektör dosyasına dönüştür:"
         }
       },
       "modify": {
@@ -1243,12 +1315,18 @@
           "3": {
             "text": "Bu fotoğrafı deniz fenerinin etrafında kare olarak kırp ve renkleri biraz daha sıcak yap"
           }
+        },
+        "start": {
+          "text": "Resmimi şöyle değiştir:"
         }
       },
       "search": {
         "text": "Ara",
         "description": {
           "text": "Metinle görsel ara veya benzer görseller bul."
+        },
+        "start": {
+          "text": "Şunun resimlerini bul:"
         }
       }
     },
@@ -1260,11 +1338,14 @@
         },
         "how_to_use": {
           "1": {
-            "text": "Find climate policy jobs in Berlin posted this month."
+            "text": "Bu ay Stockholm'de yayımlanan iklim politikası işlerini bul."
           },
           "2": {
             "text": "Find software engineering jobs in Stockholm that work on clean energy."
           }
+        },
+        "start": {
+          "text": "İsveç'te açık iş bul:"
         }
       }
     },
@@ -1285,6 +1366,16 @@
             "text": "Bugünkü okunmamış e-postalarımı göster"
           }
         }
+      },
+      "read_thread": {
+        "start": {
+          "text": "Şu konudaki e-postayı bul:"
+        }
+      },
+      "create_draft": {
+        "start": {
+          "text": "Şu kişiye e-posta taslağı yaz:"
+        }
       }
     },
     "maps": {
@@ -1303,6 +1394,9 @@
           "3": {
             "text": "Yakınımda şu anda açık olan eczaneleri bul"
           }
+        },
+        "start": {
+          "text": "Yakınımda şunun için yer bul:"
         }
       }
     },
@@ -1322,6 +1416,9 @@
           "3": {
             "text": "1/(1 + x²)'nin integrali nedir?"
           }
+        },
+        "start": {
+          "text": "Şunu hesapla:"
         }
       }
     },
@@ -1344,6 +1441,9 @@
         "text": "Generate",
         "description": {
           "text": "Create songs, instrumentals, loops, and background music."
+        },
+        "start": {
+          "text": "Şunun hakkında bir şarkı yap:"
         }
       }
     },
@@ -1363,6 +1463,9 @@
           "3": {
             "text": "Bugün teknoloji sektöründe neler oldu?"
           }
+        },
+        "start": {
+          "text": "Şu konudaki son haberler neler:"
         }
       }
     },
@@ -1382,6 +1485,9 @@
           "3": {
             "text": "Glutensiz tatlı fikirleri göster"
           }
+        },
+        "start": {
+          "text": "Şunlarla ne pişirebilirim:"
         }
       }
     },
@@ -1403,7 +1509,10 @@
       "view": {
         "text": "PDF",
         "skill_name": {
-          "text": "Görüntüle"
+          "text": "Görüntüle",
+          "start": {
+            "text": "PDF'ime bak ve şu sayfadaki resmi açıkla:"
+          }
         },
         "description": {
           "text": "Yüklenen PDF"
@@ -1451,6 +1560,9 @@
           "3": {
             "text": "PDF'in giriş bölümünü oku"
           }
+        },
+        "start": {
+          "text": "PDF'imi oku ve bana şunu söyle:"
         }
       },
       "search": {
@@ -1471,6 +1583,9 @@
           "3": {
             "text": "Bu rapordaki tüm “bütçe“ atıflarını ara"
           }
+        },
+        "start": {
+          "text": "PDF'imde şunu bul:"
         }
       }
     },
@@ -1674,12 +1789,18 @@
         "text": "Gönderileri al",
         "description": {
           "text": "Bir sosyal medya sayfasından son gönderileri ve yorumları alın."
+        },
+        "start": {
+          "text": "Şunun son gönderilerini göster:"
         }
       },
       "search": {
         "text": "Ara",
         "description": {
           "text": "Bir konu hakkındaki son sosyal medya gönderilerini arayın."
+        },
+        "start": {
+          "text": "İnsanlar internette şu konuda ne yazıyor:"
         }
       }
     },
@@ -1760,6 +1881,9 @@
         },
         "pricing_note": {
           "text": "Üretilen klipler: saniye başına 35 (360p), 105 (720p), 160 (1080p) veya 315 (4K) kredi. Oluşturulan videolar: yazan modelin kullandığı token'lar artı başlanan her render dakikası için 10 kredi. Değişiklikler yalnızca ekledikleri kadar ücretlendirilir. Video teslim edilmezse ücret alınmaz. Oluşturulan videolarda ses: anlatım için saniyede 2 kredi, ses efekti için saniyede 15 kredi ve müzik parçası başına 120 kredi; yalnızca bir sürüm için yeni üretilen klipler ücretlendirilir."
+        },
+        "start": {
+          "text": "Şunun kısa bir videosunu yap:"
         }
       },
       "create": {
@@ -1822,14 +1946,17 @@
         },
         "how_to_use": {
           "1": {
-            "text": "Bu YouTube videosunun transkriptini al: https://youtube.com/watch?v=..."
+            "text": "Bu media.ccc.de konuşmasının **transkriptini getir**"
           },
           "2": {
-            "text": "Bu dersi transkribe et ve önemli noktaları vurgula"
+            "text": "Bu media.ccc.de konuşmasını beş maddede **özetle**"
           },
           "3": {
-            "text": "Transkripti al ve iklim değişikliği hakkında söylediklerini özetle"
+            "text": "Bu media.ccc.de konuşmasının transkriptini getir ve iklim değişikliği hakkında söylenenleri **bul**"
           }
+        },
+        "start": {
+          "text": "media.ccc.de'deki bu konuşmayı özetle:"
         }
       },
       "search": {
@@ -1847,6 +1974,29 @@
           "3": {
             "text": "Ev yapımı makarna için yemek videoları bul"
           }
+        },
+        "start": {
+          "text": "Şunun nasıl yapıldığını gösteren bir video bul:"
+        }
+      }
+    },
+    "weather": {
+      "forecast": {
+        "text": "Tahmin",
+        "description": {
+          "text": "Günlük ve saatlik hava tahminleri alın."
+        },
+        "start": {
+          "text": "Şurada hava nasıl:"
+        }
+      },
+      "rain_radar": {
+        "text": "Rain radar",
+        "description": {
+          "text": "Show nearby rain radar with an interactive timeline."
+        },
+        "start": {
+          "text": "Şurada ne zaman yağmur yağacak:"
         }
       }
     },
@@ -1866,12 +2016,15 @@
           "3": {
             "text": "Yeni başlayanlar için sağlıklı yemek hazırlama fikirleri ara"
           }
+        },
+        "start": {
+          "text": "İnternette şunu ara:"
         }
       },
       "read": {
         "text": "Oku",
         "description": {
-          "text": "Siteleri tarayın, konuları araştırın."
+          "text": "Bir web sayfasını oku ve ona göre yanıtla."
         },
         "how_to_use": {
           "1": {
@@ -1883,6 +2036,9 @@
           "3": {
             "text": "Roma İmparatorluğu hakkındaki Vikipedi sayfasını oku ve önemli bilgileri ver"
           }
+        },
+        "start": {
+          "text": "Bu web sayfasını oku ve ne yazdığını söyle:"
         }
       },
       "browse": {
@@ -1952,13 +2108,13 @@
     "business": {
       "text": "Business",
       "description": {
-        "text": "Research companies and public business data."
+        "text": "Şirketleri ve rakamlarını sorgula."
       }
     },
     "calendar": {
       "text": "Takvim",
       "description": {
-        "text": "Takviminizi bağlayın; mates izninizle etkinlikleri okuyabilir, oluşturabilir, güncelleyebilir ve silebilir."
+        "text": "Etkinliklerini oku ve planla."
       }
     },
     "social_media": {
@@ -1984,7 +2140,7 @@
     "web": {
       "text": "İnternet",
       "description": {
-        "text": "Siteleri tarayın, konuları araştırın."
+        "text": "Web'de ara ve sayfaları oku."
       },
       "skills": {
         "search": {
@@ -2010,7 +2166,7 @@
     "audio": {
       "text": "Ses",
       "description": {
-        "text": "Sesli notlar kaydedin ve transkripsiyonlar alın."
+        "text": "Metinden konuşma ve sesler üret."
       }
     },
     "videos": {
@@ -2064,7 +2220,7 @@
     "images": {
       "text": "Görüntüler",
       "description": {
-        "text": "Metin açıklamalarından görüntü oluşturun."
+        "text": "Görselleri bul, oluştur ve değiştir."
       },
       "skills": {
         "generate": {
@@ -2180,7 +2336,7 @@
     "events": {
       "text": "Etkinlikler",
       "description": {
-        "text": "Kaydedilmiş etkinlik bilgilerini saklayın."
+        "text": "Buluşmaları, konuşmaları ve konserleri bul."
       },
       "search": {
         "text": "Ara",
@@ -2300,7 +2456,7 @@
     "jobs": {
       "text": "İş",
       "description": {
-        "text": "Kariyer öngörüleri ve iş tavsiyeleri alın."
+        "text": "Açık pozisyonları bul."
       }
     },
     "pdf": {
@@ -9608,6 +9764,11 @@
       "microphone_blocked": {
         "text": "Mikrofon engellendi - tarayıcı ayarlarından etkinleştirin"
       }
+    },
+    "starter": {
+      "finish_sentence": {
+        "text": "Cümleyi tamamla ya da mikrofona dokunup söyle."
+      }
     }
   },
   "example_chats": {
@@ -9824,25 +9985,28 @@
         "text": "Bu akşam Berlin Mitte'deyim ve bir saat çalışabileceğim bir restorana ihtiyacım var. Yakınlarda gerçekten kliması ve ücretsiz Wi-Fi'si olan yerler bulabilir misin? Nelerin doğrulandığını, nelerin bilinmediğini açıkça belirtirsen sevinirim."
       },
       "message_2": {
-        "text": "[!](embed:3f0be98b-77d2-4616-9523-89d1a0277ceb)\n\n[!](embed:e92237bd-e2e8-445a-9adb-cb1a0d595e6a)\n\nBerlin Mitte'de **hem** klima **hem de** ücretsiz Wi-Fi garantisi veren bir yer bulmak zor olabilir; çünkü OpenStreetMap gibi kamuya açık veri setleri ve standart harita platformları, Wi-Fi ve iç mekan iklimlendirmesini resmi olarak doğrulanmış yerine genellikle **bilinmiyor** olarak listeler. \n\nİşte Mitte'de insanların sıkça çalıştığı veya ders çalıştığı bazı popüler noktalar. Bu konumlar için nelerin doğrulandığını ve nelerin bilinmediğini inceleyelim:\n\n### 1. [St. Oberholz](embed:st-oberholz-gBh)\n* **Konum:** Rosenthaler Str. 72A\n* **Doğrulanan:** Açık olma durumu, Berlin'in uzaktan çalışma/kafe merkezi olarak bilinen merkezi konumu ve geç saatlere kadar (21:00'e kadar) açık olması.\n* **Bilinmeyen / Doğrulanmamış:** Klima durumu harita meta verilerinde resmi olarak onaylanmamıştır ve burada geleneksel olarak ücretsiz Wi-Fi beklense de, bireysel ağ politikaları veya stabilite değişebilir.\n\n### 2. [19grams Alex – Coffee Roastery](embed:19grams-alex-coffee-DAf)\n* **Konum:** Karl-Liebknecht-Str. 13\n* **Doğrulanan:** Alexanderplatz'ın hemen yanında, saat 17:00 / 18:00'e kadar hizmet veren yüksek kaliteli nitelikli kahve kavurma evi.\n* **Bilinmeyen / Doğrulanmamış:** Klima ve Wi-Fi mevcudiyeti resmi mekan etiketleri tarafından onaylanmamıştır.\n\n### 3. [Coffee Fellows (Rosa-Luxemburg-Straße)](embed:coffee-fellows-06g)\n* **Konum:** Rosa-Luxemburg-Straße 2\n* **Doğrulanan:** Genellikle müşteri Wi-Fi'ı ve iç mekan oturma alanı sunan zincir kafe formatı; 20:30'a kadar açık.\n* **Bilinmeyen / Doğrulanmamış:** Klima varlığı onaylanmamıştır ve zincir Wi-Fi erişim politikaları bazen dizüstü bilgisayar kullanımını veya süreyi kısıtlayabilir.\n\n***\n\n### Bir sonraki adımda şunları göz önünde bulundurabilirsin:\nBerlin kafelerinde gerçek zamanlı klima durumu nadiren garanti edildiğinden (birçok eski bina merkezi klima yerine vantilatörlere veya açık pencerelere güvenir), klima ve güvenilir yüksek hızlı internet garantisi veren yakındaki özel ortak çalışma alanlarına göz atmak ister misin?\n\n```embeds_map_view\ntitle: Haritalanan sonuçlar\nembeds: st-oberholz-gBh, 19grams-alex-coffee-DAf, coffee-fellows-06g\n```"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"52f201e5-4b65-4881-84a7-70f29b329284\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"d40e77ef-6041-4dde-ac30-f9df5c8b5343\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"650161e3-5abd-4b55-bf5a-6659ce6300c9\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"fc559720-1c9a-4fe5-a803-3bce13bef550\",\"app_id\":\"web\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"f7637ca5-9a1f-46f2-a4bd-9b5bfd897cea\",\"app_id\":\"web\",\"skill_id\":\"search\"}\n```\n\nFinding an independent restaurant in [Berlin](wiki:Berlin) [Mitte](wiki:Mitte_(locality)) that combines late evening hours, confirmed air conditioning, and verified free Wi-Fi is challenging, as most local laptop-friendly spots close early and rarely specify AC.\n\nMitte cafes and work spots\n\n### What is verified vs. unknown\n\n* **Opening hours tonight:** Most independent cafés known for remote work—such as [St. Oberholz](embed:st-oberholz-lH4) (closes 8:00 PM), [Cappuccino Grand Café](embed:cappuccino-grand-caf-C1g), and [LAP COFFEE](embed:lap-coffee-PVg)—close between 5:00 PM and 8:00 PM. They are **not open late night**.\n* **Air conditioning:** **Unknown / unverified** across standard independent restaurants in the area. Air conditioning is generally rare in pre-war Mitte buildings.\n* **Wi-Fi:** [St. Oberholz](embed:st-oberholz-lH4) is established as a hybrid coworking café with reliable Wi-Fi, but standard dinner restaurants in Mitte generally do not guarantee public Wi-Fi or laptop-friendly policies during evening dining service.\n\n### Recommended alternative for tonight\n\nIf you need a workspace later in the evening with both climate control and internet access, head to a **hotel lobby lounge or hotel restaurant** around [Alexanderplatz](wiki:Alexanderplatz) or Friedrichstraße (such as a major international hotel bar). These venues consistently provide confirmed Wi-Fi, modern air conditioning/heating, and late seating suitable for working with a laptop.\n\n```embeds_results_view\ntitle: Mapped results\nsources: maps-search-650161\nhighlight: st-oberholz-lH4, cappuccino-grand-caf-C1g, lap-coffee-PVg\n```"
+      },
+      "message_2_thinking": {
+        "text": "**Locating Berlin Mitte workspaces**\n\nI am narrowing down suitable dining spots in Mitte that offer reliable climate control and connectivity for your brief work session. I am carefully distinguishing between verified amenities and unconfirmed details so you can make an informed choice for tonight.\n\n**Filtering Berlin restaurant amenities**\n\nI am now executing a targeted geospatial query to identify Mitte eateries, applying strict filters for free Wi-Fi and air conditioning. I must evaluate how effectively OpenStreetMap tags these features in Germany, weighing whether to relax certain constraints if initial verified results prove too sparse.\n\n**Investigating missing German amenity data**\n\nI am realizing that the lack of air conditioning and internet access data across Berlin locations stems from regional OSM tagging practices. Since contributors rarely map these specific amenities in Germany, the enrichment pipeline consistently returns unavailable statuses, pointing to a geographical data gap I need to account for.\n\n**Locating Berlin Mitte cafés**\n\nI am mapping out suitable café options in Berlin Mitte for tonight's workspace needs, filtering specifically for reliable Wi-Fi and climate control. I will cross-reference verified amenities against uncertain details to ensure a productive hour-long session in the city center.\n\n**Filtering late evening operating hours**\n\nI realize most mapped options close by late afternoon, rendering them useless for tonight. St. Oberholz remains the sole viable contender despite unknown air conditioning and Wi-Fi metadata, prompting me to weigh its historical laptop-friendly reputation against these persistent data gaps.\n\n**Evaluating hotel lobby alternatives**\n\nRealizing standard cafés close early, I am pivoting toward hotel lobbies and modern chains around Alexanderplatz and Friedrichstraße. These venues offer the crucial late-night access, reliable Wi-Fi, and modern climate control that traditional Berlin establishments simply lack.\n\n**Embedding valid location results**\n\nI am now structuring the final recommendations by integrating verified hotel venues like Motel One into a compact results view, ensuring the user gets precise, late-night workspace options with confirmed amenities despite lingering metadata gaps."
       },
       "follow_up_1": {
-        "text": "Yakınlarda klimalı olduğu doğrulanmış ortak çalışma alanları ara"
+        "text": "Search for hotel lobbies in Berlin Mitte with Wi-Fi"
       },
       "follow_up_2": {
-        "text": "Berlin Mitte'deki iyi ortak çalışma alanları hangileri?"
+        "text": "Explain why air conditioning is rare in Berlin restaurants"
       },
       "follow_up_3": {
-        "text": "Berlin Mitte'de doğrulanmış ortak çalışma alanları bul"
+        "text": "Find quiet hotel bars in Friedrichstrasse for working"
       },
       "follow_up_4": {
-        "text": "Berlin Mitte'de bildiğin ortak çalışma alanı var mı?"
+        "text": "List laptop friendly hotel lounges in Mitte"
       },
       "follow_up_5": {
-        "text": "Bana Berlin Mitte'deki doğrulanmış ortak çalışma alanlarını göster"
+        "text": "Search for late night cafes near Alexanderplatz"
       },
       "follow_up_6": {
-        "text": "Berlin Mitte'de ortak çalışma alanı önerebilir misin?"
+        "text": "Compare working in cafes versus hotel lobbies"
       }
     },
     "berlin_morning_bike_forecast": {
@@ -9856,25 +10020,25 @@
         "text": "@skill:weather:forecast Yarın sabah Berlin için hava durumu tahmini nedir ve Tempelhofer Feld'e bisikletle gitmeli miyim? Cevabı kısa tut."
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"app_skill_use\", \"embed_id\": \"324eba33-3622-409c-b401-183f95d6183e\", \"app_id\": \"weather\", \"skill_id\": \"forecast\", \"query\": \"Berlin weather forecast\", \"provider\": \"Deutscher Wetterdienst (DWD) + Open-Meteo\", \"location\": \"Berlin\"}\n```\n\nYarın sabah [Berlin](wiki:Berlin)'de (19 Haziran 2026 Cuma), hava kuru ve parçalı bulutlu olacak; sıcaklıklar 18–20°C civarında başlayıp hızla 32°C'ye kadar yükselecek.\n\n**[Tempelhofer Feld](wiki:Tempelhofer_Feld)'e bisikletle gitmeli misin?**\nEvet, harika bir fikir! Koşullar bisiklet sürmek için ideal:\n*   **Kuru:** Yağmur beklenmiyor (%4 olasılık).\n*   **Sakin:** Rüzgar hızı düşük (yaklaşık 11 km/sa).\n*   **Sabah Aralığı:** Havaalanı arazisi çok az gölge sunduğundan, öğleden sonraki 32°C'lik sıcaklık zirvesinden kaçınmak için sabah saatlerinde bisiklet sürmen şiddetle tavsiye edilir.\n\n**Günün geri kalanı için planın nedir?**\n*   Sonrasında serinlemek için Tempelhof yakınlarında bir [bira bahçesi](wiki:Beer_garden) veya kafe bulmak ister misin?\n*   Sürüşünü mükemmel şekilde zamanlamak için daha ayrıntılı bir [saatlik tahmine](/#settings/apps/weather) mi ihtiyacın var?"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5856ea76-d41f-4f6a-b07e-b15e96906ccd\",\"app_id\":\"weather\",\"skill_id\":\"forecast\"}\n```\n\nTomorrow (Sunday, December 27) in [Berlin](wiki:Berlin), the weather will be mostly dry but overcast, with morning temperatures hovering around **5°C to 7°C** and maximum daytime highs reaching **8.4°C**. Rain risk is low (around 15% probability and 0 mm expected precipitation).\n\n**Biking to [Tempelhofer Feld](wiki:Tempelhofer_Feld):**\nYou can definitely go, but keep wind and temperature in mind:\n- **Wind & exposure:** Sustained winds will reach around 18–19 km/h with gusts up to **41 km/h**. Because the former airfield is completely open and flat, headwinds and crosswinds will feel noticeable and chillier than on sheltered city streets.\n- **Gear:** Dress in warm, wind-resistant layers, gloves, and ear protection. If you don't mind cold breezes, it will be a crisp, dry morning ride."
       },
       "follow_up_1": {
-        "text": "Tempelhofer Feld yakınlarındaki bisiklet dostu kafeleri ara"
+        "text": "Search for rainy day activities in Berlin"
       },
       "follow_up_2": {
-        "text": "Tempelhofer Feld'de görülmesi gereken yerler nerelerdir?"
+        "text": "Compare cycling through parks versus city streets"
       },
       "follow_up_3": {
-        "text": "Yarın için Berlin saatlik hava durumu tahminini bul"
+        "text": "Check the hourly weather forecast for Berlin"
       },
       "follow_up_4": {
-        "text": "Berlin'in yaz sıcağında bisiklet sürmek için nasıl hazırlanmalıyım?"
+        "text": "List essential winter cycling gear for cold winds"
       },
       "follow_up_5": {
-        "text": "Tempelhofer Feld'e giden en iyi bisiklet rotalarını göster"
+        "text": "Find indoor fitness studios near Tempelhofer Feld"
       },
       "follow_up_6": {
-        "text": "Yarın Tempelhofer Feld'de herhangi bir etkinlik var mı?"
+        "text": "Explain how open flat areas amplify wind gusts"
       }
     },
     "berlin_weather_bike_commute": {
@@ -10370,25 +10534,28 @@
         "text": "Bir kontrol paneli yan menüsü için sade kullanıcı arayüzü simge setlerinden açık kaynaklı SVG ana sayfa ve ayarlar simgeleri bul. Simge adlarını, koleksiyonlarını ve lisanslarını dahil et."
       },
       "message_2": {
-        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"d89f7daf-2f5e-4ca9-aa05-3871914d93b8\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"e95be2ea-c388-4bab-adeb-b06a8db98153\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"754b1718-0b62-4236-a605-1d1e1dc6883b\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"c7102976-dc67-48f3-9406-824fb9959068\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\nKontrol paneli yan menüsü için uygun, koleksiyonlara göre lisansları ve önizlemeleriyle düzenlenmiş temiz, açık kaynaklı SVG simge seçenekleri şunlardır:\n\n---\n\n### 1. Tabler Icons (Temiz Anahat / Çizgi Estetiği)\n\n**Lisans:** MIT  \n**Yazar:** Paweł Kuna  \n**Koleksiyon:** Tabler Icons  \n\n* **Anahat Stili (Standart yan menü navigasyonu için önerilir):**\n  * **Ana Sayfa:** `tabler:home`  \n    [!](embed:home-qsF)\n  * **Ayarlar:** `tabler:settings`  \n    [!](embed:settings-cwz)\n\n* **Dolu Stil (Aktif veya seçili durum için idealdir):**\n  * **Ana Sayfa:** `tabler:home-filled`  \n    [!](embed:home-filled-DZ8)\n  * **Ayarlar:** `tabler:settings-filled`  \n    [!](embed:settings-filled-ZtD)\n\n---\n\n### 2. Material Symbols Light (Rafine, Modern Geometrik)\n\n**Lisans:** Apache 2.0  \n**Yazar:** Google  \n**Koleksiyon:** Material Symbols Light  \n\n* **Anahat Stili:**\n  * **Ana Sayfa:** `material-symbols-light:home-outline`  \n    [!](embed:home-outline-yJt)\n  * **Ayarlar:** `material-symbols-light:settings-outline`  \n    [!](embed:settings-outline-nOD)\n\n* **Yuvarlatılmış Anahat Stili (Daha yumuşak köşeler):**\n  * **Ana Sayfa:** `material-symbols-light:home-outline-rounded`  \n    [!](embed:home-outline-rounded-joT)\n  * **Ayarlar:** `material-symbols-light:settings-outline-rounded`  \n    [!](embed:settings-outline-rounded-fX5)\n\n---\n\n### 3. Material Symbols (Standart Kalınlık)\n\n**Lisans:** Apache 2.0  \n**Yazar:** Google  \n**Koleksiyon:** Material Symbols  \n\n* **Anahat Stili:**\n  * **Ana Sayfa:** `material-symbols:home-outline`  \n    [!](embed:home-outline-IoS)\n  * **Ayarlar:** `material-symbols:settings-outline`  \n    [!](embed:settings-outline-t5y)\n\n* **Dolu Stil:**\n  * **Ana Sayfa:** `material-symbols:home`  \n    [!](embed:home-99u)\n  * **Ayarlar:** `material-symbols:settings`  \n    [!](embed:settings-2Pu)\n\n---\n\n### Özet Tablosu\n\n```json\n{\"type\": \"sheet\", \"embed_id\": \"a332ffe9-78e3-437b-926d-8c432bb8df51\"}\n```\n\nHem MIT hem de Apache 2.0, kontrol panellerinde ve web uygulamalarında ticari ve kişisel kullanıma izin veren esnek açık kaynaklı lisanslardır.\n\n[!](embed:home-JeT)\n[!](embed:settings-DM2)"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"9b5b7641-1d24-47b5-970a-499c3c178896\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"1189fd5d-4f73-480b-bd26-da8ae2e0ceab\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"57b2edea-c16d-4684-8149-99b10d43602a\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5df51bad-c100-466e-a127-45db5a32e959\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\nHere are matching pairs of open-source SVG icons from two clean icon collections suitable for a dashboard sidebar:\n\n### 1. Tabler Icons\nA stroke-based, 24×24 grid design that provides uniform line weight across sidebar items.\n\n* **Collection**: Tabler Icons (by Paweł Kuna)\n* **License**: [MIT License](wiki:MIT_License) (`MIT`)\n* **Home**: `tabler:home`\n* **Settings**: `tabler:settings`\n\n[!](embed:home-hwE)\n[!](embed:settings-0z0)\n\n### 2. Material Symbols (Rounded Outline)\nA geometric style with soft rounded corners that fits modern dashboard interfaces.\n\n* **Collection**: Material Symbols (by Google)\n* **License**: [Apache License](wiki:Apache_License) 2.0 (`Apache-2.0`)\n* **Home**: `material-symbols:home-outline-rounded`\n* **Settings**: `material-symbols:settings-outline-rounded`\n\n[!](embed:home-outline-rounded-vqL)\n[!](embed:settings-outline-rounded-BzT)\n\n```json\n{\"type\": \"sheet\", \"embed_id\": \"082b469d-6923-44a2-9f39-baaee0dea179\"}\n```\n\n[!](embed:home-7Ve)\n[!](embed:home-4a8)\n[!](embed:settings-Lwb)"
+      },
+      "message_2_thinking": {
+        "text": "**Searching available icon search tools**\n\nI am now examining the `design-search_icons` tool schema to figure out how to query for open-source home and settings icons. I need to identify the correct parameters to retrieve names, collections, and licenses from clean UI icon sets for your dashboard sidebar.\n\n**Querying permissive icon options**\n\nI have parsed the tool schema and prepared a single batched request targeting permissive home and settings icons. By combining these queries into one payload, I will efficiently retrieve clean UI options to populate your dashboard sidebar with properly licensed visual assets.\n\n**Expanding Icon Library Selection**\n\nI am now broadening my search beyond Google's Material sets to incorporate popular alternatives like Lucide, Heroicons, Tabler, and Feather. This ensures I can curate a diverse and robust selection of UI icons tailored to your specific design preferences.\n\n**Cataloging available icon assets**\n\nI am compiling the primary icon set, focusing on Tabler Icons under the MIT license. I've mapped out specific outline and filled variants for home and settings, recording their exact identifiers and corresponding embed codes to streamline the upcoming UI asset integration process.\n\n**Expanding icon inventory options**\n\nI am now integrating Material Symbols into the asset catalog, capturing various rounded and sharp outline styles for home and settings alongside their specific embed codes. This broadens our stylistic range, ensuring we have flexible alternatives that adhere to the Apache 2.0 license standards for the upcoming interface design phase.\n\n**Formulating final icon presentation**\n\nI am aligning the exact embed references and canonical metadata while ensuring large preview cards render as carousels. I am now structuring the response to cleanly compare the two selected open-source icon styles for the dashboard sidebar, maintaining strict accuracy without exposing raw IDs.\n\n**Formatting final icon recommendations**\n\nI am structuring the final response to present the selected Tabler and Material Symbols icon pairs clearly. I am incorporating the requested markdown formatting rules, inline links, and specific embed references to ensure the dashboard sidebar icons render as functional interactive cards.\n\n**Refining markdown layout compliance**\n\nI am verifying that every large card embed sits strictly on its own line without adjacent text. I am reviewing the license details for Tabler and Material Symbols to guarantee all formatting adheres to our strict structural requirements before final output."
       },
       "follow_up_1": {
-        "text": "Kullanıcı profili ve bildirim SVG ikonlarını ara"
+        "text": "Search for user and profile SVG icons in Lucide"
       },
       "follow_up_2": {
-        "text": "Tabler ve Material Symbols arasındaki çizgi kalınlıklarını karşılaştır"
+        "text": "Compare the stroke weight and visual style of both icon sets"
       },
       "follow_up_3": {
-        "text": "Analiz ve grafik kullanıcı arayüzü ikon setlerini ara"
+        "text": "Search for notification bell SVG icons in Bootstrap Icons"
       },
       "follow_up_4": {
-        "text": "React projelerinde SVG ikonlarını düzenlemek için en iyi uygulamaları listele"
+        "text": "Explain how to integrate these SVG icons into a React project"
       },
       "follow_up_5": {
-        "text": "Navigasyon köşeli ayraç ve ok ikonlarını ara"
+        "text": "Search for analytics and chart SVG icons in Heroicons"
       },
       "follow_up_6": {
-        "text": "Web performansı için SVG dosyalarının nasıl optimize edileceğini açıkla"
+        "text": "List best practices for organizing SVG icon components in a frontend app"
       }
     },
     "email_verification_sequence_diagram": {
@@ -10956,25 +11123,28 @@
         "text": "Mutfak musluğum üç gündür damlatıyor. Bir tesisatçıya müsaitlik durumunu ve tahmini onarım maliyetini soran arkadaşça bir e-posta taslağı hazırlayabilir misiniz? Bana ulaşabilmeleri için e-posta adresimi, [EMAIL_1_com], ve telefon numaramı, [PHONE_1_123], ekleyin."
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"mail\", \"embed_id\": \"f5b9420e-f3cb-4457-9385-27edeacc96fb\"}\n```\n\n***\n\n**Sıradaki Adımlar:**\n1. Yanıtlarını kontrol etmek için bir [hatırlatıcı](/#settings/apps/reminder) oluşturmak mı istersiniz yoksa damlama kötüleşirse ana su vanasını geçici olarak kapatmak mı?\n2. Beklerken kendiniz bakmayı planlıyorsanız, kartuşu veya contayı incelemeniz konusunda size rehberlik edebilirim."
+        "text": "Here is a draft you can send to your plumber:\n\n```json\n{\"type\": \"mail\", \"embed_id\": \"d5e39434-c161-45d2-964b-bbf75ea3f5fc\"}\n```\n\nBefore sending, be sure to fill in the plumber's name or business name, their email address, and your name. If you know the brand or type of faucet (such as single-handle mixer or traditional dual taps), mentioning it or attaching a clear photo can help them give a more accurate quote up front."
+      },
+      "message_2_thinking": {
+        "text": "**Drafting the plumber inquiry**\n\nI am shaping the outreach by addressing the three-day kitchen tap leak directly. I am focusing on securing their schedule and an upfront cost estimate while keeping the tone warm and approachable for a professional.\n\n**Evaluating the drafting tool protocols**\n\nI am weighing whether the user's request requires the specific Gmail creation tool or simply a standard text-based draft formatted for output. Reviewing the tool constraints carefully, I must ensure I adhere strictly to the directives regarding plain text formatting and explicit authorization before invoking external actions.\n\n**Applying specific output protocols**\n\nI am deciding to present the plumbing email directly within a standard text block rather than an external draft, noting the strict constraints regarding user data privacy and the conditional rules for utilizing external integrations.\n\n**Integrating exact placeholder constraints**\n\nI am finalizing the email draft by ensuring the placeholders are preserved precisely as specified. I am aligning the contact details with the required formatting while maintaining a natural, polite tone for the plumbing service request."
       },
       "follow_up_1": {
-        "text": "İki gün içinde yanıt alamazsam tesisatçıyı tekrar aramak için bir hatırlatıcı ayarla"
+        "text": "Search for local plumbers in my area"
       },
       "follow_up_2": {
-        "text": "Tesisatçıdan onarım için yaklaşık bir süre tahmini iste"
+        "text": "Explain what common causes lead to a dripping tap"
       },
       "follow_up_3": {
-        "text": "Arayacağınız kişiyi seçmeden önce yerel tesisatçı yorumlarını kontrol edin"
+        "text": "Schedule a reminder to follow up with the plumber"
       },
       "follow_up_4": {
-        "text": "Damlama görmezden gelinirse su hasarına neden olup olmayacağını teyit et"
+        "text": "List questions I should ask the plumber before they arrive"
       },
       "follow_up_5": {
-        "text": "Bölgemdeki acil tesisat servisi ücretlerini karşılaştır"
+        "text": "Search for videos on fixing a dripping tap"
       },
       "follow_up_6": {
-        "text": "Gelecekte başvurmak üzere tesisatçının yanıtını not et"
+        "text": "Compare the cost of repairing versus replacing a kitchen faucet"
       }
     },
     "product_launch_synth_loop": {
@@ -11055,28 +11225,31 @@
         "text": "OpenMates'in bir fiyat kartı ekran görüntüsünü görsel QA meta verileriyle bağımsız bir inline HTML kod embed'ine dönüştürmesini izleyin."
       },
       "message_1": {
-        "text": "Lütfen bu ekran görüntüsünü bağımsız bir inline HTML kod embed'ine dönüştür. Ekran görüntüsüne çok yakın olsun ve tamamen kendi içinde çalışsın.\n[!](embed:simple-card-input-png-fcfe81c4-5baa-4580-afa07b)"
+        "text": "Please turn this screenshot into a standalone inline HTML code embed. Match the screenshot closely and keep it self-contained.\n[!](embed:simple-card-input-png-1226a9a7-b812-42b4-fc725c)"
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"app_skill_use\", \"embed_id\": \"9e8e6efb-61e2-4eec-bf44-42f5db72ac09\", \"app_id\": \"code\", \"skill_id\": \"image_to_html\"}\n```\n\nŞimdi ekran görüntünü temel alarak bağımsız HTML kod embed'ini oluşturuyorum.\n\n```json\n{\"type\": \"code\", \"embed_id\": \"395f8816-7e0b-4753-8058-f1f5c49d0482\", \"app_id\": \"code\", \"skill_id\": \"image_to_html\", \"language\": \"html\"}\n```\n\nTamamlanan HTML'i aşağıda kod önizlemesi olarak ekledim; tam ekran açıp kendi kendine çalışan kartı inceleyebilirsin."
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"ac0e1863-5a85-414c-8913-4c002d1a63f9\",\"app_id\":\"code\",\"skill_id\":\"image_to_html\"}\n```\n\nHere is the standalone HTML converted from your screenshot:\n\n[!](embed:code-image-to-html-ac0e18)\n\nThis embed contains the self-contained HTML and CSS matching the card layout, input fields, and styling from the provided image."
+      },
+      "message_2_thinking": {
+        "text": "**Integrating generated code output**\n\nI am now processing the returned embed reference to seamlessly integrate the generated HTML code directly into the response, ensuring the visual asset is accurately rendered and properly aligned with the overarching user requirements."
       },
       "follow_up_1": {
-        "text": "Nasıl çalıştığını görmek için bu HTML kodunu çalıştır"
+        "text": "Run this code in an interactive sandbox to test it"
       },
       "follow_up_2": {
-        "text": "Bu kartın renklerini nasıl özelleştireceğini açıkla"
+        "text": "Explain how the CSS layout and flexbox were structured"
       },
       "follow_up_3": {
-        "text": "İlham için benzer HTML kart tasarımları bul"
+        "text": "Search GitHub repositories for similar card layout templates"
       },
       "follow_up_4": {
-        "text": "Etkileşimli öğeleri nasıl ekleyeceğimi göster"
+        "text": "List suggestions for making the HTML code responsive on mobile screens"
       },
       "follow_up_5": {
-        "text": "Bu kartın uyumlu bir mobil sürümünü oluştur"
+        "text": "Get documentation for modern CSS styling and flexbox properties"
       },
       "follow_up_6": {
-        "text": "Bana responsive tasarım ilkelerini öğret"
+        "text": "Help me customize the color scheme and fonts of this component"
       }
     },
     "svelte_runes_docs": {
@@ -11168,25 +11341,28 @@
         "text": "Vejetaryen yemek tarifleri için önerilerin var mı? Buzdolabında hala ıspanak, havuç, dolmalık biber ve nohut var."
       },
       "message_2": {
-        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"fc9bde68-0bdb-4f14-bda2-2335c21e792b\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\n**Ispanak, havuç, dolmalık biber ve nohut** ile lezzetli, lif açısından zengin vejetaryen öğünler için sağlam bir temeliniz var.\n\nCanınızın çektiği yemek tarzına göre üç farklı mutfak yönü aşağıdadır:\n\n---\n\n### 1. Taze ve Kıtır: Tay Usulü Doğranmış Salata\nHızlı, hafif ve gevrek bir şeyler istiyorsanız; ince doğranmış çiğ biber, havuç ve ıspanağı nohutla birleştirip üzerine ekşi bir [fıstık](wiki:Peanut) limon sosu ekleyin.\n\n[!](embed:thai-chopped-spinach-Gfw)\n\n---\n\n### 2. Tuzlu Köfteler: Çıtır Nohutlu ve Sebzeli Mücver\nSıcak ve lokmalık bir şeyler isterseniz (dürümlerde, pita ekmeğinde veya yoğurtlu sosla harikadır), nohutları ezin ve içine ince kıyılmış havuç, biber ve sotelenmiş ıspanağı ekleyin.\n\n[!](embed:chickpea-fritters-with-qY9)\n\n---\n\n### 3. Hızlı Hafta İçi Alternatifi: Sıcak Nohutlu ve Sebzeli Tavada Köri\nTemel kiler malzemelerini (konserve hindistan cevizi sütü veya ezilmiş domates gibi) kullanarak tek tavada bir yemek istiyorsanız:\n1. **Aromatikleri soteleyin:** Bir tavada zeytinyağını ısıtın, ardından doğranmış soğan, kıyılmış sarımsak ve zencefili kokusu çıkana kadar pişirin.\n2. **Sert sebzeleri ekleyin:** Havuçları ve dolmalık biberleri lokma büyüklüğünde dilimleyin. Bunları kimyon, [zerdeçal](wiki:Turmeric) ve bir tutam pul biber veya köri tozuyla birlikte tavaya atın.\n3. **Kısık ateşte pişirin:** Yıkanmış nohutları bir bardak sebze suyu veya hindistan cevizi sütü ile birlikte ekleyin. Kapağını kapatın ve havuçlar yumuşayana kadar 10-12 dakika kısık ateşte pişirin.\n4. **Ispanakları söndürün:** Taze ıspanakları en sonunda ekleyip canlı yeşil bir renk alıp sönene kadar 1-2 dakika karıştırın. Bir miktar limon suyu sıkarak tamamlayın.\n\n---\n\n```interactive_question\n{\n  \"type\": \"choice\",\n  \"id\": \"recipe_preference\",\n  \"multiple\": false,\n  \"question\": \"Bugün hangi pişirme tarzını tercih edersin?\",\n  \"options\": [\n    { \"id\": \"salad\", \"text\": \"Taze ve kıtır doğranmış salata\", \"embed_ids\": [\"thai-chopped-spinach-Gfw\"] },\n    { \"id\": \"fritters\", \"text\": \"Tavada kızarmış çıtır mücver veya köfte\", \"embed_ids\": [\"chickpea-fritters-with-qY9\"] },\n    { \"id\": \"curry\", \"text\": \"Sıcak, tek tavada köri veya yahni\" }\n  ]\n}\n```"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"3bd4bb9b-bfdf-4400-b04d-a1a79c9ae70d\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5712d2e1-55a5-4996-a06f-6d360df8d3d9\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\nWith chickpeas, spinach, carrots, and bell peppers, you have the ideal foundation for either a vibrant cold salad or a quick, comforting warm skillet meal. \n\n[!](embed:thai-chopped-spinach-3OA)\n[!](embed:chickpea-salad-recipe-4B1)\n\n### Warm One-Pan Skillet Idea\nIf you prefer a hot dinner rather than a salad, sauté them together into a 15-minute Mediterranean or spiced curry hash:\n\n1. **Stagger the vegetables**: Dice carrots finely and cook them first in olive oil for 3–4 minutes, as dense root vegetables take longest to soften.\n2. **Add the peppers & aromatics**: Toss in chopped bell peppers along with garlic and spices—[cumin](wiki:Cumin), smoked paprika, or curry powder work beautifully.\n3. **Warm the chickpeas**: Add rinsed chickpeas so they absorb the toasted spices and develop slightly crisp edges.\n4. **Wilt the spinach last**: Turn off the heat and fold in fresh spinach, letting the residual skillet steam gently wilt the leaves in under 60 seconds without turning them mushy. Finish with fresh lemon juice or a dollop of yogurt."
+      },
+      "message_2_thinking": {
+        "text": "**Identifying matching vegetarian recipes**\n\nI am currently searching my recipe database, leveraging specific ingredient criteria to curate optimal vegetarian dishes featuring spinach, carrots, bell peppers, and chickpeas, ensuring the suggestions align with the user's culinary preferences.\n\n**Curating optimal chickpea salad recipes**\n\nI am now reviewing our selected chickpea recipe cards, analyzing the pasta salad, classic salad, and Thai chopped spinach variations to ensure we highlight the best culinary options for your request.\n\n**Synthesizing warm vegetarian dish options**\n\nRecognizing the user's fridge staples of spinach, carrots, bell peppers, and chickpeas, I am expanding beyond cold salads to evaluate warm skillet meals and curries, ensuring I properly format the recipe preview cards using the exact embedded references provided.\n\n**Structuring final recipe recommendations**\n\nI am organizing the top matching salad cards into a carousel and drafting a concise warm skillet alternative. By keeping the response focused and adhering to length guidelines, I will present these tailored culinary options clearly for your review.\n\n**Formatting tailored culinary recommendations**\n\nI am finalizing the response by leading with versatile options for the user's ingredients, embedding the precise recipe cards, and outlining a quick warm skillet method with professional cooking tips to ensure tender carrots and perfectly wilted spinach."
       },
       "follow_up_1": {
-        "text": "Tava körisi için daha ayrıntılı talimatları ve tam malzeme ölçülerini ara"
+        "text": "Search for more chickpea curry recipes"
       },
       "follow_up_2": {
-        "text": "Artan pişmiş nohut köftelerinin öğün hazırlığı için nasıl hazırlanacağını ve saklanacağını açıkla"
+        "text": "Explain how to season roasted chickpeas"
       },
       "follow_up_3": {
-        "text": "Nohut köfteleriyle iyi giden vegan yoğurt sosu tariflerini ara"
+        "text": "Search for Mediterranean salad dressings"
       },
       "follow_up_4": {
-        "text": "Tava yemeği için köri tozum yoksa kullanabileceğim basit baharat alternatiflerini listele"
+        "text": "List alternative spices for this skillet"
       },
       "follow_up_5": {
-        "text": "Tay usulü doğranmış salata için tahin kullanan alternatif sos tariflerini ara"
+        "text": "Find instructions to roast bell peppers"
       },
       "follow_up_6": {
-        "text": "Bu üç vejetaryen tarif seçeneğinin protein ve lif içeriğini karşılaştır"
+        "text": "Describe healthy dressing options for salads"
       }
     },
     "vital_farms_sec_financials": {
@@ -11843,10 +12019,10 @@
   },
   "guest_onboarding": {
     "landing_intro_headline_line1": {
-      "text": "Yapay zekâ ekibin"
+      "text": "Yaptığı işi sana"
     },
     "landing_intro_headline_line2": {
-      "text": "işlerini halletmek için"
+      "text": "gösteren yapay zeka"
     },
     "landing_intro_request_document": {
       "text": "Belge yaz"
@@ -14520,10 +14696,10 @@
         "text": "OpenMates"
       },
       "description": {
-        "text": "Günlük görevler ve öğrenme için yapay zeka takım arkadaşları. Seyahat planla, haberleri tartış, projeler kur - ve daha fazlası. Kullanıcı çıkarları ve gizlilik her şeyin üzerinde."
+        "text": "Yaptığı işi sana gösteren yapay zeka. Günlük işler, öğrenme ve çalışma için. Önce gizlilik."
       },
       "keywords": {
-        "text": "AI,yapay zeka,takım arkadaşları,dijital,sanal asistan,otomasyon,verimlilik,gizlilik,güvenlik"
+        "text": "AI,yapay zeka,dijital,sanal asistan,otomasyon,verimlilik,gizlilik,güvenlik"
       },
       "author": {
         "text": "OpenMates Ekibi"
@@ -14582,7 +14758,7 @@
     },
     "for_all_of_us": {
       "title": {
-        "text": "OpenMates | Hepimiz için dijital takım arkadaşları"
+        "text": "OpenMates | Yaptığı işi sana gösteren yapay zeka"
       }
     },
     "for_developers": {

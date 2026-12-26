@@ -1,6 +1,6 @@
 schema_version: 1
 id: feature.marketing-landing
-version: 14
+version: 15
 status: draft
 title: Lightweight Public Website and Scrollable Landing Page
 summary: A lightweight standalone website owns the scrollable landing page, news, blog and legal content, and
@@ -43,7 +43,12 @@ assertions:
   must: 'The website start page follows the approved drawing in docs/design-concepts/timeline-2026-12/website and
     tells one day from top to bottom. After the opening with a filmed call come the moments 7:30 finished work,
     10:00 a question, 14:00 drawing on a result, a gallery of results, 16:00 a workflow, upcoming events if there
-    are any, 21:00 the end of the day, then what stays private, the devices and one closing question. A thin line at
+    are any, 21:00 the end of the day, then what stays private, the devices, Pay per use and one closing question. The
+    first heading says AI that shows you its work. Pay per use shows six public example chats as cards with a
+    picture, the price in cents, the question and a link to that chat, two in a row on a phone and three on wide
+    screens, the cheapest first. The credits are the recorded credits of the linked chat and the cents follow from
+    the credit packs, never typed by hand. A link at the top leads there, and a button leads to all apps and prices.
+    Texts and pictures name only what works on the live service: no trips, trains, flights, hotels or doctors. A thin line at
     the left edge moves with the reading position and on wide screens shows the time of day of the section being
     read; the page darkens towards the evening and follows the light or dark theme. Pictures and films keep their
     place while they load, so the page never moves under the reader. Everything fits without sideways
@@ -89,8 +94,8 @@ assertions:
     page holds the official channels, News, Documentation, Press, Privacy, Terms and Imprint, and the language
     choice with the current language as visible text. Channel links open in new tabs. App and website origins are
     independently configurable and require HTTP(S); landing.dev.openmates.org targets app.dev.openmates.org by
-    default. The website browser-tab title and social-preview titles use OpenMates — Your privacy first AI team
-    mates. On the /landing compatibility route the earlier header stays, with Explore Apps, Explore Workflows,
+    default. The website browser-tab title and social-preview titles use OpenMates — AI that shows you its
+    work. On the /landing compatibility route the earlier header stays, with Explore Apps, Explore Workflows,
     learn-more and example links. Web-app Settings entries for Privacy, Terms and Imprint open their legal pages on
     the configured public website. Retired privacy, terms and imprint chats and the chat sidebar legal section are
     removed; legal documents are not exposed as chats.
@@ -140,6 +145,8 @@ assertions:
     in a new tab. The public SEO event page retains crawler-readable event content and sends human visitors to
     the matching app event detail. News and blog reuse published OpenMates content, including published news releases.
     The standalone website owns /news, /blog and readable full legal documents without redirecting into a chat.
+    A legal document starts with a list of contents to tap. Each part has an icon and an address that is the same in
+    every language, tables stand as blocks on a phone, and no word is shortened, folded away or summarised.
     With no upcoming events the events row is omitted entirely, with no empty-state line (owner, 22 Dec 2026).
     Empty news and blog collections have honest empty states, with no invented records.
   depends_on:

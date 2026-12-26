@@ -181,6 +181,7 @@
     import { markChatIdAsDraftAudio, unmarkChatIdAsDraftAudio } from '../../stores/draftAudioChatStore';
     import { draftEditorUIState } from '../../services/drafts/draftState';
     import { loadSessionStorageDraft, getAllDraftChatIdsWithDrafts } from '../../services/drafts/sessionStorageDraftService';
+    import type { TipTapDoc } from '../../message_parsing/types';
     import { incomingDraftOmitsLocalEmbed, inspectDraftContent } from '../../services/drafts/draftContent';
     // Deferred send while uploading — tracks messages queued waiting for embed uploads to complete
     import {
@@ -214,7 +215,7 @@
     /** Minimal TipTap document structure returned by parse_message() */
     interface ParsedTipTapDoc {
         type: string;
-        content?: { type: string; content?: { type: string; attrs?: Record<string, unknown> }[] }[];
+        content?: { type: string; attrs?: Record<string, unknown>; content?: { type: string; attrs?: Record<string, unknown> }[] }[];
         _streamingData?: { unclosedBlocks: UnclosedBlock[] };
     }
 
@@ -777,6 +778,7 @@
     // Signed out, only two composer states exist: an active Send, or Sign up /
     // Log in with a reason. 'pending' shows a short loading state (guestComposerState.ts).
     let guestAccessPhase = $state<GuestAccessPhase>('pending');
+    let lastAuthMethod = $state<LastAuthMethod | null>(null);
     let guestComposerState = $derived($authStore.isAuthenticated ? null : resolveGuestComposerState({
         phase: guestAccessPhase,
         status: $anonymousFreeUsageStatus,
@@ -886,7 +888,7 @@
             return !hasStructuredInline;
         });
         if (hasStructuredInline) return false;
-        const dom = editor.view.dom;
+        const dom: Element = editor.view.dom;
         const domText = ((dom instanceof HTMLElement ? dom.innerText : dom.textContent) ?? '').replace(/\u00a0/g, ' ');
         const editorText = editor.getText().replace(/\u00a0/g, ' ');
         if (domText.trim() === editorText.trim()) return false;
@@ -1052,8 +1054,6 @@
     // Every inactive draft, with or without embeds, collapses into the one-line
     // summary (4L9S5); focusing restores the rendered embeds and their controls.
     let isDraftPreview = $derived(!!draftPreviewSummary && hasSendableDraft && !isMessageFieldFocused && !isFullscreen && !recordingLayoutActive && !forceDraftActionsVisible && !anonymousUsageExhausted);
-    // A live call transcript always opens the full composer so it stays readable (3RZXL).
-    let isInlineCompact = $derived(inlineCompact && !isFullscreen && !recordingShowsDraft && !callLiveTranscript && (recordingLayoutActive || (!shouldShowActionButtons && !isMessageFieldFocused && (!hasSendableDraft || isDraftPreview) && !$recordingState.showRecordAudioUI)));
 
     // Computed state for showing action buttons
     // In extended/fullscreen mode: always visible (no tap required).
@@ -1076,6 +1076,8 @@
             $recordingState.showRecordAudioUI
         )
     );
+    // A live call transcript always opens the full composer so it stays readable (3RZXL).
+    let isInlineCompact = $derived(inlineCompact && !isFullscreen && !recordingShowsDraft && !callLiveTranscript && (recordingLayoutActive || (!shouldShowActionButtons && !isMessageFieldFocused && (!hasSendableDraft || isDraftPreview) && !$recordingState.showRecordAudioUI)));
     let showBaseEmptyInputAffordances = $derived(
         !startNewChatOnClick && !recordingLayoutActive && !shouldShowActionButtons && !isFullscreen && !isMessageFieldFocused && !hasSendableDraft && !isDraftPreview && !showMaps && !showCamera && !showSketch && !callLiveTranscript
     );
@@ -1214,6 +1216,11 @@
 
     // --- Original Markdown Tracking ---
     let originalMarkdown = '';
+    // The field holds the beginning of a sentence from the documentation of a skill.
+    let starterHint = $state(false);
+    $effect(() => {
+        if (!hasContent) starterHint = false;
+    });
     let isUpdatingFromMarkdown = false;
     let isConvertingEmbeds = false;
     let urlConversionPending = false;
@@ -1732,13 +1739,13 @@
             // Check if this node is a paragraph containing an embed
             if (node.type === 'paragraph' && node.content) {
                 for (const child of node.content) {
-                    if (child.type === 'embed' && child.attrs?.contentRef?.startsWith('preview:')) {
+                    if (child.type === 'embed' && String(child.attrs?.contentRef ?? '').startsWith('preview:')) {
                         return true;
                     }
                 }
             }
             // Check for direct embed nodes (shouldn't happen but be safe)
-            if (node.type === 'embed' && node.attrs?.contentRef?.startsWith('preview:')) {
+            if (node.type === 'embed' && String(node.attrs?.contentRef ?? '').startsWith('preview:')) {
                 return true;
             }
         }
@@ -2496,7 +2503,6 @@
             : 'max-height: 250px;'
     );
 
-    let lastAuthMethod = $state<LastAuthMethod | null>(null);
     let unauthenticatedCtaLabel = $derived(
         guestComposerState?.kind === 'account' && guestComposerState.action === 'login'
             ? $text('login.login') : $text('signup.sign_up')
@@ -2963,9 +2969,19 @@
 
         // Listen for docs page deep link prefill events (/#message= handler in +page.svelte)
         function handleDocsPrefill(event: Event) {
-            const { text: rawMsgText, autoSend } = (event as CustomEvent).detail;
+            const { text: rawMsgText, autoSend, starter = false } = (event as CustomEvent).detail;
             const msgText = sanitizeText(rawMsgText);
             if (!editor || editor.isDestroyed || !msgText) return;
+            if (starter) {
+                // As plain text, so the space the person writes on from is kept. Never sent from here.
+                editor.commands.setContent({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: msgText }] }] });
+                hasContent = true;
+                starterHint = true;
+                refreshDraftPreviewState(editor);
+                focus();
+                editor.commands.focus('end');
+                return;
+            }
             editor.commands.setContent(`<p>${msgText.replace(/\n/g, '<br>')}</p>`);
             hasContent = true;
             refreshDraftPreviewState(editor);
@@ -4621,7 +4637,7 @@
             isMenuInteraction = true;
             menuX = result.menuX; menuY = result.menuY;
             selectedEmbedId = result.selectedEmbedId; menuType = result.menuType;
-            selectedNode = result.selectedNode;
+            selectedNode = result.selectedNode as { node: ProseMirrorNode; pos: number };
             menuOpenedAt = Date.now();
             showMenu = true;
         } else {
@@ -6123,6 +6139,7 @@
             if (contentRef?.startsWith('embed:')) {
                 try {
                     const embedData = await embedStore.get(contentRef);
+                    if (typeof embedData === 'string') return null;
                     if (embedData) {
                         // TOON-decoded data has a 'code' or 'content' field
                         return (embedData.code as string) || (embedData.content as string) || null;
@@ -7374,7 +7391,7 @@
             if (userId && targetChatId) selection = await recoverModelSelection('send', selection, userId, targetChatId);
             if (!$authStore.isAuthenticated || $userProfile.user_id !== owner) return false;
             if (targetChatId && currentChatId !== targetChatId) return false;
-            let text = `@wikipedia:${article.language}:${article.canonical_title.replaceAll(' ', '_')} ${question}`;
+            let text = `@wikipedia:${article.language}:${article.canonical_title.replace(/ /g, '_')} ${question}`;
             if (selection !== 'auto') {
                 const separator = selection.indexOf('/');
                 if (separator > 0) text = `@ai-model:${selection.slice(separator + 1)}:${selection.slice(0, separator)} ${text}`;
@@ -7568,7 +7585,7 @@
         const currentEditorMarkdown = editor && !editor.isDestroyed
             ? tipTapToCanonicalMarkdown(editor.getJSON()) : '';
         const incomingMarkdown = draftContent !== null
-            ? tipTapToCanonicalMarkdown(draftContent) : '';
+            ? tipTapToCanonicalMarkdown(draftContent as TipTapDoc) : '';
         const shouldPreserveNewerLocalDraft = !!editor && !editor.isDestroyed && (
             (draftContent !== null && shouldPreserveSameChatDraftRestore(
                 chatId, incomingMarkdown, currentEditorMarkdown, draftState,
@@ -7636,7 +7653,7 @@
             JSON.stringify(editor.getJSON()) !== JSON.stringify(draftContent)) {
             invalidateRecordingContext('draft-content-replaced');
         }
-        const draftContentForContext = draftContent;
+        const draftContentForContext = draftContent as Record<string, unknown> | string | null;
 
         // CRITICAL: setCurrentChatContext already sets the editor content (to draftContent or initial content)
         // So we don't need to clear it again if draftContent is null - that would trigger unnecessary update events
@@ -8095,6 +8112,11 @@
         {#if queuedEdit.error}
             <p class="queued-edit-error" data-testid="queued-edit-error" role="alert">{queuedEdit.error}</p>
         {/if}
+    {/if}
+    {#if starterHint}
+        <div class="edit-banner" data-testid="starter-hint" role="status">
+            <span class="edit-banner-text" style="text-wrap: balance">{$text('enter_message.starter.finish_sentence')}</span>
+        </div>
     {/if}
     <!-- Edit mode banner — shown when user is editing a previous message -->
     {#if $editMessageStore && $editMessageStore.chatId === currentChatId}

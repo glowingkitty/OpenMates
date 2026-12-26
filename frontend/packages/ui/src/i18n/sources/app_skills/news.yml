@@ -125,3 +125,27 @@ search.how_to_use.3:
   sv: Vad hände idag i teknikbranschen?
   he: "מה קרה **היום** בתעשיית הטכנולוגיה?"
   verified_by_human: [en, de]
+search.start:
+  context: Beginning of a message about this skill. The person finishes the sentence, so it ends open
+  en: "What is the latest news about"
+  de: "Was gibt es Neues über"
+  zh: "最新消息，关于"
+  es: "¿Cuáles son las últimas noticias sobre"
+  fr: "Quelles sont les dernières nouvelles sur"
+  pt: "Quais são as últimas notícias sobre"
+  ru: "Какие последние новости о"
+  ja: "最新ニュースを教えて："
+  ko: "최신 뉴스를 알려 줘:"
+  it: "Quali sono le ultime notizie su"
+  tr: "Şu konudaki son haberler neler:"
+  vi: "Tin mới nhất về"
+  id: "Apa berita terbaru tentang"
+  pl: "Jakie są najnowsze wiadomości o"
+  nl: "Wat is het laatste nieuws over"
+  ar: "ما آخر الأخبار عن"
+  hi: "इस पर ताज़ा ख़बर क्या है:"
+  th: "ข่าวล่าสุดเกี่ยวกับ"
+  cs: "Co je nového o"
+  sv: "Vad är senaste nytt om"
+  he: "מה החדשות האחרונות על"
+  verified_by_human: []

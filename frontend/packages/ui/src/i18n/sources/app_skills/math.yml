@@ -127,3 +127,27 @@ calculate.how_to_use.3:
   sv: Vad är integralen av 1/(1 + x²)?
   he: "מהו ה**אינטגרל** של 1/(1 + x²)?"
   verified_by_human: []
+calculate.start:
+  context: Beginning of a message about this skill. The person finishes the sentence, so it ends open
+  en: "Calculate"
+  de: "Berechne"
+  zh: "计算"
+  es: "Calcula"
+  fr: "Calcule"
+  pt: "Calcula"
+  ru: "Посчитай"
+  ja: "計算して："
+  ko: "계산해 줘:"
+  it: "Calcola"
+  tr: "Şunu hesapla:"
+  vi: "Tính"
+  id: "Hitung"
+  pl: "Oblicz"
+  nl: "Bereken"
+  ar: "احسب"
+  hi: "इसकी गणना करो:"
+  th: "คำนวณ"
+  cs: "Spočítej"
+  sv: "Räkna ut"
+  he: "חשבו"
+  verified_by_human: []

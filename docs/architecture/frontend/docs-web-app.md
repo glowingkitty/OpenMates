@@ -1,6 +1,6 @@
 ---
 status: active
-last_verified: 2026-06-15
+last_verified: 2026-12-26
 key_files:
 - frontend/apps/web_app/scripts/process-docs.js
 - frontend/apps/web_app/scripts/vite-plugin-docs.js
@@ -9,9 +9,9 @@ key_files:
 - frontend/apps/web_app/src/routes/docs/[...slug]/+page.svelte
 - frontend/apps/web_app/src/routes/docs/[...slug]/+page.ts
 - frontend/apps/web_app/src/routes/docs/api/+page.svelte
-- frontend/apps/web_app/src/lib/components/docs/DocsSidebar.svelte
-- frontend/apps/web_app/src/lib/components/docs/DocsMessage.svelte
-- frontend/apps/web_app/src/lib/generated/docs-manifest.json
+- frontend/apps/web_app/scripts/docs-site.mjs
+- frontend/apps/web_app/src/lib/docs/Frame.svelte
+- frontend/apps/web_app/src/lib/generated/docs-site.json
 - frontend/apps/web_app/static/generated/docs/
 claims:
 - id: arch-frontend-docs-web-app-behavior
@@ -48,68 +48,29 @@ claims:
   assertion: arch-frontend-docs-web-app-source-3
   anchors:
   - type: file_exists
-    path: frontend/apps/web_app/src/lib/components/docs/DocsMessage.svelte
+    path: frontend/apps/web_app/scripts/docs-site.mjs
 ---
 
 # Docs Web App
 
-> Documentation system integrated into the main web app at `openmates.org/docs`, rendering repository markdown files with fast static payloads, search, navigation, and API reference.
+> The public documentation at `app.openmates.org/docs`: short pages with pictures, and a directory of all apps, skills and AI models with their prices.
 
 ## Why This Exists
 
-Keeps all documentation in a single codebase (`/docs/**/*.md`) and serves it through the web app rather than a separate docs site. The runtime architecture optimizes first load by shipping a small navigation manifest up front, then loading only the current page or search index when needed.
+Each page is one Markdown file in `docs/{use,how,dev,own}/`, readable on GitHub and drawn in the design of the app online. Everything else in `docs/` is for contributors: it stays in the repository, is excluded by `docs/.docsignore`, and its former online addresses redirect.
 
 ## How It Works
 
-### Build Pipeline (`process-docs.js`)
+1. `docs/pages.yml` lists the sections and pages in order, with colour and former addresses.
+2. `scripts/process-docs.js` calls `buildSite` in `scripts/docs-site.mjs`, which parses the pages into parts (steps, rows, notes, code) and fails on unknown icons, missing pages or broken links.
+3. `scripts/docs-numbers.mjs` fills numbers and tables from the code. `--check` fails when a page is behind.
+4. `scripts/docs-apps.mjs` and `scripts/docs-models.mjs` build the directory from `app.yml`, the provider files and `shared/config/pricing.yml`. A skill or model that visitors cannot use is left out.
+5. The results are `src/lib/generated/docs-site.json`, `docs-apps.json`, `docs-models.json`, one JSON file per page, the Markdown copies under `static/docs/` and the search index. None of them is committed.
+6. `vite-plugin-docs.js` runs the same steps again when a page changes during development.
 
-1. Scans `/docs/**/*.md` (respects `.docsignore` exclusion patterns)
-2. Converts markdown to HTML using `markdown-it` with `highlight.js` syntax highlighting
-3. Generates heading IDs for anchor links, resolves relative links, fixes image paths
-4. Outputs `src/lib/generated/docs-manifest.json` containing only navigation metadata: titles, slugs, descriptions, word counts, and static payload URLs.
-5. Outputs one static JSON payload per page under `static/generated/docs/pages/` containing rendered HTML and original markdown for download/copy.
-6. Outputs `static/generated/docs/search.json` for full-text search. This file is loaded only when search is used.
-
-### Dev Mode (`vite-plugin-docs.js`)
-
-Vite plugin watches `/docs` directory and hot-reloads on markdown changes using the same processing pipeline.
-
-### Frontend Components
-
-Located in `frontend/apps/web_app/src/lib/components/docs/`:
-
-| Component | Purpose |
-|-----------|---------|
-| `DocsSidebar.svelte` | Collapsible tree navigation, active page highlighting, mobile drawer, lazy full-text search |
-| `DocsMessage.svelte` | Static HTML renderer styled like an assistant docs message; Mermaid is enhanced on demand |
-
-### Layout
-
-The docs layout (`+layout.svelte`) mirrors the main chat page pattern:
-- Fixed-position sidebar (325px) with slide transition
-- Main content area offset by sidebar width
-- Responsive: sidebar slides off-screen on mobile
-
-Individual doc pages (`[...slug]/+page.svelte`) render content as a single assistant-style docs message using build-time HTML. The docs route intentionally does not use TipTap or chat message parsing so the first load stays small.
-
-### URL Structure
-
-```
-/docs                      -- Documentation index
-/docs/architecture/chats   -- Specific doc page
-/docs/api                  -- Interactive API reference (OpenAPI from FastAPI)
-```
-
-### Authentication Integration
-
-- Logged-in users: API docs auto-inject user's API key for "Try it" functionality
-- Public access: All docs are readable without login; API testing prompts login
-
-### Offline Support
-
-The docs page does not provide a dedicated offline mode. The web app's legacy service worker unregisters itself, and docs assets rely on normal browser/CDN caching. This keeps the docs implementation simpler and prioritizes fast online loading.
+The components are in `src/lib/docs/`: the frame with menu and search, the tiles, and `pictures.ts` with the picture of each page. `scripts/docs-pictures.mjs --shoot <url>` photographs the same pictures for GitHub.
 
 ## Related Docs
 
-- [Web App Architecture](./web-app.md) -- overall app structure
-- [REST API](../apps/rest-api.md) -- API endpoint documentation
+- [How to write a page](../../contributing/guides/online-docs.md)
+- [Web App Architecture](./web-app.md)

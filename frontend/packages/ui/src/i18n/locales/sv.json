@@ -530,6 +530,9 @@
           "3": {
             "text": "Hjälp mig skriva ett professionellt mejl till min chef om löneförhöjning"
           }
+        },
+        "start": {
+          "text": "Förklara för mig"
         }
       },
       "decide": {
@@ -544,6 +547,9 @@
           "2": {
             "text": "Välj en supportkategori för den här förfrågan: fakturering, teknik eller konto."
           }
+        },
+        "start": {
+          "text": "Hjälp mig att välja mellan"
         }
       }
     },
@@ -625,6 +631,9 @@
           "3": {
             "text": "Generate a warm two-second transition whoosh for the app"
           }
+        },
+        "start": {
+          "text": "Gör ett kort ljud av"
         }
       },
       "speak": {
@@ -642,6 +651,9 @@
           "3": {
             "text": "Make this product tip a brief friendly voice clip"
           }
+        },
+        "start": {
+          "text": "Läs upp det här:"
         }
       }
     },
@@ -669,6 +681,9 @@
         "text": "Get company financials",
         "description": {
           "text": "Look up revenue, profit, balance-sheet data, and filing sources from SEC EDGAR."
+        },
+        "start": {
+          "text": "Hur mycket tjänade det här företaget förra året:"
         }
       },
       "search_trademarks": {
@@ -687,6 +702,9 @@
         "text": "Företagsägande",
         "description": {
           "text": "Slå upp vem som äger eller leder ett företag, eller vilka företag en person äger, i de officiella registren i Tyskland, Storbritannien och Frankrike."
+        },
+        "start": {
+          "text": "Vem leder det franska företaget"
         }
       }
     },
@@ -695,30 +713,45 @@
         "text": "Lista kalendrar",
         "description": {
           "text": "Lista kalendrar, tidszoner och åtkomstroller för ett anslutet konto."
+        },
+        "start": {
+          "text": "Vilken av mina kalendrar"
         }
       },
       "get_events": {
         "text": "Sök",
         "description": {
           "text": "Läs händelser, agendor, tillgänglighet och händelsedetaljer från en ansluten kalender."
+        },
+        "start": {
+          "text": "Vad står i min kalender den"
         }
       },
       "create_event": {
         "text": "Skapa händelse",
         "description": {
           "text": "Skapa en kalenderhändelse efter att du har godkänt de föreslagna detaljerna."
+        },
+        "start": {
+          "text": "Lägg in det här i min kalender:"
         }
       },
       "update_event": {
         "text": "Uppdatera händelse",
         "description": {
           "text": "Uppdatera en befintlig kalenderhändelse efter behörighetskontroller."
+        },
+        "start": {
+          "text": "Flytta den här händelsen i min kalender:"
         }
       },
       "delete_event": {
         "text": "Ta bort händelse",
         "description": {
           "text": "Ta endast bort kalenderhändelser efter uttrycklig tillåtelse eller en tillåten automatiseringsregel."
+        },
+        "start": {
+          "text": "Ta bort den här händelsen ur min kalender:"
         }
       }
     },
@@ -738,6 +771,9 @@
           "3": {
             "text": "Vilka är bästa praxis för felhantering i FastAPI?"
           }
+        },
+        "start": {
+          "text": "Titta i den aktuella dokumentationen hur man"
         }
       },
       "run": {
@@ -861,6 +897,9 @@
         },
         "cancelling": {
           "text": "Stoppar kodkörning..."
+        },
+        "start": {
+          "text": "Skriv och kör ett litet program som"
         }
       },
       "run_code": {
@@ -881,6 +920,9 @@
           "3": {
             "text": "Turn this website mockup into clean **HTML and CSS** I can inspect fullscreen."
           }
+        },
+        "start": {
+          "text": "Gör om min bild till en webbsida med"
         }
       },
       "preview_show": {
@@ -916,6 +958,9 @@
           "3": {
             "text": "Hitta populära Rust web server-repon."
           }
+        },
+        "start": {
+          "text": "Hitta ett projekt med öppen källkod för"
         }
       },
       "clean_repo": {
@@ -954,24 +999,36 @@
         "text": "Sök ikoner",
         "description": {
           "text": "Hitta SVG-ikoner med öppen källkod från Iconify-samlingar."
+        },
+        "start": {
+          "text": "Hitta ikoner för"
         }
       },
       "embroidery": {
         "text": "Broderi",
         "description": {
           "text": "Gör om en vektorgrafik till filer för broderimaskiner med förhandsvisning av stygnen."
+        },
+        "start": {
+          "text": "Gör en broderifil av min grafik för"
         }
       },
       "get_design": {
         "text": "Hämta design",
         "description": {
           "text": "Läser en Figma-design och ger struktur, stilar och kodöverlämning."
+        },
+        "start": {
+          "text": "Läs den här Figma-designen:"
         }
       },
       "author": {
         "text": "Skapa design",
         "description": {
           "text": "Skapa ett redigerbart flygblad, inlägg eller utkast."
+        },
+        "start": {
+          "text": "Designa ett flygblad för"
         }
       }
     },
@@ -1013,6 +1070,9 @@
         },
         "pricing_note": {
           "text": "En vanlig evenemangssökning kostar omkring 15–25 krediter: 10 krediter för webbsökningen plus de tokens som Mercury 3 använder för att läsa upp till fem offentliga sidor. En sökning som bara besvaras av ett officiellt konferensschema kostar 1 kredit. Sökningar som misslyckas eller inte hittar något är gratis."
+        },
+        "start": {
+          "text": "Hitta ett föredrag om"
         }
       }
     },
@@ -1021,6 +1081,9 @@
         "text": "Check accounts",
         "description": {
           "text": "Read connected accounts and CSV statements to summarize balances, spending, and projections."
+        },
+        "start": {
+          "text": "Hur mycket har jag i månaden lagt på"
         }
       }
     },
@@ -1192,6 +1255,9 @@
           "3": {
             "text": "Generera en mysig läshörna med varm belysning och bokhyllor"
           }
+        },
+        "start": {
+          "text": "Gör en bild av"
         }
       },
       "generate_draft": {
@@ -1209,6 +1275,9 @@
           "3": {
             "text": "Gör ett utkast av en enkel illustration av ett träd i fyra årstider"
           }
+        },
+        "start": {
+          "text": "Skissa snabbt en bild av"
         }
       },
       "vectorize": {
@@ -1226,6 +1295,9 @@
           "3": {
             "text": "Konvertera den här PNG-ikonen till SVG så att den ser skarp ut i alla storlekar"
           }
+        },
+        "start": {
+          "text": "Gör om min bild till en vektorfil för"
         }
       },
       "modify": {
@@ -1243,12 +1315,18 @@
           "3": {
             "text": "Beskär det här fotot till en kvadrat runt fyren och gör färgerna lite varmare"
           }
+        },
+        "start": {
+          "text": "Ändra min bild så här:"
         }
       },
       "search": {
         "text": "Sök",
         "description": {
           "text": "Sök efter bilder med text eller hitta liknande bilder."
+        },
+        "start": {
+          "text": "Hitta bilder på"
         }
       }
     },
@@ -1260,11 +1338,14 @@
         },
         "how_to_use": {
           "1": {
-            "text": "Find climate policy jobs in Berlin posted this month."
+            "text": "Hitta jobb inom klimatpolitik i Stockholm som publicerats den här månaden."
           },
           "2": {
             "text": "Find software engineering jobs in Stockholm that work on clean energy."
           }
+        },
+        "start": {
+          "text": "Hitta lediga jobb i Sverige som"
         }
       }
     },
@@ -1285,6 +1366,16 @@
             "text": "Visa olästa e-postmeddelanden från idag"
           }
         }
+      },
+      "read_thread": {
+        "start": {
+          "text": "Hitta mejlet om"
+        }
+      },
+      "create_draft": {
+        "start": {
+          "text": "Skriv ett mejlutkast till"
+        }
       }
     },
     "maps": {
@@ -1303,6 +1394,9 @@
           "3": {
             "text": "Hitta apotek som har öppet nu nära mig"
           }
+        },
+        "start": {
+          "text": "Hitta ställen nära mig för"
         }
       }
     },
@@ -1322,6 +1416,9 @@
           "3": {
             "text": "Vad är integralen av 1/(1 + x²)?"
           }
+        },
+        "start": {
+          "text": "Räkna ut"
         }
       }
     },
@@ -1344,6 +1441,9 @@
         "text": "Generate",
         "description": {
           "text": "Create songs, instrumentals, loops, and background music."
+        },
+        "start": {
+          "text": "Gör en låt om"
         }
       }
     },
@@ -1363,6 +1463,9 @@
           "3": {
             "text": "Vad hände idag i teknikbranschen?"
           }
+        },
+        "start": {
+          "text": "Vad är senaste nytt om"
         }
       }
     },
@@ -1382,6 +1485,9 @@
           "3": {
             "text": "Visa mig glutenfria dessertidéer"
           }
+        },
+        "start": {
+          "text": "Vad kan jag laga med"
         }
       }
     },
@@ -1403,7 +1509,10 @@
       "view": {
         "text": "PDF",
         "skill_name": {
-          "text": "Visa"
+          "text": "Visa",
+          "start": {
+            "text": "Titta på min PDF och förklara bilden på sidan"
+          }
         },
         "description": {
           "text": "Uppladdad PDF"
@@ -1451,6 +1560,9 @@
           "3": {
             "text": "Läs introduktionskapitlet i PDF:en"
           }
+        },
+        "start": {
+          "text": "Läs min PDF och berätta"
         }
       },
       "search": {
@@ -1471,6 +1583,9 @@
           "3": {
             "text": "Sök efter alla referenser till \"budget\" i denna rapport"
           }
+        },
+        "start": {
+          "text": "Hitta i min PDF stället om"
         }
       }
     },
@@ -1674,12 +1789,18 @@
         "text": "Hämta inlägg",
         "description": {
           "text": "Hämta nya inlägg och kommentarer från en social mediesida."
+        },
+        "start": {
+          "text": "Visa mig de senaste inläggen från"
         }
       },
       "search": {
         "text": "Sök",
         "description": {
           "text": "Sök efter nya inlägg i sociala medier om ett ämne."
+        },
+        "start": {
+          "text": "Vad skriver folk på nätet om"
         }
       }
     },
@@ -1760,6 +1881,9 @@
         },
         "pricing_note": {
           "text": "Genererade klipp: 35 (360p), 105 (720p), 160 (1080p) eller 315 (4K) krediter per sekund. Komponerade videor: de tokens som skrivmodellen använder plus 10 krediter per påbörjad renderingsminut. Ändringar debiteras bara för det de lägger till. Ingen debitering sker om ingen video levereras. Ljud i komponerade videor: 2 krediter per sekund berättarröst, 15 krediter per sekund ljudeffekt och 120 krediter per musikspår; bara klipp som nyskapats för en version debiteras."
+        },
+        "start": {
+          "text": "Gör en kort video av"
         }
       },
       "create": {
@@ -1822,14 +1946,17 @@
         },
         "how_to_use": {
           "1": {
-            "text": "Hämta transkriptionen av denna YouTube-video: https://youtube.com/watch?v=..."
+            "text": "**Hämta transkriptionen** av det här föredraget på media.ccc.de"
           },
           "2": {
-            "text": "Transkribera denna föreläsning och markera nyckelpunkterna"
+            "text": "**Sammanfatta** det här föredraget på media.ccc.de i fem punkter"
           },
           "3": {
-            "text": "Hämta transkriptionen och sammanfatta vad de sa om klimatförändringarna"
+            "text": "Hämta transkriptionen av det här föredraget på media.ccc.de och **hitta** vad som sades om klimatförändringar"
           }
+        },
+        "start": {
+          "text": "Sammanfatta det här föredraget från media.ccc.de:"
         }
       },
       "search": {
@@ -1847,6 +1974,29 @@
           "3": {
             "text": "Hitta matlagningsvideor för hemgjord pasta"
           }
+        },
+        "start": {
+          "text": "Hitta en video som visar hur man"
+        }
+      }
+    },
+    "weather": {
+      "forecast": {
+        "text": "Prognos",
+        "description": {
+          "text": "Få dagliga och timvisa väderprognoser."
+        },
+        "start": {
+          "text": "Hur är vädret i"
+        }
+      },
+      "rain_radar": {
+        "text": "Rain radar",
+        "description": {
+          "text": "Show nearby rain radar with an interactive timeline."
+        },
+        "start": {
+          "text": "När regnar det i"
         }
       }
     },
@@ -1866,12 +2016,15 @@
           "3": {
             "text": "Sök efter hälsosamma måltidsidéer för nybörjare"
           }
+        },
+        "start": {
+          "text": "Sök på nätet efter"
         }
       },
       "read": {
         "text": "Läsa",
         "description": {
-          "text": "Bläddra på webbplatser, forska ämnen."
+          "text": "Läs en webbsida och svara utifrån den."
         },
         "how_to_use": {
           "1": {
@@ -1883,6 +2036,9 @@
           "3": {
             "text": "Läs Wikipedia-sidan om Romarriket och ge mig de viktigaste fakta"
           }
+        },
+        "start": {
+          "text": "Läs den här webbsidan och berätta vad som står:"
         }
       },
       "browse": {
@@ -1952,13 +2108,13 @@
     "business": {
       "text": "Business",
       "description": {
-        "text": "Research companies and public business data."
+        "text": "Slå upp företag och deras siffror."
       }
     },
     "calendar": {
       "text": "Kalender",
       "description": {
-        "text": "Anslut din kalender så att mates kan läsa, skapa, uppdatera och ta bort händelser med din tillåtelse."
+        "text": "Läs och planera dina händelser."
       }
     },
     "social_media": {
@@ -1984,7 +2140,7 @@
     "web": {
       "text": "Internet",
       "description": {
-        "text": "Bläddra på webbplatser, forska ämnen."
+        "text": "Sök på webben och läs sidor."
       },
       "skills": {
         "search": {
@@ -2010,7 +2166,7 @@
     "audio": {
       "text": "Ljud",
       "description": {
-        "text": "Spela in röstanteckningar och få transkriberingar."
+        "text": "Skapa tal och ljud från text."
       }
     },
     "videos": {
@@ -2064,7 +2220,7 @@
     "images": {
       "text": "Bilder",
       "description": {
-        "text": "Generera bilder från textbeskrivningar."
+        "text": "Hitta, skapa och ändra bilder."
       },
       "skills": {
         "generate": {
@@ -2180,7 +2336,7 @@
     "events": {
       "text": "Evenemang",
       "description": {
-        "text": "Behåll sparad evenemangsinformation."
+        "text": "Hitta meetups, föredrag och konserter."
       },
       "search": {
         "text": "Sök",
@@ -2300,7 +2456,7 @@
     "jobs": {
       "text": "Jobb",
       "description": {
-        "text": "Få karriärinsikter och jobbråd."
+        "text": "Hitta lediga jobb."
       }
     },
     "pdf": {
@@ -9608,6 +9764,11 @@
       "microphone_blocked": {
         "text": "Mikrofon blockerad - aktivera den i webbläsarinställningarna"
       }
+    },
+    "starter": {
+      "finish_sentence": {
+        "text": "Skriv klart meningen, eller tryck på mikrofonen och säg den."
+      }
     }
   },
   "example_chats": {
@@ -9824,25 +9985,28 @@
         "text": "Jag är i Berlin Mitte ikväll och behöver en restaurang där jag kan jobba i en timme. Kan du hitta ställen i närheten som faktiskt har luftkonditionering och gratis Wi-Fi, och vara tydlig med vad som är verifierat respektive okänt?"
       },
       "message_2": {
-        "text": "[!](embed:3f0be98b-77d2-4616-9523-89d1a0277ceb)\n\n[!](embed:e92237bd-e2e8-445a-9adb-cb1a0d595e6a)\n\nAtt hitta ett ställe i Berlin Mitte som garanterar **både** luftkonditionering och gratis Wi-Fi kan vara knepigt, eftersom offentliga dataset (som OpenStreetMap) och vanliga kartplattformar ofta listar Wi-Fi och inomhusklimat som **okänt** snarare än officiellt verifierat. \n\nHär är några populära ställen i Mitte där folk ofta arbetar eller studerar. Låt oss titta närmare på vad som är verifierat kontra vad som är okänt för dessa platser:\n\n### 1. [St. Oberholz](embed:st-oberholz-gBh)\n* **Plats:** Rosenthaler Str. 72A\n* **Verifierat:** Öppetstatus, centralt läge känt som ett landmärke för distansarbete/caféer i Berlin, och öppet sent (till kl. 21:00).\n* **Okänt / Overifierat:** Status för luftkonditionering är inte officiellt bekräftad i kartmetadata, och även om gratis Wi-Fi traditionellt förväntas här, kan enskilda nätverkspolicyer eller stabilitet variera.\n\n### 2. [19grams Alex – Coffee Roastery](embed:19grams-alex-coffee-DAf)\n* **Plats:** Karl-Liebknecht-Str. 13\n* **Verifierat:** Specialkafferosteri av hög kvalitet precis vid Alexanderplatz, öppet till kl. 17:00 / 18:00.\n* **Okänt / Overifierat:** Tillgång till luftkonditionering och Wi-Fi är obekräftat i officiella taggar för platsen.\n\n### 3. [Coffee Fellows (Rosa-Luxemburg-Straße)](embed:coffee-fellows-06g)\n* **Plats:** Rosa-Luxemburg-Straße 2\n* **Verifierat:** Kedjekafé som ofta erbjuder Wi-Fi till kunder och sittplatser inomhus; öppet till kl. 20:30.\n* **Okänt / Overifierat:** Förekomst av luftkonditionering är obekräftad, och kedjans policyer för Wi-Fi-åtkomst kan ibland begränsa användning av bärbara datorer eller ha tidsbegränsningar.\n\n***\n\n### Vad du bör överväga härnäst:\nEftersom realtidsstatus för luftkonditionering sällan garanteras på kaféer i Berlin (många äldre byggnader förlitar sig på fläktar eller öppna fönster snarare än central luftkonditionering), vill du titta på dedikerade coworking-ställen i närheten som garanterar luftkonditionering och pålitligt höghastighetsinternet?\n\n```embeds_map_view\ntitle: Kartlagda resultat\nembeds: st-oberholz-gBh, 19grams-alex-coffee-DAf, coffee-fellows-06g\n```"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"52f201e5-4b65-4881-84a7-70f29b329284\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"d40e77ef-6041-4dde-ac30-f9df5c8b5343\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"650161e3-5abd-4b55-bf5a-6659ce6300c9\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"fc559720-1c9a-4fe5-a803-3bce13bef550\",\"app_id\":\"web\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"f7637ca5-9a1f-46f2-a4bd-9b5bfd897cea\",\"app_id\":\"web\",\"skill_id\":\"search\"}\n```\n\nFinding an independent restaurant in [Berlin](wiki:Berlin) [Mitte](wiki:Mitte_(locality)) that combines late evening hours, confirmed air conditioning, and verified free Wi-Fi is challenging, as most local laptop-friendly spots close early and rarely specify AC.\n\nMitte cafes and work spots\n\n### What is verified vs. unknown\n\n* **Opening hours tonight:** Most independent cafés known for remote work—such as [St. Oberholz](embed:st-oberholz-lH4) (closes 8:00 PM), [Cappuccino Grand Café](embed:cappuccino-grand-caf-C1g), and [LAP COFFEE](embed:lap-coffee-PVg)—close between 5:00 PM and 8:00 PM. They are **not open late night**.\n* **Air conditioning:** **Unknown / unverified** across standard independent restaurants in the area. Air conditioning is generally rare in pre-war Mitte buildings.\n* **Wi-Fi:** [St. Oberholz](embed:st-oberholz-lH4) is established as a hybrid coworking café with reliable Wi-Fi, but standard dinner restaurants in Mitte generally do not guarantee public Wi-Fi or laptop-friendly policies during evening dining service.\n\n### Recommended alternative for tonight\n\nIf you need a workspace later in the evening with both climate control and internet access, head to a **hotel lobby lounge or hotel restaurant** around [Alexanderplatz](wiki:Alexanderplatz) or Friedrichstraße (such as a major international hotel bar). These venues consistently provide confirmed Wi-Fi, modern air conditioning/heating, and late seating suitable for working with a laptop.\n\n```embeds_results_view\ntitle: Mapped results\nsources: maps-search-650161\nhighlight: st-oberholz-lH4, cappuccino-grand-caf-C1g, lap-coffee-PVg\n```"
+      },
+      "message_2_thinking": {
+        "text": "**Locating Berlin Mitte workspaces**\n\nI am narrowing down suitable dining spots in Mitte that offer reliable climate control and connectivity for your brief work session. I am carefully distinguishing between verified amenities and unconfirmed details so you can make an informed choice for tonight.\n\n**Filtering Berlin restaurant amenities**\n\nI am now executing a targeted geospatial query to identify Mitte eateries, applying strict filters for free Wi-Fi and air conditioning. I must evaluate how effectively OpenStreetMap tags these features in Germany, weighing whether to relax certain constraints if initial verified results prove too sparse.\n\n**Investigating missing German amenity data**\n\nI am realizing that the lack of air conditioning and internet access data across Berlin locations stems from regional OSM tagging practices. Since contributors rarely map these specific amenities in Germany, the enrichment pipeline consistently returns unavailable statuses, pointing to a geographical data gap I need to account for.\n\n**Locating Berlin Mitte cafés**\n\nI am mapping out suitable café options in Berlin Mitte for tonight's workspace needs, filtering specifically for reliable Wi-Fi and climate control. I will cross-reference verified amenities against uncertain details to ensure a productive hour-long session in the city center.\n\n**Filtering late evening operating hours**\n\nI realize most mapped options close by late afternoon, rendering them useless for tonight. St. Oberholz remains the sole viable contender despite unknown air conditioning and Wi-Fi metadata, prompting me to weigh its historical laptop-friendly reputation against these persistent data gaps.\n\n**Evaluating hotel lobby alternatives**\n\nRealizing standard cafés close early, I am pivoting toward hotel lobbies and modern chains around Alexanderplatz and Friedrichstraße. These venues offer the crucial late-night access, reliable Wi-Fi, and modern climate control that traditional Berlin establishments simply lack.\n\n**Embedding valid location results**\n\nI am now structuring the final recommendations by integrating verified hotel venues like Motel One into a compact results view, ensuring the user gets precise, late-night workspace options with confirmed amenities despite lingering metadata gaps."
       },
       "follow_up_1": {
-        "text": "Sök efter coworking-ställen i närheten med verifierad luftkonditionering"
+        "text": "Search for hotel lobbies in Berlin Mitte with Wi-Fi"
       },
       "follow_up_2": {
-        "text": "Vilka är några bra coworking-ställen i Berlin Mitte?"
+        "text": "Explain why air conditioning is rare in Berlin restaurants"
       },
       "follow_up_3": {
-        "text": "Hitta verifierade coworking-ställen i Berlin Mitte"
+        "text": "Find quiet hotel bars in Friedrichstrasse for working"
       },
       "follow_up_4": {
-        "text": "Känner du till några coworking-ställen i Berlin Mitte?"
+        "text": "List laptop friendly hotel lounges in Mitte"
       },
       "follow_up_5": {
-        "text": "Visa mig verifierade coworking-ställen i Berlin Mitte"
+        "text": "Search for late night cafes near Alexanderplatz"
       },
       "follow_up_6": {
-        "text": "Kan du rekommendera coworking-ställen i Berlin Mitte?"
+        "text": "Compare working in cafes versus hotel lobbies"
       }
     },
     "berlin_morning_bike_forecast": {
@@ -9856,25 +10020,25 @@
         "text": "@skill:weather:forecast Hur ser väderprognosen ut för Berlin i morgon bitti, och bör jag cykla till Tempelhofer Feld? Håll svaret kortfattat."
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"app_skill_use\", \"embed_id\": \"324eba33-3622-409c-b401-183f95d6183e\", \"app_id\": \"weather\", \"skill_id\": \"forecast\", \"query\": \"Berlin weather forecast\", \"provider\": \"Deutscher Wetterdienst (DWD) + Open-Meteo\", \"location\": \"Berlin\"}\n```\n\nI morgon bitti i [Berlin](wiki:Berlin) (fredag 19 juni 2026) kommer vädret att vara torrt och växlande molnighet, med temperaturer som börjar runt 18–20 °C och stiger snabbt mot en toppnotering på 32 °C.\n\n**Bör du cykla till [Tempelhofer Feld](wiki:Tempelhofer_Feld)?**\nJa, det är en utmärkt idé! Förhållandena är idealiska för cykling:\n*   **Torrt:** Inget regn väntas (4 % sannolikhet).\n*   **Lugnt:** Vindhastigheterna är svaga (ca 11 km/h).\n*   **Morgonfönster:** Att cykla på morgonen rekommenderas starkt för att undvika eftermiddagens värmetopp på 32 °C, särskilt eftersom flygfältet erbjuder väldigt lite skugga.\n\n**Vad är din plan för resten av dagen?**\n*   Vill du hitta en [ölträdgård](wiki:Beer_garden) eller ett kafé nära Tempelhof för att svalka dig efteråt?\n*   Behöver du en mer detaljerad [timprognos](/#settings/apps/weather) för att tajma din tur perfekt?"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5856ea76-d41f-4f6a-b07e-b15e96906ccd\",\"app_id\":\"weather\",\"skill_id\":\"forecast\"}\n```\n\nTomorrow (Sunday, December 27) in [Berlin](wiki:Berlin), the weather will be mostly dry but overcast, with morning temperatures hovering around **5°C to 7°C** and maximum daytime highs reaching **8.4°C**. Rain risk is low (around 15% probability and 0 mm expected precipitation).\n\n**Biking to [Tempelhofer Feld](wiki:Tempelhofer_Feld):**\nYou can definitely go, but keep wind and temperature in mind:\n- **Wind & exposure:** Sustained winds will reach around 18–19 km/h with gusts up to **41 km/h**. Because the former airfield is completely open and flat, headwinds and crosswinds will feel noticeable and chillier than on sheltered city streets.\n- **Gear:** Dress in warm, wind-resistant layers, gloves, and ear protection. If you don't mind cold breezes, it will be a crisp, dry morning ride."
       },
       "follow_up_1": {
-        "text": "Sök efter cykelvänliga kaféer nära Tempelhofer Feld"
+        "text": "Search for rainy day activities in Berlin"
       },
       "follow_up_2": {
-        "text": "Vilka är några platser man inte får missa på Tempelhofer Feld?"
+        "text": "Compare cycling through parks versus city streets"
       },
       "follow_up_3": {
-        "text": "Hitta timprognosen för vädret i Berlin i morgon"
+        "text": "Check the hourly weather forecast for Berlin"
       },
       "follow_up_4": {
-        "text": "Hur bör jag förbereda mig för att cykla i Berlins sommarvärme?"
+        "text": "List essential winter cycling gear for cold winds"
       },
       "follow_up_5": {
-        "text": "Visa mig de bästa cykelvägarna till Tempelhofer Feld"
+        "text": "Find indoor fitness studios near Tempelhofer Feld"
       },
       "follow_up_6": {
-        "text": "Händer det några evenemang på Tempelhofer Feld i morgon?"
+        "text": "Explain how open flat areas amplify wind gusts"
       }
     },
     "berlin_weather_bike_commute": {
@@ -10370,25 +10534,28 @@
         "text": "Hitta SVG-ikoner med öppen källkod för hem och inställningar från stilrena UI-ikonuppsättningar för ett dashboard-sidofält. Inkludera ikonnamn, samlingar och licenser."
       },
       "message_2": {
-        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"d89f7daf-2f5e-4ca9-aa05-3871914d93b8\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"e95be2ea-c388-4bab-adeb-b06a8db98153\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"754b1718-0b62-4236-a605-1d1e1dc6883b\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"c7102976-dc67-48f3-9406-824fb9959068\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\nHär är rena SVG-ikonalternativ med öppen källkod som passar för en sidopanel i en instrumentpanel, organiserade efter samling med deras licenser och förhandsvisningar:\n\n---\n\n### 1. Tabler Icons (Ren kontur / linjeestetik)\n\n**Licens:** MIT  \n**Skapare:** Paweł Kuna  \n**Samling:** Tabler Icons  \n\n* **Konturstil (Rekommenderas för standardnavigering i sidopanelen):**\n  * **Hem:** `tabler:home`  \n    [!](embed:home-qsF)\n  * **Inställningar:** `tabler:settings`  \n    [!](embed:settings-cwz)\n\n* **Fylld stil (Idealisk för aktivt eller markerat läge):**\n  * **Hem:** `tabler:home-filled`  \n    [!](embed:home-filled-DZ8)\n  * **Inställningar:** `tabler:settings-filled`  \n    [!](embed:settings-filled-ZtD)\n\n---\n\n### 2. Material Symbols Light (Förfinad, modern geometrisk)\n\n**Licens:** Apache 2.0  \n**Skapare:** Google  \n**Samling:** Material Symbols Light  \n\n* **Konturstil:**\n  * **Hem:** `material-symbols-light:home-outline`  \n    [!](embed:home-outline-yJt)\n  * **Inställningar:** `material-symbols-light:settings-outline`  \n    [!](embed:settings-outline-nOD)\n\n* **Rundad konturstil (Mjukare hörn):**\n  * **Hem:** `material-symbols-light:home-outline-rounded`  \n    [!](embed:home-outline-rounded-joT)\n  * **Inställningar:** `material-symbols-light:settings-outline-rounded`  \n    [!](embed:settings-outline-rounded-fX5)\n\n---\n\n### 3. Material Symbols (Standardvikt)\n\n**Licens:** Apache 2.0  \n**Skapare:** Google  \n**Samling:** Material Symbols  \n\n* **Konturstil:**\n  * **Hem:** `material-symbols:home-outline`  \n    [!](embed:home-outline-IoS)\n  * **Inställningar:** `material-symbols:settings-outline`  \n    [!](embed:settings-outline-t5y)\n\n* **Fylld stil:**\n  * **Hem:** `material-symbols:home`  \n    [!](embed:home-99u)\n  * **Inställningar:** `material-symbols:settings`  \n    [!](embed:settings-2Pu)\n\n---\n\n### Sammanfattningstabell\n\n```json\n{\"type\": \"sheet\", \"embed_id\": \"a332ffe9-78e3-437b-926d-8c432bb8df51\"}\n```\n\nBåde MIT och Apache 2.0 är tillåtande licenser för öppen källkod som tillåter kommersiell och personlig användning i instrumentpaneler och webbapplikationer.\n\n[!](embed:home-JeT)\n[!](embed:settings-DM2)"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"9b5b7641-1d24-47b5-970a-499c3c178896\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"1189fd5d-4f73-480b-bd26-da8ae2e0ceab\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"57b2edea-c16d-4684-8149-99b10d43602a\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5df51bad-c100-466e-a127-45db5a32e959\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\nHere are matching pairs of open-source SVG icons from two clean icon collections suitable for a dashboard sidebar:\n\n### 1. Tabler Icons\nA stroke-based, 24×24 grid design that provides uniform line weight across sidebar items.\n\n* **Collection**: Tabler Icons (by Paweł Kuna)\n* **License**: [MIT License](wiki:MIT_License) (`MIT`)\n* **Home**: `tabler:home`\n* **Settings**: `tabler:settings`\n\n[!](embed:home-hwE)\n[!](embed:settings-0z0)\n\n### 2. Material Symbols (Rounded Outline)\nA geometric style with soft rounded corners that fits modern dashboard interfaces.\n\n* **Collection**: Material Symbols (by Google)\n* **License**: [Apache License](wiki:Apache_License) 2.0 (`Apache-2.0`)\n* **Home**: `material-symbols:home-outline-rounded`\n* **Settings**: `material-symbols:settings-outline-rounded`\n\n[!](embed:home-outline-rounded-vqL)\n[!](embed:settings-outline-rounded-BzT)\n\n```json\n{\"type\": \"sheet\", \"embed_id\": \"082b469d-6923-44a2-9f39-baaee0dea179\"}\n```\n\n[!](embed:home-7Ve)\n[!](embed:home-4a8)\n[!](embed:settings-Lwb)"
+      },
+      "message_2_thinking": {
+        "text": "**Searching available icon search tools**\n\nI am now examining the `design-search_icons` tool schema to figure out how to query for open-source home and settings icons. I need to identify the correct parameters to retrieve names, collections, and licenses from clean UI icon sets for your dashboard sidebar.\n\n**Querying permissive icon options**\n\nI have parsed the tool schema and prepared a single batched request targeting permissive home and settings icons. By combining these queries into one payload, I will efficiently retrieve clean UI options to populate your dashboard sidebar with properly licensed visual assets.\n\n**Expanding Icon Library Selection**\n\nI am now broadening my search beyond Google's Material sets to incorporate popular alternatives like Lucide, Heroicons, Tabler, and Feather. This ensures I can curate a diverse and robust selection of UI icons tailored to your specific design preferences.\n\n**Cataloging available icon assets**\n\nI am compiling the primary icon set, focusing on Tabler Icons under the MIT license. I've mapped out specific outline and filled variants for home and settings, recording their exact identifiers and corresponding embed codes to streamline the upcoming UI asset integration process.\n\n**Expanding icon inventory options**\n\nI am now integrating Material Symbols into the asset catalog, capturing various rounded and sharp outline styles for home and settings alongside their specific embed codes. This broadens our stylistic range, ensuring we have flexible alternatives that adhere to the Apache 2.0 license standards for the upcoming interface design phase.\n\n**Formulating final icon presentation**\n\nI am aligning the exact embed references and canonical metadata while ensuring large preview cards render as carousels. I am now structuring the response to cleanly compare the two selected open-source icon styles for the dashboard sidebar, maintaining strict accuracy without exposing raw IDs.\n\n**Formatting final icon recommendations**\n\nI am structuring the final response to present the selected Tabler and Material Symbols icon pairs clearly. I am incorporating the requested markdown formatting rules, inline links, and specific embed references to ensure the dashboard sidebar icons render as functional interactive cards.\n\n**Refining markdown layout compliance**\n\nI am verifying that every large card embed sits strictly on its own line without adjacent text. I am reviewing the license details for Tabler and Material Symbols to guarantee all formatting adheres to our strict structural requirements before final output."
       },
       "follow_up_1": {
-        "text": "Sök efter SVG-ikoner för användarprofil och aviseringar"
+        "text": "Search for user and profile SVG icons in Lucide"
       },
       "follow_up_2": {
-        "text": "Jämför linjetjocklek mellan Tabler och Material Symbols"
+        "text": "Compare the stroke weight and visual style of both icon sets"
       },
       "follow_up_3": {
-        "text": "Sök efter ikonuppsättningar för analys och diagram"
+        "text": "Search for notification bell SVG icons in Bootstrap Icons"
       },
       "follow_up_4": {
-        "text": "Lista bästa praxis för att organisera SVG-ikoner i React-projekt"
+        "text": "Explain how to integrate these SVG icons into a React project"
       },
       "follow_up_5": {
-        "text": "Sök efter navigeringsikoner för pilar och vinklar"
+        "text": "Search for analytics and chart SVG icons in Heroicons"
       },
       "follow_up_6": {
-        "text": "Förklara hur man optimerar SVG-filer för webbprestanda"
+        "text": "List best practices for organizing SVG icon components in a frontend app"
       }
     },
     "email_verification_sequence_diagram": {
@@ -10956,25 +11123,28 @@
         "text": "Min kökskran har droppat i tre dagar. Kan du skriva ett vänligt mejl till en rörmokare och fråga om tillgänglighet och en uppskattad reparationskostnad? Inkludera min e-post, [EMAIL_1_com], och mitt telefonnummer, [PHONE_1_123], så att de kan kontakta mig."
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"mail\", \"embed_id\": \"f5b9420e-f3cb-4457-9385-27edeacc96fb\"}\n```\n\n***\n\n**Förslag på nästa steg:**\n1. Vill du skapa en [påminnelse](/#settings/apps/reminder) om att kolla efter svar, eller stänga av huvudkranen tillfälligt om droppandet förvärras?\n2. Om du planerar att titta på det själv medan du väntar kan jag guida dig genom att inspektera insatsen eller packningen."
+        "text": "Here is a draft you can send to your plumber:\n\n```json\n{\"type\": \"mail\", \"embed_id\": \"d5e39434-c161-45d2-964b-bbf75ea3f5fc\"}\n```\n\nBefore sending, be sure to fill in the plumber's name or business name, their email address, and your name. If you know the brand or type of faucet (such as single-handle mixer or traditional dual taps), mentioning it or attaching a clear photo can help them give a more accurate quote up front."
+      },
+      "message_2_thinking": {
+        "text": "**Drafting the plumber inquiry**\n\nI am shaping the outreach by addressing the three-day kitchen tap leak directly. I am focusing on securing their schedule and an upfront cost estimate while keeping the tone warm and approachable for a professional.\n\n**Evaluating the drafting tool protocols**\n\nI am weighing whether the user's request requires the specific Gmail creation tool or simply a standard text-based draft formatted for output. Reviewing the tool constraints carefully, I must ensure I adhere strictly to the directives regarding plain text formatting and explicit authorization before invoking external actions.\n\n**Applying specific output protocols**\n\nI am deciding to present the plumbing email directly within a standard text block rather than an external draft, noting the strict constraints regarding user data privacy and the conditional rules for utilizing external integrations.\n\n**Integrating exact placeholder constraints**\n\nI am finalizing the email draft by ensuring the placeholders are preserved precisely as specified. I am aligning the contact details with the required formatting while maintaining a natural, polite tone for the plumbing service request."
       },
       "follow_up_1": {
-        "text": "Ställ in en påminnelse om att följa upp med rörmokaren om jag inte har hört något inom två dagar"
+        "text": "Search for local plumbers in my area"
       },
       "follow_up_2": {
-        "text": "Fråga rörmokaren om en ungefärlig tidsuppskattning för reparationen"
+        "text": "Explain what common causes lead to a dripping tap"
       },
       "follow_up_3": {
-        "text": "Kolla recensioner av lokala rörmokare innan jag väljer vem jag ska ringa"
+        "text": "Schedule a reminder to follow up with the plumber"
       },
       "follow_up_4": {
-        "text": "Bekräfta om droppandet kan orsaka vattenskador om det ignoreras"
+        "text": "List questions I should ask the plumber before they arrive"
       },
       "follow_up_5": {
-        "text": "Jämför priser för jourhavande rörmokare i mitt område"
+        "text": "Search for videos on fixing a dripping tap"
       },
       "follow_up_6": {
-        "text": "Skriv ner rörmokarens svar för framtida referens"
+        "text": "Compare the cost of repairing versus replacing a kitchen faucet"
       }
     },
     "product_launch_synth_loop": {
@@ -11055,28 +11225,31 @@
         "text": "Se hur OpenMates gör om en skärmbild av ett priskort till en fristående inline HTML-kodembed med visuell QA-metadata."
       },
       "message_1": {
-        "text": "Gör om den här skärmbilden till en fristående inline HTML-kodembed. Matcha skärmbilden noggrant och håll allt self-contained.\n[!](embed:simple-card-input-png-fcfe81c4-5baa-4580-afa07b)"
+        "text": "Please turn this screenshot into a standalone inline HTML code embed. Match the screenshot closely and keep it self-contained.\n[!](embed:simple-card-input-png-1226a9a7-b812-42b4-fc725c)"
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"app_skill_use\", \"embed_id\": \"9e8e6efb-61e2-4eec-bf44-42f5db72ac09\", \"app_id\": \"code\", \"skill_id\": \"image_to_html\"}\n```\n\nJag genererar nu den fristående HTML-kodembedden baserat på din skärmbild.\n\n```json\n{\"type\": \"code\", \"embed_id\": \"395f8816-7e0b-4753-8058-f1f5c49d0482\", \"app_id\": \"code\", \"skill_id\": \"image_to_html\", \"language\": \"html\"}\n```\n\nJag lade till den färdiga HTML:en som en kodförhandsvisning nedan, så att du kan öppna den i helskärm och granska det självständiga kortet."
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"ac0e1863-5a85-414c-8913-4c002d1a63f9\",\"app_id\":\"code\",\"skill_id\":\"image_to_html\"}\n```\n\nHere is the standalone HTML converted from your screenshot:\n\n[!](embed:code-image-to-html-ac0e18)\n\nThis embed contains the self-contained HTML and CSS matching the card layout, input fields, and styling from the provided image."
+      },
+      "message_2_thinking": {
+        "text": "**Integrating generated code output**\n\nI am now processing the returned embed reference to seamlessly integrate the generated HTML code directly into the response, ensuring the visual asset is accurately rendered and properly aligned with the overarching user requirements."
       },
       "follow_up_1": {
-        "text": "Kör den här HTML-koden för att se hur den fungerar"
+        "text": "Run this code in an interactive sandbox to test it"
       },
       "follow_up_2": {
-        "text": "Förklara hur jag anpassar färgerna i det här kortet"
+        "text": "Explain how the CSS layout and flexbox were structured"
       },
       "follow_up_3": {
-        "text": "Hitta liknande HTML-kortdesigner som inspiration"
+        "text": "Search GitHub repositories for similar card layout templates"
       },
       "follow_up_4": {
-        "text": "Visa hur jag lägger till interaktiva element"
+        "text": "List suggestions for making the HTML code responsive on mobile screens"
       },
       "follow_up_5": {
-        "text": "Generera en matchande mobilversion av det här kortet"
+        "text": "Get documentation for modern CSS styling and flexbox properties"
       },
       "follow_up_6": {
-        "text": "Lär mig principerna för responsiv design"
+        "text": "Help me customize the color scheme and fonts of this component"
       }
     },
     "svelte_runes_docs": {
@@ -11168,25 +11341,28 @@
         "text": "Rekommendationer på vegetariska recept? Jag har fortfarande spenat, morötter, paprika och kikärtor i kylen."
       },
       "message_2": {
-        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"fc9bde68-0bdb-4f14-bda2-2335c21e792b\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\nMed **spenat, morötter, paprika och kikärtor** har du en bra grund för goda, fiberrika vegetariska måltider. \n\nHär är tre olika kulinariska inriktningar beroende på vilken typ av rätt du är sugen på:\n\n---\n\n### 1. Fräscht & krispigt: Hackad sallad i thailändsk stil\nOm du vill ha något snabbt, lätt och krispigt kan du blanda finhackad rå paprika, morötter och spenat med kikärtor i en syrlig [jordnöts-](wiki:Peanut) och limedressing.\n\n[!](embed:thai-chopped-spinach-Gfw)\n\n---\n\n### 2. Matiga biffar: Krispiga kikärts- och grönsaksfritters\nOm du vill ha något varmt i lagom stora bitar (perfekt i wraps, pitabröd eller tillsammans med en yoghurtdipp), mosa kikärtorna och vänd ner finhackade morötter, paprika och förvälld spenat.\n\n[!](embed:chickpea-fritters-with-qY9)\n\n---\n\n### 3. Snabbt vardagsalternativ: Varm kikärts- och grönsakscurry i panna\nOm du vill ha en allt-i-ett-rätt med basvaror från skafferiet (som kokosmjölk på burk eller krossade tomater):\n1. **Fräs smakgivarna:** Hetta upp olivolja i en panna och stek tärnad lök, finhackad vitlök och ingefära tills det doftar gott.\n2. **Tillsätt de fasta grönsakerna:** Skär morötterna och paprikan i munsbitsstora bitar. Blanda ner dem tillsammans med mald spiskummin, [gurkmeja](wiki:Turmeric) och en nypa chilipulver eller curry.\n3. **Sjud:** Tillsätt dina sköljda kikärtor tillsammans med ett par deciliter grönsaksbuljong eller kokosmjölk. Lägg på ett lock och sjud i 10–12 minuter tills morötterna är mjuka.\n4. **Låt spenaten mjukna:** Rör ner den färska spenaten precis på slutet i 1–2 minuter tills den är klarstark grön och har mjuknat. Avsluta med en skvätt citronsaft.\n\n---\n\n```interactive_question\n{\n  \"type\": \"choice\",\n  \"id\": \"recipe_preference\",\n  \"multiple\": false,\n  \"question\": \"Vilken matlagningsstil föredrar du idag?\",\n  \"options\": [\n    { \"id\": \"salad\", \"text\": \"Fräsch och krispig hackad sallad\", \"embed_ids\": [\"thai-chopped-spinach-Gfw\"] },\n    { \"id\": \"fritters\", \"text\": \"Krispiga stekta fritters eller biffar\", \"embed_ids\": [\"chickpea-fritters-with-qY9\"] },\n    { \"id\": \"curry\", \"text\": \"Varm curry eller gryta i panna\" }\n  ]\n}\n```"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"3bd4bb9b-bfdf-4400-b04d-a1a79c9ae70d\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5712d2e1-55a5-4996-a06f-6d360df8d3d9\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\nWith chickpeas, spinach, carrots, and bell peppers, you have the ideal foundation for either a vibrant cold salad or a quick, comforting warm skillet meal. \n\n[!](embed:thai-chopped-spinach-3OA)\n[!](embed:chickpea-salad-recipe-4B1)\n\n### Warm One-Pan Skillet Idea\nIf you prefer a hot dinner rather than a salad, sauté them together into a 15-minute Mediterranean or spiced curry hash:\n\n1. **Stagger the vegetables**: Dice carrots finely and cook them first in olive oil for 3–4 minutes, as dense root vegetables take longest to soften.\n2. **Add the peppers & aromatics**: Toss in chopped bell peppers along with garlic and spices—[cumin](wiki:Cumin), smoked paprika, or curry powder work beautifully.\n3. **Warm the chickpeas**: Add rinsed chickpeas so they absorb the toasted spices and develop slightly crisp edges.\n4. **Wilt the spinach last**: Turn off the heat and fold in fresh spinach, letting the residual skillet steam gently wilt the leaves in under 60 seconds without turning them mushy. Finish with fresh lemon juice or a dollop of yogurt."
+      },
+      "message_2_thinking": {
+        "text": "**Identifying matching vegetarian recipes**\n\nI am currently searching my recipe database, leveraging specific ingredient criteria to curate optimal vegetarian dishes featuring spinach, carrots, bell peppers, and chickpeas, ensuring the suggestions align with the user's culinary preferences.\n\n**Curating optimal chickpea salad recipes**\n\nI am now reviewing our selected chickpea recipe cards, analyzing the pasta salad, classic salad, and Thai chopped spinach variations to ensure we highlight the best culinary options for your request.\n\n**Synthesizing warm vegetarian dish options**\n\nRecognizing the user's fridge staples of spinach, carrots, bell peppers, and chickpeas, I am expanding beyond cold salads to evaluate warm skillet meals and curries, ensuring I properly format the recipe preview cards using the exact embedded references provided.\n\n**Structuring final recipe recommendations**\n\nI am organizing the top matching salad cards into a carousel and drafting a concise warm skillet alternative. By keeping the response focused and adhering to length guidelines, I will present these tailored culinary options clearly for your review.\n\n**Formatting tailored culinary recommendations**\n\nI am finalizing the response by leading with versatile options for the user's ingredients, embedding the precise recipe cards, and outlining a quick warm skillet method with professional cooking tips to ensure tender carrots and perfectly wilted spinach."
       },
       "follow_up_1": {
-        "text": "Sök efter mer detaljerade instruktioner och fullständiga mått för ingredienserna till curryn i stekpanna"
+        "text": "Search for more chickpea curry recipes"
       },
       "follow_up_2": {
-        "text": "Förklara hur man förbereder och förvarar överblivna kikärtsbiffar för matlådor"
+        "text": "Explain how to season roasted chickpeas"
       },
       "follow_up_3": {
-        "text": "Sök efter recept på vegansk yoghurtdipp som passar bra till kikärtsbiffar"
+        "text": "Search for Mediterranean salad dressings"
       },
       "follow_up_4": {
-        "text": "Lista enkla kryddersättningar om jag saknar currypulver till stekpannerätten"
+        "text": "List alternative spices for this skillet"
       },
       "follow_up_5": {
-        "text": "Sök efter alternativa dressingrecept med tahini till den thailändska hackade salladen"
+        "text": "Find instructions to roast bell peppers"
       },
       "follow_up_6": {
-        "text": "Jämför protein- och fiberinnehållet i dessa tre vegetariska receptalternativ"
+        "text": "Describe healthy dressing options for salads"
       }
     },
     "vital_farms_sec_financials": {
@@ -11843,10 +12019,10 @@
   },
   "guest_onboarding": {
     "landing_intro_headline_line1": {
-      "text": "Ditt AI-team"
+      "text": "AI som visar dig"
     },
     "landing_intro_headline_line2": {
-      "text": "för att få saker gjorda"
+      "text": "sitt arbete"
     },
     "landing_intro_request_document": {
       "text": "Skriv ett dokument"
@@ -14520,10 +14696,10 @@
         "text": "OpenMates"
       },
       "description": {
-        "text": "AI-lagkamrater för vardagliga uppgifter och lärande. Planera resor, diskutera nyheter, bygg projekt - och mer. Med användarintressen och integritet framför allt annat."
+        "text": "AI som visar dig sitt arbete. För vardag, lärande och arbete. Integritet först."
       },
       "keywords": {
-        "text": "AI,artificiell intelligens,lagkamrater,digital,virtuell assistent,automatisering,produktivitet,integritet,säkerhet"
+        "text": "AI,artificiell intelligens,digital,virtuell assistent,automatisering,produktivitet,integritet,säkerhet"
       },
       "author": {
         "text": "OpenMates Team"
@@ -14582,7 +14758,7 @@
     },
     "for_all_of_us": {
       "title": {
-        "text": "OpenMates | Digitala lagkamrater för oss alla"
+        "text": "OpenMates | AI som visar dig sitt arbete"
       }
     },
     "for_developers": {

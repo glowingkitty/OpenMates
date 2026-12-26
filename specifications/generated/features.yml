@@ -4,13 +4,13 @@ schema_version: 2
 source: specifications/features.yml
 results_as_of: '2026-11-16'
 summary:
-  features: 139
-  enabled_on_prod: 123
-  enabled_on_dev: 126
+  features: 140
+  enabled_on_prod: 124
+  enabled_on_dev: 127
   status_by_surface:
     web:
       live: 4
-      partial: 23
+      partial: 24
       failing: 54
       not_run: 21
       implemented: 18
@@ -23,7 +23,7 @@ summary:
       implemented: 39
       in_progress: 7
       planned: 5
-      not_planned: 28
+      not_planned: 29
     watchos:
       tested: 7
       partial: 3
@@ -38,14 +38,14 @@ summary:
       in_progress: 3
       planned: 2
       unverified: 1
-      not_planned: 38
+      not_planned: 39
     tui:
       live: 2
       failing: 13
       not_run: 3
       implemented: 57
       in_progress: 9
-      not_planned: 55
+      not_planned: 56
     rest_api:
       live: 5
       tested: 2
@@ -54,18 +54,18 @@ summary:
       not_run: 35
       implemented: 15
       unverified: 1
-      not_planned: 28
+      not_planned: 29
     sdk_npm:
       partial: 3
       not_run: 20
       implemented: 50
-      not_planned: 66
+      not_planned: 67
     sdk_pypi:
       partial: 3
       not_run: 18
       implemented: 42
       in_progress: 9
-      not_planned: 67
+      not_planned: 68
 unmapped:
   specifications: []
   apps: []
@@ -6594,11 +6594,138 @@ features:
       - frontend/apps/web_app/tests/website-public-routes.spec.ts
       - frontend/apps/web_app/tests/website-redirects.spec.ts
       key_unit_tests:
+      - frontend/apps/web_app/src/lib/docs/legalPage.test.ts
       - frontend/apps/web_app/src/lib/landingOrigins.test.ts
       - frontend/packages/ui/src/demo_chats/__tests__/defaultGuestExampleChats.test.ts
       - frontend/packages/ui/src/demo_chats/__tests__/landingExampleCatalog.test.ts
       - frontend/packages/ui/src/services/__tests__/landingComposerDeepLink.test.ts
-      unit_test_files: 4
+      unit_test_files: 5
+    apple:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+      platforms:
+      - ios
+      - ipados
+      - macos
+    cli:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    tui:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    rest_api:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    sdk_npm:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+    sdk_pypi:
+      status: not_planned
+      source: intent
+      intent: not_planned
+      assertions:
+        passing: 0
+        failing: 0
+        not_run: 0
+        missing: 0
+        counted: 0
+      key_tests: []
+      e2e_tests: []
+      key_unit_tests: []
+      unit_test_files: 0
+- id: online-docs
+  name: Online Documentation
+  kind: core
+  description: Short pages about using OpenMates, how it works, developing with it and running an own server, with a directory
+    of all apps and skills.
+  specifications:
+  - id: feature.online-docs
+    status: draft
+    path: specifications/features/online-docs
+  apps: []
+  product_features: []
+  release: unreleased
+  flags:
+    ids: []
+    dev: no_flag
+    prod: no_flag
+  assertions: 9
+  surfaces:
+    web:
+      status: partial
+      source: tests
+      intent: implemented
+      assertions:
+        passing: 1
+        failing: 0
+        not_run: 7
+        missing: 1
+        counted: 9
+      key_tests: []
+      evidence: docs/pages.yml, frontend/apps/web_app/src/routes/docs
+      e2e_tests:
+      - frontend/apps/web_app/tests/components/docs-pages.spec.ts
+      - frontend/apps/web_app/tests/docs-links.spec.ts
+      - frontend/apps/web_app/tests/page-load-performance.spec.ts
+      - frontend/apps/web_app/tests/skill-message-starter.spec.ts
+      key_unit_tests:
+      - frontend/apps/web_app/src/lib/docs/directory.test.ts
+      unit_test_files: 1
     apple:
       status: not_planned
       source: intent
@@ -8484,7 +8611,7 @@ features:
       - frontend/packages/ui/src/components/enter_message/handlers/sendHandlers.lifecycle.test.ts
       - frontend/packages/ui/src/stores/__tests__/personalDataStore.test.ts
       - frontend/packages/ui/src/components/enter_message/services/__tests__/embedContentRedaction.test.ts
-      unit_test_files: 28
+      unit_test_files: 29
     apple:
       status: partial
       source: tests

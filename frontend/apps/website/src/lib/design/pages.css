@@ -176,22 +176,26 @@
 .om-page .legal-document td { text-align:left; vertical-align:top; padding:12px 10px; border-bottom:1px solid var(--line); }
 .om-page .legal-document th,
 .om-page .legal-document td:last-child { overflow-wrap:normal; word-break:normal; hyphens:none; }
+.om-page .legal-document .hic { display:grid; place-items:center; flex:none; width:40px; height:40px; border-radius:50%; background:var(--btn); color:var(--bl); }
+.om-page .legal-document .hic svg { width:21px; height:21px; }
+.om-page .legal-contents { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,300px),1fr)); gap:10px; margin-top:32px; }
+.om-page .legal-contents a { display:flex; align-items:center; gap:12px; min-height:60px; padding:10px 16px 10px 10px; border-radius:30px; background:var(--card); box-shadow:0 0 0 1px var(--line); color:var(--ink); font-weight:600; font-size:16px; line-height:1.3; text-decoration:none; }
+.om-page .legal-document section { margin-top:24px; padding:28px 30px 32px; border-radius:30px; background:var(--card); box-shadow:0 0 0 1px var(--line); scroll-margin-top:16px; }
+.om-page .legal-document section>.hic { margin-bottom:14px; }
+.om-page .legal-document section>h2 { margin-top:0; }
+.om-page .legal-document section>h3 { margin-top:30px; }
 @media(max-width:730px) {
-  .om-page .legal-document table { table-layout:fixed; font-size:12.5px; hyphens:auto; }
-  .om-page .legal-document th,
-  .om-page .legal-document td { padding:9px 3px; }
-  .om-page .legal-document th { font-size:11px; overflow-wrap:normal; hyphens:none; }
-  .om-page .legal-document th:first-child,
-  .om-page .legal-document th:last-child { width:24%; }
-  .om-page .legal-document th:nth-child(2) { width:25%; }
-  .om-page .legal-document th:nth-child(3) { width:27%; }
-  .om-page .legal-document td:last-child { overflow-wrap:normal; word-break:normal; hyphens:none; }
-}
-@media(max-width:369px) {
-  .om-page .legal-document th,
-  .om-page .legal-document td { padding:9px 2px; }
-  .om-page .legal-document th { font-size:10px; }
-  .om-page .legal-document td:last-child { font-size:11px; }
+  .om-page .legal-document section { padding:22px 20px 26px; border-radius:26px; }
+  .om-page .legal-document table,
+  .om-page .legal-document tbody,
+  .om-page .legal-document tr,
+  .om-page .legal-document td { display:block; width:100%; }
+  /* The names of the columns stand in each cell; here they remain for screen readers. */
+  .om-page .legal-document thead { display:block; height:4px; overflow:hidden; opacity:0; }
+  .om-page .legal-document th { padding:0; border:0; font-size:1px; line-height:1; }
+  .om-page .legal-document tr { padding:14px 0; border-bottom:1px solid var(--line); }
+  .om-page .legal-document td { padding:5px 0; border:0; font-size:16px; }
+  .om-page .legal-document td::before { content:attr(data-label); display:block; color:var(--mut); font-size:13.5px; font-weight:600; }
 }
 .om-page .site-footer .in { column-gap:16px; }
 .om-page .site-footer nav { column-gap:20px; }

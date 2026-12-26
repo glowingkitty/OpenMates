@@ -25,50 +25,50 @@ title:
 description:
   context: Main description of OpenMates used in meta tags
   en: "Your agentic operating system for everyday tasks, learning & work. With user interests & privacy first."
-  de: "KI-Teamkollegen für alltägliche Aufgaben & Lernen. Plane Reisen, diskutiere Nachrichten, baue Projekte – und mehr. Mit Nutzerinteressen & Datenschutz über allem anderen."
-  zh: "AI团队伙伴，助您完成日常任务与学习。规划旅行、讨论新闻、建设项目——以及更多。将用户利益与隐私置于首位。"
-  es: "Compañeros de equipo de IA para tareas cotidianas y aprendizaje. Planifica viajes, discute noticias, construye proyectos - y más. Con los intereses del usuario y la privacidad por encima de todo."
-  fr: "Coéquipiers IA pour les tâches quotidiennes et l'apprentissage. Planifiez des voyages, discutez des actualités, construisez des projets - et plus encore. Avec les intérêts des utilisateurs et la confidentialité avant tout."
-  pt: "Companheiros de equipe de IA para tarefas cotidianas e aprendizado. Planeje viagens, discuta notícias, construa projetos - e mais. Com os interesses do usuário e a privacidade acima de tudo."
-  ru: "ИИ-напарники для повседневных задач и обучения. Планируйте поездки, обсуждайте новости, стройте проекты – и многое другое. Интересы пользователей и приватность – превыше всего."
-  ja: "日常のタスクと学習のためのAIチームメイト。旅行を計画し、ニュースを議論し、プロジェクトを構築 - その他多数。ユーザーの利益とプライバシーを何より優先。"
-  ko: "일상 업무와 학습을 위한 AI 팀원. 여행 계획, 뉴스 토론, 프로젝트 구축 - 그리고 더 많은 것. 사용자 이익과 개인정보 보호를 최우선으로."
-  it: "Compagni di squadra AI per attività quotidiane e apprendimento. Pianifica viaggi, discuti notizie, costruisci progetti - e altro ancora. Con gli interessi degli utenti e la privacy al di sopra di tutto."
-  tr: "Günlük görevler ve öğrenme için yapay zeka takım arkadaşları. Seyahat planla, haberleri tartış, projeler kur - ve daha fazlası. Kullanıcı çıkarları ve gizlilik her şeyin üzerinde."
-  vi: "Đồng đội AI cho các nhiệm vụ hàng ngày và học tập. Lập kế hoạch chuyến đi, thảo luận tin tức, xây dựng dự án - và nhiều hơn nữa. Với lợi ích người dùng và quyền riêng tư trên hết."
-  id: "Rekan tim AI untuk tugas sehari-hari dan pembelajaran. Rencanakan perjalanan, diskusikan berita, bangun proyek - dan lebih banyak lagi. Dengan kepentingan pengguna dan privasi di atas segalanya."
-  pl: "Asystenci AI dla codziennych zadań i nauki. Planuj podróże, dyskutuj o wiadomościach, buduj projekty - i wiele więcej. Z interesami użytkowników i prywatnością ponad wszystko."
-  nl: "AI-teamgenoten voor dagelijkse taken en leren. Plan reizen, bespreek nieuws, bouw projecten - en meer. Met gebruikersbelangen en privacy boven alles."
-  ar: "رفاق فريق الذكاء الاصطناعي للمهام اليومية والتعلم. خطط للرحلات، ناقش الأخبار، أنشئ المشاريع - والمزيد. مع اهتمامات المستخدم والخصوصية فوق كل شيء."
-  hi: "रोजमर्रा के कार्यों और सीखने के लिए AI टीम साथी। यात्राएं योजना बनाएं, खबरें चर्चा करें, परियोजनाएं बनाएं - और बहुत कुछ। उपयोगकर्ता की रुचियों और गोपनीयता को सर्वोपरि रखते हुए।"
-  th: "เพื่อนร่วมทีม AI สำหรับงานประจำวันและการเรียนรู้ วางแผนการเดินทาง พูดคุยเรื่องข่าว สร้างโปรเจกต์ - และอื่นๆ อีกมาก โดยให้ความสำคัญกับความสนใจของผู้ใช้และความเป็นส่วนตัวเป็นอันดับแรก"
-  cs: "AI spoluhráči pro každodenní úkoly a učení. Plánujte výlety, diskutujte o novinkách, stavějte projekty - a mnohem více. S zájmy uživatelů a soukromím na prvním místě."
-  sv: "AI-lagkamrater för vardagliga uppgifter och lärande. Planera resor, diskutera nyheter, bygg projekt - och mer. Med användarintressen och integritet framför allt annat."
-  he: "חברי צוות AI למשימות יומיומיות ולמידה. תכנן טיולים, דון בחדשות, בנה פרויקטים - ועוד. עם האינטרסים של המשתמש ופרטיות מעל הכל."
+  de: "KI, die dir ihre Arbeit zeigt. Für Alltag, Lernen und Arbeit. Privatsphäre zuerst."
+  zh: "向你展示工作过程的 AI。用于日常任务、学习和工作。隐私优先。"
+  es: "IA que te muestra su trabajo. Para el día a día, aprender y trabajar. La privacidad primero."
+  fr: "L'IA qui vous montre son travail. Pour le quotidien, l'apprentissage et le travail. La vie privée d'abord."
+  pt: "IA que mostra o seu trabalho. Para o dia a dia, aprender e trabalhar. Privacidade em primeiro lugar."
+  ru: "ИИ, который показывает свою работу. Для повседневных дел, учёбы и работы. Приватность прежде всего."
+  ja: "仕事の過程を見せるAI。日常のタスク、学習、仕事に。プライバシー最優先。"
+  ko: "작업 과정을 보여 주는 AI. 일상, 학습, 업무를 위해. 개인정보 보호가 먼저입니다."
+  it: "L'IA che ti mostra il suo lavoro. Per la vita quotidiana, lo studio e il lavoro. La privacy prima di tutto."
+  tr: "Yaptığı işi sana gösteren yapay zeka. Günlük işler, öğrenme ve çalışma için. Önce gizlilik."
+  vi: "AI cho bạn thấy công việc của nó. Cho việc hằng ngày, học tập và công việc. Quyền riêng tư là trên hết."
+  id: "AI yang menunjukkan pekerjaannya. Untuk tugas sehari-hari, belajar, dan bekerja. Privasi yang utama."
+  pl: "AI, która pokazuje ci swoją pracę. Na co dzień, do nauki i pracy. Prywatność przede wszystkim."
+  nl: "AI die je zijn werk laat zien. Voor elke dag, leren en werk. Privacy eerst."
+  ar: "ذكاء اصطناعي يريك عمله. للمهام اليومية والتعلم والعمل. الخصوصية أولاً."
+  hi: "AI जो आपको अपना काम दिखाता है। रोज़मर्रा के काम, सीखने और काम के लिए। गोपनीयता सबसे पहले।"
+  th: "AI ที่แสดงงานของมันให้คุณเห็น สำหรับงานประจำวัน การเรียนรู้ และการทำงาน ความเป็นส่วนตัวมาก่อน"
+  cs: "AI, která vám ukáže svou práci. Pro každý den, učení a práci. Soukromí na prvním místě."
+  sv: "AI som visar dig sitt arbete. För vardag, lärande och arbete. Integritet först."
+  he: "בינה מלאכותית שמראה לך את העבודה שלה. למשימות יומיומיות, ללמידה ולעבודה. הפרטיות קודם."
   verified_by_human: []
 keywords:
   context: Keywords for SEO, separated by commas
-  en: AI,artificial intelligence,team mates,digital,virtual assistant,automation,productivity,privacy,safety
-  de: KI,künstliche Intelligenz,Teamkollegen,digital,virtueller Assistent,Automatisierung,Produktivität,Datenschutz,Sicherheit
-  zh: 人工智能,AI,团队伙伴,数字,虚拟助手,自动化,生产力,隐私,安全
-  es: IA,inteligencia artificial,compañeros de equipo,digital,asistente virtual,automatización,productividad,privacidad,seguridad
-  fr: IA,intelligence artificielle,coéquipiers,numérique,assistant virtuel,automatisation,productivité,confidentialité,sécurité
-  pt: IA,inteligência artificial,companheiros de equipe,digital,assistente virtual,automação,produtividade,privacidade,segurança
-  ru: ИИ,искусственный интеллект,товарищи по команде,цифровой,виртуальный помощник,автоматизация,продуктивность,конфиденциальность,безопасность
-  ja: AI,人工知能,チームメイト,デジタル,バーチャルアシスタント,自動化,生産性,プライバシー,セキュリティ
-  ko: AI,인공지능,팀원,디지털,가상 비서,자동화,생산성,프라이버시,안전
-  it: AI,intelligenza artificiale,compagni di squadra,digitale,assistente virtuale,automazione,produttività,privacy,sicurezza
-  tr: AI,yapay zeka,takım arkadaşları,dijital,sanal asistan,otomasyon,verimlilik,gizlilik,güvenlik
-  vi: AI,trí tuệ nhân tạo,đồng đội,số,trợ lý ảo,tự động hóa,năng suất,quyền riêng tư,an toàn
-  id: AI,kecerdasan buatan,rekan tim,digital,asisten virtual,otomatisasi,produktivitas,privasi,keamanan
-  pl: AI,sztuczna inteligencja,zespół,cyfrowy,asystent wirtualny,automatyzacja,produktywność,prywatność,bezpieczeństwo
-  nl: AI,kunstmatige intelligentie,teamgenoten,digitaal,virtuele assistent,automatisering,productiviteit,privacy,veiligheid
-  ar: الذكاء الاصطناعي,الذكاء الاصطناعي,زملاء الفريق,رقمي,مساعد افتراضي,الأتمتة,الإنتاجية,الخصوصية,الأمان
-  hi: AI,कृत्रिम बुद्धिमत्ता,टीम साथी,डिजिटल,वर्चुअल सहायक,स्वचालन,उत्पादकता,गोपनीयता,सुरक्षा
-  th: AI,ปัญญาประดิษฐ์,เพื่อนร่วมทีม,ดิจิทัล,ผู้ช่วยเสมือน,ระบบอัตโนมัติ,ประสิทธิภาพ,ความเป็นส่วนตัว,ความปลอดภัย
-  cs: AI,umělá inteligence,spolupracovníci,digitální,virtuální asistent,automatizace,produktivita,soukromí,bezpečnost
-  sv: AI,artificiell intelligens,lagkamrater,digital,virtuell assistent,automatisering,produktivitet,integritet,säkerhet
-  he: AI,בינה מלאכותית,חברי צוות,דיגיטלי,עוזר וירטואלי,אוטומציה,פרודוקטיביות,פרטיות,בטיחות
+  en: AI,artificial intelligence,digital,virtual assistant,automation,productivity,privacy,safety
+  de: KI,künstliche Intelligenz,digital,virtueller Assistent,Automatisierung,Produktivität,Datenschutz,Sicherheit
+  zh: 人工智能,AI,数字,虚拟助手,自动化,生产力,隐私,安全
+  es: IA,inteligencia artificial,digital,asistente virtual,automatización,productividad,privacidad,seguridad
+  fr: IA,intelligence artificielle,numérique,assistant virtuel,automatisation,productivité,confidentialité,sécurité
+  pt: IA,inteligência artificial,digital,assistente virtual,automação,produtividade,privacidade,segurança
+  ru: ИИ,искусственный интеллект,цифровой,виртуальный помощник,автоматизация,продуктивность,конфиденциальность,безопасность
+  ja: AI,人工知能,デジタル,バーチャルアシスタント,自動化,生産性,プライバシー,セキュリティ
+  ko: AI,인공지능,디지털,가상 비서,자동화,생산성,프라이버시,안전
+  it: AI,intelligenza artificiale,digitale,assistente virtuale,automazione,produttività,privacy,sicurezza
+  tr: AI,yapay zeka,dijital,sanal asistan,otomasyon,verimlilik,gizlilik,güvenlik
+  vi: AI,trí tuệ nhân tạo,số,trợ lý ảo,tự động hóa,năng suất,quyền riêng tư,an toàn
+  id: AI,kecerdasan buatan,digital,asisten virtual,otomatisasi,produktivitas,privasi,keamanan
+  pl: AI,sztuczna inteligencja,cyfrowy,asystent wirtualny,automatyzacja,produktywność,prywatność,bezpieczeństwo
+  nl: AI,kunstmatige intelligentie,digitaal,virtuele assistent,automatisering,productiviteit,privacy,veiligheid
+  ar: الذكاء الاصطناعي,الذكاء الاصطناعي,رقمي,مساعد افتراضي,الأتمتة,الإنتاجية,الخصوصية,الأمان
+  hi: AI,कृत्रिम बुद्धिमत्ता,डिजिटल,वर्चुअल सहायक,स्वचालन,उत्पादकता,गोपनीयता,सुरक्षा
+  th: AI,ปัญญาประดิษฐ์,ดิจิทัล,ผู้ช่วยเสมือน,ระบบอัตโนมัติ,ประสิทธิภาพ,ความเป็นส่วนตัว,ความปลอดภัย
+  cs: AI,umělá inteligence,digitální,virtuální asistent,automatizace,produktivita,soukromí,bezpečnost
+  sv: AI,artificiell intelligens,digital,virtuell assistent,automatisering,produktivitet,integritet,säkerhet
+  he: AI,בינה מלאכותית,דיגיטלי,עוזר וירטואלי,אוטומציה,פרודוקטיביות,פרטיות,בטיחות
   verified_by_human: []
 author:
   context: Author meta tag

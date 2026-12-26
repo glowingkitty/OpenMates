@@ -530,6 +530,9 @@
           "3": {
             "text": "Help me **write** a professional email to my boss about a raise"
           }
+        },
+        "start": {
+          "text": "Explain to me"
         }
       },
       "decide": {
@@ -544,6 +547,9 @@
           "2": {
             "text": "Choose a support category for this request: billing, technical, or account."
           }
+        },
+        "start": {
+          "text": "Help me decide between"
         }
       }
     },
@@ -625,6 +631,9 @@
           "3": {
             "text": "Generate a warm two-second transition whoosh for the app"
           }
+        },
+        "start": {
+          "text": "Make a short sound of"
         }
       },
       "speak": {
@@ -642,6 +651,9 @@
           "3": {
             "text": "Make this product tip a brief friendly voice clip"
           }
+        },
+        "start": {
+          "text": "Read this out loud:"
         }
       }
     },
@@ -669,6 +681,9 @@
         "text": "Get company financials",
         "description": {
           "text": "Look up revenue, profit, balance-sheet data, and filing sources from SEC EDGAR."
+        },
+        "start": {
+          "text": "How much did this company earn last year:"
         }
       },
       "search_trademarks": {
@@ -687,6 +702,9 @@
         "text": "Company ownership",
         "description": {
           "text": "Look up who owns or runs a company, or which companies a person holds, in the official registers of Germany, the UK and France."
+        },
+        "start": {
+          "text": "Who runs the French company"
         }
       }
     },
@@ -695,30 +713,45 @@
         "text": "List Calendars",
         "description": {
           "text": "List calendars, timezones, and access roles in a connected account."
+        },
+        "start": {
+          "text": "Which of my calendars"
         }
       },
       "get_events": {
         "text": "Search",
         "description": {
           "text": "Read events, agendas, availability, and event details from a connected calendar."
+        },
+        "start": {
+          "text": "What is in my calendar on"
         }
       },
       "create_event": {
         "text": "Create Event",
         "description": {
           "text": "Create a calendar event after you approve the proposed details."
+        },
+        "start": {
+          "text": "Put this in my calendar:"
         }
       },
       "update_event": {
         "text": "Update Event",
         "description": {
           "text": "Update an existing calendar event after permission checks."
+        },
+        "start": {
+          "text": "Move this event in my calendar:"
         }
       },
       "delete_event": {
         "text": "Delete Event",
         "description": {
           "text": "Delete calendar events only after explicit permission or an allowed automation rule."
+        },
+        "start": {
+          "text": "Delete this event from my calendar:"
         }
       }
     },
@@ -738,6 +771,9 @@
           "3": {
             "text": "What are the **best practices** for error handling in FastAPI?"
           }
+        },
+        "start": {
+          "text": "Look in the current docs how to"
         }
       },
       "run": {
@@ -864,6 +900,9 @@
         },
         "automatic_compatible": {
           "text": "Automatic (compatible)"
+        },
+        "start": {
+          "text": "Write and run a small program that"
         }
       },
       "run_code": {
@@ -884,6 +923,9 @@
           "3": {
             "text": "Turn this website mockup into clean **HTML and CSS** I can inspect fullscreen."
           }
+        },
+        "start": {
+          "text": "Turn my picture into a web page with"
         }
       },
       "preview_show": {
@@ -919,6 +961,9 @@
           "3": {
             "text": "Find popular Rust web server repositories."
           }
+        },
+        "start": {
+          "text": "Find an open-source project for"
         }
       },
       "clean_repo": {
@@ -974,24 +1019,36 @@
         "text": "Search icons",
         "description": {
           "text": "Find open-source SVG icons from Iconify collections."
+        },
+        "start": {
+          "text": "Find icons for"
         }
       },
       "embroidery": {
         "text": "Embroidery",
         "description": {
           "text": "Turn a vector graphic into embroidery machine files with a stitch preview."
+        },
+        "start": {
+          "text": "Make an embroidery file from my graphic for"
         }
       },
       "get_design": {
         "text": "Get design",
         "description": {
           "text": "Read a Figma design and get structure, styles and a code handoff."
+        },
+        "start": {
+          "text": "Read this Figma design:"
         }
       },
       "author": {
         "text": "Create design",
         "description": {
           "text": "Create an editable flyer, post, or mockup."
+        },
+        "start": {
+          "text": "Design a flyer for"
         }
       }
     },
@@ -1033,6 +1090,9 @@
         },
         "pricing_note": {
           "text": "A typical event search costs about 15–25 credits: 10 credits for the web search plus the tokens Mercury 3 uses to read up to five public pages. A search answered only by an official conference schedule costs 1 credit. Searches that fail or find nothing are free."
+        },
+        "start": {
+          "text": "Find a talk about"
         }
       }
     },
@@ -1041,6 +1101,9 @@
         "text": "Check accounts",
         "description": {
           "text": "Read connected accounts and CSV statements to summarize balances, spending, and projections."
+        },
+        "start": {
+          "text": "How much did I spend this month on"
         }
       }
     },
@@ -1212,6 +1275,9 @@
           "3": {
             "text": "Generate a cozy reading nook with warm lighting and bookshelves"
           }
+        },
+        "start": {
+          "text": "Make a picture of"
         }
       },
       "generate_draft": {
@@ -1229,6 +1295,9 @@
           "3": {
             "text": "Draft a simple illustration of a tree in four seasons"
           }
+        },
+        "start": {
+          "text": "Quickly sketch a picture of"
         }
       },
       "vectorize": {
@@ -1246,6 +1315,9 @@
           "3": {
             "text": "Convert this PNG icon into SVG so it looks sharp at any size"
           }
+        },
+        "start": {
+          "text": "Turn my picture into a vector file for"
         }
       },
       "modify": {
@@ -1263,12 +1335,18 @@
           "3": {
             "text": "Crop this photo to a square around the lighthouse and make the colours a little warmer"
           }
+        },
+        "start": {
+          "text": "Change my picture like this:"
         }
       },
       "search": {
         "text": "Search",
         "description": {
           "text": "Search for images by text or find similar images."
+        },
+        "start": {
+          "text": "Find pictures of"
         }
       }
     },
@@ -1280,11 +1358,14 @@
         },
         "how_to_use": {
           "1": {
-            "text": "Find climate policy jobs in Berlin posted this month."
+            "text": "Find climate policy jobs in Stockholm posted this month."
           },
           "2": {
             "text": "Find software engineering jobs in Stockholm that work on clean energy."
           }
+        },
+        "start": {
+          "text": "Find open jobs in Sweden as"
         }
       }
     },
@@ -1310,12 +1391,18 @@
         "text": "Read Email Thread",
         "description": {
           "text": "Read a conversation from your connected Gmail account."
+        },
+        "start": {
+          "text": "Find the email about"
         }
       },
       "create_draft": {
         "text": "Create Email Draft",
         "description": {
           "text": "Save an email draft in your connected Gmail account. Nothing is sent."
+        },
+        "start": {
+          "text": "Draft an email to"
         }
       }
     },
@@ -1335,6 +1422,9 @@
           "3": {
             "text": "**Find** pharmacies open now near me"
           }
+        },
+        "start": {
+          "text": "Find places near me for"
         }
       }
     },
@@ -1354,6 +1444,9 @@
           "3": {
             "text": "What is the **integral** of 1/(1 + x²)?"
           }
+        },
+        "start": {
+          "text": "Calculate"
         }
       }
     },
@@ -1376,6 +1469,9 @@
         "text": "Generate",
         "description": {
           "text": "Create songs, instrumentals, loops, and background music."
+        },
+        "start": {
+          "text": "Make a song about"
         }
       }
     },
@@ -1395,6 +1491,9 @@
           "3": {
             "text": "What happened **today** in the tech industry?"
           }
+        },
+        "start": {
+          "text": "What is the latest news about"
         }
       }
     },
@@ -1414,6 +1513,9 @@
           "3": {
             "text": "Show me **gluten-free** pancakes with steps"
           }
+        },
+        "start": {
+          "text": "What can I cook with"
         }
       }
     },
@@ -1465,7 +1567,10 @@
       "view": {
         "text": "PDF",
         "skill_name": {
-          "text": "View"
+          "text": "View",
+          "start": {
+            "text": "Look at my PDF and explain the picture on page"
+          }
         },
         "description": {
           "text": "Uploaded PDF"
@@ -1513,6 +1618,9 @@
           "3": {
             "text": "Read the introduction chapter of the PDF"
           }
+        },
+        "start": {
+          "text": "Read my PDF and tell me"
         }
       },
       "search": {
@@ -1533,6 +1641,9 @@
           "3": {
             "text": "Search for all references to \"budget\" in this report"
           }
+        },
+        "start": {
+          "text": "Find in my PDF where it says"
         }
       }
     },
@@ -1760,12 +1871,18 @@
         "text": "Get posts",
         "description": {
           "text": "Fetch recent posts and comments from a social media page."
+        },
+        "start": {
+          "text": "Show me the latest posts of"
         }
       },
       "search": {
         "text": "Search",
         "description": {
           "text": "Search recent social media posts around a topic."
+        },
+        "start": {
+          "text": "What do people write online about"
         }
       }
     },
@@ -1846,6 +1963,9 @@
         },
         "pricing_note": {
           "text": "Generated clips: 35 (360p), 105 (720p), 160 (1080p) or 315 (4K) credits per second. Composed videos: the tokens the writing model uses plus 10 credits per minute of rendering, billed per second. Changes are charged only for what they add. You are not charged when no video is delivered. Sound in composed videos: 2 credits per second of narration, 15 credits per second of sound effect and 120 credits per music track; only clips newly made for a version are charged."
+        },
+        "start": {
+          "text": "Make a short video of"
         }
       },
       "create": {
@@ -1908,14 +2028,17 @@
         },
         "how_to_use": {
           "1": {
-            "text": "**Get the transcript** of this YouTube video: https://youtube.com/watch?v=..."
+            "text": "**Get the transcript** of this media.ccc.de talk"
           },
           "2": {
-            "text": "**Transcribe** this lecture and highlight the key points"
+            "text": "**Summarize** this media.ccc.de talk in five points"
           },
           "3": {
-            "text": "Get the transcript and **summarize** what they said about climate change"
+            "text": "Get the transcript of this media.ccc.de talk and **find** what was said about climate change"
           }
+        },
+        "start": {
+          "text": "Sum up this talk from media.ccc.de:"
         }
       },
       "search": {
@@ -1933,6 +2056,29 @@
           "3": {
             "text": "**Find** cooking videos for homemade pasta"
           }
+        },
+        "start": {
+          "text": "Find a video that shows how to"
+        }
+      }
+    },
+    "weather": {
+      "forecast": {
+        "text": "Get forecast",
+        "description": {
+          "text": "Get daily and hourly weather forecasts."
+        },
+        "start": {
+          "text": "What is the weather in"
+        }
+      },
+      "rain_radar": {
+        "text": "Rain radar",
+        "description": {
+          "text": "Show nearby rain radar with an interactive timeline."
+        },
+        "start": {
+          "text": "When does it rain in"
         }
       }
     },
@@ -1952,12 +2098,15 @@
           "3": {
             "text": "**Search** for healthy meal prep ideas for beginners"
           }
+        },
+        "start": {
+          "text": "Search the web for"
         }
       },
       "read": {
         "text": "Read",
         "description": {
-          "text": "Browse websites, research topics & more."
+          "text": "Read a web page and answer from it."
         },
         "how_to_use": {
           "1": {
@@ -1969,6 +2118,9 @@
           "3": {
             "text": "**Read** the Wikipedia page about the Roman Empire and give me key facts"
           }
+        },
+        "start": {
+          "text": "Read this web page and tell me what it says:"
         }
       },
       "browse": {
@@ -2334,13 +2486,13 @@
     "business": {
       "text": "Business",
       "description": {
-        "text": "Research companies and public business data."
+        "text": "Look up companies and their figures."
       }
     },
     "calendar": {
       "text": "Calendar",
       "description": {
-        "text": "Connect your calendar so mates can read, create, update, and delete events with your permission."
+        "text": "Read and plan your events."
       }
     },
     "social_media": {
@@ -2366,7 +2518,7 @@
     "web": {
       "text": "Web",
       "description": {
-        "text": "Browse websites, research topics & more."
+        "text": "Search the web and read pages."
       },
       "skills": {
         "search": {
@@ -2392,7 +2544,7 @@
     "audio": {
       "text": "Audio",
       "description": {
-        "text": "Record voice notes and get transcripts."
+        "text": "Make speech and sounds from text."
       }
     },
     "videos": {
@@ -2446,7 +2598,7 @@
     "images": {
       "text": "Images",
       "description": {
-        "text": "Generate images from text descriptions."
+        "text": "Find, make and change pictures."
       },
       "skills": {
         "generate": {
@@ -2568,7 +2720,7 @@
     "events": {
       "text": "Events",
       "description": {
-        "text": "Keep saved event information."
+        "text": "Find meetups, talks and concerts."
       },
       "search": {
         "text": "Search",
@@ -2688,7 +2840,7 @@
     "jobs": {
       "text": "Jobs",
       "description": {
-        "text": "Get career insights and job advice."
+        "text": "Find open positions."
       }
     },
     "pdf": {
@@ -12128,6 +12280,11 @@
       "microphone_blocked": {
         "text": "Microphone blocked - enable it in browser settings"
       }
+    },
+    "starter": {
+      "finish_sentence": {
+        "text": "Finish the sentence, or tap the microphone and say it."
+      }
     }
   },
   "example_chats": {
@@ -12344,25 +12501,28 @@
         "text": "I'm in Berlin Mitte tonight and need a restaurant where I can work for an hour. Can you find places nearby that actually have air conditioning and free Wi-Fi, and be clear about what is verified versus unknown?"
       },
       "message_2": {
-        "text": "[!](embed:3f0be98b-77d2-4616-9523-89d1a0277ceb)\n\n[!](embed:e92237bd-e2e8-445a-9adb-cb1a0d595e6a)\n\nFinding a spot in Berlin Mitte that guarantees **both** air conditioning and free Wi-Fi can be tricky, as public datasets (like OpenStreetMap) and standard mapping platforms often list Wi-Fi and indoor climate control as **unknown** rather than officially verified. \n\nHere are some popular spots in Mitte where people frequently work or study. Let's break down what is verified versus what is unknown for these locations:\n\n### 1. [St. Oberholz](embed:st-oberholz-gBh)\n* **Location:** Rosenthaler Str. 72A\n* **Verified:** Open status, central location known as a landmark Berlin remote work/café hub, and open late (until 9:00 PM).\n* **Unknown / Unverified:** Air conditioning status is not officially confirmed in map metadata, and while free Wi-Fi is traditionally expected here, individual network policies or stability can vary.\n\n### 2. [19grams Alex – Coffee Roastery](embed:19grams-alex-coffee-DAf)\n* **Location:** Karl-Liebknecht-Str. 13\n* **Verified:** High-quality specialty coffee roastery right near Alexanderplatz, operating until 5:00 PM / 6:00 PM.\n* **Unknown / Unverified:** Air conditioning and Wi-Fi availability are unconfirmed by official venue tags.\n\n### 3. [Coffee Fellows (Rosa-Luxemburg-Straße)](embed:coffee-fellows-06g)\n* **Location:** Rosa-Luxemburg-Straße 2\n* **Verified:** Chain café format that often provides customer Wi-Fi and indoor seating; open until 8:30 PM.\n* **Unknown / Unverified:** AC presence is unconfirmed, and chain Wi-Fi access policies can sometimes restrict laptop use or time limits.\n\n***\n\n### What you should consider next:\nSince real-time AC status is rarely guaranteed in Berlin cafés (many older buildings rely on fans or open windows rather than central AC), would you like to check out dedicated coworking spaces nearby that guarantee air conditioning and reliable high-speed internet?\n\n```embeds_map_view\ntitle: Mapped results\nembeds: st-oberholz-gBh, 19grams-alex-coffee-DAf, coffee-fellows-06g\n```"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"52f201e5-4b65-4881-84a7-70f29b329284\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"d40e77ef-6041-4dde-ac30-f9df5c8b5343\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"650161e3-5abd-4b55-bf5a-6659ce6300c9\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"fc559720-1c9a-4fe5-a803-3bce13bef550\",\"app_id\":\"web\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"f7637ca5-9a1f-46f2-a4bd-9b5bfd897cea\",\"app_id\":\"web\",\"skill_id\":\"search\"}\n```\n\nFinding an independent restaurant in [Berlin](wiki:Berlin) [Mitte](wiki:Mitte_(locality)) that combines late evening hours, confirmed air conditioning, and verified free Wi-Fi is challenging, as most local laptop-friendly spots close early and rarely specify AC.\n\nMitte cafes and work spots\n\n### What is verified vs. unknown\n\n* **Opening hours tonight:** Most independent cafés known for remote work—such as [St. Oberholz](embed:st-oberholz-lH4) (closes 8:00 PM), [Cappuccino Grand Café](embed:cappuccino-grand-caf-C1g), and [LAP COFFEE](embed:lap-coffee-PVg)—close between 5:00 PM and 8:00 PM. They are **not open late night**.\n* **Air conditioning:** **Unknown / unverified** across standard independent restaurants in the area. Air conditioning is generally rare in pre-war Mitte buildings.\n* **Wi-Fi:** [St. Oberholz](embed:st-oberholz-lH4) is established as a hybrid coworking café with reliable Wi-Fi, but standard dinner restaurants in Mitte generally do not guarantee public Wi-Fi or laptop-friendly policies during evening dining service.\n\n### Recommended alternative for tonight\n\nIf you need a workspace later in the evening with both climate control and internet access, head to a **hotel lobby lounge or hotel restaurant** around [Alexanderplatz](wiki:Alexanderplatz) or Friedrichstraße (such as a major international hotel bar). These venues consistently provide confirmed Wi-Fi, modern air conditioning/heating, and late seating suitable for working with a laptop.\n\n```embeds_results_view\ntitle: Mapped results\nsources: maps-search-650161\nhighlight: st-oberholz-lH4, cappuccino-grand-caf-C1g, lap-coffee-PVg\n```"
+      },
+      "message_2_thinking": {
+        "text": "**Locating Berlin Mitte workspaces**\n\nI am narrowing down suitable dining spots in Mitte that offer reliable climate control and connectivity for your brief work session. I am carefully distinguishing between verified amenities and unconfirmed details so you can make an informed choice for tonight.\n\n**Filtering Berlin restaurant amenities**\n\nI am now executing a targeted geospatial query to identify Mitte eateries, applying strict filters for free Wi-Fi and air conditioning. I must evaluate how effectively OpenStreetMap tags these features in Germany, weighing whether to relax certain constraints if initial verified results prove too sparse.\n\n**Investigating missing German amenity data**\n\nI am realizing that the lack of air conditioning and internet access data across Berlin locations stems from regional OSM tagging practices. Since contributors rarely map these specific amenities in Germany, the enrichment pipeline consistently returns unavailable statuses, pointing to a geographical data gap I need to account for.\n\n**Locating Berlin Mitte cafés**\n\nI am mapping out suitable café options in Berlin Mitte for tonight's workspace needs, filtering specifically for reliable Wi-Fi and climate control. I will cross-reference verified amenities against uncertain details to ensure a productive hour-long session in the city center.\n\n**Filtering late evening operating hours**\n\nI realize most mapped options close by late afternoon, rendering them useless for tonight. St. Oberholz remains the sole viable contender despite unknown air conditioning and Wi-Fi metadata, prompting me to weigh its historical laptop-friendly reputation against these persistent data gaps.\n\n**Evaluating hotel lobby alternatives**\n\nRealizing standard cafés close early, I am pivoting toward hotel lobbies and modern chains around Alexanderplatz and Friedrichstraße. These venues offer the crucial late-night access, reliable Wi-Fi, and modern climate control that traditional Berlin establishments simply lack.\n\n**Embedding valid location results**\n\nI am now structuring the final recommendations by integrating verified hotel venues like Motel One into a compact results view, ensuring the user gets precise, late-night workspace options with confirmed amenities despite lingering metadata gaps."
       },
       "follow_up_1": {
-        "text": "Search for coworking spaces nearby with verified air conditioning"
+        "text": "Search for hotel lobbies in Berlin Mitte with Wi-Fi"
       },
       "follow_up_2": {
-        "text": "What are some good coworking spaces in Berlin Mitte"
+        "text": "Explain why air conditioning is rare in Berlin restaurants"
       },
       "follow_up_3": {
-        "text": "Find verified coworking spaces in Berlin Mitte"
+        "text": "Find quiet hotel bars in Friedrichstrasse for working"
       },
       "follow_up_4": {
-        "text": "Do you know any coworking spaces in Berlin Mitte"
+        "text": "List laptop friendly hotel lounges in Mitte"
       },
       "follow_up_5": {
-        "text": "Show me verified coworking spaces in Berlin Mitte"
+        "text": "Search for late night cafes near Alexanderplatz"
       },
       "follow_up_6": {
-        "text": "Can you recommend coworking spaces in Berlin Mitte"
+        "text": "Compare working in cafes versus hotel lobbies"
       }
     },
     "berlin_morning_bike_forecast": {
@@ -12376,25 +12536,25 @@
         "text": "@skill:weather:forecast What's the weather forecast for Berlin tomorrow morning, and should I bike to Tempelhofer Feld? Keep the answer concise."
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"app_skill_use\", \"embed_id\": \"324eba33-3622-409c-b401-183f95d6183e\", \"app_id\": \"weather\", \"skill_id\": \"forecast\", \"query\": \"Berlin weather forecast\", \"provider\": \"Deutscher Wetterdienst (DWD) + Open-Meteo\", \"location\": \"Berlin\"}\n```\n\nTomorrow morning in [Berlin](wiki:Berlin) (Friday, June 19, 2026), the weather will be dry and partly cloudy, with temperatures starting around 18–20°C and rising quickly toward a high of 32°C.\n\n**Should you bike to [Tempelhofer Feld](wiki:Tempelhofer_Feld)?**\nYes, it's a great idea! Conditions are ideal for biking:\n*   **Dry:** No rain expected (4% probability).\n*   **Calm:** Wind speeds are light (approx. 11 km/h).\n*   **Morning Window:** Biking in the morning is highly recommended to avoid the afternoon heat peak of 32°C, especially since the airfield offers very little shade.\n\n**What's your plan for the rest of the day?**\n*   Would you like to find a [beer garden](wiki:Beer_garden) or cafe near Tempelhof to cool off afterward?\n*   Do you need a more detailed [hourly forecast](/#settings/apps/weather) to time your ride perfectly?"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5856ea76-d41f-4f6a-b07e-b15e96906ccd\",\"app_id\":\"weather\",\"skill_id\":\"forecast\"}\n```\n\nTomorrow (Sunday, December 27) in [Berlin](wiki:Berlin), the weather will be mostly dry but overcast, with morning temperatures hovering around **5°C to 7°C** and maximum daytime highs reaching **8.4°C**. Rain risk is low (around 15% probability and 0 mm expected precipitation).\n\n**Biking to [Tempelhofer Feld](wiki:Tempelhofer_Feld):**\nYou can definitely go, but keep wind and temperature in mind:\n- **Wind & exposure:** Sustained winds will reach around 18–19 km/h with gusts up to **41 km/h**. Because the former airfield is completely open and flat, headwinds and crosswinds will feel noticeable and chillier than on sheltered city streets.\n- **Gear:** Dress in warm, wind-resistant layers, gloves, and ear protection. If you don't mind cold breezes, it will be a crisp, dry morning ride."
       },
       "follow_up_1": {
-        "text": "Search for bike-friendly cafes near Tempelhofer Feld"
+        "text": "Search for rainy day activities in Berlin"
       },
       "follow_up_2": {
-        "text": "What are some must-see spots at Tempelhofer Feld?"
+        "text": "Compare cycling through parks versus city streets"
       },
       "follow_up_3": {
-        "text": "Find the hourly weather forecast for Berlin tomorrow"
+        "text": "Check the hourly weather forecast for Berlin"
       },
       "follow_up_4": {
-        "text": "How should I prepare for biking in Berlin's summer heat?"
+        "text": "List essential winter cycling gear for cold winds"
       },
       "follow_up_5": {
-        "text": "Show me the best cycling routes to Tempelhofer Feld"
+        "text": "Find indoor fitness studios near Tempelhofer Feld"
       },
       "follow_up_6": {
-        "text": "Are there any events happening at Tempelhofer Feld tomorrow?"
+        "text": "Explain how open flat areas amplify wind gusts"
       }
     },
     "berlin_weather_bike_commute": {
@@ -12890,25 +13050,28 @@
         "text": "Find open-source SVG home and settings icons from clean UI icon sets for a dashboard sidebar. Include the icon names, collections, and licenses."
       },
       "message_2": {
-        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"d89f7daf-2f5e-4ca9-aa05-3871914d93b8\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"e95be2ea-c388-4bab-adeb-b06a8db98153\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"754b1718-0b62-4236-a605-1d1e1dc6883b\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"c7102976-dc67-48f3-9406-824fb9959068\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\nHere are clean, open-source SVG icon options suitable for a dashboard sidebar, organized by collection with their licenses and previews:\n\n---\n\n### 1. Tabler Icons (Clean Outline / Stroke Aesthetic)\n\n**License:** MIT  \n**Author:** Paweł Kuna  \n**Collection:** Tabler Icons  \n\n* **Outline Style (Recommended for standard sidebar nav):**\n  * **Home:** `tabler:home`  \n    [!](embed:home-qsF)\n  * **Settings:** `tabler:settings`  \n    [!](embed:settings-cwz)\n\n* **Filled Style (Ideal for active or selected state):**\n  * **Home:** `tabler:home-filled`  \n    [!](embed:home-filled-DZ8)\n  * **Settings:** `tabler:settings-filled`  \n    [!](embed:settings-filled-ZtD)\n\n---\n\n### 2. Material Symbols Light (Refined, Modern Geometric)\n\n**License:** Apache 2.0  \n**Author:** Google  \n**Collection:** Material Symbols Light  \n\n* **Outline Style:**\n  * **Home:** `material-symbols-light:home-outline`  \n    [!](embed:home-outline-yJt)\n  * **Settings:** `material-symbols-light:settings-outline`  \n    [!](embed:settings-outline-nOD)\n\n* **Rounded Outline Style (Softer corners):**\n  * **Home:** `material-symbols-light:home-outline-rounded`  \n    [!](embed:home-outline-rounded-joT)\n  * **Settings:** `material-symbols-light:settings-outline-rounded`  \n    [!](embed:settings-outline-rounded-fX5)\n\n---\n\n### 3. Material Symbols (Standard Weight)\n\n**License:** Apache 2.0  \n**Author:** Google  \n**Collection:** Material Symbols  \n\n* **Outline Style:**\n  * **Home:** `material-symbols:home-outline`  \n    [!](embed:home-outline-IoS)\n  * **Settings:** `material-symbols:settings-outline`  \n    [!](embed:settings-outline-t5y)\n\n* **Filled Style:**\n  * **Home:** `material-symbols:home`  \n    [!](embed:home-99u)\n  * **Settings:** `material-symbols:settings`  \n    [!](embed:settings-2Pu)\n\n---\n\n### Summary Table\n\n```json\n{\"type\": \"sheet\", \"embed_id\": \"a332ffe9-78e3-437b-926d-8c432bb8df51\"}\n```\n\nBoth MIT and Apache 2.0 are permissive open-source licenses allowing commercial and personal use in dashboards and web applications.\n\n[!](embed:home-JeT)\n[!](embed:settings-DM2)"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"9b5b7641-1d24-47b5-970a-499c3c178896\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"1189fd5d-4f73-480b-bd26-da8ae2e0ceab\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"57b2edea-c16d-4684-8149-99b10d43602a\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5df51bad-c100-466e-a127-45db5a32e959\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\nHere are matching pairs of open-source SVG icons from two clean icon collections suitable for a dashboard sidebar:\n\n### 1. Tabler Icons\nA stroke-based, 24×24 grid design that provides uniform line weight across sidebar items.\n\n* **Collection**: Tabler Icons (by Paweł Kuna)\n* **License**: [MIT License](wiki:MIT_License) (`MIT`)\n* **Home**: `tabler:home`\n* **Settings**: `tabler:settings`\n\n[!](embed:home-hwE)\n[!](embed:settings-0z0)\n\n### 2. Material Symbols (Rounded Outline)\nA geometric style with soft rounded corners that fits modern dashboard interfaces.\n\n* **Collection**: Material Symbols (by Google)\n* **License**: [Apache License](wiki:Apache_License) 2.0 (`Apache-2.0`)\n* **Home**: `material-symbols:home-outline-rounded`\n* **Settings**: `material-symbols:settings-outline-rounded`\n\n[!](embed:home-outline-rounded-vqL)\n[!](embed:settings-outline-rounded-BzT)\n\n```json\n{\"type\": \"sheet\", \"embed_id\": \"082b469d-6923-44a2-9f39-baaee0dea179\"}\n```\n\n[!](embed:home-7Ve)\n[!](embed:home-4a8)\n[!](embed:settings-Lwb)"
+      },
+      "message_2_thinking": {
+        "text": "**Searching available icon search tools**\n\nI am now examining the `design-search_icons` tool schema to figure out how to query for open-source home and settings icons. I need to identify the correct parameters to retrieve names, collections, and licenses from clean UI icon sets for your dashboard sidebar.\n\n**Querying permissive icon options**\n\nI have parsed the tool schema and prepared a single batched request targeting permissive home and settings icons. By combining these queries into one payload, I will efficiently retrieve clean UI options to populate your dashboard sidebar with properly licensed visual assets.\n\n**Expanding Icon Library Selection**\n\nI am now broadening my search beyond Google's Material sets to incorporate popular alternatives like Lucide, Heroicons, Tabler, and Feather. This ensures I can curate a diverse and robust selection of UI icons tailored to your specific design preferences.\n\n**Cataloging available icon assets**\n\nI am compiling the primary icon set, focusing on Tabler Icons under the MIT license. I've mapped out specific outline and filled variants for home and settings, recording their exact identifiers and corresponding embed codes to streamline the upcoming UI asset integration process.\n\n**Expanding icon inventory options**\n\nI am now integrating Material Symbols into the asset catalog, capturing various rounded and sharp outline styles for home and settings alongside their specific embed codes. This broadens our stylistic range, ensuring we have flexible alternatives that adhere to the Apache 2.0 license standards for the upcoming interface design phase.\n\n**Formulating final icon presentation**\n\nI am aligning the exact embed references and canonical metadata while ensuring large preview cards render as carousels. I am now structuring the response to cleanly compare the two selected open-source icon styles for the dashboard sidebar, maintaining strict accuracy without exposing raw IDs.\n\n**Formatting final icon recommendations**\n\nI am structuring the final response to present the selected Tabler and Material Symbols icon pairs clearly. I am incorporating the requested markdown formatting rules, inline links, and specific embed references to ensure the dashboard sidebar icons render as functional interactive cards.\n\n**Refining markdown layout compliance**\n\nI am verifying that every large card embed sits strictly on its own line without adjacent text. I am reviewing the license details for Tabler and Material Symbols to guarantee all formatting adheres to our strict structural requirements before final output."
       },
       "follow_up_1": {
-        "text": "Search for user profile and notification SVG icons"
+        "text": "Search for user and profile SVG icons in Lucide"
       },
       "follow_up_2": {
-        "text": "Compare the stroke weights between Tabler and Material Symbols"
+        "text": "Compare the stroke weight and visual style of both icon sets"
       },
       "follow_up_3": {
-        "text": "Search for analytics and chart UI icon sets"
+        "text": "Search for notification bell SVG icons in Bootstrap Icons"
       },
       "follow_up_4": {
-        "text": "List best practices for organizing SVG icons in React projects"
+        "text": "Explain how to integrate these SVG icons into a React project"
       },
       "follow_up_5": {
-        "text": "Search for navigation chevron and arrow icons"
+        "text": "Search for analytics and chart SVG icons in Heroicons"
       },
       "follow_up_6": {
-        "text": "Explain how to optimize SVG files for web performance"
+        "text": "List best practices for organizing SVG icon components in a frontend app"
       }
     },
     "email_verification_sequence_diagram": {
@@ -13476,25 +13639,28 @@
         "text": "My kitchen tap has been dripping for three days. Could you draft a friendly email to a plumber asking about availability and an estimated repair cost? Include my email, [EMAIL_1_com], and phone number, [PHONE_1_123], so they can contact me."
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"mail\", \"embed_id\": \"f5b9420e-f3cb-4457-9385-27edeacc96fb\"}\n```\n\n***\n\n**Anticipate Next Steps:**\n1. Would you like to create a [reminder](/#settings/apps/reminder) to check for their reply or turn off your water main temporarily if the drip worsens?\n2. If you're planning to look at it yourself while waiting, I can guide you through inspecting the cartridge or washer."
+        "text": "Here is a draft you can send to your plumber:\n\n```json\n{\"type\": \"mail\", \"embed_id\": \"d5e39434-c161-45d2-964b-bbf75ea3f5fc\"}\n```\n\nBefore sending, be sure to fill in the plumber's name or business name, their email address, and your name. If you know the brand or type of faucet (such as single-handle mixer or traditional dual taps), mentioning it or attaching a clear photo can help them give a more accurate quote up front."
+      },
+      "message_2_thinking": {
+        "text": "**Drafting the plumber inquiry**\n\nI am shaping the outreach by addressing the three-day kitchen tap leak directly. I am focusing on securing their schedule and an upfront cost estimate while keeping the tone warm and approachable for a professional.\n\n**Evaluating the drafting tool protocols**\n\nI am weighing whether the user's request requires the specific Gmail creation tool or simply a standard text-based draft formatted for output. Reviewing the tool constraints carefully, I must ensure I adhere strictly to the directives regarding plain text formatting and explicit authorization before invoking external actions.\n\n**Applying specific output protocols**\n\nI am deciding to present the plumbing email directly within a standard text block rather than an external draft, noting the strict constraints regarding user data privacy and the conditional rules for utilizing external integrations.\n\n**Integrating exact placeholder constraints**\n\nI am finalizing the email draft by ensuring the placeholders are preserved precisely as specified. I am aligning the contact details with the required formatting while maintaining a natural, polite tone for the plumbing service request."
       },
       "follow_up_1": {
-        "text": "Set a reminder to follow up with the plumber if I don’t hear back in two days"
+        "text": "Search for local plumbers in my area"
       },
       "follow_up_2": {
-        "text": "Ask the plumber for a rough time estimate for the repair"
+        "text": "Explain what common causes lead to a dripping tap"
       },
       "follow_up_3": {
-        "text": "Check local plumber reviews before choosing one to call"
+        "text": "Schedule a reminder to follow up with the plumber"
       },
       "follow_up_4": {
-        "text": "Confirm if the dripping could cause water damage if ignored"
+        "text": "List questions I should ask the plumber before they arrive"
       },
       "follow_up_5": {
-        "text": "Compare emergency plumbing service rates in my area"
+        "text": "Search for videos on fixing a dripping tap"
       },
       "follow_up_6": {
-        "text": "Write down the plumber’s response for future reference"
+        "text": "Compare the cost of repairing versus replacing a kitchen faucet"
       }
     },
     "product_launch_synth_loop": {
@@ -13575,28 +13741,31 @@
         "text": "Watch OpenMates turn a pricing-card screenshot into a standalone inline HTML code embed with visual QA metadata."
       },
       "message_1": {
-        "text": "Please turn this screenshot into a standalone inline HTML code embed. Match the screenshot closely and keep it self-contained.\n[!](embed:simple-card-input-png-fcfe81c4-5baa-4580-afa07b)"
+        "text": "Please turn this screenshot into a standalone inline HTML code embed. Match the screenshot closely and keep it self-contained.\n[!](embed:simple-card-input-png-1226a9a7-b812-42b4-fc725c)"
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"app_skill_use\", \"embed_id\": \"9e8e6efb-61e2-4eec-bf44-42f5db72ac09\", \"app_id\": \"code\", \"skill_id\": \"image_to_html\"}\n```\n\nI'm generating the standalone HTML code embed from your screenshot now.\n\n```json\n{\"type\": \"code\", \"embed_id\": \"395f8816-7e0b-4753-8058-f1f5c49d0482\", \"app_id\": \"code\", \"skill_id\": \"image_to_html\", \"language\": \"html\"}\n```\n\nI added the finished HTML as a code preview below so you can open it fullscreen and inspect the self-contained card."
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"ac0e1863-5a85-414c-8913-4c002d1a63f9\",\"app_id\":\"code\",\"skill_id\":\"image_to_html\"}\n```\n\nHere is the standalone HTML converted from your screenshot:\n\n[!](embed:code-image-to-html-ac0e18)\n\nThis embed contains the self-contained HTML and CSS matching the card layout, input fields, and styling from the provided image."
+      },
+      "message_2_thinking": {
+        "text": "**Integrating generated code output**\n\nI am now processing the returned embed reference to seamlessly integrate the generated HTML code directly into the response, ensuring the visual asset is accurately rendered and properly aligned with the overarching user requirements."
       },
       "follow_up_1": {
-        "text": "Run this HTML code to see how it works"
+        "text": "Run this code in an interactive sandbox to test it"
       },
       "follow_up_2": {
-        "text": "Explain how to customize this card's colors"
+        "text": "Explain how the CSS layout and flexbox were structured"
       },
       "follow_up_3": {
-        "text": "Find similar HTML card designs for inspiration"
+        "text": "Search GitHub repositories for similar card layout templates"
       },
       "follow_up_4": {
-        "text": "Show me how to add interactive elements"
+        "text": "List suggestions for making the HTML code responsive on mobile screens"
       },
       "follow_up_5": {
-        "text": "Generate a matching mobile version of this card"
+        "text": "Get documentation for modern CSS styling and flexbox properties"
       },
       "follow_up_6": {
-        "text": "Teach me about responsive design principles"
+        "text": "Help me customize the color scheme and fonts of this component"
       }
     },
     "svelte_runes_docs": {
@@ -13688,25 +13857,28 @@
         "text": "Recommendations for vegetarian recipes? I still have spinach, carrots, bell peppers and chickpeas in the fridge."
       },
       "message_2": {
-        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"fc9bde68-0bdb-4f14-bda2-2335c21e792b\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\nWith **spinach, carrots, bell peppers, and chickpeas**, you have a solid foundation for delicious, fiber-rich vegetarian meals. \n\nHere are three distinct culinary directions depending on what style of dish you are craving:\n\n---\n\n### 1. Fresh & Crunchy: Thai-Style Chopped Salad\nIf you want something quick, light, and crisp, combine finely chopped raw peppers, carrots, and spinach with chickpeas in a tangy [peanut](wiki:Peanut) lime dressing.\n\n[!](embed:thai-chopped-spinach-Gfw)\n\n---\n\n### 2. Savory Patties: Crispy Chickpea & Veggie Fritters\nIf you'd like something warm and bite-sized (great in wraps, pita pockets, or paired with a yogurt dip), mash the chickpeas and fold in minced carrots, peppers, and wilted spinach.\n\n[!](embed:chickpea-fritters-with-qY9)\n\n---\n\n### 3. Quick Weeknight Alternative: Warm Chickpea & Vegetable Skillet Curry\nIf you want a one-pan meal using basic pantry staples (like canned coconut milk or crushed tomatoes):\n1. **Sauté the aromatics:** Heat olive oil in a skillet, then cook diced onion, minced garlic, and ginger until fragrant.\n2. **Add the firm veggies:** Slice the carrots and bell peppers into bite-sized pieces. Toss them in with ground cumin, [turmeric](wiki:Turmeric), and a pinch of chili powder or curry powder.\n3. **Simmer:** Add your rinsed chickpeas along with a cup of vegetable broth or coconut milk. Cover and simmer for 10–12 minutes until the carrots are tender.\n4. **Wilt the spinach:** Fold in the fresh spinach right at the end for 1–2 minutes until vibrant green and wilted. Finish with a squeeze of lemon juice.\n\n---\n\n```interactive_question\n{\n  \"type\": \"choice\",\n  \"id\": \"recipe_preference\",\n  \"multiple\": false,\n  \"question\": \"Which cooking style would you prefer to make today?\",\n  \"options\": [\n    { \"id\": \"salad\", \"text\": \"Fresh & crunchy chopped salad\", \"embed_ids\": [\"thai-chopped-spinach-Gfw\"] },\n    { \"id\": \"fritters\", \"text\": \"Crispy pan-fried fritters or patties\", \"embed_ids\": [\"chickpea-fritters-with-qY9\"] },\n    { \"id\": \"curry\", \"text\": \"Warm one-pan skillet curry or stew\" }\n  ]\n}\n```"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"3bd4bb9b-bfdf-4400-b04d-a1a79c9ae70d\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5712d2e1-55a5-4996-a06f-6d360df8d3d9\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\nWith chickpeas, spinach, carrots, and bell peppers, you have the ideal foundation for either a vibrant cold salad or a quick, comforting warm skillet meal. \n\n[!](embed:thai-chopped-spinach-3OA)\n[!](embed:chickpea-salad-recipe-4B1)\n\n### Warm One-Pan Skillet Idea\nIf you prefer a hot dinner rather than a salad, sauté them together into a 15-minute Mediterranean or spiced curry hash:\n\n1. **Stagger the vegetables**: Dice carrots finely and cook them first in olive oil for 3–4 minutes, as dense root vegetables take longest to soften.\n2. **Add the peppers & aromatics**: Toss in chopped bell peppers along with garlic and spices—[cumin](wiki:Cumin), smoked paprika, or curry powder work beautifully.\n3. **Warm the chickpeas**: Add rinsed chickpeas so they absorb the toasted spices and develop slightly crisp edges.\n4. **Wilt the spinach last**: Turn off the heat and fold in fresh spinach, letting the residual skillet steam gently wilt the leaves in under 60 seconds without turning them mushy. Finish with fresh lemon juice or a dollop of yogurt."
+      },
+      "message_2_thinking": {
+        "text": "**Identifying matching vegetarian recipes**\n\nI am currently searching my recipe database, leveraging specific ingredient criteria to curate optimal vegetarian dishes featuring spinach, carrots, bell peppers, and chickpeas, ensuring the suggestions align with the user's culinary preferences.\n\n**Curating optimal chickpea salad recipes**\n\nI am now reviewing our selected chickpea recipe cards, analyzing the pasta salad, classic salad, and Thai chopped spinach variations to ensure we highlight the best culinary options for your request.\n\n**Synthesizing warm vegetarian dish options**\n\nRecognizing the user's fridge staples of spinach, carrots, bell peppers, and chickpeas, I am expanding beyond cold salads to evaluate warm skillet meals and curries, ensuring I properly format the recipe preview cards using the exact embedded references provided.\n\n**Structuring final recipe recommendations**\n\nI am organizing the top matching salad cards into a carousel and drafting a concise warm skillet alternative. By keeping the response focused and adhering to length guidelines, I will present these tailored culinary options clearly for your review.\n\n**Formatting tailored culinary recommendations**\n\nI am finalizing the response by leading with versatile options for the user's ingredients, embedding the precise recipe cards, and outlining a quick warm skillet method with professional cooking tips to ensure tender carrots and perfectly wilted spinach."
       },
       "follow_up_1": {
-        "text": "Search for more detailed instructions and full ingredient measurements for the skillet curry"
+        "text": "Search for more chickpea curry recipes"
       },
       "follow_up_2": {
-        "text": "Explain how to prep and store leftover cooked chickpea fritters for meal prep"
+        "text": "Explain how to season roasted chickpeas"
       },
       "follow_up_3": {
-        "text": "Search for vegan yogurt dip recipes that pair well with chickpea fritters"
+        "text": "Search for Mediterranean salad dressings"
       },
       "follow_up_4": {
-        "text": "List simple spice substitutions if I am missing curry powder for the skillet meal"
+        "text": "List alternative spices for this skillet"
       },
       "follow_up_5": {
-        "text": "Search for alternative dressing recipes using tahini for the Thai-style chopped salad"
+        "text": "Find instructions to roast bell peppers"
       },
       "follow_up_6": {
-        "text": "Compare the protein and fiber content of these three vegetarian recipe options"
+        "text": "Describe healthy dressing options for salads"
       }
     },
     "vital_farms_sec_financials": {
@@ -14501,10 +14673,10 @@
   },
   "guest_onboarding": {
     "landing_intro_headline_line1": {
-      "text": "Your AI team"
+      "text": "AI that shows you"
     },
     "landing_intro_headline_line2": {
-      "text": "for getting things done"
+      "text": "its work"
     },
     "landing_intro_request_document": {
       "text": "Write a document"
@@ -18138,7 +18310,7 @@
         "text": "Your agentic operating system for everyday tasks, learning & work. With user interests & privacy first."
       },
       "keywords": {
-        "text": "AI,artificial intelligence,team mates,digital,virtual assistant,automation,productivity,privacy,safety"
+        "text": "AI,artificial intelligence,digital,virtual assistant,automation,productivity,privacy,safety"
       },
       "author": {
         "text": "OpenMates Team"
@@ -18197,7 +18369,7 @@
     },
     "for_all_of_us": {
       "title": {
-        "text": "OpenMates | Your AI team for getting things done"
+        "text": "OpenMates | AI that shows you its work"
       }
     },
     "for_developers": {

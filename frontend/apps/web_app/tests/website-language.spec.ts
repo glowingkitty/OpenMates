@@ -19,13 +19,13 @@ test.describe('server-rendered language without JavaScript', () => {
     expect(response.headers().vary.toLowerCase()).toContain('accept-language');
     expect(response.headers().vary.toLowerCase()).toContain('cookie');
     expect(html).toContain('<html lang="de" dir="ltr">');
-    expect(html).toContain('KI im Team, die dir ihre Arbeit zeigt');
-    expect(html).not.toContain('AI team mates that show you their work');
+    expect(html).toContain('KI, die dir ihre Arbeit zeigt');
+    expect(html).not.toContain('AI that shows you its work');
     await page.goto(site('/'));
     await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-    await expect(page.getByTestId('landing-page').locator('h1')).toHaveText('KI im Team, die dir ihre Arbeit zeigt');
-    await expect(page).toHaveTitle('OpenMates — Deine KI-Teamkollegen mit Privatsphäre');
-    await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /Deine KI-Teamkollegen/);
+    await expect(page.getByTestId('landing-page').locator('h1')).toHaveText('KI, die dir ihre Arbeit zeigt');
+    await expect(page).toHaveTitle('OpenMates — KI, die dir ihre Arbeit zeigt');
+    await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /KI mit Privatsphäre/);
     await expect(page.getByTestId('landing-open-web-app')).toHaveAttribute('href', `${app}/`);
     await expect(page.getByTestId('site-footer').locator('a[href*="/legal/privacy"]')).toHaveAttribute('href', '/legal/privacy?lang=de');
     const germanTitles = publicationManifest.publications.filter(record => record.kind === 'blog').map(record => record.locales.de?.title).filter(Boolean);
@@ -47,10 +47,10 @@ test.describe('server-rendered language without JavaScript', () => {
     await context.addCookies([{ name: 'om_language', value: 'manual:en', url: website }]);
     await page.goto(site('/'));
     await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-    await expect(page.getByTestId('landing-page').locator('h1')).toHaveText('AI team mates that show you their work');
+    await expect(page.getByTestId('landing-page').locator('h1')).toHaveText('AI that shows you its work');
     await page.goto(site('/?lang=de-DE'));
     await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-    await expect(page.getByTestId('landing-page').locator('h1')).toHaveText('KI im Team, die dir ihre Arbeit zeigt');
+    await expect(page.getByTestId('landing-page').locator('h1')).toHaveText('KI, die dir ihre Arbeit zeigt');
   });
 });
 
@@ -73,7 +73,7 @@ test('German first paint and hydration keep one language without English text mu
   await expect(page.getByTestId('landing-open-web-app')).toHaveText('App öffnen');
   const states = await page.evaluate(() => (window as Window & { __landingLanguages?: { language: string | null; heading: string }[] }).__landingLanguages ?? []);
   expect(states.length).toBeGreaterThan(0);
-  expect(states.every(state => state.language === 'de' && !state.heading.includes('AI team mates'))).toBe(true);
+  expect(states.every(state => state.language === 'de' && !state.heading.includes('AI that shows'))).toBe(true);
   expect(errors).toEqual([]);
   noPrivateStartup();
 });
@@ -89,7 +89,7 @@ test('manual English survives a reload and Automatic returns to German browser l
   await expect(page).toHaveURL(site('/?lang=en'));
   await page.goto(site('/'));
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-  await expect(page.getByTestId('landing-page').locator('h1')).toHaveText('AI team mates that show you their work');
+  await expect(page.getByTestId('landing-page').locator('h1')).toHaveText('AI that shows you its work');
   await page.getByTestId('landing-language-button').click();
   await page.getByTestId('landing-language-auto').click();
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
@@ -103,13 +103,13 @@ test('manual English survives a reload and Automatic returns to German browser l
 test('legacy manual English is migrated before visible content and retained on subsequent requests', async ({ page, context }) => {
   await page.addInitScript(() => localStorage.setItem('preferredLanguage', 'en'));
   await page.goto(site('/'), { waitUntil: 'networkidle' });
-  await expect(page.getByTestId('landing-page').locator('h1')).toHaveText('AI team mates that show you their work');
+  await expect(page.getByTestId('landing-page').locator('h1')).toHaveText('AI that shows you its work');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.locator('html')).toHaveCSS('visibility', 'visible');
   expect(decodeURIComponent((await context.cookies()).find(cookie => cookie.name === 'om_language')?.value ?? '')).toBe('manual:en');
   const html = await (await context.request.get(site('/'))).text();
   expect(html).toContain('<html lang="en" dir="ltr">');
-  expect(html).not.toContain('KI im Team, die dir ihre Arbeit zeigt');
+  expect(html).not.toContain('KI, die dir ihre Arbeit zeigt');
 });
 
 // contract-test: direct surface=gui.web assertions=language-preferences.first-paint,language-preferences.resolution,language-preferences.manual-choice
@@ -120,12 +120,12 @@ test('Automatic cookie ignores stale manual storage and account defaults preserv
   await context.addCookies([{ name: 'om_language', value: 'auto', url: website }]);
   await page.goto(site('/'), { waitUntil: 'networkidle' });
   await expect(page.locator('html')).toHaveAttribute('lang', 'de');
-  await expect(page.getByTestId('landing-page').locator('h1')).toHaveText('KI im Team, die dir ihre Arbeit zeigt');
+  await expect(page.getByTestId('landing-page').locator('h1')).toHaveText('KI, die dir ihre Arbeit zeigt');
   expect(documents, 'Automatic must not reload to apply stale manual storage').toBe(1);
   await context.addCookies([{ name: 'om_language', value: 'account:de', url: website }]);
   await page.goto(site('/'), { waitUntil: 'networkidle' });
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
-  await expect(page.getByTestId('landing-page').locator('h1')).toHaveText('AI team mates that show you their work');
+  await expect(page.getByTestId('landing-page').locator('h1')).toHaveText('AI that shows you its work');
   expect(decodeURIComponent((await context.cookies()).find(cookie => cookie.name === 'om_language')?.value ?? '')).toBe('manual:en');
 });
 

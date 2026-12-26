@@ -22,6 +22,8 @@
     interface Props {
         /** List of detected PII matches */
         matches: PIIMatch[];
+        /** Matches found since the last send attempt; the message was not sent because of them */
+        newMatchIds?: Set<string>;
         /** Callback when user clicks "Undo all" */
         onUndoAll: () => void;
     }

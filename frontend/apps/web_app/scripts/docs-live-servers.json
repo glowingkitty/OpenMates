@@ -1,0 +1,13 @@
+{
+	"anthropic": true,
+	"aws_bedrock": true,
+	"cerebras": true,
+	"google": true,
+	"hetzner": false,
+	"inception": false,
+	"mistral": true,
+	"openai": true,
+	"openmates": false,
+	"openrouter": true,
+	"together": true
+}

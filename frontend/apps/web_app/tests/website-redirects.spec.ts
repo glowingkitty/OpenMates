@@ -43,7 +43,7 @@ test('broken website page links recover to the landing page without changing end
     await page.goto(site(route), { waitUntil: 'domcontentloaded' });
     await expect(page).toHaveURL(site('/'));
     await expect(page.getByTestId('landing-page')).toBeVisible();
-    await expect(page).toHaveTitle('OpenMates — Your privacy first AI team mates');
+    await expect(page).toHaveTitle('OpenMates — AI that shows you its work');
   }
   const head = await request.head(site('/nested/missing-page'), { maxRedirects: 0 });
   expect(head.status()).toBe(302);

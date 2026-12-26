@@ -7,6 +7,7 @@
   import DayRail from './DayRail.svelte';
   import Icon from './Icon.svelte';
   import Moment from './Moment.svelte';
+  import Prices from './Prices.svelte';
   import SiteFooter from './SiteFooter.svelte';
   import SiteHeader from './SiteHeader.svelte';
   import { siteCopy, type SiteLanguage } from './copy';
@@ -18,7 +19,7 @@
   const copy = $derived(siteCopy[language]);
   const beta = $derived(landingCopy[language]);
   const appUrl = $derived(`${appBaseUrl}/${languageMode === 'manual' ? `?lang=${language}` : ''}`);
-  const gallery = ['bakery', 'lease', 'sights', 'words', 'slide', 'chart', 'pasta', 'logos'] as const;
+  const gallery = ['bakery', 'lease', 'moon', 'words', 'slide', 'chart', 'pasta', 'logos'] as const;
   // One switch in appleBeta.ts; read after mount so the server sends the same page to everyone.
   let appBetaLive = $state(false);
   onMount(() => { appBetaLive = appleAppBetaEnabled(location.search); });
@@ -33,7 +34,7 @@
         <h1>{copy.hero.title}</h1>
         <p class="big">{copy.hero.text}</p>
         <div class="cta"><a class="go" data-main-button href={appUrl} data-testid="landing-hero-open"><Icon name="leave" />{copy.openMates}</a><a class="lt" href="#day">{copy.hero.day}</a></div>
-        <p class="nt">{copy.hero.note}</p>
+        <p class="nt">{copy.hero.note} <a href="#prices">{copy.hero.pay}</a></p>
       </div>
       <div class="glow"><div class="ph"><video poster="/site/call.jpg" muted loop playsinline preload="none" aria-label={copy.hero.label} use:film={'/site/call.mp4'}></video></div></div>
     </div></section>
@@ -44,7 +45,7 @@
       <div class="hr"><span class="hic"><Icon name="grid" width={2} /></span></div>
       <h2>{copy.gallery.title}</h2>
       <p class="big">{copy.gallery.text}</p>
-      <div class="gr">{#each gallery as name (name)}<figure><img src={`/site/${name}.webp`} alt="" loading="lazy" decoding="async" /><figcaption>{copy.gallery.items[name]}</figcaption></figure>{/each}</div>
+      <div class="gr">{#each gallery as name (name)}<figure><img src={name === 'moon' ? `/site/site-moon-${language}.webp` : `/site/${name}.webp`} alt="" loading="lazy" decoding="async" /><figcaption>{copy.gallery.items[name]}</figcaption></figure>{/each}</div>
     </div></section>
     <Moment moment={copy.flow} />
     {#if events.length}
@@ -78,6 +79,7 @@
           </div>
         </div></section>
       {/if}
+      <Prices {appBaseUrl} {language} />
       <section class="end"><div class="in">
         <svg class="moon" viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="92" fill="#f4ecd3" /><path d="M100 8a92 92 0 010 184 120 120 0 000-184z" fill="#e6dbbb" /><circle cx="66" cy="70" r="17" fill="#e0d5b5" /><circle cx="118" cy="132" r="12" fill="#d8ccaa" /><circle cx="104" cy="52" r="8" fill="#e0d5b5" /></svg>
         <h2 style="max-width:11em">{copy.end}</h2>

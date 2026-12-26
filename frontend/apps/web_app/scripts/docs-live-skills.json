@@ -1,0 +1,398 @@
+{
+	"ai": {
+		"decide": {
+			"companies": [],
+			"models": [
+				"gemini-decision-1"
+			]
+		},
+		"ask": {
+			"companies": [],
+			"models": [
+				"qwen-3.8-27b",
+				"claude-fable-5",
+				"claude-fable-5-1",
+				"claude-fable-5-2",
+				"claude-haiku-5-5",
+				"claude-opus-4-6",
+				"claude-opus-4-7",
+				"claude-opus-4-8",
+				"claude-opus-5",
+				"claude-opus-5-5",
+				"claude-sonnet-4-6",
+				"claude-sonnet-5",
+				"claude-sonnet-5-5",
+				"deepseek-v4-flash",
+				"deepseek-v4-pro",
+				"deepseek-v4.1-flash",
+				"gemini-3-flash-preview",
+				"gemini-3.1-pro-preview",
+				"gemini-3.5-flash",
+				"gemini-3.5-flash-lite",
+				"gemini-3.7-flash",
+				"gemini-3.8-flash",
+				"gemini-4-argon",
+				"gemini-4-carbon",
+				"gemma-4-31b",
+				"mistral-medium-latest",
+				"mistral-small-latest",
+				"kimi-k2.6",
+				"kimi-k2.7-code",
+				"kimi-k3",
+				"gpt-5.4",
+				"gpt-5.4-mini",
+				"gpt-5.4-nano",
+				"gpt-5.4-pro",
+				"gpt-5.5",
+				"gpt-5.5-pro",
+				"gpt-5.6-luna",
+				"gpt-5.6-sol",
+				"gpt-5.6-terra",
+				"gpt-6-astra",
+				"gpt-6-luna",
+				"gpt-6-sol",
+				"gpt-6.1-sol",
+				"gpt-oss-120b",
+				"zai-glm-4.7",
+				"zai-glm-5.2"
+			]
+		}
+	},
+	"audio": {
+		"generate": {
+			"companies": [
+				"ElevenLabs"
+			],
+			"models": [
+				"eleven_text_to_sound_v2"
+			]
+		},
+		"speak": {
+			"companies": [
+				"ElevenLabs"
+			],
+			"models": [
+				"eleven_v3",
+				"eleven_v4",
+				"eleven_v4_turbo",
+				"eleven_flash_v2_5",
+				"eleven_multilingual_v2"
+			]
+		}
+	},
+	"business": {
+		"company_ownership": {
+			"companies": [
+				"Annuaire des Entreprises"
+			],
+			"models": []
+		},
+		"company_financials": {
+			"companies": [
+				"SEC EDGAR"
+			],
+			"models": []
+		}
+	},
+	"calendar": {
+		"list-calendars": {
+			"companies": [
+				"Google"
+			],
+			"models": []
+		},
+		"get-events": {
+			"companies": [
+				"Google"
+			],
+			"models": []
+		},
+		"create-event": {
+			"companies": [
+				"Google"
+			],
+			"models": []
+		},
+		"update-event": {
+			"companies": [
+				"Google"
+			],
+			"models": []
+		},
+		"delete-event": {
+			"companies": [
+				"Google"
+			],
+			"models": []
+		}
+	},
+	"code": {
+		"search_repos": {
+			"companies": [
+				"GitHub"
+			],
+			"models": []
+		},
+		"get_docs": {
+			"companies": [
+				"Context7"
+			],
+			"models": []
+		},
+		"run": {
+			"companies": [
+				"E2B"
+			],
+			"models": []
+		},
+		"image_to_html": {
+			"companies": [
+				"Google",
+				"E2B"
+			],
+			"models": []
+		}
+	},
+	"design": {
+		"author": {
+			"companies": [
+				"Google",
+				"OpenAI",
+				"Anthropic"
+			],
+			"models": []
+		},
+		"search_icons": {
+			"companies": [
+				"Iconify"
+			],
+			"models": []
+		},
+		"embroidery": {
+			"companies": [
+				"E2B"
+			],
+			"models": []
+		},
+		"get_design": {
+			"companies": [
+				"Figma"
+			],
+			"models": []
+		}
+	},
+	"events": {
+		"search": {
+			"companies": [
+				"40C3",
+				"GPN24",
+				"39C3",
+				"38C3",
+				"37C3"
+			],
+			"models": []
+		}
+	},
+	"finance": {
+		"check_accounts": {
+			"companies": [
+				"Revolut Business"
+			],
+			"models": []
+		}
+	},
+	"images": {
+		"search": {
+			"companies": [
+				"Brave Search"
+			],
+			"models": []
+		},
+		"generate": {
+			"companies": [
+				"Google",
+				"Recraft",
+				"OpenAI"
+			],
+			"models": [
+				"gemini-3-pro-image-preview",
+				"gpt-image-2",
+				"recraftv4_1",
+				"recraftv4_1_pro",
+				"recraftv4_1_pro_vector",
+				"recraftv4_1_vector"
+			]
+		},
+		"vectorize": {
+			"companies": [
+				"Recraft"
+			],
+			"models": [
+				"vectorize"
+			]
+		},
+		"modify": {
+			"companies": [
+				"Google",
+				"E2B"
+			],
+			"models": []
+		},
+		"generate_draft": {
+			"companies": [
+				"Recraft"
+			],
+			"models": [
+				"flux-2-klein-edit",
+				"flux-2-klein",
+				"recraftv4_1_flash"
+			]
+		}
+	},
+	"jobs": {
+		"search": {
+			"companies": [
+				"JobTech"
+			],
+			"models": []
+		}
+	},
+	"mail": {
+		"read-thread": {
+			"companies": [
+				"Google"
+			],
+			"models": []
+		},
+		"create-draft": {
+			"companies": [
+				"Google"
+			],
+			"models": []
+		}
+	},
+	"maps": {
+		"search": {
+			"companies": [
+				"Google"
+			],
+			"models": []
+		}
+	},
+	"math": {
+		"calculate": {
+			"companies": [],
+			"models": []
+		}
+	},
+	"music": {
+		"generate": {
+			"companies": [
+				"Google"
+			],
+			"models": [
+				"lyria-002",
+				"lyria-3-clip-preview",
+				"lyria-3-pro-preview"
+			]
+		}
+	},
+	"news": {
+		"search": {
+			"companies": [
+				"Brave"
+			],
+			"models": []
+		}
+	},
+	"nutrition": {
+		"search_recipes": {
+			"companies": [
+				"Edamam"
+			],
+			"models": []
+		}
+	},
+	"pdf": {
+		"read": {
+			"companies": [],
+			"models": []
+		},
+		"search": {
+			"companies": [],
+			"models": []
+		},
+		"view": {
+			"companies": [],
+			"models": []
+		}
+	},
+	"social_media": {
+		"get-posts": {
+			"companies": [
+				"Bluesky",
+				"Mastodon"
+			],
+			"models": []
+		},
+		"search": {
+			"companies": [
+				"Bluesky",
+				"Mastodon"
+			],
+			"models": []
+		}
+	},
+	"videos": {
+		"generate": {
+			"companies": [
+				"Google",
+				"E2B",
+				"OpenAI",
+				"Anthropic"
+			],
+			"models": [
+				"gemini-omni-1.2-flash"
+			]
+		},
+		"get_transcript": {
+			"companies": [
+				"media.ccc.de"
+			],
+			"models": []
+		},
+		"search": {
+			"companies": [
+				"Brave"
+			],
+			"models": []
+		}
+	},
+	"weather": {
+		"forecast": {
+			"companies": [
+				"Deutscher Wetterdienst (DWD)",
+				"Open-Meteo"
+			],
+			"models": []
+		},
+		"rain_radar": {
+			"companies": [
+				"Deutscher Wetterdienst (DWD)"
+			],
+			"models": []
+		}
+	},
+	"web": {
+		"search": {
+			"companies": [
+				"Brave"
+			],
+			"models": []
+		},
+		"read": {
+			"companies": [],
+			"models": []
+		}
+	}
+}

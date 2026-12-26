@@ -1,0 +1,48 @@
+{
+  "pack": {
+    "credits": 10000,
+    "euro": 10
+  },
+  "smallest": {
+    "credits": 1000,
+    "euro": 2
+  },
+  "chats": [
+    {
+      "id": "bike",
+      "slug": "berlin-morning-bike-forecast",
+      "credits": 53,
+      "cents": 5.3
+    },
+    {
+      "id": "plumber",
+      "slug": "private-plumber-email",
+      "credits": 55,
+      "cents": 5.5
+    },
+    {
+      "id": "icons",
+      "slug": "dashboard-sidebar-svg-icons",
+      "credits": 155,
+      "cents": 15.5
+    },
+    {
+      "id": "recipes",
+      "slug": "vegetarian-recipes-from-fridge-vegetables",
+      "credits": 157,
+      "cents": 15.7
+    },
+    {
+      "id": "places",
+      "slug": "berlin-mitte-work-friendly-restaurants",
+      "credits": 285,
+      "cents": 28.5
+    },
+    {
+      "id": "page",
+      "slug": "screenshot-to-html-pricing-card",
+      "credits": 325,
+      "cents": 32.5
+    }
+  ]
+}

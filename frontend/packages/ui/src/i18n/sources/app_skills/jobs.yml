@@ -50,27 +50,27 @@ search.description:
 
 search.how_to_use.1:
   context: Example job search prompt for Germany
-  en: Find climate policy jobs in Berlin posted this month.
-  de: Finde Stellen im Bereich Klimapolitik in Berlin, die diesen Monat ausgeschrieben wurden.
-  zh: Find climate policy jobs in Berlin posted this month.
-  es: Find climate policy jobs in Berlin posted this month.
-  fr: Find climate policy jobs in Berlin posted this month.
-  pt: Find climate policy jobs in Berlin posted this month.
-  ru: Find climate policy jobs in Berlin posted this month.
-  ja: Find climate policy jobs in Berlin posted this month.
-  ko: Find climate policy jobs in Berlin posted this month.
-  it: Find climate policy jobs in Berlin posted this month.
-  tr: Find climate policy jobs in Berlin posted this month.
-  vi: Find climate policy jobs in Berlin posted this month.
-  id: Find climate policy jobs in Berlin posted this month.
-  pl: Find climate policy jobs in Berlin posted this month.
-  nl: Find climate policy jobs in Berlin posted this month.
-  ar: Find climate policy jobs in Berlin posted this month.
-  hi: Find climate policy jobs in Berlin posted this month.
-  th: Find climate policy jobs in Berlin posted this month.
-  cs: Find climate policy jobs in Berlin posted this month.
-  sv: Find climate policy jobs in Berlin posted this month.
-  he: Find climate policy jobs in Berlin posted this month.
+  en: Find climate policy jobs in Stockholm posted this month.
+  de: Finde Stellen im Bereich Klimapolitik in Stockholm, die diesen Monat ausgeschrieben wurden.
+  zh: 查找本月在斯德哥尔摩发布的气候政策职位。
+  es: Encuentra puestos de política climática en Estocolmo publicados este mes.
+  fr: Trouve les offres sur la politique climatique à Stockholm publiées ce mois-ci.
+  pt: Encontre vagas de política climática em Estocolmo publicadas este mês.
+  ru: Найди вакансии по климатической политике в Стокгольме, опубликованные в этом месяце.
+  ja: 今月 ストックホルムで掲載された気候政策の求人を探して。
+  ko: 이번 달에 스톡홀름에 올라온 기후 정책 일자리를 찾아줘.
+  it: Trova offerte di lavoro sulla politica climatica a Stoccolma pubblicate questo mese.
+  tr: Bu ay Stockholm'de yayımlanan iklim politikası işlerini bul.
+  vi: Tìm các việc làm về chính sách khí hậu tại Stockholm được đăng trong tháng này.
+  id: Temukan lowongan kebijakan iklim di Stockholm yang diposting bulan ini.
+  pl: Znajdź oferty pracy z zakresu polityki klimatycznej w Sztokholmie opublikowane w tym miesiącu.
+  nl: Vind banen in klimaatbeleid in Stockholm die deze maand zijn geplaatst.
+  ar: ابحث عن وظائف السياسة المناخية في ستوكهولم المنشورة هذا الشهر.
+  hi: इस महीने स्टॉकहोम में पोस्ट की गई जलवायु नीति की नौकरियाँ खोजें।
+  th: ค้นหางานด้านนโยบายสภาพภูมิอากาศในสตอกโฮล์มที่ประกาศในเดือนนี้
+  cs: Najdi pracovní místa v oblasti klimatické politiky ve Stockholmu zveřejněná tento měsíc.
+  sv: Hitta jobb inom klimatpolitik i Stockholm som publicerats den här månaden.
+  he: מצא משרות בתחום מדיניות האקלים בסטוקהולם שפורסמו החודש.
   verified_by_human: [en, de]
 
 search.how_to_use.2:
@@ -97,3 +97,27 @@ search.how_to_use.2:
   sv: Find software engineering jobs in Stockholm that work on clean energy.
   he: Find software engineering jobs in Stockholm that work on clean energy.
   verified_by_human: [en, de]
+search.start:
+  context: Beginning of a message about this skill. The person finishes the sentence, so it ends open
+  en: "Find open jobs in Sweden as"
+  de: "Finde offene Stellen in Schweden als"
+  zh: "在瑞典查找职位："
+  es: "Busca empleos en Suecia de"
+  fr: "Trouve des offres d'emploi en Suède comme"
+  pt: "Encontra empregos na Suécia como"
+  ru: "Найди вакансии в Швеции:"
+  ja: "スウェーデンの求人を探して："
+  ko: "스웨덴의 일자리를 찾아 줘:"
+  it: "Trova posti di lavoro in Svezia come"
+  tr: "İsveç'te açık iş bul:"
+  vi: "Tìm việc làm ở Thụy Điển với vị trí"
+  id: "Cari lowongan kerja di Swedia sebagai"
+  pl: "Znajdź oferty pracy w Szwecji:"
+  nl: "Zoek vacatures in Zweden als"
+  ar: "ابحث عن وظائف في السويد بصفة"
+  hi: "स्वीडन में नौकरी खोजो:"
+  th: "หางานในสวีเดนตำแหน่ง"
+  cs: "Najdi volná místa ve Švédsku:"
+  sv: "Hitta lediga jobb i Sverige som"
+  he: "מצאו משרות פנויות בשוודיה בתור"
+  verified_by_human: []

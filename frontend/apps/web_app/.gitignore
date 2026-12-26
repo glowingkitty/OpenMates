@@ -12,6 +12,10 @@ vite.config.ts.timestamp-*
 
 # Generated documentation data (regenerated on build)
 src/lib/generated/docs-manifest.json
+src/lib/generated/docs-site.json
+src/lib/generated/docs-apps.json
+src/lib/generated/docs-models.json
+static/docs/
 static/generated/
 static/pii-runtime/
 

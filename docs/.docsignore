@@ -32,3 +32,21 @@ architecture/platforms/rust-migration-status.md
 # Exclude any files with TODO in the name
 *todo*.md
 *TODO*.md
+
+# Stays in the repository, not online: only use/, how/, dev/ and own/ are pages (docs/pages.yml)
+README.md
+apis
+architecture
+design-concepts
+design-guide
+implementation
+investigations
+plans
+proposals
+reference
+releases
+reports
+self-hosting
+specifications
+task-handoffs
+user-guide

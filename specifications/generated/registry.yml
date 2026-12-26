@@ -981,10 +981,10 @@ specifications:
     - sdks.rust
     - gui.web
   feature.marketing-landing:
-    version: 14
+    version: 15
     status: draft
     path: features/marketing-landing
-    fingerprint: a7764fe735090608f64d86ef85ec198d1e12187c9e4deb1b1ca7827caf1bb163
+    fingerprint: 8b6785dc362116cfd1d5b7c31fc8e6896ed542873f725086e35bbcc945088259
     required_applies_to:
     - gui.web
   feature.message-highlights:
@@ -1030,6 +1030,13 @@ specifications:
     - sdks.pip
     - gui.web
     - gui.apple
+  feature.online-docs:
+    version: 1
+    status: draft
+    path: features/online-docs
+    fingerprint: 0ad7873acc8197939d800429c028abf8174e49fdf9ccada3485cd3f6e8ed165a
+    required_applies_to:
+    - gui.web
   feature.pdf-processing:
     version: 1
     status: draft
@@ -13285,140 +13292,140 @@ assertions:
     - sdks.rust
     - gui.web
   marketing-landing.independent-scroll:
-    specification: feature.marketing-landing@14
+    specification: feature.marketing-landing@15
     specification_id: feature.marketing-landing
     type: behavior
     fingerprint: 1c0cae1fa11538925e0539fea4ffa9150541058fea4093ed52ff9a7fca79e583
     required_applies_to:
     - gui.web
   marketing-landing.day-on-the-start-page:
-    specification: feature.marketing-landing@14
+    specification: feature.marketing-landing@15
     specification_id: feature.marketing-landing
     type: behavior
-    fingerprint: 3bb26fd0caf350dabbf6ee8b75d09b99462d755973e2ead9b89c2f2820fba84d
+    fingerprint: 7ddb5e7c8a690d319fe65438eb558becad6b396e7881eee3f0fb82c1e0ba95fe
     required_applies_to:
     - gui.web
   marketing-landing.main-buttons:
-    specification: feature.marketing-landing@14
+    specification: feature.marketing-landing@15
     specification_id: feature.marketing-landing
     type: behavior
     fingerprint: 245d87eb9fcd089cb70ed980887fed10b59de8dfad9010fe66216a7e5c4d82e6
     required_applies_to:
     - gui.web
   marketing-landing.films-when-visible:
-    specification: feature.marketing-landing@14
+    specification: feature.marketing-landing@15
     specification_id: feature.marketing-landing
     type: behavior
     fingerprint: b0b1298952275518eca070fe526af80a1812f8929acd43f24ae95c1facb18096
     required_applies_to:
     - gui.web
   marketing-landing.feature-layout:
-    specification: feature.marketing-landing@14
+    specification: feature.marketing-landing@15
     specification_id: feature.marketing-landing
     type: behavior
     fingerprint: d9c343cfe0c91e48b58ebf3224ac12dcc4da9241f0ad02e911dd9ef0d3e1c86e
     required_applies_to:
     - gui.web
   marketing-landing.destinations:
-    specification: feature.marketing-landing@14
+    specification: feature.marketing-landing@15
     specification_id: feature.marketing-landing
     type: behavior
-    fingerprint: 006f1e1dfbbaffa3cef78b6ba9403f2779f432020fbb11e5afef1147554a4413
+    fingerprint: 3b5dca3b9076b0d019ed3213bab17aa98fa67e419a3b4a27b9aa509f7d729a93
     required_applies_to:
     - gui.web
   marketing-landing.composer-focus:
-    specification: feature.marketing-landing@14
+    specification: feature.marketing-landing@15
     specification_id: feature.marketing-landing
     type: behavior
     fingerprint: 27910f2a2f61ff5c971f8edb9721b186b6c7e4a5ee0c7e650384518fe84fa332
     required_applies_to:
     - gui.web
   marketing-landing.real-screenshots:
-    specification: feature.marketing-landing@14
+    specification: feature.marketing-landing@15
     specification_id: feature.marketing-landing
     type: behavior
     fingerprint: f38df84f925d58c79f44ef98fabc21c868596e18d40b4b374b34d76696f3f515
     required_applies_to:
     - gui.web
   marketing-landing.public-content:
-    specification: feature.marketing-landing@14
+    specification: feature.marketing-landing@15
     specification_id: feature.marketing-landing
     type: behavior
-    fingerprint: 3d0219d097346aa7c22923f4dead144a2d4793baba601283e6b25a5729d7ab39
+    fingerprint: 7e88eb563349c0b79c4a29c54c3d74d2c585f9fc55c07d95ed0c8bbec4f8f420
     required_applies_to:
     - gui.web
   marketing-landing.hero-app-rail:
-    specification: feature.marketing-landing@14
+    specification: feature.marketing-landing@15
     specification_id: feature.marketing-landing
     type: behavior
     fingerprint: a05565589abae68daf7b8534f3642db9c81d8dec4477378d1a1848f0a955915e
     required_applies_to:
     - gui.web
   marketing-landing.language-theme:
-    specification: feature.marketing-landing@14
+    specification: feature.marketing-landing@15
     specification_id: feature.marketing-landing
     type: behavior
     fingerprint: 19734804e11d8699d119e073f08331054aa619e6749388d334c5645401198048
     required_applies_to:
     - gui.web
   marketing-landing.six-feature-viewport:
-    specification: feature.marketing-landing@14
+    specification: feature.marketing-landing@15
     specification_id: feature.marketing-landing
     type: behavior
     fingerprint: af92c35459f51db8bc16ac96eb5c73cfa020594daf58b6fd7af10283c45252fc
     required_applies_to:
     - gui.web
   marketing-landing.honest-claims:
-    specification: feature.marketing-landing@14
+    specification: feature.marketing-landing@15
     specification_id: feature.marketing-landing
     type: invariant
     fingerprint: e7af6e6a0c656e964be68ab59d286a6f7427971facc57bf1ea7ec5410b31f57d
     required_applies_to:
     - gui.web
   marketing-landing.capability-rail-and-prompts:
-    specification: feature.marketing-landing@14
+    specification: feature.marketing-landing@15
     specification_id: feature.marketing-landing
     type: behavior
     fingerprint: f3e2e82f3b9ec3d9403755257eb5252b51343b970643b27b7532ccff3dfdbc96
     required_applies_to:
     - gui.web
   marketing-landing.interactive-rail:
-    specification: feature.marketing-landing@14
+    specification: feature.marketing-landing@15
     specification_id: feature.marketing-landing
     type: behavior
     fingerprint: c0ecab5f1442a2c175c0bca9f49ebde9e186387ffc31c22f8378173da6cf0f4c
     required_applies_to:
     - gui.web
   marketing-landing.app-metadata-defaults:
-    specification: feature.marketing-landing@14
+    specification: feature.marketing-landing@15
     specification_id: feature.marketing-landing
     type: behavior
     fingerprint: 25aedfb2a651475a4525cbeefe57bdcdce7ad6f4d5313091e03353726f3aee36
     required_applies_to:
     - gui.web
   marketing-landing.example-catalog-alignment:
-    specification: feature.marketing-landing@14
+    specification: feature.marketing-landing@15
     specification_id: feature.marketing-landing
     type: behavior
     fingerprint: 92957accf65b40c2fe6b92a5342cb87d03eae6c55fb959a5533ca292c3d8176d
     required_applies_to:
     - gui.web
   marketing-landing.hero-entrance:
-    specification: feature.marketing-landing@14
+    specification: feature.marketing-landing@15
     specification_id: feature.marketing-landing
     type: behavior
     fingerprint: 33b39e75a6fc3846468bd1d4c470283a3a7c9a40c0fb275cd9db248b722ad008
     required_applies_to:
     - gui.web
   marketing-landing.section-stories:
-    specification: feature.marketing-landing@14
+    specification: feature.marketing-landing@15
     specification_id: feature.marketing-landing
     type: behavior
     fingerprint: e290fffced9781bacaff63aaf5c78791bd97fa4adf8ab616b9b950929bd97b93
     required_applies_to:
     - gui.web
   marketing-landing.apple-app-beta:
-    specification: feature.marketing-landing@14
+    specification: feature.marketing-landing@15
     specification_id: feature.marketing-landing
     type: behavior
     fingerprint: e16d8227508feb18ce60bf42b53c0b9982a60920ec114817f3c95fd7c18222d9
@@ -14119,6 +14126,69 @@ assertions:
     - sdks.pip
     - gui.web
     - gui.apple
+  online-docs.pages.readable:
+    specification: feature.online-docs@1
+    specification_id: feature.online-docs
+    type: behavior
+    fingerprint: cea5b0427e34007431f3731f510b67477a494f10b6c719a108b1268c6c14a9f5
+    required_applies_to:
+    - gui.web
+  online-docs.pages.complete:
+    specification: feature.online-docs@1
+    specification_id: feature.online-docs
+    type: behavior
+    fingerprint: fc4961fd93d1f3032fe52d1b9545384e690cf8a19e675a1d77ac33a6faa33ca6
+    required_applies_to:
+    - gui.web
+  online-docs.claims.from-code:
+    specification: feature.online-docs@1
+    specification_id: feature.online-docs
+    type: behavior
+    fingerprint: ba71fb2c7b7ed16ea4f42cd474e85ebd1256b2fdb0ba13e0cf06f50e8af0f27d
+    required_applies_to:
+    - gui.web
+  online-docs.search.finds:
+    specification: feature.online-docs@1
+    specification_id: feature.online-docs
+    type: behavior
+    fingerprint: d74d69d604be0acee1e4f2cca88ed0ca167fd11b3928acd5d47f4a1695f6adbe
+    required_applies_to:
+    - gui.web
+  online-docs.code.copy:
+    specification: feature.online-docs@1
+    specification_id: feature.online-docs
+    type: behavior
+    fingerprint: a626c84207b6683d1e555ff2380957697e21a23c018fc9045ad76ff035b74695
+    required_applies_to:
+    - gui.web
+  online-docs.apps.directory:
+    specification: feature.online-docs@1
+    specification_id: feature.online-docs
+    type: behavior
+    fingerprint: b75ed7d3b5be4562185f70c3c85658cadea34234885913f80e56bd78636ceac1
+    required_applies_to:
+    - gui.web
+  online-docs.directory.try-a-skill:
+    specification: feature.online-docs@1
+    specification_id: feature.online-docs
+    type: behavior
+    fingerprint: d14431fdd5ff43b11e9c84e982187903ccff333ae9fdb49f57b102ceca6ddf8f
+    required_applies_to:
+    - gui.web
+  online-docs.models.words-for-a-euro:
+    specification: feature.online-docs@1
+    specification_id: feature.online-docs
+    type: behavior
+    fingerprint: e470d0b82d959e5c46e6407c37c7c9314d49f4676068c3da36221f25cc611942
+    required_applies_to:
+    - gui.web
+  online-docs.models.where-text-goes:
+    specification: feature.online-docs@1
+    specification_id: feature.online-docs
+    type: behavior
+    fingerprint: dc6a335aa16bc49569b5c3a558cf6885c59b6a7d1d66bc3e304eaebb234ffed3
+    required_applies_to:
+    - gui.web
   pdf-processing.triage.per-page-route:
     specification: feature.pdf-processing@1
     specification_id: feature.pdf-processing

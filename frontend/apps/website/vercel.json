@@ -7,6 +7,8 @@
     { "source": "/share/:path*", "destination": "https://app.openmates.org/share/:path*", "permanent": false },
     { "source": "/s/:path*", "destination": "https://app.openmates.org/s/:path*", "permanent": false },
     { "source": "/settings/:path*", "destination": "https://app.openmates.org/#settings/:path*", "permanent": false },
+    { "source": "/docs", "destination": "https://app.openmates.org/docs", "permanent": false },
+    { "source": "/docs/:path*", "destination": "https://app.openmates.org/docs/:path*", "permanent": false },
     { "source": "/block-email", "destination": "https://app.openmates.org/block-email", "permanent": false }
   ]
 }

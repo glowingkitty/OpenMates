@@ -38,7 +38,7 @@ for (const [device, width, height] of [['small phone', 320, 640], ['phone', 390,
     await page.setViewportSize({ width, height });
     await page.goto(site('/'), { waitUntil: 'networkidle' });
     const landing = page.getByTestId('landing-page');
-    await expect(landing.getByRole('heading', { level: 1 })).toHaveText('AI team mates that show you their work');
+    await expect(landing.getByRole('heading', { level: 1 })).toHaveText('AI that shows you its work');
     await expect(page.getByTestId('landing-hero-open')).toHaveAttribute('href', `${app}/`);
     expect(await landing.locator('time').allTextContents()).toEqual(['7:30', '10:00', '14:00', '16:00', '21:00']);
     await testInfo.attach(`start-${width}`, { body: await page.screenshot(), contentType: 'image/png' });
@@ -92,6 +92,29 @@ test('reading from morning to night never moves the page while pictures load', a
   expect(heights, 'the page keeps one height').toHaveLength(1);
   await expect(page.getByTestId('site-footer')).toBeInViewport();
 });
+
+// contract-test: direct surface=gui.web assertions=marketing-landing.day-on-the-start-page
+for (const [language, cents] of [['en', 'cents'], ['de', 'Cent']] as const) {
+  test(`six real chats show what they cost, cheapest first, ${language}`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(site(`/?lang=${language}`), { waitUntil: 'load' });
+    await page.locator('a[href="#prices"]').first().click();
+    const prices = page.getByTestId('landing-prices');
+    await expect(prices).toBeInViewport();
+    const cards = prices.getByTestId('landing-price');
+    await expect(cards).toHaveCount(6);
+    const credits = await cards.evaluateAll(all => all.map(card => Number((card as HTMLElement).dataset.credits)));
+    expect(credits).toEqual([...credits].sort((a, b) => a - b));
+    for (const card of await cards.all()) {
+      await card.scrollIntoViewIfNeeded();
+      await expect(card.locator('b')).toHaveText(new RegExp(`^[\\d.,]+ ${cents}$`));
+      expect(await card.getAttribute('href')).toMatch(/\/example\/[\w-]+$/);
+      await expect.poll(() => card.locator('img').evaluate(image => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+    }
+    await expect(prices.getByTestId('landing-all-prices')).toHaveAttribute('href', `${app}/docs#apps`);
+    await testInfo.attach(`prices-${language}`, { body: await prices.screenshot(), contentType: 'image/png' });
+  });
+}
 
 // contract-test: direct surface=gui.web assertions=marketing-landing.films-when-visible
 test('films load and play only while they are visible', async ({ page }) => {

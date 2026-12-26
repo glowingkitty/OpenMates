@@ -5,10 +5,9 @@ import { legalTranslate } from '@repo/public-site/legal/legalLocale';
 import { privacyPolicyChat } from '@repo/public-site/legal/documents/privacy-policy';
 import { termsOfUseChat } from '@repo/public-site/legal/documents/terms-of-use';
 import { imprintChat } from '@repo/public-site/legal/documents/imprint';
-import MarkdownIt from 'markdown-it';
+import { legalPage } from '@repo/public-site/legal/legalPage';
 import { siteOrigin, appOrigin, isDevelopmentHost } from '$lib/server/origins';
 
-const markdown = new MarkdownIt({ html: false, linkify: true });
 const definitions = {
   privacy: { chat: privacyPolicyChat, build: buildPrivacyPolicyContent },
   terms: { chat: termsOfUseChat, build: buildTermsOfUseContent },
@@ -23,8 +22,9 @@ export const load: PageServerLoad = ({ params, url, locals, setHeaders }) => {
   const title = t(definition.chat.title);
   const description = t(definition.chat.description);
   const body = definition.build(t, { lastUpdated: definition.chat.metadata.lastUpdated, locale });
+  const { intro, parts } = legalPage(body, slug, t);
   const canonicalUrl = `${siteOrigin(url)}/legal/${slug}`;
   const jsonLd = JSON.stringify({ '@context': 'https://schema.org', '@type': 'WebPage', name: title, description, url: canonicalUrl, inLanguage: locale, publisher: { '@type': 'Organization', name: 'OpenMates' }});
   setHeaders({ 'Cache-Control': 'private, no-store', Vary: 'Accept-Language, Cookie' });
-  return { slug, locale, languageMode: locals.languageMode, title, description, bodyHtml: markdown.render(body), canonicalUrl, jsonLd, appBaseUrl: appOrigin(url), websiteBaseUrl: siteOrigin(url), isDevHost: isDevelopmentHost(url) };
+  return { slug, locale, languageMode: locals.languageMode, title, description, intro, parts, canonicalUrl, jsonLd, appBaseUrl: appOrigin(url), websiteBaseUrl: siteOrigin(url), isDevHost: isDevelopmentHost(url) };
 };

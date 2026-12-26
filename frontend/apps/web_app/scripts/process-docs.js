@@ -26,6 +26,8 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import MarkdownIt from 'markdown-it';
 import hljs from 'highlight.js';
+import { withoutPicture } from './docs-pages.mjs';
+import { buildSite, indexMarkdown } from './docs-site.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -37,6 +39,10 @@ const STATIC_DOCS_DIR = path.resolve(__dirname, '../static/generated/docs');
 const STATIC_DOCS_PAGES_DIR = path.join(STATIC_DOCS_DIR, 'pages');
 const MANIFEST_FILE = path.join(OUTPUT_DIR, 'docs-manifest.json');
 const STATIC_MANIFEST_FILE = path.join(STATIC_DOCS_DIR, 'manifest.json');
+const SITE_FILE = path.join(OUTPUT_DIR, 'docs-site.json');
+const APPS_FILE = path.join(OUTPUT_DIR, 'docs-apps.json');
+const MODELS_FILE = path.join(OUTPUT_DIR, 'docs-models.json');
+const STATIC_MARKDOWN_DIR = path.resolve(__dirname, '../static/docs');
 const STATIC_SEARCH_FILE = path.join(STATIC_DOCS_DIR, 'search.json');
 
 // Initialize markdown-it with highlight.js for syntax highlighting
@@ -334,6 +340,8 @@ function extractDescription(plainText, title) {
 
 function extractPlainText(markdown) {
     return markdown
+        // Remove comments: icons and markers for the online page
+        .replace(/<!--[\s\S]*?-->/g, '')
         // Remove code blocks
         .replace(/```[\s\S]*?```/g, '')
         .replace(/`[^`]+`/g, '')
@@ -624,7 +632,25 @@ async function main() {
     fs.writeFileSync(STATIC_MANIFEST_FILE, JSON.stringify(manifest, null, 2));
     fs.writeFileSync(STATIC_SEARCH_FILE, JSON.stringify({ generated, searchIndex }, null, 2));
 
+    const { site, apps, models, pages } = buildSite(path.resolve(DOCS_ROOT, '..'));
+    fs.writeFileSync(SITE_FILE, JSON.stringify(site));
+    fs.writeFileSync(APPS_FILE, JSON.stringify(apps));
+    fs.writeFileSync(MODELS_FILE, JSON.stringify(models));
+
+    // The same pages as plain Markdown, for programs: /docs/use/start.md, and one list of all pages.
+    fs.rmSync(STATIC_MARKDOWN_DIR, { recursive: true, force: true });
+    fs.mkdirSync(STATIC_MARKDOWN_DIR, { recursive: true });
+    fs.writeFileSync(path.join(STATIC_MARKDOWN_DIR, 'index.md'), indexMarkdown(site));
+
     for (const page of collectPagePayloads(docsStructure)) {
+        if (pages.has(page.slug)) {
+            page.page = pages.get(page.slug);
+            page.description = page.page.intro;
+            page.originalMarkdown = withoutPicture(page.originalMarkdown);
+            const plain = path.join(STATIC_MARKDOWN_DIR, page.path);
+            fs.mkdirSync(path.dirname(plain), { recursive: true });
+            fs.writeFileSync(plain, page.originalMarkdown);
+        }
         fs.writeFileSync(
             path.join(STATIC_DOCS_PAGES_DIR, pagePayloadFileName(page.slug)),
             JSON.stringify(page, null, 2)

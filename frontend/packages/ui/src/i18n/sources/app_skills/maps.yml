@@ -125,3 +125,27 @@ search.how_to_use.3:
   sv: Hitta apotek som har öppet nu nära mig
   he: "**מצא** בתי מרקחת פתוחים עכשיו בקרבתי"
   verified_by_human: [en, de]
+search.start:
+  context: Beginning of a message about this skill. The person finishes the sentence, so it ends open
+  en: "Find places near me for"
+  de: "Finde Orte in meiner Nähe für"
+  zh: "在我附近找地方："
+  es: "Busca lugares cerca de mí para"
+  fr: "Trouve des endroits près de moi pour"
+  pt: "Encontra lugares perto de mim para"
+  ru: "Найди места рядом со мной для"
+  ja: "近くの場所を探して："
+  ko: "내 근처에서 찾아 줘:"
+  it: "Trova posti vicino a me per"
+  tr: "Yakınımda şunun için yer bul:"
+  vi: "Tìm chỗ gần tôi để"
+  id: "Cari tempat di dekat saya untuk"
+  pl: "Znajdź miejsca w pobliżu na"
+  nl: "Zoek plekken bij mij in de buurt voor"
+  ar: "ابحث عن أماكن قريبة مني لـ"
+  hi: "मेरे पास इसके लिए जगहें खोजो:"
+  th: "หาสถานที่ใกล้ฉันสำหรับ"
+  cs: "Najdi v mém okolí místa pro"
+  sv: "Hitta ställen nära mig för"
+  he: "מצאו מקומות לידי עבור"
+  verified_by_human: []

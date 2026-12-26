@@ -149,3 +149,27 @@ search.pricing_note:
   sv: "En vanlig evenemangssökning kostar omkring 15–25 krediter: 10 krediter för webbsökningen plus de tokens som Mercury 3 använder för att läsa upp till fem offentliga sidor. En sökning som bara besvaras av ett officiellt konferensschema kostar 1 kredit. Sökningar som misslyckas eller inte hittar något är gratis."
   he: "חיפוש אירועים רגיל עולה כ־15–25 קרדיטים: 10 קרדיטים על החיפוש באינטרנט ועוד הטוקנים ש־Mercury 3 משתמש בהם כדי לקרוא עד חמישה דפים ציבוריים. חיפוש שרק לוח זמנים רשמי של כנס עונה עליו עולה קרדיט אחד. חיפושים שנכשלים או לא מוצאים דבר הם בחינם."
   verified_by_human: []
+search.start:
+  context: Beginning of a message about this skill. The person finishes the sentence, so it ends open
+  en: "Find a talk about"
+  de: "Finde einen Vortrag über"
+  zh: "帮我找一场演讲，主题是"
+  es: "Busca una charla sobre"
+  fr: "Trouve une conférence sur"
+  pt: "Encontra uma palestra sobre"
+  ru: "Найди доклад на тему"
+  ja: "次のテーマの講演を探して："
+  ko: "다음 주제의 강연을 찾아 줘:"
+  it: "Trova un intervento su"
+  tr: "Şu konuda bir konuşma bul:"
+  vi: "Tìm một bài nói về"
+  id: "Cari ceramah tentang"
+  pl: "Znajdź wykład na temat"
+  nl: "Zoek een lezing over"
+  ar: "ابحث عن محاضرة عن"
+  hi: "इस विषय पर कोई वार्ता खोजो:"
+  th: "หาการบรรยายเกี่ยวกับ"
+  cs: "Najdi přednášku na téma"
+  sv: "Hitta ett föredrag om"
+  he: "מצא הרצאה על"
+  verified_by_human: []

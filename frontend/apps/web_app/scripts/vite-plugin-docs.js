@@ -10,7 +10,8 @@
  * - Triggers HMR to update the browser
  */
 
-import { spawn } from 'child_process';
+import { spawn, spawnSync } from 'child_process';
+import { existsSync } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -98,6 +99,16 @@ export function docsPlugin() {
     
     return {
         name: 'vite-plugin-docs',
+
+        /**
+         * A server started without `npm run dev` (the component checks) has no page data yet. It has to
+         * exist before the server starts, because the server lists the static files only once.
+         */
+        config(_config, { command }) {
+            if (command === 'serve' && !existsSync(path.resolve(__dirname, '../src/lib/generated/docs-site.json'))) {
+                spawnSync('node', [path.resolve(__dirname, 'process-docs.js')], { stdio: 'inherit' });
+            }
+        },
         
         /**
          * Configure the server to watch docs directory

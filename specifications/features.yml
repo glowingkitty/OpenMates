@@ -440,6 +440,15 @@ features:
     specifications: [feature.marketing-landing]
     release: v0.13.0-alpha
     surfaces: {web: implemented, apple: not_planned, cli: not_planned, tui: not_planned, rest_api: not_planned, sdk_npm: not_planned, sdk_pypi: not_planned}
+  - id: online-docs
+    name: "Online Documentation"
+    kind: core
+    description: "Short pages about using OpenMates, how it works, developing with it and running an own server, with a directory of all apps and skills."
+    specifications: [feature.online-docs]
+    release: unreleased
+    surfaces: {web: implemented, apple: not_planned, cli: not_planned, tui: not_planned, rest_api: not_planned, sdk_npm: not_planned, sdk_pypi: not_planned}
+    evidence:
+      web: "docs/pages.yml, frontend/apps/web_app/src/routes/docs"
   - id: message-highlights
     name: "Message Highlights and Selection Toolbar"
     kind: core

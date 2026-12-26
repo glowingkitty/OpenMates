@@ -530,6 +530,9 @@
           "3": {
             "text": "上司に昇給について専門的なメールを書くのを手伝って"
           }
+        },
+        "start": {
+          "text": "これを説明して："
         }
       },
       "decide": {
@@ -544,6 +547,9 @@
           "2": {
             "text": "この問い合わせのサポートカテゴリを、請求・技術・アカウントから選んでください。"
           }
+        },
+        "start": {
+          "text": "次の中から選ぶのを手伝って："
         }
       }
     },
@@ -625,6 +631,9 @@
           "3": {
             "text": "Generate a warm two-second transition whoosh for the app"
           }
+        },
+        "start": {
+          "text": "短い効果音を作って："
         }
       },
       "speak": {
@@ -642,6 +651,9 @@
           "3": {
             "text": "Make this product tip a brief friendly voice clip"
           }
+        },
+        "start": {
+          "text": "これを読み上げて："
         }
       }
     },
@@ -669,6 +681,9 @@
         "text": "Get company financials",
         "description": {
           "text": "Look up revenue, profit, balance-sheet data, and filing sources from SEC EDGAR."
+        },
+        "start": {
+          "text": "この会社の昨年の業績は？"
         }
       },
       "search_trademarks": {
@@ -687,6 +702,9 @@
         "text": "企業の所有関係",
         "description": {
           "text": "ドイツ、英国、フランスの公的登記簿で、企業の所有者や役員、個人が保有する企業を調べます。"
+        },
+        "start": {
+          "text": "このフランス企業の経営者は誰？"
         }
       }
     },
@@ -695,30 +713,45 @@
         "text": "カレンダー一覧",
         "description": {
           "text": "接続済みアカウントのカレンダー、タイムゾーン、アクセス権を一覧表示します。"
+        },
+        "start": {
+          "text": "私のカレンダーのうち、どれが"
         }
       },
       "get_events": {
         "text": "検索",
         "description": {
           "text": "接続されたカレンダーから予定、議題、空き時間、予定の詳細を読み取ります。"
+        },
+        "start": {
+          "text": "カレンダーの予定を教えて："
         }
       },
       "create_event": {
         "text": "予定を作成",
         "description": {
           "text": "提案された詳細を承認した後、カレンダーの予定を作成します。"
+        },
+        "start": {
+          "text": "これをカレンダーに入れて："
         }
       },
       "update_event": {
         "text": "予定を更新",
         "description": {
           "text": "権限チェック後に既存のカレンダー予定を更新します。"
+        },
+        "start": {
+          "text": "カレンダーのこの予定を変更して："
         }
       },
       "delete_event": {
         "text": "予定を削除",
         "description": {
           "text": "明示的な許可または許可された自動化ルールがある場合にのみ、カレンダーの予定を削除します。"
+        },
+        "start": {
+          "text": "カレンダーからこの予定を消して："
         }
       }
     },
@@ -738,6 +771,9 @@
           "3": {
             "text": "FastAPIでのエラーハンドリングのベストプラクティスは何ですか？"
           }
+        },
+        "start": {
+          "text": "最新のドキュメントで調べて："
         }
       },
       "run": {
@@ -861,6 +897,9 @@
         },
         "cancelling": {
           "text": "コードの実行を停止しています..."
+        },
+        "start": {
+          "text": "小さなプログラムを書いて実行して："
         }
       },
       "run_code": {
@@ -881,6 +920,9 @@
           "3": {
             "text": "Turn this website mockup into clean **HTML and CSS** I can inspect fullscreen."
           }
+        },
+        "start": {
+          "text": "私の画像をウェブページにして："
         }
       },
       "preview_show": {
@@ -916,6 +958,9 @@
           "3": {
             "text": "人気の Rust web server リポジトリを探して。"
           }
+        },
+        "start": {
+          "text": "オープンソースのプロジェクトを探して："
         }
       },
       "clean_repo": {
@@ -954,24 +999,36 @@
         "text": "アイコンを検索",
         "description": {
           "text": "Iconify コレクションからオープンソースの SVG アイコンを探します。"
+        },
+        "start": {
+          "text": "アイコンを探して："
         }
       },
       "embroidery": {
         "text": "刺しゅう",
         "description": {
           "text": "ベクター画像を、ステッチプレビュー付きの刺しゅうミシン用ファイルに変換します。"
+        },
+        "start": {
+          "text": "私の図から刺しゅうデータを作って："
         }
       },
       "get_design": {
         "text": "デザインを取得",
         "description": {
           "text": "Figma のデザインを読み取り、構造、スタイル、コード引き継ぎ情報を取得します。"
+        },
+        "start": {
+          "text": "この Figma デザインを読んで："
         }
       },
       "author": {
         "text": "デザインを作成",
         "description": {
           "text": "編集できるチラシ、投稿、モックアップを作成します。"
+        },
+        "start": {
+          "text": "チラシをデザインして："
         }
       }
     },
@@ -1013,6 +1070,9 @@
         },
         "pricing_note": {
           "text": "一般的なイベント検索は約 15〜25 クレジットです:Web 検索に 10 クレジット、さらに Mercury 3 が最大 5 つの公開ページを読むのに使うトークン分。公式のカンファレンス日程だけで回答できる検索は 1 クレジットです。失敗した検索や結果のない検索は無料です。"
+        },
+        "start": {
+          "text": "次のテーマの講演を探して："
         }
       }
     },
@@ -1021,6 +1081,9 @@
         "text": "Check accounts",
         "description": {
           "text": "Read connected accounts and CSV statements to summarize balances, spending, and projections."
+        },
+        "start": {
+          "text": "今月いくら使った？ 項目："
         }
       }
     },
@@ -1192,6 +1255,9 @@
           "3": {
             "text": "暖かい照明と本棚のある居心地の良い読書スペースを生成して"
           }
+        },
+        "start": {
+          "text": "絵を作って："
         }
       },
       "generate_draft": {
@@ -1209,6 +1275,9 @@
           "3": {
             "text": "四季の木のシンプルなイラストの下書きを作成して"
           }
+        },
+        "start": {
+          "text": "ラフな絵をすぐ作って："
         }
       },
       "vectorize": {
@@ -1226,6 +1295,9 @@
           "3": {
             "text": "このPNGアイコンをSVGに変換して、どのサイズでも鮮明に見えるようにして"
           }
+        },
+        "start": {
+          "text": "私の画像をベクターファイルにして："
         }
       },
       "modify": {
@@ -1243,12 +1315,18 @@
           "3": {
             "text": "この写真を灯台を中心に正方形に切り抜いて、色を少し暖かくして"
           }
+        },
+        "start": {
+          "text": "私の画像をこう変えて："
         }
       },
       "search": {
         "text": "検索",
         "description": {
           "text": "テキストで画像を検索したり、類似画像を見つけたりします。"
+        },
+        "start": {
+          "text": "画像を探して："
         }
       }
     },
@@ -1260,11 +1338,14 @@
         },
         "how_to_use": {
           "1": {
-            "text": "Find climate policy jobs in Berlin posted this month."
+            "text": "今月 ストックホルムで掲載された気候政策の求人を探して。"
           },
           "2": {
             "text": "Find software engineering jobs in Stockholm that work on clean energy."
           }
+        },
+        "start": {
+          "text": "スウェーデンの求人を探して："
         }
       }
     },
@@ -1285,6 +1366,16 @@
             "text": "今日の未読メールを表示"
           }
         }
+      },
+      "read_thread": {
+        "start": {
+          "text": "このメールを探して："
+        }
+      },
+      "create_draft": {
+        "start": {
+          "text": "メールの下書きを作って。宛先："
+        }
       }
     },
     "maps": {
@@ -1303,6 +1394,9 @@
           "3": {
             "text": "今開いている近くの薬局を探して"
           }
+        },
+        "start": {
+          "text": "近くの場所を探して："
         }
       }
     },
@@ -1322,6 +1416,9 @@
           "3": {
             "text": "1/(1 + x²) の積分は？"
           }
+        },
+        "start": {
+          "text": "計算して："
         }
       }
     },
@@ -1344,6 +1441,9 @@
         "text": "Generate",
         "description": {
           "text": "Create songs, instrumentals, loops, and background music."
+        },
+        "start": {
+          "text": "歌を作って。テーマ："
         }
       }
     },
@@ -1363,6 +1463,9 @@
           "3": {
             "text": "今日のテック業界で何があった？"
           }
+        },
+        "start": {
+          "text": "最新ニュースを教えて："
         }
       }
     },
@@ -1382,6 +1485,9 @@
           "3": {
             "text": "グルテンフリーのデザートアイデアを表示"
           }
+        },
+        "start": {
+          "text": "これで何が作れる？"
         }
       }
     },
@@ -1403,7 +1509,10 @@
       "view": {
         "text": "PDF",
         "skill_name": {
-          "text": "表示"
+          "text": "表示",
+          "start": {
+            "text": "私の PDF のこのページの図を説明して："
+          }
         },
         "description": {
           "text": "アップロードしたPDF"
@@ -1451,6 +1560,9 @@
           "3": {
             "text": "PDFのはじめにの章を読んで"
           }
+        },
+        "start": {
+          "text": "私の PDF を読んで教えて："
         }
       },
       "search": {
@@ -1471,6 +1583,9 @@
           "3": {
             "text": "このレポートで「予算」への全参照を検索して"
           }
+        },
+        "start": {
+          "text": "私の PDF の中から探して："
         }
       }
     },
@@ -1674,12 +1789,18 @@
         "text": "投稿を取得",
         "description": {
           "text": "ソーシャルメディアページの最近の投稿とコメントを取得します。"
+        },
+        "start": {
+          "text": "最新の投稿を見せて："
         }
       },
       "search": {
         "text": "検索",
         "description": {
           "text": "トピックに関する最近のソーシャルメディア投稿を検索します。"
+        },
+        "start": {
+          "text": "ネットの声を調べて："
         }
       }
     },
@@ -1760,6 +1881,9 @@
         },
         "pricing_note": {
           "text": "生成クリップ:1秒あたり 35(360p)、105(720p)、160(1080p)、315(4K)クレジット。構成動画:執筆モデルが使うトークンに加え、レンダリング開始した1分ごとに10クレジット。変更は追加分のみ課金されます。動画が届かなかった場合は課金されません。構成動画の音声:ナレーションは1秒あたり2クレジット、効果音は1秒あたり15クレジット、音楽は1曲あたり120クレジット。バージョンのために新しく作られたクリップのみ課金されます。"
+        },
+        "start": {
+          "text": "短い動画を作って："
         }
       },
       "create": {
@@ -1822,14 +1946,17 @@
         },
         "how_to_use": {
           "1": {
-            "text": "このYouTube動画の文字起こしを取得して：https://youtube.com/watch?v=..."
+            "text": "この media.ccc.de の講演の**文字起こしを取得**して"
           },
           "2": {
-            "text": "この講義を文字起こしして、要点をハイライトして"
+            "text": "この media.ccc.de の講演を5つのポイントで**要約**して"
           },
           "3": {
-            "text": "文字起こしを取得して、気候変動について話された内容を要約して"
+            "text": "この media.ccc.de の講演の文字起こしを取得して、気候変動について話された内容を**探して**"
           }
+        },
+        "start": {
+          "text": "media.ccc.de のこの講演を要約して："
         }
       },
       "search": {
@@ -1847,6 +1974,29 @@
           "3": {
             "text": "自家製パスタの料理動画を探して"
           }
+        },
+        "start": {
+          "text": "やり方の動画を探して："
+        }
+      }
+    },
+    "weather": {
+      "forecast": {
+        "text": "予報",
+        "description": {
+          "text": "日別・時間別の天気予報を取得します。"
+        },
+        "start": {
+          "text": "天気を教えて："
+        }
+      },
+      "rain_radar": {
+        "text": "Rain radar",
+        "description": {
+          "text": "Show nearby rain radar with an interactive timeline."
+        },
+        "start": {
+          "text": "雨はいつ降る？ 場所："
         }
       }
     },
@@ -1866,12 +2016,15 @@
           "3": {
             "text": "初心者向けの健康的な作り置きアイデアを検索"
           }
+        },
+        "start": {
+          "text": "ウェブで調べて："
         }
       },
       "read": {
         "text": "読む",
         "description": {
-          "text": "サイトを閲覧し、トピックを調査。"
+          "text": "ウェブページを読んで、その内容から答えよう。"
         },
         "how_to_use": {
           "1": {
@@ -1883,6 +2036,9 @@
           "3": {
             "text": "ローマ帝国のウィキペディアページを読んで重要な事実を教えて"
           }
+        },
+        "start": {
+          "text": "このウェブページを読んで内容を教えて："
         }
       },
       "browse": {
@@ -1952,13 +2108,13 @@
     "business": {
       "text": "Business",
       "description": {
-        "text": "Research companies and public business data."
+        "text": "企業とその数字を調べよう。"
       }
     },
     "calendar": {
       "text": "カレンダー",
       "description": {
-        "text": "カレンダーを接続すると、あなたの許可に基づいて Mates が予定の読み取り、作成、更新、削除を行えます。"
+        "text": "予定を確認して計画しよう。"
       }
     },
     "social_media": {
@@ -1984,7 +2140,7 @@
     "web": {
       "text": "ウェブ",
       "description": {
-        "text": "サイトを閲覧し、トピックを調査。"
+        "text": "ウェブを検索してページを読もう。"
       },
       "skills": {
         "search": {
@@ -2010,7 +2166,7 @@
     "audio": {
       "text": "音声",
       "description": {
-        "text": "音声メモを録音してテキストに変換します。"
+        "text": "テキストから音声や効果音を作ろう。"
       }
     },
     "videos": {
@@ -2064,7 +2220,7 @@
     "images": {
       "text": "画像",
       "description": {
-        "text": "テキストから画像を生成。"
+        "text": "画像を探し、作り、編集しよう。"
       },
       "skills": {
         "generate": {
@@ -2180,7 +2336,7 @@
     "events": {
       "text": "イベント",
       "description": {
-        "text": "保存したイベント情報を管理。"
+        "text": "ミートアップ、講演、コンサートを探そう。"
       },
       "search": {
         "text": "検索",
@@ -2300,7 +2456,7 @@
     "jobs": {
       "text": "仕事",
       "description": {
-        "text": "キャリアの洞察と仕事のアドバイスを得る。"
+        "text": "求人を探そう。"
       }
     },
     "pdf": {
@@ -9608,6 +9764,11 @@
       "microphone_blocked": {
         "text": "マイクがブロックされています — ブラウザ設定で有効にしてください"
       }
+    },
+    "starter": {
+      "finish_sentence": {
+        "text": "文の続きを書くか、マイクをタップして話してください。"
+      }
     }
   },
   "example_chats": {
@@ -9824,25 +9985,28 @@
         "text": "今夜ベルリンのミッテにいるんだけど、1時間くらい仕事ができるレストランが必要なんだ。近くで冷房と無料Wi-Fiが本当にある場所を探してくれる？あと、どれが確認済みでどれが不明なのかもはっきり教えて。"
       },
       "message_2": {
-        "text": "[!](embed:3f0be98b-77d2-4616-9523-89d1a0277ceb)\n\n[!](embed:e92237bd-e2e8-445a-9adb-cb1a0d595e6a)\n\nベルリン・ミッテ地区で、エアコンと無料Wi-Fiの**両方**が確実に備わっている場所を見つけるのは少し難しいかもしれません。OpenStreetMapなどの公開データセットや標準的な地図プラットフォームでは、Wi-Fiや室内の空調設備が公式に確認済みではなく「**不明**」とされていることが多いためです。\n\nミッテ地区で仕事や勉強によく利用される人気のスポットをいくつかご紹介します。これらの場所について、確認済みの情報と不明な情報を整理してみましょう：\n\n### 1. [St. Oberholz](embed:st-oberholz-gBh)\n* **所在地:** Rosenthaler Str. 72A\n* **確認済み:** 営業中であること。ベルリンのリモートワーク/カフェの拠点として知られる中心的な立地。夜遅く（午後9時）まで営業。\n* **不明 / 未確認:** 地図のメタデータではエアコンの有無が公式に確認されていません。また、伝統的に無料Wi-Fiが期待できる場所ですが、個別のネットワークポリシーや安定性は変動する可能性があります。\n\n### 2. [19grams Alex – Coffee Roastery](embed:19grams-alex-coffee-DAf)\n* **所在地:** Karl-Liebknecht-Str. 13\n* **確認済み:** アレクサンダー広場のすぐ近くにある高品質なスペシャリティコーヒーの焙煎所。午後5時/6時まで営業。\n* **不明 / 未確認:** 公式の施設タグでは、エアコンとWi-Fiの有無は確認されていません。\n\n### 3. [Coffee Fellows (Rosa-Luxemburg-Straße)](embed:coffee-fellows-06g)\n* **所在地:** Rosa-Luxemburg-Straße 2\n* **確認済み:** 客用Wi-Fiと屋内席を提供していることが多いチェーン形式のカフェ。午後8時30分まで営業。\n* **不明 / 未確認:** エアコンの有無は未確認です。また、チェーン店のWi-Fiアクセス・ポリシーによっては、ノートパソコンの使用制限や時間制限が設けられている場合があります。\n\n***\n\n### 次に検討すべきこと:\nベルリンのカフェではリアルタイムのエアコン状況が保証されていることは稀なため（古い建物の多くは中央空調ではなく、扇風機や窓を開けることに頼っています）、エアコンと信頼性の高い高速インターネットが保証されている近隣の専用コワーキングスペースをチェックしてみますか？\n\n```embeds_map_view\ntitle: Mapped results\nembeds: st-oberholz-gBh, 19grams-alex-coffee-DAf, coffee-fellows-06g\n```"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"52f201e5-4b65-4881-84a7-70f29b329284\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"d40e77ef-6041-4dde-ac30-f9df5c8b5343\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"650161e3-5abd-4b55-bf5a-6659ce6300c9\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"fc559720-1c9a-4fe5-a803-3bce13bef550\",\"app_id\":\"web\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"f7637ca5-9a1f-46f2-a4bd-9b5bfd897cea\",\"app_id\":\"web\",\"skill_id\":\"search\"}\n```\n\nFinding an independent restaurant in [Berlin](wiki:Berlin) [Mitte](wiki:Mitte_(locality)) that combines late evening hours, confirmed air conditioning, and verified free Wi-Fi is challenging, as most local laptop-friendly spots close early and rarely specify AC.\n\nMitte cafes and work spots\n\n### What is verified vs. unknown\n\n* **Opening hours tonight:** Most independent cafés known for remote work—such as [St. Oberholz](embed:st-oberholz-lH4) (closes 8:00 PM), [Cappuccino Grand Café](embed:cappuccino-grand-caf-C1g), and [LAP COFFEE](embed:lap-coffee-PVg)—close between 5:00 PM and 8:00 PM. They are **not open late night**.\n* **Air conditioning:** **Unknown / unverified** across standard independent restaurants in the area. Air conditioning is generally rare in pre-war Mitte buildings.\n* **Wi-Fi:** [St. Oberholz](embed:st-oberholz-lH4) is established as a hybrid coworking café with reliable Wi-Fi, but standard dinner restaurants in Mitte generally do not guarantee public Wi-Fi or laptop-friendly policies during evening dining service.\n\n### Recommended alternative for tonight\n\nIf you need a workspace later in the evening with both climate control and internet access, head to a **hotel lobby lounge or hotel restaurant** around [Alexanderplatz](wiki:Alexanderplatz) or Friedrichstraße (such as a major international hotel bar). These venues consistently provide confirmed Wi-Fi, modern air conditioning/heating, and late seating suitable for working with a laptop.\n\n```embeds_results_view\ntitle: Mapped results\nsources: maps-search-650161\nhighlight: st-oberholz-lH4, cappuccino-grand-caf-C1g, lap-coffee-PVg\n```"
+      },
+      "message_2_thinking": {
+        "text": "**Locating Berlin Mitte workspaces**\n\nI am narrowing down suitable dining spots in Mitte that offer reliable climate control and connectivity for your brief work session. I am carefully distinguishing between verified amenities and unconfirmed details so you can make an informed choice for tonight.\n\n**Filtering Berlin restaurant amenities**\n\nI am now executing a targeted geospatial query to identify Mitte eateries, applying strict filters for free Wi-Fi and air conditioning. I must evaluate how effectively OpenStreetMap tags these features in Germany, weighing whether to relax certain constraints if initial verified results prove too sparse.\n\n**Investigating missing German amenity data**\n\nI am realizing that the lack of air conditioning and internet access data across Berlin locations stems from regional OSM tagging practices. Since contributors rarely map these specific amenities in Germany, the enrichment pipeline consistently returns unavailable statuses, pointing to a geographical data gap I need to account for.\n\n**Locating Berlin Mitte cafés**\n\nI am mapping out suitable café options in Berlin Mitte for tonight's workspace needs, filtering specifically for reliable Wi-Fi and climate control. I will cross-reference verified amenities against uncertain details to ensure a productive hour-long session in the city center.\n\n**Filtering late evening operating hours**\n\nI realize most mapped options close by late afternoon, rendering them useless for tonight. St. Oberholz remains the sole viable contender despite unknown air conditioning and Wi-Fi metadata, prompting me to weigh its historical laptop-friendly reputation against these persistent data gaps.\n\n**Evaluating hotel lobby alternatives**\n\nRealizing standard cafés close early, I am pivoting toward hotel lobbies and modern chains around Alexanderplatz and Friedrichstraße. These venues offer the crucial late-night access, reliable Wi-Fi, and modern climate control that traditional Berlin establishments simply lack.\n\n**Embedding valid location results**\n\nI am now structuring the final recommendations by integrating verified hotel venues like Motel One into a compact results view, ensuring the user gets precise, late-night workspace options with confirmed amenities despite lingering metadata gaps."
       },
       "follow_up_1": {
-        "text": "近くのエアコン完備が確認済みのコワーキングスペースを検索"
+        "text": "Search for hotel lobbies in Berlin Mitte with Wi-Fi"
       },
       "follow_up_2": {
-        "text": "ベルリン・ミッテ地区のおすすめのコワーキングスペースは？"
+        "text": "Explain why air conditioning is rare in Berlin restaurants"
       },
       "follow_up_3": {
-        "text": "ベルリン・ミッテ地区で確認済みのコワーキングスペースを探す"
+        "text": "Find quiet hotel bars in Friedrichstrasse for working"
       },
       "follow_up_4": {
-        "text": "ベルリン・ミッテ地区のコワーキングスペースを知ってる？"
+        "text": "List laptop friendly hotel lounges in Mitte"
       },
       "follow_up_5": {
-        "text": "ベルリン・ミッテ地区の確認済みコワーキングスペースを表示して"
+        "text": "Search for late night cafes near Alexanderplatz"
       },
       "follow_up_6": {
-        "text": "ベルリン・ミッテ地区のコワーキングスペースをおすすめして"
+        "text": "Compare working in cafes versus hotel lobbies"
       }
     },
     "berlin_morning_bike_forecast": {
@@ -9856,25 +10020,25 @@
         "text": "@skill:weather:forecast 明日の朝のベルリンの天気予報を教えて。テンペルホーフ空港公園まで自転車で行っても大丈夫かな？簡潔に答えて。"
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"app_skill_use\", \"embed_id\": \"324eba33-3622-409c-b401-183f95d6183e\", \"app_id\": \"weather\", \"skill_id\": \"forecast\", \"query\": \"Berlin weather forecast\", \"provider\": \"Deutscher Wetterdienst (DWD) + Open-Meteo\", \"location\": \"Berlin\"}\n```\n\n明日（2026年6月19日金曜日）の朝の[ベルリン](wiki:Berlin)は、晴れ時々曇りで雨の心配はありません。気温は18〜20°C前後から始まり、日中の最高気温32°Cに向かって急速に上昇する見込みです。\n\n**[テンペルホーフ空港公園](wiki:Tempelhofer_Feld)まで自転車で行くべき？**\nはい、おすすめです！サイクリングには理想的な条件です：\n*   **乾燥:** 雨の心配はありません（降水確率4%）。\n*   **穏やか:** 風は弱いです（時速約11km）。\n*   **朝の時間帯:** 公園内は日陰が非常に少ないため、午後の最高気温32°Cを避けて、朝のうちにサイクリングを楽しむのが強く推奨されます。\n\n**午後の予定はどうする？**\n*   サイクリングの後に涼める、テンペルホーフ近くの[ビアガーデン](wiki:Beer_garden)やカフェを探す？\n*   出発時間を正確に決めるために、より詳細な[1時間ごとの予報](/#settings/apps/weather)が必要？"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5856ea76-d41f-4f6a-b07e-b15e96906ccd\",\"app_id\":\"weather\",\"skill_id\":\"forecast\"}\n```\n\nTomorrow (Sunday, December 27) in [Berlin](wiki:Berlin), the weather will be mostly dry but overcast, with morning temperatures hovering around **5°C to 7°C** and maximum daytime highs reaching **8.4°C**. Rain risk is low (around 15% probability and 0 mm expected precipitation).\n\n**Biking to [Tempelhofer Feld](wiki:Tempelhofer_Feld):**\nYou can definitely go, but keep wind and temperature in mind:\n- **Wind & exposure:** Sustained winds will reach around 18–19 km/h with gusts up to **41 km/h**. Because the former airfield is completely open and flat, headwinds and crosswinds will feel noticeable and chillier than on sheltered city streets.\n- **Gear:** Dress in warm, wind-resistant layers, gloves, and ear protection. If you don't mind cold breezes, it will be a crisp, dry morning ride."
       },
       "follow_up_1": {
-        "text": "テンペルホーフ空港公園近くの自転車で行きやすいカフェを探して"
+        "text": "Search for rainy day activities in Berlin"
       },
       "follow_up_2": {
-        "text": "テンペルホーフ空港公園の見どころは？"
+        "text": "Compare cycling through parks versus city streets"
       },
       "follow_up_3": {
-        "text": "明日のベルリンの1時間ごとの天気予報を教えて"
+        "text": "Check the hourly weather forecast for Berlin"
       },
       "follow_up_4": {
-        "text": "ベルリンの夏の暑さの中でサイクリングをする際の注意点は？"
+        "text": "List essential winter cycling gear for cold winds"
       },
       "follow_up_5": {
-        "text": "テンペルホーフ空港公園へのおすすめのサイクリングルートを教えて"
+        "text": "Find indoor fitness studios near Tempelhofer Feld"
       },
       "follow_up_6": {
-        "text": "明日、テンペルホーフ空港公園で何かイベントはある？"
+        "text": "Explain how open flat areas amplify wind gusts"
       }
     },
     "berlin_weather_bike_commute": {
@@ -10370,25 +10534,28 @@
         "text": "ダッシュボードのサイドバー用に、クリーンなUIアイコンセットからオープンソースのSVGホーム・設定アイコンを探してください。アイコン名、コレクション、ライセンスも含めてください。"
       },
       "message_2": {
-        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"d89f7daf-2f5e-4ca9-aa05-3871914d93b8\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"e95be2ea-c388-4bab-adeb-b06a8db98153\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"754b1718-0b62-4236-a605-1d1e1dc6883b\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"c7102976-dc67-48f3-9406-824fb9959068\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\nダッシュボードのサイドバーに適した、クリーンでオープンソースのSVGアイコンのオプションを、コレクション別にライセンスとプレビューを添えて紹介します。\n\n---\n\n### 1. Tabler Icons（クリーンなアウトライン / ストロークの美学）\n\n**ライセンス:** MIT  \n**作者:** Paweł Kuna  \n**コレクション:** Tabler Icons  \n\n* **アウトラインスタイル（標準的なサイドバーナビゲーションに推奨）:**\n  * **ホーム:** `tabler:home`  \n    [!](embed:home-qsF)\n  * **設定:** `tabler:settings`  \n    [!](embed:settings-cwz)\n\n* **塗りつぶしスタイル（アクティブまたは選択状態に最適）:**\n  * **ホーム:** `tabler:home-filled`  \n    [!](embed:home-filled-DZ8)\n  * **設定:** `tabler:settings-filled`  \n    [!](embed:settings-filled-ZtD)\n\n---\n\n### 2. Material Symbols Light（洗練されたモダンな幾何学デザイン）\n\n**ライセンス:** Apache 2.0  \n**作者:** Google  \n**コレクション:** Material Symbols Light  \n\n* **アウトラインスタイル:**\n  * **ホーム:** `material-symbols-light:home-outline`  \n    [!](embed:home-outline-yJt)\n  * **設定:** `material-symbols-light:settings-outline`  \n    [!](embed:settings-outline-nOD)\n\n* **角丸アウトラインスタイル（より柔らかな角）:**\n  * **ホーム:** `material-symbols-light:home-outline-rounded`  \n    [!](embed:home-outline-rounded-joT)\n  * **設定:** `material-symbols-light:settings-outline-rounded`  \n    [!](embed:settings-outline-rounded-fX5)\n\n---\n\n### 3. Material Symbols（標準の太さ）\n\n**ライセンス:** Apache 2.0  \n**作者:** Google  \n**コレクション:** Material Symbols  \n\n* **アウトラインスタイル:**\n  * **ホーム:** `material-symbols:home-outline`  \n    [!](embed:home-outline-IoS)\n  * **設定:** `material-symbols:settings-outline`  \n    [!](embed:settings-outline-t5y)\n\n* **塗りつぶしスタイル:**\n  * **ホーム:** `material-symbols:home`  \n    [!](embed:home-99u)\n  * **設定:** `material-symbols:settings`  \n    [!](embed:settings-2Pu)\n\n---\n\n### 要約テーブル\n\n```json\n{\"type\": \"sheet\", \"embed_id\": \"a332ffe9-78e3-437b-926d-8c432bb8df51\"}\n```\n\nMITとApache 2.0はどちらも寛容なオープンソースライセンスであり、ダッシュボードやウェブアプリケーションでの商用および個人利用が許可されています。\n\n[!](embed:home-JeT)\n[!](embed:settings-DM2)"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"9b5b7641-1d24-47b5-970a-499c3c178896\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"1189fd5d-4f73-480b-bd26-da8ae2e0ceab\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"57b2edea-c16d-4684-8149-99b10d43602a\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5df51bad-c100-466e-a127-45db5a32e959\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\nHere are matching pairs of open-source SVG icons from two clean icon collections suitable for a dashboard sidebar:\n\n### 1. Tabler Icons\nA stroke-based, 24×24 grid design that provides uniform line weight across sidebar items.\n\n* **Collection**: Tabler Icons (by Paweł Kuna)\n* **License**: [MIT License](wiki:MIT_License) (`MIT`)\n* **Home**: `tabler:home`\n* **Settings**: `tabler:settings`\n\n[!](embed:home-hwE)\n[!](embed:settings-0z0)\n\n### 2. Material Symbols (Rounded Outline)\nA geometric style with soft rounded corners that fits modern dashboard interfaces.\n\n* **Collection**: Material Symbols (by Google)\n* **License**: [Apache License](wiki:Apache_License) 2.0 (`Apache-2.0`)\n* **Home**: `material-symbols:home-outline-rounded`\n* **Settings**: `material-symbols:settings-outline-rounded`\n\n[!](embed:home-outline-rounded-vqL)\n[!](embed:settings-outline-rounded-BzT)\n\n```json\n{\"type\": \"sheet\", \"embed_id\": \"082b469d-6923-44a2-9f39-baaee0dea179\"}\n```\n\n[!](embed:home-7Ve)\n[!](embed:home-4a8)\n[!](embed:settings-Lwb)"
+      },
+      "message_2_thinking": {
+        "text": "**Searching available icon search tools**\n\nI am now examining the `design-search_icons` tool schema to figure out how to query for open-source home and settings icons. I need to identify the correct parameters to retrieve names, collections, and licenses from clean UI icon sets for your dashboard sidebar.\n\n**Querying permissive icon options**\n\nI have parsed the tool schema and prepared a single batched request targeting permissive home and settings icons. By combining these queries into one payload, I will efficiently retrieve clean UI options to populate your dashboard sidebar with properly licensed visual assets.\n\n**Expanding Icon Library Selection**\n\nI am now broadening my search beyond Google's Material sets to incorporate popular alternatives like Lucide, Heroicons, Tabler, and Feather. This ensures I can curate a diverse and robust selection of UI icons tailored to your specific design preferences.\n\n**Cataloging available icon assets**\n\nI am compiling the primary icon set, focusing on Tabler Icons under the MIT license. I've mapped out specific outline and filled variants for home and settings, recording their exact identifiers and corresponding embed codes to streamline the upcoming UI asset integration process.\n\n**Expanding icon inventory options**\n\nI am now integrating Material Symbols into the asset catalog, capturing various rounded and sharp outline styles for home and settings alongside their specific embed codes. This broadens our stylistic range, ensuring we have flexible alternatives that adhere to the Apache 2.0 license standards for the upcoming interface design phase.\n\n**Formulating final icon presentation**\n\nI am aligning the exact embed references and canonical metadata while ensuring large preview cards render as carousels. I am now structuring the response to cleanly compare the two selected open-source icon styles for the dashboard sidebar, maintaining strict accuracy without exposing raw IDs.\n\n**Formatting final icon recommendations**\n\nI am structuring the final response to present the selected Tabler and Material Symbols icon pairs clearly. I am incorporating the requested markdown formatting rules, inline links, and specific embed references to ensure the dashboard sidebar icons render as functional interactive cards.\n\n**Refining markdown layout compliance**\n\nI am verifying that every large card embed sits strictly on its own line without adjacent text. I am reviewing the license details for Tabler and Material Symbols to guarantee all formatting adheres to our strict structural requirements before final output."
       },
       "follow_up_1": {
-        "text": "ユーザープロファイルと通知のSVGアイコンを検索する"
+        "text": "Search for user and profile SVG icons in Lucide"
       },
       "follow_up_2": {
-        "text": "TablerとMaterial Symbolsの線の太さを比較する"
+        "text": "Compare the stroke weight and visual style of both icon sets"
       },
       "follow_up_3": {
-        "text": "分析とチャートのUIアイコンセットを検索する"
+        "text": "Search for notification bell SVG icons in Bootstrap Icons"
       },
       "follow_up_4": {
-        "text": "ReactプロジェクトでSVGアイコンを整理するためのベストプラクティスをリストアップする"
+        "text": "Explain how to integrate these SVG icons into a React project"
       },
       "follow_up_5": {
-        "text": "ナビゲーション用のシェブロンと矢印アイコンを検索する"
+        "text": "Search for analytics and chart SVG icons in Heroicons"
       },
       "follow_up_6": {
-        "text": "ウェブパフォーマンスのためにSVGファイルを最適化する方法を説明する"
+        "text": "List best practices for organizing SVG icon components in a frontend app"
       }
     },
     "email_verification_sequence_diagram": {
@@ -10956,25 +11123,28 @@
         "text": "キッチンの蛇口から3日前から水が漏れています。水道屋さんに、対応可能な日程と修理費用の見積もりを尋ねる丁寧なメールを作成してもらえますか？連絡先として、私のメールアドレス [EMAIL_1_com] と電話番号 [PHONE_1_123] を含めてください。"
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"mail\", \"embed_id\": \"f5b9420e-f3cb-4457-9385-27edeacc96fb\"}\n```\n\n***\n\n**次のステップの提案:**\n1. 返信を確認するための[リマインダー](/#settings/apps/reminder)を作成しますか？それとも、水漏れが悪化した場合に備えて一時的に元栓を閉めますか？\n2. 待っている間に自分で確認してみる場合は、カートリッジやパッキンの点検方法を案内できます。"
+        "text": "Here is a draft you can send to your plumber:\n\n```json\n{\"type\": \"mail\", \"embed_id\": \"d5e39434-c161-45d2-964b-bbf75ea3f5fc\"}\n```\n\nBefore sending, be sure to fill in the plumber's name or business name, their email address, and your name. If you know the brand or type of faucet (such as single-handle mixer or traditional dual taps), mentioning it or attaching a clear photo can help them give a more accurate quote up front."
+      },
+      "message_2_thinking": {
+        "text": "**Drafting the plumber inquiry**\n\nI am shaping the outreach by addressing the three-day kitchen tap leak directly. I am focusing on securing their schedule and an upfront cost estimate while keeping the tone warm and approachable for a professional.\n\n**Evaluating the drafting tool protocols**\n\nI am weighing whether the user's request requires the specific Gmail creation tool or simply a standard text-based draft formatted for output. Reviewing the tool constraints carefully, I must ensure I adhere strictly to the directives regarding plain text formatting and explicit authorization before invoking external actions.\n\n**Applying specific output protocols**\n\nI am deciding to present the plumbing email directly within a standard text block rather than an external draft, noting the strict constraints regarding user data privacy and the conditional rules for utilizing external integrations.\n\n**Integrating exact placeholder constraints**\n\nI am finalizing the email draft by ensuring the placeholders are preserved precisely as specified. I am aligning the contact details with the required formatting while maintaining a natural, polite tone for the plumbing service request."
       },
       "follow_up_1": {
-        "text": "2日経っても返信がない場合に、水道屋さんに再度連絡するようリマインダーを設定する"
+        "text": "Search for local plumbers in my area"
       },
       "follow_up_2": {
-        "text": "水道屋さんに修理にかかる大まかな時間を尋ねる"
+        "text": "Explain what common causes lead to a dripping tap"
       },
       "follow_up_3": {
-        "text": "依頼する前に地元の水道屋さんの口コミを確認する"
+        "text": "Schedule a reminder to follow up with the plumber"
       },
       "follow_up_4": {
-        "text": "水漏れを放置すると浸水被害の原因になるか確認する"
+        "text": "List questions I should ask the plumber before they arrive"
       },
       "follow_up_5": {
-        "text": "近隣エリアの緊急水道修理の料金を比較する"
+        "text": "Search for videos on fixing a dripping tap"
       },
       "follow_up_6": {
-        "text": "今後の参考のために水道屋さんの回答をメモしておく"
+        "text": "Compare the cost of repairing versus replacing a kitchen faucet"
       }
     },
     "product_launch_synth_loop": {
@@ -11055,28 +11225,31 @@
         "text": "OpenMates が料金カードのスクリーンショットを、視覚 QA メタデータ付きの独立したインライン HTML コード埋め込みに変換する様子をご覧ください。"
       },
       "message_1": {
-        "text": "このスクリーンショットを、独立したインライン HTML コード embed に変換してください。スクリーンショットにできるだけ近づけ、自包含にしてください。\n[!](embed:simple-card-input-png-fcfe81c4-5baa-4580-afa07b)"
+        "text": "Please turn this screenshot into a standalone inline HTML code embed. Match the screenshot closely and keep it self-contained.\n[!](embed:simple-card-input-png-1226a9a7-b812-42b4-fc725c)"
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"app_skill_use\", \"embed_id\": \"9e8e6efb-61e2-4eec-bf44-42f5db72ac09\", \"app_id\": \"code\", \"skill_id\": \"image_to_html\"}\n```\n\nスクリーンショットをもとに、独立した HTML コード embed を生成しています。\n\n```json\n{\"type\": \"code\", \"embed_id\": \"395f8816-7e0b-4753-8058-f1f5c49d0482\", \"app_id\": \"code\", \"skill_id\": \"image_to_html\", \"language\": \"html\"}\n```\n\n完成した HTML を下にコードプレビューとして追加したので、全画面で開いて自己完結型のカードを確認できます。"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"ac0e1863-5a85-414c-8913-4c002d1a63f9\",\"app_id\":\"code\",\"skill_id\":\"image_to_html\"}\n```\n\nHere is the standalone HTML converted from your screenshot:\n\n[!](embed:code-image-to-html-ac0e18)\n\nThis embed contains the self-contained HTML and CSS matching the card layout, input fields, and styling from the provided image."
+      },
+      "message_2_thinking": {
+        "text": "**Integrating generated code output**\n\nI am now processing the returned embed reference to seamlessly integrate the generated HTML code directly into the response, ensuring the visual asset is accurately rendered and properly aligned with the overarching user requirements."
       },
       "follow_up_1": {
-        "text": "この HTML コードを実行して動作を見る"
+        "text": "Run this code in an interactive sandbox to test it"
       },
       "follow_up_2": {
-        "text": "このカードの色をカスタマイズする方法を説明する"
+        "text": "Explain how the CSS layout and flexbox were structured"
       },
       "follow_up_3": {
-        "text": "参考になる似た HTML カードデザインを探す"
+        "text": "Search GitHub repositories for similar card layout templates"
       },
       "follow_up_4": {
-        "text": "インタラクティブ要素の追加方法を見せて"
+        "text": "List suggestions for making the HTML code responsive on mobile screens"
       },
       "follow_up_5": {
-        "text": "このカードに合うモバイル版を生成する"
+        "text": "Get documentation for modern CSS styling and flexbox properties"
       },
       "follow_up_6": {
-        "text": "レスポンシブデザインの原則を教えて"
+        "text": "Help me customize the color scheme and fonts of this component"
       }
     },
     "svelte_runes_docs": {
@@ -11168,25 +11341,28 @@
         "text": "ベジタリアンレシピのおすすめはありますか？冷蔵庫にほうれん草、人参、ピーマン、ひよこ豆が残っています。"
       },
       "message_2": {
-        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"fc9bde68-0bdb-4f14-bda2-2335c21e792b\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\n**ほうれん草、人参、パプリカ、ひよこ豆**があれば、食物繊維たっぷりの美味しいベジタリアン料理を作るための素晴らしいベースが揃っています。\n\n気分に合わせて選べる、3つの異なる料理のアイデアをご紹介します：\n\n---\n\n### 1. フレッシュ＆シャキシャキ：タイ風チョップドサラダ\n手早く、軽くてシャキシャキしたものが食べたいときは、細かく刻んだ生のパプリカ、人参、ほうれん草をひよこ豆と合わせ、酸味の効いた[ピーナッツ](wiki:Peanut)ライムドレッシングで和えましょう。\n\n[!](embed:thai-chopped-spinach-Gfw)\n\n---\n\n### 2. 香ばしいパテ：ひよこ豆と野菜のカリカリフリッター\n温かくて一口サイズの料理（ラップサンドやピタパン、ヨーグルトディップとの相性も抜群です）がお好みの場合は、ひよこ豆を潰し、みじん切りにした人参、パプリカ、さっと火を通したほうれん草を混ぜて焼き上げます。\n\n[!](embed:chickpea-fritters-with-qY9)\n\n---\n\n### 3. 平日の時短メニュー：ひよこ豆と野菜の温かいフライパンカレー\n常備菜やストック食材（ココナッツミルク缶やカットトマト缶など）を使ってフライパン一つで作りたい場合：\n1. **香味野菜を炒める：** フライパンにオリーブオイルを熱し、みじん切りにした玉ねぎ、にんにく、生姜を香りが出るまで炒めます。\n2. **硬い野菜を加える：** 人参とパプリカを一口大に切ります。クミンパウダー、[ターメリック](wiki:Turmeric)、チリパウダーまたはカレー粉を少々加え、野菜と一緒に炒め合わせます。\n3. **煮込む：** 水気を切ったひよこ豆と、野菜だしまたはココナッツミルクを1カップ加えます。蓋をして、人参が柔らかくなるまで10〜12分ほど煮込みます。\n4. **ほうれん草を加える：** 最後に生のほうれん草を加え、鮮やかな緑色になり、しんなりするまで1〜2分ほど火を通します。仕上げにレモン汁を絞って完成です。\n\n---\n\n```interactive_question\n{\n  \"type\": \"choice\",\n  \"id\": \"recipe_preference\",\n  \"multiple\": false,\n  \"question\": \"今日はどのスタイルの料理を作りたいですか？\",\n  \"options\": [\n    { \"id\": \"salad\", \"text\": \"フレッシュ＆シャキシャキのチョップドサラダ\", \"embed_ids\": [\"thai-chopped-spinach-Gfw\"] },\n    { \"id\": \"fritters\", \"text\": \"カリッと香ばしいフリッターまたはパテ\", \"embed_ids\": [\"chickpea-fritters-with-qY9\"] },\n    { \"id\": \"curry\", \"text\": \"温かいフライパンカレーまたは煮込み料理\" }\n  ]\n}\n```"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"3bd4bb9b-bfdf-4400-b04d-a1a79c9ae70d\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5712d2e1-55a5-4996-a06f-6d360df8d3d9\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\nWith chickpeas, spinach, carrots, and bell peppers, you have the ideal foundation for either a vibrant cold salad or a quick, comforting warm skillet meal. \n\n[!](embed:thai-chopped-spinach-3OA)\n[!](embed:chickpea-salad-recipe-4B1)\n\n### Warm One-Pan Skillet Idea\nIf you prefer a hot dinner rather than a salad, sauté them together into a 15-minute Mediterranean or spiced curry hash:\n\n1. **Stagger the vegetables**: Dice carrots finely and cook them first in olive oil for 3–4 minutes, as dense root vegetables take longest to soften.\n2. **Add the peppers & aromatics**: Toss in chopped bell peppers along with garlic and spices—[cumin](wiki:Cumin), smoked paprika, or curry powder work beautifully.\n3. **Warm the chickpeas**: Add rinsed chickpeas so they absorb the toasted spices and develop slightly crisp edges.\n4. **Wilt the spinach last**: Turn off the heat and fold in fresh spinach, letting the residual skillet steam gently wilt the leaves in under 60 seconds without turning them mushy. Finish with fresh lemon juice or a dollop of yogurt."
+      },
+      "message_2_thinking": {
+        "text": "**Identifying matching vegetarian recipes**\n\nI am currently searching my recipe database, leveraging specific ingredient criteria to curate optimal vegetarian dishes featuring spinach, carrots, bell peppers, and chickpeas, ensuring the suggestions align with the user's culinary preferences.\n\n**Curating optimal chickpea salad recipes**\n\nI am now reviewing our selected chickpea recipe cards, analyzing the pasta salad, classic salad, and Thai chopped spinach variations to ensure we highlight the best culinary options for your request.\n\n**Synthesizing warm vegetarian dish options**\n\nRecognizing the user's fridge staples of spinach, carrots, bell peppers, and chickpeas, I am expanding beyond cold salads to evaluate warm skillet meals and curries, ensuring I properly format the recipe preview cards using the exact embedded references provided.\n\n**Structuring final recipe recommendations**\n\nI am organizing the top matching salad cards into a carousel and drafting a concise warm skillet alternative. By keeping the response focused and adhering to length guidelines, I will present these tailored culinary options clearly for your review.\n\n**Formatting tailored culinary recommendations**\n\nI am finalizing the response by leading with versatile options for the user's ingredients, embedding the precise recipe cards, and outlining a quick warm skillet method with professional cooking tips to ensure tender carrots and perfectly wilted spinach."
       },
       "follow_up_1": {
-        "text": "スキレットカレーのより詳細な作り方と正確な分量を検索する"
+        "text": "Search for more chickpea curry recipes"
       },
       "follow_up_2": {
-        "text": "作り置き用に、余ったひよこ豆のフリッターの下準備と保存方法を教えて"
+        "text": "Explain how to season roasted chickpeas"
       },
       "follow_up_3": {
-        "text": "ひよこ豆のフリッターに合うヴィーガンヨーグルトディップのレシピを検索する"
+        "text": "Search for Mediterranean salad dressings"
       },
       "follow_up_4": {
-        "text": "スキレット料理でカレー粉がない場合の、簡単なスパイスの代用法をリストアップして"
+        "text": "List alternative spices for this skillet"
       },
       "follow_up_5": {
-        "text": "タイ風チョップドサラダに使える、タヒニを使った別のドレッシングのレシピを検索する"
+        "text": "Find instructions to roast bell peppers"
       },
       "follow_up_6": {
-        "text": "これら3つのベジタリアンレシピのタンパク質と食物繊維の含有量を比較して"
+        "text": "Describe healthy dressing options for salads"
       }
     },
     "vital_farms_sec_financials": {
@@ -11843,10 +12019,10 @@
   },
   "guest_onboarding": {
     "landing_intro_headline_line1": {
-      "text": "あなたのAIチーム"
+      "text": "仕事の過程を"
     },
     "landing_intro_headline_line2": {
-      "text": "やるべきことをやり遂げるために"
+      "text": "見せるAI"
     },
     "landing_intro_request_document": {
       "text": "文書を作成"
@@ -14520,10 +14696,10 @@
         "text": "OpenMates"
       },
       "description": {
-        "text": "日常のタスクと学習のためのAIチームメイト。旅行を計画し、ニュースを議論し、プロジェクトを構築 - その他多数。ユーザーの利益とプライバシーを何より優先。"
+        "text": "仕事の過程を見せるAI。日常のタスク、学習、仕事に。プライバシー最優先。"
       },
       "keywords": {
-        "text": "AI,人工知能,チームメイト,デジタル,バーチャルアシスタント,自動化,生産性,プライバシー,セキュリティ"
+        "text": "AI,人工知能,デジタル,バーチャルアシスタント,自動化,生産性,プライバシー,セキュリティ"
       },
       "author": {
         "text": "OpenMatesチーム"
@@ -14582,7 +14758,7 @@
     },
     "for_all_of_us": {
       "title": {
-        "text": "OpenMates | みんなのためのデジタルチームメイト"
+        "text": "OpenMates | 仕事の過程を見せるAI"
       }
     },
     "for_developers": {

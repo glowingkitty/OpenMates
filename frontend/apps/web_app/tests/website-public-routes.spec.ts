@@ -59,9 +59,9 @@ test('standalone landing and publication indexes are server-rendered without app
     await expect(page.locator('main')).toBeVisible();
     await assertPublicHeader(page);
     if (route === '/') {
-      await expect(page).toHaveTitle('OpenMates — Your privacy first AI team mates');
-      await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', 'OpenMates — Your privacy first AI team mates');
-      await expect(page.locator('meta[name="twitter:title"]')).toHaveAttribute('content', 'OpenMates — Your privacy first AI team mates');
+      await expect(page).toHaveTitle('OpenMates — AI that shows you its work');
+      await expect(page.locator('meta[property="og:title"]')).toHaveAttribute('content', 'OpenMates — AI that shows you its work');
+      await expect(page.locator('meta[name="twitter:title"]')).toHaveAttribute('content', 'OpenMates — AI that shows you its work');
       await expect(page.getByTestId('landing-page')).toBeVisible();
       await expect(page.getByTestId('landing-open-web-app')).toHaveAttribute('href', `${app}/`);
       await expect(page.locator('.workspace-nav, [data-testid^="landing-nav-"]')).toHaveCount(0);
@@ -298,6 +298,11 @@ test('privacy, terms, and imprint are full styled public documents', async ({ pa
       const body = await article.innerText();
       expect(body.length, `${route} must contain the complete legal document`).toBeGreaterThan(slug === 'imprint' ? 50 : 1_000);
       await expect(article.locator('h2')).not.toHaveCount(0);
+      const contents = article.getByTestId('legal-contents').getByRole('link');
+      expect(await contents.allTextContents()).toEqual(await article.locator('h2').allTextContents());
+      await contents.last().click();
+      await expect(article.getByTestId('legal-part').last().locator('h2')).toBeInViewport();
+      await testInfo.attach(`legal-${slug}-${locale}-parts`, { body: await page.screenshot(), contentType: 'image/png' });
       if (slug === 'privacy') {
         const providers = article.getByRole('table');
         await expect(providers.getByRole('columnheader')).toHaveCount(4);

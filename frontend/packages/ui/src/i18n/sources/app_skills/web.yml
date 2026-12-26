@@ -154,27 +154,27 @@ read:
     - de
 read.description:
   context: Description for web read skill
-  en: Browse websites, research topics & more.
-  de: Websites durchsuchen, Themen recherchieren.
-  zh: 浏览网站、研究主题等。
-  es: Navegar webs, investigar temas y más.
-  fr: Parcourez des sites, recherchez des sujets.
-  pt: Navegue em sites, pesquise tópicos.
-  ru: Просматривайте сайты, исследуйте темы.
-  ja: サイトを閲覧し、トピックを調査。
-  ko: 웹사이트 탐색, 주제 조사 등.
-  it: Sfoglia siti, ricerca argomenti e altro.
-  tr: Siteleri tarayın, konuları araştırın.
-  vi: Duyệt trang web, nghiên cứu chủ đề.
-  id: Jelajahi situs web, teliti topik.
-  pl: Przeglądaj strony, badaj tematy.
-  nl: Blader door websites, onderzoek onderwerpen.
-  ar: تصفح المواقع، ابحث عن المواضيع.
-  hi: वेबसाइट ब्राउज़ करें, विषय शोध करें।
-  th: เรียกดูเว็บไซต์ วิจัยหัวข้อ
-  cs: Procházejte weby, zkoumejte témata.
-  sv: Bläddra på webbplatser, forska ämnen.
-  he: גלישה באתרים, מחקר נושאים ועוד.
+  en: Read a web page and answer from it.
+  de: Lies eine Webseite und antworte anhand davon.
+  zh: 阅读网页并据此回答。
+  es: Lee una página web y responde a partir de ella.
+  fr: Lisez une page web et répondez à partir de celle-ci.
+  pt: Leia uma página da web e responda com base nela.
+  ru: Прочитай веб-страницу и ответь по ней.
+  ja: ウェブページを読んで、その内容から答えよう。
+  ko: 웹 페이지를 읽고 그 내용으로 답하세요.
+  it: Leggi una pagina web e rispondi in base ad essa.
+  tr: Bir web sayfasını oku ve ona göre yanıtla.
+  vi: Đọc một trang web và trả lời dựa trên đó.
+  id: Baca halaman web dan jawab berdasarkan isinya.
+  pl: Przeczytaj stronę internetową i odpowiedz na jej podstawie.
+  nl: Lees een webpagina en antwoord op basis daarvan.
+  ar: اقرأ صفحة ويب وأجب بناءً عليها.
+  hi: वेब पेज पढ़ें और उसके आधार पर जवाब दें।
+  th: อ่านหน้าเว็บแล้วตอบจากเนื้อหานั้น
+  cs: Přečti webovou stránku a odpověz na jejím základě.
+  sv: Läs en webbsida och svara utifrån den.
+  he: קרא דף אינטרנט וענה על סמך תוכנו.
   verified_by_human:
     - en
     - de
@@ -300,3 +300,51 @@ browse.description:
   cs: Procházejte webové stránky a získejte výsledky v JSON. Výpočetní čas prohlížeče je účtován po sekundách, plus využití AI. Pozastavený výpočet je zdarma.
   sv: Surfa på webbplatser och returnera JSON. Webbläsaranvändning debiteras per sekund, plus AI-användning. Pausad användning är gratis.
   he: גלישה באתרים והחזרת JSON. החיוב על שימוש בדפדפן הוא לפי שניה, בנוסף לשימוש ב-AI. זמן השהיה אינו כרוך בתשלום.
+search.start:
+  context: Beginning of a message about this skill. The person finishes the sentence, so it ends open
+  en: "Search the web for"
+  de: "Suche im Netz nach"
+  zh: "在网上搜索"
+  es: "Busca en internet"
+  fr: "Cherche sur le web"
+  pt: "Procura na internet"
+  ru: "Найди в интернете"
+  ja: "ウェブで調べて："
+  ko: "웹에서 찾아 줘:"
+  it: "Cerca sul web"
+  tr: "İnternette şunu ara:"
+  vi: "Tìm trên mạng"
+  id: "Cari di internet"
+  pl: "Poszukaj w sieci"
+  nl: "Zoek op het web naar"
+  ar: "ابحث في الويب عن"
+  hi: "इंटरनेट पर यह खोजो:"
+  th: "ค้นหาในเว็บเรื่อง"
+  cs: "Vyhledej na webu"
+  sv: "Sök på nätet efter"
+  he: "חפשו ברשת"
+  verified_by_human: []
+read.start:
+  context: Beginning of a message about this skill. The person finishes the sentence, so it ends open
+  en: "Read this web page and tell me what it says:"
+  de: "Lies diese Webseite und sag mir, was dort steht:"
+  zh: "阅读这个网页并告诉我内容："
+  es: "Lee esta página web y dime qué dice:"
+  fr: "Lis cette page web et dis-moi ce qu'elle dit :"
+  pt: "Lê esta página web e diz-me o que diz:"
+  ru: "Прочитай эту страницу и скажи, что там:"
+  ja: "このウェブページを読んで内容を教えて："
+  ko: "이 웹페이지를 읽고 내용을 알려 줘:"
+  it: "Leggi questa pagina web e dimmi cosa dice:"
+  tr: "Bu web sayfasını oku ve ne yazdığını söyle:"
+  vi: "Đọc trang web này và cho tôi biết nội dung:"
+  id: "Baca halaman web ini dan beri tahu isinya:"
+  pl: "Przeczytaj tę stronę i powiedz, co tam jest:"
+  nl: "Lees deze webpagina en vertel wat er staat:"
+  ar: "اقرأ صفحة الويب هذه وأخبرني بما فيها:"
+  hi: "यह वेब पेज पढ़कर बताओ इसमें क्या है:"
+  th: "อ่านหน้าเว็บนี้แล้วบอกว่ามีอะไร:"
+  cs: "Přečti tuto webovou stránku a řekni, co v ní je:"
+  sv: "Läs den här webbsidan och berätta vad som står:"
+  he: "קראו את דף האינטרנט הזה וספרו מה כתוב בו:"
+  verified_by_human: []

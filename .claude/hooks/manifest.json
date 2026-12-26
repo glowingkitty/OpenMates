@@ -199,6 +199,14 @@
         }
       },
       {
+        "id": "docs-page-notice",
+        "run": ".claude/hooks/docs-page-notice.sh",
+        "timeout": 5,
+        "when": {
+          "path": "/(frontend|backend|packages|scripts|shared|specifications|deployment)/"
+        }
+      },
+      {
         "id": "specification-test-impact",
         "run": ".claude/hooks/specification-test-impact.sh",
         "timeout": 10,

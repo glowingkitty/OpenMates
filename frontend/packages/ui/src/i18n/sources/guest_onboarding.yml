@@ -1,50 +1,50 @@
 landing_intro_headline_line1:
   context: First line of the expanded logged-out landing intro headline
-  en: Your AI team
-  de: Dein KI-Team
-  zh: 你的 AI 团队
-  es: Tu equipo de IA
-  fr: Ton équipe IA
-  pt: Sua equipe de IA
-  ru: Твоя команда ИИ
-  ja: あなたのAIチーム
-  ko: 나만의 AI 팀
-  it: Il tuo team di IA
-  tr: Yapay zekâ ekibin
-  vi: Đội ngũ AI của bạn
-  id: Tim AI kamu
-  pl: Twój zespół AI
-  nl: Jouw AI-team
-  ar: فريقك من الذكاء الاصطناعي
-  hi: तुम्हारी AI टीम
-  th: ทีม AI ของคุณ
-  cs: Tvůj AI tým
-  sv: Ditt AI-team
-  he: צוות ה-AI שלך
+  en: "AI that shows you"
+  de: "KI, die dir"
+  zh: "向你展示"
+  es: "IA que te muestra"
+  fr: "L'IA qui vous montre"
+  pt: "IA que mostra"
+  ru: "ИИ, который показывает"
+  ja: "仕事の過程を"
+  ko: "작업 과정을"
+  it: "L'IA che ti mostra"
+  tr: "Yaptığı işi sana"
+  vi: "AI cho bạn thấy"
+  id: "AI yang menunjukkan"
+  pl: "AI, która pokazuje ci"
+  nl: "AI die je"
+  ar: "ذكاء اصطناعي"
+  hi: "AI जो आपको"
+  th: "AI ที่แสดงงานของมัน"
+  cs: "AI, která vám ukáže"
+  sv: "AI som visar dig"
+  he: "בינה מלאכותית"
   verified_by_human: []
 landing_intro_headline_line2:
   context: Second line of the expanded logged-out landing intro headline
-  en: for getting things done
-  de: für alles, was ansteht
-  zh: 帮你把事情做完
-  es: para sacar tus tareas adelante
-  fr: pour faire avancer tes tâches
-  pt: para resolver o que precisa ser feito
-  ru: для всех твоих дел
-  ja: やるべきことをやり遂げるために
-  ko: 할 일을 끝내도록 도와줘요
-  it: per portare a termine tutto
-  tr: işlerini halletmek için
-  vi: để hoàn thành mọi việc
-  id: untuk menyelesaikan banyak hal
-  pl: do załatwiania spraw
-  nl: om dingen gedaan te krijgen
-  ar: لإنجاز كل ما يلزم
-  hi: हर काम पूरा करने के लिए
-  th: ที่ช่วยให้งานสำเร็จ
-  cs: pro vyřízení všeho, co čeká
-  sv: för att få saker gjorda
-  he: לסיים כל מה שצריך
+  en: "its work"
+  de: "ihre Arbeit zeigt"
+  zh: "工作过程的 AI"
+  es: "su trabajo"
+  fr: "son travail"
+  pt: "o seu trabalho"
+  ru: "свою работу"
+  ja: "見せるAI"
+  ko: "보여 주는 AI"
+  it: "il suo lavoro"
+  tr: "gösteren yapay zeka"
+  vi: "công việc của nó"
+  id: "pekerjaannya"
+  pl: "swoją pracę"
+  nl: "zijn werk laat zien"
+  ar: "يريك عمله"
+  hi: "अपना काम दिखाता है"
+  th: "ให้คุณเห็น"
+  cs: "svou práci"
+  sv: "sitt arbete"
+  he: "שמראה לך את עבודתה"
   verified_by_human: []
 landing_intro_request_document:
   context: Short rotating request bubble in the expanded logged-out landing intro
