@@ -1,7 +1,7 @@
 <script lang="ts">
     import { onMount, tick } from 'svelte';
     import { text } from '@repo/ui';
-    import { loadStripe } from '@stripe/stripe-js';
+    import { loadStripe } from '@stripe/stripe-js/pure';
     import { pricingTiers } from '../../../config/pricing';
     import { apiEndpoints, getApiEndpoint } from '../../../config/api';
     import { getEmailEncryptionKeyForApi } from '../../../services/cryptoService';
@@ -25,7 +25,7 @@
     let pending = $state(false);
     let checkoutActive = $state(false);
     let cancelChecked = $state(false);
-    let checkout: { destroy: () => void; unmount: () => void } | null = null;
+    let checkout: { destroy: () => void; unmount: () => void; mount: (selector: string) => void } | null = null;
     let confirmationTimer: ReturnType<typeof setTimeout> | null = null;
     let disposed = false;
 

@@ -25,7 +25,7 @@ Supports both saved payment methods and new payment form
     import Toggle from '../../Toggle.svelte';
     import { getApiEndpoint, apiEndpoints } from '../../../config/api';
     import * as cryptoService from '../../../services/cryptoService';
-    import { loadStripe } from '@stripe/stripe-js';
+    import { loadStripe } from '@stripe/stripe-js/pure';
     import PaymentAuth from '../billing/PaymentAuth.svelte';
     import { notificationStore } from '../../../stores/notificationStore';
     import { userProfile, updateProfile } from '../../../stores/userProfile';

@@ -82,7 +82,7 @@
     import { getApiUrl, apiEndpoints } from '../../config/api';
     
     // Import Stripe.js for payment confirmation
-    import { loadStripe } from '@stripe/stripe-js';
+    import { loadStripe } from '@stripe/stripe-js/pure';
 
     // Props using Svelte 5 runes mode with callback props
     let {

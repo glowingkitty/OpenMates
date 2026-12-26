@@ -133,7 +133,13 @@ test('settings buy credits: completes full Stripe (EU card) purchase flow', asyn
 	// ─── Login ────────────────────────────────────────────────────────────────────
 
 	await configureCloudSignupUiForCi(page);
+	// The Stripe script must not load on the visitor's first page or while signing in; only when paying.
+	const stripeScriptRequests: string[] = [];
+	page.on('request', (request: any) => {
+		if (/^https:\/\/js\.stripe\.com\//.test(request.url())) stripeScriptRequests.push(request.url());
+	});
 	await loginToTestAccount(page, log, screenshot);
+	expect(stripeScriptRequests, 'no Stripe script request before the payment form opens').toEqual([]);
 	// Allow auth state + decryption to fully propagate before navigating to settings.
 	await page.waitForTimeout(4000);
 
@@ -217,6 +223,7 @@ test('settings buy credits: completes full Stripe (EU card) purchase flow', asyn
 		timeout: 30000
 	});
 	log('Stripe Payment Element iframe loaded.');
+	expect(stripeScriptRequests.length, 'the Stripe script loads when the payment form opens').toBeGreaterThan(0);
 
 	// Wait for the card input fields to become interactive.
 	await page.waitForTimeout(2000);

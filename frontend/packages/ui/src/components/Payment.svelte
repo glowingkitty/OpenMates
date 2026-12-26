@@ -3,7 +3,7 @@
     import { fade } from 'svelte/transition';
     import { apiEndpoints, getApiEndpoint } from '../config/api';
     import { userProfile, updateProfile } from '../stores/userProfile';
-    import { loadStripe } from '@stripe/stripe-js';
+    import { loadStripe } from '@stripe/stripe-js/pure';
     import * as cryptoService from '../services/cryptoService'; // Import cryptoService for email decryption
     import { webSocketService } from '../services/websocketService'; // Import WebSocket service for payment completion notifications
     import { notificationStore } from '../stores/notificationStore'; // Import notification store
