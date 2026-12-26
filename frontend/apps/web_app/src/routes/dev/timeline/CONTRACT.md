@@ -76,6 +76,9 @@ your folder is yours.
   min-height:0`) holding the current view, then the bottom stack.
 - Views (timeline, projects, tasks, workflows, own, months) fill the stage as a flex:1 column
   with their own scroller and enough bottom padding for the bottom stack.
+- Questions only the user may answer (a memory, a connected account, running code) stand at the end of the
+  opened chat in the app's own three windows (`chat/Permissions.svelte`). `chat/permissions.ts` takes them in
+  and raises a notice while their chat is closed. Without a press nothing is sent: silence is never a yes.
 - `card/CardScreen` is ALWAYS mounted inside the stage after the view. It renders nothing unless
   `nav.open?.kind === 'card'` or `nav.hold`; opened, it covers the stage (absolute, inset 0);
   the bottom stack stays below it. The halfway view (`nav.hold`) covers the whole root.

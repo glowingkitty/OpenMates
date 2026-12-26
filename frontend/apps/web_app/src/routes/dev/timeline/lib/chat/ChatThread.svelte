@@ -27,6 +27,7 @@
 	import { activityLine, appName, helperChats, type HelperChat } from './activity';
 	import { loadOlder, retryThread, thread, type ThreadMessage } from './thread.svelte';
 	import MessageActions from './MessageActions.svelte';
+	import Permissions from './Permissions.svelte';
 	import { openResultMenu } from './resultMenu.svelte';
 	import { sendAgain, wasRefused } from './refused.svelte';
 	import { S } from './strings';
@@ -790,6 +791,7 @@
 	{/if}
 
 	{#if endBuilt}
+		<Permissions />
 		{#if busy && !(newestQuestion && wasRefused(newestQuestion.id))}
 			<p class="sk wk" data-testid="tl-chat-working">{S.working}<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></p>
 		{:else if checking}

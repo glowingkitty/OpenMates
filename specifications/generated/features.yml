@@ -584,6 +584,7 @@ features:
       - frontend/apps/web_app/tests/memory-write-undo.spec.ts
       - frontend/apps/web_app/tests/real-inference-memory-suggestions.spec.ts
       - frontend/apps/web_app/tests/real-inference-press-release-project-memory.spec.ts
+      - frontend/apps/web_app/tests/timeline/timeline-permission-questions.spec.ts
       - frontend/apps/web_app/tests/unauthenticated-app-load.spec.ts
       - frontend/apps/web_app/tests/web-rust-core-chat-recommendations-flow.spec.ts
       - frontend/apps/web_app/tests/web-rust-core-workflow-side-panel.spec.ts
@@ -12508,6 +12509,7 @@ features:
       - frontend/apps/web_app/tests/real-inference-code-run-chat.spec.ts
       - frontend/apps/web_app/tests/storage-recovery-canonical-receipts.spec.ts
       - frontend/apps/web_app/tests/storage-recovery-replay.spec.ts
+      - frontend/apps/web_app/tests/timeline/timeline-permission-questions.spec.ts
       key_unit_tests:
       - frontend/packages/ui/src/services/__tests__/codeRunService.test.ts
       - frontend/packages/ui/src/services/__tests__/applicationPreviewService.test.ts

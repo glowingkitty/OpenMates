@@ -2,7 +2,7 @@
   AppEvents: answers what the shared app parts inside the timeline say to the page around them. In
   the current app ActiveChat and the start page listen; here nobody did, so those presses did
   nothing: the menu on a result, the card of a focus mode, links to chats, projects, runs and settings,
-  words for the text field. It draws only the current app's own two menus, unchanged.
+  words for the text field, and questions that need the user's permission. It draws only the current app's own two menus, unchanged.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -14,6 +14,7 @@
 	import { loadEmbedSaved, savedEmbedIds, toggleEmbedSaved } from '@openmates/ui/src/services/savedEmbedService';
 	import { settingsDeepLink } from '@openmates/ui/src/stores/settingsDeepLinkStore';
 	import { S } from '../card/strings';
+	import { watchPermissions } from '../chat/permissions';
 	import { focusPlace, preventFocus, stopFocus, type FocusPress } from '../chat/focus';
 	import { copyResult, downloadResult, viewResult } from '../chat/resultActions';
 	import { closeResultMenu, mayDownload, maySave, resultMenu } from '../chat/resultMenu.svelte';
@@ -95,7 +96,7 @@
 	onMount(() => {
 		const watch = watchMenuScroll(window);
 		scrolling = watch;
-		const stops: (() => void)[] = [watch.stop];
+		const stops: (() => void)[] = [watch.stop, watchPermissions()];
 		function on<T>(target: Document | Window, name: string, answer: (detail: T) => unknown): void {
 			const listener = (e: Event): void => {
 				Promise.resolve(answer((e as CustomEvent<T>).detail)).catch(failed);

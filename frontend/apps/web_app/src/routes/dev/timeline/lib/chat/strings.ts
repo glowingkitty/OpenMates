@@ -20,6 +20,8 @@ export const S = {
 	share: 'Share this chat',
 	badAnswer: 'Bad answer',
 	badAnswerReport: 'Bad response quality',
+	permissionWaits: 'A conversation is waiting for your permission to continue',
+	permissionView: 'View',
 	bookmark: 'Bookmark',
 	removeBookmark: 'Remove bookmark',
 	bookmarkFailed: 'Could not save the bookmark'
