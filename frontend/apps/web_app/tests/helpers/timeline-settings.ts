@@ -74,7 +74,13 @@ async function closeTimelineSettings(page: Page): Promise<void> {
 	const settings = page.getByTestId('tl-settings');
 	for (let step = 0; step < DEEPEST && (await settings.isVisible()); step++) {
 		const before = await page.locator(SETTINGS_PAGE).getAttribute('data-page', { timeout: 1000 }).catch(() => null);
-		await page.getByTestId('tl-back').click();
+		try {
+			await page.getByTestId('tl-back').click({ timeout: 10000 });
+		} catch (error) {
+			// Some pages close Settings themselves, for example "Done" after a purchase; its button is gone then.
+			if (await settings.isVisible()) throw error;
+			break;
+		}
 		await expect
 			.poll(async () => {
 				if (!(await settings.isVisible())) return true;

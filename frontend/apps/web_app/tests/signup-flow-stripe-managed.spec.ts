@@ -39,7 +39,6 @@ const {
 	createStepScreenshotter,
 	setToggleChecked,
 	validateSignupInviteIfRequired,
-	expectVisibleSettingsMenu,
 	cleanupFailedSignupAccount,
 	getSignupTestDomain,
 	buildSignupEmail,
@@ -49,7 +48,15 @@ const {
 	getE2EDebugUrl,
 	configureCloudSignupUiForCi,
 } = require('./signup-flow-helpers');
-const { openSignupInterface } = require('./helpers/chat-test-helpers');
+const { closeTimelineSettings } = require('./helpers/timeline-settings');
+const {
+	openTimelineLogin,
+	expectSignedInTimeline,
+	expectSignedOutTimeline,
+	openFirstCreditsOffer,
+	readCreditsAboveZero,
+	openDeleteAccount
+} = require('./helpers/timeline-signup');
 
 /**
  * Signup + Settings billing purchase flow against a deployed web app.
@@ -162,8 +169,8 @@ test('completes signup and Managed Payments purchase from Settings billing', asy
 	await page.goto(getE2EDebugUrl('/'));
 	await takeStepScreenshot(page, 'home');
 
-	// Open the login/signup dialog from the header.
-	await openSignupInterface(page);
+	// The visitor's page leads to the login, whose tabs lead to sign-up.
+	await openTimelineLogin(page);
 	await takeStepScreenshot(page, 'login-dialog');
 	logSignupCheckpoint('Opened login dialog.');
 
@@ -260,20 +267,13 @@ test('completes signup and Managed Payments purchase from Settings billing', asy
 
 	await page.locator('#signup-password-continue').click();
 
-	// Signup completion now closes the modal and reveals the authenticated chat shell
-	// without relying on a full route navigation. Assert the authenticated Settings
-	// menu is visible, which is the UI surface this spec needs for the purchase flow.
-	const settingsMenuButtonForPurchase = page.locator('#settings-menu-toggle');
-	await expect(settingsMenuButtonForPurchase).toBeVisible({ timeout: 60000 });
+	// The finished sign-up leads to the signed-in timeline without a full page load.
+	await expectSignedInTimeline(page);
 	await takeStepScreenshot(page, 'chat');
-	logSignupCheckpoint('Arrived in authenticated chat shell after signup.');
+	logSignupCheckpoint('Arrived on the signed-in timeline after signup.');
 
 	// Billing moved out of signup. Purchase credits from Settings > Billing > Buy Credits.
-	await settingsMenuButtonForPurchase.click();
-	await expectVisibleSettingsMenu(page);
-	await page.getByRole('menuitem', { name: /billing/i }).click();
-	await page.getByRole('menuitem', { name: /buy credits/i }).click();
-	await page.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]').first().click();
+	await openFirstCreditsOffer(page);
 	await takeStepScreenshot(page, 'payment-consent');
 	logSignupCheckpoint('Reached payment consent step.');
 
@@ -446,35 +446,19 @@ test('completes signup and Managed Payments purchase from Settings billing', asy
 	});
 
 	await page.getByRole('button', { name: /done/i }).click();
-	await page.getByTestId('icon-button-close').click();
-	await expect(page.getByTestId('profile-container')).toBeVisible({ timeout: 10000 });
+	await closeTimelineSettings(page);
+	await expectSignedInTimeline(page);
 
-	// Open settings to verify credit balance and delete the test account.
-	const settingsMenuButton = page.getByTestId('profile-container');
-	if (!(await page.locator('[data-testid="settings-menu"].visible').isVisible({ timeout: 2000 }).catch(() => false))) {
-		await settingsMenuButton.click();
-	}
-	await expectVisibleSettingsMenu(page);
+	// The credits row of Settings shows the purchase (more than nothing after the payment).
+	const creditsValue = await readCreditsAboveZero(page);
 	await takeStepScreenshot(page, 'settings-menu-open');
 	logSignupCheckpoint('Opened settings menu for credit verification.');
 
-	// Confirm credits reflect the purchase (should be non-zero after payment).
-	const creditsAmount = page.getByTestId('credits-amount');
-	await expect(creditsAmount).toBeVisible({ timeout: 10000 });
-	await page.waitForFunction(() => {
-		const creditsElement = document.querySelector('[data-testid="credits-amount"]');
-		const creditsText = creditsElement?.textContent || '';
-		return Number.parseInt(creditsText.replace(/[^\d]/g, ''), 10) > 0;
-	}, null, { timeout: 30000 });
-	const creditsText = (await creditsAmount.textContent()) || '';
-	const creditsValue = Number.parseInt(creditsText.replace(/[^\d]/g, ''), 10);
 	expect(creditsValue, 'Expected purchased credits to be visible in settings.').toBeGreaterThan(0);
-	logSignupCheckpoint('Verified purchased credits in settings.', { creditsValue, creditsText });
+	logSignupCheckpoint('Verified purchased credits in settings.', { creditsValue });
 
 	// Navigate to Account settings and open delete account flow.
-	await page.getByRole('menuitem', { name: /account/i }).click();
-	await expect(page.getByRole('menuitem', { name: /delete/i })).toBeVisible();
-	await page.getByRole('menuitem', { name: /delete/i }).click();
+	await openDeleteAccount(page);
 	await expect(page.getByTestId('delete-account-container')).toBeVisible();
 	await takeStepScreenshot(page, 'delete-account');
 	logSignupCheckpoint('Opened delete account settings.');
@@ -517,11 +501,8 @@ test('completes signup and Managed Payments purchase from Settings billing', asy
 	await deleteOtpInput.fill(deleteVerificationCode);
 	logSignupCheckpoint('Entered action verification code to confirm deletion.');
 
-	// Confirm logout after deletion. Logged-out home now clears the chat hash instead of
-	// forcing a public-chat hash. The settings/profile button remains visible
-	// as guest chrome, so the Login CTA is the unauthenticated-shell proof.
-	await expect(page.getByRole('button', { name: /login/i })).toBeVisible({ timeout: 30000 });
-	await expect(page.getByTestId('profile-container')).toBeVisible({ timeout: 30000 });
+	// After the deletion nobody is signed in and the login can be reached.
+	await expectSignedOutTimeline(page);
 	await takeStepScreenshot(page, 'delete-account-success');
 	logSignupCheckpoint('Account deletion confirmed.');
 	logSignupCheckpoint('Returned to logged-out home after account deletion.');

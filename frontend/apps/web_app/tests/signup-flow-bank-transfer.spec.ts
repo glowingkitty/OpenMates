@@ -46,12 +46,12 @@ const {
 	createSignupLogger,
 	archiveExistingScreenshots,
 	createStepScreenshotter,
-	expectVisibleSettingsMenu,
 	getTestAccount,
 	setToggleChecked
 } = require('./signup-flow-helpers');
 
 const { loginToTestAccount } = require('./helpers/chat-test-helpers');
+const { expectSettingsPage, openBilling } = require('./helpers/timeline-settings');
 const { mockCloudServerStatus, mockEmptyBuyerAddress } = require('./helpers/cloud-server-status');
 const { skipWithoutCredentials } = require('./helpers/env-guard');
 
@@ -178,29 +178,17 @@ test('signup flow: bank transfer option available at payment step, Continue to a
 	// Navigate to settings → Billing → Buy Credits to access the payment component
 	// in a context where bank transfer is available. The 110k tier auto-routes to
 	// bank transfer — this tests the same BankTransferPayment component used in signup.
-	const profileContainer = page.getByTestId('profile-container');
-	await expect(profileContainer).toBeVisible({ timeout: 10000 });
-	await profileContainer.click();
-
-	await expectVisibleSettingsMenu(page);
-
-	// Navigate to billing → buy credits
-	const billingItem = page
-		.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]')
-		.filter({ hasText: /billing/i });
-	await billingItem.click();
-
-	const buyCreditsItem = page
-		.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]')
-		.filter({ hasText: /buy credits/i });
+	const billing = await openBilling(page);
+	const buyCreditsItem = billing.getByRole('menuitem', { name: /buy credits/i });
 	await expect(buyCreditsItem).toBeVisible({ timeout: 10000 });
 	await buyCreditsItem.click();
+	const offers = await expectSettingsPage(page, 'billing/buy-credits');
 	log('Navigated to Buy Credits.');
 	await screenshot(page, '02-buy-credits');
 
 	// Select the 110k bank-transfer-only tier (auto-routes to bank transfer)
-	const bankTransferTier = page
-		.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]')
+	const bankTransferTier = offers
+		.locator('[data-testid="menu-item"][role="menuitem"]')
 		.filter({ hasText: /110.*credits|110\.000/i });
 	await expect(bankTransferTier).toBeVisible({ timeout: 10000 });
 	log('110k bank-transfer-only tier visible (with "Bank transfer only" tag).');
@@ -337,28 +325,17 @@ test('signup flow: bank transfer switch button appears in Stripe payment form an
 
 	// Navigate to buy credits and pick a standard tier (non-bank-transfer-only)
 	// This shows the Stripe form with a "Pay via Bank Transfer" switch button
-	const profileContainer = page.getByTestId('profile-container');
-	await expect(profileContainer).toBeVisible({ timeout: 10000 });
-	await profileContainer.click();
-
-	await expectVisibleSettingsMenu(page);
-
-	const billingItem = page
-		.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]')
-		.filter({ hasText: /billing/i });
-	await billingItem.click();
-
-	const buyCreditsItem = page
-		.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]')
-		.filter({ hasText: /buy credits/i });
+	const billing = await openBilling(page);
+	const buyCreditsItem = billing.getByRole('menuitem', { name: /buy credits/i });
 	await expect(buyCreditsItem).toBeVisible({ timeout: 10000 });
 	await buyCreditsItem.click();
+	const offers = await expectSettingsPage(page, 'billing/buy-credits');
 	await screenshot(page, '02-buy-credits');
 
 	// Pick the €20 (21k credits) standard tier — this loads the Stripe form
 	// which has the "Pay via Bank Transfer" switch button
-	const standardTier = page
-		.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]')
+	const standardTier = offers
+		.locator('[data-testid="menu-item"][role="menuitem"]')
 		.filter({ hasText: /21.*credits|21\.000/i });
 	await expect(standardTier).toBeVisible({ timeout: 10000 });
 	await standardTier.click();
