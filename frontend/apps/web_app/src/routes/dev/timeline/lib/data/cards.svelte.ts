@@ -40,6 +40,7 @@ import { firstMessage } from './firstMessage';
 import { AWAY_MS, freshAfter, movedOn } from './fresh';
 import { T } from '../timeline/strings';
 import { readCardDetails } from './cardMetaState';
+import { readRefusal } from './refusal';
 import { watchWorking } from './stillWorking';
 import { noteLooks, reportNameless, type LookResult } from './nameFault';
 import { forgetAnswered, hasUnsent, onUnsentChange } from './unsent.svelte';
@@ -98,6 +99,8 @@ interface Row {
 	message?: string;
 	/** Nothing was said in this chat yet (a call that ended without a word): it gets no card. */
 	empty: boolean;
+	/** What the server said instead of an answer to the newest question. */
+	refused?: string;
 	icon?: string;
 	category?: string;
 	details?: CardMeta;
@@ -225,6 +228,8 @@ async function rowOf(chat: Chat): Promise<Row> {
 		firstWords,
 		message: firstWords ? await bubbleOf(chat) : undefined,
 		empty: !title && !firstWords && !meta?.category && (await isSilent(chat, (id) => chatDB.getMessagesForChat(id))),
+		// Only a card that runs or has just finished has room for it, so no other chat is read for it.
+		refused: !title || hasRun.has(chat.chat_id) ? await readRefusal(chat.chat_id) : undefined,
 		icon: meta?.icon ?? undefined,
 		category: meta?.category ?? undefined,
 		details: await readCardDetails(chat)
@@ -241,8 +246,8 @@ export function chatLook(id: string): { icon?: string; category?: string } | und
 export const messageWith = (id: string): string | undefined => (fromDb.get(id) ?? fromServer.get(id))?.message;
 
 /** How long a chat sent just now may still wait for its first answer; 0 = it does not wait. */
-function waitsFor({ chat, title, category, empty }: Row): number {
-	if (empty || title || category || chat.encrypted_title || chat.encrypted_draft_md || hasRun.has(chat.chat_id)) return 0;
+function waitsFor({ chat, title, category, empty, refused }: Row): number {
+	if (empty || refused || title || category || chat.encrypted_title || chat.encrypted_draft_md || hasRun.has(chat.chat_id)) return 0;
 	return Math.max(0, ms(chat.created_at) + FIRST_ANSWER_MS - Date.now());
 }
 
@@ -252,6 +257,7 @@ function toCard(row: Row): TimelineCard {
 	const unsent = hasUnsent(chat.chat_id);
 	const isRunning = !unsent && (running.has(chat.chat_id) || waitsFor(row) > 0);
 	const question = isRunning ? undefined : details?.question;
+	const refused = isRunning ? undefined : row.refused;
 	return {
 		id: chat.chat_id,
 		source: 'chat',
@@ -262,7 +268,8 @@ function toCard(row: Row): TimelineCard {
 		project,
 		chatId: chat.chat_id,
 		time: timeOf(chat),
-		line: details?.line,
+		line: refused ?? details?.line,
+		refused: refused !== undefined,
 		question,
 		doneMeans: details?.doneMeans,
 		progress: details?.progress

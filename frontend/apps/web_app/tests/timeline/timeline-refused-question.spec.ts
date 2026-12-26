@@ -8,6 +8,7 @@
  * again. The answers are prepared ones, the refusal and the second try are real. The second try is
  * made without a reload before it: after one the shared sending code packs the question anew, and the
  * server still turns that down (TASK-2469). The question then goes on saying that it was not sent.
+ * An empty wallet is a refusal too: the server's own sentence stands where the answer would.
  */
 export {};
 import type { Page, TestInfo, WebSocketRoute } from '@playwright/test';
@@ -16,6 +17,7 @@ const { test, expect } = require('../helpers/cookie-audit');
 const { getTestAccount, installE2EServerContentOverrideGate, withMockMarker } = require('../signup-flow-helpers');
 const { skipWithoutCredentials } = require('../helpers/env-guard');
 const { loginToTestAccount } = require('../helpers/chat-test-helpers');
+const { emptyWallet } = require('./helpers/empty-wallet');
 const { settled } = require('./helpers/settled');
 
 const { email, password, otpKey } = getTestAccount();
@@ -106,9 +108,15 @@ async function ask(page: Page, words: string): Promise<void> {
 	await expect(field, 'the words have gone out').toHaveCount(0, { timeout: ANSWERED_MS });
 }
 
-async function openTimeline(page: Page): Promise<void> {
-	await page.goto('/dev/timeline?day=day&theme=light');
+async function openTimeline(page: Page, theme: 'light' | 'dark' = 'light'): Promise<void> {
+	await page.goto(`/dev/timeline?day=day&theme=${theme}`);
 	await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
+}
+
+/** Opens the chat of a card, whether the card stands large or small: another chat that moves takes the large place. */
+async function openCard(page: Page, chatId: string): Promise<void> {
+	const own = `[data-testid="tl-card"][data-card-id="${chatId}"]`;
+	await page.locator(`${own} [data-testid="tl-hero-open"], button${own}`).first().click();
 }
 
 /** The card on the timeline and the question in its opened chat both say that it was not sent. */
@@ -119,7 +127,7 @@ async function saysSo(page: Page, chatId: string, testInfo: TestInfo, when: stri
 	await expect(card).toContainText(QUESTION);
 	await settled(page);
 	await testInfo.attach(`${when}-card.png`, { body: await page.screenshot(), contentType: 'image/png' });
-	await card.getByTestId('tl-hero-open').click();
+	await openCard(page, chatId);
 	const again = page.getByTestId('tl-msg-refused');
 	await expect(again).toHaveText('Not sent yet. Tap to try again.', { timeout: 60_000 });
 	await expect(again).toBeInViewport();
@@ -211,5 +219,51 @@ test('timeline: a refused question is still known after a reload and after signi
 		await loginToTestAccount(page);
 		await openTimeline(page);
 		await saysSo(page, seen.refused[0], testInfo, 'signed-in-again');
+	});
+});
+
+/** The chat sets a curly apostrophe, the card shows the sentence as it was stored. */
+const NO_CREDITS = /You don['’]t have enough credits to complete this request\./;
+
+/** The card says it in one sentence and the chat in full, where the answer would stand. */
+async function saysNoCredits(page: Page, chatId: string, testInfo: TestInfo, when: string): Promise<void> {
+	const card = page.locator(`[data-testid="tl-card"][data-card-id="${chatId}"]`).first();
+	await expect(card, `${when}: the card is not at work any more`).toHaveAttribute('data-state', 'done', { timeout: 60_000 });
+	await expect(card).toContainText(QUESTION);
+	if ((await card.getAttribute('data-hero')) === 'true') await expect(card).toContainText(NO_CREDITS);
+	await expect(card).not.toContainText('Working on your reply');
+	await settled(page);
+	await testInfo.attach(`no-credits-${when}-card.png`, { body: await page.screenshot(), contentType: 'image/png' });
+	await openCard(page, chatId);
+	const answer = page.getByTestId('tl-msg-assistant');
+	await expect(answer).toContainText(NO_CREDITS, { timeout: 60_000 });
+	await expect(answer, 'in full').toContainText('Please buy more credits');
+	await expect(answer).toHaveCount(1);
+	await expect(answer).toBeInViewport();
+	await expect(page.getByTestId('tl-msg-user')).toHaveCount(1);
+	await expect(page.getByTestId('tl-msg-refused'), 'nothing to send again without credits').toHaveCount(0);
+	await expect(page.getByTestId('tl-chat-working'), 'nothing claims that an answer is coming').toHaveCount(0);
+	await settled(page);
+	await questionFirst(page);
+	await testInfo.attach(`no-credits-${when}-chat.png`, { body: await page.screenshot(), contentType: 'image/png' });
+}
+
+// contract-test: tooling
+test('timeline: with an empty wallet the card and the chat say so, also after a reload', async ({ page }: { page: Page }, testInfo: TestInfo) => {
+	const account = getTestAccount(2);
+	skipWithoutCredentials(test, account.email, account.password, account.otpKey);
+	await loginToTestAccount(page, undefined, undefined, { credentials: account });
+	emptyWallet(account.email);
+	await openTimeline(page);
+	await ask(page, QUESTION);
+	const card = page.locator('[data-testid="tl-card"][data-hero="true"]');
+	await expect(card).toContainText(QUESTION, { timeout: 30_000 });
+	await expect(card, 'the card says why there is no answer').toContainText(NO_CREDITS, { timeout: ANSWERED_MS });
+	const chatId = (await card.getAttribute('data-card-id')) ?? '';
+
+	await test.step('at once', () => saysNoCredits(page, chatId, testInfo, 'light'));
+	await test.step('after a reload, in the dark', async () => {
+		await openTimeline(page, 'dark');
+		await saysNoCredits(page, chatId, testInfo, 'reloaded-dark');
 	});
 });

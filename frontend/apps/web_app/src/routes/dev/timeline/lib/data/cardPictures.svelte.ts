@@ -166,10 +166,10 @@ askPictures((card) => questionNow(card) === undefined && hasPicture(card));
 
 /**
  * True while a card that counts as done shows neither the answer nor its picture: it is not finished
- * for the person yet. A question that was never answered is not worked on.
+ * for the person yet. A question that was never answered, or that the server refused, is not worked on.
  */
-export const isAtWork = ({ chatId, state }: TimelineCard): boolean =>
-	state === 'done' && !!chatId && (unfinished.has(chatId) || (questions.has(chatId) && lastOwn.get(chatId) !== true));
+export const isAtWork = ({ chatId, state, refused }: TimelineCard): boolean =>
+	state === 'done' && !refused && !!chatId && (unfinished.has(chatId) || (questions.has(chatId) && lastOwn.get(chatId) !== true));
 
 /** The person's first message, while the chat has no picture of its own. A new chat brings it along. */
 export const messageOf = (card: TimelineCard): string | undefined =>

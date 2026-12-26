@@ -17,6 +17,7 @@ import { decryptArrayWithChatKey } from '@openmates/ui/src/services/cryptoServic
 import { fetchAuthenticatedChatMessageWindow } from '@openmates/ui/src/services/authenticatedChatMessageWindow';
 import { runningChatIds } from '@openmates/ui/src/stores/chatActivityStore';
 import { isBeingCreated, newestMessages, startOf, type PagePlace } from '../data/chatContent';
+import { isRefusal } from '../data/refusal';
 import { notAsked } from './notAsked';
 import { inOrder } from './order';
 import { isReadable } from './readable';
@@ -110,7 +111,8 @@ let activeBefore: string | null = null;
 
 function toThread(m: Message): ThreadMessage | null {
 	if (!isReadable(m.content)) return null;
-	const role = m.role === 'user' || m.role === 'assistant' ? m.role : 'system';
+	// What the server says instead of an answer stands where the answer would.
+	const role = m.role === 'user' || m.role === 'assistant' ? m.role : isRefusal(m) ? 'assistant' : 'system';
 	return {
 		id: m.message_id,
 		role,

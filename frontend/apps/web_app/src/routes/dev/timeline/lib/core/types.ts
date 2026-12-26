@@ -151,6 +151,8 @@ export interface TimelineCard {
 	/** Sorting time in ms: finished / last activity for past and running, start time for next. */
 	time: number;
 	line?: string;
+	/** `line` is what the server said instead of an answer to the newest question. */
+	refused?: boolean;
 	picture?: CardPicture;
 	/** The newest answer when it is itself a thing to open; decides what a tap shows (`screenOf`). */
 	result?: CardResult;
