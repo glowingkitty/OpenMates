@@ -22,7 +22,7 @@ If the terminal does not know `openmates` yet, run the command that the first li
 
 ## The second line does the rest <!-- download -->
 
-It asks for your AI key or your local model, downloads everything, sets up the database and starts. The first time can take up to 20 minutes. Then open `localhost:5173`. If it stops on the way, run the same line again and it continues.
+It asks for your AI key or your local model, downloads everything, sets up the database and starts. The first time can take 20 minutes, longer on a slow connection. Then open `localhost:5173`. If it stops on the way, run the same line again and it continues.
 
 1. **Use the invite code** The installer shows it. <!-- mail -->
 2. **Become the admin** With this command. <!-- user -->
@@ -38,7 +38,7 @@ openmates server make-admin you@example.com
 The first line gets the OpenMates program, written in Rust. If you use Rust yourself, take this instead:
 
 ```bash
-cargo install openmates --version 0.1.0-alpha.2 --locked
+cargo install openmates --version '^0.1.0-alpha.2' --locked
 ```
 
 ## Later <!-- reload -->
