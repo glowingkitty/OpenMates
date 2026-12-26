@@ -1567,6 +1567,11 @@ app.conf.beat_schedule = {
         'schedule': timedelta(minutes=10),
         'options': {'queue': 'app_music', 'expires': 540},
     },
+    'sweep-assistant-speech-deletions': {
+        'task': 'apps.audio.tasks.assistant_speech_delete_sweep',
+        'schedule': timedelta(hours=1),
+        'options': {'queue': 'app_music', 'expires': 3300},
+    },
     'sweep-due-storage-jobs': {
         'task': 'storage.sweep_due_jobs',
         'schedule': timedelta(minutes=1),
