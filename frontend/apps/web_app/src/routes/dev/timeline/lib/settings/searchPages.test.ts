@@ -33,4 +33,14 @@ describe('settings search', () => {
 		expect(find('  ')).toEqual([]);
 		expect(find('money')).toEqual([]);
 	});
+
+	// contract-test: tooling
+	it('also finds pages the current app has, by their name or a keyword, opened in the frame', () => {
+		const leafOf = (path: string) => ({ id: path, title: path, glyph: 'zbr', leaf: true, load });
+		const more = [...catalog, { path: 'billing/invoices', keywords: ['receipt'], title: 'Invoices' }];
+		const ids = (query: string) => searchPages(pages, query, more, leafOf).map((page) => `${page.id}:${page.title}`);
+		expect(ids('receipt')).toEqual(['billing/invoices:Invoices']);
+		expect(ids('invoi')).toEqual(['billing/invoices:Invoices']);
+		expect(ids('dark')).toEqual(['interface:Look', 'billing:billing']);
+	});
 });

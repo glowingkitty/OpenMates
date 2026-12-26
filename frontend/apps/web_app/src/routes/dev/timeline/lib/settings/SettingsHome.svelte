@@ -3,7 +3,13 @@
   switches and the picture cards (`cards/list.ts`). A search shows the pages that fit.
 -->
 <script lang="ts">
+	import { text } from '@openmates/ui/src/i18n/translations';
 	import { silentMode, setSilentMode } from '@openmates/ui/src/services/eventSounds';
+	import { authStore, logout } from '@openmates/ui/src/stores/authStore';
+	import { isRestrictedSession } from '@openmates/ui/src/stores/pairSessionStore';
+	import { phasedSyncState } from '@openmates/ui/src/stores/phasedSyncStateStore';
+	import { serverStatusStore } from '@openmates/ui/src/stores/serverStatusStore';
+	import { isInSignupProcess, isLoggingOut } from '@openmates/ui/src/stores/signupState';
 	import { getSettingsSearchCatalog } from '@openmates/ui/src/services/searchSettingsCatalog';
 	import { userProfile } from '@openmates/ui/src/stores/userProfile';
 	import Glyph from '../core/Glyph.svelte';
@@ -13,7 +19,8 @@
 	import SettingRow from './SettingRow.svelte';
 	import TogetherGroup from './TogetherGroup.svelte';
 	import { CARDS } from './cards/list';
-	import { findOwnPage } from './pageList';
+	import { findOwnPage, findPage } from './pageList';
+	import { leafAllowed } from './leaf/leafRoutes';
 	import { PAGES } from './pages/list';
 	import { openPage } from './place.svelte';
 	import { searchPages } from './searchPages';
@@ -23,7 +30,33 @@
 	/** A card without its page is not even started: it would read data that nobody sees. */
 	const cards = CARDS.filter(({ id }) => findOwnPage(PAGES, id));
 	let query = $state('');
-	const hits = $derived(searchPages(PAGES, query, getSettingsSearchCatalog()));
+	const catalog = $derived(
+		getSettingsSearchCatalog()
+			.filter((entry) => entry.access !== 'admin' || $userProfile.is_admin === true)
+			.map((entry) => ({ path: entry.path, keywords: entry.keywords, title: $text(entry.translationKey) }))
+	);
+	const hits = $derived(
+		searchPages(PAGES, query, catalog, (path) => (leafAllowed(path, person) ? findPage(PAGES, path) : undefined))
+	);
+	const person = $derived({
+		signedIn: $authStore.isAuthenticated,
+		restricted: $isRestrictedSession,
+		selfHosted: $serverStatusStore.status?.is_self_hosted ?? false,
+		admin: $userProfile.is_admin === true
+	});
+	const credits = $derived($userProfile.credits ?? 0);
+	const showCredits = $derived(leafAllowed('billing', person));
+
+	/** Same steps as the current app's log out; afterwards the visitor's own start screen shows. */
+	async function leave(): Promise<void> {
+		isLoggingOut.set(true);
+		isInSignupProcess.set(false);
+		try {
+			await logout({ afterLocalLogout: () => phasedSyncState.markSyncCompleted() });
+		} finally {
+			isLoggingOut.set(false);
+		}
+	}
 	const username = $derived(($userProfile.username ?? '').trim());
 </script>
 
@@ -57,8 +90,18 @@
 	<div class="sg">
 		{#each cards as { id, card: Card } (id)}<Card />{/each}
 	</div>
+	{#if showCredits}
+		<SettingGroup>
+			<SettingRow glyph="money" title={$text('settings.billing')} value={String(credits)} testId="tl-set-credits" onOpen={() => openPage('billing')} />
+		</SettingGroup>
+	{/if}
 	<OwnRow />
 	{#if SHOWN.together}<TogetherGroup />{/if}
+	{#if person.signedIn}
+		<SettingGroup>
+			<SettingRow glyph="ou" title={$text('settings.logout')} testId="tl-set-logout" onOpen={leave} />
+		</SettingGroup>
+	{/if}
 {/if}
 
 <style>

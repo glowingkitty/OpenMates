@@ -56,4 +56,19 @@ test('timeline: pages of the current app open in the new Settings frame', async 
 		await page.getByTestId('tl-back').click();
 		await expect(page.getByTestId('tl-set-search')).toBeVisible();
 	});
+
+	await test.step('search finds a page of the current app, a tap opens it in the frame', async () => {
+		await openTimeline(page, 'view=settings', 'tl-settings');
+		await page.getByTestId('tl-set-search').fill('passkey');
+		await expect(page.getByTestId('tl-set-hit').first()).toBeVisible();
+		await page.getByTestId('tl-set-hit').first().click();
+		await expect(page.getByTestId('tl-settings-leaf')).toBeVisible();
+	});
+
+	await test.step('log out is on the start page and ends the session', async () => {
+		await openTimeline(page, 'view=settings', 'tl-settings');
+		await attachShot(page, 'start-with-logout');
+		await page.getByTestId('tl-set-logout').click();
+		await expect(page.getByTestId('tl-set-logout')).toHaveCount(0, { timeout: 60_000 });
+	});
 });
