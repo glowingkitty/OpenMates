@@ -751,6 +751,9 @@ assertions:
     is submitted after about 0.5 s, 2 s or up to 6 s of further silence for finished, still thinking and unsure, and not automatically for a request to hold (the turn stays open and the call reacts to the intent). The same call returns an
     intent of none, wait, resume or repeat for a request to hold, a return, or a repeat of the last answer. A low-confidence
     or unknown answer is unsure and none; a timeout or outage fails open like a finished turn and never blocks it.
+    Words that clearly carry a complete request, addition or correction with an unsure ending ("no, wait, for six
+    eggs") wait about 2 s instead of 6 s, so the caller can still go on. Each verdict is logged by category, never
+    with the caller's words.
     When the user starts speaking again the assistant's speech stops at once.
   depends_on:
   - examples.complete_turn
@@ -802,7 +805,8 @@ assertions:
     are sent as one turn. A sentence that can be answered is never a wait, also when a word such as "wait" introduces a
     correction in it or was misheard. Only the bare wish, also with what the caller does meanwhile ("let me check"), or a
     request that breaks off holds the call. A question or request during a wait does not end it, since it may be meant for
-    somebody else in the room; only the caller's return or a hard signal does. The intent "repeat" replays the stored last answer's audio and text without new inference
+    somebody else in the room; only the caller's return or a hard signal does. During a wait the intent is judged with
+    the hold as context, so a plain "I'm back" ends it, alone or with a request that follows. The intent "repeat" replays the stored last answer's audio and text without new inference
     and without credits.
     Categorized web feedback uses a matching Mate's prerecorded wait clip when the current voice and supported language
     are known. A playing clip cannot become user input or trigger a completion or hold decision. Confirmed independent

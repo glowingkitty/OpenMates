@@ -2100,7 +2100,7 @@ async def test_still_thinking_submits_after_its_short_silence_and_intent_none_se
 
 
 def _intent_check(intents):
-    async def complete(text, _socket):
+    async def complete(text, _socket, *_args, **_options):
         return PauseDecision("finished", intents.get(text, "none"), 0)
     return complete
 
@@ -2131,6 +2131,28 @@ async def test_spoken_wait_holds_speech_resume_merges_one_turn_without_inference
     final = await socket.until(lambda _: next(iter(socket.finals()), None))
     assert final["text"] == "Wait a second. With two stops. By train please."
     assert len(runtime.issued) <= 1
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.waiting.spoken-intent-and-merge
+async def test_only_checks_during_a_wait_know_about_the_hold(runtime, monkeypatch):
+    holds = {}
+
+    async def complete(text, _socket, *_args, **options):
+        holds[text] = options.get("on_hold", False)
+        intent, content = {"Wait please.": ("wait", "nothing"),
+                           "I'm back, how long do eggs take?": ("resume", "request")}.get(text, ("none", "request"))
+        return PauseDecision("finished", intent, 0, content=content)
+
+    monkeypatch.setattr(route, "_complete", complete)
+    socket, provider, _ = await runtime.start()
+    await _say(provider, "Wait please.")
+    await socket.event("waiting")
+    await _say(provider, "I'm back, how long do eggs take?")
+    await socket.until(lambda _: socket.finals())
+    await _say(provider, "And how do I peel them?")
+    await socket.until(lambda _: len(socket.finals()) == 2)
+    assert socket.finals()[0]["text"] == "I'm back, how long do eggs take?"
+    assert holds == {"Wait please.": False, "I'm back, how long do eggs take?": True, "And how do I peel them?": False}
 
 
 def _content_check(decisions):

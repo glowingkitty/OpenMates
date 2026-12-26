@@ -550,7 +550,8 @@ def _material_change(checked: str, current: str) -> bool:
 
 
 async def _complete(text: str, websocket: WebSocket, timeout: float = COMPLETION_CHECK_DEADLINE_SECONDS,
-                    *, with_feedback: bool = False, playback_control: bool = False) -> PauseDecision:
+                    *, with_feedback: bool = False, playback_control: bool = False,
+                    on_hold: bool = False) -> PauseDecision:
     """Separate, bounded completion gate; never run ordinary preprocessing here."""
     try:
         if isolated_voice_fixture_enabled():
@@ -570,6 +571,8 @@ async def _complete(text: str, websocket: WebSocket, timeout: float = COMPLETION
         options = {"with_feedback": True} if with_feedback else {}
         if playback_control:
             options["playback_control"] = True
+        if on_hold:
+            options["on_hold"] = True
         return await asyncio.wait_for(classify_voice_pause(
             text, websocket.app.state.secrets_manager, timeout, **options), timeout=timeout + 0.05)
     except TimeoutError:
@@ -1059,6 +1062,8 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
         turn.completion_started = turn.completion_started or time.monotonic()
         if playback_only_barge_in and turn.assistant_active and not waiting.active:
             check = _complete(text, websocket, timeout, playback_control=True)
+        elif waiting.active:
+            check = _complete(text, websocket, timeout, with_feedback=feedback_enabled, on_hold=True)
         elif feedback_enabled:
             check = _complete(text, websocket, timeout, with_feedback=True)
         elif timeout == COMPLETION_CHECK_DEADLINE_SECONDS:
@@ -1161,6 +1166,11 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                         continue
                     decision = as_pause_decision(turn.completion.result())
                     verdict = decision.completion
+                    # Fixed categories only, never a word of the caller: they explain a long silence.
+                    logger.info("Voice pause verdict call_id=%s message_id=%s verdict=%s intent=%s content=%s "
+                                "on_hold=%s intent_seen=%s",
+                                call_id, turn.message_id, decision.verdict, decision.intent, decision.content or "none",
+                                waiting.active, decision.intent_seen or "none")
                     turn.completion = None
                     if turn.completion_text != text and _material_change(turn.completion_text, text):
                         # Words arrived after the check started: its verdict is

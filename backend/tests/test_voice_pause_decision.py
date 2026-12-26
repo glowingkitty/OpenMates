@@ -65,6 +65,16 @@ def test_a_request_is_never_left_open_without_a_deadline():
 
 
 # contract-test: supporting surface=rest_api assertions=video-call.audio.pause-verdict
+@pytest.mark.parametrize("content,confidence,seconds", [
+    ("request", .96, 2.0), ("request", .4, 6.0), ("unfinished", .95, 6.0), ("nothing", .95, 6.0), ("aside", .95, 6.0),
+])
+def test_a_clear_request_with_an_unsure_ending_waits_two_seconds_and_not_six(content, confidence, seconds):
+    """The real model on a German "no, wait, for six eggs": request .96, finished speaking only .44."""
+    answers = response("still_thinking", "none", .44).answers | {"content": answer(content, confidence)}
+    assert vpd.parse_pause_decision(answers).wait_seconds == seconds
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.audio.pause-verdict
 def test_low_confidence_and_unknown_choices_degrade_safely():
     low = vpd.parse_pause_decision(response("finished", "wait", .3, .3).answers)
     assert (low.verdict, low.intent) == ("unsure", "none")
@@ -176,6 +186,25 @@ async def test_playback_control_uses_same_bounded_decision_only_when_requested()
     assert "pause_playback" in request["questions"]["intent"]["criteria"]
     assert set(request["questions"]) == {"verdict", "intent", "content"}
     assert decision.intent == "pause_playback"
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.waiting.spoken-intent-and-merge
+@pytest.mark.parametrize("on_hold", [True, False])
+async def test_the_model_is_told_about_the_hold_only_while_the_call_waits(on_hold):
+    """Without the hold as context the real model gives "I'm back" about .7, right at the threshold."""
+    with patch(f"{MODULE}.JevDecisionClient") as client:
+        client.return_value.evaluate = AsyncMock(return_value=response("finished", "resume"))
+        decision = await vpd.classify_voice_pause("I'm back", None, on_hold=on_hold)
+        intent = client.return_value.evaluate.call_args.kwargs["questions"]["intent"]
+    assert ("the call is on hold" in intent["instructions"]) is on_hold
+    assert set(intent["criteria"]) == {"none", "wait", "resume", "repeat"} and decision.intent == "resume"
+    assert decision.intent_seen.startswith("resume:")
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.waiting.spoken-intent-and-merge
+def test_a_return_below_the_threshold_leaves_its_number_for_the_log():
+    decision = vpd.parse_pause_decision({"intent": answer("resume", .69)})
+    assert (decision.intent, decision.intent_seen) == ("none", "resume:0.69")
 
 
 # contract-test: supporting surface=rest_api assertions=video-call.audio.continued-sentence

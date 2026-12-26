@@ -157,7 +157,7 @@ async def _provider(websocket: WebSocket) -> Any:
 
 
 async def _guest_pause_decision(text: str, websocket: WebSocket, meter: GuestCallMeter,
-                                *, with_feedback: bool = False) -> PauseDecision:
+                                *, with_feedback: bool = False, on_hold: bool = False) -> PauseDecision:
     if isolated_voice_fixture_enabled():
         intent = isolated_voice_intent_fixture(text)
         return PauseDecision("finished", "wait" if intent == "wait" else "resume" if intent == "resume" else "none",
@@ -165,6 +165,8 @@ async def _guest_pause_decision(text: str, websocket: WebSocket, meter: GuestCal
     token = correction_accountant.set(meter)
     try:
         options = {"with_feedback": True} if with_feedback else {}
+        if on_hold:
+            options["on_hold"] = True
         return await classify_metered_voice_pause(text, websocket.app.state.secrets_manager, **options)
     except CorrectionAccountingError as error:
         if isinstance(error.__cause__, GuestTranscriptionDenied):
@@ -369,7 +371,13 @@ async def guest_voice_call(websocket: WebSocket) -> None:
                         local_endpoint = None
                     elif turn.text.strip():
                         options = {"with_feedback": True} if feedback_enabled else {}
+                        if waiting.active:
+                            options["on_hold"] = True
                         decision = await _guest_pause_decision(turn.text, websocket, meter, **options)
+                        # Fixed categories and a number only, never a word of the caller.
+                        logger.info("Guest voice pause verdict call_id=%s verdict=%s intent=%s on_hold=%s intent_seen=%s",
+                                    call_id, decision.verdict, decision.intent, waiting.active,
+                                    decision.intent_seen or "none")
                         # Guest calls do not store a replayable previous answer.
                         intent = decision.intent if decision.intent in {"wait", "resume"} else "none"
                         clip = None

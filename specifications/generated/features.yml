@@ -10821,8 +10821,8 @@ features:
       - backend/tests/test_voice_realtime_turn.py
       - backend/tests/test_voice_status.py
       - backend/tests/test_call_message_completed_handler.py
+      - backend/tests/test_guest_voice_call.py
       - backend/tests/test_voice_call_device_transcription.py
-      - backend/tests/test_voice_pause_decision.py
       unit_test_files: 38
     sdk_npm:
       status: not_planned
