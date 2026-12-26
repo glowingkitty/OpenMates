@@ -12844,6 +12844,14 @@
             "description": {
               "text": "Chúng tôi sử dụng api.video (công ty EU, Pháp) để lưu trữ và phát trực tuyến các video demo sản phẩm và hướng dẫn tính năng được hiển thị trên trang web và ứng dụng web của chúng tôi. Khi bạn xem video, địa chỉ IP và dữ liệu xem cơ bản của bạn được xử lý bởi api.video. Không có mã định danh tài khoản người dùng nào được chia sẻ."
             }
+          },
+          "hetzner_v2": {
+            "heading": {
+              "text": "Hetzner"
+            },
+            "description": {
+              "text": "Chúng tôi lưu trữ các dịch vụ backend, cơ sở dữ liệu, bộ nhớ đệm, kho đối tượng tương thích S3, bản sao lưu và nền tảng OpenObserve tự lưu trữ trên hạ tầng của Hetzner tại EU. Hetzner xử lý lưu lượng dịch vụ được mã hóa TLS và lưu trữ bản mã. Các tệp tải lên và bản ghi âm cũng đi qua hạ tầng của Hetzner trước khi dịch vụ tải lên của chúng tôi mã hóa chúng để lưu trữ lâu dài. Mã hóa giảm lượng dữ liệu Hetzner có thể đọc khi lưu trữ nhưng không loại bỏ vai trò của Hetzner là bên xử lý hạ tầng."
+            }
           }
         },
         "status_page": {
@@ -12915,6 +12923,9 @@
             },
             "description": {
               "text": "OpenMates chủ yếu gửi trực tiếp các yêu cầu quyết định có giới hạn đến TypeSafe Jev trên các dịch vụ đặt tại Hoa Kỳ. Jev nhận ngữ cảnh trò chuyện gần đây có giới hạn và siêu dữ liệu của các phương án để đưa ra các quyết định nội bộ về định tuyến, cấp mô hình, kỹ năng, chế độ tập trung, ngôn ngữ và an toàn. Jev cũng kiểm tra văn bản bên ngoài và một số tin nhắn trò chuyện được nhập vào để phát hiện chèn lệnh (prompt injection). Với các kiểm tra an toàn, Jev có thể nhận văn bản cần đọc thành tiếng và cài đặt giọng nói có sẵn, lời nhắc để rà soát nội dung phương tiện có nêu tên người, hình ảnh tham chiếu đã chuẩn bị hoặc hình ảnh được tạo cùng lời nhắc của chúng, hoặc các liên kết có nguồn chính xác và văn bản phản hồi liên quan. Với tính năng đọc chính tả chỉ có văn bản trong khung soạn tin, TypeSafe kiểm tra các đoạn bản ghi lời ngắn để chỉnh sửa khi cần. TypeSafe nhận bản ghi lời thô, có thể chứa dữ liệu cá nhân, và ngôn ngữ được phát hiện nếu có, nhưng không nhận âm thanh hay mã định danh người dùng OpenMates. Việc kiểm tra chính tả dùng trực tiếp TypeSafe. Với tính năng xếp hạng mức độ liên quan của tìm kiếm (tùy chọn), TypeSafe nhận tiêu chí liên quan đã nêu, tham số tìm kiếm và dữ liệu ứng viên đã được tối giản từ các tìm kiếm công khai được hỗ trợ. Với tính năng đối chiếu hình ảnh khi mua sắm (tùy chọn), chỉ khi có hình ảnh tham chiếu, TypeSafe nhận tối đa ba hình ảnh tham chiếu được ủy quyền do người dùng tải lên hoặc do trợ lý tạo, cùng một số ảnh sản phẩm công khai có giới hạn. Các hình ảnh này được thu nhỏ về kích thước tối đa 336 pixel và chuyển sang JPEG, đã xóa siêu dữ liệu; nội dung hình ảnh hiển thị vẫn có thể chứa dữ liệu cá nhân. Các yêu cầu quyết định nội bộ này không chứa mã định danh người dùng OpenMates. Jev trả về các quyết định có kiểu thay vì văn bản trò chuyện được tạo ra. Khi bạn gọi ai.decide, TypeSafe nhận trạng thái, hướng dẫn, tiêu chí và mọi nội dung hình ảnh PNG/JPEG nội tuyến mà bạn cung cấp; chỉ nên đưa vào những gì quyết định cần. Dữ liệu API thô và byte hình ảnh không được bảo vệ bằng việc thay thế bằng trình giữ chỗ như tin nhắn gõ. OpenMates không tạo cuộc trò chuyện đã lưu, embed hay tệp tải lên được lưu cho các quyết định nội tuyến này, nhưng việc xử lý tạm thời của OpenMates không bảo đảm TypeSafe không lưu giữ dữ liệu. OpenRouter chỉ được dùng làm phương án dự phòng cho các yêu cầu chỉ có văn bản khi không có thông tin xác thực trực tiếp, hoặc khi xảy ra lỗi xác thực, truyền tải hay lỗi dịch vụ tạm thời ở kết nối trực tiếp; OpenRouter nhận cùng dữ liệu quyết định đã tối giản và chuyển tiếp đến TypeSafe Jev. Yêu cầu về hình ảnh không bao giờ chuyển sang OpenRouter. Trong các cuộc gọi thoại, TypeSafe Jev còn nhận những lời bạn đã nói cho đến lúc đó, và câu đứng trước khi cần đánh giá một chỉnh sửa, dưới dạng văn bản bản ghi lời thô không thay bằng trình giữ chỗ, có thể chứa dữ liệu cá nhân. Jev dùng chúng để quyết định bạn đã nói xong chưa, có muốn trợ lý chờ không, hay yêu cầu trợ lý nhắc lại. Cùng văn bản đó cũng có thể được gửi song song qua OpenRouter, nơi chuyển tiếp đến TypeSafe Jev."
+            },
+            "data_handling": {
+              "text": "TypeSafe cho biết họ không huấn luyện hay tinh chỉnh mô hình bằng dữ liệu đầu vào được gửi đến. [Điều khoản xử lý]({data_processing_url}) của họ mô tả việc lưu giữ theo mục đích xử lý và quy định pháp luật hiện hành, không có thời hạn lưu giữ tối đa cố định. [Không lưu giữ dữ liệu]({legal_url}) được cung cấp riêng cho khách hàng doanh nghiệp; OpenMates không đảm bảo không lưu giữ dữ liệu trên tuyến TypeSafe tiêu chuẩn. Cam kết không huấn luyện không có nghĩa là dữ liệu bị xóa ngay lập tức."
             }
           },
           "cerebras": {
@@ -12950,6 +12961,9 @@
             }
           },
           "groq": {
+            "heading": {
+              "text": "Groq (US)"
+            },
             "description": {
               "text": "Groq có thể tạo câu hỏi học tập và các chủ đề liên quan cho bảng Wikipedia khi trình tạo chính (Cerebras) không khả dụng. Groq nhận văn bản, ngôn ngữ và tiêu đề của bài viết công khai được chọn, không kèm mã định danh người dùng OpenMates."
             }
@@ -12986,12 +13000,55 @@
               "text": "Z.ai phát triển các mô hình GLM. OpenMates không gửi dữ liệu đến Z.ai: các mô hình này do Mistral, Hetzner, AWS Bedrock hoặc OpenRouter vận hành, như liệt kê trong chính sách này, và chỉ bên lưu trữ đó nhận tin nhắn trò chuyện của bạn."
             }
           },
+          "description_v2": {
+            "text": "OpenMates định tuyến các yêu cầu đến những nhà cung cấp này tùy theo mô hình hoặc tính năng do nhà cung cấp vận hành mà bạn sử dụng. Các tin nhắn trò chuyện nhập bằng bàn phím đủ điều kiện dùng cơ chế thay thế bằng placeholder phía máy khách. Bản ghi âm, bản ghi lời thô, tệp tải lên, ảnh tham chiếu, nội dung tài khoản đã kết nối và dữ liệu đầu vào có cấu trúc của kỹ năng không nằm trong phạm vi bảo vệ này, trừ khi một tính năng nêu rõ khác. Các mô hình có thể chọn hiển thị nhà cung cấp của chúng trong cài đặt AI."
+          },
           "mistral_v2": {
             "heading": {
               "text": "Mistral AI"
             },
             "description": {
               "text": "Mistral nhận đoạn tin nhắn hiện tại của trợ lý có thể đọc thành tiếng cùng các cài đặt giọng nói đã chọn lọc khi bạn chọn Đọc, hoặc bật phản hồi bằng giọng nói ngoài cuộc gọi thoại. Mistral xử lý các tin nhắn trò chuyện đủ điều kiện khi định tuyến thông thường chọn một mô hình Mistral, đồng thời xử lý âm thanh giọng nói theo thời gian thực hoặc được tải lên để chuyển thành văn bản, bao gồm cả âm thanh micrô trong cuộc gọi thoại. Âm thanh giọng nói có thể chứa thông tin cá nhân hoặc nhạy cảm và không được thay thế bằng trình giữ chỗ như tin nhắn gõ. Bản ghi lời của cuộc gọi đã hoàn tất đi vào quy trình trò chuyện được mã hóa thông thường cùng các biện pháp bảo vệ quyền riêng tư văn bản áp dụng; câu trả lời trong cuộc gọi dùng định tuyến AI và kỹ năng thông thường. Mistral nêu rằng đầu vào và đầu ra API thông thường có thể được lưu giữ trong 30 ngày luân phiên để giám sát lạm dụng, trừ khi bật chế độ không lưu giữ dữ liệu; OpenMates không cam kết không lưu giữ dữ liệu cho luồng này. Mistral cũng lưu trữ một số mô hình mở của các công ty khác (như DeepSeek và GLM) và nhận tin nhắn trò chuyện của bạn với dữ liệu cá nhân được nhận diện đã được thay bằng trình giữ chỗ ngay trên thiết bị của bạn khi một trong các mô hình đó được dùng."
+            }
+          },
+          "openai_v2": {
+            "heading": {
+              "text": "OpenAI"
+            },
+            "description": {
+              "text": "OpenAI xử lý các tin nhắn trò chuyện đủ điều kiện khi bạn chọn mô hình thuộc họ GPT. OpenAI cũng nhận prompt tạo ảnh, cài đặt tạo ảnh và mọi ảnh tham chiếu khi bạn chọn GPT Image để tạo hoặc chỉnh sửa ảnh. Ảnh tham chiếu không nằm trong phạm vi thay thế placeholder dành cho tin nhắn nhập bằng bàn phím."
+            }
+          },
+          "google_gemini_v2": {
+            "heading": {
+              "text": "Google Gemini"
+            },
+            "description": {
+              "text": "API Gemini của Google xử lý các tin nhắn trò chuyện đủ điều kiện khi định tuyến thông thường chọn một mô hình Gemini, kể cả các lượt văn bản thông thường gửi từ cuộc gọi thoại. Trên tuyến chỉnh sửa Gemini cho bản ghi âm, Gemini sửa các bản ghi lời giọng nói thô của Mistral và tạo tiêu đề, đồng thời có thể xử lý prompt, ảnh tham chiếu, ảnh chụp màn hình hoặc mã được tạo cho việc tạo hoặc chỉnh sửa ảnh, tạo video Gemini Omni và chuyển ảnh chụp màn hình thành HTML. Bản ghi lời thô của bản ghi âm không được thay thế placeholder như tin nhắn nhập bằng bàn phím. Điều khoản API Gemini trả phí của Google nêu rằng prompt và kết quả đầu ra không được dùng để cải thiện sản phẩm của họ, trong khi tài liệu giám sát lạm dụng hiện hành của Google nêu rằng prompt, ngữ cảnh và kết quả đầu ra được ghi nhật ký có thể được giữ lại trong 55 ngày. Để đảm bảo an toàn khi tạo ảnh, Decisions API của Google có thể nhận ảnh đã chuẩn bị và prompt của ảnh khi quyết định chính không khả dụng. Với nội dung PDF hoặc trích xuất bảng thuật ngữ, Gemini có thể nhận văn bản của các trang đã chọn."
+            }
+          },
+          "hetzner": {
+            "heading": {
+              "text": "Hetzner Inference (EU)"
+            },
+            "description": {
+              "text": "Chỉ khi bạn chọn một mô hình Hetzner EU, Hetzner Online GmbH (Đức) mới nhận ngữ cảnh trò chuyện, định nghĩa công cụ và kết quả công cụ cần thiết để tạo câu trả lời. Hetzner cho biết các mô hình chạy trên hạ tầng của chính họ, việc xử lý diễn ra hoàn toàn trong EU, và nội dung yêu cầu cùng phản hồi không được lưu trữ cũng như không được dùng để huấn luyện. Hetzner giữ lại siêu dữ liệu kỹ thuật như địa chỉ IP, mô hình và số lượng token. Các bước xử lý khác, chẳng hạn định tuyến yêu cầu và kiểm tra an toàn, vẫn dùng các nhà cung cấp được liệt kê trong chính sách này."
+            }
+          },
+          "inception": {
+            "heading": {
+              "text": "Inception Mercury (US)"
+            },
+            "description": {
+              "text": "Inception nhận văn bản và ngữ cảnh cho các yêu cầu mô hình Mercury được chọn, cùng bản ghi lời giọng nói thô và gợi ý ngôn ngữ khi tuyến chỉnh sửa và tạo tiêu đề của họ được bật. Âm thanh không được gửi cho Inception. Bản ghi lời thô không được thay thế placeholder như tin nhắn nhập bằng bàn phím và có thể chứa dữ liệu nhạy cảm. Điều khoản của họ cho phép huấn luyện trên dữ liệu được gửi trừ khi tài khoản API Platform từ chối; chủ tài khoản đã xác nhận vào ngày 2026-10-20 rằng tùy chọn này đang TẮT đối với tài khoản API của OpenMates. Việc huấn luyện có thể được áp dụng nếu bật lại. Thời hạn lưu giữ không có mức tối đa công khai cố định; việc không lưu giữ dữ liệu không được đảm bảo."
+            }
+          },
+          "baseten": {
+            "heading": {
+              "text": "Baseten"
+            },
+            "description": {
+              "text": "Baseten nhận dữ liệu đầu vào của mô hình, ngữ cảnh trò chuyện được ủy quyền, định nghĩa và kết quả của công cụ, cùng các ảnh được hỗ trợ khi một yêu cầu dùng dịch vụ suy luận của họ. Các cuộc trò chuyện con liên quan dùng chung một mã định danh cache-affinity mờ (không mang ý nghĩa nhận dạng). Điều khoản của họ cấm huấn luyện trên nội dung của khách hàng. Các Model API đồng bộ được ghi nhận là không lưu giữ dữ liệu đầu vào/đầu ra, với bộ nhớ đệm tiền tố tạm thời. Các khu vực của endpoint dùng chung có thể thay đổi; đây không phải là bảo đảm cố định về khu vực xử lý."
             }
           }
         },
@@ -13154,6 +13211,14 @@
               "text": "Để lấy siêu dữ liệu công khai của video và kênh, OpenMates gửi mã định danh video và kênh đến YouTube Data API chính thức. YouTube nhận các mã này và thông tin mạng của máy chủ chúng tôi, nhưng không nhận mã định danh người dùng OpenMates."
             }
           },
+          "media_ccc": {
+            "heading": {
+              "text": "media.ccc.de (phụ đề video)"
+            },
+            "description": {
+              "text": "Khi bạn yêu cầu bản ghi lời của media.ccc.de, OpenMates lấy các phụ đề đã được công bố từ media.ccc.de và các máy chủ phản chiếu CDN phụ đề của nó. Các dịch vụ này nhận slug công khai của bài nói chuyện, URL của tệp phụ đề đã chọn và thông tin mạng của máy chủ chúng tôi, không kèm mã định danh OpenMates, nội dung trò chuyện, cookie hay địa chỉ IP máy khách của bạn."
+            }
+          },
           "nominatim": {
             "heading": {
               "text": "OpenStreetMap (tìm kiếm địa điểm và ô bản đồ)"
@@ -13262,6 +13327,118 @@
             }
           }
         },
+        "model_generation_v2": {
+          "heading": {
+            "text": "Tìm kiếm và tạo mô hình 3D"
+          },
+          "description": {
+            "text": "Các nhà cung cấp này chỉ được dùng khi bạn tìm kiếm trong danh mục mô hình 3D công khai hoặc gọi kỹ năng tạo mô hình 3D."
+          }
+        },
+        "connected_services": {
+          "heading": {
+            "text": "Dịch vụ đã kết nối"
+          },
+          "description": {
+            "text": "Các nhà cung cấp này chỉ được dùng sau khi bạn kết nối một tài khoản bên ngoài và cấp quyền truy cập. OpenMates yêu cầu các phạm vi quyền cần thiết cho hành động và lưu thông tin xác thực lâu dài ở dạng đã mã hóa."
+          },
+          "google_calendar": {
+            "heading": {
+              "text": "Google Calendar"
+            },
+            "description": {
+              "text": "Sau khi bạn kết nối Google Calendar, OpenMates đổi mã ủy quyền OAuth và lưu token làm mới hoặc token truy cập ở dạng đã mã hóa. Các hành động được ủy quyền có thể truy cập ID lịch, tên, múi giờ, ID sự kiện, tiêu đề, mô tả, địa điểm, ngày và địa chỉ email của người tham dự. OpenMates chỉ đọc, tạo, cập nhật hoặc xóa trong phạm vi quyền và hành động mà bạn cho phép."
+            }
+          },
+          "figma": {
+            "heading": {
+              "text": "Figma"
+            },
+            "description": {
+              "text": "Sau khi bạn kết nối Figma, OpenMates đổi mã ủy quyền OAuth và lưu token làm mới ở dạng đã mã hóa trên các thiết bị của bạn. ID tài khoản Figma, tên người dùng và địa chỉ email của bạn được dùng làm nhãn tài khoản. Các hành động được ủy quyền chỉ đọc nội dung tệp Figma mà bạn yêu cầu, trong phạm vi quyền đọc bạn cho phép. OpenMates không bao giờ chỉnh sửa các tệp Figma của bạn."
+            }
+          },
+          "gmail": {
+            "heading": {
+              "text": "Gmail (Google)"
+            },
+            "description": {
+              "text": "Sau khi bạn kết nối Gmail, OpenMates dùng quyền chỉ đọc để tìm kiếm và đọc các chuỗi thư bạn hỏi đến, và quyền soạn thảo để tạo bản nháp. Google nhận các từ khóa tìm kiếm của bạn, mã định danh của các chuỗi thư bạn hỏi đến và nội dung các bản nháp bạn tạo. OpenMates không có chức năng gửi thư. Nội dung thư mà một kỹ năng trả về trở thành một phần của cuộc trò chuyện và được chuyển đến nhà cung cấp AI xử lý cuộc trò chuyện đó, không được thay bằng trình giữ chỗ."
+            }
+          },
+          "revolut_business": {
+            "heading": {
+              "text": "Revolut Business (đọc tài khoản)"
+            },
+            "description": {
+              "text": "Sau khi bạn kết nối tài khoản Revolut Business, OpenMates đọc số dư và giao dịch tài khoản của bạn qua API của Revolut với quyền chỉ đọc và một mã truy cập có thời hạn ngắn mà bạn đã cấp phép. Revolut nhận các yêu cầu đọc này. Dữ liệu tài khoản mà Revolut trả về trở thành một phần của cuộc trò chuyện và được chuyển đến nhà cung cấp AI xử lý cuộc trò chuyện đó, không được thay bằng trình giữ chỗ."
+            }
+          }
+        },
+        "business_data": {
+          "heading": {
+            "text": "Dữ liệu doanh nghiệp công khai"
+          },
+          "description": {
+            "text": "Các nhà cung cấp này được dùng khi bạn yêu cầu thông tin tài chính doanh nghiệp, tra cứu quyền sở hữu doanh nghiệp hoặc tìm kiếm nhãn hiệu."
+          },
+          "sec_edgar": {
+            "heading": {
+              "text": "SEC EDGAR"
+            },
+            "description": {
+              "text": "SEC nhận tên công ty, mã chứng khoán hoặc CIK được nêu rõ, cùng các trường hồ sơ hoặc kỳ báo cáo cần thiết để tra cứu công ty niêm yết. Các yêu cầu được gửi từ phía máy chủ mà không kèm mã định danh người dùng OpenMates."
+            }
+          },
+          "openregister": {
+            "heading": {
+              "text": "OpenRegister"
+            },
+            "description": {
+              "text": "OpenRegister nhận tên công ty, số đăng ký hoặc tên người mà bạn yêu cầu tra cứu trong sổ đăng ký thương mại của Đức. Các yêu cầu được gửi từ phía máy chủ mà không kèm mã định danh người dùng OpenMates; ngày sinh và địa chỉ riêng trong kết quả trả về sẽ bị loại bỏ."
+            }
+          },
+          "companies_house": {
+            "heading": {
+              "text": "Companies House"
+            },
+            "description": {
+              "text": "Companies House nhận tên công ty, số công ty hoặc tên cán bộ công ty mà bạn yêu cầu tra cứu trong sổ đăng ký doanh nghiệp của Vương quốc Anh. Các yêu cầu được gửi từ phía máy chủ mà không kèm mã định danh người dùng OpenMates; ngày sinh và địa chỉ trong kết quả trả về sẽ bị loại bỏ."
+            }
+          },
+          "recherche_entreprises": {
+            "heading": {
+              "text": "Annuaire des Entreprises"
+            },
+            "description": {
+              "text": "Danh bạ doanh nghiệp của Nhà nước Pháp (Annuaire des Entreprises) nhận tên công ty, SIREN hoặc tên người mà bạn yêu cầu tra cứu. Các yêu cầu được gửi từ phía máy chủ mà không kèm mã định danh người dùng OpenMates; năm sinh và quốc tịch trong kết quả trả về sẽ bị loại bỏ."
+            }
+          }
+        },
+        "weather": {
+          "heading": {
+            "text": "Dịch vụ thời tiết"
+          },
+          "description": {
+            "text": "Địa danh được nêu tên trước tiên được Open-Meteo chuyển thành tọa độ (geocoding). Sau đó, dự báo cho nước Đức dùng dữ liệu của Bright Sky có nguồn gốc từ DWD; dự báo ở nơi khác dùng Open-Meteo. Các dịch vụ này nhận vị trí và tham số dự báo mà không kèm mã định danh người dùng OpenMates."
+          },
+          "open_meteo": {
+            "heading": {
+              "text": "Open-Meteo"
+            },
+            "description": {
+              "text": "Open-Meteo nhận tên địa điểm và ngôn ngữ để chuyển thành tọa độ, cũng như tọa độ, khoảng ngày, múi giờ và các trường thời tiết được yêu cầu cho dự báo toàn cầu ngoài luồng dành riêng cho nước Đức. Các yêu cầu không kèm mã định danh người dùng OpenMates. Open-Meteo cho biết nhật ký API có thể chứa tọa độ và bị xóa sau 90 ngày."
+            }
+          },
+          "bright_sky": {
+            "heading": {
+              "text": "Bright Sky"
+            },
+            "description": {
+              "text": "Bright Sky nhận tọa độ, khoảng ngày, múi giờ, bán kính radar và các trường thời tiết được yêu cầu cho dự báo tại Đức và radar mưa, dùng dữ liệu công khai có nguồn gốc từ DWD. Các yêu cầu không kèm mã định danh người dùng OpenMates. Bright Sky không công bố thông báo quyền riêng tư độc lập, nên liên kết dẫn đến tài liệu chính thức của dịch vụ này."
+            }
+          }
+        },
         "jobs": {
           "heading": {
             "text": "Dịch vụ tìm việc"
@@ -13278,22 +13455,17 @@
             }
           }
         },
-        "connected_services": {
-          "gmail": {
+        "local_privacy": {
+          "desert_ant_labs": {
             "heading": {
-              "text": "Gmail (Google)"
+              "text": "Bảo vệ văn bản cục bộ — Redact của Desert Ant Labs (Hà Lan)"
             },
             "description": {
-              "text": "Sau khi bạn kết nối Gmail, OpenMates dùng quyền chỉ đọc để tìm kiếm và đọc các chuỗi thư bạn hỏi đến, và quyền soạn thảo để tạo bản nháp. Google nhận các từ khóa tìm kiếm của bạn, mã định danh của các chuỗi thư bạn hỏi đến và nội dung các bản nháp bạn tạo. OpenMates không có chức năng gửi thư. Nội dung thư mà một kỹ năng trả về trở thành một phần của cuộc trò chuyện và được chuyển đến nhà cung cấp AI xử lý cuộc trò chuyện đó, không được thay bằng trình giữ chỗ."
+              "text": "Tính năng phát hiện văn bản nâng cao dùng Redact của Desert Ant Labs và được bật theo mặc định. Quá trình suy luận văn bản chạy cục bộ ngay trong trình duyệt của bạn. OpenMates lưu trữ mô hình và tài nguyên runtime đã được phê duyệt; người dùng web không cần tải chúng từ Hugging Face. Tắt tính năng phát hiện nâng cao trong cài đặt quyền riêng tư sẽ dừng việc dùng Redact và các yêu cầu cấp phép của nó, đồng thời vẫn giữ nguyên bộ phát hiện văn bản cơ bản đầy đủ.\n\nRedact yêu cầu các yêu cầu cấp phép và kích hoạt SDK được gửi trực tiếp từ trình duyệt của bạn đến Desert Ant Labs. Các yêu cầu này gồm UUID cài đặt trình duyệt dùng để đếm giấy phép/thiết bị, phiên bản mô hình và SDK, nền tảng, tên máy chủ của ứng dụng và một token giấy phép đã ký. OpenMates kiểm soát việc lưu trữ cục bộ mã định danh cài đặt và chỉ dùng nó làm siêu dữ liệu giấy phép. Nhà cung cấp cũng thấy địa chỉ IP của bạn, các header yêu cầu của trình duyệt (bao gồm Origin) và thời điểm yêu cầu. Văn bản đang được quét, kết quả phát hiện, ánh xạ placeholder và ID tài khoản OpenMates của bạn không nằm trong các yêu cầu này.\n\nDesert Ant Labs đóng vai trò là bên kiểm soát dữ liệu độc lập đối với dữ liệu đo từ xa cấp phép này theo giấy phép của họ. Tính năng này không ẩn danh và không hoàn toàn ngoại tuyến, và OpenMates không cam kết một thời hạn lưu giữ cụ thể của nhà cung cấp. Việc phát hiện cục bộ có thể bỏ sót dữ liệu cá nhân. Biện pháp bảo vệ tin nhắn nhập bằng bàn phím không áp dụng cho âm thanh giọng nói, bản ghi lời thô, tệp tải lên, ảnh tham chiếu, nội dung lịch hay dữ liệu đầu vào theo nhà cung cấp, trừ khi một tính năng nêu rõ khác.\n\nTrong ứng dụng Apple, Voz của Desert Ant Labs (dựa trên NVIDIA Parakeet, CC BY 4.0) chuyển giọng nói thành văn bản ngay trên thiết bị của bạn và được bật theo mặc định ở đó; âm thanh và bản ghi lời không bao giờ được gửi đến Desert Ant Labs. Các tệp mô hình của Voz (khoảng 340 MB) được tải xuống một lần từ Hugging Face, nơi thấy địa chỉ IP của bạn và các tệp được yêu cầu; việc tải xuống chờ Wi-Fi trừ khi bạn cho phép dùng dữ liệu di động. Khoảng mỗi tháng một lần, Voz gửi một yêu cầu kiểm tra giấy phép đến Desert Ant Labs kèm mã cài đặt thiết bị đã băm, tên và phiên bản mô hình, phiên bản SDK, nền tảng và bundle identifier của ứng dụng; yêu cầu này không bao giờ chặn việc chuyển giọng nói thành văn bản khi ngoại tuyến. Bật chuyển văn bản trên đám mây trong cài đặt quyền riêng tư sẽ dừng việc dùng Voz."
             }
           },
-          "revolut_business": {
-            "heading": {
-              "text": "Revolut Business (đọc tài khoản)"
-            },
-            "description": {
-              "text": "Sau khi bạn kết nối tài khoản Revolut Business, OpenMates đọc số dư và giao dịch tài khoản của bạn qua API của Revolut với quyền chỉ đọc và một mã truy cập có thời hạn ngắn mà bạn đã cấp phép. Revolut nhận các yêu cầu đọc này. Dữ liệu tài khoản mà Revolut trả về trở thành một phần của cuộc trò chuyện và được chuyển đến nhà cung cấp AI xử lý cuộc trò chuyện đó, không được thay bằng trình giữ chỗ."
-            }
+          "license_link": {
+            "text": "Giấy phép của Desert Ant Labs (bao gồm dữ liệu đo từ xa cấp phép)"
           }
         },
         "notifications": {
@@ -13487,6 +13659,12 @@
         }
       },
       "groq": {
+        "heading": {
+          "text": "3.12 Groq"
+        },
+        "description": {
+          "text": "Groq có thể tạo các câu hỏi học tập và chủ đề liên quan cho bảng Wikipedia khi trình tạo chính không khả dụng. Groq nhận nội dung bài viết công khai đã chọn, ngôn ngữ và tiêu đề mà không kèm mã định danh người dùng OpenMates."
+        },
         "privacy_policy_link": {
           "text": "Chính sách Bảo mật của Groq"
         }
@@ -13548,6 +13726,12 @@
         },
         "stability_logs": {
           "text": "Nhật ký ổn định: Để chẩn đoán lỗi kỹ thuật, nhật ký bảng điều khiển trình duyệt ẩn danh (thông báo lỗi, trạng thái thành phần, sự kiện kết nối) được thu thập từ người dùng đã xác thực và lưu trữ tối đa 48 giờ. Nếu xảy ra lỗi, ngữ cảnh xung quanh được giữ lại tối đa 14 ngày. Không bao gồm nội dung tin nhắn, tiêu đề trò chuyện, tên, địa chỉ email hoặc thông tin nhận dạng cá nhân khác. Một mã định danh phiên ngẫu nhiên (được tạo cho mỗi tab trình duyệt, không liên kết với tài khoản) được sử dụng để tương quan nhật ký. Bạn có thể tắt tính năng này bất kỳ lúc nào trong Cài đặt > Quyền riêng tư > Nhật ký ổn định."
+        },
+        "content_v2": {
+          "text": "Nội dung: tin nhắn trò chuyện, prompt, tệp đính kèm, lời nhắc, bản ghi âm giọng nói và bản ghi lời, nội dung lịch, cùng ảnh hoặc video tải lên cần thiết để cung cấp dịch vụ. Các trường dữ liệu trò chuyện có cấu trúc nhìn chung được mã hóa trong trình duyệt trước khi đồng bộ. Các tệp tải lên và bản ghi âm đi đến backend của chúng tôi qua TLS và được mã hóa trước khi lưu vào kho đối tượng lâu dài; chúng không nhất thiết được mã hóa phía máy khách trước khi truyền. Các cuộc trò chuyện miễn phí ẩn danh vẫn nằm trên thiết bị của người dùng cho đến khi đăng ký và chỉ được tải lên nếu được chuyển sang đồng bộ tài khoản."
+        },
+        "connected_accounts": {
+          "text": "Tài khoản đã kết nối: Nếu bạn kết nối một tài khoản bên ngoài, chúng tôi xử lý nhà cung cấp, các phạm vi quyền (scope) được cấp, thông tin xác thực đã mã hóa và dữ liệu cần thiết cho từng hành động được ủy quyền. Với Google Calendar, điều này có thể bao gồm tên lịch, múi giờ, tiêu đề sự kiện, mô tả, địa điểm, ngày, địa chỉ email của người tham dự và ID sự kiện của nhà cung cấp."
         }
       },
       "data_retention": {
@@ -13577,6 +13761,12 @@
         },
         "user_data_backups": {
           "text": "**Bản sao lưu dữ liệu người dùng:** 60 ngày thông qua quy trình vòng đời S3; các bản sao lưu chỉ chứa bản mã được mã hóa bằng khóa riêng của bạn"
+        },
+        "content_v2": {
+          "text": "Nội dung cá nhân: Được lưu giữ cho đến khi bạn xóa hoặc đóng tài khoản, trừ các tệp tải lên hoặc tệp được tạo có tính phí bị ảnh hưởng, có thể bị xóa sau nhiều lần thông báo chưa thanh toán phí lưu trữ. Một phản hồi đang chờ của trợ lý được niêm phong bằng khóa công khai của máy khách để khôi phục ngoại tuyến vẫn khả dụng cho đến khi một máy khách được ủy quyền xác minh và xác nhận việc lưu thông thường đã mã hóa phía máy khách của nó, hoặc cuộc trò chuyện hay tài khoản liên quan bị xóa. Riêng việc hết hạn của lease thử lại hoặc của bộ nhớ đệm làm việc của AI không xóa bản sao niêm phong đang chờ. Nội dung do một chủ sở hữu được ủy quyền khác hoặc một Team lưu giữ vẫn khả dụng với chủ sở hữu đó."
+        },
+        "deletion_markers_v1": {
+          "text": "Dấu xóa: Để ngăn việc đồng bộ chậm trễ khôi phục dữ liệu đã xóa, OpenMates lưu giữ các dấu không chứa nội dung gồm mã định danh, tham chiếu chủ sở hữu hoặc Team và thời điểm xóa. Các dấu này không chứa nội dung đã xóa và hiện không tự động hết hạn, nên có thể vẫn còn sau khi nội dung trò chuyện hoặc tài khoản bị xóa."
         },
         "payments_and_invoices_v2": {
           "text": "Payments, invoices and financial audit records: The current storage configuration retains these for up to 10 years. German retention duties depend on the record type: generally eight years for invoices and accounting vouchers, and ten years for accounting books and annual accounts, with the statutory period starting at the end of the relevant calendar year. Legal holds or ongoing tax proceedings can extend required retention."
@@ -13863,9 +14053,38 @@
             "text": "Nếu bạn có yêu cầu riêng tư rất cao, hãy cân nhắc tự host OpenMates và dùng mô hình AI cục bộ hoặc offline thay vì nhà cung cấp AI bên thứ ba. Điều này cho bạn nhiều quyền kiểm soát hơn với hạ tầng, lựa chọn mô hình, nhật ký, bản sao lưu và mức lộ với nhà cung cấp. Nó đòi hỏi kinh nghiệm kỹ thuật, bảo trì liên tục, quản trị máy chủ an toàn và phần cứng đủ mạnh cho suy luận AI cục bộ hữu ích. Tự host không tự động làm mọi thứ riêng tư: bạn vẫn cần bảo vệ máy chủ, bản sao lưu, bí mật, truy cập mạng, nhật ký và mọi nhà cung cấp bên ngoài bạn bật."
           }
         },
+        "third_party_providers_v2": {
+          "question": {
+            "text": "Các nhà cung cấp bên thứ ba có nhận nội dung của tôi không?"
+          },
+          "answer": {
+            "text": "Có. Khi bạn chọn một mô hình hoặc dùng tính năng do nhà cung cấp vận hành, nội dung cần thiết cho yêu cầu đó có thể được gửi cho nhà cung cấp. Các tin nhắn trò chuyện nhập bằng bàn phím đủ điều kiện dùng cơ chế thay thế bằng placeholder phía máy khách cho các thông tin cá nhân và bí mật được nhận dạng. Bất cứ thứ gì không được phát hiện có thể được gửi đúng như bạn đã gõ, và biện pháp bảo vệ này không áp dụng cho bản ghi âm giọng nói, bản ghi lời thô, tệp tải lên, ảnh tham chiếu, nội dung lịch hay dữ liệu đầu vào có cấu trúc của kỹ năng, trừ khi một tính năng nêu rõ khác. Tính năng phát hiện văn bản nâng cao dùng Redact của Desert Ant Labs ngay trên thiết bị, với một số siêu dữ liệu cấp phép hạn chế được gửi trực tiếp cho nhà cung cấp như mô tả bên dưới."
+          }
+        },
+        "voice_recordings": {
+          "question": {
+            "text": "Điều gì xảy ra khi tôi ghi âm?"
+          },
+          "answer": {
+            "text": "Âm thanh đi qua TLS đến hệ thống backend của OpenMates do Hetzner lưu trữ và được gửi đến Mistral để chuyển thành văn bản. Âm thanh thời gian thực được truyền trực tuyến; bản ghi âm tải lên được dịch vụ tải lên của chúng tôi mã hóa trước khi lưu trữ lâu dài và chỉ được giải mã trong bộ nhớ máy chủ để chuyển thành văn bản. Sau đó, bản ghi lời thô được gửi đến Google Gemini, hoặc Inception Mercury khi tuyến chỉnh sửa đó được bật, để sửa các lỗi chuyển văn bản rõ ràng và tạo tiêu đề. Âm thanh và bản ghi lời thô không được áp dụng cơ chế thay thế bằng placeholder dùng cho các tin nhắn trò chuyện nhập bằng bàn phím đủ điều kiện. OpenMates lưu bản ghi âm và bản ghi lời dưới dạng nội dung tài khoản được mã hóa, nhưng Mistral, Google hoặc Inception có thể giữ lại dữ liệu yêu cầu API theo chính sách riêng của họ. Trong ứng dụng Apple, giọng đọc chính tả mặc định được chuyển thành văn bản ngay trên thiết bị của bạn bằng Voz của Desert Ant Labs; âm thanh và bản ghi lời không được gửi đi để chuyển văn bản hay chỉnh sửa và không tính tín dụng. Luồng máy chủ nêu trên được dùng cho đến khi mô hình giọng nói được tải xuống, với những ngôn ngữ mà mô hình không hỗ trợ, hoặc khi bạn bật chuyển văn bản trên đám mây trong cài đặt quyền riêng tư."
+          }
+        },
         "voice_calls": {
+          "question": {
+            "text": "Điều gì xảy ra trong một cuộc gọi thoại?"
+          },
           "answer": {
             "text": "Trong cuộc gọi thoại, âm thanh micrô đi qua TLS thông qua OpenMates đến Mistral Voxtral để chuyển thành văn bản theo thời gian thực. Âm thanh micrô thô không được thay dữ liệu cá nhân bằng trình giữ chỗ. Bản ghi lời hoàn chỉnh của người dùng và văn bản đã gửi đi vào quy trình trò chuyện được mã hóa thông thường của OpenMates, gồm các biện pháp bảo vệ quyền riêng tư văn bản áp dụng được, định tuyến AI tự động, kỹ năng và quyền. Khi bật giọng nói nhanh, Inception Mercury hoặc phương án dự phòng Anthropic Claude Haiku có thể nhận bản ghi lời tạm thời và hướng dẫn để soạn một câu mở đầu ngắn. Bản nháp dựa trên những từ đã thay đổi sẽ bị loại bỏ. Nhà cung cấp giọng nói đọc các câu trả lời, AssemblyAI hoặc ElevenLabs v4 Turbo (một bên được chọn, bên kia là dự phòng), nhận văn bản trả lời của trợ lý có thể đọc thành tiếng và các cài đặt giọng nói đã chọn lọc để tạo câu trả lời bằng giọng nói; ở luồng này họ không nhận âm thanh micrô. Tin nhắn của người dùng và tin nhắn đầy đủ của trợ lý được mã hóa trước khi đồng bộ hoặc lưu trữ lâu dài. Âm thanh cuộc gọi được tạo ra chỉ được phát trực tuyến tạm thời và không được lưu thành tài sản âm thanh của OpenMates; cuộc gọi thoại không lưu bản ghi âm micrô. OpenMates không lưu giữ lâu dài âm thanh cuộc gọi hay bản ghi lời ở dạng văn bản thuần chưa mã hóa. Mistral, AssemblyAI, ElevenLabs, Inception và các nhà cung cấp AI được chọn qua định tuyến thông thường có thể lưu dữ liệu yêu cầu API theo chính sách riêng của họ. Trong ứng dụng Apple, phần của bạn trong cuộc gọi mặc định được chuyển thành văn bản ngay trên thiết bị của bạn bằng Voz của Desert Ant Labs; âm thanh micrô không được gửi đến OpenMates hay Mistral, chỉ văn bản kết quả đi vào cuộc gọi và không tính tín dụng chuyển văn bản. Luồng máy chủ được dùng cho đến khi mô hình giọng nói được tải xuống, với những ngôn ngữ mà mô hình không hỗ trợ, hoặc khi bạn bật chuyển văn bản trên đám mây trong cài đặt quyền riêng tư. Trong lúc bạn nói, những từ bạn đã nói cho đến lúc đó (và câu đứng trước, khi một chỗ sửa được đánh giá) được gửi dưới dạng văn bản thô, không thay bằng trình giữ chỗ, đến TypeSafe Jev để quyết định bạn đã nói xong chưa, có muốn trợ lý chờ không hay đang yêu cầu trợ lý nhắc lại; cùng văn bản đó cũng có thể được gửi song song qua OpenRouter, nơi chuyển tiếp nó đến TypeSafe Jev."
+          }
+        },
+        "storage_protection_v2": {
+          "answer": {
+            "text": "Các cuộc trò chuyện đã lưu, lịch sử artifact, cài đặt và ký ức được lưu dưới dạng bản mã. PostgreSQL giữ các bản ghi của chúng; các bản ghi này được mã hóa cho những máy khách được ủy quyền. Các tệp tải lên và bản ghi âm được lưu riêng dưới dạng đối tượng đã mã hóa trong S3. Một bộ nhớ đệm ngữ cảnh AI tồn tại ngắn hạn riêng biệt được mã hóa bằng khóa Vault phía máy chủ và các máy chủ OpenMates có thể đọc nó trong khi xử lý yêu cầu của bạn. Một phản hồi đang chờ của trợ lý được niêm phong bằng khóa công khai của máy khách để khôi phục ngoại tuyến vẫn khả dụng cho đến khi một máy khách được ủy quyền xác minh và xác nhận việc lưu thông thường đã mã hóa phía máy khách của nó, hoặc cuộc trò chuyện hay tài khoản liên quan bị xóa. Các phản hồi lớn đã niêm phong có thể được lưu trong kho đối tượng S3 theo khu vực. Riêng việc hết hạn của lease thử lại hoặc của bộ nhớ đệm làm việc của AI không xóa bản sao niêm phong đang chờ. Máy chủ không thể dựng lại ngữ cảnh AI có thể đọc bị thiếu từ lịch sử được mã hóa phía máy khách nếu không có máy khách được ủy quyền."
+          }
+        },
+        "deletion_v2": {
+          "answer": {
+            "text": "Khi bạn xóa một cuộc trò chuyện hoặc tài khoản của mình, OpenMates gỡ bỏ các bản ghi thuộc thẩm quyền của lần xóa đó và lên lịch gỡ bỏ các đối tượng S3 không được chia sẻ tại các khu vực đã cấu hình. Các bản sao đã mã hóa theo khu vực có thể vẫn còn trong khi việc xóa vật lý đã xác minh được hoàn tất. Việc hủy khóa tài khoản cũng khiến nội dung còn lại được mã hóa bằng khóa tài khoản đó không thể đọc được. Nội dung do một chủ sở hữu được ủy quyền khác hoặc một Team lưu giữ sẽ không bị xóa khi một thành viên xóa tài khoản. Hóa đơn, hồ sơ thanh toán, nhật ký kiểm toán và dữ liệu do nhà cung cấp lưu giữ có thể vẫn còn trong các khoảng thời gian được mô tả bên dưới. Các dấu xóa không chứa nội dung cũng có thể vẫn còn như mô tả trong phần lưu giữ."
           }
         },
         "deletion_v3": {
@@ -14048,6 +14267,22 @@
           "description": {
             "text": "OpenMates là mã nguồn mở. Mọi cam kết ở trên đều được hỗ trợ bởi mã nguồn bạn có thể đọc, các bài kiểm tra bạn có thể chạy và các tài liệu kiến trúc bạn có thể kiểm tra trong kho lưu trữ công khai của chúng tôi. Danh mục cam kết quyền riêng tư của chúng tôi liên kết mỗi tuyên bố với chính xác các tệp thực thi tuyên bố đó."
           }
+        },
+        "client_side_chat_encryption_v2": {
+          "heading": {
+            "text": "Dữ liệu trò chuyện có cấu trúc được mã hóa trước khi đồng bộ"
+          },
+          "description": {
+            "text": "Dữ liệu trò chuyện có cấu trúc, cài đặt và ký ức được mã hóa trong trình duyệt của bạn bằng AES-256-GCM trước khi đồng bộ, và máy chủ lưu bản mã trên đĩa, trong bộ nhớ đệm và trong các bản sao lưu. Ngược lại, tệp tải lên và bản ghi âm đi đến backend của chúng tôi qua TLS và được dịch vụ tải lên mã hóa trước khi lưu trữ lâu dài. Đây không phải là mã hóa đầu cuối; các tác vụ phía máy chủ sẽ giải mã tạm thời nội dung liên quan trong bộ nhớ khi cần để cung cấp một tính năng được yêu cầu."
+          }
+        },
+        "pii_placeholder_substitution_v2": {
+          "heading": {
+            "text": "Dữ liệu cá nhân được nhận dạng được thay thế trong trò chuyện nhập bằng bàn phím đủ điều kiện"
+          },
+          "description": {
+            "text": "Trước khi một tin nhắn trò chuyện nhập bằng bàn phím đủ điều kiện được gửi đến nhà cung cấp AI, trình duyệt của bạn phát hiện các loại dữ liệu cá nhân và bí mật được hỗ trợ và thay các giá trị được nhận dạng bằng placeholder. Bản đồ thay thế được mã hóa bằng khóa trò chuyện của bạn. Việc phát hiện có thể bỏ sót dữ liệu, và biện pháp bảo vệ này không áp dụng cho âm thanh giọng nói, bản ghi lời thô, tệp tải lên, ảnh tham chiếu, nội dung tài khoản đã kết nối hay dữ liệu đầu vào có cấu trúc của kỹ năng, trừ khi một tính năng nêu rõ khác."
+          }
         }
       },
       "limitations_of_erasure": {
@@ -14106,6 +14341,14 @@
             "text": "Các bản sao lưu bản mã từ việc xuất dữ liệu của chính bạn được lưu trữ trong S3 trong 60 ngày thông qua quy tắc vòng đời, để bạn có thể lấy lại bản xuất nếu thiết bị của mình bị mất. Vì chúng tôi đã hủy khóa mã hóa của bạn khi bạn xóa tài khoản, chúng tôi cũng không thể giải mã các bản sao lưu này — chúng thực chất là bản mã vô hiệu cho đến khi hết hạn."
           }
         },
+        "third_party_ai_logs_v2": {
+          "heading": {
+            "text": "Nhật ký do nhà cung cấp AI bên thứ ba lưu giữ"
+          },
+          "description": {
+            "text": "Các nhà cung cấp AI lưu giữ nhật ký yêu cầu theo chính sách riêng của họ, độc lập với OpenMates, và chúng tôi không thể xóa dữ liệu khỏi hệ thống của họ. Thời hạn lưu giữ tùy thuộc từng nhà cung cấp; ví dụ, Mistral cho biết 30 ngày luân phiên đối với dữ liệu đầu vào và đầu ra API thông thường trừ khi chế độ không lưu giữ dữ liệu (zero-data retention) đang bật, trong khi tài liệu giám sát lạm dụng hiện hành của Google về Gemini nêu 55 ngày đối với prompt, ngữ cảnh và kết quả đầu ra được ghi nhật ký. Trò chuyện nhập bằng bàn phím đủ điều kiện dùng cơ chế thay thế bằng placeholder phía máy khách, giúp giảm mức độ lộ dữ liệu nhưng có thể bỏ sót dữ liệu và không áp dụng cho âm thanh giọng nói, bản ghi lời thô, tệp tải lên hoặc tệp tham chiếu, nội dung tài khoản đã kết nối hay dữ liệu đầu vào có cấu trúc của kỹ năng, trừ khi một tính năng nêu rõ khác."
+          }
+        },
         "intro_v2": {
           "text": "When you delete your account, we destroy its account-controlled encryption keys and remove records under that deletion's authority. Shared content retained by another authorized owner or Team can remain. Some records held under separate legal authority or outside our immediate control may also remain:"
         },
@@ -14149,6 +14392,9 @@
         "status_limited_use": {
           "text": "Có thể sử dụng các dẫn xuất ẩn danh"
         }
+      },
+      "provider_link_label_v2": {
+        "text": "Thông tin về quyền riêng tư hoặc pháp lý của nhà cung cấp"
       }
     },
     "terms": {

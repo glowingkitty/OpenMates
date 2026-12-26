@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required (legal copy test, no visual change)
 import { readFileSync } from "node:fs";
 import YAML from "yaml";
 import { describe, expect, it } from "vitest";
@@ -79,10 +80,11 @@ describe("published sealed recovery privacy copy", () => {
   });
 
   // contract-test: supporting surface=gui.web assertions=storage.privacy.ciphertext-boundary
-  it("uses the accurate English deletion-marker fallback for other locales", () => {
+  it("has the deletion-marker text in French, with the same limits", () => {
     const content = render("fr");
-    expect(content).toContain("Deletion markers: To prevent delayed synchronization");
-    expect(content).toContain("currently do not expire automatically");
+    expect(content).toContain("Marqueurs de suppression");
+    expect(content).toContain("n'expirent actuellement pas automatiquement");
+    expect(content).toContain("ne contiennent aucun contenu supprimé");
   });
 
   // contract-test: supporting surface=gui.web assertions=storage.background.saved-output-retention,storage.privacy.ciphertext-boundary

@@ -12844,6 +12844,14 @@
             "description": {
               "text": "我们使用 api.video（欧盟公司，法国）在网站和网页应用中托管和播放产品演示及功能介绍视频。当你观看视频时，你的 IP 地址和基本观看数据会由 api.video 处理。不共享任何用户账号标识符。"
             }
+          },
+          "hetzner_v2": {
+            "heading": {
+              "text": "Hetzner"
+            },
+            "description": {
+              "text": "我们在欧盟的 Hetzner 基础设施上托管后端服务、数据库、缓存、兼容 S3 的对象存储、备份以及我们自行托管的 OpenObserve 平台。Hetzner 处理经 TLS 加密的服务流量并存储密文。上传内容和录音在我们的上传服务将其加密用于持久存储之前，也会经过其基础设施。加密减少了 Hetzner 在静态数据层面可读取的内容，但并不改变 Hetzner 作为基础设施处理方的角色。"
+            }
           }
         },
         "status_page": {
@@ -12915,6 +12923,9 @@
             },
             "description": {
               "text": "OpenMates 主要将有限范围的决策请求直接发送给托管在美国的 TypeSafe Jev 服务。Jev 会接收有限范围的近期聊天上下文和候选项元数据，以做出内部的路由、模型层级、技能、专注模式、语言和安全决策。它还会检查外部文本和选定的已导入聊天消息是否存在提示注入。进行安全检查时，Jev 可能会接收所请求的朗读文本和预设语音设置、用于审查涉及具名人物媒体的提示、准备好的参考图片或生成的图片及其提示，或带有确切来源的链接和相关回复文本。对于仅文本的输入框听写，TypeSafe 会检查简短的转录片段是否需要更正。它会接收原始转录（其中可能包含个人数据）以及检测到的语言（如有），但不会接收音频或 OpenMates 用户标识符。听写检查直接使用 TypeSafe。对于可选的搜索相关性排序，它会接收所述的相关性标准、搜索参数以及来自受支持公开搜索的最小化候选数据。对于可选的购物视觉匹配，仅在提供参考图片时，TypeSafe 才会接收最多三张经授权的用户上传或助手生成的参考图片以及有限数量的公开商品照片。这些图片会被缩小到最大边长 336 像素，并转换为已移除元数据的 JPEG；可见的图片内容仍可能包含个人数据。这些内部决策请求不包含 OpenMates 用户标识符。Jev 返回的是类型化的决策，而不是生成的聊天文本。当你调用 ai.decide 时，TypeSafe 会接收你提供的状态、指令、标准以及任何内联的 PNG/JPEG 图片内容；请只包含决策所需的内容。原始 API 输入和图片字节不受输入消息占位符替换的保护。OpenMates 不会为这些内联决策创建已保存的聊天、嵌入内容或已存储的上传，但 OpenMates 的临时处理并不保证 TypeSafe 不做任何保留。OpenRouter 仅在直接凭据不可用，或直接认证、传输或临时服务故障发生时，作为仅文本请求的备选路径；它会接收相同的最小化决策输入，并将其转发给 TypeSafe Jev。图片请求绝不会回退到 OpenRouter。在语音通话期间，TypeSafe Jev 还会接收你到目前为止所说的词语（以及在判断更正时它之前的那句话），以原始转录文本形式、不进行占位符替换，其中可能包含个人数据。它用这些内容来判断你是否已经说完、是否希望助手等待，或是否要求助手重复。同一文本也可能通过 OpenRouter 并行发送，OpenRouter 会将其转发给 TypeSafe Jev。"
+            },
+            "data_handling": {
+              "text": "TypeSafe 声明，不会基于提交的输入训练或微调模型。其[处理条款]({data_processing_url})根据处理目的和适用法律说明数据保留方式，没有固定的最长保留期限。[零数据保留]({legal_url})单独提供给企业客户；OpenMates 不保证标准 TypeSafe 路径提供零数据保留。不用于训练的承诺并不意味着立即删除。"
             }
           },
           "cerebras": {
@@ -12950,6 +12961,9 @@
             }
           },
           "groq": {
+            "heading": {
+              "text": "Groq（美国）"
+            },
             "description": {
               "text": "当主要生成器 (Cerebras) 不可用时，Groq 可能为 Wikipedia 面板生成学习问题和相关主题。它会接收所选公开文章的文本、语言和标题，不含 OpenMates 用户标识符。"
             }
@@ -12986,12 +13000,55 @@
               "text": "Z.ai 开发 GLM 模型。OpenMates 不向 Z.ai 发送数据：这些模型由 Mistral、Hetzner、AWS Bedrock 或 OpenRouter 运行（如本政策所列），只有该主机会接收你的聊天消息。"
             }
           },
+          "description_v2": {
+            "text": "OpenMates 会根据你使用的模型或由提供商驱动的功能，将请求路由给这些提供商。符合条件的键入聊天消息使用客户端占位符替换。除非某项功能明确说明，否则录音、原始转录文本、上传的文件、参考图片、已连接账户的内容和结构化技能输入不在此保护范围内。可选择的模型会在 AI 设置中显示其提供商。"
+          },
           "mistral_v2": {
             "heading": {
               "text": "Mistral AI"
             },
             "description": {
               "text": "当你选择朗读，或在语音通话之外启用语音回复时，Mistral 会接收助手消息中当前可朗读的片段和精选的语音设置。当常规路由选择 Mistral 模型时，它会处理符合条件的聊天消息；它还会处理实时或上传的语音音频以进行转录，包括语音通话期间的麦克风音频。语音音频可能包含个人或敏感信息，且不会进行输入消息的占位符替换。已完成的通话转录会进入常规的加密聊天流程，并适用相应的文本隐私保护；通话回复使用常规的 AI 路由和技能。Mistral 声明，除非启用了零数据保留，普通 API 的输入和输出可能会为防止滥用而滚动保留 30 天；OpenMates 不承诺此路径实现零数据保留。Mistral 还托管其他公司的一些开源模型（例如 DeepSeek 和 GLM），当使用其中之一时，它会接收你的聊天消息，其中已识别出的个人数据已在你的设备上用占位符替换。"
+            }
+          },
+          "openai_v2": {
+            "heading": {
+              "text": "OpenAI"
+            },
+            "description": {
+              "text": "当你选择 GPT 系列模型时，OpenAI 会处理符合条件的聊天消息。当你选择 GPT Image 进行生成或编辑时，它还会接收图片提示词、生成设置以及任何参考图片。参考图片不适用键入消息的占位符替换。"
+            }
+          },
+          "google_gemini_v2": {
+            "heading": {
+              "text": "Google Gemini"
+            },
+            "description": {
+              "text": "当常规路由选择 Gemini 模型时，Google 的 Gemini API 会处理符合条件的聊天消息，包括由语音通话提交的普通文本轮次。在音频录音的 Gemini 校正路径上，Gemini 会校正 Mistral 的原始语音转录文本并生成标题，并且可能会处理用于图像生成或编辑、Gemini Omni 视频生成以及截图转 HTML 的提示词、参考图片、截图或生成的代码。原始录音转录文本不适用键入消息的占位符替换。Google 的付费 Gemini API 条款称，提示词和输出不会用于改进其产品，而其当前的滥用监控文档称，已记录的提示词、上下文和输出可能会保留 55 天。出于图像生成安全考虑，当主要决策不可用时，Google 的 Decisions API 可能会收到准备好的图片及其提示词。对于 PDF 内容或术语表提取，Gemini 可能会接收所选页面的文本。"
+            }
+          },
+          "hetzner": {
+            "heading": {
+              "text": "Hetzner Inference（欧盟）"
+            },
+            "description": {
+              "text": "仅当你选择 Hetzner 欧盟模型时，Hetzner Online GmbH（德国）才会接收生成回复所需的聊天上下文、工具定义和工具结果。Hetzner 声明，这些模型运行在其自有基础设施上，处理完全在欧盟境内进行，并且请求和响应内容既不会被存储，也不会用于训练。它会保留 IP 地址、模型和令牌数量等技术元数据。其他处理步骤，例如请求路由和安全检查，仍使用本政策中列出的提供商。"
+            }
+          },
+          "inception": {
+            "heading": {
+              "text": "Inception Mercury（美国）"
+            },
+            "description": {
+              "text": "Inception 会接收所选 Mercury 模型请求的文本和上下文；当启用其校正和标题生成路径时，还会接收原始语音转录文本和语言提示。音频不会发送给 Inception。原始转录文本不适用键入消息的占位符替换，并且可能包含敏感数据。其条款允许对提交内容进行训练，除非 API 平台账户选择退出；账户所有者已于 2026-10-20 确认，OpenMates API 账户已将此项关闭（OFF）。如果重新启用，训练可能会适用。数据保留没有公开的固定最长期限；不保证零保留。"
+            }
+          },
+          "baseten": {
+            "heading": {
+              "text": "Baseten"
+            },
+            "description": {
+              "text": "当请求使用其推理服务时，Baseten 会接收模型输入、已授权的聊天上下文、工具定义和结果，以及受支持的图片。相关的子聊天共享一个不透明的缓存亲和标识符。其条款禁止基于客户内容进行训练。同步 Model API 记录的是零输入/输出保留，并采用瞬时前缀缓存。共享端点所在区域可能会变化；这不是固定的区域处理保证。"
             }
           }
         },
@@ -13154,6 +13211,14 @@
               "text": "为获取公开的视频和频道元数据，OpenMates 会将视频和频道标识符发送至官方 YouTube Data API。YouTube 会收到这些标识符和我们服务器的网络信息，但不会收到 OpenMates 用户标识符。"
             }
           },
+          "media_ccc": {
+            "heading": {
+              "text": "media.ccc.de（视频字幕）"
+            },
+            "description": {
+              "text": "当你请求 media.ccc.de 的转录文本时，OpenMates 会从 media.ccc.de 及其字幕 CDN 镜像获取已发布的字幕。这些服务会接收公开的演讲 slug、所选字幕文件的 URL 以及我们服务器的网络信息，不包含你的 OpenMates 标识符、聊天文本、Cookie 或客户端 IP 地址。"
+            }
+          },
           "nominatim": {
             "heading": {
               "text": "OpenStreetMap (地点搜索和地图瓦片)"
@@ -13262,6 +13327,118 @@
             }
           }
         },
+        "model_generation_v2": {
+          "heading": {
+            "text": "3D 模型搜索与生成"
+          },
+          "description": {
+            "text": "仅当你搜索公开的 3D 模型目录或调用 3D 模型生成技能时，才会使用这些提供商。"
+          }
+        },
+        "connected_services": {
+          "heading": {
+            "text": "已连接的服务"
+          },
+          "description": {
+            "text": "仅在你连接外部账户并授权访问之后，才会使用这些提供商。OpenMates 只请求该操作所需的权限范围，并加密存储持久的凭据材料。"
+          },
+          "google_calendar": {
+            "heading": {
+              "text": "Google 日历"
+            },
+            "description": {
+              "text": "连接 Google 日历后，OpenMates 会交换 OAuth 授权码，并加密存储刷新令牌或访问令牌。已授权的操作可能会访问日历 ID、名称、时区、事件 ID、标题、描述、地点、日期和参与者电子邮件地址。OpenMates 仅在你授权的权限范围和操作内进行读取、创建、更新或删除。"
+            }
+          },
+          "figma": {
+            "heading": {
+              "text": "Figma"
+            },
+            "description": {
+              "text": "连接 Figma 后，OpenMates 会交换 OAuth 授权码，并将刷新令牌加密存储在你的设备上。你的 Figma 账户 ID、用户名和电子邮件地址会用作账户标签。已授权的操作仅在你授权的读取权限范围内，读取你所要求的 Figma 文件内容。OpenMates 绝不会编辑你的 Figma 文件。"
+            }
+          },
+          "gmail": {
+            "heading": {
+              "text": "Gmail (Google)"
+            },
+            "description": {
+              "text": "连接 Gmail 后，OpenMates 使用只读权限来搜索和读取你询问的邮件会话，并使用撰写权限来创建草稿。Google 会接收你的搜索词、你询问的会话的标识符以及你创建的草稿的文本。OpenMates 没有发送邮件的功能。技能返回的邮件内容会成为你聊天的一部分，并在不经占位符替换的情况下发送给处理该聊天的 AI 提供商。"
+            }
+          },
+          "revolut_business": {
+            "heading": {
+              "text": "Revolut Business (账户读取)"
+            },
+            "description": {
+              "text": "连接 Revolut Business 账户后，OpenMates 通过 Revolut 的 API，以只读权限和你授权的短期访问令牌读取你的账户余额和交易。Revolut 会接收这些读取请求。它返回的账户数据会成为你聊天的一部分，并在不经占位符替换的情况下发送给处理该聊天的 AI 提供商。"
+            }
+          }
+        },
+        "business_data": {
+          "heading": {
+            "text": "公开商业数据"
+          },
+          "description": {
+            "text": "当你请求公司财务信息、公司所有权查询或商标搜索时，会使用这些提供商。"
+          },
+          "sec_edgar": {
+            "heading": {
+              "text": "SEC EDGAR"
+            },
+            "description": {
+              "text": "SEC 会接收明确的公司名称、股票代码或 CIK，以及上市公司查询所需的文件或期间字段。请求由服务器端发送，不包含 OpenMates 用户标识符。"
+            }
+          },
+          "openregister": {
+            "heading": {
+              "text": "OpenRegister"
+            },
+            "description": {
+              "text": "OpenRegister 会接收你要求在德国商业登记簿中查询的公司名称、登记号或人名。请求由服务器端发送，不包含 OpenMates 用户标识符；回复中的出生日期和私人地址会被丢弃。"
+            }
+          },
+          "companies_house": {
+            "heading": {
+              "text": "Companies House"
+            },
+            "description": {
+              "text": "Companies House 会接收你要求在英国公司登记簿中查询的公司名称、公司编号或高管姓名。请求由服务器端发送，不包含 OpenMates 用户标识符；回复中的出生日期和地址会被丢弃。"
+            }
+          },
+          "recherche_entreprises": {
+            "heading": {
+              "text": "Annuaire des Entreprises"
+            },
+            "description": {
+              "text": "法国国家企业名录（Annuaire des Entreprises）会接收你要求查询的公司名称、SIREN 或人名。请求由服务器端发送，不包含 OpenMates 用户标识符；回复中的出生年份和国籍会被丢弃。"
+            }
+          }
+        },
+        "weather": {
+          "heading": {
+            "text": "天气服务"
+          },
+          "description": {
+            "text": "指定的地点首先由 Open-Meteo 进行地理编码。随后，德国的预报使用 Bright Sky 基于 DWD 的数据；其他地区的预报使用 Open-Meteo。这些服务会接收位置和预报参数，不包含 OpenMates 用户标识符。"
+          },
+          "open_meteo": {
+            "heading": {
+              "text": "Open-Meteo"
+            },
+            "description": {
+              "text": "Open-Meteo 会接收用于地理编码的地名和语言，以及用于德国专用路径之外的全球预报的坐标、日期范围、时区和所请求的天气字段。请求不包含 OpenMates 用户标识符。Open-Meteo 声明其 API 日志可能包含坐标，并会在 90 天后删除。"
+            }
+          },
+          "bright_sky": {
+            "heading": {
+              "text": "Bright Sky"
+            },
+            "description": {
+              "text": "Bright Sky 会接收坐标、日期范围、时区、雷达半径和所请求的天气字段，用于使用基于 DWD 公开数据的德国预报和降雨雷达。请求不包含 OpenMates 用户标识符。Bright Sky 没有发布独立的隐私声明，因此该链接指向其官方服务文档。"
+            }
+          }
+        },
         "jobs": {
           "heading": {
             "text": "职位搜索服务"
@@ -13278,22 +13455,17 @@
             }
           }
         },
-        "connected_services": {
-          "gmail": {
+        "local_privacy": {
+          "desert_ant_labs": {
             "heading": {
-              "text": "Gmail (Google)"
+              "text": "本地文本保护 — Desert Ant Labs 的 Redact（荷兰）"
             },
             "description": {
-              "text": "连接 Gmail 后，OpenMates 使用只读权限来搜索和读取你询问的邮件会话，并使用撰写权限来创建草稿。Google 会接收你的搜索词、你询问的会话的标识符以及你创建的草稿的文本。OpenMates 没有发送邮件的功能。技能返回的邮件内容会成为你聊天的一部分，并在不经占位符替换的情况下发送给处理该聊天的 AI 提供商。"
+              "text": "增强文本检测使用 Desert Ant Labs 的 Redact，并默认启用。文本推理在你的浏览器中本地运行。OpenMates 托管经批准的模型和运行时资源；网页用户无需从 Hugging Face 下载它们。在隐私设置中关闭增强检测会停止使用 Redact 及其许可请求，同时仍保留完整的基础文本检测器。\n\nRedact 需要 SDK 许可和激活请求，这些请求由你的浏览器直接发送给 Desert Ant Labs。这些请求包含用于许可/设备计数的浏览器安装 UUID、模型和 SDK 版本、平台、应用主机名以及已签名的许可令牌。OpenMates 控制安装标识符的本地持久化，并仅将其用作许可元数据。该供应商还会看到你的 IP 地址、浏览器请求头（包括 Origin）和请求时间。正在扫描的文本、检测结果、占位符映射以及你的 OpenMates 账户 ID 不包含在这些请求中。\n\n根据其许可，Desert Ant Labs 就此许可遥测数据作为独立的控制者。此功能不是匿名的，也并非完全离线，OpenMates 不承诺供应商的特定保留期限。本地检测可能会遗漏个人数据。除非某项功能明确说明，否则键入消息保护不涵盖语音音频、原始转录文本、上传的文件、参考图片、日历内容或特定提供商的输入。\n\n在 Apple 应用中，Desert Ant Labs 的 Voz（基于 NVIDIA Parakeet，CC BY 4.0）在你的设备上将语音转为文字，并在该应用中默认开启；音频和转录文本绝不会发送给 Desert Ant Labs。其模型文件（约 340 MB）从 Hugging Face 一次性下载，Hugging Face 会看到你的 IP 地址和所请求的文件；除非你允许使用移动数据，否则下载会等待 Wi-Fi。Voz 大约每月一次向 Desert Ant Labs 发送许可检查，内容包括经哈希处理的设备安装 ID、模型名称和版本、SDK 版本、平台以及应用的 bundle 标识符；它绝不会在离线时阻止转录。在隐私设置中开启云端转录会停止使用 Voz。"
             }
           },
-          "revolut_business": {
-            "heading": {
-              "text": "Revolut Business (账户读取)"
-            },
-            "description": {
-              "text": "连接 Revolut Business 账户后，OpenMates 通过 Revolut 的 API，以只读权限和你授权的短期访问令牌读取你的账户余额和交易。Revolut 会接收这些读取请求。它返回的账户数据会成为你聊天的一部分，并在不经占位符替换的情况下发送给处理该聊天的 AI 提供商。"
-            }
+          "license_link": {
+            "text": "Desert Ant Labs 许可（包括许可遥测）"
           }
         },
         "notifications": {
@@ -13487,6 +13659,12 @@
         }
       },
       "groq": {
+        "heading": {
+          "text": "3.12 Groq"
+        },
+        "description": {
+          "text": "当主要生成器不可用时，Groq 可能会为维基百科面板生成学习问题和相关主题。它会接收所选的公开文章文本、语言和标题，不包含 OpenMates 用户标识符。"
+        },
         "privacy_policy_link": {
           "text": "Groq 隐私政策"
         }
@@ -13548,6 +13726,12 @@
         },
         "stability_logs": {
           "text": "稳定性日志：为诊断技术错误，系统会收集经过匿名处理的浏览器控制台日志（错误消息、组件状态、连接事件），并存储最多 48 小时。如果发生错误，周围的上下文会保留最多 14 天。不包含消息内容、聊天标题、姓名、电子邮件地址或其他个人身份信息。使用随机会话标识符（每个浏览器标签页生成，不与您的帐户关联）进行日志关联。您可以随时在设置 > 隐私 > 稳定性日志中禁用此功能。"
+        },
+        "content_v2": {
+          "text": "内容：聊天消息、提示词、附件、提醒、语音录音和转录文本、日历内容，以及提供服务所需的上传图片或视频。结构化的聊天字段通常在同步前已在浏览器中加密。上传内容和录音通过 TLS 传输到我们的后端，并在持久对象存储之前加密；它们在传输之前不一定经过客户端加密。匿名免费使用的聊天会保留在用户的设备上直到注册，仅当被升级为账户同步时才会上传。"
+        },
+        "connected_accounts": {
+          "text": "已连接账户：如果你连接外部账户，我们会处理提供商、已授予的权限范围、加密的凭据材料，以及每项已授权操作所需的数据。对于 Google 日历，这可能包括日历名称、时区、事件标题、描述、地点、日期、参与者电子邮件地址以及提供商事件 ID。"
         }
       },
       "data_retention": {
@@ -13577,6 +13761,12 @@
         },
         "user_data_backups": {
           "text": "**用户数据备份：** 通过 S3 生命周期保留 60 天；备份仅包含使用您自己的密钥加密的密文"
+        },
+        "content_v2": {
+          "text": "个人内容：保留至你删除或关闭账户为止；但在多次收到未付存储费用通知后，受影响的收费上传或生成文件可能会被删除。为离线恢复而封存到客户端公钥的待处理助手回复会一直保留，直到获授权的客户端验证并确认其正常的客户端加密保存，或相关聊天或账户被删除。仅重试租约或 AI 工作缓存过期并不会移除该待处理的封存副本。由另一位获授权的所有者或团队保留的内容仍可供该所有者使用。"
+        },
+        "deletion_markers_v1": {
+          "text": "删除标记：为防止延迟的同步恢复已删除的数据，OpenMates 会保留不含内容的标记，其中包含标识符、所有者或团队引用以及删除时间。这些标记不包含已删除的内容，目前不会自动过期，因此在聊天内容或账户被删除后它们可能仍然保留。"
         },
         "payments_and_invoices_v2": {
           "text": "Payments, invoices and financial audit records: The current storage configuration retains these for up to 10 years. German retention duties depend on the record type: generally eight years for invoices and accounting vouchers, and ten years for accounting books and annual accounts, with the statutory period starting at the end of the relevant calendar year. Legal holds or ongoing tax proceedings can extend required retention."
@@ -13863,9 +14053,38 @@
             "text": "如果你有非常高的隐私要求，可以考虑自行托管 OpenMates，并使用本地或离线 AI 模型，而不是第三方 AI 提供商。这让你对基础设施、模型选择、日志、备份和提供商暴露有更多控制。它需要技术经验、持续维护、安全的服务器管理，以及足够的硬件来进行有用的本地 AI 推理。自托管不会自动让一切变得私密：你仍需保护服务器、备份、密钥、网络访问、日志和任何启用的外部提供商。"
           }
         },
+        "third_party_providers_v2": {
+          "question": {
+            "text": "第三方提供商会收到我的内容吗？"
+          },
+          "answer": {
+            "text": "会。当你选择某个模型或使用由提供商驱动的功能时，该请求所需的内容可能会发送给该提供商。符合条件的键入聊天消息会对已识别的个人信息和机密在客户端进行占位符替换。任何未被检测到的内容都可能按输入的原样发送，并且除非某项功能明确说明，否则此保护不涵盖语音录音、原始转录文本、上传的文件、参考图片、日历内容或结构化技能输入。增强文本检测在本地使用 Desert Ant Labs 的 Redact，并如下文所述，向该供应商直接发送有限的许可元数据。"
+          }
+        },
+        "voice_recordings": {
+          "question": {
+            "text": "录音时会发生什么？"
+          },
+          "answer": {
+            "text": "音频通过 TLS 经由托管在 Hetzner 的 OpenMates 后端传输，并发送给 Mistral 进行转录。实时音频以流的方式传输；上传的录音在持久存储之前由我们的上传服务加密，并且仅在服务器内存中解密以进行转录。随后，原始转录文本会发送给 Google Gemini（或在启用该校正路径时发送给 Inception Mercury），以纠正明显的转录错误并生成标题。音频和原始转录文本不会获得适用于符合条件的键入聊天消息的占位符替换。OpenMates 将录音和转录文本作为加密的账户内容存储，但 Mistral、Google 或 Inception 可能会根据其自身政策保留 API 请求数据。在 Apple 应用中，听写默认由 Desert Ant Labs 的 Voz 在你的设备上转录；音频和转录文本不会被发送用于转录或校正，也不会扣除积分。在语音模型下载完成之前、对于其不支持的语言，或当你在隐私设置中开启云端转录时，会使用上述服务器路径。"
+          }
+        },
         "voice_calls": {
+          "question": {
+            "text": "语音通话期间会发生什么？"
+          },
           "answer": {
             "text": "在语音通话期间，麦克风音频通过 TLS 经由 OpenMates 传送到 Mistral Voxtral 进行实时转录。原始麦克风音频不会进行个人数据占位符替换。已完成的用户转录和提交的文本会进入 OpenMates 常规的加密聊天流程，包括适用的文本隐私保护、自动 AI 路由、技能和权限。启用快速语音时，Inception Mercury 或其备选 Anthropic Claude Haiku 可能会接收临时转录和指令，以起草一句简短的开场白。基于已发生变化的词语所起草的内容会被丢弃。朗读回复的语音提供商 AssemblyAI 或 ElevenLabs v4 Turbo（选用其中一个，另一个作为备选）会接收可朗读的助手回复文本和精选的语音设置，以生成语音回复；在此路径上它不会接收麦克风音频。用户消息和助手的富消息在持久同步或存储之前会被加密。生成的通话音频仅以临时方式流式传输，不会保存为 OpenMates 音频资源；语音通话不会保存麦克风录音。OpenMates 不会以明文形式持久保留通话音频或转录。Mistral、AssemblyAI、ElevenLabs、Inception 以及通过常规路由选择的 AI 提供商可能会按照各自的政策保留 API 请求数据。在 Apple 应用中，你这一方的通话内容默认通过 Desert Ant Labs 的 Voz 在你的设备上转录；麦克风音频不会发送到 OpenMates 或 Mistral，只有转录得到的文本会进入通话，也不会收取转录积分。在语音模型下载完成之前、对于它不支持的语言，或者当你在隐私设置中开启云端转录时，会使用服务器路径。 在你说话时，你到目前为止所说的词语（以及在判断更正时它之前的那句话）会以原始文本形式、不进行占位符替换，发送给 TypeSafe Jev，以判断你是否已经说完、是否希望助手等待，或是否要求助手重复；同一文本也可能通过 OpenRouter 并行发送，OpenRouter 会将其转发给 TypeSafe Jev。"
+          }
+        },
+        "storage_protection_v2": {
+          "answer": {
+            "text": "已保存的聊天、制品历史、设置和记忆均以密文存储。PostgreSQL 保存它们的记录；这些记录对获授权的客户端而言是加密的。上传的文件和录音则作为加密对象单独保存在 S3 中。另有一个短期的 AI 上下文缓存，使用服务器端 Vault 密钥加密，OpenMates 服务器在处理你的请求时可以读取。为离线恢复而封存到客户端公钥的待处理助手回复会一直保留，直到获授权的客户端验证并确认其正常的客户端加密保存，或相关聊天或账户被删除。较大的封存回复可能存储在区域性 S3 对象存储中。仅重试租约或 AI 工作缓存过期并不会移除待处理的封存副本。没有获授权的客户端，服务器无法根据客户端加密的历史记录重建缺失的可读 AI 上下文。"
+          }
+        },
+        "deletion_v2": {
+          "answer": {
+            "text": "当你删除聊天或账户时，OpenMates 会在该删除的权限范围内移除记录，并安排在已配置的区域内移除未共享的 S3 对象。在经过验证的物理删除完成之前，加密的区域副本可能仍然存在。销毁账户密钥也会使仍用该账户密钥加密的剩余内容无法读取。由另一位获授权的所有者或团队保留的内容不会因某一成员删除账户而被清除。发票、付款记录、审计日志以及提供商持有的数据可能会在下文所述的期限内保留。如保留部分所述，不含内容的删除标记也可能保留。"
           }
         },
         "deletion_v3": {
@@ -14048,6 +14267,22 @@
           "description": {
             "text": "OpenMates 是开源的。上述每一项承诺都有你可以在我们的公共代码库中阅读的代码、运行的测试以及审计的架构文档作为支撑。我们的隐私承诺注册表将每项声明链接到执行该声明的具体文件。"
           }
+        },
+        "client_side_chat_encryption_v2": {
+          "heading": {
+            "text": "结构化聊天数据在同步前已加密"
+          },
+          "description": {
+            "text": "结构化聊天数据、设置和记忆在同步前会在你的浏览器中使用 AES-256-GCM 加密，服务器在磁盘、缓存和备份中存储的都是密文。上传的文件和录音则通过 TLS 传输到我们的后端，并由上传服务在持久存储前加密。这不是端到端加密；服务器端任务在提供你请求的功能所需时，会在内存中临时解密相关内容。"
+          }
+        },
+        "pii_placeholder_substitution_v2": {
+          "heading": {
+            "text": "符合条件的键入聊天中，已识别的个人数据会被替换"
+          },
+          "description": {
+            "text": "在符合条件的键入聊天消息发送给 AI 提供商之前，你的浏览器会检测受支持类别的个人数据和机密，并将已识别的值替换为占位符。替换映射使用你的聊天密钥加密。检测可能会遗漏数据，并且除非某项功能明确说明，否则此保护不涵盖语音音频、原始转录文本、上传的文件、参考图片、已连接账户的内容或结构化技能输入。"
+          }
         }
       },
       "limitations_of_erasure": {
@@ -14106,6 +14341,14 @@
             "text": "您自己导出的数据密文备份通过生命周期规则在 S3 中保存 60 天，以便在设备丢失时检索导出内容。由于我们在您注销账号时已销毁了您的加密密钥，我们也无法解密这些备份——在过期之前，它们实际上是无效的密文。"
           }
         },
+        "third_party_ai_logs_v2": {
+          "heading": {
+            "text": "第三方 AI 提供商保留的日志"
+          },
+          "description": {
+            "text": "AI 提供商根据其自身政策保留请求日志，独立于 OpenMates，我们无法从其系统中删除数据。保留期限因提供商而异；例如，Mistral 声明，除非启用了零数据保留，否则普通 API 输入和输出滚动保留 30 天，而 Google 当前的 Gemini 滥用监控文档则称，已记录的提示词、上下文和输出保留 55 天。符合条件的键入聊天使用客户端占位符替换，这会降低暴露风险，但可能遗漏数据，并且除非某项功能明确说明，否则不涵盖语音音频、原始转录文本、上传的或参考文件、已连接账户的内容或结构化技能输入。"
+          }
+        },
         "intro_v2": {
           "text": "When you delete your account, we destroy its account-controlled encryption keys and remove records under that deletion's authority. Shared content retained by another authorized owner or Team can remain. Some records held under separate legal authority or outside our immediate control may also remain:"
         },
@@ -14149,6 +14392,9 @@
         "status_limited_use": {
           "text": "可能会使用匿名衍生数据"
         }
+      },
+      "provider_link_label_v2": {
+        "text": "提供商隐私或法律信息"
       }
     },
     "terms": {

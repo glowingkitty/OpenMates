@@ -12844,6 +12844,14 @@
             "description": {
               "text": "Kami menggunakan api.video (perusahaan UE, Prancis) untuk menghosting dan melakukan streaming video demo produk dan panduan fitur yang ditampilkan di situs web dan aplikasi web kami. Saat kamu menonton video, alamat IP dan data penayangan dasar kamu diproses oleh api.video. Tidak ada pengidentifikasi akun pengguna yang dibagikan."
             }
+          },
+          "hetzner_v2": {
+            "heading": {
+              "text": "Hetzner"
+            },
+            "description": {
+              "text": "Kami meng-host layanan backend, basis data, cache, penyimpanan objek yang kompatibel dengan S3, cadangan, dan platform OpenObserve yang di-host sendiri di infrastruktur Hetzner di UE. Hetzner memproses lalu lintas layanan yang dienkripsi TLS dan menyimpan ciphertext. Unggahan dan rekaman juga melewati infrastrukturnya sebelum layanan unggah kami mengenkripsinya untuk penyimpanan permanen. Enkripsi mengurangi apa yang dapat dibaca Hetzner saat data disimpan, tetapi tidak menghilangkan peran Hetzner sebagai pemroses infrastruktur."
+            }
           }
         },
         "status_page": {
@@ -12915,6 +12923,9 @@
             },
             "description": {
               "text": "OpenMates terutama mengirim permintaan keputusan terbatas secara langsung ke TypeSafe Jev pada layanan yang di-host di AS. Jev menerima konteks obrolan terbaru yang terbatas dan metadata kandidat untuk mengambil keputusan internal tentang perutean, tingkat model, skill, mode fokus, bahasa, dan keamanan. Jev juga memeriksa teks eksternal dan pesan obrolan impor tertentu untuk mendeteksi prompt injection. Untuk pemeriksaan keamanan, Jev dapat menerima teks ucapan yang diminta dan pengaturan suara bawaan, prompt untuk peninjauan media yang menyebut nama orang, gambar referensi yang disiapkan atau gambar yang dihasilkan beserta prompt-nya, atau tautan persis yang didukung sumber dan teks respons yang relevan. Untuk dikte kolom penulisan khusus teks, TypeSafe memeriksa bagian transkrip yang singkat untuk koreksi yang diperlukan. TypeSafe menerima transkrip mentah, yang dapat berisi data pribadi, dan bahasa yang terdeteksi jika tersedia, tanpa audio maupun pengenal pengguna OpenMates. Pemeriksaan dikte menggunakan TypeSafe secara langsung. Untuk pemeringkatan relevansi pencarian yang opsional, TypeSafe menerima kriteria relevansi yang dinyatakan, parameter pencarian, dan data kandidat yang diminimalkan dari pencarian publik yang didukung. Untuk pencocokan visual belanja yang opsional, hanya ketika gambar referensi diberikan, TypeSafe menerima hingga tiga gambar referensi resmi yang diunggah pengguna atau dihasilkan asisten dan foto produk publik yang terbatas. Gambar-gambar ini diubah ukurannya menjadi dimensi maksimum 336 piksel dan dikonversi ke JPEG tanpa metadata; isi gambar yang terlihat tetap dapat berisi data pribadi. Permintaan keputusan internal ini tidak menyertakan pengenal pengguna OpenMates. Jev mengembalikan keputusan bertipe, bukan teks obrolan yang dihasilkan. Saat Anda memanggil ai.decide, TypeSafe menerima status, instruksi, kriteria, dan konten gambar PNG/JPEG inline apa pun yang Anda berikan; sertakan hanya yang diperlukan untuk keputusan. Input API mentah dan byte gambar tidak dilindungi oleh penggantian placeholder pesan yang diketik. OpenMates tidak membuat obrolan tersimpan, embed, atau unggahan tersimpan untuk keputusan inline ini, tetapi pemrosesan sementara oleh OpenMates tidak menjamin tidak adanya retensi oleh TypeSafe. OpenRouter hanya digunakan sebagai cadangan untuk permintaan khusus teks ketika kredensial langsung tidak tersedia, atau terjadi kegagalan autentikasi, transport, atau layanan sementara pada jalur langsung; OpenRouter menerima input keputusan yang sama dan telah diminimalkan, lalu meneruskannya ke TypeSafe Jev. Permintaan gambar tidak pernah dialihkan ke OpenRouter. Selama panggilan suara, TypeSafe Jev juga menerima kata-kata yang telah Anda ucapkan sejauh ini, dan kalimat sebelumnya ketika koreksi dinilai, sebagai teks transkrip mentah tanpa penggantian placeholder, yang dapat berisi data pribadi. Jev menggunakannya untuk memutuskan apakah Anda sudah selesai berbicara, ingin asisten menunggu, atau memintanya mengulang. Teks yang sama juga dapat dikirim secara paralel melalui OpenRouter, yang meneruskannya ke TypeSafe Jev."
+            },
+            "data_handling": {
+              "text": "TypeSafe menyatakan bahwa mereka tidak melatih atau menyempurnakan (fine-tune) model dengan input yang dikirim. [Ketentuan pemrosesan]({data_processing_url}) mereka menjelaskan penyimpanan sesuai tujuan pemrosesan dan hukum yang berlaku, tanpa batas waktu penyimpanan maksimum yang tetap. [Zero data retention]({legal_url}) ditawarkan secara terpisah kepada pelanggan enterprise; OpenMates tidak menjamin zero data retention pada jalur TypeSafe standar. Komitmen tidak melatih tidak berarti penghapusan segera."
             }
           },
           "cerebras": {
@@ -12950,6 +12961,9 @@
             }
           },
           "groq": {
+            "heading": {
+              "text": "Groq (US)"
+            },
             "description": {
               "text": "Groq dapat membuat pertanyaan belajar dan topik terkait untuk panel Wikipedia saat generator utama (Cerebras) tidak tersedia. Groq menerima teks artikel publik yang dipilih, bahasa, dan judulnya tanpa pengenal pengguna OpenMates."
             }
@@ -12986,12 +13000,55 @@
               "text": "Z.ai mengembangkan model GLM. OpenMates tidak mengirim data ke Z.ai: model ini dijalankan oleh Mistral, Hetzner, AWS Bedrock, atau OpenRouter, sebagaimana tercantum dalam kebijakan ini, dan hanya penyedia hosting tersebut yang menerima pesan obrolan Anda."
             }
           },
+          "description_v2": {
+            "text": "OpenMates mengarahkan permintaan ke penyedia ini sesuai model atau fitur yang didukung penyedia yang kamu gunakan. Pesan obrolan ketikan yang memenuhi syarat menggunakan penggantian placeholder di sisi klien. Rekaman suara, transkrip mentah, berkas yang diunggah, gambar referensi, konten akun yang terhubung, dan input skill terstruktur tidak tercakup kecuali suatu fitur menyatakan lain secara eksplisit. Model yang dapat dipilih menampilkan penyedianya di pengaturan AI."
+          },
           "mistral_v2": {
             "heading": {
               "text": "Mistral AI"
             },
             "description": {
               "text": "Mistral menerima segmen pesan asisten yang sedang akan dibacakan beserta pengaturan suara terkurasi saat Anda memilih Bicara, atau mengaktifkan respons lisan di luar panggilan suara. Mistral memproses pesan obrolan yang memenuhi syarat ketika perutean normal memilih model Mistral, serta memproses audio suara real-time atau yang diunggah untuk transkripsi, termasuk audio mikrofon selama panggilan suara. Audio suara dapat berisi informasi pribadi atau sensitif dan tidak mendapat penggantian placeholder seperti pesan yang diketik. Transkrip panggilan yang telah selesai masuk ke alur obrolan terenkripsi biasa dengan perlindungan privasi teks yang berlaku; jawaban panggilan menggunakan perutean AI dan skill yang normal. Mistral menyatakan bahwa input dan output API biasa dapat disimpan selama 30 hari bergulir untuk pemantauan penyalahgunaan kecuali retensi data nol diaktifkan; OpenMates tidak menjanjikan retensi data nol untuk jalur ini. Mistral juga menghosting beberapa model terbuka dari perusahaan lain (seperti DeepSeek dan GLM) dan menerima pesan obrolan Anda dengan data pribadi yang dikenali yang sudah diganti placeholder di perangkat Anda saat salah satunya digunakan."
+            }
+          },
+          "openai_v2": {
+            "heading": {
+              "text": "OpenAI"
+            },
+            "description": {
+              "text": "OpenAI memproses pesan obrolan yang memenuhi syarat saat kamu memilih model keluarga GPT. OpenAI juga menerima prompt gambar, pengaturan pembuatan, dan gambar referensi apa pun saat kamu memilih GPT Image untuk membuat atau mengedit gambar. Gambar referensi tidak tercakup oleh penggantian placeholder pesan ketikan."
+            }
+          },
+          "google_gemini_v2": {
+            "heading": {
+              "text": "Google Gemini"
+            },
+            "description": {
+              "text": "Gemini API milik Google memproses pesan obrolan yang memenuhi syarat saat perutean normal memilih model Gemini, termasuk giliran teks biasa yang dikirim dari panggilan suara. Pada jalur koreksi Gemini untuk rekaman audio, Gemini mengoreksi transkrip suara mentah dari Mistral dan membuat judul, serta dapat memproses prompt, gambar referensi, tangkapan layar, atau kode yang dihasilkan untuk pembuatan atau pengeditan gambar, pembuatan video Gemini Omni, dan konversi tangkapan layar ke HTML. Transkrip mentah rekaman tidak mendapat penggantian placeholder pesan ketikan. Ketentuan Gemini API berbayar Google menyatakan bahwa prompt dan output tidak digunakan untuk meningkatkan produknya, sedangkan dokumentasi pemantauan penyalahgunaan Google saat ini menyatakan bahwa prompt, konteks, dan output yang dicatat dapat disimpan selama 55 hari. Untuk keamanan pembuatan gambar, Decisions API Google dapat menerima gambar yang disiapkan beserta prompt-nya ketika keputusan utama tidak tersedia. Untuk konten PDF atau ekstraksi glosarium, Gemini dapat menerima teks dari halaman yang dipilih."
+            }
+          },
+          "hetzner": {
+            "heading": {
+              "text": "Hetzner Inference (EU)"
+            },
+            "description": {
+              "text": "Hanya saat kamu memilih model Hetzner EU, Hetzner Online GmbH (Jerman) menerima konteks obrolan, definisi alat, dan hasil alat yang diperlukan untuk menghasilkan balasan. Hetzner menyatakan bahwa model berjalan di infrastrukturnya sendiri, bahwa pemrosesan berlangsung secara eksklusif di UE, dan bahwa isi permintaan dan respons tidak disimpan maupun digunakan untuk pelatihan. Hetzner menyimpan metadata teknis seperti alamat IP, model, dan jumlah token. Langkah pemrosesan lain, seperti perutean permintaan dan pemeriksaan keamanan, tetap menggunakan penyedia yang tercantum dalam kebijakan ini."
+            }
+          },
+          "inception": {
+            "heading": {
+              "text": "Inception Mercury (US)"
+            },
+            "description": {
+              "text": "Inception menerima teks dan konteks untuk permintaan model Mercury yang dipilih, serta transkrip suara mentah dan petunjuk bahasa ketika jalur koreksi dan pembuatan judulnya diaktifkan. Audio tidak dikirim ke Inception. Transkrip mentah tidak mendapat penggantian placeholder pesan ketikan dan mungkin berisi data sensitif. Ketentuannya mengizinkan pelatihan pada kiriman kecuali akun API Platform memilih keluar; pemilik akun mengonfirmasi pada 2026-10-20 bahwa ini NONAKTIF untuk akun API OpenMates. Pelatihan dapat berlaku jika diaktifkan kembali. Penyimpanan tidak memiliki batas maksimum publik yang tetap; zero retention tidak dijamin."
+            }
+          },
+          "baseten": {
+            "heading": {
+              "text": "Baseten"
+            },
+            "description": {
+              "text": "Baseten menerima input model, konteks obrolan yang diotorisasi, definisi dan hasil alat, serta gambar yang didukung ketika permintaan menggunakan layanan inferensinya. Sub-obrolan terkait berbagi pengenal cache-affinity yang buram (opaque). Ketentuannya melarang pelatihan pada konten pelanggan. Model API sinkron mendokumentasikan zero retention input/output dengan prefix caching sementara. Wilayah endpoint bersama dapat berubah; ini bukan jaminan pemrosesan regional yang tetap."
             }
           }
         },
@@ -13154,6 +13211,14 @@
               "text": "Untuk mengambil metadata publik video dan kanal, OpenMates mengirim pengenal video dan kanal ke YouTube Data API resmi. YouTube menerima pengenal tersebut dan informasi jaringan server kami, tanpa pengenal pengguna OpenMates."
             }
           },
+          "media_ccc": {
+            "heading": {
+              "text": "media.ccc.de (teks video)"
+            },
+            "description": {
+              "text": "Saat kamu meminta transkrip media.ccc.de, OpenMates mengambil teks (caption) yang telah dipublikasikan dari media.ccc.de dan mirror CDN subtitelnya. Layanan ini menerima slug publik dari presentasi, URL berkas teks yang dipilih, dan informasi jaringan server kami, tanpa pengenal OpenMates, teks obrolan, cookie, atau alamat IP klien kamu."
+            }
+          },
           "nominatim": {
             "heading": {
               "text": "OpenStreetMap (pencarian tempat dan ubin peta)"
@@ -13262,6 +13327,118 @@
             }
           }
         },
+        "model_generation_v2": {
+          "heading": {
+            "text": "Pencarian dan pembuatan model 3D"
+          },
+          "description": {
+            "text": "Penyedia ini hanya digunakan saat kamu mencari di katalog model 3D publik atau memanggil skill pembuatan model 3D."
+          }
+        },
+        "connected_services": {
+          "heading": {
+            "text": "Layanan yang terhubung"
+          },
+          "description": {
+            "text": "Penyedia ini hanya digunakan setelah kamu menghubungkan akun eksternal dan memberi otorisasi akses. OpenMates meminta scope yang diperlukan untuk tindakan tersebut dan menyimpan materi kredensial permanen dalam bentuk terenkripsi."
+          },
+          "google_calendar": {
+            "heading": {
+              "text": "Google Calendar"
+            },
+            "description": {
+              "text": "Setelah kamu menghubungkan Google Calendar, OpenMates menukarkan kode otorisasi OAuth dan menyimpan token refresh atau akses dalam bentuk terenkripsi. Tindakan yang diotorisasi dapat mengakses ID kalender, nama, zona waktu, ID acara, judul, deskripsi, lokasi, tanggal, dan alamat email peserta. OpenMates hanya membaca, membuat, memperbarui, atau menghapus dalam scope dan tindakan yang kamu otorisasi."
+            }
+          },
+          "figma": {
+            "heading": {
+              "text": "Figma"
+            },
+            "description": {
+              "text": "Setelah kamu menghubungkan Figma, OpenMates menukarkan kode otorisasi OAuth dan menyimpan token refresh dalam bentuk terenkripsi di perangkat kamu. ID akun Figma, handle, dan alamat email kamu digunakan sebagai label akun. Tindakan yang diotorisasi hanya membaca isi berkas Figma yang kamu minta, dalam scope baca yang kamu otorisasi. OpenMates tidak pernah mengedit berkas Figma kamu."
+            }
+          },
+          "gmail": {
+            "heading": {
+              "text": "Gmail (Google)"
+            },
+            "description": {
+              "text": "Setelah kamu menghubungkan Gmail, OpenMates menggunakan akses hanya-baca untuk mencari dan membaca utas email yang kamu tanyakan, serta akses penyusunan untuk membuat draf. Google menerima kata kunci pencarianmu, pengenal utas yang kamu tanyakan, dan teks draf yang kamu buat. OpenMates tidak memiliki fungsi untuk mengirim email. Isi email yang dikembalikan sebuah skill menjadi bagian dari obrolanmu dan diteruskan ke penyedia AI yang menangani obrolan tersebut, tanpa penggantian placeholder."
+            }
+          },
+          "revolut_business": {
+            "heading": {
+              "text": "Revolut Business (membaca akun)"
+            },
+            "description": {
+              "text": "Setelah kamu menghubungkan akun Revolut Business, OpenMates membaca saldo dan transaksi akunmu melalui API Revolut dengan akses hanya-baca dan token akses berumur pendek yang kamu otorisasi. Revolut menerima permintaan baca ini. Data akun yang dikembalikannya menjadi bagian dari obrolanmu dan diteruskan ke penyedia AI yang menangani obrolan tersebut, tanpa penggantian placeholder."
+            }
+          }
+        },
+        "business_data": {
+          "heading": {
+            "text": "Data bisnis publik"
+          },
+          "description": {
+            "text": "Penyedia ini digunakan saat kamu meminta informasi keuangan perusahaan, pencarian kepemilikan perusahaan, atau pencarian merek dagang."
+          },
+          "sec_edgar": {
+            "heading": {
+              "text": "SEC EDGAR"
+            },
+            "description": {
+              "text": "SEC menerima nama perusahaan, ticker, atau CIK yang dinyatakan secara eksplisit serta kolom pengajuan atau periode yang diperlukan untuk pencarian perusahaan publik. Permintaan dikirim dari sisi server tanpa pengenal pengguna OpenMates."
+            }
+          },
+          "openregister": {
+            "heading": {
+              "text": "OpenRegister"
+            },
+            "description": {
+              "text": "OpenRegister menerima nama perusahaan, nomor register, atau nama orang yang kamu minta untuk dicari di register komersial Jerman. Permintaan dikirim dari sisi server tanpa pengenal pengguna OpenMates; tanggal lahir dan alamat pribadi dalam balasan dibuang."
+            }
+          },
+          "companies_house": {
+            "heading": {
+              "text": "Companies House"
+            },
+            "description": {
+              "text": "Companies House menerima nama perusahaan, nomor perusahaan, atau nama pejabat yang kamu minta untuk dicari di register perusahaan Inggris. Permintaan dikirim dari sisi server tanpa pengenal pengguna OpenMates; tanggal lahir dan alamat dalam balasan dibuang."
+            }
+          },
+          "recherche_entreprises": {
+            "heading": {
+              "text": "Annuaire des Entreprises"
+            },
+            "description": {
+              "text": "Direktori perusahaan Negara Prancis (Annuaire des Entreprises) menerima nama perusahaan, SIREN, atau nama orang yang kamu minta untuk dicari. Permintaan dikirim dari sisi server tanpa pengenal pengguna OpenMates; tahun lahir dan kewarganegaraan dalam balasan dibuang."
+            }
+          }
+        },
+        "weather": {
+          "heading": {
+            "text": "Layanan cuaca"
+          },
+          "description": {
+            "text": "Nama tempat terlebih dahulu di-geocoding oleh Open-Meteo. Prakiraan untuk Jerman kemudian menggunakan data Bright Sky yang berasal dari DWD; prakiraan di tempat lain menggunakan Open-Meteo. Layanan ini menerima lokasi dan parameter prakiraan tanpa pengenal pengguna OpenMates."
+          },
+          "open_meteo": {
+            "heading": {
+              "text": "Open-Meteo"
+            },
+            "description": {
+              "text": "Open-Meteo menerima nama tempat dan bahasa untuk geocoding, serta koordinat, rentang tanggal, zona waktu, dan kolom cuaca yang diminta untuk prakiraan global di luar jalur khusus Jerman. Permintaan tidak menyertakan pengenal pengguna OpenMates. Open-Meteo menyatakan bahwa log API dapat berisi koordinat dan dihapus setelah 90 hari."
+            }
+          },
+          "bright_sky": {
+            "heading": {
+              "text": "Bright Sky"
+            },
+            "description": {
+              "text": "Bright Sky menerima koordinat, rentang tanggal, zona waktu, radius radar, dan kolom cuaca yang diminta untuk prakiraan Jerman dan radar hujan menggunakan data publik yang berasal dari DWD. Permintaan tidak menyertakan pengenal pengguna OpenMates. Bright Sky tidak menerbitkan pemberitahuan privasi tersendiri, sehingga tautan mengarah ke dokumentasi layanan resminya."
+            }
+          }
+        },
         "jobs": {
           "heading": {
             "text": "Layanan pencarian kerja"
@@ -13278,22 +13455,17 @@
             }
           }
         },
-        "connected_services": {
-          "gmail": {
+        "local_privacy": {
+          "desert_ant_labs": {
             "heading": {
-              "text": "Gmail (Google)"
+              "text": "Perlindungan teks lokal — Redact oleh Desert Ant Labs (Belanda)"
             },
             "description": {
-              "text": "Setelah kamu menghubungkan Gmail, OpenMates menggunakan akses hanya-baca untuk mencari dan membaca utas email yang kamu tanyakan, serta akses penyusunan untuk membuat draf. Google menerima kata kunci pencarianmu, pengenal utas yang kamu tanyakan, dan teks draf yang kamu buat. OpenMates tidak memiliki fungsi untuk mengirim email. Isi email yang dikembalikan sebuah skill menjadi bagian dari obrolanmu dan diteruskan ke penyedia AI yang menangani obrolan tersebut, tanpa penggantian placeholder."
+              "text": "Deteksi teks yang ditingkatkan menggunakan Redact oleh Desert Ant Labs dan diaktifkan secara default. Inferensi teks berjalan secara lokal di browser kamu. OpenMates meng-host model dan aset runtime yang disetujui; pengguna web tidak perlu mengunduhnya dari Hugging Face. Menonaktifkan deteksi yang ditingkatkan di pengaturan privasi menghentikan penggunaan Redact dan permintaan lisensinya, sambil tetap menyediakan detektor teks dasar yang lengkap.\n\nRedact memerlukan permintaan lisensi dan aktivasi SDK langsung dari browser kamu ke Desert Ant Labs. Permintaan ini mencakup UUID instalasi browser yang digunakan untuk penghitungan lisensi/perangkat, versi model dan SDK, platform, hostname aplikasi, dan token lisensi bertanda tangan. OpenMates mengendalikan penyimpanan lokal pengenal instalasi dan hanya menggunakannya sebagai metadata lisensi. Vendor juga melihat alamat IP kamu, header permintaan browser (termasuk Origin), dan waktu permintaan. Teks yang dipindai, hasil deteksi, pemetaan placeholder, dan ID akun OpenMates kamu tidak disertakan dalam permintaan ini.\n\nDesert Ant Labs bertindak sebagai pengendali independen untuk telemetri lisensi ini berdasarkan lisensinya. Fitur ini tidak anonim atau sepenuhnya offline, dan OpenMates tidak menjanjikan periode penyimpanan tertentu oleh vendor. Deteksi lokal dapat melewatkan data pribadi. Perlindungan pesan ketikan tidak mencakup audio suara, transkrip mentah, berkas yang diunggah, gambar referensi, konten kalender, atau input khusus penyedia kecuali suatu fitur menyatakan lain secara eksplisit.\n\nDi aplikasi Apple, Voz oleh Desert Ant Labs (berbasis NVIDIA Parakeet, CC BY 4.0) mengubah ucapan menjadi teks di perangkat kamu dan aktif secara default di sana; audio dan transkrip tidak pernah dikirim ke Desert Ant Labs. Berkas modelnya (sekitar 340 MB) diunduh sekali dari Hugging Face, yang melihat alamat IP kamu dan berkas yang diminta; pengunduhan menunggu Wi-Fi kecuali kamu mengizinkan data seluler. Sekitar sebulan sekali Voz mengirim pemeriksaan lisensi ke Desert Ant Labs dengan ID instalasi perangkat yang di-hash, nama dan versi model, versi SDK, platform, dan bundle identifier aplikasi; pemeriksaan ini tidak pernah memblokir transkripsi saat offline. Mengaktifkan transkripsi cloud di pengaturan privasi menghentikan penggunaan Voz."
             }
           },
-          "revolut_business": {
-            "heading": {
-              "text": "Revolut Business (membaca akun)"
-            },
-            "description": {
-              "text": "Setelah kamu menghubungkan akun Revolut Business, OpenMates membaca saldo dan transaksi akunmu melalui API Revolut dengan akses hanya-baca dan token akses berumur pendek yang kamu otorisasi. Revolut menerima permintaan baca ini. Data akun yang dikembalikannya menjadi bagian dari obrolanmu dan diteruskan ke penyedia AI yang menangani obrolan tersebut, tanpa penggantian placeholder."
-            }
+          "license_link": {
+            "text": "Lisensi Desert Ant Labs (termasuk telemetri lisensi)"
           }
         },
         "notifications": {
@@ -13487,6 +13659,12 @@
         }
       },
       "groq": {
+        "heading": {
+          "text": "3.12 Groq"
+        },
+        "description": {
+          "text": "Groq dapat membuat pertanyaan belajar dan topik terkait untuk panel Wikipedia ketika generator utama tidak tersedia. Groq menerima teks artikel publik yang dipilih, bahasa, dan judulnya tanpa pengenal pengguna OpenMates."
+        },
         "privacy_policy_link": {
           "text": "Kebijakan Privasi Groq"
         }
@@ -13548,6 +13726,12 @@
         },
         "stability_logs": {
           "text": "Log stabilitas: Untuk mendiagnosis kesalahan teknis, log konsol browser anonim (pesan kesalahan, status komponen, peristiwa koneksi) dikumpulkan dari pengguna terautentikasi dan disimpan hingga 48 jam. Jika terjadi kesalahan, konteks sekitarnya disimpan hingga 14 hari. Tidak ada konten pesan, judul obrolan, nama, alamat email, atau informasi identitas pribadi lainnya yang disertakan. Pengenal sesi acak (dibuat per tab browser, tidak ditautkan ke akun Anda) digunakan untuk korelasi log. Anda dapat menonaktifkan ini kapan saja di Pengaturan > Privasi > Log Stabilitas."
+        },
+        "content_v2": {
+          "text": "Konten: Pesan obrolan, prompt, lampiran, pengingat, rekaman suara dan transkrip, konten kalender, serta gambar atau video yang diunggah yang diperlukan untuk menyediakan layanan. Bidang obrolan terstruktur umumnya dienkripsi di browser sebelum sinkronisasi. Unggahan dan rekaman dikirim ke backend kami melalui TLS dan dienkripsi sebelum disimpan permanen di penyimpanan objek; keduanya belum tentu dienkripsi di sisi klien sebelum dikirim. Obrolan penggunaan gratis anonim tetap berada di perangkat pengguna sampai mendaftar dan hanya diunggah jika dipromosikan ke sinkronisasi akun."
+        },
+        "connected_accounts": {
+          "text": "Akun yang terhubung: Jika kamu menghubungkan akun eksternal, kami memproses penyedia, scope yang diberikan, materi kredensial terenkripsi, dan data yang diperlukan untuk setiap tindakan yang diotorisasi. Untuk Google Calendar, ini dapat mencakup nama kalender, zona waktu, judul acara, deskripsi, lokasi, tanggal, alamat email peserta, dan ID acara penyedia."
         }
       },
       "data_retention": {
@@ -13577,6 +13761,12 @@
         },
         "user_data_backups": {
           "text": "**Cadangan data pengguna:** 60 hari melalui siklus hidup S3; cadangan hanya berisi ciphertext yang dienkripsi dengan kuncimu sendiri"
+        },
+        "content_v2": {
+          "text": "Konten pribadi: Disimpan sampai kamu menghapusnya atau menutup akun, kecuali berkas unggahan atau hasil yang dikenai biaya yang terdampak dapat dihapus setelah pemberitahuan berulang tentang penyimpanan yang belum dibayar. Respons asisten yang tertunda, yang disegel dengan kunci publik klien untuk pemulihan offline, tetap tersedia sampai klien yang berwenang memverifikasi dan mengonfirmasi penyimpanan normalnya yang dienkripsi di sisi klien, atau obrolan atau akun terkait dihapus. Berakhirnya lease percobaan ulang atau cache kerja AI saja tidak menghapus salinan tersegel yang tertunda. Konten yang disimpan oleh pemilik berwenang lain atau Team tetap tersedia bagi pemilik tersebut."
+        },
+        "deletion_markers_v1": {
+          "text": "Penanda penghapusan: Untuk mencegah sinkronisasi yang tertunda memulihkan data yang telah dihapus, OpenMates menyimpan penanda tanpa konten yang berisi pengenal, referensi pemilik atau Team, dan waktu penghapusan. Penanda ini tidak berisi konten yang dihapus dan saat ini tidak kedaluwarsa secara otomatis, sehingga mungkin tetap ada setelah konten obrolan atau akun dihapus."
         },
         "payments_and_invoices_v2": {
           "text": "Payments, invoices and financial audit records: The current storage configuration retains these for up to 10 years. German retention duties depend on the record type: generally eight years for invoices and accounting vouchers, and ten years for accounting books and annual accounts, with the statutory period starting at the end of the relevant calendar year. Legal holds or ongoing tax proceedings can extend required retention."
@@ -13863,9 +14053,38 @@
             "text": "Jika Anda memiliki persyaratan privasi sangat tinggi, pertimbangkan self-hosting OpenMates dan menggunakan model AI lokal atau offline alih-alih penyedia AI pihak ketiga. Ini memberi Anda lebih banyak kendali atas infrastruktur, pilihan model, log, cadangan, dan paparan penyedia. Ini memerlukan pengalaman teknis, pemeliharaan berkelanjutan, administrasi server yang aman, dan perangkat keras yang cukup untuk inferensi AI lokal yang berguna. Self-hosting tidak otomatis membuat semuanya privat: Anda tetap perlu mengamankan server, cadangan, rahasia, akses jaringan, log, dan penyedia eksternal apa pun yang Anda aktifkan."
           }
         },
+        "third_party_providers_v2": {
+          "question": {
+            "text": "Apakah penyedia pihak ketiga menerima konten saya?"
+          },
+          "answer": {
+            "text": "Ya. Saat Anda memilih model atau menggunakan fitur yang didukung penyedia, konten yang diperlukan untuk permintaan tersebut dapat dikirim ke penyedia. Pesan obrolan ketikan yang memenuhi syarat menggunakan penggantian placeholder di sisi klien untuk detail pribadi dan rahasia yang dikenali. Apa pun yang tidak terdeteksi dapat dikirim apa adanya seperti yang diketik, dan perlindungan ini tidak mencakup rekaman suara, transkrip mentah, berkas yang diunggah, gambar referensi, konten kalender, atau input skill terstruktur kecuali suatu fitur menyatakan lain secara eksplisit. Deteksi teks yang ditingkatkan menggunakan Redact oleh Desert Ant Labs secara lokal, dengan metadata lisensi terbatas yang dikirim langsung ke vendor seperti dijelaskan di bawah."
+          }
+        },
+        "voice_recordings": {
+          "question": {
+            "text": "Apa yang terjadi saat saya merekam audio?"
+          },
+          "answer": {
+            "text": "Audio dikirim melalui TLS lewat backend OpenMates yang di-hosting di Hetzner dan dikirim ke Mistral untuk transkripsi. Audio realtime di-streaming; rekaman yang diunggah dienkripsi oleh layanan unggah kami sebelum disimpan permanen dan hanya didekripsi di memori server untuk transkripsi. Transkrip mentah kemudian dikirim ke Google Gemini, atau Inception Mercury ketika jalur koreksi tersebut diaktifkan, untuk memperbaiki kesalahan transkripsi yang jelas dan membuat judul. Audio dan transkrip mentah tidak mendapat penggantian placeholder yang digunakan untuk pesan obrolan ketikan yang memenuhi syarat. OpenMates menyimpan rekaman dan transkrip sebagai konten akun terenkripsi, tetapi Mistral, Google, atau Inception dapat menyimpan data permintaan API sesuai kebijakan mereka sendiri. Di aplikasi Apple, dikte ditranskripsikan di perangkat Anda secara default dengan Voz oleh Desert Ant Labs; audio dan transkrip tidak dikirim untuk transkripsi atau koreksi dan tidak ada kredit yang dikenakan. Jalur server di atas digunakan sampai model ucapan diunduh, untuk bahasa yang tidak didukungnya, atau saat Anda mengaktifkan transkripsi cloud di pengaturan privasi."
+          }
+        },
         "voice_calls": {
+          "question": {
+            "text": "Apa yang terjadi selama panggilan suara?"
+          },
           "answer": {
             "text": "Selama panggilan suara, audio mikrofon melewati TLS melalui OpenMates ke Mistral Voxtral untuk transkripsi waktu nyata. Audio mikrofon mentah tidak mendapat penggantian data pribadi dengan placeholder. Transkrip pengguna yang sudah selesai dan teks yang dikirim masuk ke alur obrolan terenkripsi OpenMates yang biasa, termasuk perlindungan privasi teks yang berlaku, perutean AI otomatis, skill, dan izin. Saat suara cepat diaktifkan, Inception Mercury atau cadangannya, Anthropic Claude Haiku, dapat menerima transkrip sementara dan instruksi untuk menyusun pembuka singkat. Draf yang didasarkan pada kata-kata yang berubah dibuang. Penyedia ucapan yang melafalkan balasan, AssemblyAI atau ElevenLabs v4 Turbo (salah satunya dipilih, yang lain menjadi cadangan), menerima teks balasan asisten yang dapat diucapkan dan pengaturan suara pilihan untuk menghasilkan balasan lisan; penyedia ini tidak menerima audio mikrofon pada jalur ini. Pesan pengguna dan pesan asisten yang kaya dienkripsi sebelum sinkronisasi atau penyimpanan permanen. Audio panggilan yang dihasilkan dialirkan sementara dan tidak disimpan sebagai aset audio OpenMates; panggilan suara tidak menyimpan rekaman mikrofon. OpenMates tidak menyimpan audio panggilan atau transkrip dalam teks biasa secara permanen. Mistral, AssemblyAI, ElevenLabs, Inception, dan penyedia AI yang dipilih oleh perutean normal dapat menyimpan data permintaan API sesuai kebijakan mereka sendiri. Di aplikasi Apple, bagianmu dalam panggilan ditranskripsikan di perangkatmu secara default dengan Voz oleh Desert Ant Labs; audio mikrofon tidak dikirim ke OpenMates atau Mistral, hanya teks hasilnya yang masuk ke panggilan, dan tidak ada kredit transkripsi yang dikenakan. Jalur server digunakan sampai model ucapan diunduh, untuk bahasa yang tidak dicakupnya, atau saat kamu mengaktifkan transkripsi cloud di pengaturan privasi. Saat kamu berbicara, kata-kata yang sudah kamu ucapkan sejauh ini (dan kalimat sebelumnya, ketika koreksi dinilai) dikirim sebagai teks mentah, tanpa penggantian dengan placeholder, ke TypeSafe Jev untuk menentukan apakah kamu sudah selesai, ingin asisten menunggu, atau memintanya mengulang; teks yang sama juga dapat dikirim secara paralel melalui OpenRouter, yang meneruskannya ke TypeSafe Jev."
+          }
+        },
+        "storage_protection_v2": {
+          "answer": {
+            "text": "Obrolan tersimpan, riwayat artefak, pengaturan, dan memori disimpan sebagai ciphertext. PostgreSQL menyimpan catatannya; catatan ini dienkripsi untuk klien yang berwenang. Berkas dan rekaman yang diunggah disimpan terpisah sebagai objek terenkripsi di S3. Cache konteks AI berumur pendek yang terpisah dienkripsi dengan kunci Vault sisi server dan dapat dibaca oleh server OpenMates saat memproses permintaan Anda. Respons asisten yang tertunda, yang disegel dengan kunci publik klien untuk pemulihan offline, tetap tersedia sampai klien yang berwenang memverifikasi dan mengonfirmasi penyimpanan normalnya yang dienkripsi di sisi klien, atau obrolan atau akun terkait dihapus. Respons tersegel yang besar dapat disimpan di penyimpanan objek S3 regional. Berakhirnya lease percobaan ulang atau cache kerja AI saja tidak menghapus salinan tersegel yang tertunda. Server tidak dapat membangun kembali konteks AI yang dapat dibaca yang hilang dari riwayat terenkripsi klien tanpa klien yang berwenang."
+          }
+        },
+        "deletion_v2": {
+          "answer": {
+            "text": "Saat Anda menghapus obrolan atau akun Anda, OpenMates menghapus catatan di bawah otoritas penghapusan tersebut dan menjadwalkan penghapusan objek S3 yang tidak dibagikan di wilayah yang dikonfigurasi. Salinan terenkripsi regional mungkin masih ada sementara penghapusan fisik yang terverifikasi diselesaikan. Penghancuran kunci akun juga membuat konten yang tersisa yang dienkripsi dengan kunci akun tersebut tidak dapat dibaca. Konten yang disimpan oleh pemilik berwenang lain atau Team tidak terhapus oleh penghapusan akun satu anggota. Faktur, catatan pembayaran, log audit, dan data yang disimpan penyedia mungkin masih ada selama periode yang dijelaskan di bawah. Penanda penghapusan tanpa konten juga mungkin masih ada seperti dijelaskan di bagian retensi."
           }
         },
         "deletion_v3": {
@@ -14048,6 +14267,22 @@
           "description": {
             "text": "OpenMates adalah sumber terbuka. Setiap janji di atas didukung oleh kode yang dapat kamu baca, pengujian yang dapat kamu jalankan, dan dokumen arsitektur yang dapat kamu audit di repositori publik kami. Registri janji privasi kami menautkan setiap klaim ke file persis yang menegakkannya."
           }
+        },
+        "client_side_chat_encryption_v2": {
+          "heading": {
+            "text": "Data obrolan terstruktur dienkripsi sebelum sinkronisasi"
+          },
+          "description": {
+            "text": "Data obrolan terstruktur, pengaturan, dan memori dienkripsi di browser kamu dengan AES-256-GCM sebelum sinkronisasi, dan server menyimpan ciphertext di disk, di cache, dan di cadangan. Berkas dan rekaman yang diunggah justru dikirim ke backend kami melalui TLS dan dienkripsi oleh layanan unggah sebelum disimpan permanen. Ini bukan enkripsi end-to-end; tugas sisi server mendekripsi konten yang relevan secara sementara di memori bila diperlukan untuk menyediakan fitur yang diminta."
+          }
+        },
+        "pii_placeholder_substitution_v2": {
+          "heading": {
+            "text": "Data pribadi yang dikenali diganti dalam obrolan ketikan yang memenuhi syarat"
+          },
+          "description": {
+            "text": "Sebelum pesan obrolan ketikan yang memenuhi syarat dikirim ke penyedia AI, browser kamu mendeteksi kategori data pribadi dan rahasia yang didukung dan mengganti nilai yang dikenali dengan placeholder. Peta substitusi dienkripsi dengan kunci obrolan kamu. Deteksi dapat melewatkan data, dan perlindungan ini tidak mencakup audio suara, transkrip mentah, berkas yang diunggah, gambar referensi, konten akun yang terhubung, atau input skill terstruktur kecuali suatu fitur menyatakan lain secara eksplisit."
+          }
         }
       },
       "limitations_of_erasure": {
@@ -14106,6 +14341,14 @@
             "text": "Cadangan ciphertext dari ekspor data kamu sendiri berada di S3 selama 60 hari melalui aturan siklus hidup, sehingga kamu dapat mengambil ekspor jika perangkatmu hilang. Karena kami memusnahkan kunci enkripsi kamu saat kamu menghapus akun, kami juga tidak dapat mendekripsi cadangan ini — mereka secara efektif adalah ciphertext yang tidak aktif hingga kedaluwarsa."
           }
         },
+        "third_party_ai_logs_v2": {
+          "heading": {
+            "text": "Log yang disimpan oleh penyedia AI pihak ketiga"
+          },
+          "description": {
+            "text": "Penyedia AI menyimpan log permintaan sesuai kebijakan mereka sendiri, terlepas dari OpenMates, dan kami tidak dapat menghapus data dari sistem mereka. Penyimpanan bergantung pada penyedia; misalnya, Mistral menyatakan 30 hari bergulir untuk input dan output API biasa kecuali zero-data retention aktif, sedangkan dokumentasi pemantauan penyalahgunaan Gemini Google saat ini menyatakan 55 hari untuk prompt, konteks, dan output yang dicatat. Obrolan ketikan yang memenuhi syarat menggunakan penggantian placeholder di sisi klien, yang mengurangi keterpaparan tetapi dapat melewatkan data dan tidak mencakup audio suara, transkrip mentah, berkas yang diunggah atau referensi, konten akun yang terhubung, atau input skill terstruktur kecuali suatu fitur menyatakan lain secara eksplisit."
+          }
+        },
         "intro_v2": {
           "text": "When you delete your account, we destroy its account-controlled encryption keys and remove records under that deletion's authority. Shared content retained by another authorized owner or Team can remain. Some records held under separate legal authority or outside our immediate control may also remain:"
         },
@@ -14149,6 +14392,9 @@
         "status_limited_use": {
           "text": "Turunan anonim mungkin digunakan"
         }
+      },
+      "provider_link_label_v2": {
+        "text": "Informasi privasi atau hukum penyedia"
       }
     },
     "terms": {

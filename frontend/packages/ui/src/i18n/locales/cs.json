@@ -12844,6 +12844,14 @@
             "description": {
               "text": "Používáme api.video (společnost EU, Francie) pro hostování a streamování ukázkových a prezentačních videí produktů zobrazených na našem webu a webové aplikaci. Když sledujete video, vaše IP adresa a základní data sledování jsou zpracovávána společností api.video. Identifikátory uživatelských účtů nejsou sdíleny."
             }
+          },
+          "hetzner_v2": {
+            "heading": {
+              "text": "Hetzner"
+            },
+            "description": {
+              "text": "Backendové služby, databáze, mezipaměti, objektové úložiště kompatibilní s S3, zálohy a naši vlastní hostovanou platformu OpenObserve provozujeme na infrastruktuře Hetzneru v EU. Hetzner zpracovává provoz služeb šifrovaný TLS a ukládá šifrovaný text. Nahrané soubory a nahrávky procházejí jeho infrastrukturou také předtím, než je naše služba pro nahrávání zašifruje pro trvalé uložení. Šifrování omezuje, co může Hetzner číst v klidu, ale neruší roli Hetzneru jako zpracovatele infrastruktury."
+            }
           }
         },
         "status_page": {
@@ -12915,6 +12923,9 @@
             },
             "description": {
               "text": "OpenMates primárně posílá omezené žádosti o rozhodnutí přímo do TypeSafe Jev na službách hostovaných v USA. Jev dostává omezený nedávný kontext chatu a metadata kandidátů, aby mohl činit vnitřní rozhodnutí o směrování, úrovni modelu, dovednostech, režimech soustředění, jazyce a bezpečnosti. Také kontroluje externí text a vybrané importované zprávy chatu na prompt injection. Při bezpečnostních kontrolách může Jev obdržet požadovaný text k přečtení nahlas a standardní hlasové nastavení, prompty pro posouzení médií s jmenovanými osobami, připravené referenční nebo vygenerované obrázky a jejich prompty, nebo přesné odkazy podložené zdroji a související text odpovědi. Při diktování v textovém poli pro psaní zpráv TypeSafe kontroluje krátké části přepisu, zda jsou nutné opravy. Obdrží nezpracovaný přepis, který může obsahovat osobní údaje, a zjištěný jazyk, je-li k dispozici, bez zvuku a bez identifikátorů uživatele OpenMates. Kontrola diktování využívá přímo TypeSafe. Pro volitelné řazení výsledků hledání podle relevance obdrží uvedená kritéria relevance, parametry hledání a minimalizovaná data kandidátů z podporovaných veřejných vyhledávání. Pro volitelné vizuální porovnání při nakupování, pouze pokud jsou poskytnuty referenční obrázky, TypeSafe obdrží až tři oprávněné referenční obrázky nahrané uživatelem nebo vygenerované asistentem a omezený počet veřejných fotografií produktů. Tyto obrázky se zmenší na maximální rozměr 336 pixelů a převedou do formátu JPEG bez metadat; viditelný obsah obrázku může stále obsahovat osobní údaje. Tyto vnitřní žádosti o rozhodnutí neobsahují identifikátory uživatele OpenMates. Jev vrací typovaná rozhodnutí, nikoli vygenerovaný text chatu. Když voláte ai.decide, TypeSafe obdrží stav, pokyny, kritéria a veškerý vložený obsah obrázků PNG/JPEG, který poskytnete; uvádějte jen to, co rozhodnutí potřebuje. Nezpracované vstupy API a bajty obrázků nechrání nahrazování zástupnými symboly jako u psaných zpráv. OpenMates pro tato vložená rozhodnutí nevytváří uložený chat, embed ani uložené nahrání, ale přechodné zpracování v OpenMates nezaručuje nulové uchovávání u TypeSafe. OpenRouter se používá pouze jako záloha pro žádosti pouze s textem, když nejsou k dispozici přímé přihlašovací údaje nebo nastane chyba přímého ověření, přenosu či přechodná chyba služby; obdrží stejné minimalizované vstupy rozhodnutí a předá je TypeSafe Jev. Žádosti s obrázky se nikdy nepřesměrují na OpenRouter. Během hlasových hovorů TypeSafe Jev dále obdrží slova, která jste dosud řekli, a větu před nimi, když se posuzuje oprava, jako nezpracovaný text přepisu bez nahrazení zástupnými symboly, který může obsahovat osobní údaje. Používá je k rozhodnutí, zda jste domluvili, chcete, aby asistent počkal, nebo ho žádáte o zopakování. Stejný text může být také paralelně odeslán přes OpenRouter, který jej předá TypeSafe Jev."
+            },
+            "data_handling": {
+              "text": "TypeSafe uvádí, že na odeslaných vstupech netrénuje ani nedolaďuje modely. Jeho [podmínky zpracování]({data_processing_url}) popisují uchovávání podle účelů zpracování a platných právních předpisů, bez pevně stanovené maximální doby uchovávání. [Zero data retention]({legal_url}) se nabízí samostatně podnikovým zákazníkům; OpenMates nezaručuje zero data retention na standardní trase TypeSafe. Závazek netrénovat neznamená okamžité smazání."
             }
           },
           "cerebras": {
@@ -12950,6 +12961,9 @@
             }
           },
           "groq": {
+            "heading": {
+              "text": "Groq (US)"
+            },
             "description": {
               "text": "Groq může vytvářet výukové otázky a související témata pro panel Wikipedie, když je primární generátor (Cerebras) nedostupný. Přijímá text vybraného veřejného článku, jazyk a název bez identifikátorů uživatelů OpenMates."
             }
@@ -12986,12 +13000,55 @@
               "text": "Z.ai vyvíjí modely GLM. OpenMates neposílá Z.ai žádná data: tyto modely provozuje Mistral, Hetzner, AWS Bedrock nebo OpenRouter, jak je uvedeno v těchto zásadách, a vaše zprávy v chatu dostává pouze tento poskytovatel hostingu."
             }
           },
+          "description_v2": {
+            "text": "OpenMates směruje požadavky k těmto poskytovatelům podle modelu nebo funkce provozované poskytovatelem, kterou používáte. Způsobilé zprávy v chatu psané na klávesnici používají na straně klienta nahrazení zástupnými symboly. Nahrávky, nezpracované přepisy, nahrané soubory, referenční obrázky, obsah připojených účtů a strukturované vstupy dovedností se na ně nevztahují, pokud funkce výslovně neuvádí jinak. Volitelné modely zobrazují svého poskytovatele v nastavení AI."
+          },
           "mistral_v2": {
             "heading": {
               "text": "Mistral AI"
             },
             "description": {
               "text": "Mistral obdrží aktuální část zprávy asistenta určenou k přečtení nahlas a vybrané hlasové nastavení, když zvolíte Přečíst nebo zapnete mluvené odpovědi mimo hlasové hovory. Zpracovává způsobilé zprávy v chatu, když běžné směrování vybere model Mistral, a zpracovává hlasový zvuk v reálném čase nebo nahraný k přepisu, včetně zvuku z mikrofonu během hlasových hovorů. Hlasový zvuk může obsahovat osobní nebo citlivé informace a neprochází nahrazováním zástupnými symboly jako psané zprávy. Dokončené přepisy hovorů vstupují do běžného šifrovaného chatového procesu s příslušnou ochranou soukromí textu; odpovědi v hovoru používají běžné směrování AI a dovednosti. Mistral uvádí, že běžné vstupy a výstupy API mohou být uchovávány po dobu 30 klouzavých dnů za účelem sledování zneužití, pokud není aktivováno nulové uchovávání dat; OpenMates pro tuto cestu nulové uchovávání dat neslibuje. Mistral také hostuje některé otevřené modely jiných společností (například DeepSeek a GLM) a když je použit některý z nich, obdrží vaše zprávy v chatu s rozpoznanými osobními údaji, které již byly na vašem zařízení nahrazeny zástupnými symboly."
+            }
+          },
+          "openai_v2": {
+            "heading": {
+              "text": "OpenAI"
+            },
+            "description": {
+              "text": "OpenAI zpracovává způsobilé zprávy v chatu, když zvolíte model z rodiny GPT. Přijímá také prompty k obrázkům, nastavení generování a případné referenční obrázky, když zvolíte GPT Image pro generování nebo úpravy. Na referenční obrázky se nahrazování zástupnými symboly u zpráv psaných na klávesnici nevztahuje."
+            }
+          },
+          "google_gemini_v2": {
+            "heading": {
+              "text": "Google Gemini"
+            },
+            "description": {
+              "text": "Gemini API společnosti Google zpracovává způsobilé zprávy v chatu, když běžné směrování vybere model Gemini, včetně běžných textových tahů odeslaných z hlasových hovorů. Na korekční trase Gemini pro zvukové nahrávky Gemini opravuje nezpracované hlasové přepisy z Mistralu a vytváří názvy a může zpracovávat prompty, referenční obrázky, snímky obrazovky nebo vygenerovaný kód pro generování či úpravy obrázků, generování videa Gemini Omni a převod snímků obrazovky na HTML. Nezpracované přepisy nahrávek nepodléhají nahrazování zástupnými symboly u zpráv psaných na klávesnici. Podmínky placeného Gemini API společnosti Google uvádějí, že prompty a výstupy se nepoužívají ke zlepšování jejích produktů, zatímco její aktuální dokumentace k monitorování zneužití uvádí, že protokolované prompty, kontext a výstupy mohou být uchovávány 55 dní. Z důvodu bezpečnosti generování obrázků může Decisions API společnosti Google obdržet připravený obrázek a jeho prompt, když primární rozhodnutí není dostupné. U obsahu PDF nebo extrakce glosáře může Gemini obdržet text vybraných stran."
+            }
+          },
+          "hetzner": {
+            "heading": {
+              "text": "Hetzner Inference (EU)"
+            },
+            "description": {
+              "text": "Pouze když zvolíte model Hetzner EU, obdrží Hetzner Online GmbH (Německo) kontext chatu, definice nástrojů a výsledky nástrojů potřebné k vygenerování odpovědi. Hetzner uvádí, že modely běží na jeho vlastní infrastruktuře, že zpracování probíhá výhradně v EU a že obsah požadavků a odpovědí se neukládá ani nepoužívá k trénování. Uchovává technická metadata, například IP adresu, model a počty tokenů. Další kroky zpracování, například směrování požadavků a bezpečnostní kontroly, nadále využívají poskytovatele uvedené v těchto zásadách."
+            }
+          },
+          "inception": {
+            "heading": {
+              "text": "Inception Mercury (US)"
+            },
+            "description": {
+              "text": "Inception obdrží text a kontext pro vybrané požadavky na model Mercury a nezpracované hlasové přepisy spolu s jazykovou nápovědou, když je zapnuta jeho trasa korekce a generování názvů. Zvuk se Inception neodesílá. Nezpracované přepisy nepodléhají nahrazování zástupnými symboly u zpráv psaných na klávesnici a mohou obsahovat citlivé údaje. Jeho podmínky dovolují trénování na odeslaných datech, pokud to účet API Platform nevypne; vlastník účtu dne 2026-10-20 potvrdil, že u účtu API OpenMates je to VYPNUTO. Při opětovném zapnutí se může trénování uplatnit. Pro uchovávání neexistuje pevné veřejné maximum; zero retention není zaručeno."
+            }
+          },
+          "baseten": {
+            "heading": {
+              "text": "Baseten"
+            },
+            "description": {
+              "text": "Baseten obdrží vstup modelu, autorizovaný kontext chatu, definice a výsledky nástrojů a podporované obrázky, když požadavek používá jeho inferenční službu. Související podchaty sdílejí neprůhledný (opaque) identifikátor cache-affinity. Jeho podmínky zakazují trénování na obsahu zákazníků. Synchronní Model API dokumentují zero retention vstupu i výstupu s přechodným cachováním prefixů. Regiony sdílených endpointů se mohou měnit; nejde o pevnou záruku regionálního zpracování."
             }
           }
         },
@@ -13154,6 +13211,14 @@
               "text": "Pro získání veřejných metadat videí a kanálů odesílá OpenMates jejich identifikátory do oficiálního YouTube Data API. YouTube obdrží tyto identifikátory a síťové informace našeho serveru, nikoli identifikátor uživatele OpenMates."
             }
           },
+          "media_ccc": {
+            "heading": {
+              "text": "media.ccc.de (titulky videí)"
+            },
+            "description": {
+              "text": "Když požádáte o přepis z media.ccc.de, OpenMates načte zveřejněné titulky z media.ccc.de a jeho zrcadel CDN s titulky. Tyto služby obdrží veřejný slug přednášky, URL vybraného souboru s titulky a síťové informace našeho serveru, bez vašeho identifikátoru OpenMates, textu chatu, souborů cookie nebo IP adresy klienta."
+            }
+          },
           "nominatim": {
             "heading": {
               "text": "OpenStreetMap (vyhledávání míst a mapové dlaždice)"
@@ -13262,6 +13327,118 @@
             }
           }
         },
+        "model_generation_v2": {
+          "heading": {
+            "text": "Vyhledávání a generování 3D modelů"
+          },
+          "description": {
+            "text": "Tito poskytovatelé se používají jen tehdy, když prohledáváte veřejný katalog 3D modelů nebo vyvoláte dovednost generování 3D modelů."
+          }
+        },
+        "connected_services": {
+          "heading": {
+            "text": "Připojené služby"
+          },
+          "description": {
+            "text": "Tito poskytovatelé se používají až poté, co připojíte externí účet a povolíte přístup. OpenMates požaduje rozsahy oprávnění potřebné pro danou akci a trvalý materiál přihlašovacích údajů ukládá zašifrovaný."
+          },
+          "google_calendar": {
+            "heading": {
+              "text": "Google Calendar"
+            },
+            "description": {
+              "text": "Po připojení Google Calendar OpenMates vymění autorizační kód OAuth a uloží obnovovací nebo přístupové tokeny zašifrované. Autorizované akce mohou přistupovat k ID kalendářů, názvům, časovým pásmům, ID událostí, názvům, popisům, místům, datům a e-mailovým adresám účastníků. OpenMates čte, vytváří, aktualizuje nebo maže pouze v rámci rozsahů oprávnění a akce, které autorizujete."
+            }
+          },
+          "figma": {
+            "heading": {
+              "text": "Figma"
+            },
+            "description": {
+              "text": "Po připojení Figmy OpenMates vymění autorizační kód OAuth a uloží obnovovací token zašifrovaný na vašich zařízeních. ID vašeho účtu Figma, uživatelské jméno a e-mailová adresa se používají jako označení účtu. Autorizované akce čtou pouze obsah souborů Figma, o který požádáte, v rámci rozsahů oprávnění ke čtení, které autorizujete. OpenMates vaše soubory Figma nikdy neupravuje."
+            }
+          },
+          "gmail": {
+            "heading": {
+              "text": "Gmail (Google)"
+            },
+            "description": {
+              "text": "Po připojení Gmailu OpenMates používá přístup pouze pro čtení k vyhledávání a čtení e-mailových vláken, na která se ptáš, a přístup pro psaní k vytváření konceptů. Google přijímá tvé hledané výrazy, identifikátory vláken, na která se ptáš, a text konceptů, které vytvoříš. OpenMates nemá žádnou funkci pro odesílání e-mailů. Obsah e-mailů, který dovednost vrátí, se stane součástí tvého chatu a putuje k poskytovateli AI, který tento chat zpracovává, bez nahrazení zástupnými symboly."
+            }
+          },
+          "revolut_business": {
+            "heading": {
+              "text": "Revolut Business (čtení účtu)"
+            },
+            "description": {
+              "text": "Po připojení účtu Revolut Business OpenMates čte zůstatky a transakce na tvém účtu přes API společnosti Revolut s přístupem pouze pro čtení a krátkodobým přístupovým tokenem, který jsi autorizoval. Revolut tyto požadavky na čtení přijímá. Údaje o účtu, které vrátí, se stanou součástí tvého chatu a putují k poskytovateli AI, který tento chat zpracovává, bez nahrazení zástupnými symboly."
+            }
+          }
+        },
+        "business_data": {
+          "heading": {
+            "text": "Veřejné obchodní údaje"
+          },
+          "description": {
+            "text": "Tito poskytovatelé se používají, když požádáte o finanční informace o společnosti, vyhledání vlastnictví společnosti nebo hledání ochranných známek."
+          },
+          "sec_edgar": {
+            "heading": {
+              "text": "SEC EDGAR"
+            },
+            "description": {
+              "text": "SEC obdrží výslovně uvedený název společnosti, burzovní symbol nebo CIK a pole podání nebo období potřebná k vyhledání veřejně obchodované společnosti. Požadavky se odesílají na straně serveru bez identifikátoru uživatele OpenMates."
+            }
+          },
+          "openregister": {
+            "heading": {
+              "text": "OpenRegister"
+            },
+            "description": {
+              "text": "OpenRegister obdrží název společnosti, číslo rejstříku nebo jméno osoby, které požadujete vyhledat v německém obchodním rejstříku. Požadavky se odesílají na straně serveru bez identifikátoru uživatele OpenMates; data narození a soukromé adresy v odpovědi se zahazují."
+            }
+          },
+          "companies_house": {
+            "heading": {
+              "text": "Companies House"
+            },
+            "description": {
+              "text": "Companies House obdrží název společnosti, číslo společnosti nebo jméno funkcionáře, které požadujete vyhledat v britském rejstříku společností. Požadavky se odesílají na straně serveru bez identifikátoru uživatele OpenMates; data narození a adresy v odpovědi se zahazují."
+            }
+          },
+          "recherche_entreprises": {
+            "heading": {
+              "text": "Annuaire des Entreprises"
+            },
+            "description": {
+              "text": "Státní francouzský adresář společností (Annuaire des Entreprises) obdrží název společnosti, SIREN nebo jméno osoby, které požadujete vyhledat. Požadavky se odesílají na straně serveru bez identifikátoru uživatele OpenMates; roky narození a státní příslušnost v odpovědi se zahazují."
+            }
+          }
+        },
+        "weather": {
+          "heading": {
+            "text": "Služby počasí"
+          },
+          "description": {
+            "text": "Pojmenované místo je nejprve geokódováno službou Open-Meteo. Předpovědi pro Německo pak používají data Bright Sky odvozená z DWD; předpovědi jinde používají Open-Meteo. Tyto služby obdrží polohu a parametry předpovědi bez identifikátoru uživatele OpenMates."
+          },
+          "open_meteo": {
+            "heading": {
+              "text": "Open-Meteo"
+            },
+            "description": {
+              "text": "Open-Meteo obdrží název místa a jazyk pro geokódování a souřadnice, rozsah dat, časové pásmo a požadovaná pole počasí pro globální předpovědi mimo cestu specifickou pro Německo. Požadavky neobsahují identifikátory uživatele OpenMates. Open-Meteo uvádí, že protokoly API mohou obsahovat souřadnice a po 90 dnech se mažou."
+            }
+          },
+          "bright_sky": {
+            "heading": {
+              "text": "Bright Sky"
+            },
+            "description": {
+              "text": "Bright Sky obdrží souřadnice, rozsah dat, časové pásmo, poloměr radaru a požadovaná pole počasí pro předpovědi v Německu a dešťový radar s použitím veřejných dat odvozených z DWD. Požadavky neobsahují identifikátory uživatele OpenMates. Bright Sky nezveřejňuje samostatné oznámení o ochraně soukromí, takže odkaz vede na jeho oficiální dokumentaci služby."
+            }
+          }
+        },
         "jobs": {
           "heading": {
             "text": "Služby hledání práce"
@@ -13278,22 +13455,17 @@
             }
           }
         },
-        "connected_services": {
-          "gmail": {
+        "local_privacy": {
+          "desert_ant_labs": {
             "heading": {
-              "text": "Gmail (Google)"
+              "text": "Lokální ochrana textu — Redact od Desert Ant Labs (Nizozemsko)"
             },
             "description": {
-              "text": "Po připojení Gmailu OpenMates používá přístup pouze pro čtení k vyhledávání a čtení e-mailových vláken, na která se ptáš, a přístup pro psaní k vytváření konceptů. Google přijímá tvé hledané výrazy, identifikátory vláken, na která se ptáš, a text konceptů, které vytvoříš. OpenMates nemá žádnou funkci pro odesílání e-mailů. Obsah e-mailů, který dovednost vrátí, se stane součástí tvého chatu a putuje k poskytovateli AI, který tento chat zpracovává, bez nahrazení zástupnými symboly."
+              "text": "Rozšířená detekce textu používá Redact od Desert Ant Labs a je ve výchozím nastavení zapnutá. Inference textu běží lokálně ve vašem prohlížeči. OpenMates hostuje schválený model a runtime soubory; webovým uživatelům není třeba je stahovat z Hugging Face. Vypnutí rozšířené detekce v nastavení soukromí zastaví používání Redact a jeho licenční požadavky, přičemž kompletní základní detektor textu zůstane k dispozici.\n\nRedact vyžaduje licenční a aktivační požadavky SDK odesílané přímo z vašeho prohlížeče do Desert Ant Labs. Tyto požadavky obsahují UUID instalace prohlížeče používané k počítání licencí/zařízení, verze modelu a SDK, platformu, název hostitele aplikace a podepsaný licenční token. OpenMates řídí lokální uchovávání identifikátoru instalace a používá jej pouze jako licenční metadata. Dodavatel také vidí vaši IP adresu, hlavičky požadavku prohlížeče (včetně Origin) a čas požadavku. Skenovaný text, výsledky detekce, mapování zástupných symbolů a ID vašeho účtu OpenMates v těchto požadavcích obsaženy nejsou.\n\nDesert Ant Labs vystupuje podle své licence jako samostatný správce této licenční telemetrie. Tato funkce není anonymní ani zcela offline a OpenMates neslibuje konkrétní dobu uchovávání u dodavatele. Lokální detekce může osobní údaje přehlédnout. Ochrana zpráv psaných na klávesnici se nevztahuje na hlasový zvuk, nezpracované přepisy, nahrané soubory, referenční obrázky, obsah kalendáře ani vstupy specifické pro poskytovatele, pokud funkce výslovně neuvádí jinak.\n\nV aplikaci Apple převádí řeč na text ve vašem zařízení Voz od Desert Ant Labs (založený na NVIDIA Parakeet, CC BY 4.0) a je tam ve výchozím nastavení zapnutý; zvuk ani přepisy se do Desert Ant Labs nikdy neposílají. Jeho soubory modelu (asi 340 MB) se jednorázově stahují z Hugging Face, který vidí vaši IP adresu a požadované soubory; stahování čeká na Wi-Fi, pokud nepovolíte mobilní data. Zhruba jednou měsíčně Voz odešle do Desert Ant Labs kontrolu licence s hashovaným ID instalace zařízení, názvem a verzí modelu, verzí SDK, platformou a identifikátorem balíčku (bundle identifier) aplikace; nikdy neblokuje přepis offline. Zapnutí přepisu v cloudu v nastavení soukromí používání Voz zastaví."
             }
           },
-          "revolut_business": {
-            "heading": {
-              "text": "Revolut Business (čtení účtu)"
-            },
-            "description": {
-              "text": "Po připojení účtu Revolut Business OpenMates čte zůstatky a transakce na tvém účtu přes API společnosti Revolut s přístupem pouze pro čtení a krátkodobým přístupovým tokenem, který jsi autorizoval. Revolut tyto požadavky na čtení přijímá. Údaje o účtu, které vrátí, se stanou součástí tvého chatu a putují k poskytovateli AI, který tento chat zpracovává, bez nahrazení zástupnými symboly."
-            }
+          "license_link": {
+            "text": "Licence Desert Ant Labs (včetně licenční telemetrie)"
           }
         },
         "notifications": {
@@ -13487,6 +13659,12 @@
         }
       },
       "groq": {
+        "heading": {
+          "text": "3.12 Groq"
+        },
+        "description": {
+          "text": "Groq může generovat studijní otázky a související témata pro panel Wikipedie, když primární generátor není dostupný. Přijímá vybraný text veřejného článku, jazyk a název bez identifikátorů uživatele OpenMates."
+        },
         "privacy_policy_link": {
           "text": "Zásady ochrany osobních údajů Groq"
         }
@@ -13548,6 +13726,12 @@
         },
         "stability_logs": {
           "text": "Protokoly stability: Pro diagnostiku technických chyb se od ověřených uživatelů shromažďují anonymizované protokoly konzole prohlížeče (chybové zprávy, stav komponent, události připojení) a uchovávají se po dobu až 48 hodin. Pokud dojde k chybě, okolní kontext se uchová po dobu až 14 dnů. Nejsou zahrnuty žádné obsahy zpráv, názvy chatů, jména, e-mailové adresy ani jiné osobně identifikovatelné informace. Pro korelaci protokolů se používá náhodný identifikátor relace (generovaný pro každou záložku prohlížeče, nepropojený s vaším účtem). Toto můžete kdykoli vypnout v Nastavení > Soukromí > Protokoly stability."
+        },
+        "content_v2": {
+          "text": "Obsah: zprávy v chatu, prompty, přílohy, připomenutí, hlasové nahrávky a přepisy, obsah kalendáře a nahrané obrázky nebo videa potřebné k poskytování služby. Strukturovaná pole chatu se obecně šifrují v prohlížeči před synchronizací. Nahrané soubory a nahrávky putují na náš backend přes TLS a před trvalým uložením do objektového úložiště se šifrují; před přenosem nejsou nutně šifrovány na straně klienta. Anonymní chaty při bezplatném používání zůstávají v zařízení uživatele až do registrace a nahrají se jen tehdy, pokud jsou povýšeny do synchronizace účtu."
+        },
+        "connected_accounts": {
+          "text": "Připojené účty: Pokud připojíte externí účet, zpracováváme poskytovatele, udělené rozsahy oprávnění (scopes), zašifrovaný materiál přihlašovacích údajů a data potřebná pro každou autorizovanou akci. U Google Calendar to mohou být názvy kalendářů, časová pásma, názvy událostí, popisy, místa, data, e-mailové adresy účastníků a ID událostí poskytovatele."
         }
       },
       "data_retention": {
@@ -13577,6 +13761,12 @@
         },
         "user_data_backups": {
           "text": "**Zálohy uživatelských dat:** 60 dní prostřednictvím životního cyklu S3; zálohy obsahují pouze šifrovaný text zašifrovaný tvým vlastním klíčem"
+        },
+        "content_v2": {
+          "text": "Osobní obsah: Uchovává se, dokud jej nesmažete nebo nezrušíte účet, s výjimkou dotčených zpoplatněných nahraných nebo vygenerovaných souborů, které mohou být smazány po opakovaných upozorněních na nezaplacené úložiště. Čekající odpověď asistenta zapečetěná veřejným klíčem klienta pro obnovu offline zůstává dostupná, dokud oprávněný klient neověří a nepotvrdí její běžné uložení šifrované na straně klienta, nebo dokud není související chat či účet smazán. Samotné vypršení retry lease nebo pracovní mezipaměti AI tuto čekající zapečetěnou kopii neodstraní. Obsah uchovávaný jiným oprávněným vlastníkem nebo Teamem zůstává tomuto vlastníkovi dostupný."
+        },
+        "deletion_markers_v1": {
+          "text": "Značky smazání: Aby zpožděná synchronizace neobnovila smazaná data, OpenMates uchovává značky bez obsahu obsahující identifikátory, odkazy na vlastníka nebo Team a časy smazání. Tyto značky neobsahují smazaný obsah a v současnosti automaticky nevyprší, takže mohou zůstat i po smazání obsahu chatu nebo účtu."
         },
         "payments_and_invoices_v2": {
           "text": "Payments, invoices and financial audit records: The current storage configuration retains these for up to 10 years. German retention duties depend on the record type: generally eight years for invoices and accounting vouchers, and ten years for accounting books and annual accounts, with the statutory period starting at the end of the relevant calendar year. Legal holds or ongoing tax proceedings can extend required retention."
@@ -13863,9 +14053,38 @@
             "text": "Pokud máte velmi vysoké požadavky na soukromí, zvažte vlastní hostování OpenMates a použití místních nebo offline modelů AI místo externích poskytovatelů AI. Získáte větší kontrolu nad infrastrukturou, výběrem modelů, logy, zálohami a expozicí vůči poskytovatelům. Vyžaduje to technické zkušenosti, průběžnou údržbu, bezpečnou správu serveru a dostatečný hardware pro užitečnou lokální AI inferenci. Vlastní hostování automaticky neudělá vše soukromým: stále musíte zabezpečit server, zálohy, tajemství, síťový přístup, logy a všechny externí poskytovatele, které povolíte."
           }
         },
+        "third_party_providers_v2": {
+          "question": {
+            "text": "Dostávají můj obsah poskytovatelé třetích stran?"
+          },
+          "answer": {
+            "text": "Ano. Když zvolíte model nebo použijete funkci provozovanou poskytovatelem, obsah potřebný pro daný požadavek může být poskytovateli odeslán. Způsobilé zprávy v chatu psané na klávesnici používají na straně klienta nahrazení zástupnými symboly pro rozpoznané osobní údaje a tajemství. Cokoli, co není zjištěno, může být odesláno tak, jak bylo napsáno, a ochrana se nevztahuje na hlasové nahrávky, nezpracované přepisy, nahrané soubory, referenční obrázky, obsah kalendáře ani strukturované vstupy dovedností (skills), pokud funkce výslovně neuvádí jinak. Rozšířená detekce textu používá lokálně Redact od Desert Ant Labs, přičemž omezená licenční metadata se odesílají přímo dodavateli, jak je popsáno níže."
+          }
+        },
+        "voice_recordings": {
+          "question": {
+            "text": "Co se stane, když nahrávám zvuk?"
+          },
+          "answer": {
+            "text": "Zvuk putuje přes TLS backendem OpenMates hostovaným u Hetzneru a je odeslán do Mistralu k přepisu. Zvuk v reálném čase se streamuje; nahrané záznamy šifruje naše služba pro nahrávání před trvalým uložením a dešifruje se jen v paměti serveru pro přepis. Nezpracovaný přepis se poté odešle do Google Gemini, nebo do Inception Mercury, je-li tato korekční trasa zapnutá, aby opravil zjevné chyby přepisu a vytvořil název. Zvuk a nezpracované přepisy nepodléhají nahrazování zástupnými symboly používanému u způsobilých zpráv v chatu psaných na klávesnici. OpenMates ukládá záznamy a přepisy jako šifrovaný obsah účtu, ale Mistral, Google nebo Inception mohou uchovávat data požadavků API podle vlastních zásad. V aplikaci Apple se diktování ve výchozím nastavení přepisuje ve vašem zařízení pomocí Voz od Desert Ant Labs; zvuk a přepis se k přepisu ani opravě neodesílají a neúčtují se žádné kredity. Výše uvedená serverová cesta se používá, dokud se nestáhne řečový model, pro jazyky, které nepokrývá, nebo když v nastavení soukromí zapnete přepis v cloudu."
+          }
+        },
         "voice_calls": {
+          "question": {
+            "text": "Co se stane během hlasového hovoru?"
+          },
           "answer": {
             "text": "Během hlasového hovoru putuje zvuk z mikrofonu přes TLS skrze OpenMates do Mistral Voxtral k přepisu v reálném čase. Surový zvuk z mikrofonu neprochází nahrazováním osobních údajů zástupnými symboly. Dokončené přepisy uživatele a odeslaný text vstupují do běžného šifrovaného chatového procesu OpenMates, včetně vhodných ochran soukromí textu, automatického směrování AI, dovedností a oprávnění. Je-li zapnutý rychlý hlas, může Inception Mercury nebo jeho záloha Anthropic Claude Haiku obdržet předběžný přepis a pokyny k sestavení krátkého úvodu. Návrh založený na slovech, která se změní, se zahodí. Poskytovatel řeči, který odpovědi vyslovuje, AssemblyAI nebo ElevenLabs v4 Turbo (jeden je vybrán, druhý je záloha), přijímá vyslovitelný text odpovědi asistenta a vybraná nastavení hlasu k vytváření mluvených odpovědí; na této cestě nepřijímá zvuk z mikrofonu. Zprávy uživatele a bohaté zprávy asistenta se před trvalou synchronizací či uložením šifrují. Vygenerovaný zvuk hovoru se streamuje přechodně a neukládá se jako zvukový soubor OpenMates; hlasové hovory neukládají nahrávku z mikrofonu. OpenMates trvale neuchovává zvuk ani přepisy hovorů v prostém textu. Mistral, AssemblyAI, ElevenLabs, Inception a poskytovatelé AI vybraní běžným směrováním mohou data požadavků API uchovávat podle vlastních zásad. V aplikaci Apple se tvá strana hovoru ve výchozím nastavení přepisuje na tvém zařízení pomocí Voz od Desert Ant Labs; zvuk z mikrofonu se neodesílá do OpenMates ani Mistral, do hovoru vstupuje pouze výsledný text a neúčtují se žádné kredity za přepis. Cesta přes server se používá, dokud se nestáhne řečový model, pro jazyky, které nepokrývá, nebo když v nastavení soukromí zapneš cloudový přepis. Zatímco mluvíš, jsou dosud vyslovená slova (a věta před nimi, když se posuzuje oprava) odesílána jako surový text, bez nahrazení zástupnými symboly, do TypeSafe Jev, aby rozhodl, zda jsi domluvil, zda chceš, aby asistent počkal, nebo zda ho žádáš o zopakování; stejný text může jít také paralelně přes OpenRouter, který jej předává do TypeSafe Jev."
+          }
+        },
+        "storage_protection_v2": {
+          "answer": {
+            "text": "Uložené chaty, historie artefaktů, nastavení a vzpomínky se ukládají jako šifrovaný text. PostgreSQL uchovává jejich záznamy; tyto záznamy jsou šifrovány pro oprávněné klienty. Nahrané soubory a nahrávky se uchovávají odděleně jako šifrované objekty v S3. Samostatná krátkodobá mezipaměť kontextu AI je šifrována klíči Vault na straně serveru a servery OpenMates ji mohou číst při zpracování vašeho požadavku. Čekající odpověď asistenta zapečetěná veřejným klíčem klienta pro obnovu offline zůstává dostupná, dokud oprávněný klient neověří a nepotvrdí její běžné uložení šifrované na straně klienta, nebo dokud není související chat či účet smazán. Velké zapečetěné odpovědi mohou být uloženy v regionálním objektovém úložišti S3. Samotné vypršení retry lease nebo pracovní mezipaměti AI čekající zapečetěnou kopii neodstraní. Server nemůže bez oprávněného klienta znovu sestavit chybějící čitelný kontext AI z historie šifrované na straně klienta."
+          }
+        },
+        "deletion_v2": {
+          "answer": {
+            "text": "Když smažete chat nebo svůj účet, OpenMates odstraní záznamy v rámci pravomoci tohoto smazání a naplánuje odstranění nesdílených objektů S3 v nakonfigurovaných regionech. Šifrované regionální kopie mohou zůstat, dokud se nedokončí ověřené fyzické smazání. Zničení klíče účtu také znečitelní zbývající obsah zašifrovaný tímto klíčem účtu. Obsah uchovávaný jiným oprávněným vlastníkem nebo Teamem smazáním účtu jednoho člena vymazán není. Faktury, záznamy o platbách, auditní protokoly a data uchovávaná poskytovateli mohou zůstat po dobu popsanou níže. Značky smazání bez obsahu mohou také zůstat, jak je popsáno v části o uchovávání."
           }
         },
         "deletion_v3": {
@@ -14048,6 +14267,22 @@
           "description": {
             "text": "OpenMates je open source. Každý výše uvedený slib je podložen kódem, který si můžeš přečíst, testy, které můžeš spustit, a architektonickými dokumenty, které můžeš auditovat v našem veřejném repozitáři. Náš registr příslibů soukromí propojuje každé tvrzení s konkrétními soubory, které jej vynucují."
           }
+        },
+        "client_side_chat_encryption_v2": {
+          "heading": {
+            "text": "Strukturovaná data chatu jsou před synchronizací šifrována"
+          },
+          "description": {
+            "text": "Strukturovaná data chatu, nastavení a vzpomínky jsou ve vašem prohlížeči před synchronizací šifrována pomocí AES-256-GCM a server ukládá šifrovaný text na disk, do mezipamětí a do záloh. Nahrané soubory a nahrávky naopak putují na náš backend přes TLS a před trvalým uložením je šifruje služba pro nahrávání. Nejde o koncové šifrování; úlohy na straně serveru dočasně dešifrují příslušný obsah v paměti, když je to potřeba k poskytnutí požadované funkce."
+          }
+        },
+        "pii_placeholder_substitution_v2": {
+          "heading": {
+            "text": "Rozpoznané osobní údaje se ve způsobilých chatech psaných na klávesnici nahrazují"
+          },
+          "description": {
+            "text": "Než se způsobilá zpráva v chatu psaná na klávesnici odešle poskytovateli AI, váš prohlížeč zjistí podporované kategorie osobních údajů a tajemství a rozpoznané hodnoty nahradí zástupnými symboly. Mapa nahrazení je zašifrována vaším klíčem k chatu. Detekce může údaje přehlédnout a tato ochrana se nevztahuje na hlasový zvuk, nezpracované přepisy, nahrané soubory, referenční obrázky, obsah připojených účtů ani strukturované vstupy dovedností, pokud funkce výslovně neuvádí jinak."
+          }
         }
       },
       "limitations_of_erasure": {
@@ -14106,6 +14341,14 @@
             "text": "Zálohy tvých vlastních exportů dat v podobě šifrovaného textu jsou uloženy v S3 po dobu 60 dnů prostřednictvím pravidla životního cyklu, takže si můžeš export vyzvednout, pokud ztratíš své zařízení. Protože jsme při smazání tvého účtu zničili tvůj šifrovací klíč, nemůžeme tyto zálohy dešifrovat ani my – jsou to v podstatě neaktivní šifrovaná data, dokud nevyprší jejich platnost."
           }
         },
+        "third_party_ai_logs_v2": {
+          "heading": {
+            "text": "Protokoly uchovávané poskytovateli AI třetích stran"
+          },
+          "description": {
+            "text": "Poskytovatelé AI uchovávají protokoly požadavků podle vlastních zásad, nezávisle na OpenMates, a my nemůžeme data z jejich systémů mazat. Doba uchovávání závisí na poskytovateli; například Mistral uvádí 30 klouzavých dní pro běžné vstupy a výstupy API, pokud není aktivní zero-data retention, zatímco aktuální dokumentace Google Gemini k monitorování zneužití uvádí 55 dní pro protokolované prompty, kontext a výstupy. Způsobilé chaty psané na klávesnici používají na straně klienta nahrazení zástupnými symboly, které snižuje expozici, ale může údaje přehlédnout a nevztahuje se na hlasový zvuk, nezpracované přepisy, nahrané nebo referenční soubory, obsah připojených účtů ani strukturované vstupy dovedností, pokud funkce výslovně neuvádí jinak."
+          }
+        },
         "intro_v2": {
           "text": "When you delete your account, we destroy its account-controlled encryption keys and remove records under that deletion's authority. Shared content retained by another authorized owner or Team can remain. Some records held under separate legal authority or outside our immediate control may also remain:"
         },
@@ -14149,6 +14392,9 @@
         "status_limited_use": {
           "text": "Mohou být použity anonymizované deriváty"
         }
+      },
+      "provider_link_label_v2": {
+        "text": "Informace o ochraně soukromí nebo právní informace poskytovatele"
       }
     },
     "terms": {

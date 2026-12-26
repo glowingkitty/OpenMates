@@ -12871,6 +12871,14 @@
             "description": {
               "text": "Utilizziamo api.video (azienda UE, Francia) per ospitare e trasmettere in streaming video dimostrativi dei prodotti e guide alle funzionalità mostrate sul nostro sito web e sull'app web. Quando guardi un video, il tuo indirizzo IP e i dati di visualizzazione di base vengono elaborati da api.video. Non vengono condivisi identificatori di account utente."
             }
+          },
+          "hetzner_v2": {
+            "heading": {
+              "text": "Hetzner"
+            },
+            "description": {
+              "text": "Ospitiamo servizi backend, database, cache, archiviazione di oggetti compatibile con S3, backup e la nostra piattaforma OpenObserve self-hosted sull'infrastruttura di Hetzner nell'UE. Hetzner elabora il traffico di servizio cifrato con TLS e archivia testo cifrato. Caricamenti e registrazioni passano anche attraverso la sua infrastruttura prima che il nostro servizio di caricamento li cifri per l'archiviazione duratura. La cifratura riduce ciò che Hetzner può leggere a riposo, ma non elimina il ruolo di Hetzner come responsabile del trattamento dell'infrastruttura."
+            }
           }
         },
         "status_page": {
@@ -12942,6 +12950,9 @@
             },
             "description": {
               "text": "OpenMates invia principalmente richieste di decisione circoscritte direttamente a TypeSafe Jev su servizi ospitati negli Stati Uniti. Jev riceve un contesto recente della chat circoscritto e i metadati dei candidati per prendere decisioni interne su routing, livello del modello, competenze, modalità di concentrazione, lingua e sicurezza. Controlla inoltre il testo esterno e alcuni messaggi di chat importati per rilevare prompt injection. Per i controlli di sicurezza, Jev può ricevere il testo vocale richiesto e le impostazioni vocali predefinite, i prompt per la revisione di contenuti multimediali con persone nominate, immagini di riferimento preparate o generate e i relativi prompt, oppure link con fonte esatta e il testo di risposta pertinente. Per la dettatura nel campo di scrittura solo testo, TypeSafe controlla brevi parti della trascrizione per individuare le correzioni necessarie. Riceve la trascrizione grezza, che può includere dati personali, e la lingua rilevata quando disponibile, senza l'audio né gli identificatori utente di OpenMates. Il controllo della dettatura usa direttamente TypeSafe. Per la classificazione facoltativa per pertinenza delle ricerche, riceve i criteri di pertinenza indicati, i parametri di ricerca e dati minimizzati dei candidati provenienti da ricerche pubbliche supportate. Per l'abbinamento visivo facoltativo negli acquisti, solo quando vengono fornite immagini di riferimento, TypeSafe riceve fino a tre immagini di riferimento autorizzate, caricate dall'utente o generate dall'assistente, e un numero limitato di foto pubbliche di prodotti. Queste immagini vengono ridimensionate a una dimensione massima di 336 pixel e convertite in JPEG senza metadati; il contenuto visibile dell'immagine può comunque contenere dati personali. Queste richieste di decisione interne non includono gli identificatori utente di OpenMates. Jev restituisce decisioni tipizzate anziché testo di chat generato. Quando chiami ai.decide, TypeSafe riceve lo stato, le istruzioni, i criteri e qualsiasi contenuto di immagine PNG/JPEG in linea che fornisci; includi solo ciò che serve alla decisione. Gli input grezzi dell'API e i byte delle immagini non sono protetti dalla sostituzione con segnaposto dei messaggi digitati. OpenMates non crea alcuna chat salvata, embed o caricamento archiviato per queste decisioni in linea, ma l'elaborazione transitoria di OpenMates non garantisce la conservazione zero da parte di TypeSafe. OpenRouter viene usato solo come alternativa per le richieste solo testo quando le credenziali dirette non sono disponibili o si verificano errori diretti di autenticazione, trasporto o errori transitori del servizio; riceve gli stessi input di decisione minimizzati e li inoltra a TypeSafe Jev. Le richieste di immagini non ripiegano mai su OpenRouter. Durante le chiamate vocali, TypeSafe Jev riceve anche le parole che hai detto finora, e la frase precedente quando si valuta una correzione, come testo grezzo della trascrizione, senza sostituzione con segnaposto, che può contenere dati personali. Le usa per decidere se hai finito di parlare, se vuoi che l'assistente aspetti o se gli chiedi di ripetere. Lo stesso testo può anche essere inviato in parallelo tramite OpenRouter, che lo inoltra a TypeSafe Jev."
+            },
+            "data_handling": {
+              "text": "TypeSafe dichiara di non addestrare né ottimizzare modelli sui dati inviati. I suoi [termini di trattamento]({data_processing_url}) descrivono la conservazione in base alle finalità del trattamento e alla legge applicabile, senza un periodo massimo di conservazione fisso. La [conservazione zero dei dati]({legal_url}) è offerta separatamente ai clienti enterprise; OpenMates non garantisce la conservazione zero dei dati sul percorso TypeSafe standard. Un impegno a non addestrare non implica la cancellazione immediata."
             }
           },
           "cerebras": {
@@ -12977,6 +12988,9 @@
             }
           },
           "groq": {
+            "heading": {
+              "text": "Groq (USA)"
+            },
             "description": {
               "text": "Groq può generare domande di apprendimento e argomenti correlati per il pannello di Wikipedia quando il generatore principale (Cerebras) non è disponibile. Riceve il testo, la lingua e il titolo dell'articolo pubblico selezionato, senza identificatori utente di OpenMates."
             }
@@ -13013,12 +13027,55 @@
               "text": "Z.ai sviluppa i modelli GLM. OpenMates non invia dati a Z.ai: questi modelli sono eseguiti da Mistral, Hetzner, AWS Bedrock o OpenRouter, come indicato in questa informativa, e solo quell'host riceve i tuoi messaggi di chat."
             }
           },
+          "description_v2": {
+            "text": "OpenMates instrada le richieste a questi fornitori in base al modello o alla funzionalità basata su un fornitore che usi. I messaggi di chat digitati idonei usano la sostituzione con segnaposto lato client. Registrazioni, trascrizioni grezze, file caricati, immagini di riferimento, contenuti di account collegati e input strutturati delle funzionalità non sono coperti, salvo che una funzionalità lo indichi esplicitamente. I modelli selezionabili mostrano il loro fornitore nelle impostazioni dell'IA."
+          },
           "mistral_v2": {
             "heading": {
               "text": "Mistral AI"
             },
             "description": {
               "text": "Mistral riceve il segmento pronunciabile corrente del messaggio dell'assistente e le impostazioni vocali selezionate quando scegli Leggi ad alta voce o attivi le risposte vocali al di fuori delle chiamate vocali. Elabora i messaggi di chat idonei quando il routing normale seleziona un modello Mistral ed elabora l'audio vocale in tempo reale o caricato per la trascrizione, compreso l'audio del microfono durante le chiamate vocali. L'audio vocale può contenere informazioni personali o sensibili e non riceve la sostituzione con segnaposto applicata ai messaggi digitati. Le trascrizioni delle chiamate completate entrano nel normale flusso di chat cifrato con le protezioni della privacy del testo applicabili; le risposte della chiamata usano il normale routing IA e le competenze. Mistral dichiara che i normali input e output dell'API possono essere conservati per 30 giorni continuativi per il monitoraggio degli abusi, salvo attivazione della conservazione zero dei dati; OpenMates non promette la conservazione zero dei dati per questo percorso. Mistral ospita anche alcuni modelli aperti di altre aziende (come DeepSeek e GLM) e, quando ne viene usato uno, riceve i tuoi messaggi di chat con i dati personali riconosciuti già sostituiti da segnaposto sul tuo dispositivo."
+            }
+          },
+          "openai_v2": {
+            "heading": {
+              "text": "OpenAI"
+            },
+            "description": {
+              "text": "OpenAI elabora i messaggi di chat idonei quando selezioni un modello della famiglia GPT. Riceve inoltre prompt di immagine, impostazioni di generazione ed eventuali immagini di riferimento quando selezioni GPT Image per la generazione o la modifica. Le immagini di riferimento non sono coperte dalla sostituzione con segnaposto dei messaggi digitati."
+            }
+          },
+          "google_gemini_v2": {
+            "heading": {
+              "text": "Google Gemini"
+            },
+            "description": {
+              "text": "L'API Gemini di Google elabora i messaggi di chat idonei quando l'instradamento normale seleziona un modello Gemini, compresi i normali turni di testo inviati dalle chiamate vocali. Sul percorso di correzione Gemini per le registrazioni audio, Gemini corregge le trascrizioni vocali grezze di Mistral e crea titoli, e può elaborare prompt, immagini di riferimento, screenshot o codice generato per la generazione o la modifica di immagini, la generazione video con Gemini Omni e la conversione di screenshot in HTML. Le trascrizioni grezze delle registrazioni non ricevono la sostituzione con segnaposto dei messaggi digitati. I termini a pagamento dell'API Gemini di Google indicano che prompt e output non vengono usati per migliorare i suoi prodotti, mentre la sua attuale documentazione sul monitoraggio degli abusi indica che prompt, contesto e output registrati possono essere conservati per 55 giorni. Per la sicurezza della generazione di immagini, l'API Decisions di Google può ricevere l'immagine preparata e il relativo prompt quando la decisione principale non è disponibile. Per l'estrazione del contenuto di PDF o di glossari, Gemini può ricevere il testo delle pagine selezionate."
+            }
+          },
+          "hetzner": {
+            "heading": {
+              "text": "Hetzner Inference (UE)"
+            },
+            "description": {
+              "text": "Solo quando selezioni un modello Hetzner UE, Hetzner Online GmbH (Germania) riceve il contesto della chat, le definizioni degli strumenti e i risultati degli strumenti necessari per generare la risposta. Hetzner dichiara che i modelli vengono eseguiti sulla propria infrastruttura, che il trattamento avviene esclusivamente nell'UE e che il contenuto di richieste e risposte non viene né archiviato né usato per l'addestramento. Conserva metadati tecnici come indirizzo IP, modello e numero di token. Altre fasi del trattamento, come l'instradamento delle richieste e i controlli di sicurezza, continuano a usare i fornitori elencati in questa politica."
+            }
+          },
+          "inception": {
+            "heading": {
+              "text": "Inception Mercury (USA)"
+            },
+            "description": {
+              "text": "Inception riceve testo e contesto per le richieste ai modelli Mercury selezionati e, quando il suo percorso di correzione e generazione dei titoli è abilitato, le trascrizioni vocali grezze insieme a un'indicazione della lingua. L'audio non viene inviato a Inception. Le trascrizioni grezze non ricevono la sostituzione con segnaposto dei messaggi digitati e possono contenere dati sensibili. I suoi termini consentono l'addestramento sui dati inviati, a meno che l'account della piattaforma API non vi rinunci; il titolare dell'account ha confermato il 2026-10-20 che questa opzione è DISATTIVATA (OFF) per l'account API di OpenMates. L'addestramento potrebbe applicarsi se venisse riattivata. La conservazione non ha un massimo pubblico fisso; la conservazione zero non è garantita."
+            }
+          },
+          "baseten": {
+            "heading": {
+              "text": "Baseten"
+            },
+            "description": {
+              "text": "Baseten riceve l'input del modello, il contesto della chat autorizzato, le definizioni e i risultati degli strumenti e le immagini supportate quando una richiesta usa il suo servizio di inferenza. Le sotto-chat correlate condividono un identificatore opaco di affinità della cache. I suoi termini vietano l'addestramento sui contenuti dei clienti. Le Model API sincrone documentano la conservazione zero di input e output con caching transitorio dei prefissi. Le regioni degli endpoint condivisi possono cambiare; questa non è una garanzia di elaborazione in una regione fissa."
             }
           }
         },
@@ -13181,6 +13238,14 @@
               "text": "Per recuperare metadati pubblici di video e canali, OpenMates invia i relativi identificativi alla API ufficiale YouTube Data API. YouTube riceve questi identificativi e le informazioni di rete del nostro server, senza un identificativo utente OpenMates."
             }
           },
+          "media_ccc": {
+            "heading": {
+              "text": "media.ccc.de (sottotitoli video)"
+            },
+            "description": {
+              "text": "Quando richiedi una trascrizione da media.ccc.de, OpenMates recupera i sottotitoli pubblicati da media.ccc.de e dai suoi mirror CDN dei sottotitoli. Questi servizi ricevono lo slug pubblico dell'intervento, l'URL del file di sottotitoli selezionato e le informazioni di rete del nostro server, senza il tuo identificatore OpenMates, il testo della chat, i cookie o l'indirizzo IP del client."
+            }
+          },
           "nominatim": {
             "heading": {
               "text": "OpenStreetMap (ricerca di luoghi e tessere della mappa)"
@@ -13289,6 +13354,118 @@
             }
           }
         },
+        "model_generation_v2": {
+          "heading": {
+            "text": "Ricerca e generazione di modelli 3D"
+          },
+          "description": {
+            "text": "Questi fornitori vengono usati solo quando cerchi nel catalogo pubblico di modelli 3D o richiami una funzionalità di generazione di modelli 3D."
+          }
+        },
+        "connected_services": {
+          "heading": {
+            "text": "Servizi collegati"
+          },
+          "description": {
+            "text": "Questi fornitori vengono usati solo dopo che hai collegato un account esterno e autorizzato l'accesso. OpenMates richiede gli ambiti necessari per l'azione e archivia cifrato il materiale di credenziali duraturo."
+          },
+          "google_calendar": {
+            "heading": {
+              "text": "Google Calendar"
+            },
+            "description": {
+              "text": "Dopo aver collegato Google Calendar, OpenMates scambia il codice di autorizzazione OAuth e archivia cifrati i token di aggiornamento o di accesso. Le azioni autorizzate possono accedere a ID dei calendari, nomi, fusi orari, ID degli eventi, titoli, descrizioni, luoghi, date e indirizzi e-mail dei partecipanti. OpenMates legge, crea, aggiorna o elimina solo entro gli ambiti e l'azione che autorizzi."
+            }
+          },
+          "figma": {
+            "heading": {
+              "text": "Figma"
+            },
+            "description": {
+              "text": "Dopo aver collegato Figma, OpenMates scambia il codice di autorizzazione OAuth e archivia il token di aggiornamento cifrato sui tuoi dispositivi. L'ID del tuo account Figma, il nome utente e l'indirizzo e-mail vengono usati come etichetta dell'account. Le azioni autorizzate leggono solo il contenuto dei file Figma che richiedi, entro gli ambiti di lettura che autorizzi. OpenMates non modifica mai i tuoi file Figma."
+            }
+          },
+          "gmail": {
+            "heading": {
+              "text": "Gmail (Google)"
+            },
+            "description": {
+              "text": "Dopo aver collegato Gmail, OpenMates usa l'accesso in sola lettura per cercare e leggere i thread di posta che chiedi e l'accesso di composizione per creare bozze. Google riceve i tuoi termini di ricerca, gli identificatori dei thread che chiedi e il testo delle bozze che crei. OpenMates non ha alcuna funzione per inviare posta. Il contenuto della posta restituito da una funzionalità diventa parte della tua chat e va al fornitore di IA che gestisce quella chat, senza sostituzione con segnaposto."
+            }
+          },
+          "revolut_business": {
+            "heading": {
+              "text": "Revolut Business (lettura del conto)"
+            },
+            "description": {
+              "text": "Dopo aver collegato un conto Revolut Business, OpenMates legge i saldi e le transazioni del tuo conto tramite l'API di Revolut con accesso in sola lettura e un token di accesso di breve durata che hai autorizzato. Revolut riceve queste richieste di lettura. I dati del conto che restituisce diventano parte della tua chat e vanno al fornitore di IA che gestisce quella chat, senza sostituzione con segnaposto."
+            }
+          }
+        },
+        "business_data": {
+          "heading": {
+            "text": "Dati aziendali pubblici"
+          },
+          "description": {
+            "text": "Questi fornitori vengono usati quando richiedi informazioni finanziarie su un'azienda, ricerche sulla titolarità di un'azienda o ricerche di marchi."
+          },
+          "sec_edgar": {
+            "heading": {
+              "text": "SEC EDGAR"
+            },
+            "description": {
+              "text": "La SEC riceve il nome dell'azienda, il ticker o il CIK indicati esplicitamente e i campi di documento o periodo necessari per la ricerca su una società quotata. Le richieste vengono inviate lato server, senza un identificatore utente di OpenMates."
+            }
+          },
+          "openregister": {
+            "heading": {
+              "text": "OpenRegister"
+            },
+            "description": {
+              "text": "OpenRegister riceve il nome dell'azienda, il numero di registro o il nome della persona che chiedi di cercare nel registro delle imprese tedesco. Le richieste vengono inviate lato server, senza un identificatore utente di OpenMates; le date di nascita e gli indirizzi privati presenti nella risposta vengono scartati."
+            }
+          },
+          "companies_house": {
+            "heading": {
+              "text": "Companies House"
+            },
+            "description": {
+              "text": "Companies House riceve il nome dell'azienda, il numero dell'azienda o il nome del dirigente che chiedi di cercare nel registro delle imprese del Regno Unito. Le richieste vengono inviate lato server, senza un identificatore utente di OpenMates; le date di nascita e gli indirizzi presenti nella risposta vengono scartati."
+            }
+          },
+          "recherche_entreprises": {
+            "heading": {
+              "text": "Annuaire des Entreprises"
+            },
+            "description": {
+              "text": "L'elenco delle imprese dello Stato francese (Annuaire des Entreprises) riceve il nome dell'azienda, il SIREN o il nome della persona che chiedi di cercare. Le richieste vengono inviate lato server, senza un identificatore utente di OpenMates; gli anni di nascita e la nazionalità presenti nella risposta vengono scartati."
+            }
+          }
+        },
+        "weather": {
+          "heading": {
+            "text": "Servizi meteo"
+          },
+          "description": {
+            "text": "Un luogo indicato per nome viene prima geocodificato da Open-Meteo. Le previsioni per la Germania usano poi i dati di Bright Sky derivati dal DWD; le previsioni altrove usano Open-Meteo. Questi servizi ricevono la posizione e i parametri di previsione senza un identificatore utente di OpenMates."
+          },
+          "open_meteo": {
+            "heading": {
+              "text": "Open-Meteo"
+            },
+            "description": {
+              "text": "Open-Meteo riceve il nome di un luogo e la lingua per la geocodifica, nonché coordinate, intervallo di date, fuso orario e campi meteo richiesti per le previsioni globali al di fuori del percorso specifico per la Germania. Le richieste escludono gli identificatori utente di OpenMates. Open-Meteo dichiara che i log della sua API possono contenere coordinate e vengono eliminati dopo 90 giorni."
+            }
+          },
+          "bright_sky": {
+            "heading": {
+              "text": "Bright Sky"
+            },
+            "description": {
+              "text": "Bright Sky riceve coordinate, intervallo di date, fuso orario, raggio del radar e campi meteo richiesti per le previsioni per la Germania e il radar delle precipitazioni, usando dati pubblici derivati dal DWD. Le richieste escludono gli identificatori utente di OpenMates. Bright Sky non pubblica un'informativa sulla privacy autonoma, quindi il link rimanda alla documentazione ufficiale del suo servizio."
+            }
+          }
+        },
         "jobs": {
           "heading": {
             "text": "Servizi di ricerca di lavoro"
@@ -13305,22 +13482,17 @@
             }
           }
         },
-        "connected_services": {
-          "gmail": {
+        "local_privacy": {
+          "desert_ant_labs": {
             "heading": {
-              "text": "Gmail (Google)"
+              "text": "Protezione locale del testo: Redact di Desert Ant Labs (Paesi Bassi)"
             },
             "description": {
-              "text": "Dopo aver collegato Gmail, OpenMates usa l'accesso in sola lettura per cercare e leggere i thread di posta che chiedi e l'accesso di composizione per creare bozze. Google riceve i tuoi termini di ricerca, gli identificatori dei thread che chiedi e il testo delle bozze che crei. OpenMates non ha alcuna funzione per inviare posta. Il contenuto della posta restituito da una funzionalità diventa parte della tua chat e va al fornitore di IA che gestisce quella chat, senza sostituzione con segnaposto."
+              "text": "Il rilevamento avanzato del testo usa Redact di Desert Ant Labs ed è abilitato per impostazione predefinita. L'inferenza sul testo viene eseguita in locale nel tuo browser. OpenMates ospita il modello approvato e le risorse di runtime; gli utenti web non devono scaricarli da Hugging Face. Disattivare il rilevamento avanzato nelle impostazioni sulla privacy interrompe l'uso di Redact e le sue richieste di licenza, mantenendo disponibile il rilevatore di testo di base completo.\n\nRedact richiede richieste di licenza e di attivazione dell'SDK inviate direttamente dal tuo browser a Desert Ant Labs. Queste richieste includono un UUID di installazione del browser usato per il conteggio di licenze/dispositivi, le versioni del modello e dell'SDK, la piattaforma, il nome host dell'applicazione e un token di licenza firmato. OpenMates controlla la persistenza locale dell'identificatore di installazione e lo usa solo come metadato di licenza. Il fornitore vede anche il tuo indirizzo IP, le intestazioni della richiesta del browser (incluso Origin) e i tempi della richiesta. Il testo analizzato, i risultati del rilevamento, le mappature dei segnaposto e l'ID del tuo account OpenMates non sono inclusi in queste richieste.\n\nDesert Ant Labs agisce come titolare del trattamento indipendente per questa telemetria di licenza ai sensi della propria licenza. Questa funzionalità non è anonima né completamente offline, e OpenMates non promette un particolare periodo di conservazione da parte del fornitore. Il rilevamento locale può non individuare dati personali. La protezione dei messaggi digitati non copre audio vocale, trascrizioni grezze, file caricati, immagini di riferimento, contenuti del calendario o input specifici del fornitore, salvo che una funzionalità lo indichi esplicitamente.\n\nNell'app Apple, Voz di Desert Ant Labs (basato su NVIDIA Parakeet, CC BY 4.0) trasforma la voce in testo sul tuo dispositivo ed è attivo per impostazione predefinita lì; audio e trascrizioni non vanno mai a Desert Ant Labs. I suoi file del modello (circa 340 MB) vengono scaricati una sola volta da Hugging Face, che vede il tuo indirizzo IP e i file richiesti; il download attende il Wi-Fi a meno che tu non consenta i dati mobili. Circa una volta al mese Voz invia a Desert Ant Labs un controllo della licenza con un ID di installazione del dispositivo sottoposto a hash, il nome e la versione del modello, la versione dell'SDK, la piattaforma e l'identificatore del bundle dell'app; non blocca mai la trascrizione offline. Attivare la trascrizione cloud nelle impostazioni sulla privacy interrompe l'uso di Voz."
             }
           },
-          "revolut_business": {
-            "heading": {
-              "text": "Revolut Business (lettura del conto)"
-            },
-            "description": {
-              "text": "Dopo aver collegato un conto Revolut Business, OpenMates legge i saldi e le transazioni del tuo conto tramite l'API di Revolut con accesso in sola lettura e un token di accesso di breve durata che hai autorizzato. Revolut riceve queste richieste di lettura. I dati del conto che restituisce diventano parte della tua chat e vanno al fornitore di IA che gestisce quella chat, senza sostituzione con segnaposto."
-            }
+          "license_link": {
+            "text": "Licenza di Desert Ant Labs (inclusa la telemetria di licenza)"
           }
         },
         "notifications": {
@@ -13514,6 +13686,12 @@
         }
       },
       "groq": {
+        "heading": {
+          "text": "3.12 Groq"
+        },
+        "description": {
+          "text": "Groq può generare domande di apprendimento e argomenti correlati per il pannello di Wikipedia quando il generatore principale non è disponibile. Riceve il testo dell'articolo pubblico selezionato, la lingua e il titolo, senza identificatori utente di OpenMates."
+        },
         "privacy_policy_link": {
           "text": "Informativa sulla Privacy di Groq"
         }
@@ -13575,6 +13753,12 @@
         },
         "stability_logs": {
           "text": "Log di stabilità: Per diagnosticare errori tecnici, vengono raccolti log della console del browser anonimizzati (messaggi di errore, stato dei componenti, eventi di connessione) dagli utenti autenticati e conservati per un massimo di 48 ore. Se si verifica un errore, il contesto circostante viene conservato per un massimo di 14 giorni. Non è incluso alcun contenuto di messaggi, titoli di chat, nomi, indirizzi email o altre informazioni personalmente identificabili. Per la correlazione dei log viene utilizzato un identificatore di sessione casuale (generato per scheda del browser, non collegato al tuo account). Puoi disattivarlo in qualsiasi momento in Impostazioni > Privacy > Log di stabilità."
+        },
+        "content_v2": {
+          "text": "Contenuti: messaggi di chat, prompt, allegati, promemoria, registrazioni vocali e trascrizioni, contenuti del calendario e immagini o video caricati necessari per fornire il servizio. I campi di chat strutturati sono in genere cifrati nel browser prima della sincronizzazione. I caricamenti e le registrazioni viaggiano verso il nostro backend su TLS e vengono cifrati prima dell'archiviazione duratura degli oggetti; non sono necessariamente cifrati lato client prima della trasmissione. Le chat anonime a uso gratuito restano sul dispositivo dell'utente fino alla registrazione e vengono caricate solo se promosse alla sincronizzazione dell'account."
+        },
+        "connected_accounts": {
+          "text": "Account collegati: se colleghi un account esterno, trattiamo il fornitore, gli ambiti concessi, il materiale di credenziali cifrato e i dati necessari per ogni azione autorizzata. Per Google Calendar ciò può includere nomi dei calendari, fusi orari, titoli, descrizioni, luoghi e date degli eventi, indirizzi e-mail dei partecipanti e ID degli eventi del fornitore."
         }
       },
       "data_retention": {
@@ -13604,6 +13788,12 @@
         },
         "user_data_backups": {
           "text": "**Backup dei dati utente:** 60 giorni tramite ciclo di vita S3; i backup contengono solo testo cifrato con la tua chiave"
+        },
+        "content_v2": {
+          "text": "Contenuti personali: conservati finché non li elimini o chiudi il tuo account, salvo che i file caricati o generati a pagamento interessati possono essere eliminati dopo ripetuti avvisi di archiviazione non pagata. Una risposta dell'assistente in sospeso, sigillata con una chiave pubblica del client per il ripristino offline, resta disponibile finché un client autorizzato non verifica e conferma il suo normale salvataggio cifrato lato client, oppure finché la chat o l'account correlati non vengono eliminati. La scadenza di un lease di nuovo tentativo o della cache di lavoro dell'IA da sola non rimuove quella copia sigillata in sospeso. Il contenuto conservato da un altro proprietario autorizzato o da un team resta disponibile a quel proprietario."
+        },
+        "deletion_markers_v1": {
+          "text": "Marcatori di eliminazione: per evitare che una sincronizzazione ritardata ripristini dati eliminati, OpenMates conserva marcatori privi di contenuto che contengono identificatori, riferimenti al proprietario o al team e gli orari di eliminazione. Questi marcatori non contengono contenuti eliminati e attualmente non scadono automaticamente, quindi possono restare dopo l'eliminazione del contenuto di una chat o di un account."
         },
         "payments_and_invoices_v2": {
           "text": "Payments, invoices and financial audit records: The current storage configuration retains these for up to 10 years. German retention duties depend on the record type: generally eight years for invoices and accounting vouchers, and ten years for accounting books and annual accounts, with the statutory period starting at the end of the relevant calendar year. Legal holds or ongoing tax proceedings can extend required retention."
@@ -13890,9 +14080,38 @@
             "text": "Se hai requisiti di privacy molto elevati, considera di ospitare OpenMates autonomamente e usare modelli IA locali o offline invece di fornitori IA terzi. Questo ti dà più controllo su infrastruttura, scelta dei modelli, log, backup ed esposizione ai fornitori. Richiede esperienza tecnica, manutenzione continua, amministrazione sicura del server e hardware sufficiente per inferenza IA locale utile. Il self-hosting non rende automaticamente tutto privato: devi comunque proteggere server, backup, segreti, accesso di rete, log e qualsiasi fornitore esterno che abiliti."
           }
         },
+        "third_party_providers_v2": {
+          "question": {
+            "text": "I fornitori terzi ricevono i miei contenuti?"
+          },
+          "answer": {
+            "text": "Sì: quando scegli un modello o usi una funzionalità basata su un fornitore, i contenuti necessari per quella richiesta possono essere inviati al fornitore. I messaggi di chat digitati idonei usano la sostituzione con segnaposto lato client per i dati personali e i segreti riconosciuti. Tutto ciò che non viene rilevato può essere inviato così come è stato digitato, e la protezione non copre registrazioni vocali, trascrizioni grezze, file caricati, immagini di riferimento, contenuti del calendario o input strutturati delle funzionalità, salvo che una funzionalità lo indichi esplicitamente. Il rilevamento avanzato del testo usa Redact di Desert Ant Labs in locale, con metadati di licenza limitati inviati direttamente al fornitore, come descritto di seguito."
+          }
+        },
+        "voice_recordings": {
+          "question": {
+            "text": "Cosa succede quando registro l'audio?"
+          },
+          "answer": {
+            "text": "L'audio viaggia su TLS attraverso il backend di OpenMates ospitato da Hetzner e viene inviato a Mistral per la trascrizione. L'audio in tempo reale viene trasmesso in streaming; le registrazioni caricate vengono cifrate dal nostro servizio di caricamento prima dell'archiviazione duratura e decifrate solo nella memoria del server per la trascrizione. La trascrizione grezza viene poi inviata a Google Gemini, oppure a Inception Mercury quando quel percorso di correzione è abilitato, per correggere errori di trascrizione evidenti e creare un titolo. L'audio e le trascrizioni grezze non ricevono la sostituzione con segnaposto usata per i messaggi di chat digitati idonei. OpenMates archivia registrazioni e trascrizioni come contenuto cifrato dell'account, ma Mistral, Google o Inception possono conservare i dati delle richieste API secondo le proprie politiche. Nell'app Apple, la dettatura viene trascritta per impostazione predefinita sul tuo dispositivo con Voz di Desert Ant Labs; audio e trascrizione non vengono inviati per la trascrizione o la correzione e non vengono addebitati crediti. Il percorso server descritto sopra viene usato finché il modello vocale non è stato scaricato, per le lingue che non copre, o quando attivi la trascrizione cloud nelle impostazioni sulla privacy."
+          }
+        },
         "voice_calls": {
+          "question": {
+            "text": "Cosa succede durante una chiamata vocale?"
+          },
           "answer": {
             "text": "Durante una chiamata vocale, l'audio del microfono viaggia su TLS attraverso OpenMates fino a Mistral Voxtral per la trascrizione in tempo reale. L'audio grezzo del microfono non riceve la sostituzione dei dati personali con segnaposto. Le trascrizioni completate dell'utente e il testo inviato entrano nella normale pipeline di chat cifrata di OpenMates, comprese le protezioni della privacy del testo applicabili, l'instradamento IA automatico, le funzionalità e le autorizzazioni. Quando la voce veloce è attiva, Inception Mercury o il suo ripiego Anthropic Claude Haiku può ricevere una trascrizione provvisoria e istruzioni per redigere una breve apertura. Una bozza basata su parole che cambiano viene scartata. Il fornitore vocale che pronuncia le risposte, AssemblyAI o ElevenLabs v4 Turbo (uno è selezionato, l'altro è il ripiego), riceve il testo pronunciabile delle risposte dell'assistente e le impostazioni vocali selezionate per generare le risposte parlate; su questo percorso non riceve l'audio del microfono. I messaggi dell'utente e i messaggi ricchi dell'assistente sono cifrati prima della sincronizzazione o della memorizzazione durevoli. L'audio generato della chiamata viene trasmesso in modo transitorio e non è salvato come risorsa audio di OpenMates; le chiamate vocali non salvano una registrazione del microfono. OpenMates non conserva in modo durevole in chiaro l'audio delle chiamate né le trascrizioni. Mistral, AssemblyAI, ElevenLabs, Inception e i fornitori di IA selezionati dall'instradamento normale possono conservare i dati delle richieste API secondo le proprie politiche. Nell'app Apple, la tua parte della chiamata viene trascritta per impostazione predefinita sul tuo dispositivo con Voz di Desert Ant Labs; l'audio del microfono non viene inviato a OpenMates né a Mistral, nella chiamata entra solo il testo risultante e non vengono addebitati crediti di trascrizione. Il percorso del server viene usato finché il modello vocale non è scaricato, per le lingue che non copre o quando attivi la trascrizione nel cloud nelle impostazioni della privacy. Mentre parli, le parole che hai detto finora (e la frase precedente, quando si valuta una correzione) vengono inviate come testo grezzo, senza sostituzione con segnaposto, a TypeSafe Jev per decidere se hai finito, se vuoi che l'assistente aspetti o se gli chiedi di ripetere; lo stesso testo può anche essere inviato in parallelo tramite OpenRouter, che lo inoltra a TypeSafe Jev."
+          }
+        },
+        "storage_protection_v2": {
+          "answer": {
+            "text": "Le chat salvate, la cronologia degli artefatti, le impostazioni e le memorie sono archiviate come testo cifrato. PostgreSQL ne conserva i record; questi record sono cifrati per i client autorizzati. I file caricati e le registrazioni sono conservati separatamente come oggetti cifrati in S3. Una cache di contesto IA separata e di breve durata è cifrata con chiavi Vault lato server e può essere letta dai server di OpenMates mentre elaborano la tua richiesta. Una risposta dell'assistente in sospeso, sigillata con una chiave pubblica del client per il ripristino offline, resta disponibile finché un client autorizzato non verifica e conferma il suo normale salvataggio cifrato lato client, oppure finché la chat o l'account correlati non vengono eliminati. Le risposte sigillate di grandi dimensioni possono essere archiviate nell'archiviazione di oggetti S3 regionale. La scadenza di un lease di nuovo tentativo o della cache di lavoro dell'IA da sola non rimuove la copia sigillata in sospeso. Senza un client autorizzato, il server non può ricostruire il contesto IA leggibile mancante dalla cronologia cifrata lato client."
+          }
+        },
+        "deletion_v2": {
+          "answer": {
+            "text": "Quando elimini una chat o il tuo account, OpenMates rimuove i record sotto l'autorità di quell'eliminazione e pianifica la rimozione degli oggetti S3 non condivisi nelle regioni configurate. Copie regionali cifrate possono restare mentre si completa l'eliminazione fisica verificata. La distruzione della chiave dell'account rende inoltre illeggibile il contenuto rimanente cifrato con quella chiave. Il contenuto conservato da un altro proprietario autorizzato o da un team non viene cancellato dall'eliminazione dell'account di un membro. Fatture, registri dei pagamenti, log di audit e dati detenuti dai fornitori possono restare per i periodi descritti di seguito. Possono inoltre restare marcatori di eliminazione privi di contenuto, come descritto nella sezione sulla conservazione."
           }
         },
         "deletion_v3": {
@@ -14075,6 +14294,22 @@
           "description": {
             "text": "OpenMates è open source. Ogni promessa sopra riportata è supportata da codice che puoi leggere, test che puoi eseguire e documenti di architettura che puoi verificare nel nostro repository pubblico. Il nostro registro delle promesse sulla privacy collega ogni affermazione ai file esatti che la applicano."
           }
+        },
+        "client_side_chat_encryption_v2": {
+          "heading": {
+            "text": "I dati di chat strutturati sono cifrati prima della sincronizzazione"
+          },
+          "description": {
+            "text": "I dati di chat strutturati, le impostazioni e le memorie sono cifrati nel tuo browser con AES-256-GCM prima della sincronizzazione, e il server archivia testo cifrato su disco, nelle cache e nei backup. I file caricati e le registrazioni, invece, viaggiano verso il nostro backend su TLS e sono cifrati dal servizio di caricamento prima dell'archiviazione duratura. Questa non è crittografia end-to-end; le attività lato server decifrano in modo transitorio in memoria i contenuti pertinenti quando necessario per fornire una funzionalità richiesta."
+          }
+        },
+        "pii_placeholder_substitution_v2": {
+          "heading": {
+            "text": "I dati personali riconosciuti vengono sostituiti nelle chat digitate idonee"
+          },
+          "description": {
+            "text": "Prima che un messaggio di chat digitato idoneo venga inviato a un fornitore di IA, il tuo browser rileva le categorie supportate di dati personali e segreti e sostituisce i valori riconosciuti con segnaposto. La mappa di sostituzione è cifrata con la chiave della tua chat. Il rilevamento può non individuare dei dati, e questa protezione non copre audio vocale, trascrizioni grezze, file caricati, immagini di riferimento, contenuti di account collegati o input strutturati delle funzionalità, salvo che una funzionalità lo indichi esplicitamente."
+          }
         }
       },
       "limitations_of_erasure": {
@@ -14133,6 +14368,14 @@
             "text": "I backup in testo cifrato delle tue esportazioni di dati risiedono in S3 per 60 giorni tramite una regola del ciclo di vita, in modo che tu possa recuperare un'esportazione in caso di smarrimento del dispositivo. Poiché abbiamo distrutto la tua chiave di crittografia quando hai cancellato l'account, non possiamo decifrare nemmeno questi backup — sono a tutti gli effetti testo cifrato inerte fino alla loro scadenza."
           }
         },
+        "third_party_ai_logs_v2": {
+          "heading": {
+            "text": "Log conservati da fornitori di IA terzi"
+          },
+          "description": {
+            "text": "I fornitori di IA conservano i log delle richieste secondo le proprie politiche, indipendentemente da OpenMates, e non possiamo eliminare dati dai loro sistemi. La conservazione dipende dal fornitore; ad esempio, Mistral dichiara 30 giorni a rotazione per l'input e l'output ordinari dell'API, salvo che sia attiva la conservazione zero dei dati, mentre l'attuale documentazione di Google sul monitoraggio degli abusi di Gemini indica 55 giorni per prompt, contesto e output registrati. La chat digitata idonea usa la sostituzione con segnaposto lato client, che riduce l'esposizione ma può non individuare dei dati e non copre audio vocale, trascrizioni grezze, file caricati o di riferimento, contenuti di account collegati o input strutturati delle funzionalità, salvo che una funzionalità lo indichi esplicitamente."
+          }
+        },
         "intro_v2": {
           "text": "When you delete your account, we destroy its account-controlled encryption keys and remove records under that deletion's authority. Shared content retained by another authorized owner or Team can remain. Some records held under separate legal authority or outside our immediate control may also remain:"
         },
@@ -14176,6 +14419,9 @@
         "status_limited_use": {
           "text": "Possono essere utilizzati derivati anonimizzati"
         }
+      },
+      "provider_link_label_v2": {
+        "text": "Informazioni sulla privacy o legali del fornitore"
       }
     },
     "terms": {

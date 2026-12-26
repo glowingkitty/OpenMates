@@ -12844,6 +12844,14 @@
             "description": {
               "text": "Vi använder api.video (EU-företag, Frankrike) för att vara värd för och strömma produktdemo- och funktionsgenomgångsvideor som visas på vår webbplats och webbapp. När du tittar på ett videoklipp behandlas din IP-adress och grundläggande visningsdata av api.video. Inga användarkonto-identifierare delas."
             }
+          },
+          "hetzner_v2": {
+            "heading": {
+              "text": "Hetzner"
+            },
+            "description": {
+              "text": "Vi kör backendtjänster, databaser, cacheminnen, S3-kompatibel objektlagring, säkerhetskopior och vår egenhostade OpenObserve-plattform på Hetzners infrastruktur i EU. Hetzner behandlar TLS-krypterad tjänstetrafik och lagrar chiffertext. Uppladdningar och inspelningar passerar också dess infrastruktur innan vår uppladdningstjänst krypterar dem för varaktig lagring. Kryptering minskar vad Hetzner kan läsa i vila men tar inte bort Hetzners roll som infrastrukturbiträde."
+            }
           }
         },
         "status_page": {
@@ -12915,6 +12923,9 @@
             },
             "description": {
               "text": "OpenMates skickar i första hand begränsade beslutsförfrågningar direkt till TypeSafe Jev på tjänster som drivs i USA. Jev får begränsad senaste chattkontext och metadata om kandidater för att fatta interna beslut om routning, modellnivå, färdigheter, fokusläge, språk och säkerhet. Jev kontrollerar också extern text och utvalda importerade chattmeddelanden med avseende på prompt injection. Vid säkerhetskontroller kan Jev få begärd uppläsningstext och standardröstinställningar, prompter för granskning av media med namngivna personer, förberedda referensbilder eller genererade bilder och deras prompter, eller exakta källbelagda länkar och relevant svarstext. Vid diktering i ett textfält enbart för text kontrollerar TypeSafe korta delar av transkriptet för nödvändiga korrigeringar. Det tar emot det råa transkriptet, som kan innehålla personuppgifter, och det upptäckta språket om det finns, utan ljudet och utan OpenMates användaridentifierare. Dikteringskontrollen använder TypeSafe direkt. För valfri relevansrankning av sökresultat tar det emot de angivna relevanskriterierna, sökparametrarna och minimerade kandidatdata från sökningar i öppna källor som stöds. För valfri visuell matchning vid shopping, endast när referensbilder anges, tar TypeSafe emot upp till tre behöriga referensbilder som användaren laddat upp eller assistenten genererat samt ett begränsat antal offentliga produktfoton. Dessa bilder skalas ned till en maximal dimension på 336 pixlar och konverteras till JPEG utan metadata; synligt bildinnehåll kan fortfarande innehålla personuppgifter. Dessa interna beslutsförfrågningar innehåller inga OpenMates användaridentifierare. Jev returnerar typade beslut i stället för genererad chattext. När du anropar ai.decide tar TypeSafe emot tillstånd, instruktioner, kriterier och eventuellt inbäddat PNG/JPEG-bildinnehåll som du skickar; ta bara med det beslutet behöver. Råa API-indata och bildbytes skyddas inte av ersättning med platshållare som för skrivna meddelanden. OpenMates skapar ingen sparad chatt, embed eller lagrad uppladdning för dessa inbäddade beslut, men OpenMates tillfälliga behandling garanterar inte noll lagring hos TypeSafe. OpenRouter används endast som reserv för förfrågningar med enbart text när direkta autentiseringsuppgifter saknas, eller när direkt autentisering, överföring eller tillfälliga tjänstefel uppstår; det tar emot samma minimerade beslutsindata och vidarebefordrar dem till TypeSafe Jev. Bildförfrågningar faller aldrig tillbaka på OpenRouter. Under röstsamtal tar TypeSafe Jev också emot de ord du hittills har sagt, och meningen före dem när en korrigering bedöms, som rå transkripttext utan ersättning med platshållare, vilken kan innehålla personuppgifter. Jev använder dem för att avgöra om du har pratat klart, vill att assistenten väntar eller ber den upprepa. Samma text kan också skickas parallellt via OpenRouter, som vidarebefordrar den till TypeSafe Jev."
+            },
+            "data_handling": {
+              "text": "TypeSafe uppger att de inte tränar eller finjusterar modeller på inskickad indata. Deras [behandlingsvillkor]({data_processing_url}) beskriver lagring enligt behandlingsändamål och tillämplig lag, utan en fast maximal lagringstid. [Zero data retention]({legal_url}) erbjuds separat till företagskunder; OpenMates garanterar inte zero data retention på den vanliga TypeSafe-vägen. Ett åtagande att inte träna innebär inte omedelbar radering."
             }
           },
           "cerebras": {
@@ -12950,6 +12961,9 @@
             }
           },
           "groq": {
+            "heading": {
+              "text": "Groq (US)"
+            },
             "description": {
               "text": "Groq kan skapa inlärningsfrågor och relaterade ämnen för Wikipedia-panelen när den primära generatorn (Cerebras) inte är tillgänglig. Den tar emot text, språk och titel för den valda offentliga artikeln utan OpenMates-användaridentifierare."
             }
@@ -12986,12 +13000,55 @@
               "text": "Z.ai utvecklar GLM-modellerna. OpenMates skickar inga data till Z.ai: dessa modeller körs av Mistral, Hetzner, AWS Bedrock eller OpenRouter, som anges i denna policy, och endast den driftleverantören tar emot dina chattmeddelanden."
             }
           },
+          "description_v2": {
+            "text": "OpenMates dirigerar begäranden till dessa leverantörer beroende på vilken modell eller leverantörsdriven funktion du använder. Kvalificerade skrivna chattmeddelanden använder platshållarersättning på klientsidan. Inspelningar, råa transkript, uppladdade filer, referensbilder, innehåll från anslutna konton och strukturerad skill-indata omfattas inte, om inte en funktion uttryckligen anger något annat. Valbara modeller visar sin leverantör i AI-inställningarna."
+          },
           "mistral_v2": {
             "heading": {
               "text": "Mistral AI"
             },
             "description": {
               "text": "Mistral tar emot det aktuella uppläsningsbara segmentet av assistentens meddelande och utvalda röstinställningar när du väljer Läs upp, eller aktiverar talade svar utanför röstsamtal. Mistral behandlar lämpliga chattmeddelanden när den vanliga routningen väljer en Mistral-modell och behandlar röstljud i realtid eller uppladdat för transkribering, inklusive mikrofonljud under röstsamtal. Röstljud kan innehålla personlig eller känslig information och får ingen ersättning med platshållare som skrivna meddelanden. Färdiga samtalstranskript går in i det vanliga krypterade chattflödet med tillämpligt integritetsskydd för text; svar under samtal använder den vanliga AI-routningen och färdigheterna. Mistral uppger att vanliga API-indata och -utdata kan lagras i 30 rullande dagar för missbruksövervakning om inte noll datalagring är aktiverad; OpenMates lovar inte noll datalagring för den här vägen. Mistral är också värd för vissa öppna modeller från andra företag (som DeepSeek och GLM) och tar, när en av dem används, emot dina chattmeddelanden med igenkända personuppgifter som redan ersatts med platshållare på din enhet."
+            }
+          },
+          "openai_v2": {
+            "heading": {
+              "text": "OpenAI"
+            },
+            "description": {
+              "text": "OpenAI behandlar kvalificerade chattmeddelanden när du väljer en modell i GPT-familjen. Det tar också emot bildprompter, genereringsinställningar och eventuella referensbilder när du väljer GPT Image för generering eller redigering. Referensbilder omfattas inte av platshållarersättningen för skrivna meddelanden."
+            }
+          },
+          "google_gemini_v2": {
+            "heading": {
+              "text": "Google Gemini"
+            },
+            "description": {
+              "text": "Googles Gemini API behandlar kvalificerade chattmeddelanden när den normala dirigeringen väljer en Gemini-modell, inklusive vanliga textomgångar som skickas från röstsamtal. På Gemini-korrigeringsvägen för ljudinspelningar rättar Gemini råa rösttranskript från Mistral och skapar titlar, och kan behandla prompter, referensbilder, skärmbilder eller genererad kod för bildgenerering eller bildredigering, videogenerering med Gemini Omni och konvertering av skärmbilder till HTML. Råa inspelningstranskript får inte platshållarersättningen för skrivna meddelanden. Googles villkor för det betalda Gemini API anger att prompter och utdata inte används för att förbättra dess produkter, medan dess nuvarande dokumentation om missbruksövervakning anger att loggade prompter, kontext och utdata kan lagras i 55 dagar. För säkerhet vid bildgenerering kan Googles Decisions API ta emot den förberedda bilden och dess prompt när det primära beslutet inte är tillgängligt. För PDF-innehåll eller glossarieextrahering kan Gemini ta emot text från valda sidor."
+            }
+          },
+          "hetzner": {
+            "heading": {
+              "text": "Hetzner Inference (EU)"
+            },
+            "description": {
+              "text": "Endast när du väljer en Hetzner EU-modell tar Hetzner Online GmbH (Tyskland) emot den chattkontext, de verktygsdefinitioner och de verktygsresultat som behövs för att generera svaret. Hetzner uppger att modellerna körs på dess egen infrastruktur, att behandlingen sker uteslutande i EU och att innehållet i begäranden och svar varken lagras eller används för träning. Det behåller tekniska metadata som IP-adress, modell och antal tokens. Andra behandlingssteg, till exempel dirigering av begäranden och säkerhetskontroller, använder fortfarande de leverantörer som anges i denna policy."
+            }
+          },
+          "inception": {
+            "heading": {
+              "text": "Inception Mercury (US)"
+            },
+            "description": {
+              "text": "Inception tar emot text och kontext för valda Mercury-modellbegäranden samt råa rösttranskript och en språkledtråd när dess korrigerings- och titelgenereringsväg är aktiverad. Ljud skickas inte till Inception. Råa transkript får inte platshållarersättningen för skrivna meddelanden och kan innehålla känsliga data. Dess villkor tillåter träning på inskickat material om inte API Platform-kontot väljer bort det; kontoägaren bekräftade 2026-10-20 att detta är AV för OpenMates API-konto. Träning kan gälla om det aktiveras igen. Lagringen har inget fast offentligt maximum; zero retention garanteras inte."
+            }
+          },
+          "baseten": {
+            "heading": {
+              "text": "Baseten"
+            },
+            "description": {
+              "text": "Baseten tar emot modellindata, auktoriserad chattkontext, verktygsdefinitioner och -resultat samt stödda bilder när en begäran använder dess inferenstjänst. Relaterade underchattar delar en ogenomskinlig (opaque) cache-affinity-identifierare. Dess villkor förbjuder träning på kundinnehåll. Synkrona Model API:er dokumenterar zero retention av indata/utdata med tillfällig prefixcachelagring. Regioner för delade endpoints kan ändras; detta är inte en fast garanti för regional behandling."
             }
           }
         },
@@ -13154,6 +13211,14 @@
               "text": "För att hämta offentliga metadata för videor och kanaler skickar OpenMates deras identifierare till det officiella YouTube Data API. YouTube får dessa identifierare och vår servers nätverksinformation, utan någon OpenMates-användaridentifierare."
             }
           },
+          "media_ccc": {
+            "heading": {
+              "text": "media.ccc.de (videotexter)"
+            },
+            "description": {
+              "text": "När du begär ett transkript från media.ccc.de hämtar OpenMates publicerade undertexter från media.ccc.de och dess CDN-speglar för undertexter. Dessa tjänster tar emot föredragets publika slug, URL:en till den valda undertextfilen och vår servers nätverksinformation, utan din OpenMates-identifierare, chatttext, cookies eller klientens IP-adress."
+            }
+          },
           "nominatim": {
             "heading": {
               "text": "OpenStreetMap (platssökning och kartrutor)"
@@ -13262,6 +13327,118 @@
             }
           }
         },
+        "model_generation_v2": {
+          "heading": {
+            "text": "Sökning och generering av 3D-modeller"
+          },
+          "description": {
+            "text": "Dessa leverantörer används bara när du söker i den offentliga katalogen över 3D-modeller eller anropar en skill för generering av 3D-modeller."
+          }
+        },
+        "connected_services": {
+          "heading": {
+            "text": "Anslutna tjänster"
+          },
+          "description": {
+            "text": "Dessa leverantörer används bara efter att du har anslutit ett externt konto och auktoriserat åtkomst. OpenMates begär de scope som behövs för åtgärden och lagrar varaktigt autentiseringsmaterial krypterat."
+          },
+          "google_calendar": {
+            "heading": {
+              "text": "Google Calendar"
+            },
+            "description": {
+              "text": "När du har anslutit Google Calendar växlar OpenMates in OAuth-auktoriseringskoden och lagrar uppdaterings- eller åtkomsttokens krypterade. Auktoriserade åtgärder kan komma åt kalender-ID:n, namn, tidszoner, händelse-ID:n, titlar, beskrivningar, platser, datum och deltagarnas e-postadresser. OpenMates läser, skapar, uppdaterar eller raderar bara inom de scope och den åtgärd du auktoriserar."
+            }
+          },
+          "figma": {
+            "heading": {
+              "text": "Figma"
+            },
+            "description": {
+              "text": "När du har anslutit Figma växlar OpenMates in OAuth-auktoriseringskoden och lagrar uppdateringstoken krypterad på dina enheter. Ditt Figma-konto-ID, ditt användarnamn och din e-postadress används som kontoetikett. Auktoriserade åtgärder läser bara det Figma-filinnehåll du ber om, inom de läs-scope du auktoriserar. OpenMates redigerar aldrig dina Figma-filer."
+            }
+          },
+          "gmail": {
+            "heading": {
+              "text": "Gmail (Google)"
+            },
+            "description": {
+              "text": "Efter att du har anslutit Gmail använder OpenMates skrivskyddad åtkomst för att söka i och läsa de e-posttrådar du frågar efter, och skapa-åtkomst för att skapa utkast. Google tar emot dina söktermer, identifierarna för de trådar du frågar efter och texten i utkast som du skapar. OpenMates har ingen funktion för att skicka e-post. E-postinnehåll som en färdighet returnerar blir en del av din chatt och går till den AI-leverantör som hanterar chatten, utan att ersättas med platshållare."
+            }
+          },
+          "revolut_business": {
+            "heading": {
+              "text": "Revolut Business (läsning av konto)"
+            },
+            "description": {
+              "text": "Efter att du har anslutit ett Revolut Business-konto läser OpenMates dina kontosaldon och transaktioner via Revoluts API med skrivskyddad åtkomst och en kortlivad åtkomsttoken som du har godkänt. Revolut tar emot dessa läsförfrågningar. De kontodata som returneras blir en del av din chatt och går till den AI-leverantör som hanterar chatten, utan att ersättas med platshållare."
+            }
+          }
+        },
+        "business_data": {
+          "heading": {
+            "text": "Offentliga företagsdata"
+          },
+          "description": {
+            "text": "Dessa leverantörer används när du begär ekonomisk företagsinformation, uppslag om företagsägande eller varumärkessökningar."
+          },
+          "sec_edgar": {
+            "heading": {
+              "text": "SEC EDGAR"
+            },
+            "description": {
+              "text": "SEC tar emot det uttryckliga företagsnamnet, tickern eller CIK samt de inlämnings- eller periodfält som behövs för ett uppslag av ett börsnoterat företag. Begäranden skickas på serversidan utan OpenMates användaridentifierare."
+            }
+          },
+          "openregister": {
+            "heading": {
+              "text": "OpenRegister"
+            },
+            "description": {
+              "text": "OpenRegister tar emot det företagsnamn, registernummer eller personnamn som du ber om att få slå upp i det tyska handelsregistret. Begäranden skickas på serversidan utan OpenMates användaridentifierare; födelsedatum och privata adresser i svaret kasseras."
+            }
+          },
+          "companies_house": {
+            "heading": {
+              "text": "Companies House"
+            },
+            "description": {
+              "text": "Companies House tar emot det företagsnamn, företagsnummer eller befattningshavarnamn som du ber om att få slå upp i det brittiska företagsregistret. Begäranden skickas på serversidan utan OpenMates användaridentifierare; födelsedatum och adresser i svaret kasseras."
+            }
+          },
+          "recherche_entreprises": {
+            "heading": {
+              "text": "Annuaire des Entreprises"
+            },
+            "description": {
+              "text": "Den franska statens företagskatalog (Annuaire des Entreprises) tar emot det företagsnamn, SIREN eller personnamn som du ber om att få slå upp. Begäranden skickas på serversidan utan OpenMates användaridentifierare; födelseår och nationalitet i svaret kasseras."
+            }
+          }
+        },
+        "weather": {
+          "heading": {
+            "text": "Vädertjänster"
+          },
+          "description": {
+            "text": "En namngiven plats geokodas först av Open-Meteo. Prognoser för Tyskland använder därefter Bright Skys DWD-härledda data; prognoser på andra platser använder Open-Meteo. Dessa tjänster tar emot plats och prognosparametrar utan OpenMates användaridentifierare."
+          },
+          "open_meteo": {
+            "heading": {
+              "text": "Open-Meteo"
+            },
+            "description": {
+              "text": "Open-Meteo tar emot ett platsnamn och språk för geokodning samt koordinater, datumintervall, tidszon och begärda väderfält för globala prognoser utanför den Tysklandsspecifika vägen. Begäranden innehåller inga OpenMates användaridentifierare. Open-Meteo uppger att API-loggar kan innehålla koordinater och raderas efter 90 dagar."
+            }
+          },
+          "bright_sky": {
+            "heading": {
+              "text": "Bright Sky"
+            },
+            "description": {
+              "text": "Bright Sky tar emot koordinater, datumintervall, tidszon, radarradie och begärda väderfält för prognoser i Tyskland och regnradar med offentliga DWD-härledda data. Begäranden innehåller inga OpenMates användaridentifierare. Bright Sky publicerar ingen fristående integritetsinformation, så länken pekar på den officiella tjänstedokumentationen."
+            }
+          }
+        },
         "jobs": {
           "heading": {
             "text": "Tjänster för jobbsökning"
@@ -13278,22 +13455,17 @@
             }
           }
         },
-        "connected_services": {
-          "gmail": {
+        "local_privacy": {
+          "desert_ant_labs": {
             "heading": {
-              "text": "Gmail (Google)"
+              "text": "Lokalt textskydd — Redact från Desert Ant Labs (Nederländerna)"
             },
             "description": {
-              "text": "Efter att du har anslutit Gmail använder OpenMates skrivskyddad åtkomst för att söka i och läsa de e-posttrådar du frågar efter, och skapa-åtkomst för att skapa utkast. Google tar emot dina söktermer, identifierarna för de trådar du frågar efter och texten i utkast som du skapar. OpenMates har ingen funktion för att skicka e-post. E-postinnehåll som en färdighet returnerar blir en del av din chatt och går till den AI-leverantör som hanterar chatten, utan att ersättas med platshållare."
+              "text": "Förbättrad textdetektering använder Redact från Desert Ant Labs och är aktiverad som standard. Textinferensen körs lokalt i din webbläsare. OpenMates hostar den godkända modellen och körtidstillgångarna; webbanvändare behöver inte ladda ned dem från Hugging Face. Att stänga av förbättrad detektering i integritetsinställningarna stoppar användningen av Redact och dess licensbegäranden, medan den kompletta grundläggande textdetektorn fortfarande är tillgänglig.\n\nRedact kräver licens- och aktiveringsbegäranden för SDK direkt från din webbläsare till Desert Ant Labs. Dessa begäranden innehåller ett UUID för webbläsarinstallationen som används för licens-/enhetsräkning, modell- och SDK-versioner, plattform, applikationens värdnamn och en signerad licenstoken. OpenMates styr den lokala lagringen av installationsidentifieraren och använder den enbart som licensmetadata. Leverantören ser också din IP-adress, webbläsarens begärandehuvuden (inklusive Origin) och tidpunkten för begäran. Texten som skannas, detekteringsresultat, platshållarmappningar och ditt OpenMates-konto-ID ingår inte i dessa begäranden.\n\nDesert Ant Labs agerar som oberoende personuppgiftsansvarig för denna licenstelemetri enligt sin licens. Funktionen är inte anonym eller helt offline, och OpenMates lovar ingen särskild lagringstid hos leverantören. Lokal detektering kan missa personuppgifter. Skyddet för skrivna meddelanden gäller inte röstljud, råa transkript, uppladdade filer, referensbilder, kalenderinnehåll eller leverantörsspecifik indata, om inte en funktion uttryckligen anger något annat.\n\nI Apple-appen omvandlar Voz från Desert Ant Labs (baserat på NVIDIA Parakeet, CC BY 4.0) tal till text på din enhet och är aktiverat som standard där; ljud och transkript går aldrig till Desert Ant Labs. Dess modellfiler (cirka 340 MB) laddas ned en gång från Hugging Face, som ser din IP-adress och de begärda filerna; nedladdningen väntar på Wi-Fi om du inte tillåter mobildata. Ungefär en gång i månaden skickar Voz en licenskontroll till Desert Ant Labs med ett hashat installations-ID för enheten, modellens namn och version, SDK-versionen, plattformen och appens bundle-identifierare; den blockerar aldrig transkribering offline. Att slå på molntranskribering i integritetsinställningarna stoppar användningen av Voz."
             }
           },
-          "revolut_business": {
-            "heading": {
-              "text": "Revolut Business (läsning av konto)"
-            },
-            "description": {
-              "text": "Efter att du har anslutit ett Revolut Business-konto läser OpenMates dina kontosaldon och transaktioner via Revoluts API med skrivskyddad åtkomst och en kortlivad åtkomsttoken som du har godkänt. Revolut tar emot dessa läsförfrågningar. De kontodata som returneras blir en del av din chatt och går till den AI-leverantör som hanterar chatten, utan att ersättas med platshållare."
-            }
+          "license_link": {
+            "text": "Desert Ant Labs licens (inklusive licenstelemetri)"
           }
         },
         "notifications": {
@@ -13487,6 +13659,12 @@
         }
       },
       "groq": {
+        "heading": {
+          "text": "3.12 Groq"
+        },
+        "description": {
+          "text": "Groq kan generera inlärningsfrågor och relaterade ämnen för Wikipedia-panelen när den primära generatorn inte är tillgänglig. Groq tar emot den valda texten från den offentliga artikeln, språket och titeln utan OpenMates användaridentifierare."
+        },
         "privacy_policy_link": {
           "text": "Groqs integritetspolicy"
         }
@@ -13548,6 +13726,12 @@
         },
         "stability_logs": {
           "text": "Stabilitetsloggar: För att diagnostisera tekniska fel samlas anonymiserade webbläsarkonsolloggar (felmeddelanden, komponentstatus, anslutningshändelser) in från autentiserade användare och lagras i upp till 48 timmar. Om ett fel inträffar behålls omgivande kontext i upp till 14 dagar. Inget meddelandeinnehåll, chatttitlar, namn, e-postadresser eller annan personligt identifierbar information inkluderas. En slumpmässig sessionsidentifierare (genererad per webbläsarflik, inte kopplad till ditt konto) används för loggkorrelation. Du kan inaktivera detta när som helst under Inställningar > Integritet > Stabilitetsloggar."
+        },
+        "content_v2": {
+          "text": "Innehåll: chattmeddelanden, prompter, bilagor, påminnelser, röstinspelningar och transkript, kalenderinnehåll samt uppladdade bilder eller videor som behövs för att tillhandahålla tjänsten. Strukturerade chattfält krypteras i allmänhet i webbläsaren före synkronisering. Uppladdningar och inspelningar färdas till vår backend över TLS och krypteras före varaktig objektlagring; de är inte nödvändigtvis krypterade på klientsidan före överföringen. Anonyma chattar med gratisanvändning stannar på användarens enhet till registrering och laddas bara upp om de flyttas över till kontosynkronisering."
+        },
+        "connected_accounts": {
+          "text": "Anslutna konton: Om du ansluter ett externt konto behandlar vi leverantören, beviljade scope, krypterat autentiseringsmaterial och de data som behövs för varje auktoriserad åtgärd. För Google Calendar kan det omfatta kalendernamn, tidszoner, händelsetitlar, beskrivningar, platser, datum, deltagarnas e-postadresser och leverantörens händelse-ID:n."
         }
       },
       "data_retention": {
@@ -13577,6 +13761,12 @@
         },
         "user_data_backups": {
           "text": "**Säkerhetskopior av användardata:** 60 dagar via S3-livscykel; säkerhetskopior innehåller endast chiffertext krypterad med din egen nyckel"
+        },
+        "content_v2": {
+          "text": "Personligt innehåll: Lagras tills du raderar det eller stänger ditt konto, förutom att berörda debiterbara uppladdade eller genererade filer kan raderas efter upprepade aviseringar om obetald lagring. Ett väntande assistentsvar som är förseglat med en klients publika nyckel för återställning offline förblir tillgängligt tills en auktoriserad klient verifierar och bekräftar dess vanliga klientkrypterade lagring, eller tills den relaterade chatten eller kontot raderas. Enbart att ett återförsöks-lease eller AI-arbetscacheminnet löper ut tar inte bort den väntande förseglade kopian. Innehåll som behålls av en annan auktoriserad ägare eller ett annat Team förblir tillgängligt för den ägaren."
+        },
+        "deletion_markers_v1": {
+          "text": "Raderingsmarkörer: För att förhindra att fördröjd synkronisering återställer raderade data behåller OpenMates innehållsfria markörer som innehåller identifierare, ägar- eller Team-referenser och raderingstider. Dessa markörer innehåller inget raderat innehåll och löper för närvarande inte ut automatiskt, så de kan finnas kvar efter att chattinnehåll eller ett konto har raderats."
         },
         "payments_and_invoices_v2": {
           "text": "Payments, invoices and financial audit records: The current storage configuration retains these for up to 10 years. German retention duties depend on the record type: generally eight years for invoices and accounting vouchers, and ten years for accounting books and annual accounts, with the statutory period starting at the end of the relevant calendar year. Legal holds or ongoing tax proceedings can extend required retention."
@@ -13863,9 +14053,38 @@
             "text": "Om du har mycket höga integritetskrav kan du överväga att självhosta OpenMates och använda lokala eller offline AI-modeller i stället för tredjepartsleverantörer. Det ger mer kontroll över infrastruktur, modellval, loggar, backuper och leverantörsexponering. Det kräver teknisk erfarenhet, löpande underhåll, säker serveradministration och tillräcklig hårdvara för användbar lokal AI-inferens. Självhostning gör inte automatiskt allt privat: du måste fortfarande säkra servern, backuper, hemligheter, nätverksåtkomst, loggar och alla externa leverantörer du aktiverar."
           }
         },
+        "third_party_providers_v2": {
+          "question": {
+            "text": "Får tredjepartsleverantörer mitt innehåll?"
+          },
+          "answer": {
+            "text": "Ja. När du väljer en modell eller använder en funktion som drivs av en leverantör kan det innehåll som behövs för begäran skickas till leverantören. Kvalificerade skrivna chattmeddelanden använder platshållarersättning på klientsidan för igenkända personuppgifter och hemligheter. Allt som inte upptäcks kan skickas som det skrevs, och skyddet gäller inte röstinspelningar, råa transkript, uppladdade filer, referensbilder, kalenderinnehåll eller strukturerad skill-indata, om inte en funktion uttryckligen anger något annat. Förbättrad textdetektering använder Redact från Desert Ant Labs lokalt, med begränsade licensmetadata som skickas direkt till leverantören enligt beskrivningen nedan."
+          }
+        },
+        "voice_recordings": {
+          "question": {
+            "text": "Vad händer när jag spelar in ljud?"
+          },
+          "answer": {
+            "text": "Ljudet färdas över TLS genom OpenMates backend som körs hos Hetzner och skickas till Mistral för transkribering. Realtidsljud strömmas; uppladdade inspelningar krypteras av vår uppladdningstjänst före varaktig lagring och dekrypteras bara i serverns minne för transkribering. Det råa transkriptet skickas sedan till Google Gemini, eller Inception Mercury när den korrigeringsvägen är aktiverad, för att rätta uppenbara transkriberingsfel och skapa en titel. Ljud och råa transkript får inte den platshållarersättning som används för kvalificerade skrivna chattmeddelanden. OpenMates lagrar inspelningar och transkript som krypterat kontoinnehåll, men Mistral, Google eller Inception kan behålla API-begärandedata enligt sina egna policyer. I Apple-appen transkriberas dikteringen som standard på din enhet med Voz från Desert Ant Labs; ljud och transkript skickas inte för transkribering eller korrigering och inga krediter debiteras. Serverflödet ovan används tills talmodellen har laddats ned, för språk som den inte täcker, eller när du slår på molntranskribering i integritetsinställningarna."
+          }
+        },
         "voice_calls": {
+          "question": {
+            "text": "Vad händer under ett röstsamtal?"
+          },
           "answer": {
             "text": "Under ett röstsamtal skickas mikrofonljud via TLS genom OpenMates till Mistral Voxtral för transkribering i realtid. Rått mikrofonljud får ingen ersättning av personuppgifter med platshållare. Färdiga användartranskript och inskickad text går in i OpenMates vanliga krypterade chattflöde, inklusive tillämpligt integritetsskydd för text, automatisk AI-routning, färdigheter och behörigheter. När snabb röst är aktiverad kan Inception Mercury eller dess reserv Anthropic Claude Haiku ta emot ett preliminärt transkript och instruktioner för att skriva en kort inledning. Ett utkast som bygger på ord som ändras kasseras. Talleverantören som läser upp svaren, AssemblyAI eller ElevenLabs v4 Turbo (en väljs, den andra är reserv), tar emot uppläsbar svarstext från assistenten och utvalda röstinställningar för att skapa talade svar; den tar inte emot mikrofonljud på den här vägen. Användarmeddelanden och rika assistentmeddelanden krypteras före varaktig synkronisering eller lagring. Skapat samtalsljud strömmas tillfälligt och sparas inte som en OpenMates-ljudtillgång; röstsamtal sparar ingen mikrofoninspelning. OpenMates sparar inte samtalsljud eller transkript varaktigt i klartext. Mistral, AssemblyAI, ElevenLabs, Inception och de AI-leverantörer som väljs genom den vanliga routningen kan behålla API-förfrågningsdata enligt sina egna policyer. I Apple-appen transkriberas din sida av samtalet som standard på din enhet med Voz från Desert Ant Labs; mikrofonljud skickas inte till OpenMates eller Mistral, bara den resulterande texten går in i samtalet och inga transkriberingskrediter debiteras. Servervägen används tills talmodellen har laddats ned, för språk som den inte täcker, eller när du slår på transkribering i molnet i integritetsinställningarna. Medan du talar skickas orden du har sagt hittills (och meningen före, när en rättelse bedöms) som råtext, utan ersättning med platshållare, till TypeSafe Jev för att avgöra om du är klar, vill att assistenten ska vänta eller ber den upprepa; samma text kan också skickas parallellt via OpenRouter, som vidarebefordrar den till TypeSafe Jev."
+          }
+        },
+        "storage_protection_v2": {
+          "answer": {
+            "text": "Sparade chattar, artefakthistorik, inställningar och minnen lagras som chiffertext. PostgreSQL håller deras poster; dessa poster är krypterade för auktoriserade klienter. Uppladdade filer och inspelningar lagras separat som krypterade objekt i S3. Ett separat, kortlivat AI-kontextcacheminne krypteras med Vault-nycklar på serversidan och kan läsas av OpenMates servrar medan de behandlar din begäran. Ett väntande assistentsvar som är förseglat med en klients publika nyckel för återställning offline förblir tillgängligt tills en auktoriserad klient verifierar och bekräftar dess vanliga klientkrypterade lagring, eller tills den relaterade chatten eller kontot raderas. Stora förseglade svar kan lagras i regional S3-objektlagring. Enbart att ett återförsöks-lease eller AI-arbetscacheminnet löper ut tar inte bort den väntande förseglade kopian. Servern kan inte återskapa saknat läsbart AI-kontext från klientkrypterad historik utan en auktoriserad klient."
+          }
+        },
+        "deletion_v2": {
+          "answer": {
+            "text": "När du raderar en chatt eller ditt konto tar OpenMates bort poster under den raderingens behörighet och schemalägger borttagning av ej delade S3-objekt i de konfigurerade regionerna. Krypterade regionala kopior kan finnas kvar medan verifierad fysisk radering slutförs. Förstörelse av kontonyckeln gör också återstående innehåll som är krypterat med den kontonyckeln oläsligt. Innehåll som behålls av en annan auktoriserad ägare eller ett annat Team raderas inte av en enskild medlems kontoradering. Fakturor, betalningsposter, granskningsloggar och data som lagras av leverantörer kan finnas kvar under de perioder som beskrivs nedan. Innehållsfria raderingsmarkörer kan också finnas kvar enligt beskrivningen i avsnittet om lagring."
           }
         },
         "deletion_v3": {
@@ -14048,6 +14267,22 @@
           "description": {
             "text": "OpenMates är open source. Varje löfte ovan stöds av kod du kan läsa, tester du kan köra och arkitekturdokument du kan granska i vårt offentliga arkiv. Vårt register över integritetslöften länkar varje påstående till de exakta filerna som upprätthåller det."
           }
+        },
+        "client_side_chat_encryption_v2": {
+          "heading": {
+            "text": "Strukturerad chattdata krypteras före synkronisering"
+          },
+          "description": {
+            "text": "Strukturerad chattdata, inställningar och minnen krypteras i din webbläsare med AES-256-GCM före synkronisering, och servern lagrar chiffertext på disk, i cacheminnen och i säkerhetskopior. Uppladdade filer och inspelningar färdas i stället till vår backend över TLS och krypteras av uppladdningstjänsten före varaktig lagring. Detta är inte totalsträckskryptering; uppgifter på serversidan dekrypterar relevant innehåll tillfälligt i minnet när det behövs för att tillhandahålla en begärd funktion."
+          }
+        },
+        "pii_placeholder_substitution_v2": {
+          "heading": {
+            "text": "Igenkända personuppgifter ersätts i kvalificerade skrivna chattar"
+          },
+          "description": {
+            "text": "Innan ett kvalificerat skrivet chattmeddelande skickas till en AI-leverantör upptäcker din webbläsare stödda kategorier av personuppgifter och hemligheter och ersätter igenkända värden med platshållare. Ersättningskartan krypteras med din chattnyckel. Detekteringen kan missa data, och detta skydd gäller inte röstljud, råa transkript, uppladdade filer, referensbilder, innehåll från anslutna konton eller strukturerad skill-indata, om inte en funktion uttryckligen anger något annat."
+          }
         }
       },
       "limitations_of_erasure": {
@@ -14106,6 +14341,14 @@
             "text": "Krypterade säkerhetskopior av dina egna dataexporter sparas i S3 i 60 dagar via en livscykelregel, så att du kan återställa en export om din enhet försvinner. Eftersom vi förstörde din krypteringsnyckel när du raderade ditt konto kan vi inte heller dekryptera dessa säkerhetskopior – de är i praktiken obrukbar chiffertext tills de löper ut."
           }
         },
+        "third_party_ai_logs_v2": {
+          "heading": {
+            "text": "Loggar som lagras av tredjeparts AI-leverantörer"
+          },
+          "description": {
+            "text": "AI-leverantörer lagrar begärandeloggar enligt sina egna policyer, oberoende av OpenMates, och vi kan inte radera data från deras system. Lagringstiden är leverantörsspecifik; till exempel anger Mistral 30 rullande dagar för vanlig API-indata och -utdata om inte zero-data retention är aktivt, medan Googles nuvarande dokumentation om missbruksövervakning för Gemini anger 55 dagar för loggade prompter, kontext och utdata. Kvalificerade skrivna chattar använder platshållarersättning på klientsidan, vilket minskar exponeringen men kan missa data och inte gäller röstljud, råa transkript, uppladdade filer eller referensfiler, innehåll från anslutna konton eller strukturerad skill-indata, om inte en funktion uttryckligen anger något annat."
+          }
+        },
         "intro_v2": {
           "text": "When you delete your account, we destroy its account-controlled encryption keys and remove records under that deletion's authority. Shared content retained by another authorized owner or Team can remain. Some records held under separate legal authority or outside our immediate control may also remain:"
         },
@@ -14149,6 +14392,9 @@
         "status_limited_use": {
           "text": "Anonymiserade derivat kan användas"
         }
+      },
+      "provider_link_label_v2": {
+        "text": "Leverantörens integritets- eller juridiska information"
       }
     },
     "terms": {

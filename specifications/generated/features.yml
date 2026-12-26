@@ -25680,7 +25680,7 @@ features:
       - frontend/packages/ui/src/legal/__tests__/recoveryPrivacyCopy.test.ts
       - frontend/packages/ui/src/services/__tests__/chatSyncServiceHandlersAI.test.ts
       - frontend/packages/ui/src/services/__tests__/embedSendersReceipts.test.ts
-      unit_test_files: 31
+      unit_test_files: 32
     apple:
       status: partial
       source: tests

@@ -12844,6 +12844,14 @@
             "description": {
               "text": "Web sitemizde ve web uygulamamızda gösterilen ürün demo ve özellik tanıtım videolarını barındırmak ve yayın yapmak için api.video (AB şirketi, Fransa) kullanıyoruz. Bir video izlediğinde, IP adresin ve temel izleme verilerin api.video tarafından işlenir. Kullanıcı hesabı tanımlayıcıları paylaşılmaz."
             }
+          },
+          "hetzner_v2": {
+            "heading": {
+              "text": "Hetzner"
+            },
+            "description": {
+              "text": "Arka uç hizmetlerini, veritabanlarını, önbellekleri, S3 uyumlu nesne depolamayı, yedekleri ve kendi barındırdığımız OpenObserve platformunu AB'deki Hetzner altyapısında barındırıyoruz. Hetzner, TLS ile şifrelenmiş hizmet trafiğini işler ve şifreli metin saklar. Yüklemeler ve kayıtlar, yükleme hizmetimiz bunları kalıcı depolama için şifrelemeden önce de altyapısından geçer. Şifreleme, Hetzner'in beklemedeki veride okuyabileceği şeyleri azaltır ancak Hetzner'in bir altyapı veri işleyicisi olma rolünü ortadan kaldırmaz."
+            }
           }
         },
         "status_page": {
@@ -12915,6 +12923,9 @@
             },
             "description": {
               "text": "OpenMates, sınırlı karar isteklerini öncelikle ABD'de barındırılan hizmetlerde doğrudan TypeSafe Jev'e gönderir. Jev; dahili yönlendirme, model katmanı, beceri, odak modu, dil ve güvenlik kararlarını vermek için sınırlı miktarda yakın tarihli sohbet bağlamını ve aday meta verilerini alır. Ayrıca harici metinleri ve seçilmiş içe aktarılan sohbet mesajlarını istem enjeksiyonu açısından denetler. Güvenlik denetimleri için Jev; istenen konuşma metnini ve hazır ses ayarlarını, adı geçen kişilere ilişkin medya incelemesi için istemleri, hazırlanmış referans veya üretilmiş görselleri ve bunların istemlerini ya da kaynaklara dayalı tam bağlantıları ve ilgili yanıt metnini alabilir. Yalnızca metin içeren mesaj yazma alanında dikte için TypeSafe, gerekli düzeltmeler açısından kısa döküm parçalarını denetler. Kişisel veriler içerebilen ham dökümü ve varsa algılanan dili alır; ses kaydını veya OpenMates kullanıcı tanımlayıcılarını almaz. Dikte denetimi doğrudan TypeSafe'i kullanır. İsteğe bağlı arama ilgi sıralaması için, desteklenen herkese açık aramalardan belirtilen ilgi ölçütlerini, arama parametrelerini ve en aza indirilmiş aday verilerini alır. İsteğe bağlı alışveriş görsel eşleştirmesi için, yalnızca referans görselleri sağlandığında, TypeSafe kullanıcı tarafından yüklenen veya asistan tarafından üretilen, yetkilendirilmiş en fazla üç referans görseli ve sınırlı sayıda herkese açık ürün fotoğrafı alır. Bu görseller en fazla 336 piksel boyutuna küçültülür ve meta verileri kaldırılarak JPEG'e dönüştürülür; görünür görsel içeriği yine de kişisel veriler içerebilir. Bu dahili karar istekleri OpenMates kullanıcı tanımlayıcılarını içermez. Jev, üretilmiş sohbet metni yerine türlendirilmiş kararlar döndürür. ai.decide çağırdığında TypeSafe; sağladığın durumu, talimatları, ölçütleri ve satır içi gönderdiğin PNG/JPEG görsel içeriğini alır; yalnızca karar için gerekenleri ekle. Ham API girdileri ve görsel baytları, yazılan mesajlardaki yer tutucu ile değiştirme ile korunmaz. OpenMates bu satır içi kararlar için kaydedilmiş bir sohbet, gömülü içerik veya saklanan bir yükleme oluşturmaz; ancak OpenMates tarafındaki geçici işleme, TypeSafe tarafında sıfır saklama garantisi vermez. OpenRouter yalnızca metin içeren isteklerde, doğrudan kimlik bilgileri yokken veya doğrudan kimlik doğrulama, aktarım ya da geçici hizmet hataları oluştuğunda yedek olarak kullanılır; aynı en aza indirilmiş karar girdilerini alır ve bunları TypeSafe Jev'e iletir. Görsel istekleri asla OpenRouter'a yönlendirilmez. Sesli görüşmeler sırasında TypeSafe Jev ayrıca o ana kadar söylediğin sözcükleri ve bir düzeltme değerlendirilirken öncesindeki cümleyi, yer tutucu ile değiştirme yapılmamış ham döküm metni olarak alır; bu metin kişisel veriler içerebilir. Bunları konuşmayı bitirip bitirmediğine, asistanın beklemesini isteyip istemediğine veya tekrar etmesini isteyip istemediğine karar vermek için kullanır. Aynı metin, OpenRouter üzerinden paralel olarak da gönderilebilir; OpenRouter bunu TypeSafe Jev'e iletir."
+            },
+            "data_handling": {
+              "text": "TypeSafe, gönderilen girdiyle model eğitmediğini veya ince ayar yapmadığını belirtir. [İşleme koşulları]({data_processing_url}), saklamayı işleme amaçlarına ve geçerli hukuka göre açıklar; sabit bir azami saklama süresi yoktur. [Sıfır veri saklama]({legal_url}) kurumsal müşterilere ayrıca sunulur; OpenMates standart TypeSafe rotasında sıfır veri saklamayı garanti etmez. Eğitimde kullanmama taahhüdü, anında silme anlamına gelmez."
             }
           },
           "cerebras": {
@@ -12950,6 +12961,9 @@
             }
           },
           "groq": {
+            "heading": {
+              "text": "Groq (ABD)"
+            },
             "description": {
               "text": "Birincil üretici (Cerebras) kullanılamadığında Groq, Wikipedia paneli için öğrenme soruları ve ilgili konular üretebilir. Seçilen herkese açık makalenin metnini, dilini ve başlığını OpenMates kullanıcı tanımlayıcıları olmadan alır."
             }
@@ -12986,12 +13000,55 @@
               "text": "Z.ai, GLM modellerini geliştirir. OpenMates, Z.ai'ye veri göndermez: bu modeller, bu politikada listelendiği gibi Mistral, Hetzner, AWS Bedrock veya OpenRouter tarafından çalıştırılır ve sohbet mesajlarını yalnızca bu barındırıcı alır."
             }
           },
+          "description_v2": {
+            "text": "OpenMates, kullandığınız modele veya sağlayıcı destekli özelliğe göre istekleri bu sağlayıcılara yönlendirir. Uygun yazılı sohbet mesajlarında istemci tarafında yer tutucu ile değiştirme kullanılır. Bir özellik açıkça aksini belirtmedikçe kayıtlar, ham dökümler, yüklenen dosyalar, referans görseller, bağlı hesap içeriği ve yapılandırılmış beceri girdileri kapsam dışındadır. Seçilebilir modeller, sağlayıcılarını yapay zekâ ayarlarında gösterir."
+          },
           "mistral_v2": {
             "heading": {
               "text": "Mistral AI"
             },
             "description": {
               "text": "Mistral, Konuş'u seçtiğinde veya sesli görüşmeler dışında sesli yanıtları etkinleştirdiğinde, asistan mesajının o anda seslendirilecek bölümünü ve seçilmiş ses ayarlarını alır. Normal yönlendirme bir Mistral modeli seçtiğinde uygun sohbet mesajlarını işler; ayrıca gerçek zamanlı veya yüklenen ses kayıtlarını, sesli görüşmeler sırasındaki mikrofon sesi dahil, yazıya dökmek için işler. Ses kaydı kişisel veya hassas bilgiler içerebilir ve yazılan mesajlardaki yer tutucu ile değiştirme uygulanmaz. Tamamlanan görüşme dökümleri, geçerli metin gizlilik korumalarıyla birlikte normal şifreli sohbet hattına girer; görüşme yanıtları normal yapay zekâ yönlendirmesini ve becerileri kullanır. Mistral, olağan API girdi ve çıktılarının, sıfır veri saklama etkinleştirilmediği sürece kötüye kullanım izleme amacıyla 30 gün boyunca kayan pencerede saklanabileceğini belirtir; OpenMates bu yol için sıfır veri saklama vaat etmez. Mistral ayrıca diğer şirketlerin bazı açık modellerini (DeepSeek ve GLM gibi) barındırır; bunlardan biri kullanıldığında, tanınan kişisel verileri cihazında zaten yer tutucularla değiştirilmiş sohbet mesajlarını alır."
+            }
+          },
+          "openai_v2": {
+            "heading": {
+              "text": "OpenAI"
+            },
+            "description": {
+              "text": "Bir GPT ailesi modeli seçtiğinizde OpenAI uygun sohbet mesajlarını işler. Üretim veya düzenleme için GPT Image seçtiğinizde ayrıca görsel istemlerini, üretim ayarlarını ve varsa referans görselleri alır. Referans görseller, yazılı mesajlardaki yer tutucu ile değiştirme kapsamında değildir."
+            }
+          },
+          "google_gemini_v2": {
+            "heading": {
+              "text": "Google Gemini"
+            },
+            "description": {
+              "text": "Normal yönlendirme bir Gemini modeli seçtiğinde Google'ın Gemini API'si, sesli görüşmelerden gönderilen sıradan metin turları dahil uygun sohbet mesajlarını işler. Ses kayıtları için Gemini düzeltme rotasında Gemini, Mistral'in ham ses dökümlerini düzeltir ve başlık oluşturur; ayrıca görsel üretimi veya düzenleme, Gemini Omni video üretimi ve ekran görüntüsünden HTML'e dönüştürme için istemleri, referans görselleri, ekran görüntülerini veya üretilen kodu işleyebilir. Ham kayıt dökümleri, yazılı mesajlardaki yer tutucu ile değiştirmeden yararlanmaz. Google'ın ücretli Gemini API koşulları, istemlerin ve çıktıların ürünlerini geliştirmek için kullanılmadığını belirtirken, güncel kötüye kullanım izleme belgeleri kaydedilen istemlerin, bağlamın ve çıktıların 55 gün saklanabileceğini belirtir. Görsel üretim güvenliği için birincil karar kullanılamadığında Google'ın Decisions API'si hazırlanan görseli ve istemini alabilir. PDF içeriği veya sözlük çıkarımı için Gemini, seçilen sayfaların metnini alabilir."
+            }
+          },
+          "hetzner": {
+            "heading": {
+              "text": "Hetzner Inference (AB)"
+            },
+            "description": {
+              "text": "Yalnızca bir Hetzner AB modeli seçtiğinizde Hetzner Online GmbH (Almanya), yanıtı üretmek için gereken sohbet bağlamını, araç tanımlarını ve araç sonuçlarını alır. Hetzner, modellerin kendi altyapısında çalıştığını, işlemenin yalnızca AB içinde gerçekleştiğini ve istek ile yanıt içeriklerinin ne saklandığını ne de eğitim için kullanıldığını belirtir. IP adresi, model ve belirteç sayıları gibi teknik meta verileri saklar. İstek yönlendirme ve güvenlik kontrolleri gibi diğer işleme adımları, bu politikada listelenen sağlayıcıları kullanmaya devam eder."
+            }
+          },
+          "inception": {
+            "heading": {
+              "text": "Inception Mercury (ABD)"
+            },
+            "description": {
+              "text": "Inception, seçilen Mercury model istekleri için metni ve bağlamı, düzeltme ve başlık oluşturma rotası etkinse ise ham ses dökümlerini ve bir dil ipucunu alır. Inception'a ses gönderilmez. Ham dökümler, yazılı mesajlardaki yer tutucu ile değiştirmeden yararlanmaz ve hassas veriler içerebilir. Koşulları, API Platform hesabı vazgeçmedikçe gönderilen verilerle eğitime izin verir; hesap sahibi, bunun OpenMates API hesabında KAPALI (OFF) olduğunu 2026-10-20 tarihinde doğruladı. Yeniden etkinleştirilirse eğitim uygulanabilir. Saklamanın sabit bir herkese açık azami süresi yoktur; sıfır saklama garanti edilmez."
+            }
+          },
+          "baseten": {
+            "heading": {
+              "text": "Baseten"
+            },
+            "description": {
+              "text": "Bir istek Baseten'in çıkarım hizmetini kullandığında Baseten; model girdisini, yetkilendirilmiş sohbet bağlamını, araç tanımlarını ve sonuçlarını ve desteklenen görselleri alır. İlişkili alt sohbetler opak bir önbellek yakınlığı tanımlayıcısını paylaşır. Koşulları, müşteri içeriğiyle eğitimi yasaklar. Eşzamanlı Model API'leri, geçici önek önbelleğiyle sıfır girdi/çıktı saklamayı belgeler. Paylaşılan uç nokta bölgeleri değişebilir; bu sabit bir bölgesel işleme garantisi değildir."
             }
           }
         },
@@ -13154,6 +13211,14 @@
               "text": "Herkese açık video ve kanal meta verilerini almak için OpenMates, video ve kanal tanımlayıcılarını resmî YouTube Data API’ye gönderir. YouTube bu tanımlayıcıları ve sunucumuzun ağ bilgilerini alır; OpenMates kullanıcı tanımlayıcısı almaz."
             }
           },
+          "media_ccc": {
+            "heading": {
+              "text": "media.ccc.de (video altyazıları)"
+            },
+            "description": {
+              "text": "media.ccc.de'den bir döküm istediğinizde OpenMates, yayımlanmış altyazıları media.ccc.de'den ve altyazı CDN yansılarından alır. Bu hizmetler, herkese açık konuşma slug'ını, seçilen altyazı dosyasının URL'sini ve sunucumuzun ağ bilgilerini alır; OpenMates tanımlayıcınızı, sohbet metnini, çerezleri veya istemci IP adresini almaz."
+            }
+          },
           "nominatim": {
             "heading": {
               "text": "OpenStreetMap (yer arama ve harita karoları)"
@@ -13262,6 +13327,118 @@
             }
           }
         },
+        "model_generation_v2": {
+          "heading": {
+            "text": "3D model arama ve üretimi"
+          },
+          "description": {
+            "text": "Bu sağlayıcılar yalnızca herkese açık 3D model kataloğunda arama yaptığınızda veya bir 3D model üretme becerisini çağırdığınızda kullanılır."
+          }
+        },
+        "connected_services": {
+          "heading": {
+            "text": "Bağlı hizmetler"
+          },
+          "description": {
+            "text": "Bu sağlayıcılar yalnızca harici bir hesap bağlayıp erişimi yetkilendirdikten sonra kullanılır. OpenMates, eylem için gereken kapsamları ister ve kalıcı kimlik bilgisi materyalini şifrelenmiş olarak saklar."
+          },
+          "google_calendar": {
+            "heading": {
+              "text": "Google Takvim"
+            },
+            "description": {
+              "text": "Google Takvim'i bağladıktan sonra OpenMates, OAuth yetkilendirme kodunu değiştirir ve yenileme veya erişim belirteçlerini şifrelenmiş olarak saklar. Yetkilendirilen eylemler; takvim kimliklerine, adlara, saat dilimlerine, etkinlik kimliklerine, başlıklara, açıklamalara, konumlara, tarihlere ve katılımcı e-posta adreslerine erişebilir. OpenMates yalnızca yetkilendirdiğiniz kapsamlar ve eylem dahilinde okur, oluşturur, günceller veya siler."
+            }
+          },
+          "figma": {
+            "heading": {
+              "text": "Figma"
+            },
+            "description": {
+              "text": "Figma'yı bağladıktan sonra OpenMates, OAuth yetkilendirme kodunu değiştirir ve yenileme belirtecini cihazlarınızda şifrelenmiş olarak saklar. Figma hesap kimliğiniz, kullanıcı adınız ve e-posta adresiniz hesap etiketi olarak kullanılır. Yetkilendirilen eylemler, yetkilendirdiğiniz okuma kapsamları dahilinde yalnızca istediğiniz Figma dosyası içeriğini okur. OpenMates Figma dosyalarınızı asla düzenlemez."
+            }
+          },
+          "gmail": {
+            "heading": {
+              "text": "Gmail (Google)"
+            },
+            "description": {
+              "text": "Gmail'i bağladıktan sonra OpenMates, sorduğun posta konuşmalarını aramak ve okumak için salt okunur erişimi, taslak oluşturmak için de oluşturma erişimini kullanır. Google; arama terimlerini, sorduğun konuşmaların tanımlayıcılarını ve oluşturduğun taslakların metnini alır. OpenMates'in e-posta gönderme işlevi yoktur. Bir becerinin döndürdüğü e-posta içeriği sohbetinin bir parçası olur ve yer tutucularla değiştirilmeden o sohbeti işleyen yapay zekâ sağlayıcısına gider."
+            }
+          },
+          "revolut_business": {
+            "heading": {
+              "text": "Revolut Business (hesap okuma)"
+            },
+            "description": {
+              "text": "Bir Revolut Business hesabını bağladıktan sonra OpenMates, hesap bakiyelerini ve işlemlerini Revolut'un API'si üzerinden, salt okunur erişimle ve senin yetkilendirdiğin kısa ömürlü bir erişim jetonuyla okur. Revolut bu okuma isteklerini alır. Döndürdüğü hesap verileri sohbetinin bir parçası olur ve yer tutucularla değiştirilmeden o sohbeti işleyen yapay zekâ sağlayıcısına gider."
+            }
+          }
+        },
+        "business_data": {
+          "heading": {
+            "text": "Herkese açık işletme verileri"
+          },
+          "description": {
+            "text": "Bu sağlayıcılar şirket finansal bilgisi, şirket mülkiyet sorgulaması veya marka araması istediğinizde kullanılır."
+          },
+          "sec_edgar": {
+            "heading": {
+              "text": "SEC EDGAR"
+            },
+            "description": {
+              "text": "SEC, halka açık bir şirket sorgusu için gereken açıkça belirtilmiş şirket adını, borsa kodunu veya CIK'i ve dosya ya da dönem alanlarını alır. İstekler sunucu tarafında, OpenMates kullanıcı tanımlayıcısı olmadan gönderilir."
+            }
+          },
+          "openregister": {
+            "heading": {
+              "text": "OpenRegister"
+            },
+            "description": {
+              "text": "OpenRegister, Almanya ticaret sicilinde aramasını istediğiniz şirket adını, sicil numarasını veya kişi adını alır. İstekler sunucu tarafında, OpenMates kullanıcı tanımlayıcısı olmadan gönderilir; yanıttaki doğum tarihleri ve özel adresler atılır."
+            }
+          },
+          "companies_house": {
+            "heading": {
+              "text": "Companies House"
+            },
+            "description": {
+              "text": "Companies House, Birleşik Krallık şirket sicilinde aramasını istediğiniz şirket adını, şirket numarasını veya yönetici adını alır. İstekler sunucu tarafında, OpenMates kullanıcı tanımlayıcısı olmadan gönderilir; yanıttaki doğum tarihleri ve adresler atılır."
+            }
+          },
+          "recherche_entreprises": {
+            "heading": {
+              "text": "Annuaire des Entreprises"
+            },
+            "description": {
+              "text": "Fransız Devleti şirket rehberi (Annuaire des Entreprises), aramasını istediğiniz şirket adını, SIREN'i veya kişi adını alır. İstekler sunucu tarafında, OpenMates kullanıcı tanımlayıcısı olmadan gönderilir; yanıttaki doğum yılları ve uyruk atılır."
+            }
+          }
+        },
+        "weather": {
+          "heading": {
+            "text": "Hava durumu hizmetleri"
+          },
+          "description": {
+            "text": "Adı verilen bir yer önce Open-Meteo tarafından coğrafi kodlanır. Ardından Almanya tahminleri Bright Sky'ın DWD kaynaklı verilerini, başka yerlerin tahminleri ise Open-Meteo'yu kullanır. Bu hizmetler konumu ve tahmin parametrelerini OpenMates kullanıcı tanımlayıcısı olmadan alır."
+          },
+          "open_meteo": {
+            "heading": {
+              "text": "Open-Meteo"
+            },
+            "description": {
+              "text": "Open-Meteo, coğrafi kodlama için bir yer adını ve dili, Almanya'ya özgü yolun dışındaki küresel tahminler için ise koordinatları, tarih aralığını, saat dilimini ve istenen hava durumu alanlarını alır. İstekler OpenMates kullanıcı tanımlayıcılarını içermez. Open-Meteo, API günlüklerinin koordinat içerebileceğini ve 90 gün sonra silindiğini belirtir."
+            }
+          },
+          "bright_sky": {
+            "heading": {
+              "text": "Bright Sky"
+            },
+            "description": {
+              "text": "Bright Sky, herkese açık DWD kaynaklı verileri kullanan Almanya tahminleri ve yağmur radarı için koordinatları, tarih aralığını, saat dilimini, radar yarıçapını ve istenen hava durumu alanlarını alır. İstekler OpenMates kullanıcı tanımlayıcılarını içermez. Bright Sky bağımsız bir gizlilik bildirimi yayımlamaz; bu nedenle bağlantı resmî hizmet belgelerine yönlendirir."
+            }
+          }
+        },
         "jobs": {
           "heading": {
             "text": "İş arama hizmetleri"
@@ -13278,22 +13455,17 @@
             }
           }
         },
-        "connected_services": {
-          "gmail": {
+        "local_privacy": {
+          "desert_ant_labs": {
             "heading": {
-              "text": "Gmail (Google)"
+              "text": "Yerel metin koruması — Desert Ant Labs'in Redact'i (Hollanda)"
             },
             "description": {
-              "text": "Gmail'i bağladıktan sonra OpenMates, sorduğun posta konuşmalarını aramak ve okumak için salt okunur erişimi, taslak oluşturmak için de oluşturma erişimini kullanır. Google; arama terimlerini, sorduğun konuşmaların tanımlayıcılarını ve oluşturduğun taslakların metnini alır. OpenMates'in e-posta gönderme işlevi yoktur. Bir becerinin döndürdüğü e-posta içeriği sohbetinin bir parçası olur ve yer tutucularla değiştirilmeden o sohbeti işleyen yapay zekâ sağlayıcısına gider."
+              "text": "Gelişmiş metin algılama, Desert Ant Labs'in Redact'ini kullanır ve varsayılan olarak etkindir. Metin çıkarımı tarayıcınızda yerel olarak çalışır. OpenMates onaylı modeli ve çalışma zamanı varlıklarını barındırır; web kullanıcılarının bunları Hugging Face'ten indirmesi gerekmez. Gizlilik ayarlarında gelişmiş algılamayı kapatmak, Redact kullanımını ve lisans isteklerini durdurur; tam temel metin algılayıcı kullanılabilir kalır.\n\nRedact, doğrudan tarayıcınızdan Desert Ant Labs'e yapılan SDK lisanslama ve etkinleştirme isteklerini gerektirir. Bu istekler; lisans/cihaz sayımı için kullanılan bir tarayıcı kurulum UUID'sini, model ve SDK sürümlerini, platformu, uygulama ana bilgisayar adını ve imzalı bir lisans belirtecini içerir. OpenMates, kurulum tanımlayıcısının yerel kalıcılığını denetler ve onu yalnızca lisans meta verisi olarak kullanır. Satıcı ayrıca IP adresinizi, tarayıcı istek başlıklarını (Origin dahil) ve istek zamanlamasını görür. Taranan metin, algılama sonuçları, yer tutucu eşlemeleri ve OpenMates hesap kimliğiniz bu isteklere dahil değildir.\n\nDesert Ant Labs, lisansı uyarınca bu lisans telemetrisi için bağımsız bir veri sorumlusu olarak hareket eder. Bu özellik anonim veya tamamen çevrimdışı değildir ve OpenMates belirli bir satıcı saklama süresi vaat etmez. Yerel algılama kişisel verileri kaçırabilir. Yazılı mesaj koruması, bir özellik açıkça aksini belirtmedikçe ses kaydını, ham dökümleri, yüklenen dosyaları, referans görselleri, takvim içeriğini veya sağlayıcıya özgü girdileri kapsamaz.\n\nApple uygulamasında Desert Ant Labs'in Voz'u (NVIDIA Parakeet tabanlı, CC BY 4.0) konuşmayı cihazınızda metne çevirir ve orada varsayılan olarak açıktır; ses ve dökümler asla Desert Ant Labs'e gitmez. Model dosyaları (yaklaşık 340 MB) Hugging Face'ten bir kez indirilir; Hugging Face IP adresinizi ve istenen dosyaları görür; mobil veriye izin vermediğiniz sürece indirme Wi-Fi'yi bekler. Voz, yaklaşık ayda bir kez Desert Ant Labs'e; karma haline getirilmiş bir cihaz kurulum kimliği, model adı ve sürümü, SDK sürümü, platform ve uygulamanın paket tanımlayıcısıyla bir lisans denetimi gönderir; bu denetim çevrimdışı yazıya dökmeyi asla engellemez. Gizlilik ayarlarında bulut yazıya dökmeyi açmak Voz kullanımını durdurur."
             }
           },
-          "revolut_business": {
-            "heading": {
-              "text": "Revolut Business (hesap okuma)"
-            },
-            "description": {
-              "text": "Bir Revolut Business hesabını bağladıktan sonra OpenMates, hesap bakiyelerini ve işlemlerini Revolut'un API'si üzerinden, salt okunur erişimle ve senin yetkilendirdiğin kısa ömürlü bir erişim jetonuyla okur. Revolut bu okuma isteklerini alır. Döndürdüğü hesap verileri sohbetinin bir parçası olur ve yer tutucularla değiştirilmeden o sohbeti işleyen yapay zekâ sağlayıcısına gider."
-            }
+          "license_link": {
+            "text": "Desert Ant Labs lisansı (lisans telemetrisi dahil)"
           }
         },
         "notifications": {
@@ -13487,6 +13659,12 @@
         }
       },
       "groq": {
+        "heading": {
+          "text": "3.12 Groq"
+        },
+        "description": {
+          "text": "Birincil üretici kullanılamadığında Groq, Wikipedia paneli için öğrenme soruları ve ilgili konular üretebilir. Seçilen herkese açık makalenin metnini, dilini ve başlığını OpenMates kullanıcı tanımlayıcıları olmadan alır."
+        },
         "privacy_policy_link": {
           "text": "Groq Gizlilik Politikası"
         }
@@ -13548,6 +13726,12 @@
         },
         "stability_logs": {
           "text": "Kararlılık günlükleri: Teknik hataları teşhis etmek için, kimliği gizlenmiş tarayıcı konsol günlükleri (hata mesajları, bileşen durumu, bağlantı olayları) kimliği doğrulanmış kullanıcılardan toplanır ve 48 saate kadar saklanır. Bir hata meydana gelirse, çevredeki bağlam 14 güne kadar saklanır. Mesaj içeriği, sohbet başlıkları, isimler, e-posta adresleri veya diğer kişisel bilgiler dahil edilmez. Günlük korelasyonu için rastgele bir oturum tanımlayıcısı (tarayıcı sekmesi başına oluşturulur, hesabınıza bağlı değildir) kullanılır. Bunu istediğiniz zaman Ayarlar > Gizlilik > Kararlılık Günlükleri'nden devre dışı bırakabilirsiniz."
+        },
+        "content_v2": {
+          "text": "İçerik: Hizmeti sağlamak için gereken sohbet mesajları, istemler, ekler, hatırlatıcılar, ses kayıtları ve dökümler, takvim içeriği ve yüklenen görseller veya videolar. Yapılandırılmış sohbet alanları genellikle eşzamanlamadan önce tarayıcıda şifrelenir. Yüklemeler ve kayıtlar TLS üzerinden arka ucumuza iletilir ve kalıcı nesne depolamadan önce şifrelenir; iletimden önce mutlaka istemci tarafında şifrelenmezler. Anonim ücretsiz kullanım sohbetleri, kayıt olunana kadar kullanıcının cihazında kalır ve yalnızca hesap eşzamanlamasına geçirilirse yüklenir."
+        },
+        "connected_accounts": {
+          "text": "Bağlı hesaplar: Harici bir hesap bağlarsanız sağlayıcıyı, verilen kapsamları, şifrelenmiş kimlik bilgisi materyalini ve yetkilendirilen her eylem için gereken verileri işleriz. Google Takvim için bu; takvim adlarını, saat dilimlerini, etkinlik başlıklarını, açıklamalarını, konumlarını, tarihlerini, katılımcı e-posta adreslerini ve sağlayıcı etkinlik kimliklerini içerebilir."
         }
       },
       "data_retention": {
@@ -13577,6 +13761,12 @@
         },
         "user_data_backups": {
           "text": "**Kullanıcı verisi yedekleri:** S3 yaşam döngüsü aracılığıyla 60 gün; yedekler yalnızca kendi anahtarınla şifrelenmiş şifreli metinleri içerir"
+        },
+        "content_v2": {
+          "text": "Kişisel içerik: Siz silene veya hesabınızı kapatana kadar saklanır; ancak etkilenen ücretli yüklenmiş veya üretilmiş dosyalar, tekrarlanan ödenmemiş depolama bildirimlerinden sonra silinebilir. Çevrimdışı kurtarma için bir istemci genel anahtarıyla mühürlenmiş bekleyen asistan yanıtı, yetkili bir istemci olağan istemci tarafı şifreli kaydını doğrulayıp onaylayana veya ilgili sohbet ya da hesap silinene kadar erişilebilir kalır. Yalnızca bir yeniden deneme kiralamasının veya yapay zekâ çalışma önbelleğinin süresinin dolması, bu bekleyen mühürlü kopyayı kaldırmaz. Başka bir yetkili sahip veya Ekip tarafından tutulan içerik, o sahip için erişilebilir kalır."
+        },
+        "deletion_markers_v1": {
+          "text": "Silme işaretleri: Gecikmiş eşzamanlamanın silinen verileri geri yüklemesini önlemek için OpenMates; tanımlayıcıları, sahip veya Ekip referanslarını ve silme zamanlarını içeren içeriksiz işaretler saklar. Bu işaretler silinen içeriği barındırmaz ve şu anda otomatik olarak sona ermez; bu nedenle sohbet içeriği veya hesap silindikten sonra da kalabilirler."
         },
         "payments_and_invoices_v2": {
           "text": "Payments, invoices and financial audit records: The current storage configuration retains these for up to 10 years. German retention duties depend on the record type: generally eight years for invoices and accounting vouchers, and ten years for accounting books and annual accounts, with the statutory period starting at the end of the relevant calendar year. Legal holds or ongoing tax proceedings can extend required retention."
@@ -13863,9 +14053,38 @@
             "text": "Çok yüksek gizlilik gereksinimleriniz varsa, üçüncü taraf AI sağlayıcıları yerine OpenMates'i kendiniz barındırmayı ve yerel veya çevrimdışı AI modelleri kullanmayı değerlendirin. Bu altyapı, model seçimi, günlükler, yedekler ve sağlayıcı maruziyeti üzerinde daha fazla kontrol sağlar. Teknik deneyim, sürekli bakım, güvenli sunucu yönetimi ve yararlı yerel AI çıkarımı için yeterli donanım gerektirir. Kendi barındırma her şeyi otomatik olarak özel yapmaz: sunucuyu, yedekleri, sırları, ağ erişimini, günlükleri ve etkinleştirdiğiniz harici sağlayıcıları yine güvence altına almalısınız."
           }
         },
+        "third_party_providers_v2": {
+          "question": {
+            "text": "Üçüncü taraf sağlayıcılar içeriğimi alır mı?"
+          },
+          "answer": {
+            "text": "Evet; bir model seçtiğinizde veya sağlayıcı destekli bir özellik kullandığınızda, o istek için gereken içerik sağlayıcıya gönderilebilir. Uygun yazılı sohbet mesajlarında, tanınan kişisel bilgiler ve sırlar için istemci tarafında yer tutucu ile değiştirme kullanılır. Algılanmayan her şey yazıldığı gibi gönderilebilir ve bir özellik açıkça aksini belirtmedikçe bu koruma ses kayıtlarını, ham dökümleri, yüklenen dosyaları, referans görselleri, takvim içeriğini veya yapılandırılmış beceri girdilerini kapsamaz. Gelişmiş metin algılama, Desert Ant Labs'in Redact'ini yerel olarak kullanır; aşağıda açıklandığı gibi sınırlı lisans meta verileri doğrudan satıcıya gönderilir."
+          }
+        },
+        "voice_recordings": {
+          "question": {
+            "text": "Ses kaydettiğimde ne olur?"
+          },
+          "answer": {
+            "text": "Ses, TLS üzerinden Hetzner'de barındırılan OpenMates arka ucu aracılığıyla iletilir ve yazıya dökme için Mistral'e gönderilir. Gerçek zamanlı ses akış olarak iletilir; yüklenen kayıtlar kalıcı depolamadan önce yükleme hizmetimiz tarafından şifrelenir ve yalnızca yazıya dökme için sunucu belleğinde çözülür. Ham döküm daha sonra, bariz yazıya dökme hatalarını düzeltmek ve bir başlık oluşturmak üzere Google Gemini'ye veya bu düzeltme rotası etkinse Inception Mercury'ye gönderilir. Ses ve ham dökümler, uygun yazılı sohbet mesajlarında kullanılan yer tutucu ile değiştirmeden yararlanmaz. OpenMates kayıtları ve dökümleri şifrelenmiş hesap içeriği olarak saklar, ancak Mistral, Google veya Inception API istek verilerini kendi politikaları kapsamında saklayabilir. Apple uygulamasında dikte, varsayılan olarak cihazınızda Desert Ant Labs'in Voz'u ile yazıya dökülür; ses ve döküm yazıya dökme veya düzeltme için gönderilmez ve kredi ücreti alınmaz. Yukarıdaki sunucu yolu, konuşma modeli indirilene kadar, modelin kapsamadığı diller için veya gizlilik ayarlarında bulut yazıya dökmeyi açtığınızda kullanılır."
+          }
+        },
         "voice_calls": {
+          "question": {
+            "text": "Sesli görüşme sırasında ne olur?"
+          },
           "answer": {
             "text": "Sesli görüşme sırasında mikrofon sesi, gerçek zamanlı yazıya dökme için TLS üzerinden OpenMates aracılığıyla Mistral Voxtral'a iletilir. Ham mikrofon sesinde kişisel veriler yer tutucularla değiştirilmez. Tamamlanan kullanıcı dökümleri ve gönderilen metin, geçerli metin gizlilik korumaları, otomatik yapay zekâ yönlendirmesi, beceriler ve izinler dahil olmak üzere OpenMates'in normal şifreli sohbet hattına girer. Hızlı ses etkinken Inception Mercury veya yedeği Anthropic Claude Haiku, kısa bir açılış taslağı hazırlamak için geçici bir döküm ve talimatlar alabilir. Değişen sözcüklere dayanan bir taslak atılır. Yanıtları seslendiren konuşma sağlayıcısı, AssemblyAI veya ElevenLabs v4 Turbo (biri seçilir, diğeri yedektir), sesli yanıtlar üretmek için asistanın seslendirilebilir yanıt metnini ve seçilmiş ses ayarlarını alır; bu yolda mikrofon sesini almaz. Kullanıcı mesajları ve zengin asistan mesajları, kalıcı eşitlemeden veya depolamadan önce şifrelenir. Oluşturulan görüşme sesi geçici olarak akış halinde iletilir ve bir OpenMates ses varlığı olarak kaydedilmez; sesli görüşmeler mikrofon kaydı saklamaz. OpenMates, görüşme sesini ve dökümleri şifresiz metin olarak kalıcı biçimde saklamaz. Mistral, AssemblyAI, ElevenLabs, Inception ve normal yönlendirmeyle seçilen yapay zekâ sağlayıcıları, API istek verilerini kendi politikalarına göre saklayabilir. Apple uygulamasında görüşmedeki senin tarafın varsayılan olarak cihazında Desert Ant Labs'in Voz'u ile yazıya dökülür; mikrofon sesi OpenMates'e veya Mistral'a gönderilmez, görüşmeye yalnızca ortaya çıkan metin girer ve yazıya dökme için kredi alınmaz. Konuşma modeli indirilene kadar, kapsamadığı diller için veya gizlilik ayarlarında bulutta yazıya dökmeyi açtığında sunucu yolu kullanılır. Sen konuşurken şimdiye kadar söylediğin sözcükler (ve bir düzeltme değerlendirilirken ondan önceki cümle) yer tutucularla değiştirilmeden, ham metin olarak TypeSafe Jev'e gönderilir; böylece konuşmanı bitirip bitirmediğin, asistanın beklemesini isteyip istemediğin veya tekrar etmesini isteyip istemediğin belirlenir; aynı metin OpenRouter üzerinden paralel olarak da gönderilebilir ve OpenRouter bunu TypeSafe Jev'e iletir."
+          }
+        },
+        "storage_protection_v2": {
+          "answer": {
+            "text": "Kaydedilen sohbetler, yapıt geçmişi, ayarlar ve anılar şifreli metin olarak saklanır. PostgreSQL bunların kayıtlarını tutar; bu kayıtlar yetkili istemciler için şifrelenir. Yüklenen dosyalar ve kayıtlar ise S3'te şifrelenmiş nesneler olarak ayrıca tutulur. Ayrı, kısa ömürlü bir yapay zekâ bağlam önbelleği sunucu tarafı Vault anahtarlarıyla şifrelenir ve isteğiniz işlenirken OpenMates sunucuları tarafından okunabilir. Çevrimdışı kurtarma için bir istemci genel anahtarıyla mühürlenmiş bekleyen asistan yanıtı, yetkili bir istemci olağan istemci tarafı şifreli kaydını doğrulayıp onaylayana veya ilgili sohbet ya da hesap silinene kadar erişilebilir kalır. Büyük mühürlü yanıtlar bölgesel S3 nesne depolamada saklanabilir. Yalnızca bir yeniden deneme kiralamasının veya yapay zekâ çalışma önbelleğinin süresinin dolması, bekleyen mühürlü kopyayı kaldırmaz. Yetkili bir istemci olmadan sunucu, eksik okunabilir yapay zekâ bağlamını istemci tarafı şifreli geçmişten yeniden oluşturamaz."
+          }
+        },
+        "deletion_v2": {
+          "answer": {
+            "text": "Bir sohbeti veya hesabınızı sildiğinizde OpenMates, o silme işleminin yetkisi kapsamındaki kayıtları kaldırır ve yapılandırılmış bölgelerdeki paylaşılmamış S3 nesnelerinin kaldırılmasını planlar. Doğrulanmış fiziksel silme tamamlanana kadar şifrelenmiş bölgesel kopyalar kalabilir. Hesap anahtarının yok edilmesi, o hesap anahtarıyla şifrelenmiş kalan içeriği de okunamaz hale getirir. Başka bir yetkili sahip veya Ekip tarafından tutulan içerik, bir üyenin hesabının silinmesiyle silinmez. Faturalar, ödeme kayıtları, denetim günlükleri ve sağlayıcıların elindeki veriler aşağıda açıklanan süreler boyunca kalabilir. Saklama bölümünde açıklandığı gibi içeriksiz silme işaretleri de kalabilir."
           }
         },
         "deletion_v3": {
@@ -14048,6 +14267,22 @@
           "description": {
             "text": "OpenMates açık kaynaklıdır. Yukarıdaki her söz; okuyabileceğin kodlar, çalıştırabileceğin testler ve genel depomuzda denetleyebileceğin mimari belgelerle desteklenmektedir. Gizlilik sözleri sicilimiz, her bir iddiayı onu uygulayan tam dosyalara bağlar."
           }
+        },
+        "client_side_chat_encryption_v2": {
+          "heading": {
+            "text": "Yapılandırılmış sohbet verileri eşzamanlamadan önce şifrelenir"
+          },
+          "description": {
+            "text": "Yapılandırılmış sohbet verileri, ayarlar ve anılar, eşzamanlamadan önce tarayıcınızda AES-256-GCM ile şifrelenir; sunucu diskte, önbelleklerde ve yedeklerde şifreli metin saklar. Yüklenen dosyalar ve kayıtlar ise TLS üzerinden arka ucumuza iletilir ve kalıcı depolamadan önce yükleme hizmeti tarafından şifrelenir. Bu uçtan uca şifreleme değildir; sunucu tarafı görevler, istenen bir özelliği sağlamak için gerektiğinde ilgili içeriği bellekte geçici olarak çözer."
+          }
+        },
+        "pii_placeholder_substitution_v2": {
+          "heading": {
+            "text": "Uygun yazılı sohbette tanınan kişisel veriler değiştirilir"
+          },
+          "description": {
+            "text": "Uygun bir yazılı sohbet mesajı bir yapay zekâ sağlayıcısına gönderilmeden önce tarayıcınız desteklenen kişisel veri ve sır kategorilerini algılar ve tanınan değerleri yer tutucularla değiştirir. Değiştirme eşlemesi sohbet anahtarınızla şifrelenir. Algılama veri kaçırabilir ve bir özellik açıkça aksini belirtmedikçe bu koruma ses kaydını, ham dökümleri, yüklenen dosyaları, referans görselleri, bağlı hesap içeriğini veya yapılandırılmış beceri girdilerini kapsamaz."
+          }
         }
       },
       "limitations_of_erasure": {
@@ -14106,6 +14341,14 @@
             "text": "Kendi veri dışa aktarımlarının şifreli metin yedekleri, bir yaşam döngüsü kuralı aracılığıyla 60 gün boyunca S3'te tutulur, böylece cihazın kaybolursa bir dışa aktarımı geri alabilirsin. Hesabını sildiğinde şifreleme anahtarını imha ettiğimiz için bu yedeklerin şifresini biz de çözemeyiz; bunlar süreleri dolana kadar etkisiz şifreli metinlerdir."
           }
         },
+        "third_party_ai_logs_v2": {
+          "heading": {
+            "text": "Üçüncü taraf yapay zekâ sağlayıcılarının sakladığı günlükler"
+          },
+          "description": {
+            "text": "Yapay zekâ sağlayıcıları, OpenMates'ten bağımsız olarak, kendi politikalarına göre istek günlükleri saklar ve sistemlerindeki verileri silemeyiz. Saklama sağlayıcıya özgüdür; örneğin Mistral, sıfır veri saklama etkin olmadıkça olağan API girdisi ve çıktısı için 30 günlük kayan süre belirtirken Google'ın güncel Gemini kötüye kullanım izleme belgeleri kaydedilen istemler, bağlam ve çıktılar için 55 gün belirtir. Uygun yazılı sohbette istemci tarafında yer tutucu ile değiştirme kullanılır; bu, maruziyeti azaltır ancak veri kaçırabilir ve bir özellik açıkça aksini belirtmedikçe ses kaydını, ham dökümleri, yüklenen veya referans dosyaları, bağlı hesap içeriğini veya yapılandırılmış beceri girdilerini kapsamaz."
+          }
+        },
         "intro_v2": {
           "text": "When you delete your account, we destroy its account-controlled encryption keys and remove records under that deletion's authority. Shared content retained by another authorized owner or Team can remain. Some records held under separate legal authority or outside our immediate control may also remain:"
         },
@@ -14149,6 +14392,9 @@
         "status_limited_use": {
           "text": "Anonimleştirilmiş türevler kullanılabilir"
         }
+      },
+      "provider_link_label_v2": {
+        "text": "Sağlayıcının gizlilik veya hukuki bilgileri"
       }
     },
     "terms": {
