@@ -26,5 +26,6 @@ One main server, and two small ones that are kept apart.
 - [Main server](../../backend/core/docker-compose.selfhost.yml)
 - [Upload server](../../backend/upload/docker-compose.selfhost.yml)
 - [Preview server](../../backend/preview/docker-compose.selfhost.yml)
+- [3 chats, 72 hours](../../backend/core/api/app/services/cache_config.py)
 
 Last checked against the code: 26 December 2026

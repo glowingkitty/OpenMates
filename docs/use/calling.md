@@ -19,6 +19,8 @@ Talk instead of typing. What you both say is saved as a normal chat.
 
 Costs nothing. Without an account you can try it, up to a small free limit.
 
+> **Note:** Private details are not fully protected in a call. The speech service and the fast first model get your words as you said them.
+
 ## Read on <!-- book -->
 
 - [How a call works](../how/call.md)

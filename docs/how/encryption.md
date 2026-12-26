@@ -20,5 +20,6 @@ Your device encrypts a chat before it is saved. Your key opens it.
 - [What must be true](../../specifications/features/chats/specification.yml)
 - [Encryption on your device](../../frontend/packages/ui/src/services/encryption/MessageEncryptor.ts)
 - [What the server can open](../../backend/core/api/app/utils/encryption.py)
+- [3 chats, 72 hours](../../backend/core/api/app/services/cache_config.py)
 
 Last checked against the code: 26 December 2026
