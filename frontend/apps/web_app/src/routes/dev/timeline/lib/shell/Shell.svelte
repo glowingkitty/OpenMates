@@ -21,6 +21,7 @@
 	import { VIEW_ITEMS } from './views';
 	import TopBar from './TopBar.svelte';
 	import AppEvents from './AppEvents.svelte';
+	import RunLinks from './RunLinks.svelte';
 	import Notices from './Notices.svelte';
 	import TimelineView from '../timeline/TimelineView.svelte';
 	import { QuietSection, SummaryCard, dayPartOf, startParts } from '../timeline/parts';
@@ -287,6 +288,7 @@
 	</div>
 {/if}
 
+{#if inside}<RunLinks />{/if}
 {#if inside && session.confirmed}<AppEvents />{/if}
 
 <!-- Outside the root: its own overlay styles, as on the main page, but below the header. -->

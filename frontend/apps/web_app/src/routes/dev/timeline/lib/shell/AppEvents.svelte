@@ -21,7 +21,7 @@
 	import { showToast } from '../input/inputState.svelte';
 	import { readLink } from '../input/linkDraft.svelte';
 	import { prefillOutput, prefillWords } from '../input/prefill';
-	import { follow, openProject, openSettings, runTargetOf, targetOf } from './links';
+	import { follow, openProject, openSettings, targetOf } from './links';
 	import { watchMenuScroll, type MenuScroll } from './menuScroll';
 
 	const result = $derived(resultMenu.open);
@@ -71,15 +71,6 @@
 		follow(target);
 	}
 
-	/** A link to the run of a workflow would open the page of the current app in a new tab. */
-	function onLink(e: MouseEvent): void {
-		const link = e.target instanceof Element ? e.target.closest('a[href]') : null;
-		const target = link && runTargetOf(link.getAttribute('href'));
-		if (!target) return;
-		e.preventDefault();
-		follow(target);
-	}
-
 	/** Escape closes the menu only; the opened chat below it stays. */
 	function onKey(e: KeyboardEvent): void {
 		if (e.key !== 'Escape' || (!resultMenu.open && !focus)) return;
@@ -114,7 +105,6 @@
 		on<{ output?: string }>(window, 'codeRunOutputFollowup', ({ output }) => prefillOutput(output ?? ''));
 		readLink(location.hash);
 		window.addEventListener('hashchange', onHash);
-		document.addEventListener('click', onLink, true);
 		window.addEventListener('keydown', onKey, true);
 		// What was asked for before this page opened is not a press on it.
 		settingsDeepLink.set(null);
@@ -129,7 +119,6 @@
 		return () => {
 			stops.forEach((stop) => stop());
 			window.removeEventListener('hashchange', onHash);
-			document.removeEventListener('click', onLink, true);
 			window.removeEventListener('keydown', onKey, true);
 			closeResultMenu();
 		};

@@ -57,6 +57,19 @@
 					: (input.chosenModelName ?? S.model.choose[0])
 	);
 
+	/** "Haiku 5.5" for "Claude Haiku 5.5": the logo already says whose it is. A name such as "GPT-5" stays whole. */
+	const shortName = $derived(/^[^\s\d]+\s+(?=.*[a-z])(.+)$/i.exec(chosenModel?.name ?? '')?.[1]);
+	let nameBox = $state<HTMLSpanElement>();
+	let cut = $state(false);
+	const short = $derived(cut && !!shortName);
+	let windowWidth = $state(0);
+	$effect(() => {
+		void [modelLabel, windowWidth];
+		cut = false;
+		// Measured with the whole name in place, before the screen is painted.
+		void tick().then(() => (cut = !!nameBox && nameBox.scrollWidth > nameBox.clientWidth));
+	});
+
 	function refreshEmpty(): void {
 		empty = !ed || (ed.innerText.trim() === '' && !ed.querySelector('[data-att]'));
 	}
@@ -309,6 +322,8 @@
 	}
 </script>
 
+<svelte:window bind:innerWidth={windowWidth} />
+
 {#if input.plusOpen}
 	<div class="ats"><PlusMenu /></div>
 {/if}
@@ -377,6 +392,7 @@
 		>
 		<button
 			class="mdl"
+			class:tight={short}
 			onclick={() => {
 				input.plusOpen = false;
 				input.modelOpen = !input.modelOpen;
@@ -391,8 +407,8 @@
 			{:else}
 				<ModelBars n={input.model === 'fast' ? 1 : 3} small />
 			{/if}
-			<span class="ml">{modelLabel}</span>
-			<Glyph name="d" size={16} width={2.6} />
+			<span class="ml" bind:this={nameBox} title={chosenModel?.name}>{short ? shortName : modelLabel}</span>
+			{#if !short}<Glyph name="d" size={16} width={2.6} />{/if}
 		</button>
 		<button class="chatb push" data-testid="tl-field-close" aria-label={S.close} onclick={close}
 			><Glyph name="d" size={23} /></button
@@ -568,11 +584,19 @@
 		align-items: center;
 		max-width: 46%;
 	}
+	/* A phone: the room of the arrow goes to the name. */
+	.mdl.tight {
+		gap: 3px;
+		padding: 0 9px 0 8px;
+	}
 	/* The bars stand over the corner of the logo. */
 	.sign {
 		display: inline-flex;
 		flex: none;
 		margin-right: 7px;
+	}
+	.tight .sign {
+		margin-right: 5px;
 	}
 	.ml {
 		white-space: nowrap;

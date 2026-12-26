@@ -88,7 +88,14 @@ test('timeline: a model shows its strength wherever it is chosen', async ({ page
 
 	await test.step('on the button beside the field', async () => {
 		const button = page.getByTestId('tl-model');
+		// A small phone has no room for the whole name: the logo says whose it is, the button which one.
+		await expect(button).toContainText(MODEL.name.replace(/^\S+ /, ''));
+		await expect(button.getByTitle(MODEL.name)).toBeVisible();
+		await expect.poll(() => button.getByTitle(MODEL.name).evaluate((el: HTMLElement) => el.scrollWidth - el.clientWidth), 'nothing of it is cut').toBe(0);
+		await page.setViewportSize({ width: 1280, height: 800 });
 		await expect(button).toContainText(MODEL.name);
+		await page.setViewportSize(PHONE);
+		await expect(button).not.toContainText(MODEL.name);
 		await expect(button.getByTestId('tl-model-strength')).toBeVisible();
 		await look(page, testInfo, 'model-chosen');
 	});

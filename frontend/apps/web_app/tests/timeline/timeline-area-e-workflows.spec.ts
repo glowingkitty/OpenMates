@@ -7,7 +7,7 @@
  * is the workflow's own switch: turning it off there must hold after a reload.
  */
 export {};
-import type { Page } from '@playwright/test';
+import type { Page, Route } from '@playwright/test';
 
 const { test, expect } = require('../helpers/cookie-audit');
 const { getTestAccount } = require('../signup-flow-helpers');
@@ -144,15 +144,25 @@ test('timeline: workflows and permissions show and change real data', async ({ p
 	await expect(opened).toContainText(/Rain today|Berlin weather/, { timeout: 60_000 });
 	await attachShot(page, 'run-chat-light');
 	// ── The link under its message leads back to that run, here and not in the look of the current app ──
+	// Pressed while the server has not said yet who this is: the press is kept and followed after that.
+	let answerSession = (): void => {};
+	const pressed = new Promise<void>((resolve) => (answerSession = resolve));
+	await page.route('**/v1/auth/session', async (route: Route) => {
+		await pressed;
+		await route.continue();
+	});
 	await openTimeline(page, `day=day&card=${chatId}&mode=chat`, 'tl-card-screen');
 	const back = page.getByTestId('tl-msg-assistant').getByRole('link', { name: 'View workflow run' });
 	await expect(back).toBeVisible({ timeout: 90_000 });
+	await expect(page.locator('[data-confirmed]')).toHaveAttribute('data-confirmed', 'false');
 	await back.click();
+	answerSession();
 	await expect(page.locator(`[data-testid="tl-workflow"][data-workflow-id="${workflowId}"]`)).toBeVisible({ timeout: 30_000 });
 	await expect(page.getByTestId('tl-workflow-tab-runs')).toHaveAttribute('aria-pressed', 'true');
 	await expect(page.locator(`[data-testid="tl-workflow-run"][data-run-id="${listed.runs[0].id}"]`)).toBeInViewport({ timeout: 60_000 });
 	expect(new URL(page.url()).pathname, 'it stays in the timeline').toBe('/dev/timeline');
 	expect(page.context().pages(), 'no second tab').toHaveLength(1);
+	await page.unroute('**/v1/auth/session');
 	await attachShot(page, 'run-link-light');
 	// ── A run that has only just started has no time yet: it says so instead of a day in 1970 ──
 	await page.route(runsAddress, async (route) => {
@@ -185,7 +195,7 @@ test('timeline: workflows and permissions show and change real data', async ({ p
 		await route.fulfill({ response: answer, json: { ...body, runs } });
 	});
 	const failedColours: string[] = [];
-	await shootState(page, 'wrun-states', `view=workflow&workflow=${workflowId}&tab=runs`, 'tl-workflow', async () => {
+	await shootState(page, 'wrun-states', `view=workflow&workflow=${workflowId}&tab=runs&day=day`, 'tl-workflow', async () => {
 		const one = (id: string) => page.locator(`[data-testid="tl-workflow-run"][data-run-id="${id}"]`);
 		for (const [id, words] of [['run-failed', 'Did not finish'], ['run-stopped', 'Did not finish'], ['run-working', 'Running']]) {
 			await expect(one(id)).toContainText(words, { timeout: 60_000 });
