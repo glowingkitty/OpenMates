@@ -4,13 +4,14 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => {
 	vi.stubGlobal('$state', <T>(value: T): T => value);
-	return { go: vi.fn(), openChatOf: vi.fn(), openAppPage: vi.fn() };
+	return { go: vi.fn(), openChatOf: vi.fn(), openAppPage: vi.fn(), setPair: vi.fn() };
 });
 vi.mock('$app/navigation', () => ({ goto: vi.fn(), replaceState: vi.fn() }));
 // The runner does not find a file of the package by its name alone; this is the real one.
 vi.mock('@openmates/ui/src/services/deepLinkHandler', () => import('../../../../../../../../packages/ui/src/services/deepLinkHandler'));
 vi.mock('../core/nav.svelte', () => ({ go: h.go, openChatOf: h.openChatOf, glide: vi.fn() }));
 vi.mock('@openmates/ui/src/stores/serverStatusStore', () => ({ markPendingGiftCardRedemption: vi.fn() }));
+vi.mock('@openmates/ui/src/stores/pairSessionStore', () => ({ pendingPairToken: { set: h.setPair } }));
 vi.mock('../settings/appPage', () => ({ openAppPage: h.openAppPage }));
 
 const { follow, openSettings, runTargetOf, targetOf } = await import('./links');
@@ -52,6 +53,16 @@ describe('the link to the run of a workflow', () => {
 	it('opens the runs of the workflow here', () => {
 		follow({ kind: 'run', workflowId: 'w1', runId: 'r1' });
 		expect(h.go).toHaveBeenCalledWith({ view: 'workflow', workflowId: 'w1', workflowTab: 'runs', open: null }, expect.anything());
+	});
+});
+
+describe('the pairing link', () => {
+	// contract-test: tooling
+	it('names the token, in capitals, and follows to the confirmation page without allowing anything', () => {
+		expect(targetOf('#pair=a3fx9k')).toEqual({ kind: 'pair', token: 'A3FX9K' });
+		follow({ kind: 'pair', token: 'A3FX9K' });
+		expect(h.setPair).toHaveBeenCalledWith('A3FX9K');
+		expect(h.go).toHaveBeenCalledWith({ view: 'settings', open: null }, expect.anything());
 	});
 });
 

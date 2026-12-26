@@ -38,6 +38,8 @@
 
 	onMount(() => {
 		// A shared chat link arrives here from the server's share page: on to the page of that chat.
+		// A pairing link stays in the address and is remembered for the sign-in that may come first (as the old page did).
+		if (/^#pair=[A-Za-z0-9]{6}$/i.test(location.hash)) sessionStorage.setItem('pendingDeepLink', location.hash);
 		const shared = shareRedirect(location.hash);
 		if (shared) {
 			void goto(shared, { replaceState: true });

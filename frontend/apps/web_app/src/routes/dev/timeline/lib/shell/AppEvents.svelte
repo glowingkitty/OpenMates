@@ -21,6 +21,7 @@
 	import { showToast } from '../input/inputState.svelte';
 	import { readLink } from '../input/linkDraft.svelte';
 	import { prefillOutput, prefillWords } from '../input/prefill';
+	import { session } from './session.svelte';
 	import { follow, openProject, openSettings, targetOf } from './links';
 	import { watchMenuScroll, type MenuScroll } from './menuScroll';
 
@@ -70,6 +71,8 @@
 		}
 		const target = targetOf(location.hash);
 		if (!target) return;
+		// A pairing link waits in the address until an account is signed in; it opens then.
+		if (target.kind === 'pair' && session.phase !== 'signedIn') return;
 		// Taken out of the address, so that the same link works a second time.
 		replaceState(location.pathname + location.search, page.state);
 		if (target.kind === 'none') return showToast(S.notFound, true);

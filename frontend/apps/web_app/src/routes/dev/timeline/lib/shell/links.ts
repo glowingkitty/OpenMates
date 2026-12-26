@@ -6,6 +6,7 @@
  */
 import { parseDeepLink } from '@openmates/ui/src/services/deepLinkHandler';
 import { markPendingGiftCardRedemption } from '@openmates/ui/src/stores/serverStatusStore';
+import { pendingPairToken } from '@openmates/ui/src/stores/pairSessionStore';
 import { go, openChatOf } from '../core/nav.svelte';
 import { openAppPage } from '../settings/appPage';
 import { findPage } from '../settings/pageList';
@@ -22,6 +23,7 @@ export type Target =
 	| { kind: 'task'; id: string }
 	| { kind: 'workflow'; id: string }
 	| { kind: 'gift'; code: string }
+	| { kind: 'pair'; token: string }
 	/** An address that names nothing that can be opened (a gift card code that is none): said in one line. */
 	| { kind: 'none' };
 
@@ -54,6 +56,7 @@ export function targetOf(hash: string): Target | undefined {
 	}
 	const link = parseDeepLink(plain);
 	if (link?.type === 'settings') return { kind: 'settings', page: String(link.data.path) };
+	if (link?.type === 'pair') return { kind: 'pair', token: String(link.data.token) };
 	if (link?.type === 'apps') return { kind: 'settings', page: 'apps' };
 	if (link?.type === 'chat') return { kind: 'chat', id: String(link.data.chatId) };
 	return undefined;
@@ -91,5 +94,9 @@ export function follow(target: Target): void {
 	else if (target.kind === 'gift') {
 		markPendingGiftCardRedemption(target.code);
 		openSettings('billing/gift-cards/redeem');
+	} else if (target.kind === 'pair') {
+		// The person still presses "allow" and passes the second check on that page; nothing is allowed here.
+		pendingPairToken.set(target.token);
+		openSettings('account/security/sessions/confirm-pair');
 	} else if (target.kind === 'workflow') go({ view: 'workflow', workflowId: target.id, workflowTab: 'steps', open: null });
 }

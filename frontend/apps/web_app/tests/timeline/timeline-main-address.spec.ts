@@ -82,3 +82,15 @@ test('a shared chat link from the server leads to the share page, the key never 
 	expect(new URL(page.url()).hash).toContain(`key=${key}`);
 	expect(requests.filter((url) => url.includes(key)), 'requests that carry the key').toEqual([]);
 });
+
+// contract-test: tooling
+test('a shared result link from the server leads to the share page of the result, the key never goes to the server', async ({ page }: { page: Page }) => {
+	test.setTimeout(120_000);
+	const key = 'SYNTHETICKEY456';
+	const requests: string[] = [];
+	page.on('request', (request) => requests.push(request.url()));
+	await page.goto(`${base()}/#embed-id=example-result&fullscreen=true&key=${key}`, { waitUntil: 'commit' });
+	await expect.poll(() => new URL(page.url()).pathname, { timeout: 60_000 }).toBe('/share/embed/example-result');
+	expect(new URL(page.url()).hash).toContain(`key=${key}`);
+	expect(requests.filter((url) => url.includes(key)), 'requests that carry the key').toEqual([]);
+});
