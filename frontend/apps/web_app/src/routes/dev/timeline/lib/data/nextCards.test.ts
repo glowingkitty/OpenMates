@@ -51,13 +51,11 @@ describe('workflowOrigin', () => {
 describe('pictures', () => {
 	const picture = (over: Partial<NextSources>) => nextCards(from(over), NOW)[0].picture?.drawn;
 	// contract-test: tooling
-	it('draws the steps of a workflow, or its description while they are not known', () => {
+	it('draws the steps of a workflow, and no description text while they are not known', () => {
 		expect(picture({ workflows: [workflow({})], stepsOf: () => ['Weather', 'Rain expected?'] })).toEqual({
 			layout: 'steps', rows: [{ cells: ['Weather'] }, { cells: ['Rain expected?'] }], tint: 'w1'
 		});
-		expect(picture({ workflows: [workflow({ description: 'Looks at the week. Writes it down.' })] })).toEqual({
-			layout: 'text', rows: [{ cells: ['Looks at the week'] }, { cells: ['Writes it down'] }], tint: 'w1'
-		});
+		expect(picture({ workflows: [workflow({ description: 'Looks at the week. Writes it down.' })] })).toBeUndefined();
 	});
 	// contract-test: tooling
 	it('draws the note of a task in the tint of its project', () => {
@@ -120,9 +118,10 @@ describe('nextCards', () => {
 });
 
 // contract-test: tooling
-it('a planned workflow shows no program text, in its title, its line or its picture', () => {
+it('a planned workflow card shows no description: no line under the title, nothing in its picture', () => {
 	const planned = workflow({ title: 'News for {city}', description: 'Sends {{ $nodes.search_news.output.articles }} to you' });
 	const [card] = nextCards(from({ workflows: [planned] }), NOW);
-	expect([card.title, card.line]).toEqual(['News for city', 'Sends articles to you']);
-	expect(JSON.stringify(card.picture?.drawn?.rows)).not.toMatch(/\{\{|\$nodes/);
+	expect([card.title, card.line, card.picture]).toEqual(['News for city', undefined, undefined]);
+	const [withSteps] = nextCards(from({ workflows: [planned], stepsOf: () => ['Search news'] }), NOW);
+	expect(JSON.stringify(withSteps.picture?.drawn?.rows)).not.toMatch(/\{\{|\$nodes|Sends/);
 });

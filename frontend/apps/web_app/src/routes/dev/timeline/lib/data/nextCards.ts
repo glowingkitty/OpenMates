@@ -7,7 +7,7 @@
 import type { UserTaskViewModel, WorkflowSummary } from '@repo/ui';
 import type { DrawnPicture, ProjectRef, TimelineCard } from '../core/types';
 import { sentences, shorten } from '../pictures/answer/words';
-import { plain, spoken } from '../workflows/plainText';
+import { spoken } from '../workflows/plainText';
 import { clock } from './clock';
 import { S } from './nextStrings';
 
@@ -105,7 +105,6 @@ function workflowCard(workflow: WorkflowSummary, now: number, from: NextSources)
 	const time = (workflow.next_run_at ?? 0) * 1000;
 	if (!workflow.enabled || time <= now) return undefined;
 	const steps = from.stepsOf(workflow.id);
-	const about = plain(workflow.description ?? '');
 	const title = spoken(workflow.title);
 	return {
 		id: `next-wf-${workflow.id}`,
@@ -113,10 +112,8 @@ function workflowCard(workflow: WorkflowSummary, now: number, from: NextSources)
 		state: 'next',
 		title,
 		time,
-		line: about || undefined,
-		picture: steps.length
-			? drawing('steps', steps, workflow.id)
-			: drawing('text', noteLines(about), workflow.id),
+		// No description text anywhere on the card: the steps are its picture, and without them it has none yet.
+		picture: steps.length ? drawing('steps', steps, workflow.id) : undefined,
 		when: whenLabel(time, now),
 		origin: workflowOrigin(workflow, time),
 		sourceId: workflow.id

@@ -76,7 +76,7 @@
 				{:else if originGlyph}
 					<Glyph name={originGlyph} size={14} width={2.2} />
 				{/if}
-				{card.origin}
+				<span class="wt">{card.origin}</span>
 			</span>
 		{/if}
 	{/if}

@@ -147,6 +147,15 @@
 	padding: 4px 9px 4px 7px;
 	white-space: nowrap;
 }
+/* The icon keeps its size; a long line is cut at its end instead. */
+.tl-root .tlv .why svg {
+	flex: none;
+}
+.tl-root .tlv .why .wt {
+	min-width: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
 
 /* picture */
 .tl-root .pic {
