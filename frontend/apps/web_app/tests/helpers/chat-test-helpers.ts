@@ -330,6 +330,9 @@ async function waitForDraftSaveIdleBeforeSyntheticSend(
 		.toBe(true);
 }
 
+/** The old page marks itself as signed in; the timeline is ready only behind its login. */
+const SIGNED_IN = '[data-authenticated="true"], [data-testid="tl-ready"]';
+
 async function waitForAuthenticatedUi(page: any, authSignal: any, timeout = 20000): Promise<boolean> {
 	const authDom = authSignal.waitFor({ state: 'visible', timeout })
 		.then(() => true)
@@ -764,7 +767,7 @@ async function loginToTestAccount(
 		// container div when authStore.isAuthenticated becomes true. This is the most
 		// reliable login success detector because it's driven directly by the canonical
 		// auth state, not by UI visibility heuristics (which can race with animations).
-		const authSignal = page.locator('[data-authenticated="true"]');
+		const authSignal = page.locator(SIGNED_IN).first();
 		const otpInput = page.getByTestId('login-otp-input');
 
 		// Race: either OTP field appears (2FA required) or login succeeds immediately
@@ -892,9 +895,10 @@ async function loginToTestAccount(
 			// PasswordAndTfaOtp.svelte handleSuccessfulLogin Phase 1/Phase 2 split).
 			await page.waitForTimeout(1000);
 			const messageEditor = page.getByTestId('message-editor');
-			await expect(messageEditor).toBeVisible({ timeout: 20000 });
+			// The timeline has no message field until a person wants to write.
+			await expect(messageEditor.or(page.getByTestId('tl-ready')).first()).toBeVisible({ timeout: 20000 });
 			await refreshStaleAppShellIfPrompted(page, logCheckpoint);
-			logCheckpoint('Chat interface loaded - message editor visible.');
+			logCheckpoint('Chat interface loaded.');
 		} else {
 			logCheckpoint('Login complete (skipping editor wait).');
 			await page.waitForTimeout(1000);
@@ -933,7 +937,7 @@ async function submitPasswordAndHandleOtp(
 		await submitBtn.click();
 		log('Submitted password — waiting for 2FA prompt or direct login.');
 
-		const authSignal = page.locator('[data-authenticated="true"]');
+		const authSignal = page.locator(SIGNED_IN).first();
 		const otpInput = page.getByTestId('login-otp-input');
 
 		const otpOrAuth = await waitForOtpOrAuthenticated(
@@ -1818,7 +1822,9 @@ async function openSignupInterface(page: any, timeout = 15000): Promise<void> {
 				await bannerBtn.click({ timeout });
 				return;
 			}
-			await headerBtn.waitFor({ state: 'visible', timeout });
+			// On the timeline the login stands on the page itself, without a button before it.
+			await headerBtn.or(authDialogOpen).first().waitFor({ state: 'visible', timeout });
+			if (await authDialogOpen.isVisible()) return;
 			await headerBtn.click({ timeout });
 			return;
 		} catch (e) {
