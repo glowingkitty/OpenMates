@@ -735,7 +735,7 @@ assertions:
   - examples.project_document_creation
 - id: projects.items.quick-create
   type: behavior
-  must: Visiting /new opens a file creation overlay in Projects. Sign-in or signup resumes the overlay. A signed-in user
+  must: The addresses /new and /new/<type> lead to the start page. In the file creation overlay of Projects a signed-in user
     chooses a supported file type and a writable Personal or Team Project, with the most recently used writable Project
     selected by default. A user with no Projects can create their first file in a private Inbox. An optional name overrides
     the default filename. The new file uses the usual owner and Project encryption wrappers and opens immediately in the

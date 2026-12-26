@@ -85219,7 +85219,7 @@ assertions:
       surface: gui.web
     - &id10560
       path: frontend/apps/web_app/tests/signup-skip-2fa-flow.spec.ts
-      line: 118
+      line: 229
       name: completes password signup, login with password, and delete account via
         email OTP
       surface: gui.web
@@ -85524,7 +85524,7 @@ assertions:
       surface: gui.web
     - &id10594
       path: frontend/apps/web_app/tests/signup-skip-2fa-flow.spec.ts
-      line: 118
+      line: 229
       name: completes password signup, login with password, and delete account via
         email OTP
       surface: gui.web
@@ -85753,7 +85753,7 @@ assertions:
       surface: rest_api
     - &id10616
       path: frontend/apps/web_app/tests/signup-skip-2fa-flow.spec.ts
-      line: 77
+      line: 188
       name: lookup response does not reveal whether an account exists
       surface: gui.web
     supporting_tests:
@@ -85914,7 +85914,7 @@ assertions:
       surface: gui.web
     - &id10685
       path: frontend/apps/web_app/tests/signup-skip-2fa-flow.spec.ts
-      line: 118
+      line: 229
       name: completes password signup, login with password, and delete account via
         email OTP
       surface: gui.web
@@ -88615,7 +88615,7 @@ assertions:
       surface: gui.web
     - &id11063
       path: frontend/apps/web_app/tests/signup-skip-2fa-flow.spec.ts
-      line: 118
+      line: 229
       name: completes password signup, login with password, and delete account via
         email OTP
       surface: gui.web
@@ -173752,7 +173752,7 @@ assertions:
     current_direct_proof: false
   projects.files.search-scoped:
     specification: feature.projects@2
-    fingerprint: 0dc137e07e0728994002f985c843dcb3835bc2571b568401deadd8ef954d945a
+    fingerprint: 6528b623e49b48d48a2e9a760b5f02bccc6cda8e4c5778bd5d7a6506aa037d2f
     direct_tests: []
     supporting_tests:
     - &id21830
@@ -174107,7 +174107,7 @@ assertions:
     current_direct_proof: false
   projects.files.search-consistent:
     specification: feature.projects@2
-    fingerprint: cb90695c868d9972887abfbfe80661bc9c94273ca1fac9f89dfa4830e348451a
+    fingerprint: 0c0b4796e051942cb02f7c38732f5dd6d977b93b160ee4b337dccd60ced8895e
     direct_tests:
     - &id21879
       path: frontend/apps/web_app/tests/projects-readme-focus.spec.ts
@@ -174524,7 +174524,7 @@ assertions:
     current_direct_proof: false
   projects.files.executor-wait:
     specification: feature.projects@2
-    fingerprint: 5813a9cbc4735a304714be527d5a49ca7cf0c6af3da87d0acde8942372a12b1a
+    fingerprint: 5d139ab1ff0793e6e77c681eb9667bcddf67444c5f95870b428f2e92c39d5ff9
     direct_tests: []
     supporting_tests:
     - &id21926
@@ -174639,7 +174639,7 @@ assertions:
     current_direct_proof: false
   projects.files.executor-answers:
     specification: feature.projects@2
-    fingerprint: 930e792f13120976344a333c1d01889ac43cbb6e88f4b07e445ffb97d0d06709
+    fingerprint: 252e92bcdb879567073cdef1a6fdedbb6667f3c58490cb7ee9d29762f3cac07f
     direct_tests: []
     supporting_tests:
     - &id21940
@@ -174665,7 +174665,7 @@ assertions:
     current_direct_proof: false
   projects.files.wait-deadlines:
     specification: feature.projects@2
-    fingerprint: b2950f832f0ce4396232ffa81fe9f52ed0a4ed1e580dfe385c4cf4b3406a1d94
+    fingerprint: 439abffad4cc4b40e2b81dad10c7113276188fd143e2c3000c28c55cc4a10073
     direct_tests: []
     supporting_tests:
     - &id21942
@@ -174735,7 +174735,7 @@ assertions:
     current_direct_proof: false
   projects.files.wait-email:
     specification: feature.projects@2
-    fingerprint: e6c912459e8b97f711a5235ec54680c603e50381b282ece8eac46c9b8d3c928a
+    fingerprint: df65841ef806927721d391a4e3dd6077807ab22f0be2dfafc1c21cafe8cca470
     direct_tests: []
     supporting_tests:
     - &id21950
@@ -174791,7 +174791,7 @@ assertions:
     current_direct_proof: false
   projects.files.wait-expiry:
     specification: feature.projects@2
-    fingerprint: 170079d2f82751d64aa5f9056d697019793df58746314460c227300f1cfefad1
+    fingerprint: d922c6850601b3657ddf0e7676970bc0868427754767e2520e1e32bd8aeb4a26
     direct_tests: []
     supporting_tests:
     - &id21956
@@ -174816,7 +174816,7 @@ assertions:
     current_direct_proof: false
   projects.files.wait-result-reconciliation:
     specification: feature.projects@2
-    fingerprint: b5c8a47015e243655e5af4070828bb272ed215dc0c7e69ebf297d36a1dc257e0
+    fingerprint: 20b76bff71fde2987c3e613642ec11ce55b4d873d5b1609959ed638e89f48c31
     direct_tests: []
     supporting_tests:
     - &id21958
@@ -174858,7 +174858,7 @@ assertions:
     current_direct_proof: false
   projects.files.short-write-turn:
     specification: feature.projects@2
-    fingerprint: 2981a7249626508306834dfd4f91579419ef075984aa971b56da1c99c46e4224
+    fingerprint: 28249c2a11f98c6d951bed3d01b9109d6496e92bd09bec9c5d32a6a2e9170d53
     direct_tests: []
     supporting_tests:
     - &id21962
@@ -174876,7 +174876,7 @@ assertions:
     current_direct_proof: false
   projects.files.hosted-ciphertext-commit:
     specification: feature.projects@2
-    fingerprint: 3019b8bcfe924b3758b421662491207bef0e728bdfd4c9de8d92c9d17b76dedc
+    fingerprint: 92751a655f7be6e2c57f2172f973b130d7cac4880fcdf381c93041f98f215857
     direct_tests:
     - &id21972
       path: backend/core/directus/extensions/embed-version-transaction/test/operations.test.js
@@ -175322,7 +175322,7 @@ assertions:
     current_direct_proof: false
   projects.files.no-server-decryption-authority:
     specification: feature.projects@2
-    fingerprint: f538c91f62770e2527c1e9645ddeb42f6f183c3017eb1afd4d8473deebe51ed8
+    fingerprint: 256e4be1ecaea1a800b3c47c29d14088b61ccd491530a6aede835fa54456b755
     direct_tests:
     - &id22033
       path: backend/tests/test_embed_version_routes.py
@@ -175874,7 +175874,7 @@ assertions:
     current_direct_proof: false
   projects.files.commit-replay:
     specification: feature.projects@2
-    fingerprint: 7c3093797617d12fb8fe51a1f29cb60af68cb95a223e9a78318bafd2d200d514
+    fingerprint: 95659ec089c9650f4a9aac9e23b0fee919617477a09da64bb57846ab8b8e1872
     direct_tests:
     - &id22097
       path: backend/tests/test_embed_version_routes.py
@@ -175949,7 +175949,7 @@ assertions:
     current_direct_proof: false
   projects.files.expected-base:
     specification: feature.projects@2
-    fingerprint: ef69fbcf3a91e383c97d79c3830a6082a38c010021787bef040a40715f619095
+    fingerprint: 0eb0ccbcc4fc6beec6f80fa0b4ff564261b4a5545693b788cdcc01aeabbc637d
     direct_tests:
     - &id22105
       path: frontend/apps/web_app/tests/cli-native-remote-access-host.spec.ts
@@ -176057,7 +176057,7 @@ assertions:
     current_direct_proof: false
   projects.files.exact-patch:
     specification: feature.projects@2
-    fingerprint: ec07018cec77472a79e74665de0b0c60ad8573ba23e0d767a8b9036eec6069aa
+    fingerprint: 1ddf80c6e5e61c910d790a9bdadb7f20cd247d795adfacb4b6d37c260c84afa9
     direct_tests:
     - &id22119
       path: frontend/apps/web_app/tests/cli-project-file-chat.spec.ts
@@ -176213,7 +176213,7 @@ assertions:
     current_direct_proof: false
   projects.files.automatic-recovery:
     specification: feature.projects@2
-    fingerprint: 025c90c89bc81f0c8519eaa9909cd7f34b4e0287c0439125e162ea9547ea30a1
+    fingerprint: c02cf94e35cb541ae66e37f119b93ec3059970df9d38fcc40c7474228919d757
     direct_tests: []
     supporting_tests:
     - &id22132
@@ -176231,7 +176231,7 @@ assertions:
     current_direct_proof: false
   projects.files.conflict-decision:
     specification: feature.projects@2
-    fingerprint: f12dba2c4f515a850087c0391c001c7dae9a4924dd4fec547f01d99204a9b8a8
+    fingerprint: 04b4825431675fc3fbb7913e8e996f2a83e47cd9f54efb61d0e47c300435e0d1
     direct_tests: []
     supporting_tests:
     - &id22133
@@ -176249,7 +176249,7 @@ assertions:
     current_direct_proof: false
   projects.files.recovery-authorization:
     specification: feature.projects@2
-    fingerprint: 104236dde4efe213266d14317eaf94023993142f0de0b539a5d9500a93fc076f
+    fingerprint: a6df95fec8fbc2ee2a4f1298e920fa6e9273467d0692e16e99afbcc664d1896e
     direct_tests:
     - &id22134
       path: backend/tests/test_embed_version_routes.py
@@ -176299,7 +176299,7 @@ assertions:
     current_direct_proof: false
   projects.files.concurrent-chat-safety:
     specification: feature.projects@2
-    fingerprint: 851d27623d99a32f805987e2654c8959d3f4eb1b79d4a7d5091db9f0cd65cb57
+    fingerprint: 5176851da17d449ad23690e94c02f8ba711376c086870d11da8c77f4c3c24165
     direct_tests:
     - &id22139
       path: backend/core/directus/extensions/embed-version-transaction/test/operations.test.js
@@ -176539,7 +176539,7 @@ assertions:
     current_direct_proof: false
   projects.files.write-policy-setup:
     specification: feature.projects@2
-    fingerprint: b6d25a624860a30e13836e46bf4596840466d8a26b56d73242bece1f58b79045
+    fingerprint: 4c3ebaf825fe2807a8e6e90036e66a65543f893f2bf906248517590922f02056
     direct_tests:
     - &id22172
       path: backend/tests/test_project_write_authorization.py
@@ -176678,7 +176678,7 @@ assertions:
     current_direct_proof: false
   projects.files.write-policy-enforcement:
     specification: feature.projects@2
-    fingerprint: faaad7f9399b595f77416df290f81e56b5e13f25eabb9a5e4a2d8f8590f24fd7
+    fingerprint: d5da4d38a8e55fa27e7a1a939423368c327148ada67f3dc702b8d81335970b2c
     direct_tests:
     - &id22188
       path: backend/tests/test_commit_embed_revision_handler.py
@@ -176955,7 +176955,7 @@ assertions:
     current_direct_proof: false
   projects.focus.default-owned:
     specification: feature.projects@2
-    fingerprint: 51694999d5d3f40ab04d77ded15604d79f3cae4b92eab2378a3393a4d387d6c8
+    fingerprint: c4cec4a96096dde35fb0deb337de6ae6b31ed500a5e8e53db2c1ac44556daff4
     direct_tests:
     - &id22225
       path: backend/tests/test_project_write_authorization.py
@@ -177216,7 +177216,7 @@ assertions:
     current_direct_proof: false
   projects.focus.existing-instructions:
     specification: feature.projects@2
-    fingerprint: 0af2274101f25e23a05f5d60e0437bf1658f3942048b36b79480fef7a7454f93
+    fingerprint: 7de530ac928b428120478b4dd444fceb11fb893e2f13b39f994dfd228278c723
     direct_tests: []
     supporting_tests:
     - &id22253
@@ -177343,7 +177343,7 @@ assertions:
     current_direct_proof: false
   projects.focus.inferred-consent:
     specification: feature.projects@2
-    fingerprint: 9a721742e95623bb79b91caee9dedd8bf1c41da2586d960dca3f56c34adee71e
+    fingerprint: 66e26c8da5d7ecc115f7ce479a519fc07c489252d5e97e86a6f6296ddc3e4318
     direct_tests:
     - &id22307
       path: backend/tests/test_project_focus_requests.py
@@ -177910,7 +177910,7 @@ assertions:
     current_direct_proof: false
   projects.focus.mention-history:
     specification: feature.projects@2
-    fingerprint: 15f15501bdfec9a0a4f4c23666a8c6b542e13304225ce0fb4032def7eb07ed19
+    fingerprint: 728ed7dd92e3017d4b3507a9c5b085eb77df057b74d5c6777be11d5295f9ce71
     direct_tests:
     - &id22344
       path: frontend/apps/web_app/tests/projects-chat-file-executor.spec.ts
@@ -177929,7 +177929,7 @@ assertions:
     current_direct_proof: false
   projects.focus.specialists-at-start:
     specification: feature.projects@2
-    fingerprint: a9bbaf6d93b785579ec55ed7f5bfdc1f4f209ae0ed44d7b7c77846178df628a0
+    fingerprint: e4d7b9e3021ec3fe1900909a151f2f3bdc9656bedce377c472ab228604b2d588
     direct_tests: []
     supporting_tests: []
     tests: []
@@ -177937,7 +177937,7 @@ assertions:
     current_direct_proof: false
   projects.files.chat-focus-required:
     specification: feature.projects@2
-    fingerprint: 8e8126e4adb7e4d3f7889d1c6ffc9824f3a1313f73c4c07563cfffc6cfc6d9e5
+    fingerprint: ebd7ce3819e3014340747684f96f716787500f6139abf9fe27d2ef6a49e62791
     direct_tests:
     - &id22345
       path: backend/tests/test_commit_embed_revision_handler.py
@@ -181010,7 +181010,7 @@ assertions:
     current_direct_proof: false
   projects.items.quick-create:
     specification: feature.projects@2
-    fingerprint: bb0e2dfda172ae0683f2c55ad8555c371d94a2e71fd7aefbbb78b90d5c84e3eb
+    fingerprint: 61e3286bfe45b64d8025b22e228897c51aaafaffc94c6da3e8a0a5e86277ca01
     direct_tests:
     - &id22732
       path: frontend/apps/web_app/tests/project-quick-create.spec.ts
@@ -181024,9 +181024,8 @@ assertions:
       surface: gui.web
     - &id22735
       path: frontend/apps/web_app/tests/signup-skip-2fa-flow.spec.ts
-      line: 118
-      name: completes password signup, login with password, and delete account via
-        email OTP
+      line: 435
+      name: the addresses for a first file lead a visitor to the start page
       surface: gui.web
     supporting_tests:
     - &id22731
@@ -181150,7 +181149,7 @@ assertions:
     current_direct_proof: false
   projects.surface.semantic-parity:
     specification: feature.projects@2
-    fingerprint: 72a600338dc387bf4cbfef8a28316673858f896585d971fe4dfe259e44dfae3c
+    fingerprint: 9ac514b2658ff306697cb4f911d391cc5035c8666785e7c52a770ec605dab63d
     direct_tests:
     - &id22800
       path: frontend/apps/web_app/tests/chat-sidebar-projects.spec.ts

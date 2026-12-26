@@ -1013,9 +1013,13 @@ project_chat_worktrees:
     commits local on dev.
 
 project_quick_create:
-- id: signed-out-to-first-file
+- id: address-to-start-page
   given: Alex has no account and opens /new/doc.
-  when: Alex completes signup and creates a document with no custom name.
+  when: The page has loaded.
+  then: Alex sees the start page and can sign up there.
+- id: first-file-without-projects
+  given: Alex is signed in, has no Projects and opens the file creation overlay.
+  when: Alex creates a document with no custom name.
   then: The new document opens in its normal editor and appears in a private Inbox Project.
 - id: choose-team-project
   given: Sam can edit a Personal Project and a Team Project.

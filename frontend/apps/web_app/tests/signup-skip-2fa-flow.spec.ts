@@ -51,8 +51,15 @@ const {
 	getTestAccount,
 	getE2EDebugUrl
 } = require('./signup-flow-helpers');
-import { submitQuickCreate } from './helpers/project-quick-create';
-const { openSignupInterface } = require('./helpers/chat-test-helpers');
+const { openTimelineSettings } = require('./helpers/timeline-settings');
+const {
+	openTimelineLogin,
+	expectSignedInTimeline,
+	expectSignedOutTimeline,
+	openDeleteAccount,
+	askFirstQuestion
+} = require('./helpers/timeline-signup');
+const { watchQuestionFrames } = require('./helpers/timeline-question-frames');
 const { captureTestThumbnail, defineTestThumbnail } = require('./helpers/test-thumbnail');
 
 const SIGNUP_TEST_EMAIL_DOMAINS = process.env.SIGNUP_TEST_EMAIL_DOMAINS;
@@ -71,6 +78,110 @@ function deriveApiUrl(baseUrl: string): string {
 function sha256Base64(value: string): string {
 	const nodeCrypto = require('crypto');
 	return nodeCrypto.createHash('sha256').update(value).digest('base64');
+}
+
+function listenForDebugInfo(page: any): void {
+	page.on('console', (msg: any) => {
+		const timestamp = new Date().toISOString();
+		consoleLogs.push(`[${timestamp}] [${msg.type()}] ${msg.text()}`);
+	});
+
+	page.on('request', (request: any) => {
+		const timestamp = new Date().toISOString();
+		networkActivities.push(`[${timestamp}] >> ${request.method()} ${request.url()}`);
+	});
+
+	page.on('response', (response: any) => {
+		const timestamp = new Date().toISOString();
+		networkActivities.push(`[${timestamp}] << ${response.status()} ${response.url()}`);
+	});
+}
+
+/** A new address and name for the sign-up, and the test inbox. Skips the test when they are not configured. */
+async function prepareSignupIdentity(context: any): Promise<any> {
+	const signupDomain = getSignupTestDomain(SIGNUP_TEST_EMAIL_DOMAINS);
+	test.skip(!signupDomain, 'SIGNUP_TEST_EMAIL_DOMAINS must include a test domain.');
+
+	const emailClient = createSignupEmailClient();
+	test.skip(!emailClient, 'A signup test inbox is required.');
+
+	const quota = await checkSignupEmailQuota();
+	test.skip(!quota.available, `Email quota reached (${quota.current}/${quota.limit}).`);
+
+	if (!signupDomain) {
+		throw new Error('Missing signup test domain after skip guard.');
+	}
+
+	const { waitForMessage, extractSixDigitCode } = emailClient!;
+
+	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+
+	const signupEmail = buildSignupEmail(signupDomain);
+	signupEmailForCleanup = signupEmail;
+	// For Gmail +alias emails (openmates.e2e+apr121910@gmail.com), extract only
+	// the time-based part after '+' as the username, since '+' may not be valid
+	// in usernames and the base part would collide across runs.
+	const emailLocal = signupEmail.split('@')[0];
+	const signupUsername = emailLocal.includes('+') ? emailLocal.split('+')[1] : emailLocal;
+	const signupPassword = 'SignupTest!234Secure';
+	return { signupEmail, signupUsername, signupPassword, waitForMessage, extractSixDigitCode };
+}
+
+/** Closes the "new version available" notification when it is shown. */
+async function dismissVersionBanner(page: any): Promise<void> {
+	const versionBanner = page.getByTestId('notification');
+	if (await versionBanner.isVisible({ timeout: 2000 }).catch(() => false)) {
+		const dismissBtn = page.getByRole('button', { name: /dismiss notification/i });
+		if (await dismissBtn.isVisible({ timeout: 1000 }).catch(() => false)) {
+			await dismissBtn.click();
+			await page.waitForTimeout(500);
+		}
+	}
+}
+
+/** From the open sign-up form to the finished password account. */
+async function signUpWithPassword(page: any, identity: any, logStep: (message: string) => void): Promise<void> {
+	const { signupEmail, signupUsername, signupPassword, waitForMessage, extractSixDigitCode } = identity;
+	await validateSignupInviteIfRequired(page, logStep);
+
+	const emailInput = page.locator('input[type="email"][autocomplete="email"]');
+	const usernameInput = page.locator('input[autocomplete="username"]');
+	await expect(emailInput).toBeVisible({ timeout: 10000 });
+	await expect(usernameInput).toBeVisible({ timeout: 10000 });
+	await emailInput.fill(signupEmail);
+	await usernameInput.fill(signupUsername);
+
+	const termsToggle = page.locator('#terms-agreed-toggle');
+	const privacyToggle = page.locator('#privacy-agreed-toggle');
+	await setToggleChecked(termsToggle, true);
+	await setToggleChecked(privacyToggle, true);
+
+	const emailRequestedAt = new Date().toISOString();
+	await page.getByRole('button', { name: /create new account/i }).click();
+
+	const openMailLink = page.getByRole('link', { name: /open mail app/i });
+	await expect(openMailLink).toBeVisible({ timeout: 10000 });
+
+	const confirmEmailMessage = await waitForMessage({
+		sentTo: signupEmail,
+		receivedAfter: emailRequestedAt
+	});
+	const emailCode = extractSixDigitCode(confirmEmailMessage);
+	expect(emailCode, 'Expected a 6-digit email confirmation code.').toBeTruthy();
+
+	const confirmEmailInput = page.locator('input[inputmode="numeric"][maxlength="6"]');
+	await confirmEmailInput.fill(emailCode);
+
+	const passwordOption = page.locator('#signup-password-option');
+	await expect(passwordOption).toBeVisible({ timeout: 10000 });
+	await passwordOption.click();
+
+	const passwordInputs = page.locator('input[autocomplete="new-password"]');
+	await expect(passwordInputs).toHaveCount(2);
+	await passwordInputs.nth(0).fill(signupPassword);
+	await passwordInputs.nth(1).fill(signupPassword);
+
+	await page.locator('#signup-password-continue').click();
 }
 
 // contract-test: direct surface=gui.web assertions=auth.lookup.anti-enumeration
@@ -114,7 +225,7 @@ test('lookup response does not reveal whether an account exists', async ({ reque
 	expect(missingFirst.user_email_salt).toEqual(missingSecond.user_email_salt);
 });
 
-// contract-test: direct surface=gui.web assertions=auth.signup.current-flow,auth.signup.access-gates,auth.login.method-convergence,auth.session.lifecycle,projects.items.quick-create
+// contract-test: direct surface=gui.web assertions=auth.signup.current-flow,auth.signup.access-gates,auth.login.method-convergence,auth.session.lifecycle
 test('completes password signup, login with password, and delete account via email OTP', async ({
 	page,
 	context,
@@ -124,20 +235,8 @@ test('completes password signup, login with password, and delete account via ema
 	context: any;
 	request: any;
 }, testInfo: any) => {
-	page.on('console', (msg: any) => {
-		const timestamp = new Date().toISOString();
-		consoleLogs.push(`[${timestamp}] [${msg.type()}] ${msg.text()}`);
-	});
-
-	page.on('request', (request: any) => {
-		const timestamp = new Date().toISOString();
-		networkActivities.push(`[${timestamp}] >> ${request.method()} ${request.url()}`);
-	});
-
-	page.on('response', (response: any) => {
-		const timestamp = new Date().toISOString();
-		networkActivities.push(`[${timestamp}] << ${response.status()} ${response.url()}`);
-	});
+	const frames = watchQuestionFrames(page);
+	listenForDebugInfo(page);
 
 	test.slow();
 	// GHA runners are slower — increase from 360s to 480s for comfortable margin.
@@ -150,108 +249,26 @@ test('completes password signup, login with password, and delete account via ema
 
 	await archiveExistingScreenshots(logSignupCheckpoint);
 
-	const signupDomain = getSignupTestDomain(SIGNUP_TEST_EMAIL_DOMAINS);
-	test.skip(!signupDomain, 'SIGNUP_TEST_EMAIL_DOMAINS must include a test domain.');
-
-	const emailClient = createSignupEmailClient();
-	test.skip(!emailClient, 'A signup test inbox is required.');
-
-	const quota = await checkSignupEmailQuota();
-	test.skip(!quota.available, `Email quota reached (${quota.current}/${quota.limit}).`);
-
-	if (!signupDomain) {
-		throw new Error('Missing signup test domain after skip guard.');
-	}
-
-	const { waitForMessage, extractSixDigitCode } = emailClient!;
-
-	await context.grantPermissions(['clipboard-read', 'clipboard-write']);
-
-	const signupEmail = buildSignupEmail(signupDomain);
-	signupEmailForCleanup = signupEmail;
+	const identity = await prepareSignupIdentity(context);
+	const { signupEmail, signupPassword, waitForMessage, extractSixDigitCode } = identity;
 	const adminApiKey = process.env.OPENMATES_TEST_ACCOUNT_API_KEY;
-	// For Gmail +alias emails (openmates.e2e+apr121910@gmail.com), extract only
-	// the time-based part after '+' as the username, since '+' may not be valid
-	// in usernames and the base part would collide across runs.
-	const emailLocal = signupEmail.split('@')[0];
-	const signupUsername = emailLocal.includes('+') ? emailLocal.split('+')[1] : emailLocal;
-	const signupPassword = 'SignupTest!234Secure';
 
 	await configureCloudSignupUiForCi(page);
 	await page.goto(getE2EDebugUrl('/'));
 
-	// Dismiss "new version available" notification if present (service worker update)
-	const versionBanner = page.getByTestId('notification');
-	if (await versionBanner.isVisible({ timeout: 2000 }).catch(() => false)) {
-		const dismissBtn = page.getByRole('button', { name: /dismiss notification/i });
-		if (await dismissBtn.isVisible({ timeout: 1000 }).catch(() => false)) {
-			await dismissBtn.click();
-			await page.waitForTimeout(500);
-		}
-	}
+	await dismissVersionBanner(page);
 
-	// Continue the real signup flow from the public spreadsheet shortcut.
-	await page.goto('/new/sheet', { waitUntil: 'domcontentloaded' });
-	await expect(page.getByTestId('quick-create-auth')).toBeVisible({ timeout: 30_000 });
-	await takeStepScreenshot(page, 'quick-create-signup-entry');
-	await page.getByTestId('quick-create-sign-up').click();
-	await expect(page.getByTestId('login-tabs')).toBeVisible();
+	// The visitor's page leads to the login, whose tabs lead to sign-up.
+	await openTimelineLogin(page);
+	await page.getByTestId('login-tabs').getByRole('button', { name: /sign up/i }).click();
 	await captureTestThumbnail(page, testInfo, SIGNUP_THUMBNAIL);
 	await takeStepScreenshot(page, 'signup-first-step');
 	await assertNoMissingTranslations(page);
 	await takeStepScreenshot(page, 'basics-step');
 
-	await validateSignupInviteIfRequired(page, logSignupCheckpoint);
-
-	const emailInput = page.locator('input[type="email"][autocomplete="email"]');
-	const usernameInput = page.locator('input[autocomplete="username"]');
-	await expect(emailInput).toBeVisible({ timeout: 10000 });
-	await expect(usernameInput).toBeVisible({ timeout: 10000 });
-	await emailInput.fill(signupEmail);
-	await usernameInput.fill(signupUsername);
-
-	const termsToggle = page.locator('#terms-agreed-toggle');
-	const privacyToggle = page.locator('#privacy-agreed-toggle');
-	await setToggleChecked(termsToggle, true);
-	await setToggleChecked(privacyToggle, true);
-
-	const emailRequestedAt = new Date().toISOString();
-	await page.getByRole('button', { name: /create new account/i }).click();
-
-	const openMailLink = page.getByRole('link', { name: /open mail app/i });
-	await expect(openMailLink).toBeVisible({ timeout: 10000 });
-
-	const confirmEmailMessage = await waitForMessage({
-		sentTo: signupEmail,
-		receivedAfter: emailRequestedAt
-	});
-	const emailCode = extractSixDigitCode(confirmEmailMessage);
-	expect(emailCode, 'Expected a 6-digit email confirmation code.').toBeTruthy();
-
-	const confirmEmailInput = page.locator('input[inputmode="numeric"][maxlength="6"]');
-	await confirmEmailInput.fill(emailCode);
-
-	const passwordOption = page.locator('#signup-password-option');
-	await expect(passwordOption).toBeVisible({ timeout: 10000 });
-	await passwordOption.click();
-
-	const passwordInputs = page.locator('input[autocomplete="new-password"]');
-	await expect(passwordInputs).toHaveCount(2);
-	await passwordInputs.nth(0).fill(signupPassword);
-	await passwordInputs.nth(1).fill(signupPassword);
-
-	await page.locator('#signup-password-continue').click();
-	const quickCreate = page.getByTestId('project-quick-create');
-	await expect(quickCreate).toBeVisible({ timeout: 60_000 });
-	await expect(quickCreate.getByTestId('quick-create-project').locator('option:checked')).toHaveText('Inbox');
-	await submitQuickCreate(page, 'sheet');
-	await expect(page.getByTestId('project-workspace-header')).toContainText('Inbox');
-	await takeStepScreenshot(page, 'first-sheet-in-inbox');
-	await page.getByTestId('chats-nav-link').click();
-
-	// Signup now finishes immediately after password account creation. The profile
-	// container also exists in guest chrome, so require the authenticated chat editor.
-	await expect(page.getByTestId('message-editor')).toBeVisible({ timeout: 30000 });
+	await signUpWithPassword(page, identity, logSignupCheckpoint);
+	// The finished sign-up leads to the signed-in timeline.
+	await expectSignedInTimeline(page);
 	await takeStepScreenshot(page, 'chat-after-signup');
 
 	if (adminApiKey) {
@@ -286,36 +303,23 @@ test('completes password signup, login with password, and delete account via ema
 		logSignupCheckpoint('Skipped lifecycle contact verification because OPENMATES_TEST_ACCOUNT_API_KEY is unavailable.');
 	}
 
-	// Logout
-	const signupLogoutButton = page.getByRole('button', { name: /logout/i }).first();
-	const logoutItem = page.getByRole('menuitem', { name: /logout|abmelden/i });
-	if (await signupLogoutButton.isVisible({ timeout: 3000 }).catch(() => false)) {
-		await signupLogoutButton.click();
-	} else {
-		const settingsMenuButton = page.getByTestId('profile-container');
-		await settingsMenuButton.click();
-		await expect(page.locator('[data-testid="settings-menu"].visible')).toBeVisible({ timeout: 10000 });
-		await expect(logoutItem).toBeVisible({ timeout: 10000 });
-		await logoutItem.click();
-	}
+	// A new person can ask right away.
+	await askFirstQuestion(page, 'How do I keep fresh basil alive in the kitchen?', { reload: false, frames });
+	await takeStepScreenshot(page, 'first-question');
 
-	await expect(page.getByRole('button', { name: /login/i })).toBeVisible({ timeout: 30000 });
-	await expect(page.getByTestId('profile-container')).toBeVisible({ timeout: 30000 });
+	// Logout
+	await openTimelineSettings(page);
+	await page.getByTestId('tl-set-logout').click();
+	await expectSignedOutTimeline(page);
 	await takeStepScreenshot(page, 'logged-out');
 	await page.goto(getE2EDebugUrl('/'));
 	await page.waitForLoadState('load');
 
 	// Dismiss version banner again if it reappeared after logout
-	if (await versionBanner.isVisible({ timeout: 2000 }).catch(() => false)) {
-		const dismissBtn2 = page.getByRole('button', { name: /dismiss notification/i });
-		if (await dismissBtn2.isVisible({ timeout: 1000 }).catch(() => false)) {
-			await dismissBtn2.click();
-			await page.waitForTimeout(500);
-		}
-	}
+	await dismissVersionBanner(page);
 
 	// Login with password only (no OTP expected)
-	await openSignupInterface(page);
+	await openTimelineLogin(page);
 
 	// Switch to Login tab (dialog may default to Sign up tab after a fresh signup)
 	const loginTab = page.getByTestId('tab-login');
@@ -351,7 +355,7 @@ test('completes password signup, login with password, and delete account via ema
 	await expect(loginSubmitButton).toBeVisible({ timeout: 10000 });
 	await loginSubmitButton.click();
 
-	await expect(page.getByTestId('message-editor')).toBeVisible({ timeout: 30000 });
+	await expectSignedInTimeline(page);
 	await takeStepScreenshot(page, 'relogin-success');
 	await assertNoMissingTranslations(page);
 	logSignupCheckpoint('Re-login with password completed. No 2FA/OTP was requested.');
@@ -361,14 +365,7 @@ test('completes password signup, login with password, and delete account via ema
 	// Password-only users (no 2FA, no passkey) re-enter their password and then
 	// confirm the emailed one-use code in the current session.
 
-	const settingsMenuForDelete = page.getByTestId('profile-container');
-	await settingsMenuForDelete.click();
-	await expect(page.locator('[data-testid="settings-menu"].visible')).toBeVisible({ timeout: 10000 });
-
-	// Navigate to Account settings
-	await page.getByRole('menuitem', { name: /account/i }).click();
-	await expect(page.getByRole('menuitem', { name: /delete/i })).toBeVisible();
-	await page.getByRole('menuitem', { name: /delete/i }).click();
+	await openDeleteAccount(page);
 	await expect(page.getByTestId('delete-account-container')).toBeVisible();
 	await takeStepScreenshot(page, 'delete-account');
 	logSignupCheckpoint('Opened delete account settings.');
@@ -423,16 +420,23 @@ test('completes password signup, login with password, and delete account via ema
 	await deleteOtpInput.fill(deleteVerificationCode);
 	logSignupCheckpoint('Entered action verification code to confirm deletion.');
 
-	// Confirm logout after deletion. Logged-out home clears the chat hash; the
-	// profile container remains visible as guest chrome, so the Login CTA proves
-	// the unauthenticated shell.
-	await expect(page.getByRole('button', { name: /login/i })).toBeVisible({ timeout: 30000 });
-	await expect(page.getByTestId('profile-container')).toBeVisible({ timeout: 30000 });
+	// After the deletion nobody is signed in and the login can be reached.
+	await expectSignedOutTimeline(page);
 	await takeStepScreenshot(page, 'delete-account-redirected');
-	logSignupCheckpoint('Account deleted and redirected to demo chat.');
+	logSignupCheckpoint('Account deleted, nobody is signed in.');
 
 	logSignupCheckpoint(
 		'Password signup + password login + password/email account deletion flow completed successfully.',
 		{ signupEmail }
 	);
+});
+
+// contract-test: direct surface=gui.web assertions=projects.items.quick-create
+test('the addresses for a first file lead a visitor to the start page', async ({ page }: { page: any }) => {
+	listenForDebugInfo(page);
+	for (const address of ['/new', '/new/doc', '/new/sheet', '/new/slides', '/new/code']) {
+		await page.goto(address, { waitUntil: 'domcontentloaded' });
+		await expect.poll(() => new URL(page.url()).pathname + new URL(page.url()).hash, { timeout: 30000 }).toBe('/');
+		await openTimelineLogin(page);
+	}
 });
