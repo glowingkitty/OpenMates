@@ -89,3 +89,10 @@ answer:
   given: Alice asked which plants survive on a dark balcony, and the answer names ferns, ivy and hostas.
   when: Her laptop asks for the picture of this chat.
   then: The large words name the plants, such as "Ferns, ivy and hostas", and not "Plants for a dark balcony".
+- id: question-stays-until-the-picture
+  assertion_ids:
+  - timeline-older-chats.answer.ready
+  given: Alice asks how much water one cup of rice needs, and the answer is two cups.
+  when: The answer is finished and its picture is on its way.
+  then: The card goes on showing her question as her message. Then it says "2 cups of water" at the same place and size,
+    without a reload. When no picture can be made, it shows the beginning of the answer as a message of OpenMates.

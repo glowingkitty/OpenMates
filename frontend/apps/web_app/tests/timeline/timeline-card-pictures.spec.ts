@@ -219,14 +219,13 @@ const tableProblems = (table: Element): string[] => {
 };
 
 interface FirstLooks {
-	titles: string[];
 	colours: string[];
 }
 
-/** From the next page load on: titles that became readable in a picture's place, and pictures whose colour changed (a waiting card has none). */
+/** From the next page load on: pictures whose colour changed. */
 async function noteFirstLooks(page: Page): Promise<void> {
 	await page.addInitScript(() => {
-		const noted: FirstLooks = { titles: [], colours: [] };
+		const noted: FirstLooks = { colours: [] };
 		const colour = new Map<string, string>();
 		(window as unknown as { firstLooks: FirstLooks }).firstLooks = noted;
 		const look = (): void => {
@@ -235,11 +234,8 @@ async function noteFirstLooks(page: Page): Promise<void> {
 				const drawn = pic.querySelector<HTMLElement>('[data-testid="tl-drawn"]');
 				if (!id || !drawn) continue;
 				const now = drawn.style.getPropertyValue('--h') + drawn.style.getPropertyValue('--s');
-				const waits = drawn.classList.contains('dp-late');
-				if (!waits && colour.has(id) && colour.get(id) !== now) noted.colours.push(id);
-				if (!waits) colour.set(id, now);
-				const words = waits && drawn.querySelector('.dp-say');
-				if (words && Number(getComputedStyle(words).opacity) > 0.1) noted.titles.push(id);
+				if (colour.has(id) && colour.get(id) !== now) noted.colours.push(id);
+				colour.set(id, now);
 			}
 			requestAnimationFrame(look);
 		};
@@ -248,8 +244,8 @@ async function noteFirstLooks(page: Page): Promise<void> {
 }
 const firstLooks = (page: Page): Promise<FirstLooks> =>
 	page.evaluate(() => {
-		const { titles, colours } = (window as unknown as { firstLooks: FirstLooks }).firstLooks;
-		return { titles: [...new Set(titles)], colours: [...new Set(colours)] };
+		const { colours } = (window as unknown as { firstLooks: FirstLooks }).firstLooks;
+		return { colours: [...new Set(colours)] };
 	});
 
 async function openTimeline(page: Page): Promise<void> {
@@ -354,6 +350,7 @@ test('timeline: every chat of an ordinary account shows its picture, kept encryp
 			}
 			if (l.state === 'symbol') problems.push(`${where}: "${chat.title}" shows only a symbol`);
 			if ((l.state === 'drawn' || l.state === 'message') && !l.words) problems.push(`${where}: "${chat.title}" has an empty picture`);
+			if (l.words && l.words === chat.title) problems.push(`${where}: "${chat.title}" shows its title as its picture`);
 			if (l.cut) problems.push(`${where}: "${chat.title}" is cut off at the side`);
 		}
 	};
@@ -409,9 +406,7 @@ test('timeline: every chat of an ordinary account shows its picture, kept encryp
 			await scrollUp();
 			await waitForPictures(`phone, second visit, screen ${screen}`);
 		}
-		const { titles, colours } = await firstLooks(own);
-		// The picture that never came is not kept, so that one card may show its title first.
-		expect(titles.filter((id) => id !== results.stuck), 'a kept picture is there before its title could be read').toEqual([]);
+		const { colours } = await firstLooks(own);
 		expect(colours, 'cards that changed their colour').toEqual([]);
 	});
 	const secondVisit = reads.length;

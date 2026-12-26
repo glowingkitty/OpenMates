@@ -3,6 +3,7 @@
  * Pure functions of the decoded result. What needs a parser of the app (table with formulas, code
  * header) is handed in already parsed, so nothing is parsed twice in two ways.
  */
+import { amountOf, lasting } from './amounts';
 import type { DrawnPicture } from '../../core/types';
 import { sentences } from '../answer/words';
 import { clock, day, isContent, journey, money, number, place, records, text, type Content } from './fields';
@@ -54,11 +55,11 @@ export function recipeDrawing(c: Content): Drawing | undefined {
 	if (!heading) return undefined;
 	const parts = records(c.ingredients).flatMap((i) => {
 		const name = text(i, 'name');
-		const amount = [text(i, 'amount') || String(number(i, 'amount') ?? ''), text(i, 'unit')].filter(Boolean).join(' ');
+		const amount = amountOf(text(i, 'amount') || number(i, 'amount'), text(i, 'unit'));
 		return name ? [amount ? [name, amount] : [name]] : [];
 	});
 	const minutes = number(c, 'total_time_minutes');
-	return { layout: 'recipe', heading, rows: rows(parts.length || !minutes ? parts : [[`${minutes} min`]]) };
+	return { layout: 'recipe', heading, rows: rows(parts.length || !minutes ? parts : [[Object.values(lasting(minutes)).join(' ')]]) };
 }
 
 /** An app made of several files, by its name; the answer's words come from the caller. */

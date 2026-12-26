@@ -185,9 +185,11 @@ test('morning and evening summary show the chats of the night and of the day', a
 				expect(drawn, `${label}: the title and the list of the card`).toEqual({ size: '19px', shift: 0 });
 				await expect(page.getByTestId('tl-summary-card').locator('.pic')).toHaveText([/./, /./, /./], { timeout: 30_000 });
 				expect(await cutLines(page.getByTestId('tl-summary-card')), `${label}: lines cut in the pictures of the card`).toEqual([]);
-				// The narrow picture says which chat it is, not the heading of a table inside the answer.
+				// The narrow picture shows the table itself: neither the heading above it nor the title of the chat.
 				if (device.name === 'phone' && day === 'evening') {
-					await expect(page.getByTestId('tl-summary-card').getByTestId('tl-card-pic').nth(2)).toContainText('Budget');
+					const table = page.getByTestId('tl-summary-card').getByTestId('tl-card-pic').nth(2);
+					await expect(table).toContainText('Soil');
+					await expect(table).not.toContainText(/Budget|These go together/);
 				}
 				await picture(page, testInfo, `card-${label}`);
 

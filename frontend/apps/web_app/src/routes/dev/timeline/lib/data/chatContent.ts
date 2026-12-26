@@ -99,6 +99,9 @@ export interface LatestMessage {
 	role: 'user' | 'assistant';
 	content: string;
 	streaming: boolean;
+	id?: string;
+	/** When it was written, in seconds. */
+	at?: number;
 }
 export interface LatestMessages {
 	/** The last few, oldest first. */
@@ -240,7 +243,7 @@ function readable(rows: Message[]): LatestMessage[] {
 		.slice(-FEW)
 		.flatMap((m) =>
 			(m.role === 'assistant' || m.role === 'user') && typeof m.content === 'string' && m.content.trim() !== ''
-				? [{ role: m.role, content: m.content, streaming: m.status === 'streaming' }]
+				? [{ role: m.role, content: m.content, streaming: m.status === 'streaming', id: m.message_id, at: m.created_at }]
 				: []
 		);
 }

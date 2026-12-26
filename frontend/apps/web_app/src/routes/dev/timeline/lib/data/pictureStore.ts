@@ -28,7 +28,7 @@ export const MAX_PHOTOS = 24;
 /** A picture is a few words, its copy aside; anything larger is no picture of a card. */
 const MAX_CHARS = 12000;
 /** Raised when the way pictures are made changes; older entries are then made again. */
-const FORMAT = 13;
+const FORMAT = 14;
 /** Entries decrypted at once when a page starts: about what one screen and its neighbours show. */
 const AT_ONCE = 24;
 
@@ -46,6 +46,8 @@ export type KeptPicture = (
 	unanswered?: boolean;
 	/** The last answer failed: the chat is neither answered nor waiting for the person. */
 	failed?: boolean;
+	/** The answer this picture was asked for (newAnswerPicture.ts); it goes when that answer goes. */
+	answer?: string;
 	/** Seed of the chat's colour, decided when its first picture was made. */
 	tint?: string;
 };
@@ -59,6 +61,8 @@ interface Row {
 	data: string;
 	/** It holds a copy of a photo. */
 	photo?: true;
+	/** It was asked for one answer. */
+	asked?: true;
 }
 
 let opening: Promise<IDBDatabase> | null = null;
@@ -180,7 +184,7 @@ export async function keepPicture(chatId: string, version: number, picture: Kept
 	if (gone()) return;
 	if (instead && ((await done(rows.get(chatId))) as Row | undefined)?.data !== instead) return;
 	if (gone()) return;
-	rows.put({ id: chatId, version: versionOf(version), used: Date.now(), data, ...(copy ? { photo: true as const } : {}) } satisfies Row);
+	rows.put({ id: chatId, version: versionOf(version), used: Date.now(), data, ...(copy ? { photo: true as const } : {}), ...(picture.answer ? { asked: true as const } : {}) } satisfies Row);
 	if (copy) {
 		const photos = ((await done(rows.index('used').getAll())) as Row[]).filter((row) => row.photo);
 		for (const { id } of photos.slice(0, Math.max(0, photos.length - MAX_PHOTOS))) rows.delete(id);
@@ -234,6 +238,22 @@ export async function forgetGonePhotos(): Promise<void> {
 	}
 }
 
+/** Whether the answer a picture was asked for is still on this device; true for every other picture. */
+export const answerThere = async (picture: KeptPicture): Promise<boolean> => !picture.answer || !!(await chatDB.getMessage(picture.answer));
+
+/** Removes the pictures of answers that were deleted while no timeline was open. */
+export async function forgetGoneAnswers(): Promise<void> {
+	const epoch = getWorkspaceCacheEpoch();
+	const rows = ((await done((await store('readonly')).index('used').getAll())) as Row[]).filter((row) => row.asked);
+	for (const row of rows) {
+		const plain = await decryptWithMasterKey(row.data);
+		const there = !plain || (await answerThere(JSON.parse(plain) as KeptPicture));
+		if (epoch !== getWorkspaceCacheEpoch()) return;
+		// The chat is looked at again, as after a deleted photo.
+		if (!there) await forgetPhoto(row.id);
+	}
+}
+
 export async function forgetPictures(): Promise<void> {
 	await done((await store('readwrite')).clear());
 }
@@ -277,7 +297,7 @@ if (typeof indexedDB !== 'undefined') {
 	let synced = false;
 	phasedSyncState.subscribe((state) => {
 		if (state.initialSyncCompleted && !synced) {
-			forgetGone().then(forgetGonePhotos).catch((error) => console.warn('[timeline] The kept card pictures could not be checked', error));
+			forgetGone().then(forgetGoneAnswers).then(forgetGonePhotos).catch((error) => console.warn('[timeline] The kept card pictures could not be checked', error));
 		}
 		synced = state.initialSyncCompleted;
 	});

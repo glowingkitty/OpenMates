@@ -97,7 +97,7 @@ describe('searches', () => {
 		['app:shopping:search_products', { title: 'Desk lamp', price_amount: 24.9, currency_symbol: '€' }, ['Desk lamp', '24.9 €']],
 		['app:shopping:search_products', { title: 'Desk lamp', price: '12,99 €' }, ['Desk lamp', '12,99 €']],
 		['app:maps:search', { displayName: 'Corner Bakery', rating: 4.6 }, ['Corner Bakery', '★ 4.6']],
-		['app:nutrition:search_recipes', { title: 'Lentil soup', total_time_minutes: 25 }, ['Lentil soup', '25 min']],
+		['app:nutrition:search_recipes', { title: 'Lentil soup', total_time_minutes: 25 }, ['Lentil soup', '25 minutes']],
 		['app:web:search', { title: 'How tides work', url: 'https://example.org' }, ['How tides work']],
 		['app:jobs:search', { title: 'Carpenter', company: 'Example Works' }, ['Carpenter', 'Example Works']],
 		['app:health:search_appointments', { name: 'Practice East', slot_datetime: '2026-03-15T09:20:00+01:00' }, ['15 Mar 09:20', 'Practice East']],

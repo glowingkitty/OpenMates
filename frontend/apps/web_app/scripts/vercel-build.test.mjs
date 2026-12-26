@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, test } from 'node:test';
-import { cachedPackage, depInfoFiles, manifestFiles, rustCoreBranch, RUST_CORE_BRANCHES, storePackage } from './vercel-build.mjs';
+import { cachedPackage, depInfoFiles, manifestFiles, rustCoreBranch, RUST_CORE_BRANCHES, storePackage, timelineCardsBranch } from './vercel-build.mjs';
 
 const repo = mkdtempSync(join(tmpdir(), 'openmates-vercel-build-'));
 after(() => rmSync(repo, { recursive: true, force: true }));
@@ -39,6 +39,13 @@ test('dev, main and every production build use the Rust core; other builds do no
 	assert.equal(rustCoreBranch({ VERCEL_ENV: 'preview', VERCEL_GIT_COMMIT_REF: 'some-branch' }), false);
 	assert.equal(rustCoreBranch({ VERCEL_ENV: 'preview' }), false);
 	assert.equal(rustCoreBranch({}), false);
+});
+
+test('only the dev site asks for pictures of answers', () => {
+	assert.equal(timelineCardsBranch({ VERCEL_ENV: 'preview', VERCEL_GIT_COMMIT_REF: 'dev' }), true);
+	assert.equal(timelineCardsBranch({ VERCEL_ENV: 'production', VERCEL_GIT_COMMIT_REF: 'dev' }), false);
+	assert.equal(timelineCardsBranch({ VERCEL_GIT_COMMIT_REF: 'main' }), false);
+	assert.equal(timelineCardsBranch({}), false);
 });
 
 test('dep-info yields repo-relative files, keeps escaped spaces and drops outside paths', () => {

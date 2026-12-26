@@ -88,7 +88,7 @@ test('timeline: a well-known name is sent as typed, a private name and number ar
 	await test.step('in one message the private name is replaced and the well-known name is not', async () => {
 		// The person sees their own words: the stand-in is only for what leaves the device.
 		const sent = await ask(BOTH, 'both', async () => {
-			const card = page.locator('[data-testid="tl-card"]', { has: page.getByTestId('tl-card-bubble') }).first();
+			const card = page.locator('[data-testid="tl-card"]', { has: page.locator('[data-testid="tl-card-bubble"][data-from="me"]') }).first();
 			const bubble = card.getByTestId('tl-card-bubble').first();
 			await expect(bubble).toContainText('Sabine Koch asks about');
 			await expect(bubble).not.toContainText('[PERSON_NAME_');

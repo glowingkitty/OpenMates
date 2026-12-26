@@ -58,7 +58,10 @@ vi.mock('./chatContent', () => ({
 	queued: (run: () => Promise<unknown>) => run()
 }));
 vi.mock('./firstMessage', () => ({ firstMessage: async () => 'Hello', firstOf: (all: string[]) => all[0] ?? '' }));
+vi.mock('./newAnswerPicture', () => ({ answerPictureComing: () => undefined }));
 vi.mock('./pictureStore', () => ({
+	answerThere: async () => true,
+	forgetPicture: async () => undefined,
 	eachKept: async () => undefined,
 	keepPhoto: async () => undefined,
 	keepPicture: async (id: string, _version: number, picture: KeptPicture) => void h.kept.set(id, picture),

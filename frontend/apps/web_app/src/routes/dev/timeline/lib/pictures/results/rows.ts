@@ -3,6 +3,7 @@
  * recipe its name and minutes, a source its title. Pure functions of the decoded result; a result
  * without a name gives no line.
  */
+import { lasting } from './amounts';
 import { clock, day, money, number, text, type Content } from './fields';
 
 /** Cells of one line, or null when the result has nothing to say. */
@@ -52,7 +53,7 @@ const rated: Line = (c) => {
 
 const recipe: Line = (c) => {
 	const minutes = number(c, 'total_time_minutes');
-	return line(text(c, 'title'), minutes ? `${minutes} min` : '');
+	return line(text(c, 'title'), minutes ? Object.values(lasting(minutes)).join(' ') : '');
 };
 
 export const degrees = (c: Content): string => {

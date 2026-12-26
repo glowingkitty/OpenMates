@@ -213,8 +213,13 @@ assertions:
     showing, the data of one picture that passed the shared check. A picture that fails the check is left out and the title
     stays. A request that is too long is refused, not cut. The model is told that the large words of a picture are the
     answer itself, readable without the question, never its topic. When they could only repeat the question it leaves the
-    picture out, and the clean card with the title is the good result. A picture whose big words are too long for it is
-    left out too, never shown with half an answer, and so is one whose big words only say the title again.
+    picture out. A picture whose big words are too long for it is left out too, never shown with half an answer, and so is
+    one whose big words only say the title again. While a new answer is made, and until its picture is there, the card
+    shows the question as a message of
+    the person. Only when no picture comes does it show the points, steps or table of the answer, else the picture the
+    chat had before, else the beginning of the answer as a message of OpenMates. The title of a chat stands below its
+    picture and never in it. The card keeps its size. The picture of a new answer is kept encrypted on the device that
+    asked for it; other devices do not have it yet.
   depends_on:
   - models.CardResult
   - examples.answer

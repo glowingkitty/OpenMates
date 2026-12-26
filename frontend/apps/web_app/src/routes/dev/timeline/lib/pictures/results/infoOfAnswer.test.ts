@@ -81,7 +81,7 @@ describe('pictures of answers from stored results', () => {
 	it('reads what these results store in other forms', async () => {
 		expect(await infoFrom(recipes)).toMatchObject({
 			template: 'recipe',
-			time: { value: '13:15', unit: 'hours', minutes: 795 },
+			time: { value: '13 h', unit: '15 min', minutes: 795 },
 			parts: expect.objectContaining({ length: expect.any(Number) })
 		});
 		expect((await infoFrom(cafes))?.more?.[0]).toMatchObject({ kind: 'list', items: expect.arrayContaining([{ title: expect.stringMatching(/^Monday: /) }]) });

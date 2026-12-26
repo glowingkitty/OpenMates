@@ -24,7 +24,7 @@ describe('an answer of a call', () => {
 		const typed = 'Use two cups of water for one cup of rice.';
 		expect(card(`<!-- voice:thoughtful -->${typed}`)).toEqual(card(typed));
 		expect(card(`You want to know the right amount of water for rice.\n\n<!-- voice:curious -->${typed}`)).toEqual(card(typed));
-		expect(card(typed)?.rows).toEqual([{ cells: ['Use two cups of water for one cup of rice'] }]);
+		expect(card(typed)).toMatchObject({ layout: 'answer', heading: 'Use two cups of water for one cup of rice' });
 	});
 
 	it('has no mark in its steps', () => {

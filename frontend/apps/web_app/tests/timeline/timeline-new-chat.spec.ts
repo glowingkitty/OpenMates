@@ -135,12 +135,12 @@ for (const [screen, size] of SCREENS) {
 			await expect(picture, `the person's own message: ${when}`).toContainText(QUESTION);
 			await expect(picture, `the answer is not shown as a message: ${when}`).not.toContainText('Berlin');
 		};
-		/** The answer is one short sentence: the title and that sentence in full, never a cut one. */
+		/** The answer is one short sentence, and no picture is asked for here: that sentence in full, as a message of OpenMates. */
 		const expectAnswer = async (when: string): Promise<void> => {
 			await expect(picture, when).toHaveAttribute('data-picture', 'drawn', { timeout: 45_000 });
-			await expect(picture.getByTestId('tl-drawn'), `one picture: ${when}`).toHaveCount(1);
-			await expect(picture.getByTestId('tl-card-bubble'), `it took the place of the message: ${when}`).toHaveCount(0);
-			await expect(picture, `the title: ${when}`).toContainText('Capital of Germany');
+			await expect(picture.getByTestId('tl-card-bubble'), `one bubble: ${when}`).toHaveCount(1);
+			await expect(picture.getByTestId('tl-card-bubble'), `it took the place of the question: ${when}`).toHaveAttribute('data-from', 'openmates');
+			await expect(picture, `the title stands below the picture only: ${when}`).not.toContainText('Capital of Germany');
 			await expect(picture, `the answer: ${when}`).toContainText('Berlin');
 			await expect(picture, `nothing is cut: ${when}`).not.toContainText('…');
 		};
@@ -209,6 +209,28 @@ for (const [screen, size] of SCREENS) {
 			await page.getByTestId('tl-back').click();
 			await expect(page.getByTestId('tl-card-screen')).toBeHidden();
 			await expect(page.locator(`[data-testid="tl-card"][data-card-id="${id}"]`), 'still one card').toHaveCount(1);
+		});
+		await test.step('while another question is answered, the card shows that question', async () => {
+			await card.scrollIntoViewIfNeeded();
+			await settled(page);
+			const before = await picture.boundingBox();
+			await card.click();
+			await expect(page.getByTestId('tl-chat')).toBeVisible({ timeout: 30_000 });
+			await page.getByTestId('tl-type').click();
+			await expect(page.getByTestId('tl-field')).toBeFocused();
+			await page.keyboard.insertText(withMockMarker('And once more, of Germany?', 'chat_flow_capital', 'slow'));
+			await page.getByTestId('tl-send').click();
+			await expect(page.getByTestId('tl-msg-user')).toHaveCount(3, { timeout: 30_000 });
+			await page.getByTestId('tl-back').click();
+			const bubble = picture.getByTestId('tl-card-bubble');
+			await expect(bubble.and(page.locator('[data-from="me"]'))).toContainText('And once more, of Germany?', { timeout: 15_000 });
+			await settled(page);
+			await testInfo.attach(`new-chat-${screen}-follow-up.png`, { body: await page.screenshot(), contentType: 'image/png' });
+			const now = await picture.boundingBox();
+			expect([now?.width, now?.height], 'the picture area keeps its size').toEqual([before?.width, before?.height]);
+			await expect(card).toHaveAttribute('data-state', 'done', { timeout: 90_000 });
+			await expect(picture, 'the answer takes its place').not.toContainText('And once more, of Germany?', { timeout: 45_000 });
+			await expect(picture).toHaveAttribute('data-picture', 'drawn');
 		});
 	});
 }

@@ -5,8 +5,12 @@
  * visual, an image its result brings along (pictures/foundImage) or that result drawn; without any
  * result the newest answer that is a table, steps, a list or a
  * number (pictures/answer). A chat with none of these shows the person's first message as a bubble,
- * from sending on; the words of an answer are never shown as if they were a message. A picture that
- * is there stays when another message is sent.
+ * from sending on. The title of a chat is never its picture: it stands below it.
+ *
+ * While an answer is made, the card shows the question as the person's message (`questionNow`), and
+ * goes on doing so while a picture for the answer is asked for (newAnswerPicture.ts). Only when none
+ * comes is something drawn from the answer's own words, or the picture the chat had comes back. The
+ * beginning of an answer, as a message of OpenMates, is for chats that have nothing better.
  *
  * Only cards within two screens of the view are looked at; what a card still waits for is dropped
  * when it leaves. Messages and embeds the device lacks are asked through the one slow queue of
@@ -35,7 +39,8 @@ import { copyOf, photoThere } from './cardPhoto';
 import { chatLook, messageWith } from './cards.svelte';
 import { hiddenNames, latestMessages, ownMessages, queued } from './chatContent';
 import { firstMessage, firstOf } from './firstMessage';
-import { eachKept, keepPhoto, keepPicture, keepTint, keptPicture, onPhotoGone, type KeptPicture } from './pictureStore';
+import { answerPictureComing } from './newAnswerPicture';
+import { answerThere, eachKept, forgetPicture, keepPhoto, keepPicture, keepTint, keptPicture, onPhotoGone, type KeptPicture } from './pictureStore';
 
 /** Distance to the view from which on a card is looked at: two screens. */
 const NEAR = '200% 0px';
@@ -55,6 +60,8 @@ const AFTER_CLEAR_MS = 1000;
 const SLOW_MS = 1500;
 /** A picture that has not come by then is left for a later look; the answer is drawn meanwhile. */
 const COMES_MS = 8000;
+/** Newest messages in which the question is looked for that is being answered. */
+const LAST = 4;
 /** Failed looks at one state of a chat before it is left alone. */
 const TRIES = 3;
 
@@ -91,7 +98,11 @@ const shown = new SvelteMap<string, ShownPicture>();
 const drawn = new SvelteMap<string, Drawn>();
 /** The person's first message, for a chat without a picture of its own. */
 const firstWords = new SvelteMap<string, string>();
-/** Chats that have neither a picture nor a message with words; only their title is left. */
+/** The question of a chat that is being answered now, or whose picture is on its way. */
+const questions = new SvelteMap<string, string>();
+/** Chats whose picture is on its way. */
+const awaited = new Set<string>();
+/** Chats that have neither a picture nor a message with words. */
 const wordless = new SvelteSet<string>();
 /** Whether the last message of a chat is the person's own, once its messages were read here. */
 const lastOwn = new SvelteMap<string, boolean>();
@@ -127,12 +138,16 @@ export function pictureOf(card: TimelineCard): ShownPicture | undefined {
 	if (real) return real;
 	const words = drawn.get(card.chatId);
 	if (!words) return undefined;
-	// The chat's title is not kept with the picture, so a new one counts at once.
-	const title = words.titled && !words.heading ? { heading: card.title } : {};
-	return { kind: 'text', drawn: { ...words, ...title, tint: tints.get(card.chatId) ?? tintOf(card) } };
+	return { kind: 'text', drawn: { ...words, tint: tints.get(card.chatId) ?? tintOf(card) } };
 }
 
 askPictures((card) => !!pictureOf(card)?.drawn?.info);
+
+/**
+ * The question a card shows now instead of the picture its chat already has: while the answer is made
+ * and until its own picture is there (owner, 25 Dec). Returning nothing here leaves the old picture.
+ */
+export const questionNow = (card: TimelineCard): string | undefined => (card.chatId ? questions.get(card.chatId) : undefined);
 
 /** The person's first message, while the chat has no picture of its own. A new chat brings it along. */
 export const messageOf = (card: TimelineCard): string | undefined =>
@@ -141,8 +156,8 @@ export const messageOf = (card: TimelineCard): string | undefined =>
 /** True when a card's picture was not kept and is made on this visit. */
 export const isMadeNow = (chatId: string): boolean => unkept.has(chatId);
 
-/** True when nothing but the title of a chat can be shown. */
-export const titleStandsIn = (chatId: string): boolean => wordless.has(chatId);
+/** True when a chat has neither a picture nor a message with words. */
+export const isWordless = (chatId: string): boolean => wordless.has(chatId);
 
 /** True when the chat ends with the person's own message, false when it is answered, undefined until known and when the answer failed. */
 export const lastIsQuestion = (chatId: string): boolean | undefined => lastOwn.get(chatId);
@@ -193,6 +208,8 @@ function clearAll(): void {
 	shown.clear();
 	drawn.clear();
 	firstWords.clear();
+	questions.clear();
+	awaited.clear();
 	wordless.clear();
 	lastOwn.clear();
 	unkept.clear();
@@ -290,7 +307,7 @@ async function check(url: string): Promise<void> {
 /** Pages and diagrams drawn from their own source need no request and no turn in the queue. */
 const madeHere = (embed: OpenedEmbed): boolean => typeof embed.content.code === 'string' || embed.kind === 'chart';
 
-const says = (p: Drawn | null | undefined): p is Drawn => !!p && !!(p.titled || p.heading || p.rows?.length || p.figure || p.code);
+const says = (p: Drawn | null | undefined): p is Drawn => !!p && !!(p.heading || p.rows?.length || p.figure || p.code);
 
 /** Beginning of the server's own sentence for an answer that failed (preprocessing_history.py). */
 const FAILED = 'The AI service encountered an error while processing your request.';
@@ -307,8 +324,12 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 	/** Something could not be read, or is still being made. */
 	let missing = false;
 	/** What was made has no picture yet: one may come without a new message. */
-	let awaited = false;
+	let later = false;
 	let asked = 0;
+	/** The card goes on showing the question. */
+	let asks = e.running;
+	/** The question that is being answered is not on this device yet. */
+	let early = false;
 	/** Results that are still being made. */
 	const making = new Set<string>();
 	const { answered } = e;
@@ -403,23 +424,40 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 	};
 	const settle = (): void => {
 		e.settled = state;
-		e.open = missing || awaited;
+		e.open = missing || early || later;
 		e.tries = 0;
+	};
+	/** The newest message of the person takes the place of the picture. */
+	const showQuestion = async (): Promise<void> => {
+		const words = firstOf((await ownMessages(chatId)).messages.toReversed());
+		if (words && !gone()) questions.set(chatId, words);
 	};
 
 	const search = async (): Promise<void> => {
 		const version = Number((await chatDB.getChat(chatId))?.messages_v ?? 0);
-		const found = version > 0 ? await keptPicture(chatId, version) : undefined;
+		let found = version > 0 ? await keptPicture(chatId, version) : undefined;
+		if (found && !(await answerThere(found.picture))) {
+			await forgetPicture(chatId);
+			if (gone()) return;
+			drawn.delete(chatId);
+			found = undefined;
+		}
 		// The question that was kept is no picture of the answer that has just come.
 		const before = found && { ...found, current: found.current && !(answered && found.picture.unanswered) };
 		if (gone()) return;
 		if (!before?.current) unkept.add(chatId);
 		if (!tints.has(chatId)) tints.set(chatId, before?.picture.tint ?? tintOf(e.card));
-		if (e.running && (shown.has(chatId) || drawn.has(chatId))) return settle();
+		if (e.running) {
+			early = (await localMessages(chatId, LAST)).findLast((m) => !m.streaming)?.role !== 'user';
+			if (!early) await showQuestion();
+			if (gone()) return;
+			if (shown.has(chatId) || drawn.has(chatId)) return settle();
+		}
 
 		// While another answer is written, the picture the chat had stays.
 		const kept = before && (before.current || (e.running && !('message' in before.picture))) ? before.picture : undefined;
 		if (kept && before?.current) {
+			asks ||= kept.unanswered === true;
 			if (kept.failed) lastOwn.delete(chatId);
 			else lastOwn.set(chatId, kept.unanswered === true);
 			if (kept.tint !== nextTint(e.card, chatId)) tintLater(e);
@@ -477,11 +515,13 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 		if (gone()) return;
 		if (!latest) {
 			missing = true;
+			asks = true;
 			if (!firstWords.has(chatId)) wordless.add(chatId);
 			return;
 		}
 		const last = latest.messages.at(-1);
 		const unanswered = last?.role === 'user';
+		asks ||= unanswered;
 		const noAnswer = last?.role === 'assistant' && failed(last.content);
 		if (e.running || noAnswer) lastOwn.delete(chatId);
 		else if (last) lastOwn.set(chatId, unanswered);
@@ -521,6 +561,26 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 		};
 
 		const named = await hiddenNames(chatId);
+		const newest = latest.messages.findLast((m) => m.role === 'assistant' && !m.streaming && !failed(m.content));
+		// What was asked for the newest answer stays its picture while the chat goes on.
+		const had = before?.picture;
+		if (had && 'drawn' in had && had.answer && had.answer === newest?.id) {
+			showDrawn(had.drawn);
+			void keep({ drawn: had.drawn, answer: had.answer });
+			if (!missing) settle();
+			return;
+		}
+		/** True while a picture for the new answer is on its way: until then the question stands there. */
+		const waits = async (): Promise<boolean> => {
+			const coming = e.running || noAnswer ? undefined : answerPictureComing(chatId, latest.messages, named, nextTint(e.card, chatId));
+			if (!coming) return false;
+			asks = true;
+			await showQuestion();
+			if (gone()) return true;
+			settle();
+			lookAfter(chatId, coming);
+			return true;
+		};
 		/** A drawing stands for the chat, unless a visual that failed to load now keeps its place; it is tried again. */
 		const useDrawn = (picture: Drawn): void => {
 			if (!(missing && shown.has(chatId))) showDrawn(picture);
@@ -529,7 +589,7 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 		};
 		/** The words of an answer never stand for what it made: its question stays until the real picture is there. */
 		const waitFor = async (messages: AnswerMessage[], answer: AnswerMessage): Promise<void> => {
-			awaited = true;
+			later = true;
 			const asked = messages.slice(0, messages.indexOf(answer)).findLast((m) => m.role === 'user');
 			const words = (asked && firstOf([named(asked.content)])) || firstWords.get(chatId) || firstOf((await ownMessages(chatId, signal, canWait)).messages);
 			if (gone()) return;
@@ -545,12 +605,15 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 			settle();
 		};
 		// Nothing older stands for a chat whose newest answer is still making something.
-		const newest = latest.messages.findLast((m) => m.role === 'assistant' && !m.streaming && !failed(m.content));
 		if (newest) {
 			for (const id of embedIdsOf(newest)) await read(id);
 			if (gone()) return;
 			if (making.size > 0) return waitFor(latest.messages, newest);
 		}
+		// An answer of words alone has nothing of its own to show; what older answers found is not its picture.
+		if (newest && !(await holdsEmbeds(newest, read)) && (await waits())) return;
+		if (gone()) return;
+
 		const seen = new Set<string>();
 		const older = await localMessages(chatId, WINDOW);
 		for (const messages of [latest.messages, older]) {
@@ -593,6 +656,8 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 			}
 		}
 
+		if (await waits()) return;
+
 		// Newest first. What an answer that failed left behind is no answer.
 		const answers = [...older, ...latest.messages]
 			.filter((m) => m.role === 'assistant' && !m.streaming && !failed(m.content))
@@ -602,14 +667,13 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 		const fromWords = cardAnswer(answers, chatId);
 		const picture = says(fromWords) ? fromWords : undefined;
 		// The picture a chat had says more than a title, also when what it was made from is too far back to be found.
-		const had = before?.picture;
 		const more = !!had && ('real' in had || ('drawn' in had && !saysLittle(had.drawn)));
 		if (picture && !(more && saysLittle(picture))) {
 			return useDrawn(picture);
 		}
 		if (had && 'drawn' in had) {
 			showDrawn(had.drawn);
-			void keep({ drawn: had.drawn });
+			void keep({ drawn: had.drawn, ...(had.answer ? { answer: had.answer } : {}) });
 		} else if (had && 'real' in had && (await showAgain(had.real.embedId))) {
 			void keep({ real: had.real });
 		} else if (picture) {
@@ -633,6 +697,7 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 
 	try {
 		await search();
+		if (!asks && !gone()) questions.delete(chatId);
 	} catch (error) {
 		missing = true;
 		if (gone()) return;
@@ -646,7 +711,32 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 	if (++e.tries >= TRIES) {
 		settle();
 		e.answered = false;
+		if (!e.running) questions.delete(chatId);
 	}
+}
+
+/** Something of the answer is no words: a result, or something it made. */
+async function holdsEmbeds(answer: AnswerMessage, read: EmbedReader): Promise<boolean> {
+	if (writtenEmbeds(answer.content).length > 0) return true;
+	for await (const { embeds } of answersNewestFirst([answer], read)) return embeds.length > 0;
+	return false;
+}
+
+/** The chat is looked at again once the picture on its way is here, or none comes. */
+function lookAfter(chatId: string, coming: Promise<unknown>): void {
+	if (awaited.has(chatId)) return;
+	awaited.add(chatId);
+	const gen = generation;
+	coming
+		.catch((error) => console.warn('[timeline] The picture of an answer could not be kept', error))
+		.then(() => {
+			if (gen !== generation) return;
+			awaited.delete(chatId);
+			const e = entries.get(chatId);
+			if (!e) return;
+			e.settled = null;
+			ask(e);
+		});
 }
 
 /** The project of a chat became known, or another one: its kept picture has that colour at the next visit. */

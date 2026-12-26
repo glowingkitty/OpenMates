@@ -1,0 +1,115 @@
+/**
+ * The picture of an answer that has just been written: its text is sent once to the server, private
+ * details replaced (askCard.ts), and what comes back is checked and kept encrypted on this device
+ * with the answer it belongs to (pictureStore.ts). The card shows the question until then, and
+ * what can be drawn from the answer's own words when nothing comes. Another device does not get the picture.
+ *
+ * Only for a person's own ordinary chats that are not shared, and only for answers written since
+ * this page was opened; older chats are asked for elsewhere, with the person's consent. Nothing is
+ * kept of an answer that was deleted or changed, or that is no longer the last one, meanwhile.
+ */
+import { get } from 'svelte/store';
+import { locale } from 'svelte-i18n';
+import { chatDB } from '@openmates/ui/src/services/db';
+import { wordsOf } from '../card/result';
+import { checkedPicture } from '../pictures/info/checked';
+import type { InfoPicture } from '../pictures/info/types';
+import { askCard, cardsSwitchedOn, type CardQuestion, type CardReply } from './askCard';
+import type { LatestMessage } from './chatContent';
+import { withNames } from './hiddenNames';
+import { keepPicture, mayKeep } from './pictureStore';
+
+/** The clocks of the server and this device may differ by this much. */
+const CLOCKS_S = 60;
+const opened = Date.now() / 1000;
+/** After this long the card no longer waits. */
+const LONGEST_MS = 60_000;
+/** Before it is asked for again. */
+const PAUSE_MS = 2000;
+/** Newest rows of a chat among which its last message is. */
+const NEWEST = 4;
+/** What stands for a private detail, such as "[EMAIL_1_abc]"; see piiDetectionService.ts. */
+const STAND_IN = /\[[A-Z][A-Z0-9_]*_\d+(?:_[^\]\s]*)?\]/;
+
+/** Answers that were asked for on this page. */
+const asked = new Set<string>();
+
+/** The newest finished answer, when it ends the chat. */
+export function lastAnswer(messages: LatestMessage[]): LatestMessage | undefined {
+	const last = messages.at(-1);
+	return last?.role === 'assistant' && !last.streaming && last.id ? last : undefined;
+}
+
+/** Another page or device of the person has it made now. */
+const isRunning = (reply: CardReply): boolean => reply.status === 'skipped' && reply.reason === 'running';
+/** It failed, or only that other device got it. Everything else means that there is no picture. */
+const worthAnother = (reply: CardReply): boolean =>
+	(reply.status === 'failed' && reply.retry) || (reply.status === 'skipped' && reply.reason === 'already_done');
+
+/** Whether the chat may be asked for at all, as far as this device knows; the server checks again. */
+async function mayAsk(chatId: string): Promise<boolean> {
+	const chat = await chatDB.getChat(chatId);
+	return mayKeep(chat) && !chat?.is_shared;
+}
+
+/** The answer still ends the chat, with the same words. */
+async function stillThere(chatId: string, answer: LatestMessage): Promise<boolean> {
+	const { messages } = await chatDB.getMessageWindowForChat(chatId, { direction: 'latest', limit: NEWEST });
+	// A note of the app, as after a call, is no message.
+	const last = [...messages].sort((a, b) => a.created_at - b.created_at).findLast((m) => m.role !== 'system');
+	return last?.message_id === answer.id && last?.content === answer.content && (await mayAsk(chatId));
+}
+
+/** The pictures that are on their way, by the answer. */
+const underWay = new Map<string, Promise<boolean>>();
+
+/**
+ * The picture of the answer `messages` ends with, while it is on its way: true once it is kept, false
+ * when none comes; then the caller looks at the chat again. Undefined when none is asked for, and when
+ * the asking is over. `names` puts back what was hidden, for this device only.
+ */
+export function answerPictureComing(chatId: string, messages: LatestMessage[], names: (text: string) => string, tint: string): Promise<boolean> | undefined {
+	const answer = lastAnswer(messages);
+	if (!cardsSwitchedOn() || !answer?.id || (answer.at ?? 0) < opened - CLOCKS_S) return undefined;
+	const { id } = answer;
+	if (asked.has(id)) return underWay.get(id);
+	asked.add(id);
+	const coming = fetchAnswerPicture(chatId, answer, messages, names, tint).finally(() => underWay.delete(id));
+	underWay.set(id, coming);
+	return coming;
+}
+
+async function fetchAnswerPicture(chatId: string, answer: LatestMessage, messages: LatestMessage[], names: (text: string) => string, tint: string): Promise<boolean> {
+	if (!(await mayAsk(chatId))) return false;
+
+	const question: CardQuestion = {
+		chatId,
+		answerId: answer.id,
+		messages: messages.map(({ role, content }) => ({ role, content: wordsOf(content) })),
+		language: (get(locale) ?? 'en').split('-')[0]
+	};
+	// Signing out ends the request by itself (askCard.ts).
+	const signal = AbortSignal.timeout(LONGEST_MS);
+	let reply = await askCard(question, signal);
+	let again = true;
+	while (reply && (isRunning(reply) || (again && worthAnother(reply)))) {
+		const retry = !isRunning(reply);
+		if (retry) again = false;
+		await new Promise((resolve) => setTimeout(resolve, PAUSE_MS));
+		if (signal.aborted || !(await stillThere(chatId, answer))) return false;
+		reply = await askCard({ ...question, retry }, signal);
+	}
+	if (reply?.status !== 'ready' || !reply.picture) return false;
+	const info = checkedPicture(reply.picture);
+	if (!info) {
+		console.warn('[timeline] The picture of an answer was not as described');
+		return false;
+	}
+	const named = withNames({ ...info }, names) as unknown as InfoPicture;
+	// A detail that was hidden only for this request has no name to put back.
+	if (STAND_IN.test(JSON.stringify(named)) || !(await stillThere(chatId, answer))) return false;
+	const version = Number((await chatDB.getChat(chatId))?.messages_v ?? 0);
+	if (version <= 0) return false;
+	await keepPicture(chatId, version, { drawn: { layout: 'results', info: named }, answer: answer.id, tint });
+	return true;
+}

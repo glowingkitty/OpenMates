@@ -33,7 +33,7 @@ export const hard: RecipeInfo = {
 	template: 'recipe',
 	lang: 'de',
 	title: 'Kartoffel-Zucchini-Auflauf mit Schafskäse und Kräuterkruste',
-	time: { value: '1:45', unit: 'Stunden', minutes: 105 },
+	time: { value: '1 h', unit: '45 min', minutes: 105 },
 	serves: 'Für 12 Personen',
 	parts: ['Festkochende Kartoffeln', 'Zucchini', 'Schafskäse', 'Semmelbrösel', 'Knoblauchzehen', 'Olivenöl', 'Schnittlauch', 'Muskatnuss'].map((name) => ({ name, amount: '1 Stück' }))
 };

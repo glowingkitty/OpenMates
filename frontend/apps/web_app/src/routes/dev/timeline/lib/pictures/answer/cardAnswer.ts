@@ -1,24 +1,26 @@
 /**
  * cardAnswer: what a chat's answers look like on its card. A table, code or a figure is drawn as
- * it is. Any other answer is its short title and at most three points that make sense alone:
- * whole list items, headings or names set in bold, else the short complete sentence it opens with.
- * Nothing is cut, and in doubt an answer is its title alone (owner, 25 Dec).
+ * it is. Any other answer is at most three points that make sense alone (whole list items, headings
+ * or names set in bold). Neither the chat's title nor a title the answer gives itself stands there
+ * (owner, 25 Dec). An answer without points has no picture; its first sentence that says something
+ * is shown as a message of OpenMates (layout `answer`), and only where no picture is coming. An
+ * answer that says nothing has not even that, and its card keeps showing the question.
  */
 import type { DrawnPicture } from '../../core/types';
 import { lines } from '../fit';
 import { answerPicture, NUMBERED_HEADING } from './answerPicture';
 import { plain, readBlocks, type Block, type ListItem } from './blocks';
-import { contentSentences, isCut, isHollow, sentences, withoutLoneQuote, withoutOpening, withoutRestated, wordCount } from './words';
+import { isCut, isHollow, sentences, shorten, statements, withoutLoneQuote, withoutRestated, wordCount } from './words';
 
 type Row = NonNullable<DrawnPicture['rows']>[number];
 type Points = Pick<DrawnPicture, 'layout' | 'total'> & { rows: Row[] };
 
 export const MOST_POINTS = 3;
-/** Longest title of an answer; a longer heading is a sentence. */
-const TITLE_LIMIT = 44;
+/** More letters than a bubble has room for; it ends itself where its room ends. */
+const SENTENCE_LIMIT = 240;
 /** A fact this short stands beside its term ("open until 22:00"). */
 const FACT_LIMIT = 18;
-/** Lines of a small card a point may take, and a sentence, which often stands there alone. */
+/** Lines of a small card a point may take, and a step, which may be longer. */
 const POINT_LINES = 2;
 const SENTENCE_LINES = 3;
 /** Letter size and width of a point on a small card (cqi), as in DrawnPic. */
@@ -29,9 +31,6 @@ const BOLD = /(?:\*\*|__)(?=\S)(.+?)(?:\*\*|__)/g;
 /** Opens a part of a sentence, never a name or a topic. */
 const DANGLING =
 	/^(?:about|after|although|and|as|at|because|before|but|by|for|from|if|in|of|on|or|since|so|then|though|to|when|while|with|without|aber|als|am|an|auf|aus|bei|beim|bevor|da|dann|falls|für|im|in|mit|nach|nachdem|ob|oder|ohne|sobald|und|von|vor|weil|wenn|während|zu|zum|zur|a|con|cuando|de|desde|en|para|pero|por|si|sin|y|avec|dans|depuis|pour|quand|sans|sur)(?![\p{L}\p{N}])/iu;
-/** Refers to something said before it. */
-const REFERS =
-	/^(?:it|its|they|their|them|he|she|this|that|these|those|there|then|also|however|instead|otherwise|both|and|but|or|so|es|er|sie|ihr|ihre|dies\p{L}*|das|dort|dann|damit|dadurch|dafür|dabei|deshalb|daher|darum|darin|danach|auch|jedoch|sonst|beide\p{L}*|und|aber|oder|also|esto|eso|también|pero|entonces|cela|ça|ils|elles|mais|aussi|alors)(?![\p{L}\p{N}])/iu;
 /** Headings of any answer; they name no content. */
 const GENERIC =
 	/^(?:introduction|overview|summary|conclusion|background|notes?|details|examples?|decisions|open points|next steps?|next meeting|key (?:points|takeaways)|tl;?dr|sources|references|einleitung|überblick|übersicht|zusammenfassung|fazit|hintergrund|hinweise?|beispiele?|entscheidungen|offene punkte|nächste schritte|quellen)$/i;
@@ -124,63 +123,55 @@ function emphasised(raws: string[]): Row[] {
 	return asRows(found.map((text) => (/^[\p{Lu}\p{N}]/u.test(text) && !/[.!?]$/.test(text) && wordCount(text) <= 5 ? topic(text) : undefined)), 2);
 }
 
-/**
- * The sentence an answer opens with, when it is complete and needs none before it: that one is the
- * answer itself. A later one may be about something else than the title, so none takes its place.
- */
-function said(raws: string[]): Row[] {
-	const text = raws.map(plain).find((words) => contentSentences(words).length);
-	const [opening] = text ? contentSentences(text) : [];
-	if (!text || !opening) return [];
-	// an opening like "Here is" belongs to the sentence; without it the rest is a part
-	const full = sentences(text).some((sentence) => sentence.toLowerCase().endsWith(opening.toLowerCase()));
-	const alone = /^["“„«¿]/.test(opening) || (/[.!]["”“»)]?$/.test(opening) && wordCount(opening) >= 3 && !REFERS.test(opening));
-	return full && alone && fits(bare(opening), SENTENCE_LINES) ? asRows([bare(opening)], 1) : [];
+/** The first sentence of the answer that says something, else that of the first item of its list. */
+function sentenceOf(blocks: Block[]): string | undefined {
+	const raws = blocks.flatMap((block) =>
+		block.kind === 'text' || block.kind === 'quote' ? [block.raw] : block.kind === 'list' ? block.items.slice(0, 1).map((item) => item.raw) : []
+	);
+	for (const raw of raws) {
+		const [first] = statements(plain(raw).replace(/\s+/g, ' '));
+		const text = first && bare(first);
+		if (text) return shorten(text, SENTENCE_LIMIT);
+	}
+	return undefined;
 }
 
-/** The title an answer gives itself, whole; section headings are none. */
-function titleOf(blocks: Block[]): string | undefined {
-	const headings = blocks.filter((block) => block.kind === 'heading');
-	const [first, ...others] = headings;
-	if (!first || !others.length || others.some((block) => block.level <= first.level)) return undefined;
-	const title = withoutOpening(bare(first.raw));
-	return title && title.length <= TITLE_LIMIT && !GENERIC.test(title) && !NUMBERED_HEADING.test(title) ? title : undefined;
-}
-
-function points(markdown: string): Omit<DrawnPicture, 'tint'> {
+/** `titled`: its points stand in full or not at all, without a heading above them. */
+function points(markdown: string): Omit<DrawnPicture, 'tint'> | undefined {
 	const blocks = readBlocks(withoutRestated(markdown));
 	const raws = blocks.flatMap((block) => (block.kind === 'text' || block.kind === 'quote' ? [block.raw] : []));
 	const sections = numbered(blocks);
 	const list = sections.rows.length ? undefined : listed(blocks);
 	const found: Points = sections.rows.length
 		? sections
-		: (list ?? { layout: 'list', rows: [headed(blocks), emphasised(raws), said(raws)].find((rows) => rows.length) ?? [] });
-	const title = titleOf(blocks);
-	return {
-		layout: found.rows.length ? found.layout : 'text',
-		titled: true,
-		...(title ? { heading: title } : {}),
-		...(found.rows.length ? { rows: found.rows } : {}),
-		...(found.total ? { total: found.total } : {})
-	};
+		: (list ?? { layout: 'list', rows: [headed(blocks), emphasised(raws)].find((rows) => rows.length) ?? [] });
+	// one point alone is a part of the answer, not the answer
+	if (found.rows.length > 1 || found.total) return { ...found, titled: true };
+	const sentence = sentenceOf(blocks);
+	if (sentence) return { layout: 'answer', heading: sentence };
+	return found.rows.length ? { ...found, titled: true } : undefined;
 }
 
-/** Nothing but a title, or one point below it. */
-export const saysLittle = (picture: Pick<DrawnPicture, 'titled' | 'rows'>): boolean => !!picture.titled && (picture.rows?.length ?? 0) < 2;
+/** The beginning of the answer, or one point. */
+export const saysLittle = (picture: Pick<DrawnPicture, 'layout' | 'titled' | 'rows'>): boolean =>
+	picture.layout === 'answer' || (!!picture.titled && (picture.rows?.length ?? 0) < 2);
 
 /**
  * The picture of a chat's answers, newest first: the newest one with a table, code, a figure or
- * several points, else the newest one with a point, else the title alone. Its title is the
- * chat's own unless the answer has one (`titled` without a heading). No answers: undefined.
+ * several points, else the sentence of the newest one that says something. Undefined when none does.
  */
 export function cardAnswer(answers: string[], tint: string): DrawnPicture | undefined {
 	let little: DrawnPicture | undefined;
 	for (const markdown of answers) {
 		const drawn = answerPicture(markdown, tint);
-		const own = ['table', 'code'].includes(drawn.layout) || (drawn.layout === 'number' && !isCut(drawn.heading ?? ''));
-		const picture: DrawnPicture = own ? drawn : { ...points(markdown), tint };
+		// the heading above a table or code names the topic
+		if (['table', 'code'].includes(drawn.layout)) return { ...drawn, heading: undefined };
+		if (drawn.layout === 'number' && !isCut(drawn.heading ?? '')) return drawn;
+		const found = points(markdown);
+		if (!found) continue;
+		const picture = { ...found, tint };
 		if (!saysLittle(picture)) return picture;
-		if (!little || (!little.rows && picture.rows)) little = picture;
+		little ??= picture;
 	}
 	return little;
 }

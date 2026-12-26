@@ -6,15 +6,11 @@
 <script lang="ts">
 	import type { TimelineCard } from '../core/types';
 	import CardPic from './CardPic.svelte';
-	import { nearScreen } from '../data/cardPictures.svelte';
-	import DrawnPic from '../pictures/DrawnPic.svelte';
 	import { openPlan } from './openPlan';
-	import { titlePicture } from './smallPicture';
 
 	let { cards, folded, toNext }: { cards: TimelineCard[]; folded: boolean; toNext: () => void } = $props();
 
 	const first = $derived(cards[0]);
-	const title = $derived(first && titlePicture(first));
 	const more = $derived(cards.length - 1);
 	const line = $derived(first?.line ?? first?.origin);
 </script>
@@ -23,11 +19,7 @@
 	<div class="room" class:folded>
 		<div class="strip" inert={folded} data-testid="tl-next-strip" data-card={first.id} data-folded={folded}>
 			<button class="go" onclick={() => (openPlan(first) ?? toNext)()} data-testid="tl-next-strip-open">
-				{#if title}
-					<span class="pic" data-testid="tl-card-pic" use:nearScreen={first}><DrawnPic picture={title} chat={first.chatId} /></span>
-				{:else}
-					<CardPic card={first} />
-				{/if}
+				<CardPic card={first} />
 				<span class="words">
 					<b>{first.when} {first.title}</b>
 					{#if line}<span class="line">{line}</span>{/if}

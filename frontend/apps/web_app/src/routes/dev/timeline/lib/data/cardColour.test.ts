@@ -1,10 +1,10 @@
 // contract-test-file: tooling
-/** Cards of one project have one colour: at once when the project is known with the first picture, else from the next visit on. */
+/** Cards of one project have one colour: at once when the project is known with the first picture, else from the next visit on. The question stands there until the picture asked for a new answer is here. */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { TimelineCard } from '../core/types';
 import type { KeptPicture } from './pictureStore';
 
-const h = vi.hoisted(() => ({ kept: new Map<string, unknown>(), categories: new Map<string, string>() }));
+const h = vi.hoisted(() => ({ kept: new Map<string, unknown>(), categories: new Map<string, string>(), there: true, coming: undefined as Promise<boolean> | undefined }));
 
 vi.mock('@repo/ui', () => ({
 	chatDB: { getChat: async () => ({ messages_v: 1 }), getMessageWindowForChat: async () => ({ messages: [] }) },
@@ -31,13 +31,18 @@ vi.mock('./chatContent', () => ({
 	hiddenNames: async () => (text: string) => text,
 	latestMessages: async () => ({
 		version: 1,
-		messages: [{ role: 'user', content: 'What do I need?' }, { role: 'assistant', content: '- White paint\n- Red tiles\n- An oak worktop' }]
+		messages: [{ role: 'user', content: 'What do I need?' }, { role: 'assistant', content: '- White paint\n- Red tiles\n- An oak worktop', id: 'answer' }]
 	}),
 	ownMessages: async () => ({ messages: ['What do I need?'], whole: true }),
 	queued: (run: () => Promise<unknown>) => run()
 }));
+vi.mock('./newAnswerPicture', () => ({
+	answerPictureComing: () => h.coming
+}));
 vi.mock('./firstMessage', () => ({ firstMessage: async () => 'What do I need?', firstOf: (all: string[]) => all[0] ?? '' }));
 vi.mock('./pictureStore', () => ({
+	answerThere: async (picture: KeptPicture) => !picture.answer || h.there,
+	forgetPicture: async (id: string) => void h.kept.delete(id),
 	eachKept: async (show: (id: string, picture: KeptPicture) => void) => h.kept.forEach((picture, id) => show(id, picture as KeptPicture)),
 	keepPhoto: async () => undefined,
 	keepPicture: async (id: string, _version: number, picture: KeptPicture) => void h.kept.set(id, picture),
@@ -112,5 +117,70 @@ describe('the colour of a card', () => {
 		const next = await visit();
 		for (const one of filed) await next.drawn(one);
 		expect(next.hueOf(filed[0])).toBe(next.hueOf(filed[1]));
+	});
+});
+
+describe('the picture asked for a new answer', () => {
+	const info = { template: 'fact', about: 'The kitchen', answer: 'Oak' };
+	const made = { drawn: { layout: 'results', info }, answer: 'answer', tint: 'x' } as unknown as KeptPicture;
+
+	beforeEach(() => {
+		vi.stubGlobal('IntersectionObserver', Near);
+		vi.stubGlobal('document', {});
+		vi.stubGlobal('indexedDB', {});
+		h.kept.clear();
+		h.there = true;
+		h.coming = undefined;
+	});
+	afterEach(() => vi.unstubAllGlobals());
+
+	const waiting = (): ((kept: boolean) => void) => {
+		let end!: (kept: boolean) => void;
+		h.coming = new Promise((resolve) => {
+			end = (kept) => {
+				h.coming = undefined;
+				resolve(kept);
+			};
+		});
+		return end;
+	};
+
+	it('comes to the card without a simple one before it: until then the question stands there', async () => {
+		const end = waiting();
+		const one = card('paint');
+		const { show } = await visit();
+		show(one);
+		const { messageOf, pictureOf, questionNow } = await import('./cardPictures.svelte');
+		await vi.waitFor(() => expect(questionNow(one)).toBe('What do I need?'));
+		expect(messageOf(one)).toBe('What do I need?');
+		expect(pictureOf(one), 'the points of the answer are not shown first').toBeUndefined();
+		h.kept.set('paint', made);
+		end(true);
+		await vi.waitFor(() => expect(pictureOf(one)?.drawn?.info).toEqual(info));
+		await vi.waitFor(() => expect(questionNow(one)).toBeUndefined());
+	});
+
+	it('leaves the points of the answer when none can be made', async () => {
+		const end = waiting();
+		const one = card('paint');
+		const { show, drawn } = await visit();
+		show(one);
+		const { questionNow } = await import('./cardPictures.svelte');
+		await vi.waitFor(() => expect(questionNow(one)).toBe('What do I need?'));
+		end(false);
+		await drawn(one);
+		await vi.waitFor(() => expect(questionNow(one)).toBeUndefined());
+	});
+
+	it('is gone, also from the screen, when its answer is gone', async () => {
+		h.kept.set('paint', made);
+		h.there = false;
+		const one = card('paint');
+		const { show, drawn } = await visit();
+		show(one);
+		await drawn(one);
+		const { pictureOf } = await import('./cardPictures.svelte');
+		expect(pictureOf(one)?.drawn?.info).toBeUndefined();
+		await vi.waitFor(() => expect((h.kept.get('paint') as KeptPicture | undefined)?.answer).toBeUndefined());
 	});
 });

@@ -17,7 +17,7 @@ const { FLOW_TITLE, seedWorkflow } = require('./helpers/seed-projects-tasks-work
 
 const { email, password, otpKey } = getTestAccount();
 /** What the workflow calls the chat of its message, with rain and without. */
-const CHAT_TITLE = /Rain today|Berlin weather/;
+const CHAT_ANSWER = /^Berlin weather/;
 
 // A retry would seed the same account a second time and prove nothing new.
 test.describe.configure({ retries: 0 });
@@ -125,8 +125,8 @@ test('timeline: workflows and permissions show and change real data', async ({ p
 	await page.unroute(detailAddress);
 	await shootState(page, 'wruns', `view=workflow&workflow=${workflowId}&tab=runs`, 'tl-workflow', async () => {
 		// The run shows what the card of its chat shows. Nobody wrote a message there and its answer
-		// is plain sentences, so that is the title of the chat.
-		await expect(page.getByTestId('tl-workflow-run').first().getByTestId('tl-card-pic')).toHaveText(CHAT_TITLE, { timeout: 90_000 });
+		// is plain sentences, so that is the beginning of the answer. Its title is not in the picture.
+		await expect(page.getByTestId('tl-workflow-run').first().getByTestId('tl-card-pic')).toHaveText(CHAT_ANSWER, { timeout: 90_000 });
 		await expect(page.getByTestId('tl-workflow-run').first()).toContainText('Today');
 		await expect(page.getByTestId('tl-workflow-run-now')).toHaveCSS('background-color', 'rgb(210, 73, 12)');
 	});
@@ -199,7 +199,7 @@ test('timeline: workflows and permissions show and change real data', async ({ p
 		const top = async (id: string) => (await one(id).locator('.pic').first().boundingBox())?.y;
 		failedColours.push(await one('run-failed').locator('.fail').evaluate((el: Element) => getComputedStyle(el).color));
 		expect(await top('run-chat-gone'), 'pictures of one row stand at the same height').toBe(await top('run-working'));
-		await expect(one(listed.runs[0].id).getByTestId('tl-card-pic')).toHaveText(CHAT_TITLE, { timeout: 90_000 });
+		await expect(one(listed.runs[0].id).getByTestId('tl-card-pic')).toHaveText(CHAT_ANSWER, { timeout: 90_000 });
 	});
 	expect(failedColours, 'the drawn colour of the light and of the dark look').toEqual(['rgb(143, 58, 5)', 'rgb(255, 189, 141)']);
 	await page.unroute(runsAddress);

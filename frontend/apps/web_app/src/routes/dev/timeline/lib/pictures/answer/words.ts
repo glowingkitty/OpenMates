@@ -16,6 +16,14 @@ const RESTATED =
 	/^(?:you (?:want|asked|wonder)|you(?:'|’)d like|you would like|you(?:'|’)re (?:asking|wondering|looking)|you are (?:asking|wondering|looking)|du (?:möchtest|willst|fragst|suchst|hättest gern)|sie (?:möchten|wollen|fragen|suchen))(?=\s)/i;
 /** It is one short sentence; a longer one says something of its own. */
 const RESTATED_WORDS = 14;
+/** "You want to know ..." is the question also when it is long, as long as nothing follows a comma. */
+const ASKED =
+	/^(?:you(?: want to know|(?:'|’)d like to know| would like to know| asked| wonder|(?:'|’)re (?:asking|wondering)| are (?:asking|wondering))|du (?:möchtest wissen|willst wissen|fragst)|sie (?:möchten wissen|wollen wissen|fragen))(?=\s)[^,;:–—]*$/i;
+/** Sentences that only lead to the answer or answer a thank-you. */
+const LEADS_ON =
+	/^(?:here(?:'|’)?s|here (?:is|are|you go|you are)|below (?:is|are)|hier (?:ist|sind|kommt|kommen|findest du|hast du)|anbei|aquí (?:tienes|está)|voici|voilà)(?![\p{L}\p{N}])/iu;
+const SAYS_NOTHING =
+	/^(?:you(?:(?:'|’)re| are) (?:very |most )?welcome|my pleasure|no worries|gern geschehen|bitte ?(?:schön|sehr)|de nada|je vous en prie|(?:that(?:'|’)?s|that is|das ist) (?:an? |eine? )?(?:\p{L}+ )?(?:great|good|excellent|interesting|gute|tolle|spannende|interessante) (?:question|frage)|let me (?:check|look|see|explain|think|find)|i(?:(?:'|’)ll| will) (?:check|look|find)|(?:just )?(?:one|a) (?:moment|second)|(?:einen )?moment|lass mich|ich (?:schaue|sehe) (?:kurz |mal )?nach)(?![\p{L}\p{N}])/iu;
 /** Points after which a sentence does not end. */
 const ABBREVIATION =
 	/(?:\b(?:e\.g|i\.e|etc|approx|vs|no|nr|dr|mr|mrs|ms|prof|st|ca|bzw|usw|ggf|inkl|zzgl|abs|art|str|tel|min|max|z\.\s?b|d\.\s?h|u\.\s?a|z|d|u|o)|\b\p{L}|\d)\.$/iu;
@@ -34,13 +42,19 @@ export function sentences(text: string): string[] {
 	return out.map((part) => part.trim()).filter(Boolean);
 }
 
-/** A sentence without its polite opening; empty when nothing else is left. */
-export function withoutOpening(sentence: string): string {
+/** Without "Sure!", "Great question!" and the like. */
+function withoutGreeting(sentence: string): string {
 	let rest = sentence.trim();
 	for (let before = ''; before !== rest; ) {
 		before = rest;
 		rest = rest.replace(OPENING, '');
 	}
+	return rest;
+}
+
+/** A sentence without its polite opening; empty when nothing else is left. */
+export function withoutOpening(sentence: string): string {
+	let rest = withoutGreeting(sentence);
 	const here = rest.replace(HERE, '');
 	if (here !== rest) {
 		rest = here.replace(/[:.!]+$/, '').trim();
@@ -62,10 +76,31 @@ export function withoutRestated(markdown: string): string {
 	const rest = text.slice(first.length).trimStart();
 	const more = /[\p{L}\p{N}]/u.test(rest);
 	if (more && /^[^#>|*-].*[?？]$/.test(first)) return rest;
-	const said = withoutOpening(first).replace(/^(?:so|also|alright|all right)[\s,]+/i, '');
-	if (!RESTATED.test(said) || wordCount(first) > RESTATED_WORDS) return markdown;
+	if (!restates(withoutOpening(first))) return markdown;
 	if (more) return rest;
 	return /\d/.test(first) ? markdown : '';
+}
+
+/** The sentence only says what was asked. */
+function restates(sentence: string): boolean {
+	const said = sentence.replace(/^(?:so|also|alright|all right)[\s,]+/i, '');
+	return ASKED.test(said) || (RESTATED.test(said) && wordCount(said) <= RESTATED_WORDS);
+}
+
+/**
+ * The whole sentences that tell something, for a card without a drawing: no greeting, no lead to a
+ * list, no closing, and not the question said again. A question counts only when nothing else is said.
+ */
+export function statements(text: string): string[] {
+	const said = sentences(text).flatMap((sentence) => {
+		const rest = withoutGreeting(sentence);
+		if (CLOSING.test(rest) || SAYS_NOTHING.test(rest)) return [];
+		const told = LEADS_ON.test(rest) ? (/:\s+(.+)$/.exec(rest)?.[1] ?? '') : rest;
+		return /[\p{L}\p{N}]/u.test(told) && !told.endsWith(':') ? [capital(told)] : [];
+	});
+	while (said.length && restates(said[0]) && (said.length > 1 || !/\d/.test(said[0]))) said.shift();
+	const told = said.filter((sentence) => !/[?？]$/.test(sentence));
+	return together(told.length ? told : said);
 }
 
 /** The sentences that carry content, in their order. */

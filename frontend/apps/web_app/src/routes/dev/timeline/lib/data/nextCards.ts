@@ -85,14 +85,14 @@ function dueTime(dueAt: number): { time: number; dateOnly: boolean } {
 	return { time: new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()).getTime(), dateOnly: true };
 }
 
-/** Room of a drawn picture: a heading, and rows of one line each. */
-const HEADING = 60;
+/** Room of a drawn picture: rows of one line each. */
 const ROW = 38;
 const ROWS = 6;
 
-function drawing(layout: DrawnPicture['layout'], heading: string, lines: string[], tint: string): TimelineCard['picture'] {
+/** What a plan consists of. Its title stands below the picture and never in it; without more there is no picture. */
+function drawing(layout: DrawnPicture['layout'], lines: string[], tint: string): TimelineCard['picture'] {
 	const rows = lines.slice(0, ROWS).map((line) => ({ cells: [shorten(line, ROW)] }));
-	return { kind: 'text', drawn: { layout, heading: shorten(heading, HEADING), ...(rows.length ? { rows } : {}), tint } };
+	return rows.length ? { kind: 'text', drawn: { layout, rows, tint } } : undefined;
 }
 
 /** The lines of a note: its own list points or lines, else its sentences. */
@@ -115,8 +115,8 @@ function workflowCard(workflow: WorkflowSummary, now: number, from: NextSources)
 		time,
 		line: about || undefined,
 		picture: steps.length
-			? drawing('steps', title, steps, workflow.id)
-			: drawing('text', title, noteLines(about), workflow.id),
+			? drawing('steps', steps, workflow.id)
+			: drawing('text', noteLines(about), workflow.id),
 		when: whenLabel(time, now),
 		origin: workflowOrigin(workflow, time),
 		sourceId: workflow.id
@@ -134,7 +134,7 @@ function taskCard(task: UserTaskViewModel, now: number, from: NextSources): Time
 		source: 'task',
 		state: 'next',
 		title: task.title,
-		picture: drawing('text', task.title, noteLines(task.description ?? ''), projectId ?? task.task_id),
+		picture: drawing('text', noteLines(task.description ?? ''), projectId ?? task.task_id),
 		project: projectId ? from.projectById(projectId) : undefined,
 		chatId: task.primaryChatId ?? undefined,
 		time,
@@ -156,7 +156,6 @@ function reminderCard(reminder: PendingReminder, now: number, from: NextSources)
 		source: 'reminder',
 		state: 'next',
 		title: readable || S.reminder,
-		picture: readable ? drawing('text', readable, [], project?.id ?? reminder.reminder_id) : undefined,
 		project,
 		chatId,
 		time,

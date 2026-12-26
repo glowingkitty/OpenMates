@@ -53,22 +53,23 @@ describe('pictures', () => {
 	// contract-test: tooling
 	it('draws the steps of a workflow, or its description while they are not known', () => {
 		expect(picture({ workflows: [workflow({})], stepsOf: () => ['Weather', 'Rain expected?'] })).toEqual({
-			layout: 'steps', heading: 'Your week', rows: [{ cells: ['Weather'] }, { cells: ['Rain expected?'] }], tint: 'w1'
+			layout: 'steps', rows: [{ cells: ['Weather'] }, { cells: ['Rain expected?'] }], tint: 'w1'
 		});
 		expect(picture({ workflows: [workflow({ description: 'Looks at the week. Writes it down.' })] })).toEqual({
-			layout: 'text', heading: 'Your week', rows: [{ cells: ['Looks at the week'] }, { cells: ['Writes it down'] }], tint: 'w1'
+			layout: 'text', rows: [{ cells: ['Looks at the week'] }, { cells: ['Writes it down'] }], tint: 'w1'
 		});
 	});
 	// contract-test: tooling
-	it('draws title and note of a task in the tint of its project', () => {
+	it('draws the note of a task in the tint of its project', () => {
 		expect(picture({ tasks: [task({ description: '- [ ] Two rooms\n- Near the station', linkedProjectIds: ['p1'] })] })).toEqual({
-			layout: 'text', heading: 'Book the hotel', rows: [{ cells: ['Two rooms'] }, { cells: ['Near the station'] }], tint: 'p1'
+			layout: 'text', rows: [{ cells: ['Two rooms'] }, { cells: ['Near the station'] }], tint: 'p1'
 		});
 	});
 	// contract-test: tooling
-	it('draws the words of a reminder, and nothing for an unreadable one', () => {
-		expect(picture({ reminders: [reminder({})] })).toEqual({ layout: 'text', heading: 'Send the invoice', tint: 'r1' });
-		expect(picture({ reminders: [reminder({ prompt_preview: '[Encrypted]' })] })).toBeUndefined();
+	it('draws no picture of a title alone', () => {
+		expect(picture({ reminders: [reminder({})] })).toBeUndefined();
+		expect(picture({ tasks: [task({ description: '' })] })).toBeUndefined();
+		expect(picture({ workflows: [workflow({ description: '' })] })).toBeUndefined();
 	});
 });
 

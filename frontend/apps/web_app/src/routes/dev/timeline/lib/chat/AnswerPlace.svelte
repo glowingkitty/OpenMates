@@ -169,7 +169,7 @@
 	data-answer={message?.id}
 	data-made={picture ? (picture.url ? picture.kind : 'drawn') : undefined}
 >
-	{#if base}<CardPic {card} />{/if}
+	{#if base}<CardPic {card} inChat />{/if}
 	{#if notMine && !picture}<span class="layer quiet" data-testid="tl-picture-quiet"></span>{/if}
 	<!-- On top even when both look the same: the card's own changes with the next question. -->
 	{#if picture}

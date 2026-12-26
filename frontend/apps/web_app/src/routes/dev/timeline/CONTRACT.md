@@ -172,7 +172,9 @@ Nothing is made up."
   Hidden, temporary, shared and team chats leave nothing. The copy of a photo also goes when the
   photo is deleted; after the first sync the server is asked whether each one still exists.
 - Pictures come through the existing loaders and preview addresses. No new outside service.
-- No visual result: project icon and title. Never a stand-in picture.
+- While an answer is made: the question as the person's message, until its picture is there. No
+  visual result: the points, steps or table of the answer, else its beginning as a message of
+  OpenMates. The title stands below the picture, never in it. Never a stand-in picture.
 
 ## Rules
 

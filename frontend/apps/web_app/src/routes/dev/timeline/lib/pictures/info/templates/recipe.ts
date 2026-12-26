@@ -1,5 +1,6 @@
 /** One dish: time, ingredients and steps. */
 import { number, records, text, type Content } from '../../results/fields';
+import { amountOf, lasting } from '../../results/amounts';
 import { defineTemplate, type Filled } from '../template';
 import type { Band, InfoBase } from '../types';
 
@@ -19,8 +20,6 @@ export interface RecipeInfo extends InfoBase {
 
 /** The few words of its own that the picture adds (English like the prototype). */
 const W = {
-	minutes: 'minutes',
-	hours: 'hours',
 	parts: 'What goes in',
 	howTo: 'How it is made',
 	otherRecipes: 'Other recipes',
@@ -33,10 +32,6 @@ const MOST = 6;
 /** Left out when there is nothing in it. */
 const band = (all: Band[]): Band[] | undefined => (all.length ? all : undefined);
 
-/** Up to an hour and a half in minutes, longer ones as "13:15 hours". */
-const lasting = (minutes: number): { value: string; unit: string } =>
-	minutes <= 90 ? { value: String(minutes), unit: W.minutes } : { value: `${Math.floor(minutes / 60)}:${String(Math.round(minutes % 60)).padStart(2, '0')}`, unit: W.hours };
-
 function recipeOf(found: Content[]): Filled<RecipeInfo> | undefined {
 	const named = found.filter((r) => text(r, 'title')).slice(0, MOST);
 	const c = named[0];
@@ -45,7 +40,7 @@ function recipeOf(found: Content[]): Filled<RecipeInfo> | undefined {
 	const parts = records(c.ingredients).flatMap((p) => {
 		// Two forms are stored: name, amount, unit; and food, quantity, measure.
 		const name = text(p, 'name', 'food');
-		const amount = [number(p, 'amount', 'quantity') || text(p, 'amount'), text(p, 'unit', 'measure').replace('<unit>', '')].filter((v) => v !== '' && v !== undefined).join(' ');
+		const amount = amountOf(number(p, 'amount', 'quantity') || text(p, 'amount'), text(p, 'unit', 'measure').replace('<unit>', ''));
 		return name ? [{ name, amount: amount || undefined }] : [];
 	});
 	const serves = number(c, 'servings');

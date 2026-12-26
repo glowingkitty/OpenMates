@@ -1,9 +1,10 @@
 <!--
   CardPic: the picture of a timeline card, everywhere a card is listed. Every chat has one
-  (data/cardPictures.svelte.ts), or the person's first message as a bubble while it has none. A
+  (data/cardPictures.svelte.ts), or the person's first message as a bubble while it has none. While
+  an answer is made, and until its picture is there, the card shows the question it answers. A
   kept picture stands there at once; one that has to be made first fades in at the same place and
-  size. The title stands there only when a chat has no message with words. Only
-  an entry without a chat and without a picture shows the symbol of where it comes from.
+  size. The title never stands there: it is in the line below. An entry without a
+  chat and a chat without any words show the symbol of where they come from.
 -->
 <script lang="ts">
 	import { fade } from 'svelte/transition';
@@ -11,20 +12,18 @@
 	import type { TimelineCard } from '../core/types';
 	import Glyph from '../core/Glyph.svelte';
 	import ProjectIcon from '../core/ProjectIcon.svelte';
-	import { isMadeNow, messageOf, nearScreen, pictureOf, titleStandsIn } from '../data/cardPictures.svelte';
-	import { questionPicture } from '../pictures/answer/answerPicture';
+	import { isMadeNow, isWordless, messageOf, nearScreen, pictureOf, questionNow } from '../data/cardPictures.svelte';
 	import DrawnPic from '../pictures/DrawnPic.svelte';
 	import MessageBubble from '../pictures/MessageBubble.svelte';
 
-	let { card }: { card: TimelineCard } = $props();
-	const picture = $derived(pictureOf(card));
-	const symbol = $derived(!card.chatId && !picture);
+	/** `inChat`: above an answer in the opened chat, where the question stands in the chat itself. */
+	let { card, inChat = false }: { card: TimelineCard; inChat?: boolean } = $props();
+	const question = $derived(inChat ? undefined : questionNow(card));
+	const picture = $derived(question ? undefined : pictureOf(card));
 	const look = $derived(card.project);
-	const message = $derived(messageOf(card));
-	const title = $derived(
-		card.chatId && !picture && !message && titleStandsIn(card.chatId) ? questionPicture(card.title, card.chatId) : undefined
-	);
-	const drawn = $derived(picture?.url ? undefined : (picture?.drawn ?? title));
+	const message = $derived(question ?? messageOf(card));
+	const symbol = $derived(!picture && !message && (!card.chatId || isWordless(card.chatId)));
+	const drawn = $derived(picture?.url ? undefined : picture?.drawn);
 	/** Changes when another picture takes the place, not when its colour does. */
 	const shownKey = $derived(
 		picture?.url ?? message ?? (drawn ? JSON.stringify([drawn.info, drawn.layout, drawn.heading, drawn.figure, drawn.code, drawn.rows]) : '')
@@ -77,9 +76,9 @@
 					<span class="shot" class:page style:background-image={`url("${picture.url}")`}></span>
 					{#if picture.source}<span class="from" data-testid="tl-card-pic-source">{picture.source}</span>{/if}
 				{:else if message}
-					<MessageBubble words={message} />
+					<MessageBubble from="me" words={message} />
 				{:else if drawn}
-					<DrawnPic picture={drawn} chat={card.chatId} late={!picture} read labelled={!!(card.when || card.forYouKind)} />
+					<DrawnPic picture={drawn} chat={card.chatId} labelled={!!(card.when || card.forYouKind)} />
 				{/if}
 			</span>
 		{/key}

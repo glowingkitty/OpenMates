@@ -34,6 +34,8 @@ export type DrawnLayout =
 	| 'quote'
 	| 'code'
 	| 'text'
+	/** The beginning of an answer (`heading`) as a message of OpenMates, for a card without a picture. */
+	| 'answer'
 	| 'question'
 	| 'results'
 	| 'route'
@@ -62,7 +64,7 @@ export interface DrawnPicture {
 	figure?: string;
 	/** `code`: the first real lines. */
 	code?: string;
-	/** The heading is a short title (the chat's own when none is given) and the points stand in full or not at all. */
+	/** The points stand in full or not at all, and no title stands above them. */
 	titled?: boolean;
 	/** Seed for the calm tint: project id, else category, else chat id. */
 	tint: string;

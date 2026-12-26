@@ -14,11 +14,15 @@ const world = vi.hoisted(() => ({
 	meanwhile: null as (() => void | Promise<void>) | null,
 	sync: new EventTarget(),
 	synced: [] as ((state: { initialSyncCompleted: boolean }) => void)[],
+	messages: new Set<string>(),
 	/** What the server says about a photo. */
 	there: new Map<string, boolean | undefined>()
 }));
 
-vi.mock('@openmates/ui/src/services/db', () => ({ chatDB: { getChat: async (id: string) => world.chats.get(id) ?? null } }));
+vi.mock('@openmates/ui/src/services/db', () => ({ chatDB: {
+		getChat: async (id: string) => world.chats.get(id) ?? null,
+		getMessage: async (id: string) => (world.messages.has(id) ? { message_id: id } : null)
+	} }));
 vi.mock('@openmates/ui/src/services/chatSyncService', () => ({ chatSyncService: world.sync }));
 vi.mock('@openmates/ui/src/stores/phasedSyncStateStore', () => ({
 	phasedSyncState: { subscribe: (run: (state: { initialSyncCompleted: boolean }) => void) => (world.synced.push(run), () => {}) }
@@ -64,7 +68,7 @@ vi.stubGlobal('indexedDB', {
 	}
 });
 
-const { MAX_PHOTOS, eachKept, forgetGone, keepPhoto, keepPicture, keepTint, keptPicture, onPhotoGone } = await import('./pictureStore');
+const { MAX_PHOTOS, answerThere, eachKept, forgetGone, keepPhoto, keepPicture, keepTint, keptPicture, onPhotoGone } = await import('./pictureStore');
 const words = { message: 'Which bridge is this?' };
 const settled = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 5));
 
@@ -72,6 +76,7 @@ beforeEach(() => {
 	world.rows.clear();
 	world.chats.clear();
 	world.there.clear();
+	world.messages.clear();
 	world.key = true;
 	world.meanwhile = null;
 	world.chats.set('own', { chat_id: 'own' });
@@ -238,5 +243,27 @@ describe('kept card pictures', () => {
 		expect(world.rows.has('chat 0')).toBe(false);
 		await keepTint('chat 5', 'project');
 		expect((await keptPicture('chat 5', 1))?.picture).toEqual({ real: { embedId: 'photo of chat 5', kind: 'image', copy }, tint: 'project' });
+	});
+
+	it('removes the picture asked for an answer when that answer is gone, also after a time without this page', async () => {
+		const asked = { drawn: { layout: 'results' as const, info: { template: 'fact', about: 'Bridge', answer: 'Oak' } as never }, answer: 'answer' };
+		world.chats.set('other', { chat_id: 'other' });
+		world.messages.add('answer');
+		await keepPicture('own', 3, asked);
+		await keepPicture('other', 3, words);
+		expect([...world.rows.values()].every((row) => !JSON.stringify(row).includes('Bridge'))).toBe(true);
+		expect(await answerThere(asked)).toBe(true);
+
+		world.synced.forEach((run) => run({ initialSyncCompleted: false }));
+		world.synced.forEach((run) => run({ initialSyncCompleted: true }));
+		await settled();
+		expect([...world.rows.keys()].sort(), 'the answer is still there').toEqual(['other', 'own']);
+
+		world.messages.clear();
+		expect(await answerThere(asked)).toBe(false);
+		world.synced.forEach((run) => run({ initialSyncCompleted: false }));
+		world.synced.forEach((run) => run({ initialSyncCompleted: true }));
+		await settled();
+		expect([...world.rows.keys()]).toEqual(['other']);
 	});
 });

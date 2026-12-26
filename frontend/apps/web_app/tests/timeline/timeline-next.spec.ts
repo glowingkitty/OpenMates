@@ -76,25 +76,16 @@ test('timeline: Next shows what is really planned and leads there', async ({ pag
 			expect(Math.abs(a.top - b.top), `cards ${i} and ${i + 1} of a row`).toBeLessThanOrEqual(1);
 		});
 		expect(pairs).toBeGreaterThan(0);
-		// The time lies over the picture; the words of a card without a real picture end above it.
-		const words = await all.evaluateAll((els: Element[]) =>
+		// The title of a plan stands below its picture, never in it.
+		const twice = await all.evaluateAll((els: Element[]) =>
 			els.flatMap((el) => {
-				const heading = el.querySelector('[data-testid="tl-drawn"] .dp-say .dp-hd');
-				const label = el.querySelector('[data-testid="tl-card-when"]');
-				if (!heading || !label) return [];
-				const pic = (el.querySelector('.pic') as HTMLElement).getBoundingClientRect();
-				const box = heading.getBoundingClientRect();
-				return [{ text: heading.textContent, above: label.getBoundingClientRect().top - box.bottom, inside: box.top - pic.top, wide: heading.scrollWidth - heading.clientWidth }];
+				const title = el.querySelector('h3, .ti')?.textContent?.trim() ?? '';
+				return title && (el.querySelector('.pic')?.textContent ?? '').includes(title) ? [title] : [];
 			})
 		);
-		expect(words.length, 'cards that show their words').toBeGreaterThanOrEqual(3);
-		for (const w of words) {
-			expect(w.above, `"${w.text}" ends above the time`).toBeGreaterThanOrEqual(0);
-			expect(w.inside, `"${w.text}" starts inside the picture`).toBeGreaterThanOrEqual(0);
-			expect(w.wide, `"${w.text}" is not cut at the side`).toBeLessThanOrEqual(0);
-		}
+		expect(twice, 'titles that stand in the picture too').toEqual([]);
 		// The steps are read after the workflow itself.
-		// The picture of the title fades into the one with the steps, so for a moment there are two.
+		// The symbol fades into the picture with the steps.
 		await expect(flow.getByTestId('tl-drawn').filter({ hasText: 'Forecast' })).toBeVisible({ timeout: 30_000 });
 		await expect(flow.getByTestId('tl-drawn')).toHaveCount(1);
 		// So do the points of a page: those without room are not shown.
@@ -114,7 +105,7 @@ test('timeline: Next shows what is really planned and leads there', async ({ pag
 		}
 		await all.first().scrollIntoViewIfNeeded();
 	};
-	// ── Until its steps are read, a workflow shows its title in the picture: the time must not cover it ──
+	// ── Until its steps are read, a workflow shows its symbol, and never its title in the picture ──
 	const long = card(`next-wf-${seed.longWorkflowId}`);
 	const stepsUrl = (url: URL): boolean => url.pathname.endsWith(`/v1/workflows/${seed.longWorkflowId}`);
 	for (const [name, size] of Object.entries({ iphone: { width: 390, height: 844 }, laptop: { width: 1280, height: 800 } })) {
@@ -126,23 +117,17 @@ test('timeline: Next shows what is really planned and leads there', async ({ pag
 		});
 		await page.setViewportSize(size);
 		await openTimeline(page, 'day=day&theme=light', 'tl-card');
-		const words = long.getByTestId('tl-drawn');
-		await expect(words).toContainText(LONG_FLOW_TITLE.slice(0, 20), { timeout: 60_000 });
+		await expect(long).toContainText(LONG_FLOW_TITLE.slice(0, 20), { timeout: 60_000 });
 		await long.scrollIntoViewIfNeeded();
-		const label = await long.getByTestId('tl-card-when').boundingBox();
-		const title = await words.evaluate((el: HTMLElement) => {
-			const heading = el.querySelector('.dp-say .dp-hd');
-			if (!heading) return null;
-			const box = heading.getBoundingClientRect();
-			return { bottom: box.bottom, above: box.top - el.getBoundingClientRect().top, wide: heading.scrollWidth - heading.clientWidth };
-		});
-		if (!label || !title) throw new Error('The workflow shows no title or no time in its picture');
+		const pic = long.getByTestId('tl-card-pic');
+		await expect(pic).not.toContainText(LONG_FLOW_TITLE.slice(0, 20));
+		await expect(pic.getByTestId('tl-drawn')).toHaveCount(0);
 		await attachShot(page, `${name === 'laptop' ? 'L_' : ''}long-workflow`);
-		expect(title.bottom, 'the title of the workflow ends above the time').toBeLessThanOrEqual(label.y);
-		expect(title.above, 'the title starts inside the picture').toBeGreaterThanOrEqual(0);
-		expect(title.wide, 'the title is not cut at the side').toBeLessThanOrEqual(0);
+		const before = await pic.boundingBox();
 		release();
-		await expect(words.filter({ hasText: 'Forecast' })).toBeVisible({ timeout: 30_000 });
+		await expect(pic.getByTestId('tl-drawn').filter({ hasText: 'Forecast' })).toBeVisible({ timeout: 30_000 });
+		const now = await pic.boundingBox();
+		expect([now?.width, now?.height], 'the picture keeps its size').toEqual([before?.width, before?.height]);
 		await page.unroute(stepsUrl);
 	}
 
@@ -179,8 +164,8 @@ test('timeline: Next shows what is really planned and leads there', async ({ pag
 				return Math.abs((text.left + text.right) / 2 - (button.left + button.right) / 2);
 			});
 			expect(aside, 'the number stands in the middle of its button').toBeLessThanOrEqual(1);
-			// The small picture names the plan, not a step inside it.
-			await expect(strip.getByTestId('tl-card-pic')).toContainText('Rain check');
+			// The words beside the small picture name the plan.
+			await expect(strip.getByTestId('tl-next-strip-open')).toContainText('Rain check');
 			// It has its own room: no part of the list lies below it.
 			const list = await page.getByTestId('tl-scroll').boundingBox();
 			const box = await strip.boundingBox();

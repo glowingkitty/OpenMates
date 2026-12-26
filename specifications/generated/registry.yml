@@ -1213,7 +1213,7 @@ specifications:
     version: 1
     status: draft
     path: features/timeline-older-chats
-    fingerprint: 2ac00de72f71a0c7966a44ed4dc743d483fdaa8675644d32648cd7d92b61f9c4
+    fingerprint: ae095cb01aa12f807434c428f8e3ece795bda8ad40ae0dda02b8fb0735fe48e8
     required_applies_to:
     - rest_api
     - gui.web
@@ -17502,7 +17502,7 @@ assertions:
     specification: feature.timeline-older-chats@1
     specification_id: feature.timeline-older-chats
     type: behavior
-    fingerprint: f77787e6c951d0aec3a2122506b7c4ee70a2911772e4240c7c5eaf51d39f9c92
+    fingerprint: f34f032a504c3828ed99cd320c7032a220fc75eeacc42da08dd95b2c633b65f2
     required_applies_to:
     - rest_api
     - gui.web

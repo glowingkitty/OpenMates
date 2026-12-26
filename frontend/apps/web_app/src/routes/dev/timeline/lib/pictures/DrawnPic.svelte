@@ -10,11 +10,12 @@
 	import { text } from '@repo/ui';
 	import type { DrawnPicture } from '../core/types';
 	import InfoPicture from './info/InfoPicture.svelte';
+	import MessageBubble from './MessageBubble.svelte';
 	import { breakable, countSteps, cutText, fitted, isLabel, layPoints, layTable, lines, TABLE_BREAK, TABLE_GAP } from './fit';
 	import { lookOf } from './tint';
 
-	/** `chat`: id of the chat, so that all its pictures keep one colour. `late`: a title that waits for the picture; it has no colour yet and is seen only once `read` is set. `labelled`: a label lies over the lower left (the time of a card under Next), so words that stand alone end above it. */
-	let { picture, chat, late = false, read = false, labelled = false }: { picture: DrawnPicture; chat?: string; late?: boolean; read?: boolean; labelled?: boolean } = $props();
+	/** `chat`: id of the chat, so that all its pictures keep one colour. `labelled`: a label lies over the lower left (the time of a card under Next), so words that stand alone end above it. */
+	let { picture, chat, labelled = false }: { picture: DrawnPicture; chat?: string; labelled?: boolean } = $props();
 
 	/** Below this width (px) the picture of a template has few and large words, as on the watch. */
 	const SMALL = 260;
@@ -115,9 +116,18 @@
 	const points = $derived(briefHead?.points ?? atFull);
 	const brief = (cells: string[], i: number, c: number): string =>
 		points?.[i] && c === wordsAt(cells) ? points[i].text : cells[c];
+	/** What the points or the rows of a table are about, one behind the other; a table's first row holds only names of columns. */
+	const named = $derived(
+		rows
+			.slice(table ? 1 : 0)
+			.map((row) => row.cells[wordsAt(row.cells)])
+			.filter(Boolean)
+			.slice(0, 3)
+			.join(', ')
+	);
 	/** The narrow list has room for one thing only. */
 	const one = $derived(
-		picture.figure ?? spoken ?? (command || (picture.code?.split('\n')[0] ?? rows[0]?.cells.filter(Boolean).join(' ') ?? ''))
+		picture.figure ?? spoken ?? (command || (picture.code?.split('\n')[0] ?? named))
 	);
 	const oneSize = $derived(
 		picture.figure ? Math.min(18, 82 / (0.68 * one.length)) : fitted(one, 82, 46, [17.5, 15.5, 13.5, 12.5])
@@ -136,6 +146,8 @@
 <span class="dp-info" bind:clientWidth={width} data-testid="tl-drawn" data-layout={picture.info.template} aria-hidden="true">
 	<InfoPicture picture={picture.info} size={width && width < SMALL ? 'watch' : 'card'} />
 </span>
+{:else if picture.layout === 'answer'}
+<MessageBubble from="openmates" words={picture.heading ?? ''} {labelled} />
 {:else}
 <span
 	class="dp dp-{picture.layout} dp-{look.place}"
@@ -151,10 +163,8 @@
 	style:--pad={set && `${set.pad.toFixed(2)}cqi`}
 	style:--pad-large={set && `${set.padLarge.toFixed(2)}cqi`}
 	class:dp-command={command}
-	class:dp-late={late}
 	class:dp-brief={counted?.short}
 	class:dp-labelled={labelled}
-	class:dp-read={late && read}
 	data-testid="tl-drawn"
 	data-layout={picture.layout}
 	aria-hidden="true"
@@ -658,24 +668,6 @@
 	.dp-one {
 		display: none;
 	}
-	/* the picture brings the colour; until then there is none, so none can change */
-	.dp.dp-late {
-		--tint: oklch(0.955 0.003 270);
-	}
-	/* the title waits until it is known that no picture is kept, and then for one that is made at once */
-	.dp-late :is(.dp-say, .dp-one) {
-		opacity: 0;
-	}
-	.dp-late.dp-read :is(.dp-say, .dp-one) {
-		opacity: 1;
-		animation: late 0.2s 0.35s both;
-	}
-	@keyframes late {
-		from {
-			opacity: 0;
-		}
-	}
-
 	/* the large card and laptop cards: more of the document, still large letters */
 	@container (min-width: 260px) {
 		.dp-row.dp-overlarge {
