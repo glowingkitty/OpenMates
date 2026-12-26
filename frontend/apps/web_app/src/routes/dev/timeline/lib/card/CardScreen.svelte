@@ -258,18 +258,18 @@
 	/** The picture of a template: of the answer it was opened from, else the one the card shows. */
 	const info = $derived((ownOpen ? ownOpen.shown : card && pictures?.pictureOf({ ...card, picture: known?.picture }))?.drawn?.info);
 	/** What a skill found is no screen of its own, unless the card says that it is the answer. */
-	const large = $derived(!!result && (result.kind !== 'list' || screenOf(known) === 'result'));
+	const large = $derived(!!result && (result.kind !== 'list' || !!known?.result));
 	/** A picture, a video or a small app is there itself; of anything else the large view has only the preview. */
 	const showsItself = $derived(!!result && (result.kind === 'image' || result.kind === 'video' || !!result.html));
 	/** An address can ask for the result of a chat that has only words; that is its chat. */
-	const onlyWords = $derived(!looking && !large && !info && !resultError && !thread.error && !!chatId && !chatBelow);
+	const onlyWords = $derived(!looking && !large && !(card && pictures?.hasPicture(card)) && !info && !resultError && !thread.error && !!chatId && !chatBelow);
 	const mode = $derived(open?.mode === 'chat' ? 'chat' : ownOpen ? 'result' : question ? 'question' : onlyWords ? 'chat' : 'result');
 	$effect(() => {
 		input.overResult = !!open && mode !== 'chat';
 		return () => (input.overResult = false);
 	});
 	/** Only next to a result that is itself an embed; a question with its answer is one normal chat. */
-	const split = $derived(mode === 'chat' && nav.device === 'laptop' && !!result && !info && screenOf(known) === 'result');
+	const split = $derived(mode === 'chat' && nav.device === 'laptop' && !!result && !info && !!known?.result);
 	/** The answer whose result stands next to the chat. */
 	const beside = $derived(split ? shownAnswer?.id : undefined);
 	/** There is a finished answer; before the chat is read, the card says so. */

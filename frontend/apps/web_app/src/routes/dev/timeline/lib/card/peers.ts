@@ -16,6 +16,8 @@ interface CardsModule {
 interface PicturesModule {
 	/** The picture the card shows on the timeline; undefined until there is one. */
 	pictureOf(card: TimelineCard): CardPicture | undefined;
+	/** Whether there is one to show large, not only a message. */
+	hasPicture(card: TimelineCard): boolean;
 }
 interface CardMetaModule {
 	readCardMeta(chat: Chat): Promise<CardMeta | undefined>;

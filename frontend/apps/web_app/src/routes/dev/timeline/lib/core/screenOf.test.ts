@@ -21,13 +21,13 @@ describe('screenOf', () => {
 		expect(screenOf(undefined)).toBe('chat');
 		expect(screenOf(card())).toBe('chat');
 	});
-	it('does not take a picture for a result', () => {
+	it('opens the chat while the picture of a card is not here yet', () => {
 		expect(screenOf(card({ picture: { kind: 'image', embedId: 'e-1' } }))).toBe('chat');
 	});
 	it('opens a result that is itself an embed', () => {
 		expect(screenOf(card({ result }))).toBe('result');
 	});
-	it('opens the picture of a template large, but not while the next answer is being worked on', () => {
+	it('opens the picture a card shows large, but not while the next answer is being worked on', () => {
 		askPictures((shown) => shown.chatId === 'c-1');
 		expect(screenOf(card())).toBe('result');
 		expect(screenOf(card({ chatId: 'c-2' }))).toBe('chat');

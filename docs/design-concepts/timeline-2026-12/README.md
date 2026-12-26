@@ -95,6 +95,7 @@ Later rules in `src.html` override earlier ones; read computed styles in the bro
 - Timeline: past above, Running in pairs, one large card under Now, Next, For you. Large card = newest that needs input, else newest started. What the user has just started is large for that moment.
 - Line on the left runs over the full height; slide or hover opens the list.
 - Projects at the top centre, swipe between them. View menu top left. Settings top right.
+- A tap on a card fills the screen with its picture, whatever it is made of (photo, stitch pattern, page, code, document, table); only the speech bubble there opens the chat, and one more tap on the picture opens the result with all it has (owner, 26 Dec). A card that shows only a message opens its chat.
 - Opened result: swipe to the next card. Buttons and pen: A4 and A5. Pens on every result that can be marked. Interactive results stay usable; an open pen row freezes them for drawing. No send button: the drawing goes with the next words or message. Drawing tools and chat button appear only while a result is open, never inside an open chat.
 - Choices act directly: camera, file picker, or an answer. Voice and typing always work too.
 - Call bar: one message at a time, at most two lines (approved 24 Dec, see below); text always in the normal colour, OpenMates icon in front of its words.

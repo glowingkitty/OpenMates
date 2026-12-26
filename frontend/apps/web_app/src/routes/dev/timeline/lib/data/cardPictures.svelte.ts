@@ -150,13 +150,19 @@ export function pictureOf(card: TimelineCard): ShownPicture | undefined {
 	return { kind: 'text', drawn: { ...words, tint: tints.get(card.chatId) ?? tintOf(card) } };
 }
 
-askPictures((card) => !!pictureOf(card)?.drawn?.info);
 
 /**
  * The question a card shows now instead of the picture its chat already has: while the answer is made
  * and until its own picture is there (owner, 25 Dec). Returning nothing here leaves the old picture.
  */
 export const questionNow = (card: TimelineCard): string | undefined => (card.chatId ? questions.get(card.chatId) : undefined);
+
+/** Whether a card has a picture to show large, not only the beginning of an answer as a message. */
+export function hasPicture(card: TimelineCard): boolean {
+	const picture = pictureOf(card);
+	return !!picture?.url || (!!picture?.drawn && picture.drawn.layout !== 'answer');
+}
+askPictures((card) => questionNow(card) === undefined && hasPicture(card));
 
 /**
  * True while a card that counts as done shows neither the answer nor its picture: it is not finished

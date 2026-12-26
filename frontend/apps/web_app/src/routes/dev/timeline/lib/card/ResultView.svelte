@@ -7,8 +7,9 @@
   out .2 s, in .28 s. Holding the picture (420 ms) or pinching opens the halfway view. While a
   pen colour is picked the result is frozen and strokes go onto the ink layer above it.
   A small page or app runs in the existing sandboxed frame and stays usable until a pen is
-  picked; the picture of a template stands there unfolded and scrolls; other embeds are drawn by the existing embed preview. Without either, the picture the
-  card has on the timeline is shown. Only the result stands here: the question and the words of
+  picked; the picture of a template stands there unfolded and scrolls; anything else is the
+  picture the card has on the timeline, and a tap on it opens the result with all it has. A card
+  without a picture shows the existing embed preview. Only the result stands here: the question and the words of
   the answer are in the chat.
 -->
 <script lang="ts">
@@ -22,6 +23,7 @@
 	import type { CardResult } from './result';
 	import type { InfoPicture as Info } from '../pictures/info/types';
 	import InfoPicture from '../pictures/info/InfoPicture.svelte';
+	import { hasPicture, pictureOf } from '../data/cardPictures.svelte';
 	import CardPic from '../timeline/CardPic.svelte';
 	import VideoResult from './VideoResult.svelte';
 	import { S } from './strings';
@@ -66,6 +68,11 @@
 	const url = $derived(info ? undefined : card.picture?.url);
 	/** An entry of the picture opens as from the chat (EmbedOverlay). */
 	const openEntry = (embedId: string): void => void document.dispatchEvent(new CustomEvent('embedfullscreen', { detail: { embedId, embedType: '' } }));
+	/** The picture stands for its result: the document, the pattern, the code with all it has. */
+	const pictured = $derived(hasPicture(card));
+	const opens = $derived(pictured && result ? (pictureOf(card)?.embedId ?? result.embedId) : undefined);
+	/** A finger that moved to the next card did not press this one. */
+	let swiped = false;
 	/** Words and controls keep clear of the side arrows; a picture may lie under them. */
 	const beside = $derived.by(() => {
 		const kind = result?.kind ?? card.result?.kind;
@@ -151,7 +158,7 @@
 			return;
 		}
 		start = { x: e.clientX, y: e.clientY, id: e.pointerId };
-		swiping = false;
+		swiping = swiped = false;
 	}
 
 	function move(e: PointerEvent): void {
@@ -168,6 +175,7 @@
 		start = null;
 		if (!swiping) return;
 		swiping = false;
+		swiped = true;
 		const d = dx < -60 ? 1 : dx > 60 ? -1 : 0;
 		if (d && (d > 0 ? nextId : prevId)) step(d);
 		else {
@@ -236,7 +244,7 @@
 						<InteractiveHtmlFrame code={result.html} title={result.title || card.title} interactive />
 					</div>
 				</div>
-			{:else if result}
+			{:else if result && !pictured}
 				<div
 					class="pic leaf"
 					bind:clientWidth={boxWidth}
@@ -248,9 +256,11 @@
 						{/key}
 					</div>
 				</div>
-			{:else if !error}
+			{:else if pictured || !error}
 				<!-- The picture the card has where it was tapped: until its result is here, or for good. -->
-				<div class="first" role={loading ? 'status' : undefined} aria-label={loading ? S.loading : undefined} data-testid="tl-result-first"><CardPic {card} /></div>
+				<div class="first" role={loading ? 'status' : undefined} aria-label={loading ? S.loading : undefined} data-testid="tl-result-first"><CardPic {card} />
+					{#if opens}<button class="tap" aria-label={S.openResult} data-testid="tl-result-open" onclick={() => !swiped && openEntry(opens)}></button>{/if}
+				</div>
 			{:else}
 				<div class="pic none">
 					<Glyph name="ch" size={34} />
@@ -402,6 +412,14 @@
 	.first :global(.pic) {
 		width: 100%;
 		aspect-ratio: 1.6;
+		border-radius: 22px;
+	}
+	.first {
+		position: relative;
+	}
+	.tap {
+		position: absolute;
+		inset: 0;
 		border-radius: 22px;
 	}
 	.none {

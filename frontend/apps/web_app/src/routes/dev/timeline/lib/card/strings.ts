@@ -3,6 +3,7 @@ export const S = {
 	back: 'Back',
 	more: 'More',
 	openChat: 'Open the chat',
+	openResult: 'Open the result',
 	previous: 'Previous card',
 	next: 'Next card',
 	continueWith: 'Continue with',
