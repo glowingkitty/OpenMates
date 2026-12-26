@@ -26,6 +26,8 @@
  * Architecture context: See docs/architecture/embed-encryption.md
  */
 
+import { chatTransaction } from "./db/openedHistoryStorage";
+
 // Database constants (must match db.ts)
 const DB_NAME = "chats_db";
 const CHATS_STORE = "chats";
@@ -76,7 +78,7 @@ async function getFromStore<T>(
   key: string,
 ): Promise<T | undefined> {
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(storeName, "readonly");
+    const tx = chatTransaction(db, storeName, "readonly");
     const store = tx.objectStore(storeName);
     const request = store.get(key);
     request.onerror = () => reject(request.error);
@@ -94,7 +96,7 @@ async function getAllFromIndex<T>(
   key: IDBValidKey,
 ): Promise<T[]> {
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(storeName, "readonly");
+    const tx = chatTransaction(db, storeName, "readonly");
     const store = tx.objectStore(storeName);
     const index = store.index(indexName);
     const request = index.getAll(key);
@@ -111,7 +113,7 @@ async function getAllFromStore<T>(
   storeName: string,
 ): Promise<T[]> {
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(storeName, "readonly");
+    const tx = chatTransaction(db, storeName, "readonly");
     const store = tx.objectStore(storeName);
     const request = store.getAll();
     request.onerror = () => reject(request.error);
@@ -127,7 +129,7 @@ async function getStoreCount(
   storeName: string,
 ): Promise<number> {
   return new Promise((resolve, reject) => {
-    const tx = db.transaction(storeName, "readonly");
+    const tx = chatTransaction(db, storeName, "readonly");
     const store = tx.objectStore(storeName);
     const request = store.count();
     request.onerror = () => reject(request.error);

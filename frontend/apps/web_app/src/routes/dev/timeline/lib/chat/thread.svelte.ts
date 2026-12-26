@@ -20,6 +20,7 @@ import { isBeingCreated, newestMessages, startOf, type PagePlace } from '../data
 import { isRefusal } from '../data/refusal';
 import { visitor } from '../shell/visitor.svelte';
 import { notAsked } from './notAsked';
+import { leftBehind } from './leftBehind';
 import { inOrder } from './order';
 import { isPublicChat, publicChat } from './publicChat';
 import { isReadable } from './readable';
@@ -352,6 +353,11 @@ function listen(chatId: string, gen: number): () => void {
 				thread.typing = false;
 				unsaved.add(d.message_id);
 				if (typeof d.user_message_id === 'string') questionOf.set(d.message_id, d.user_message_id);
+				const left = leftBehind(thread.messages, d.message_id, questionOf.get(d.message_id)).filter((id) => unsaved.has(id));
+				if (left.length > 0) {
+					for (const id of left) unsaved.delete(id);
+					thread.messages = thread.messages.filter((m) => !left.includes(m.id));
+				}
 				const at = thread.messages.findIndex((m) => m.id === d.message_id);
 				const next: ThreadMessage = {
 					id: d.message_id,

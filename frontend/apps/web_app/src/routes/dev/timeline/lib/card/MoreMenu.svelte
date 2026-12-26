@@ -12,7 +12,7 @@
 	import { chatSyncService, type Chat } from '@repo/ui';
 	import { runChatMenuAction } from '@openmates/ui/src/services/chatMenuActionService';
 	import Glyph from '../core/Glyph.svelte';
-	import { back } from '../core/nav.svelte';
+	import { leaveCards } from '../core/nav.svelte';
 	import { showToast } from '../input/inputState.svelte';
 	import { mayMove, mayShare, openReport, openSheet, type SheetKind } from './sheets.svelte';
 	import { S } from './strings';
@@ -54,7 +54,7 @@
 		const r = await runChatMenuAction('delete', chat);
 		busy = false;
 		onClose();
-		if (r.removedChatIds?.includes(chat.chat_id)) back();
+		if (r.removedChatIds?.includes(chat.chat_id)) leaveCards(r.removedChatIds);
 		else showToast(S.actionFailed, true);
 	}
 

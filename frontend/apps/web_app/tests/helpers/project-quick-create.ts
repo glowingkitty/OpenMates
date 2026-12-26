@@ -1,18 +1,33 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- the command-line helpers expose CommonJS exports. */
 import { expect, type Page } from '@playwright/test';
+import { pairDirectChatCli } from './direct-chat-cli';
 import { EDIT_TOGGLE, type LiveKind } from './live-collab';
 
+const { CLI_DIST, deriveApiUrl } = require('./cli-test-helpers');
+const { createWorkflowCliHome, removeWorkflowCliHome, runWorkflowCliJson } = require('./workflow-cli-e2e-helpers');
+
+/**
+ * A new Project of the person signed in on `page`. The timeline's Projects view shows Projects but has
+ * no control to create one, so the command-line client of the same person creates it, and the view has
+ * to show it with its decrypted name. Leaves the page on that view.
+ */
 export async function createProject(page: Page, name: string): Promise<string> {
-	await page.goto('/projects');
-	await expect(page.getByTestId('projects-page')).toBeVisible({ timeout: 60_000 });
-	const created = page.waitForResponse(response => response.request().method() === 'POST'
-		&& new URL(response.url()).pathname === '/v1/projects' && response.ok());
-	await page.getByTestId('project-input-textarea').fill(name);
-	await page.getByTestId('project-input-submit').click();
-	await page.getByTestId('project-write-policy-always-ask').check();
-	await page.getByTestId('project-write-policy-confirm').click();
-	const { project } = await (await created).json();
-	await expect(page.getByTestId('project-workspace-header')).toContainText(name);
-	return project.project_id;
+	const apiUrl = process.env.PLAYWRIGHT_TEST_API_URL || deriveApiUrl(process.env.PLAYWRIGHT_TEST_BASE_URL || '');
+	const home = createWorkflowCliHome('new-project');
+	let id: unknown;
+	try {
+		await pairDirectChatCli(page, apiUrl, home, CLI_DIST);
+		const made = await runWorkflowCliJson(apiUrl, home, ['projects', 'create', name, '--write-policy', 'always_ask', '--personal'], name);
+		const project = made.project ?? made;
+		id = project.project_id ?? project.projectId ?? project.id;
+	} finally {
+		removeWorkflowCliHome(home);
+	}
+	if (typeof id !== 'string' || !id) throw new Error('The command-line client gave no id for the new Project');
+	await page.goto('/?view=projects');
+	await expect(page.getByTestId('tl-projects')).toBeVisible({ timeout: 60_000 });
+	await expect(page.locator(`[data-testid="tl-project-tile"][data-project-id="${id}"]`)).toContainText(name, { timeout: 60_000 });
+	return id;
 }
 
 export async function submitQuickCreate(page: Page, kind: LiveKind, name?: string, projectId?: string) {

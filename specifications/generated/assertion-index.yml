@@ -85186,7 +85186,7 @@ assertions:
       surface: gui.web
     - &id10554
       path: frontend/apps/web_app/tests/referral-signup-purchase.spec.ts
-      line: 243
+      line: 227
       name: referral signup purchase awards credits and notifies both users
       surface: gui.web
     - &id10555
@@ -85503,7 +85503,7 @@ assertions:
       surface: gui.web
     - &id10590
       path: frontend/apps/web_app/tests/referral-signup-purchase.spec.ts
-      line: 243
+      line: 227
       name: referral signup purchase awards credits and notifies both users
       surface: gui.web
     - &id10591
@@ -92750,7 +92750,7 @@ assertions:
       surface: gui.web
     - &id11557
       path: frontend/apps/web_app/tests/referral-signup-purchase.spec.ts
-      line: 243
+      line: 227
       name: referral signup purchase awards credits and notifies both users
       surface: gui.web
     - &id11558
@@ -95413,7 +95413,7 @@ assertions:
       surface: gui.web
     - &id11920
       path: frontend/apps/web_app/tests/referral-signup-purchase.spec.ts
-      line: 243
+      line: 227
       name: referral signup purchase awards credits and notifies both users
       surface: gui.web
     - &id11921
@@ -96672,7 +96672,7 @@ assertions:
       surface: rest_api
     - &id12120
       path: frontend/apps/web_app/tests/usage-token-breakdown.spec.ts
-      line: 74
+      line: 73
       name: 'receipt-style breakdown: sub-items sum to total input'
       surface: gui.web
     supporting_tests:
@@ -98008,7 +98008,7 @@ assertions:
       surface: cli
     - &id12261
       path: frontend/apps/web_app/tests/usage-token-breakdown.spec.ts
-      line: 74
+      line: 73
       name: 'receipt-style breakdown: sub-items sum to total input'
       surface: gui.web
     - &id12262
@@ -124290,7 +124290,7 @@ assertions:
       surface: gui.apple
     - &id15642
       path: frontend/apps/web_app/tests/chat-flow.spec.ts
-      line: 579
+      line: 463
       name: logs in and sends a chat message
       surface: gui.web
     - &id15643
@@ -124919,7 +124919,7 @@ assertions:
       surface: rest_api
     - &id15858
       path: frontend/apps/web_app/tests/chat-flow.spec.ts
-      line: 579
+      line: 463
       name: logs in and sends a chat message
       surface: gui.web
     - &id15859
@@ -127754,7 +127754,7 @@ assertions:
     direct_tests:
     - &id16071
       path: frontend/apps/web_app/tests/chat-flow.spec.ts
-      line: 579
+      line: 463
       name: logs in and sends a chat message
       surface: gui.web
     supporting_tests: []
@@ -131413,7 +131413,7 @@ assertions:
       surface: gui.web
     - &id17156
       path: frontend/apps/web_app/tests/chat-flow.spec.ts
-      line: 579
+      line: 463
       name: logs in and sends a chat message
       surface: gui.web
     - &id17161

@@ -321,6 +321,20 @@ export function back(): void {
 	);
 }
 
+/**
+ * Leaves cards that no longer exist, such as a deleted chat. No remembered place leads to them any
+ * more, so "back" from its conversation does not end on its result.
+ */
+export function leaveCards(gone: readonly string[]): void {
+	const isGone = (open: Open): boolean => open?.kind === 'card' && gone.includes(open.id);
+	const kept = history.filter((p) => !isGone(p.open));
+	if (kept.length !== history.length) {
+		history.splice(0, history.length, ...kept);
+		historyChanges.count += 1;
+	}
+	if (isGone(nav.open)) back();
+}
+
 export const openCard = (id: string, mode: 'result' | 'chat' = 'result'): void =>
 	go({ open: { kind: 'card', id, mode } });
 

@@ -85,6 +85,7 @@ test('timeline notices: picture and project of the real chat, none for a chat on
 		await openTimeline(page, 'light');
 		await cardOf(page, chatId).click({ timeout: 60_000 });
 		// Only the chat itself offers the move, not its result.
+		await page.getByTestId('tl-open-chat').click();
 		await page.getByTestId('tl-more').click();
 		await page.getByTestId('tl-menu-move').click();
 		await page.locator(`[data-testid="tl-move-project"][data-project-id="${projectId}"]`).click();

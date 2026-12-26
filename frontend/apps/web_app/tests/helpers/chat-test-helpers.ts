@@ -1602,9 +1602,9 @@ async function waitForAssistantResponse(page: any, timeout = 60000): Promise<any
  * is then rehydrated and lost).
  *
  * Preconditions checked:
- *  1. `data-authenticated="true"` marker is present (set by ActiveChat.svelte
- *     when authStore.isAuthenticated flips to true).
- *  2. `message-editor` is visible.
+ *  1. The person is signed in: the timeline's cards are there and the server confirmed
+ *     the sign-in (`tl-ready`), or `data-authenticated="true"` of ActiveChat.svelte.
+ *  2. A message can be written: the timeline's button or field to type, or `message-editor`.
  *  3. Dev-only E2E hook reports the browser online and chat WebSocket ready,
  *     with Personal cache primed or the active Team's phased sync complete.
  *
@@ -1625,9 +1625,14 @@ async function waitForChatReady(
 	const start = Date.now();
 	const budget = () => Math.max(1000, timeout - (Date.now() - start));
 
-	await expect(page.locator('[data-authenticated="true"]')).toBeVisible({ timeout: budget() });
-	await expect(page.getByTestId('message-editor')).toBeVisible({ timeout: budget() });
-	await expect(page.locator('[data-hash-router-ready="true"]')).toBeVisible({ timeout: budget() });
+	const timeline = page.locator('[data-testid="tl-ready"][data-phase="signedIn"][data-confirmed="true"]');
+	await expect(timeline.or(page.locator('[data-authenticated="true"]')).first()).toBeVisible({ timeout: budget() });
+	if (await timeline.count()) {
+		await expect(page.getByTestId('tl-type').or(page.getByTestId('tl-field')).first()).toBeVisible({ timeout: budget() });
+	} else {
+		await expect(page.getByTestId('message-editor')).toBeVisible({ timeout: budget() });
+		await expect(page.locator('[data-hash-router-ready="true"]')).toBeVisible({ timeout: budget() });
+	}
 
 	let lastConnectionState: Record<string, unknown> | null = null;
 	try {
@@ -1659,7 +1664,7 @@ async function waitForChatReady(
 		throw new Error(`Chat transport not ready: ${JSON.stringify(lastConnectionState)}. Original: ${error}`);
 	}
 
-	logCheckpoint('Chat UI ready: authenticated + editor + hash router + transport ready.', lastConnectionState ?? undefined);
+	logCheckpoint('Chat UI ready: signed in + field to write + transport ready.', lastConnectionState ?? undefined);
 }
 
 async function dismissSecurityReminderIfPresent(

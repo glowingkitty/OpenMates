@@ -55,16 +55,13 @@
 	{/if}
 {/snippet}
 
-{#if lap}
-	<div class="set2" data-testid="tl-settings">
-		<div class="tl-set home"><div class="in"><SettingsHome /></div></div>
-		{@render open()}
-	</div>
-{:else}
-	<div class="one" data-testid="tl-settings">
-		{#if page}{@render open()}{:else}<div class="tl-set"><div class="in"><SettingsHome /></div></div>{/if}
-	</div>
-{/if}
+<!-- One frame for both widths: turning an iPad or narrowing the window keeps the open page as it is. -->
+<div class:set2={lap} class:one={!lap} data-testid="tl-settings">
+	{#if lap || !page}
+		<div class="tl-set" class:home={lap}><div class="in"><SettingsHome /></div></div>
+	{/if}
+	{@render open()}
+</div>
 
 <style>
 	.one {

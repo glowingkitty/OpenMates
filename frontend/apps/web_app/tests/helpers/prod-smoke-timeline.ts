@@ -251,3 +251,4 @@ async function giftCardAccountOnTimeline(page: Page, t: SignupTools): Promise<vo
 }
 
 export { whichLivePage, watchDisabledTimelineSend, guestAsksOnTimeline, giftCardAccountOnTimeline };
+export { backToTimeline, openConversation, readAnswer, sendAsNewCard, writeQuestion };
