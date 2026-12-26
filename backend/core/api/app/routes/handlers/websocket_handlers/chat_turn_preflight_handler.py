@@ -20,13 +20,18 @@ import uuid
 from collections.abc import Awaitable, Callable
 from typing import Any
 
+from starlette.websockets import WebSocketDisconnect
+
+from backend.core.api.app.routes.connection_manager import is_closed_ws_error
 from backend.core.api.app.routes.handlers.websocket_handlers.saved_personal_admission import (
     saved_personal_admission_exclusions,
 )
 from backend.core.api.app.routes.handlers.websocket_handlers.finished_turn_resend import (
+    find_accepted_turn,
     find_finished_turn,
     log_finished_turn_resend,
     send_finished_turn_frames,
+    send_origin_chat_message_confirmed,
 )
 from backend.core.api.app.services.chat_recovery_service import (
     ChatRecoveryProtocolError,
@@ -217,7 +222,15 @@ async def handle_chat_turn_preflight(
     """Run durable preflight and deliver its receipt on the originating socket."""
     async def send_response(message: dict[str, Any]) -> None:
         if websocket is not None:
-            await websocket.send_json(message)
+            try:
+                await websocket.send_json(message)
+            except (RuntimeError, WebSocketDisconnect) as exc:
+                if not is_closed_ws_error(exc):
+                    raise
+                # The page was reloaded or lost its connection. A turn that is
+                # already stored must still be dispatched: a resend from the new
+                # page session no longer matches it.
+                logger.info("Chat preflight reply not delivered type=%s: connection closed", message.get("type"))
             return
         await manager.send_personal_message(
             message,
@@ -236,8 +249,16 @@ async def handle_chat_turn_preflight(
             finished=finished,
         )
 
+    async def confirm_accepted() -> None:
+        inference_message = (payload.get("inference_request") or {}).get("message")
+        await send_origin_chat_message_confirmed(websocket, manager, user_id, device_fingerprint_hash, {
+            "chat_id": payload.get("chat_id"), "message_id": payload.get("message_id"),
+            "temp_id": payload.get("temp_id") or (
+                inference_message.get("temp_id") if isinstance(inference_message, dict) else None),
+        })
+
     return await prepare_chat_turn(
-        send_response=send_response, confirm_finished=confirm_finished,
+        send_response=send_response, confirm_finished=confirm_finished, confirm_accepted=confirm_accepted,
         app_state=getattr(getattr(websocket, "app", None), "state", None),
         manager=manager, directus_service=directus_service, user_id=user_id,
         user_id_hash=user_id_hash, device_fingerprint_hash=device_fingerprint_hash, payload=payload,
@@ -266,6 +287,7 @@ async def prepare_chat_turn(
     allow_atomic_first_personal: bool,
     server_queued_after_task_id: str | None,
     allow_atomic_personal_voice: bool = False,
+    confirm_accepted: Callable[[], Awaitable[None]] | None = None,
 ) -> dict[str, Any] | None:
     """Commit a preflight for an authenticated caller and emit its bounded receipt."""
     _otel_span, _otel_token = _start_ws_span(
@@ -681,6 +703,17 @@ async def prepare_chat_turn(
                 # Clients finish a send on chat_message_confirmed; this path never
                 # reaches the message handler, so confirm here (already logged above).
                 await confirm_finished(finished)
+                return None
+            accepted = (await find_accepted_turn(directus_service, user_id=user_id, payload=payload)
+                        if confirm_accepted is not None else None)
+            if confirm_accepted is not None and accepted is not None:
+                # Sent again after a reload while its answer is being written:
+                # confirm it, never start a second answer.
+                logger.info("Chat preflight resend_of_accepted_turn turn=%s", turn_id[:8])
+                await send_response({"type": "chat_turn_preflight_ack", "payload": {
+                    "preflight_id": accepted.get("preflight_id"), "state": accepted.get("state"),
+                    "turn_id": payload.get("turn_id")}})
+                await confirm_accepted()
                 return None
         await send_response(
             {

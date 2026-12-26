@@ -217,3 +217,68 @@ def test_preflight_mismatch_for_finished_turn_returns_ack_not_error(monkeypatch,
     assert frames[0]["payload"] == {"preflight_id": "pf-1", "state": "TERMINAL",
                                     "committed_messages_v": 4, "turn_id": "turn-1"}
     assert len([r for r in caplog.records if FIXED_TEXT in r.getMessage()]) == 1
+
+
+def _resend_after_reload(monkeypatch, *, turn=None, message=None, outbox="DISPATCHED", sent="cipher-1",
+                         stored_for="user-123"):
+    """One preflight the stored turn refuses because the page has a new connection."""
+    _lookup(monkeypatch, {"finished": False})
+    monkeypatch.setattr(chat_turn_preflight_handler, "find_finished_turn",
+                        finished_turn_resend.find_finished_turn)
+
+    async def boom(*_a, **_k):
+        raise ChatRecoveryProtocolError(409, "preflight_mismatch")
+
+    monkeypatch.setattr(chat_turn_preflight_handler, "ChatRecoveryService",
+                        lambda _d: SimpleNamespace(execute=boom))
+    rows = {
+        "chat_turn_preflights": [] if turn is None else [{"id": "pf-1", "outbox_id": "out-1", **turn}],
+        "messages": [{"encrypted_content": "cipher-1", "queue_dispatch_status": None, **(message or {})}],
+        "chat_inference_outbox": [{"state": outbox}],
+    }
+    reads = []
+
+    async def get_items(collection, params, admin_required=False):
+        reads.append((collection, params["filter"]))
+        owner = params["filter"]["hashed_user_id"]["_eq"]
+        return rows[collection] if owner == hash_id(stored_for) else []
+
+    manager = Manager()
+    asyncio.run(chat_turn_preflight_handler.handle_chat_turn_preflight(
+        manager=manager, directus_service=SimpleNamespace(
+            get_items=get_items,
+            chat=SimpleNamespace(get_chat_metadata=AsyncMock(return_value=None))), user_id="user-123",
+        user_id_hash=hash_id("user-123"), device_fingerprint_hash="device-after-reload",
+        payload={"chat_id": "chat-123", "message_id": "msg-123", "turn_id": "turn-1", "temp_id": "tmp-1",
+                 "protocol_version": 1, "encrypted_user_message": {"encrypted_content": sent}},
+    ))
+    return manager.messages, reads
+
+
+# contract-test: supporting surface=rest_api assertions=chats.message.identity-idempotent
+@pytest.mark.parametrize("turn,message,outbox", [
+    ({"state": "RUNNING"}, None, "DISPATCHED"),
+    ({"state": "ENQUEUED"}, None, "PENDING"),
+    ({"state": "ENQUEUED"}, {"queue_dispatch_status": "pending"}, "HELD"),
+])
+def test_resend_after_a_reload_is_confirmed_while_its_answer_is_written(monkeypatch, turn, message, outbox):
+    frames, reads = _resend_after_reload(monkeypatch, turn=turn, message=message, outbox=outbox)
+    assert [f["type"] for f in frames] == ["chat_turn_preflight_ack", "chat_message_confirmed"]
+    assert frames[0]["payload"] == {"preflight_id": "pf-1", "state": turn["state"], "turn_id": "turn-1"}
+    assert frames[1]["payload"] == {"chat_id": "chat-123", "message_id": "msg-123", "temp_id": "tmp-1"}
+    assert all(filters["hashed_user_id"] == {"_eq": hash_id("user-123")} for _name, filters in reads)
+
+
+# contract-test: supporting surface=rest_api assertions=chats.message.identity-idempotent
+@pytest.mark.parametrize("change", [
+    {"turn": None},
+    {"turn": {"state": "RUNNING"}, "sent": "another question"},
+    {"turn": {"state": "RUNNING"}, "sent": ""},
+    {"turn": {"state": "RUNNING"}, "stored_for": "another-person"},
+    {"turn": {"state": "ENQUEUED"}, "outbox": "HELD"},
+    {"turn": {"state": "ENQUEUED"}, "message": {"queue_dispatch_status": ""}, "outbox": "HELD"},
+])
+def test_a_changed_foreign_or_undispatched_question_stays_refused(monkeypatch, change):
+    frames, _reads = _resend_after_reload(monkeypatch, **change)
+    assert [f["type"] for f in frames] == ["error"]
+    assert frames[0]["payload"]["code"] == "preflight_mismatch"

@@ -97,7 +97,7 @@ def _ws_is_live(websocket: WebSocket) -> bool:
         return False
 
 
-def _is_closed_ws_error(exc: BaseException) -> bool:
+def is_closed_ws_error(exc: BaseException) -> bool:
     """
     Identifies the benign race where a broadcast reached a ws that was
     already closed (grace-period remnant). Logged at DEBUG — not an error.
@@ -580,12 +580,12 @@ class ConnectionManager:
                 return True
             except Exception as e: # Catch any exception during send
                 if isinstance(message, dict) and message.get("type") == "assistant_speech_audio":
-                    log_send_failure = logger.debug if _is_closed_ws_error(e) else logger.error
+                    log_send_failure = logger.debug if is_closed_ws_error(e) else logger.error
                     log_send_failure(
                         "WebSocket send failed category=transient_speech_audio exception_type=%s",
                         type(e).__name__, extra=_ws_error_metadata(e),
                     )
-                elif _is_closed_ws_error(e):
+                elif is_closed_ws_error(e):
                     logger.debug(
                         f"Send raced with close for {user_id}/{device_fingerprint_hash} "
                         f"(ws_id: {id(websocket)}): {e}. Disconnecting.",
@@ -620,7 +620,7 @@ class ConnectionManager:
         try:
             await websocket.send_json(message)
         except (RuntimeError, WebSocketDisconnect) as exc:
-            if not _is_closed_ws_error(exc):
+            if not is_closed_ws_error(exc):
                 raise
             self.disconnect(websocket, reason="standby closed while sending request receipt")
             return False
@@ -677,7 +677,7 @@ class ConnectionManager:
                              if ru_user_id == user_id:
                                  failed_device_hash_lookup = ru_device_hash
 
-                        if _is_closed_ws_error(result):
+                        if is_closed_ws_error(result):
                             logger.debug(
                                 f"Broadcast raced with close for User {user_id}, Device "
                                 f"{failed_device_hash_lookup} (WS ID: {ws_id}): {result}. Disconnecting.",
@@ -771,7 +771,7 @@ class ConnectionManager:
                              ru_user_id, ru_device_hash = self.reverse_lookup[ws_id]
                              if ru_user_id == user_id:
                                  failed_device_hash_lookup = ru_device_hash
-                        if _is_closed_ws_error(result):
+                        if is_closed_ws_error(result):
                             logger.debug(
                                 f"Event broadcast raced with close ('{event_name}') for User {user_id}, "
                                 f"Device {failed_device_hash_lookup} (WS ID: {ws_id}): {result}. Disconnecting.",

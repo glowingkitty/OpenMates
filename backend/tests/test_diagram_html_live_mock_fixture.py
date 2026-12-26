@@ -150,7 +150,7 @@ def test_discussion_replay_requires_complete_prompt_before_optional_output(diagr
                 {"role": "system", "content": "\n".join(incomplete)}, *kwargs["messages"]]})
     replay = llm_fixture("llm/fixture-model", {**kwargs, "messages": [
         {"role": "system", "content": "\n".join([*protocols, guide])}, *kwargs["messages"]]})
-    content = "".join(chunk["value"] for chunk in replay["response"]["chunks"])
+    content = "".join(chunk["value"] for chunk in replay["response"]["chunks"] if chunk["kind"] == "text")
     if prompt == SOURCE_PROMPT:
         assert content == SOURCE_RESPONSE
     elif prompt == MINDMAP_PROMPT:
