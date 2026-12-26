@@ -13,7 +13,6 @@ Everything you ask stands on one timeline. Each answer gets a picture that fits 
 
 They appear as cards too, with the beginning of the answer.
 
-> **Note:** The timeline is new and still being built. Where it is not switched on yet, you see your chats as a list.
 
 ## In the code <!-- github -->
 

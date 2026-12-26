@@ -5,7 +5,7 @@
 A workflow does the same steps again and again, for example every morning.
 
 1. **Describe it** “Every day at 9, tell me what is new in open source.” <!-- chat -->
-2. **Check it** You see each step before it runs. <!-- workflow-check -->
+2. **Check it** Every step is listed, so you can read it before you switch the workflow on. <!-- workflow-check -->
 3. **Switch it on** Once, every hour, every day or every week. <!-- time -->
 
 ## What ran? <!-- log -->

@@ -13,7 +13,6 @@ Next to the answer, a small picture is made that shows the most important thing.
 
 Then the card shows your question, as a message bubble.
 
-> **Note:** This is part of the new timeline, which is still being built.
 
 ## In the code <!-- github -->
 

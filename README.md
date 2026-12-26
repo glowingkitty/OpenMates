@@ -8,7 +8,7 @@
 
 <p align="center"><picture><source media="(prefers-reduced-motion: reduce)" srcset="./docs/images/readme/timeline-still.webp"><img width="320" alt="A phone with the timeline: somebody asks by voice whether to go by bike tomorrow, the answer appears as a card that says yes, and older chats stand above it" src="./docs/images/readme/timeline.webp"></picture></p>
 
-<p align="center"><sub>The new timeline, coming soon. Waiting times are shortened.</sub></p>
+<p align="center"><sub>Waiting times are shortened.</sub></p>
 
 ## What it does
 
@@ -165,8 +165,7 @@ Everything is written once, here in the repository, and shown at [app.openmates.
 
 ## Where we are
 
-- ✅ **Live:** chats, apps, calls, terminal, own server
-- 🔨 **Being built:** the timeline and the answer pictures shown above
+- ✅ **Live:** the timeline, chats, apps, calls, terminal, own server
 - 🧪 **In testing:** iPhone, iPad, Mac and Apple Watch
 
 ## Take part
