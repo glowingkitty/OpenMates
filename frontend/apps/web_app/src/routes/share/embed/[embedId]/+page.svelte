@@ -520,6 +520,13 @@ import { storageArchiveFetch } from "@repo/ui";
             // Navigate to main app first
             await goto('/');
 
+            // The start page settles who is signed in; until then every read of the embed is refused.
+            // After the time limit the embed is opened anyway, as before.
+            const { waitForAuthBootstrapReadiness } = await import('@openmates/ui/src/stores/authBootstrapReadiness');
+            await waitForAuthBootstrapReadiness(AbortSignal.timeout(10_000)).catch((err: unknown) => {
+                console.warn('[ShareEmbed] The sign-in state did not settle in time:', err);
+            });
+
             // Wait a bit longer for the main app to fully initialize and ActiveChat to be ready
             // This ensures the embedfullscreen event listener is registered
             await new Promise(resolve => setTimeout(resolve, 300));

@@ -57,6 +57,7 @@
   import { EMBED_PREVIEW_PRESENTATION_CONTEXT, type EmbedPreviewPresentationContext } from '../../types/embedPreviewPresentation';
   const embedPresentation = getContext<EmbedPreviewPresentationContext | undefined>(EMBED_PREVIEW_PRESENTATION_CONTEXT);
   import { loadChildrenWithRetry } from './childEmbedRetry';
+  import { authStore } from '../../stores/authState';
   
   // Animation state: controls both open and close animations via CSS classes
   // - false: collapsed state (initial + closing)
@@ -645,7 +646,9 @@
     // One bounded loader owns search hydration. Publish available cards without
     // repeating successful work; missing streamed children retry inside the pane.
     // Keep completion callbacks final-only: consumers can backfill stored metadata.
-    const retryLimit = (appId === 'web' && skillId === 'search') || (appId === 'hosting' && skillId === 'search_domains')
+    // A visitor's link opens while the app still settles its sign-in state. Reads refused meanwhile are repeated.
+    const retryLimit = !get(authStore).isAuthenticated
+      || (appId === 'web' && skillId === 'search') || (appId === 'hosting' && skillId === 'search_domains')
       ? CHILD_EMBED_RETRY_LIMIT : 0;
     const children = await loadChildrenWithRetry({
       ids: embedIdList,
