@@ -2367,7 +2367,7 @@ Short pages about using OpenMates, how it works, developing with it and running 
 
 | Surface | Status | Assertions | Proof |
 |---|---|---|---|
-| Web | partial 1/9 | 1 pass · 0 fail · 7 not run · 1 no test | [docs-pages.spec.ts](../../frontend/apps/web_app/tests/components/docs-pages.spec.ts)<br>[docs-links.spec.ts](../../frontend/apps/web_app/tests/docs-links.spec.ts)<br>[page-load-performance.spec.ts](../../frontend/apps/web_app/tests/page-load-performance.spec.ts)<br>[skill-message-starter.spec.ts](../../frontend/apps/web_app/tests/skill-message-starter.spec.ts)<br>1 unit test file(s), e.g. [directory.test.ts](../../frontend/apps/web_app/src/lib/docs/directory.test.ts) |
+| Web | partial 1/9 | 1 pass · 0 fail · 8 not run · 0 no test | [docs-pages.spec.ts](../../frontend/apps/web_app/tests/components/docs-pages.spec.ts)<br>[docs-links.spec.ts](../../frontend/apps/web_app/tests/docs-links.spec.ts)<br>[page-load-performance.spec.ts](../../frontend/apps/web_app/tests/page-load-performance.spec.ts)<br>[skill-message-starter.spec.ts](../../frontend/apps/web_app/tests/skill-message-starter.spec.ts)<br>1 unit test file(s), e.g. [directory.test.ts](../../frontend/apps/web_app/src/lib/docs/directory.test.ts) |
 | Apple | — | — | — |
 | CLI | — | — | — |
 | TUI | — | — | — |

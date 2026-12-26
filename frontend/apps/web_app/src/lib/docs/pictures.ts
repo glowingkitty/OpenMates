@@ -59,3 +59,44 @@ export const PICTURES: Record<string, Picture> = {
 	'own/adddata': { kind: 'way', icons: ['provider', 'plus', 'server'] },
 	'own/fix': { kind: 'code', lines: ['*$* openmates', 'server status'] }
 };
+
+/** The moving picture on top of a page: scenes of two seconds each, over and over. */
+export type Scene = { over?: string } & (
+	| { kind: 'show'; name: string }
+	| { kind: 'mine'; words: string }
+	| { kind: 'keep' }
+	| { kind: 'answer'; words: string; used?: string }
+	| { kind: 'call'; words: string; app?: string }
+);
+export type Loop = { words: string; scenes: Scene[] };
+
+const CALL: Loop = {
+	words: 'In a call somebody asks when to go running. The weather is looked up and the answer is spoken.',
+	scenes: [
+		{ kind: 'call', over: 'You', words: 'When should I go running?' },
+		{ kind: 'call', over: 'OpenMates', words: 'Looking at the weather', app: 'weather' },
+		{ kind: 'call', over: 'OpenMates', words: 'Go before ten, then it gets hot' }
+	]
+};
+
+export const LOOPS: Record<string, Loop> = {
+	'how/privatedetails': {
+		words: 'An email address is found while you type, a placeholder is sent, and you see the address again.',
+		scenes: [
+			{ kind: 'show', name: 'input' },
+			{ kind: 'show', over: 'OpenMates gets', name: 'placeholder' },
+			{ kind: 'show', over: 'You see', name: 'mail' }
+		]
+	},
+	'use/memories': {
+		words: 'Somebody saves that they do not like coriander. A week later the recipe comes without it.',
+		scenes: [
+			{ kind: 'mine', words: 'I do not like coriander.' },
+			{ kind: 'keep' },
+			{ kind: 'mine', over: 'A week later', words: 'What can I cook?' },
+			{ kind: 'answer', words: 'Thai salad with mint. No coriander.', used: 'Included memory' }
+		]
+	},
+	'use/calling': CALL,
+	'how/call': CALL
+};

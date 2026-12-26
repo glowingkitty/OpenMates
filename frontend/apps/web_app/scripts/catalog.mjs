@@ -99,7 +99,11 @@ function models(root, classPath, skillId) {
 	const clean = classPath.trim();
 	const file = `${clean.split('.').slice(0, -1).join('/')}.py`;
 	const full = path.join(root, file);
-	if (!fs.existsSync(full)) return { ...none, source: file };
+	if (!fs.existsSync(full)) {
+		// The AI app names its class from inside backend/apps, so its path starts one step later.
+		const inApps = `backend/apps/${file}`;
+		return { ...none, source: fs.existsSync(path.join(root, inApps)) ? inApps : null };
+	}
 	const source = fs.readFileSync(full, 'utf8');
 	const names = [...source.matchAll(/^class (\w+)\((?:\w+\.)?BaseModel\)/gm)].map((m) => m[1]);
 	const pick = (suffix) => {

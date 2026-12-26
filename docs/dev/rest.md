@@ -6,15 +6,17 @@ For every other language. One address for each skill that is open to REST.
 
 ```http
 POST https://api.openmates.org/v1/apps/web/skills/search
-Authorization: Bearer YOUR_KEY
+Authorization: Bearer FIRST_PART_OF_YOUR_KEY
 Content-Type: application/json
 
 { "requests": [{ "query": "solar energy" }] }
 ```
 
+> **Note:** A key has two parts with a dot between them. Send only the part before the dot. The part after it opens your saved chats: never send it to a server.
+
 ## Try it <!-- coding -->
 
-Each skill has a form that sends a real request. You need to be signed in: [REST forms](https://app.openmates.org/docs/api)
+Each skill has a form that sends a real request. Choose Authorize there and paste the first part of your key: [REST forms](https://app.openmates.org/docs/api)
 
 > **Note:** To work with your saved, encrypted chats, use the SDK or the terminal.
 

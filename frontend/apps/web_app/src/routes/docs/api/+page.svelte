@@ -3,55 +3,31 @@
      * API Documentation Page
      * 
      * Displays interactive OpenAPI documentation using Swagger UI.
-     * Features:
-     * - Auto-fetches OpenAPI spec from API server
-     * - Auto-injects user's API key when logged in
-     * - Full interactive "Try it out" functionality
+     * - Reads the OpenAPI description from the API server
+     * - "Authorize" takes an API key; only the part before the dot is ever sent
+     * - Swagger UI is served by this app, no other server is asked for it
      * 
      * This page replaces the need for api.openmates.org/docs
      */
     import { onMount } from 'svelte';
     import { browser } from '$app/environment';
-    import { authStore } from '@openmates/ui/src/stores/authStore';
     import { getApiUrl } from '@openmates/ui/src/config/api';
+    import swaggerScript from 'swagger-ui-dist/swagger-ui-bundle.js?url';
+    import swaggerStyles from 'swagger-ui-dist/swagger-ui.css?url';
     
     // State
     let swaggerContainer: HTMLDivElement | null = $state(null);
     let isLoading = $state(true);
     let error = $state<string | null>(null);
-    let apiKey = $state<string | null>(null);
     
     // Get API base URL
     const apiBaseUrl = getApiUrl();
     
-    // Watch for auth changes to update API key
-    $effect(() => {
-        if (browser && $authStore.isAuthenticated) {
-            // Try to get API key from user's stored keys
-            loadApiKey();
-        }
-    });
-    
-    /**
-     * Load user's API key from storage
-     */
-    async function loadApiKey() {
-        try {
-            // Import dynamically to avoid SSR issues
-            const { getKeyFromStorage } = await import('@openmates/ui/src/services/cryptoService');
-            const storedKey = await getKeyFromStorage('api_key');
-            if (storedKey) {
-                apiKey = storedKey;
-                // Re-initialize Swagger UI with the API key
-                if (swaggerContainer) {
-                    initSwaggerUI();
-                }
-            }
-        } catch (err) {
-            console.debug('[API Docs] Could not load API key:', err);
-        }
+    /** A key is "bearer.secret": the part after the dot opens saved chats and never leaves the device. */
+    function withoutSecret(value: string): string {
+        return value.split('.')[0];
     }
-    
+
     /**
      * Initialize Swagger UI
      */
@@ -88,7 +64,7 @@
                 return;
             }
             
-            // Dynamically load Swagger UI from CDN
+            // Load Swagger UI only when this page is open
             const SwaggerUIBundle = await loadSwaggerUIBundle();
             
             // Clear previous instance
@@ -107,24 +83,14 @@
                     SwaggerUIBundle.plugins.DownloadUrl
                 ],
                 layout: 'BaseLayout',
-                // Auto-authorize with API key if available
                 onComplete: () => {
                     clearTimeout(loadTimeout);
                     console.log('[API Docs] Swagger UI loaded successfully');
-                    if (apiKey) {
-                        // Programmatically authorize with the user's API key
-                        const ui = (window as WindowWithUI).ui;
-                        if (ui?.preauthorizeApiKey) {
-                            ui.preauthorizeApiKey('BearerAuth', apiKey);
-                        }
-                    }
                     isLoading = false;
                 },
                 requestInterceptor: (req: RequestWithHeaders) => {
-                    // Auto-inject API key for all requests if available
-                    if (apiKey && !req.headers['Authorization']) {
-                        req.headers['Authorization'] = `Bearer ${apiKey}`;
-                    }
+                    const given = req.headers['Authorization'];
+                    if (given) req.headers['Authorization'] = withoutSecret(given);
                     return req;
                 }
             });
@@ -137,7 +103,7 @@
     }
     
     /**
-     * Load Swagger UI Bundle from CDN
+     * Load the Swagger UI bundle that is shipped with this app
      */
     async function loadSwaggerUIBundle(): Promise<SwaggerUIBundleType> {
         // Check if already loaded
@@ -148,13 +114,13 @@
         // Load CSS
         const cssLink = document.createElement('link');
         cssLink.rel = 'stylesheet';
-        cssLink.href = 'https://unpkg.com/swagger-ui-dist@5/swagger-ui.css';
+        cssLink.href = swaggerStyles;
         document.head.appendChild(cssLink);
         
         // Load JS
         return new Promise((resolve, reject) => {
             const script = document.createElement('script');
-            script.src = 'https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js';
+            script.src = swaggerScript;
             script.onload = () => {
                 const bundle = (window as WindowWithSwagger).SwaggerUIBundle;
                 if (bundle) {
@@ -189,12 +155,6 @@
         SwaggerUIBundle?: SwaggerUIBundleType;
     }
     
-    interface WindowWithUI extends Window {
-        ui?: {
-            preauthorizeApiKey: (name: string, key: string) => void;
-        };
-    }
-    
     interface RequestWithHeaders {
         headers: Record<string, string>;
     }
@@ -227,15 +187,9 @@
         <h1>API Reference</h1>
         <p class="api-description">
             Interactive documentation for the OpenMates REST API.
-            {#if $authStore.isAuthenticated}
-                <span class="auth-status authenticated">
-                    Authenticated — API requests will use your credentials
-                </span>
-            {:else}
-                <span class="auth-status">
-                    <a href="/">Open Chat</a> and sign in to use "Try it out" with your API key
-                </span>
-            {/if}
+            <span class="auth-status">
+                To send a request, choose Authorize and paste your API key up to the dot, not the part after it.
+            </span>
         </p>
     </header>
     
@@ -295,20 +249,6 @@
         background-color: var(--color-grey-100, #f3f4f6);
         border-radius: 9999px;
         font-size: 0.875rem;
-    }
-    
-    .auth-status.authenticated {
-        background-color: var(--color-success-50, #ecfdf5);
-        color: var(--color-success-700, #047857);
-    }
-    
-    .auth-status a {
-        color: var(--color-primary, #3b82f6);
-        text-decoration: none;
-    }
-    
-    .auth-status a:hover {
-        text-decoration: underline;
     }
     
     .loading {

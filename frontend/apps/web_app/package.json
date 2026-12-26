@@ -23,12 +23,13 @@
   },
   "dependencies": {
     "@fontsource-variable/lexend-deca": "^5.2.9",
+    "@repo/public-site": "workspace:*",
     "@repo/ui": "workspace:*",
     "dompurify": "^3.4.17",
     "markdown-it": "^14.3.3",
     "svelte-i18n": "^4.0.1",
-    "yaml": "^2.9.0",
-    "@repo/public-site": "workspace:*"
+    "swagger-ui-dist": "5.36.0",
+    "yaml": "^2.9.0"
   },
   "devDependencies": {
     "@axe-core/playwright": "4.11.3",

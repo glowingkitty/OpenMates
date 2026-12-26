@@ -33,6 +33,7 @@ test('the directory holds to it, and an app without a skill is not there', () =>
 		for (const skill of app.skills) {
 			const source = config.skills.find((entry: { id: string }) => entry.id === skill.id);
 			assert.ok(source.internal !== true && source.default_enabled !== false, `${app.id}.${skill.id}`);
+			assert.ok(skill.source && fs.existsSync(path.join(ROOT, skill.source)), `${app.id}.${skill.id} links to code that does not exist`);
 			if (source.provider_required === true || source.providers?.length) assert.ok(skill.companies.length, `${app.id}.${skill.id} names nobody who does it`);
 		}
 	}

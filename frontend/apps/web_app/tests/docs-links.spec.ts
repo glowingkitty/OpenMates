@@ -34,3 +34,42 @@ test.describe('Documentation page links', () => {
 		expect(await (await request.get('/docs/own/install.md')).text()).toContain('openmates server install');
 	});
 });
+
+test.describe('Forms for the REST interface', () => {
+	// contract-test: direct surface=gui.web assertions=online-docs.claims.from-code
+	test('only the first part of a key is sent, and no other server is asked for the forms', async ({ page }) => {
+		const elsewhere: string[] = [];
+		const sent: string[] = [];
+		page.on('request', (request) => {
+			if (/unpkg|jsdelivr|cdnjs/.test(request.url())) elsewhere.push(request.url());
+		});
+		await page.route('**/openapi.json', (route) =>
+			route.fulfill({
+				json: {
+					openapi: '3.1.0',
+					info: { title: 'Example', version: '1' },
+					servers: [{ url: 'https://api.example.org' }],
+					components: { securitySchemes: { 'API Key': { type: 'http', scheme: 'bearer' } } },
+					security: [{ 'API Key': [] }],
+					paths: { '/v1/example': { get: { operationId: 'example', responses: { 200: { description: 'OK' } } } } }
+				}
+			})
+		);
+		await page.route('https://api.example.org/**', async (route) => {
+			const key = await route.request().headerValue('authorization');
+			if (key) sent.push(key);
+			await route.fulfill({ json: {}, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' } });
+		});
+		await page.goto('/docs/api');
+		const forms = page.locator('#swagger-container');
+		await forms.getByRole('button', { name: 'Authorize' }).first().click();
+		await forms.locator('.modal-ux input').fill('first-part.second-part'); // playwright-determinism: allow (Swagger UI has no test ids)
+		await forms.locator('.modal-ux button[type="submit"]').click(); // playwright-determinism: allow (Swagger UI has no test ids)
+		await forms.locator('.modal-ux .btn-done').click(); // playwright-determinism: allow (Swagger UI has no test ids)
+		await forms.locator('.opblock-summary-control').first().click(); // playwright-determinism: allow (Swagger UI has no test ids)
+		await forms.getByRole('button', { name: 'Try it out' }).click();
+		await forms.getByRole('button', { name: 'Execute' }).click();
+		await expect.poll(() => sent).toEqual(['Bearer first-part']);
+		expect(elsewhere).toEqual([]);
+	});
+});

@@ -43,7 +43,7 @@ test.describe('Documentation', () => {
 	test('found details can be read, and every picture stays on its own card', async ({ page }: { page: Page }) => {
 		await page.setViewportSize(SIZES.phone);
 		await open(page, '/docs/how/privatedetails');
-		const mark = page.getByTestId('docs-found');
+		const mark = page.getByTestId('docs-found').last();
 		await expect(mark).toHaveText('anna@wolf.de');
 		const colours = await mark.evaluate((element) => [getComputedStyle(element).webkitTextFillColor, getComputedStyle(element).backgroundColor]);
 		expect(colours[0]).not.toBe('rgba(0, 0, 0, 0)');
@@ -73,10 +73,39 @@ test.describe('Documentation', () => {
 			await expect(page.getByTestId('docs-menu').locator(`li a[href="${href}"]`).first()).toHaveAttribute('aria-current', 'page');
 			await expect(page.getByTestId('docs-menu').locator('[aria-current]')).toHaveCount(1);
 			if (href === '/docs/apps') continue;
-			await expect(page.getByTestId('docs-picture').locator('.art')).toBeVisible();
+			await expect(page.getByTestId('docs-picture').locator('.art, .loop').filter({ visible: true })).toHaveCount(1);
 			await expect(page.getByTestId('docs-checked')).toContainText('Last checked against the code');
 			for (const link of await page.getByTestId('docs-in-code').locator('a').all()) expect(await link.getAttribute('href')).toMatch(/^https:\/\/github\.com\/glowingkitty\/OpenMates\/(blob|tree)\/[^/]+\/.+/);
 		}
+	});
+
+	// contract-test: direct surface=gui.web assertions=online-docs.pages.readable
+	test('three pages move on top, can be stopped, and stand still with reduced motion', async ({ page }: { page: Page }, testInfo: TestInfo) => {
+		await page.emulateMedia({ reducedMotion: 'no-preference' });
+		for (const [size, theme] of [['phone', 'light'], ['laptop', 'dark']] as const) {
+			await page.setViewportSize(SIZES[size]);
+			for (const [href, scenes] of [['how/privatedetails', 3], ['use/memories', 4], ['use/calling', 3]] as const) {
+				await open(page, `/docs/${href}`, theme);
+				const loop = page.getByTestId('docs-loop');
+				await expect(loop.getByTestId('docs-scene')).toHaveCount(scenes);
+				await loop.click();
+				await expect(loop).toHaveAttribute('aria-pressed', 'true');
+				for (let at = 0; at < scenes; at++) {
+					// Every scene is set to its middle, so the picture does not depend on the clock.
+					await loop.evaluate((element, time) => element.getAnimations({ subtree: true }).forEach((one) => (one.currentTime = time)), at * 2000 + 1000);
+					const wide = await loop.evaluate((element, index) => {
+						const box = element.parentElement!.getBoundingClientRect();
+						const part = element.children[index].getBoundingClientRect();
+						return part.left >= box.left && part.right <= box.right && part.top >= box.top && part.bottom <= box.bottom;
+					}, at);
+					expect(wide, `${href} scene ${at + 1} fits on a ${size}`).toBe(true);
+					await testInfo.attach(`${href.replace('/', '-')}-${size}-${theme}-${at + 1}`, { body: await page.getByTestId('docs-picture').screenshot(), contentType: 'image/png' });
+				}
+			}
+		}
+		await page.emulateMedia({ reducedMotion: 'reduce' });
+		await expect(page.getByTestId('docs-loop')).toBeHidden();
+		await expect(page.getByTestId('docs-picture').locator('.art')).toBeVisible();
 	});
 
 	// contract-test: direct surface=gui.web assertions=online-docs.search.finds

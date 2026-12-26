@@ -16,7 +16,7 @@ scope:
     - Raw Markdown of every page and one index for agents.
     - Old addresses of the documentation lead to the new pages.
   excludes:
-    - The API reference at /docs/api, which keeps its own look.
+    - The look of the API reference at /docs/api. Its program comes with the app, and it sends only the part of a key before the dot.
     - Documents for people who work on the code; they stay in the repository and are not online.
 
 assertions:
@@ -27,6 +27,9 @@ assertions:
       dark, without scrolling sideways. A page starts with its picture, then the
       title, one or two sentences and steps or rows with icons. Apps are always
       shown as a round icon in the colours of the app with a white symbol.
+      The pages about private details, memories and calls start with a moving
+      picture of six to eight seconds without sound. A tap stops it, and with
+      reduced motion the still picture stands there instead.
     depends_on: [examples.pages]
   - id: online-docs.pages.complete
     type: behavior

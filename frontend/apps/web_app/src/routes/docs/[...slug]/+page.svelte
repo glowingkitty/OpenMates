@@ -3,17 +3,20 @@
 	import Art from '$lib/docs/Art.svelte';
 	import Blocks from '$lib/docs/Blocks.svelte';
 	import InCode from '$lib/docs/InCode.svelte';
+	import Loop from '$lib/docs/Loop.svelte';
+	import { LOOPS } from '$lib/docs/pictures';
 	import Seo from '$lib/docs/Seo.svelte';
 	import Tile from '$lib/docs/Tile.svelte';
 	import type { Page, PageEntry, Section } from '$lib/docs/types';
 
 	let { data }: { data: { section: Section; entry?: PageEntry; page?: Page } } = $props();
+	const loop = $derived(data.entry && LOOPS[`${data.section.id}/${data.entry.id}`]);
 </script>
 
 {#if data.page && data.entry}
 	<Seo title={data.page.title} description={data.page.intro} path={data.entry.href} />
 	{#key data.entry.href}
-		<div class="hero" style:background="var(--{data.entry.tint})" data-testid="docs-picture"><Art id="{data.section.id}/{data.entry.id}" /></div>
+		<div class="hero" class:moves={!!loop} style:background="var(--{data.entry.tint})" data-testid="docs-picture"><Art id="{data.section.id}/{data.entry.id}" />{#if loop}<Loop {loop} />{/if}</div>
 		<h1>{data.page.title}</h1>
 		<p>{data.page.intro}</p>
 		<Blocks blocks={data.page.blocks} />
@@ -38,6 +41,16 @@
 	}
 	.hero > :global(.art) {
 		zoom: 1.5;
+	}
+	@media (prefers-reduced-motion: no-preference) {
+		.moves > :global(.art) {
+			display: none;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.moves > :global(.loop) {
+			display: none;
+		}
 	}
 	.intro {
 		margin-top: -8px;

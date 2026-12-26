@@ -6,6 +6,10 @@
 
 <p align="center"><a href="#what-it-does">What it does</a> · <a href="#privacy">Privacy</a> · <a href="#your-own-server">Your own server</a> · <a href="#for-developers">For developers</a> · <a href="#architecture">Architecture</a> · <a href="#documentation">Documentation</a> · <a href="#take-part">Take part</a></p>
 
+<p align="center"><picture><source media="(prefers-reduced-motion: reduce)" srcset="./docs/images/readme/timeline-still.webp"><img width="320" alt="A phone with the timeline: somebody asks by voice whether to go by bike tomorrow, the answer appears as a card that says yes, and older chats stand above it" src="./docs/images/readme/timeline.webp"></picture></p>
+
+<p align="center"><sub>The new timeline, coming soon. Waiting times are shortened.</sub></p>
+
 ## What it does
 
 OpenMates is an assistant for everyday tasks, learning and work. It searches, plans, writes, builds and explains. Everything you asked for stands on one timeline.

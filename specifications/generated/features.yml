@@ -6713,8 +6713,8 @@ features:
       assertions:
         passing: 1
         failing: 0
-        not_run: 7
-        missing: 1
+        not_run: 8
+        missing: 0
         counted: 9
       key_tests: []
       evidence: docs/pages.yml, frontend/apps/web_app/src/routes/docs

@@ -1034,7 +1034,7 @@ specifications:
     version: 1
     status: draft
     path: features/online-docs
-    fingerprint: 0ad7873acc8197939d800429c028abf8174e49fdf9ccada3485cd3f6e8ed165a
+    fingerprint: 96d37c409d9b497baca53a557bf720c2b152b23234fdf4acae03ccb38bae6cd2
     required_applies_to:
     - gui.web
   feature.pdf-processing:
@@ -14138,7 +14138,7 @@ assertions:
     specification: feature.online-docs@1
     specification_id: feature.online-docs
     type: behavior
-    fingerprint: cea5b0427e34007431f3731f510b67477a494f10b6c719a108b1268c6c14a9f5
+    fingerprint: d78cb8ab33bb6b3b226f4f3b200aee920b088c64b564edc37f20865bac2ebf00
     required_applies_to:
     - gui.web
   online-docs.pages.complete:
