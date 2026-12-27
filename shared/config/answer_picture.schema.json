@@ -109,7 +109,7 @@
 					"type": "array",
 					"minItems": 1,
 					"maxItems": 3,
-					"description": "Only for the large picture, below the rest: up to three further facts that the answer states",
+					"description": "Only for the large picture, below the rest: up to three further facts: first those the answer states; for the picture of a short fact or number, otherwise only well-established, uncontroversial general knowledge about the same subject. Never for personal, medical, legal, financial, current or uncertain things, never an invented number; if unsure, leave them out",
 					"items": {
 						"type": "object",
 						"additionalProperties": false,
@@ -240,7 +240,7 @@
 					"type": "array",
 					"minItems": 1,
 					"maxItems": 3,
-					"description": "Only for the large picture, below the rest: up to three further facts that the answer states",
+					"description": "Only for the large picture, below the rest: up to three further facts: first those the answer states; for the picture of a short fact or number, otherwise only well-established, uncontroversial general knowledge about the same subject. Never for personal, medical, legal, financial, current or uncertain things, never an invented number; if unsure, leave them out",
 					"items": {
 						"type": "object",
 						"additionalProperties": false,
@@ -330,7 +330,7 @@
 					"type": "array",
 					"minItems": 1,
 					"maxItems": 3,
-					"description": "Only for the large picture, below the rest: up to three further facts that the answer states",
+					"description": "Only for the large picture, below the rest: up to three further facts: first those the answer states; for the picture of a short fact or number, otherwise only well-established, uncontroversial general knowledge about the same subject. Never for personal, medical, legal, financial, current or uncertain things, never an invented number; if unsure, leave them out",
 					"items": {
 						"type": "object",
 						"additionalProperties": false,
@@ -454,7 +454,7 @@
 					"type": "array",
 					"minItems": 1,
 					"maxItems": 3,
-					"description": "Only for the large picture, below the rest: up to three further facts that the answer states",
+					"description": "Only for the large picture, below the rest: up to three further facts: first those the answer states; for the picture of a short fact or number, otherwise only well-established, uncontroversial general knowledge about the same subject. Never for personal, medical, legal, financial, current or uncertain things, never an invented number; if unsure, leave them out",
 					"items": {
 						"type": "object",
 						"additionalProperties": false,
@@ -580,7 +580,7 @@
 					"type": "array",
 					"minItems": 1,
 					"maxItems": 3,
-					"description": "Only for the large picture, below the rest: up to three further facts that the answer states",
+					"description": "Only for the large picture, below the rest: up to three further facts: first those the answer states; for the picture of a short fact or number, otherwise only well-established, uncontroversial general knowledge about the same subject. Never for personal, medical, legal, financial, current or uncertain things, never an invented number; if unsure, leave them out",
 					"items": {
 						"type": "object",
 						"additionalProperties": false,
