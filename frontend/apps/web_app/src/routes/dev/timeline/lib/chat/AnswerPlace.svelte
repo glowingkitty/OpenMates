@@ -99,7 +99,7 @@
 				if (looking.signal.aborted) return found?.release();
 				if (!found) return;
 				onMade(finished.id, found);
-				if (!found.missing && !found.opens && onlyWords(found.picture)) {
+				if (!found.missing && !found.opens && !found.stored && onlyWords(found.picture)) {
 					found.release();
 					return onBare(finished.id);
 				}
@@ -147,7 +147,7 @@
 	const same = $derived(base && sameLook(cardPicture, picture));
 	/** Without a picture, or with sentences alone, the card has only words to show; they never stand above an answer. */
 	const shown = $derived(pictureOf(card));
-	const notMine = $derived(base && !!message && onlyWords(shown));
+	const notMine = $derived(base && !!message && onlyWords(shown) && !made?.stored);
 	const drawn = $derived(picture?.drawn && { ...picture.drawn, tint });
 	const duration = $derived(prefersReducedMotion.current ? 0 : 260);
 </script>

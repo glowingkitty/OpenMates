@@ -20,6 +20,7 @@ import { infoOfAnswer } from '../pictures/results/infoOfAnswer';
 import { resultPicture } from '../pictures/results/resultPicture';
 import type { ThreadMessage } from './thread.svelte';
 import { onlyWords } from './onlyWords';
+import { storedPictureOf } from './storedPicture';
 import { writtenEmbeds } from './words';
 
 /** Entries of a result that are searched for an image, as for the card. */
@@ -33,6 +34,8 @@ export interface MadePicture {
 	opens?: string;
 	/** A result of the answer's words that this picture stands for: it is not shown there a second time. */
 	leaves?: string;
+	/** The picture stored for this very answer (the card's own): it counts as a real picture, also when it is drawn of words. */
+	stored?: true;
 	/** Something could not be read yet; another look may find a better one. */
 	missing: boolean;
 	release: () => void;
@@ -119,6 +122,11 @@ export async function pictureOfAnswer(
 	// What the answer found, as the picture of a template. What it made itself goes before that.
 	const embeds: OpenedEmbed[] = [];
 	for await (const { embed } of embedsNewestFirst([message], read)) embeds.push(embed);
+	if (!embeds.some(isMade)) {
+		const stored = await storedPictureOf(chatId, message.id, tint);
+		if (signal.aborted) return undefined;
+		if (stored) return stored;
+	}
 	const info = !embeds.some(isMade) && writtenEmbeds(message.content).length === 0 ? await infoOfAnswer(message, read, names) : undefined;
 	if (signal.aborted) return undefined;
 	if (info) return { picture: { kind: 'text', drawn: { layout: 'results', info, tint } }, from: info.shows?.[0]?.id, missing: missing, release: () => {} };

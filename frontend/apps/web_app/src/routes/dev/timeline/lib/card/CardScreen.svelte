@@ -263,7 +263,11 @@
 	const showsItself = $derived(!!result && (result.kind === 'image' || result.kind === 'video' || !!result.html));
 	/** An address can ask for the result of a chat that has only words; that is its chat. */
 	const onlyWords = $derived(!looking && !large && !(card && pictures?.hasPicture(card)) && !info && !resultError && !thread.error && !!chatId && !chatBelow);
-	const mode = $derived(open?.mode === 'chat' ? 'chat' : ownOpen ? 'result' : question ? 'question' : onlyWords ? 'chat' : 'result');
+	/** A card with a picture or a result opens that; its open question, with its choices, is answered in the chat below. Only a stored card question or a card without a picture keeps the question view. */
+	const hasResult = $derived(large || !!(card && pictures?.hasPicture(card)) || !!info);
+	const mode = $derived(
+		open?.mode === 'chat' ? 'chat' : ownOpen ? 'result' : question && (known?.question || !hasResult) ? 'question' : onlyWords ? 'chat' : 'result'
+	);
 	$effect(() => {
 		input.overResult = !!open && mode !== 'chat';
 		return () => (input.overResult = false);
