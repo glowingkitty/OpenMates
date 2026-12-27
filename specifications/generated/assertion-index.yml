@@ -51358,12 +51358,12 @@ assertions:
     direct_tests:
     - &id6369
       path: backend/tests/test_ai_instruction_contracts.py
-      line: 171
+      line: 173
       name: test_images_generate_owns_vector_graphics_and_offers_both_engines
       surface: rest_api
     - &id6370
       path: backend/tests/test_ai_instruction_contracts.py
-      line: 191
+      line: 193
       name: test_images_app_catalogue_tells_preprocessing_about_vector_graphics
       surface: rest_api
     - &id6371
@@ -51450,7 +51450,7 @@ assertions:
     direct_tests:
     - &id6379
       path: backend/tests/test_ai_instruction_contracts.py
-      line: 171
+      line: 173
       name: test_images_generate_owns_vector_graphics_and_offers_both_engines
       surface: rest_api
     - &id6380
