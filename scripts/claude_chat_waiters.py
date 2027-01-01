@@ -258,14 +258,17 @@ def ci_waiters(root: Path, sessions: dict[str, list[str]], now: float) -> list[W
     marks = ",".join("?" * len(CI_WAITING_STATES))
     try:
         with sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5) as conn:
-            rows = conn.execute(f"SELECT id, owner, mode, state, created FROM jobs WHERE state IN ({marks})",
+            rows = conn.execute(f"SELECT id, owner, mode, state, created, updated FROM jobs WHERE state IN ({marks})",
                                 CI_WAITING_STATES).fetchall()
     except sqlite3.Error as error:
         raise RuntimeError(f"CI queue unreadable: {error}") from error
+    # The time limit counts from the job's last sign of life (its state or output changed), not from its
+    # start: a long run that still moves renews itself without waking the chat, a job that gives no sign
+    # of life for the limit is reported (TASK-3364).
     return [Waiter(chat_id=owners[str(owner)], kind="ci", key=f"ci:{job_id}",
                    detail=f"CI {mode} job {str(job_id)[:8]} ({state})", since=float(created or now),
-                   timeout_at=float(created or now) + TIMEOUT_MINUTES["ci"] * 60)
-            for job_id, owner, mode, state, created in rows if str(owner) in owners]
+                   timeout_at=max(float(created or now), float(updated or 0)) + TIMEOUT_MINUTES["ci"] * 60)
+            for job_id, owner, mode, state, created, updated in rows if str(owner) in owners]
 
 
 def ci_final_states(root: Path, job_ids: list[str]) -> dict[str, tuple[str, float]]:

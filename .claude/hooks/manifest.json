@@ -28,6 +28,14 @@
         "timeout": 5
       },
       {
+        "id": "wake-guard",
+        "run": ".claude/hooks/wake-guard.sh",
+        "timeout": 5,
+        "when": {
+          "command": "ci_coordinator|sessions\\.py|e2b-run|deployment_wait|apple_ci_queue|mac_testflight_queue"
+        }
+      },
+      {
         "id": "subagent-session-guard",
         "run": ".claude/hooks/subagent-session-guard.sh",
         "timeout": 5,

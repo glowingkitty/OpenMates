@@ -112,8 +112,14 @@ server from outside, use DNS subdomains + Caddy, and only after Marco approves.
    finished first: deploy state, Mac queue entry, uploaded build), never ask
    whether to restart, and name the restart in the done push. Heavy work runs in
    E2B (`heavy_slot.py`), so the dev host only triggers and waits.
-6. Wait on processes (`ci_coordinator.py wait`, `sessions.py wait-deploy`), not
-   repeated sleep/poll turns. Never end a turn while your own job, deploy or
+6. Wait on processes, not repeated sleep/poll turns. Waiting goes through the
+   service (owner, 1 Jan 2027): your CI jobs are registered waits, so do not start
+   your own `ci_coordinator.py wait`; any other job (E2B run, deploy, publish) is
+   started with `devhost wake run --sh '<command>'`, which returns at once. All
+   waits of a chat are one group: you are woken at the first failure or when the
+   last one has finished. A hook refuses own background waits with this command.
+   Where the switch (`wake_jobs` in saving.json) is not on for your chat, wait
+   the old way (`ci_coordinator.py wait`, `sessions.py wait-deploy`). Never end a turn while your own job, deploy or
    script is still running unless a background waiter or a scheduled wake-up
    will re-invoke you; a Stop hook refuses the turn end when CI jobs of this
    chat have no waiter. Waiting on another chat or an outside event: register
