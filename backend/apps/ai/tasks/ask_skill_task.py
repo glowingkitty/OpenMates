@@ -59,6 +59,12 @@ from backend.shared.python_utils.chat_recovery_context import (
     RecoveryOutputContext, RequiredRecoveryOutputError, active_recovery_output_context,
 )
 from backend.core.api.app.services.sub_chat_orchestration_service import SubChatOrchestrationService
+from backend.apps.ai.sub_chat_orchestration import (
+    clear_sub_chat_wait,
+    load_sub_chat_wait,
+    sub_chat_pending_key,
+    sub_chat_wait_child_ids,
+)
 from backend.core.api.app.services.user_task_queue_service import UserTaskQueueService
 from backend.core.api.app.utils.encryption import EncryptionService
 from backend.core.api.app.utils.secrets_manager import SecretsManager
@@ -2091,6 +2097,22 @@ async def _mark_recovery_inference_failed(
         await directus_service.close()
 
 
+async def _clear_stopped_parent_wait(request_data: AskSkillRequest) -> None:
+    """The parent will not continue after this failure, so its waiting data goes at once."""
+    if not request_data.parent_id:
+        return
+    cache_service = CacheService()
+    try:
+        context = await load_sub_chat_wait(cache_service, sub_chat_pending_key(request_data.parent_id))
+        # A newer wait of the same parent belongs to other helpers and stays.
+        if context is not None and request_data.chat_id in sub_chat_wait_child_ids(context):
+            await clear_sub_chat_wait(
+                cache_service, request_data.parent_id, sub_chat_wait_child_ids(context),
+            )
+    finally:
+        await cache_service.close()
+
+
 async def _mark_sub_chat_terminal_failure(
     request_data: AskSkillRequest,
     task_id: str,
@@ -2130,6 +2152,7 @@ async def _mark_sub_chat_terminal_failure(
             )
         finally:
             await directus_service.close()
+        await _clear_stopped_parent_wait(request_data)
         return
     from backend.apps.ai.tasks.stream_consumer import (
         _record_sub_chat_completion_and_maybe_continue_parent,

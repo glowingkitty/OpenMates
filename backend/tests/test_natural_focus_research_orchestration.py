@@ -18,6 +18,11 @@ from backend.tests.test_main_processor_invalid_tool_calls import (
 private_focus_activation_context = _private_focus_activation_context
 
 
+@pytest.fixture(autouse=True)
+def _waits_are_sealed(sealed_sub_chat_waits):
+    """Waiting chats in these tests are sealed with synthetic ciphertext."""
+
+
 class _RootPrepared(Exception):
     """Stop the real activated request after its external root transaction."""
 

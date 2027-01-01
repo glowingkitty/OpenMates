@@ -294,6 +294,8 @@ from backend.apps.ai.sub_chat_orchestration import (
     is_sub_chat_continuation,
     resolve_sub_chat_depth,
     store_pending_sub_chat_confirmation,
+    store_sub_chat_wait,
+    sub_chat_pending_key,
     validate_sub_chat_capacity,
 )
 # Import skill executor
@@ -11250,8 +11252,8 @@ async def handle_main_processing(
                                     await cache_service.set_active_ai_task(spawned_sub_chats[0]["id"], active_task_id)
 
                             if cache_service:
-                                await cache_service.set(
-                                    f"sub_chat_pending:{request_data.chat_id}",
+                                await store_sub_chat_wait(
+                                    cache_service, sub_chat_pending_key(request_data.chat_id),
                                     {
                                         "parent_task_id": task_id,
                                         "parent_request_data": request_data.model_dump(mode="json"),
@@ -11268,7 +11270,6 @@ async def handle_main_processing(
                                         "dispatch_tokens": dispatch_tokens,
                                         "created_at": int(time.time()),
                                     },
-                                    ttl=60 * 60 * 24,
                                 )
 
                             current_message_history.append({

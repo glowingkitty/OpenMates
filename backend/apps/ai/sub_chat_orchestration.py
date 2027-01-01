@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import logging
 import os
 import time
@@ -32,6 +33,26 @@ MAX_AUTO_SUB_CHAT_CREDITS = 2_000
 MAX_TEMPLATE_EXPANSION_ITEMS = 20
 SUB_CHAT_CONFIRMATION_TTL_SECONDS = 15 * 60
 SUB_CHAT_CONFIRMATION_KEY_PREFIX = "sub_chat_confirmation"
+# Waiting data lives this long after the last helper progress. A helper run is
+# bounded to minutes, so a longer silence means that no report will come.
+SUB_CHAT_WAIT_TTL_SECONDS = 60 * 60
+SUB_CHAT_PENDING_KEY_PREFIX = "sub_chat_pending"
+SUB_CHAT_COMPLETION_KEY_PREFIX = "sub_chat_completion"
+# Identifiers and counters that lifecycle code reads without opening the seal.
+_VISIBLE_WAIT_FIELDS = (
+    "parent_task_id", "pending_batch_id", "expected_sub_chat_ids", "execution_mode", "next_index",
+    "active_sub_chat_id", "active_task_id", "stop_requested", "stopped_at", "continuation_dispatched",
+    "research_stage", "created_at",
+)
+_VISIBLE_PARENT_FIELDS = (
+    "chat_id", "message_id", "user_id", "user_id_hash", "parent_id", "is_sub_chat", "is_incognito",
+    "is_external", "is_anonymous", "root_chat_id", "root_turn_id", "orchestration_id", "team_id",
+    "team_id_hash", "team_workspace_type", "team_object_id_hash",
+)
+_VISIBLE_RESULT_FIELDS = (
+    "chat_id", "parent_id", "owner_hash", "root_chat_id", "root_turn_id", "orchestration_id",
+    "task_id", "completed_at", "failed", "cancelled",
+)
 SUB_CHAT_SEQUENCE_CONTEXT_VERSION = 1
 
 
@@ -243,6 +264,115 @@ def validate_sub_chat_capacity(existing_count: int, requested_count: int) -> dic
     }
 
 
+class SubChatWaitSealError(RuntimeError):
+    """Waiting chat data could not be encrypted or opened; it is never stored readable."""
+
+
+def sub_chat_pending_key(parent_chat_id: str) -> str:
+    return f"{SUB_CHAT_PENDING_KEY_PREFIX}:{parent_chat_id}"
+
+
+def sub_chat_completion_key(parent_chat_id: str, child_chat_id: str) -> str:
+    return f"{SUB_CHAT_COMPLETION_KEY_PREFIX}:{parent_chat_id}:{child_chat_id}"
+
+
+async def _wait_vault_key_id(cache_service: Any, user_id: str) -> str:
+    vault_key_id = await cache_service.get_user_vault_key_id(user_id)
+    if vault_key_id:
+        return str(vault_key_id)
+    from backend.core.api.app.services.directus import DirectusService
+
+    directus_service = DirectusService(cache_service=cache_service)
+    try:
+        fields = await directus_service.get_user_fields_direct(user_id, ["vault_key_id"])
+    finally:
+        await directus_service.close()
+    vault_key_id = (fields or {}).get("vault_key_id")
+    if not vault_key_id:
+        raise SubChatWaitSealError("No encryption key is available for the waiting chat")
+    return str(vault_key_id)
+
+
+async def seal_sub_chat_wait(
+    cache_service: Any, value: dict[str, Any], *, user_id: str | None = None,
+) -> dict[str, Any]:
+    """Encrypt waiting chat data with the owner's Vault key.
+
+    The key itself never leaves Vault; the envelope only names it. Everything
+    except the identifiers listed above is readable only through Vault.
+    """
+    parent = value.get("parent_request_data")
+    owner_id = user_id or (parent.get("user_id") if isinstance(parent, dict) else None)
+    if not owner_id:
+        raise SubChatWaitSealError("The waiting chat has no owner")
+    vault_key_id = await _wait_vault_key_id(cache_service, str(owner_id))
+    from backend.core.api.app.utils.encryption import EncryptionService
+
+    sealed, _ = await EncryptionService(cache_service=cache_service).encrypt_with_user_key(
+        json.dumps(value, separators=(",", ":")), vault_key_id,
+    )
+    if not sealed.startswith("vault:v"):
+        raise SubChatWaitSealError("The waiting chat could not be encrypted")
+    envelope = {field: value[field] for field in _VISIBLE_WAIT_FIELDS if field in value}
+    if isinstance(parent, dict):
+        envelope["parent_request_data"] = {
+            field: parent[field] for field in _VISIBLE_PARENT_FIELDS if field in parent
+        }
+    if isinstance(value.get("completed"), dict):
+        envelope["completed"] = {
+            child_id: {field: entry[field] for field in _VISIBLE_RESULT_FIELDS if field in entry}
+            for child_id, entry in value["completed"].items() if isinstance(entry, dict)
+        }
+    return {**envelope, "vault_key_id": vault_key_id, "sealed": sealed}
+
+
+async def open_sub_chat_wait(cache_service: Any, envelope: Any) -> dict[str, Any] | None:
+    """Open sealed waiting data; entries without a seal pass through."""
+    if not isinstance(envelope, dict):
+        return None
+    if "sealed" not in envelope:
+        return envelope
+    from backend.core.api.app.utils.encryption import EncryptionService
+
+    plaintext = await EncryptionService(cache_service=cache_service).decrypt_with_user_key(
+        envelope["sealed"], envelope["vault_key_id"],
+    )
+    if not plaintext:
+        raise SubChatWaitSealError("The waiting chat could not be opened")
+    value = json.loads(plaintext)
+    if not isinstance(value, dict):
+        raise SubChatWaitSealError("The waiting chat is invalid")
+    return value
+
+
+async def store_sub_chat_wait(
+    cache_service: Any, key: str, value: dict[str, Any], *,
+    user_id: str | None = None, ttl: int = SUB_CHAT_WAIT_TTL_SECONDS,
+) -> bool:
+    envelope = await seal_sub_chat_wait(cache_service, value, user_id=user_id)
+    return bool(await cache_service.set(key, envelope, ttl=ttl))
+
+
+async def load_sub_chat_wait(cache_service: Any, key: str) -> dict[str, Any] | None:
+    return await open_sub_chat_wait(cache_service, await cache_service.get(key))
+
+
+async def clear_sub_chat_wait(cache_service: Any, parent_chat_id: str, child_chat_ids: Any) -> None:
+    """Delete the waiting chat and every helper report collected for it."""
+    await cache_service.delete(sub_chat_pending_key(parent_chat_id))
+    for child_chat_id in child_chat_ids:
+        await cache_service.delete(sub_chat_completion_key(parent_chat_id, str(child_chat_id)))
+
+
+def sub_chat_wait_child_ids(context: dict[str, Any]) -> list[str]:
+    """Helpers of this wait, including the research batch a verifier wait carries."""
+    child_ids = [str(child_id) for child_id in context.get("expected_sub_chat_ids") or []]
+    research_context = context.get("research_context")
+    if isinstance(research_context, dict):
+        child_ids.extend(sub_chat_wait_child_ids(research_context))
+    return child_ids
+
+
 async def store_pending_sub_chat_confirmation(
     *,
     cache_service: Any,
@@ -252,9 +382,8 @@ async def store_pending_sub_chat_confirmation(
 ) -> None:
     if not cache_service:
         return
-    await cache_service.set(
-        sub_chat_confirmation_key(chat_id, task_id),
-        context,
+    await store_sub_chat_wait(
+        cache_service, sub_chat_confirmation_key(chat_id, task_id), context,
         ttl=SUB_CHAT_CONFIRMATION_TTL_SECONDS,
     )
 
@@ -269,8 +398,7 @@ async def consume_pending_sub_chat_confirmation(
         return None
 
     key = sub_chat_confirmation_key(chat_id, task_id)
-    context = await cache_service.get_and_delete(key)
-    return context if isinstance(context, dict) else None
+    return await open_sub_chat_wait(cache_service, await cache_service.get_and_delete(key))
 
 
 async def create_sub_chat_records(

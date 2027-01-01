@@ -735,7 +735,7 @@ specifications:
     version: 2
     status: draft
     path: features/chat-orchestration
-    fingerprint: 5f886a04a44bf972ec6ba15b15dc5c578c23d5d78957f53d9e1c3e05f5a0d8e7
+    fingerprint: a71c09e1da3902c03b08c9c9fd51520d6bd6f4a823a76dd436b1822a745308bd
     required_applies_to:
     - rest_api
     - cli
@@ -10742,6 +10742,15 @@ assertions:
     specification_id: feature.chat-orchestration
     type: behavior
     fingerprint: 131e9b78c688ae5b7e69583a5f86e4e32eddc8b12adf3cd59c556a8474ae57e3
+    required_applies_to:
+    - rest_api
+    - cli
+    - gui.web
+  chat-orchestration.sub-chats.waiting-data:
+    specification: feature.chat-orchestration@2
+    specification_id: feature.chat-orchestration
+    type: privacy
+    fingerprint: 3de492b6fe873671bc61bd812f2069c4446d35ebb7a3bfb9a5b7c779f10d09d7
     required_applies_to:
     - rest_api
     - cli

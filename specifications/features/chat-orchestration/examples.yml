@@ -226,6 +226,19 @@ sub_chat_delegation:
   given: Alice asks how many days the month of February 2027 has.
   when: The assistant answers.
   then: It answers directly in the chat and starts no sub-chat.
+sub_chat_waiting_data:
+- id: waiting-chat-encrypted-then-deleted
+  assertion_ids:
+  - chat-orchestration.sub-chats.waiting-data
+  given: Alice's chat waits for two sub-chats that compare garden sheds.
+  when: The server keeps the chat until both report, and then the main chat continues.
+  then: The stored entry shows no message and no result as readable text, and it is gone once the main chat continues.
+- id: waiting-chat-deleted-after-stop
+  assertion_ids:
+  - chat-orchestration.sub-chats.waiting-data
+  given: Alice's chat waits for sub-chats that have not started yet.
+  when: She stops them.
+  then: The main chat continues with what is there, and the stored entry and all stored results are deleted.
 sub_chat_focus:
 - id: child-keeps-project-base
   assertion_ids:

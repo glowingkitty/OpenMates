@@ -16306,7 +16306,7 @@ features:
     - skill:openmates:get-docs
     dev: partial
     prod: partial
-  assertions: 21
+  assertions: 22
   surfaces:
     web:
       status: partial
@@ -16316,8 +16316,8 @@ features:
         passing: 2
         failing: 0
         not_run: 9
-        missing: 10
-        counted: 21
+        missing: 11
+        counted: 22
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/chat-orchestration-main-chats.spec.ts
@@ -16353,8 +16353,8 @@ features:
         passing: 0
         failing: 0
         not_run: 0
-        missing: 21
-        counted: 21
+        missing: 22
+        counted: 22
       key_tests: []
       evidence: openmates apps openmates get-docs|share-usecase
       e2e_tests: []
@@ -16380,20 +16380,20 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 19
+        passing: 20
         failing: 0
         not_run: 0
         missing: 2
-        counted: 21
+        counted: 22
       key_tests: []
       e2e_tests: []
       key_unit_tests:
       - backend/tests/test_chat_orchestration_skills.py
       - backend/tests/test_chat_orchestration_main_chats_jobs.py
       - backend/tests/test_chat_orchestration_interpretation.py
+      - backend/tests/test_sub_chat_orchestration.py
       - backend/tests/test_chat_orchestration_spawn_lookup.py
-      - backend/tests/test_focus_continuation_history.py
-      unit_test_files: 9
+      unit_test_files: 10
     sdk_npm:
       status: implemented
       source: intent
@@ -16432,6 +16432,7 @@ features:
     assertion_ids:
     - chat-orchestration.sub-chats.focus-inheritance
     - chat-orchestration.sub-chats.general-delegation
+    - chat-orchestration.sub-chats.waiting-data
     - chat-orchestration.sub-chats.work-links
     surfaces:
       web:
@@ -16442,8 +16443,8 @@ features:
           passing: 0
           failing: 0
           not_run: 2
-          missing: 1
-          counted: 3
+          missing: 2
+          counted: 4
       apple:
         status: not_planned
         source: intent
@@ -16462,8 +16463,8 @@ features:
           passing: 0
           failing: 0
           not_run: 0
-          missing: 3
-          counted: 3
+          missing: 4
+          counted: 4
       tui:
         status: unverified
         source: intent
@@ -16479,11 +16480,11 @@ features:
         source: tests
         intent: unverified
         assertions:
-          passing: 3
+          passing: 4
           failing: 0
           not_run: 0
           missing: 0
-          counted: 3
+          counted: 4
       sdk_npm:
         status: unverified
         source: intent

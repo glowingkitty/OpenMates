@@ -94,10 +94,18 @@ from backend.apps.ai.processing.suggested_followup_stream import (
     may_publish_suggested_followup,
 )
 from backend.apps.ai.sub_chat_orchestration import (
+    SUB_CHAT_WAIT_TTL_SECONDS,
     build_sequential_child_prompt,
     dispatch_sub_chat_task,
     create_sub_chat_records,
+    load_sub_chat_wait,
+    open_sub_chat_wait,
+    seal_sub_chat_wait,
     signed_capacity_replay_marker,
+    store_sub_chat_wait,
+    sub_chat_completion_key,
+    sub_chat_pending_key,
+    sub_chat_wait_child_ids,
 )
 from backend.core.api.app.utils.override_parser import UserOverrides
 from backend.apps.ai.utils.llm_utils import log_main_llm_stream_aggregated_output, STANDARDIZED_USER_ERROR_MESSAGE
@@ -196,7 +204,6 @@ logger = logging.getLogger(__name__)
 ASSISTANT_RESPONSE_TIMESTAMP_OFFSET_SECONDS = 1
 
 SUB_CHAT_PENDING_TTL_SECONDS = 60 * 60 * 24
-SUB_CHAT_PENDING_KEY_PREFIX = "sub_chat_pending"
 SUB_CHAT_SOURCE_AUTHORITY_PREFIX = "sub_chat_source_authority"
 SUB_CHAT_PARENT_STATUS_MESSAGE = "I've started the sub-chats and will continue once they finish."
 
@@ -775,7 +782,7 @@ def _resolve_wikipedia_validation_language(
 
 
 def _sub_chat_pending_key(parent_chat_id: str) -> str:
-    return f"{SUB_CHAT_PENDING_KEY_PREFIX}:{parent_chat_id}"
+    return sub_chat_pending_key(parent_chat_id)
 
 
 # Compare the exact raw value so Lua never re-encodes private request JSON
@@ -803,7 +810,7 @@ async def _mutate_sub_chat_pending_context(
         # Untracked legacy and ordinary sub-chat lifecycles remain unchanged.
         if action == "delete":
             return bool(await cache_service.delete(key))
-        return bool(await cache_service.set(key, replacement or context, ttl=SUB_CHAT_PENDING_TTL_SECONDS))
+        return await store_sub_chat_wait(cache_service, key, replacement or context)
     client = await cache_service.client
     if not client:
         raise RuntimeError("Sub-chat pending context atomic cache is unavailable")
@@ -811,8 +818,8 @@ async def _mutate_sub_chat_pending_context(
         raw = await client.get(key)
         if raw is None:
             return False
-        current = json.loads(raw)
-        if not isinstance(current, dict):
+        current = await open_sub_chat_wait(cache_service, json.loads(raw))
+        if current is None:
             raise RuntimeError("Sub-chat pending context is invalid")
         write_action = action
         if (action == "replace" and replacement is not None
@@ -827,9 +834,13 @@ async def _mutate_sub_chat_pending_context(
                 completed = dict(current.get("completed") or {})
                 completed.update(context.get("completed") or {})
                 accepted["completed"] = completed
+        stored = (
+            json.dumps(await seal_sub_chat_wait(cache_service, accepted))
+            if write_action in {"update", "replace"} else ""
+        )
         if await client.eval(
-            _SUB_CHAT_PENDING_CAS_LUA, 1, key, raw, json.dumps(accepted), write_action,
-            SUB_CHAT_PENDING_TTL_SECONDS,
+            _SUB_CHAT_PENDING_CAS_LUA, 1, key, raw, stored, write_action,
+            SUB_CHAT_WAIT_TTL_SECONDS,
         ):
             if action != "delete":
                 target = replacement if replacement is not None else context
@@ -1011,10 +1022,8 @@ async def _store_sub_chat_pending_context(
     capacity_marker = _capacity_pending_marker(parent_request_data)
     if capacity_marker:
         payload["capacity_replay_marker"] = capacity_marker
-    await cache_service.set(
-        _sub_chat_pending_key(parent_request_data.chat_id),
-        payload,
-        ttl=SUB_CHAT_PENDING_TTL_SECONDS,
+    await store_sub_chat_wait(
+        cache_service, _sub_chat_pending_key(parent_request_data.chat_id), payload,
     )
     logger.info(
         "%s Stored sub-chat pending context for parent %s with %d child chat(s)",
@@ -1082,8 +1091,8 @@ async def _record_sub_chat_completion_and_maybe_continue_parent(
     )
 
     pending_key = _sub_chat_pending_key(request_data.parent_id)
-    pending_context = await cache_service.get(pending_key)
-    if not isinstance(pending_context, dict):
+    pending_context = await load_sub_chat_wait(cache_service, pending_key)
+    if pending_context is None:
         logger.warning(
             "%s Sub-chat %s completed but no pending context exists for parent %s",
             log_prefix,
@@ -1120,8 +1129,10 @@ async def _record_sub_chat_completion_and_maybe_continue_parent(
         "root_turn_id": request_data.root_turn_id or request_data.message_id,
         "orchestration_id": request_data.orchestration_id,
     }
-    completion_key = f"sub_chat_completion:{request_data.parent_id}:{request_data.chat_id}"
-    await cache_service.set(completion_key, completion_entry, ttl=SUB_CHAT_PENDING_TTL_SECONDS)
+    completion_key = sub_chat_completion_key(request_data.parent_id, request_data.chat_id)
+    await store_sub_chat_wait(
+        cache_service, completion_key, completion_entry, user_id=request_data.user_id,
+    )
 
     completed = pending_context.get("completed")
     if not isinstance(completed, dict):
@@ -1132,6 +1143,8 @@ async def _record_sub_chat_completion_and_maybe_continue_parent(
     # The parent synthesis input is durably staged in the pending context only
     # after the child's sealed result has already committed.
     if not await _mutate_sub_chat_pending_context(cache_service, pending_key, pending_context):
+        # The wait ended or moved on meanwhile; nothing will read this report.
+        await cache_service.delete(completion_key)
         return
     if terminal_state == "completed" and request_data.recovery_preflight_id:
         directus_service = DirectusService()
@@ -1266,15 +1279,17 @@ async def _record_sub_chat_completion_and_maybe_continue_parent(
         pending_context["continuation_dispatched"] = True
         await _mutate_sub_chat_pending_context(cache_service, pending_key, pending_context, action="delete")
         for chat_id in expected_ids:
-            await cache_service.delete(f"sub_chat_completion:{request_data.parent_id}:{chat_id}")
+            await cache_service.delete(sub_chat_completion_key(request_data.parent_id, chat_id))
         return
 
     all_completed = all(chat_id in completed for chat_id in expected_ids)
     if request_data.orchestration_id and durable_batch_complete:
-        completed = {}
+        completed = {chat_id: completed[chat_id] for chat_id in expected_ids if chat_id in completed}
         for chat_id in expected_ids:
-            entry = await cache_service.get(f"sub_chat_completion:{request_data.parent_id}:{chat_id}")
-            if isinstance(entry, dict):
+            entry = await load_sub_chat_wait(
+                cache_service, sub_chat_completion_key(request_data.parent_id, chat_id),
+            )
+            if entry is not None:
                 completed[chat_id] = entry
         pending_context["completed"] = completed
         all_completed = all(chat_id in completed for chat_id in expected_ids)
@@ -1313,8 +1328,8 @@ async def _record_sub_chat_completion_and_maybe_continue_parent(
         return
     pending_context["continuation_dispatched"] = True
     await _mutate_sub_chat_pending_context(cache_service, pending_key, pending_context, action="delete")
-    for chat_id in expected_ids:
-        await cache_service.delete(f"sub_chat_completion:{request_data.parent_id}:{chat_id}")
+    for chat_id in sub_chat_wait_child_ids(pending_context):
+        await cache_service.delete(sub_chat_completion_key(request_data.parent_id, chat_id))
 
 
 def _verified_sub_chat_source_refs(
@@ -1812,8 +1827,8 @@ async def _dispatch_research_verifier(
         spawned_sub_chats=[child], verification_claim=claim, log_prefix=log_prefix,
     )
     key = _sub_chat_pending_key(original_request.chat_id)
-    existing = await cache_service.get(key)
-    if (isinstance(existing, dict) and existing.get("expected_sub_chat_ids") == [child["id"]]
+    existing = await load_sub_chat_wait(cache_service, key)
+    if (existing is not None and existing.get("expected_sub_chat_ids") == [child["id"]]
             and existing.get("research_stage") == "verification_running"):
         verifier_context = existing
     else:

@@ -329,6 +329,16 @@ assertions:
     user's confirmation, and a sub-chat of a sub-chat cannot start further sub-chats.
   depends_on:
   - examples.sub_chat_delegation
+- id: chat-orchestration.sub-chats.waiting-data
+  type: privacy
+  must: While a main chat waits for its sub-chats, or for the user's confirmation to start them, the server keeps its
+    messages and the sub-chats' results only in the cache and only encrypted with the user's own key, which the key store
+    holds and never hands out. Only identifiers, counters and state flags stay readable next to them. If encryption is not
+    possible, nothing is stored. The data is deleted as soon as the main chat continues, and likewise when a sub-chat's
+    failure ends the wait, when the user stops the sub-chats, or when the main chat cannot continue. If a sub-chat never
+    reports, it expires one hour after the last progress.
+  depends_on:
+  - examples.sub_chat_waiting_data
 - id: chat-orchestration.sub-chats.focus-inheritance
   type: behavior
   must: A sub-chat started from a chat with an active Project focus has that Project focus as its base for its whole life,
@@ -388,6 +398,7 @@ examples:
   - user_awareness
   - cross_chat_safety
   - sub_chat_delegation
+  - sub_chat_waiting_data
   - sub_chat_focus
   - sub_chat_links
   - orchestrator_conversation

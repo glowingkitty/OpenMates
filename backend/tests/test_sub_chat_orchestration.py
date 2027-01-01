@@ -890,3 +890,96 @@ def test_task_short_id_is_resolved_to_the_canonical_plan_link() -> None:
 def test_expand_carries_focus_and_link_fields() -> None:
     out = expand_sub_chat_requests([{"prompt": "p", "focus_id": "web-research", "link": {"kind": "task"}}])
     assert out[0]["focus_id"] == "web-research" and out[0]["link"] == {"kind": "task"}
+
+
+class _WaitCache:
+    def __init__(self) -> None:
+        self.values: dict[str, dict] = {}
+        self.ttls: dict[str, int] = {}
+
+    async def get(self, key: str) -> dict | None:
+        return self.values.get(key)
+
+    async def set(self, key: str, value: dict, ttl: int) -> bool:
+        self.values[key], self.ttls[key] = json.loads(json.dumps(value)), ttl
+        return True
+
+    async def get_and_delete(self, key: str) -> dict | None:
+        return self.values.pop(key, None)
+
+    async def delete(self, key: str) -> bool:
+        return self.values.pop(key, None) is not None
+
+    async def close(self) -> None:
+        return None
+
+
+def _private_wait() -> dict:
+    return {
+        "parent_request_data": {"chat_id": "parent", "user_id": "user-1", "user_id_hash": "owner",
+            "message_history": [{"role": "user", "content": "Private garden question"}]},
+        "parent_task_id": "parent-task", "expected_sub_chat_ids": ["one", "two"],
+        "completed": {"one": {"chat_id": "one", "summary": "Private garden answer"}},
+        "sub_chats": [{"id": "one", "prompt": "Private garden prompt"}],
+    }
+
+
+# contract-test: supporting surface=rest_api assertions=chat-orchestration.sub-chats.waiting-data
+@pytest.mark.asyncio
+async def test_waiting_chat_is_stored_encrypted_and_opens_unchanged(sealed_sub_chat_waits) -> None:
+    from backend.apps.ai import sub_chat_orchestration as waits
+
+    cache, context = _WaitCache(), _private_wait()
+    key = waits.sub_chat_pending_key("parent")
+    await waits.store_sub_chat_wait(cache, key, context)
+    await waits.store_pending_sub_chat_confirmation(
+        cache_service=cache, chat_id="parent", task_id="parent-task", context=context)
+    assert "Private garden" not in json.dumps(cache.values)
+    assert cache.values[key]["expected_sub_chat_ids"] == ["one", "two"]
+    assert cache.ttls[key] <= 60 * 60
+    assert await waits.load_sub_chat_wait(cache, key) == context
+    assert await consume_pending_sub_chat_confirmation(
+        cache_service=cache, chat_id="parent", task_id="parent-task") == context
+
+
+# contract-test: supporting surface=rest_api assertions=chat-orchestration.sub-chats.waiting-data
+@pytest.mark.asyncio
+async def test_waiting_chat_is_never_stored_when_it_cannot_be_encrypted(monkeypatch, sealed_sub_chat_waits) -> None:
+    from backend.apps.ai import sub_chat_orchestration as waits
+    from backend.core.api.app.utils.encryption import EncryptionService
+
+    async def unavailable(*_args):
+        raise RuntimeError("Vault unavailable")
+
+    monkeypatch.setattr(EncryptionService, "encrypt_with_user_key", unavailable)
+    cache = _WaitCache()
+    with pytest.raises(RuntimeError):
+        await waits.store_sub_chat_wait(cache, waits.sub_chat_pending_key("parent"), _private_wait())
+    assert cache.values == {}
+
+
+# contract-test: supporting surface=rest_api assertions=chat-orchestration.sub-chats.waiting-data
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failed_child,remaining", [("two", 0), ("other", 2)])
+async def test_helper_failure_that_stops_the_parent_deletes_its_wait(
+    monkeypatch, sealed_sub_chat_waits, failed_child, remaining,
+) -> None:
+    from backend.apps.ai import sub_chat_orchestration as waits
+    from backend.apps.ai.tasks import ask_skill_task
+
+    async def nothing(*_args, **_kwargs):
+        return {}
+
+    cache = _WaitCache()
+    await waits.store_sub_chat_wait(cache, waits.sub_chat_pending_key("parent"), _private_wait())
+    await waits.store_sub_chat_wait(
+        cache, waits.sub_chat_completion_key("parent", "one"), {"summary": "Private garden answer"}, user_id="user-1")
+    monkeypatch.setattr(ask_skill_task, "CacheService", lambda: cache)
+    monkeypatch.setattr(ask_skill_task, "DirectusService", lambda: SimpleNamespace(close=nothing))
+    monkeypatch.setattr(ask_skill_task, "SubChatOrchestrationService", lambda _: SimpleNamespace(execute=nothing))
+    await ask_skill_task._mark_sub_chat_terminal_failure(
+        SimpleNamespace(orchestration_id="root", is_sub_chat=True, user_id_hash="owner",
+                        chat_id=failed_child, parent_id="parent"),
+        "child-task", cancelled=False, pause_parent=True,
+    )
+    assert len(cache.values) == remaining

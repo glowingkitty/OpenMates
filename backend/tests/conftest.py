@@ -407,3 +407,28 @@ def tariff_review_clock(request, monkeypatch):
 
     monkeypatch.setattr(model_pricing, "utc_today", lambda: pinned)
     return pinned
+
+
+@pytest.fixture
+def sealed_sub_chat_waits(monkeypatch):
+    """Stand in for Vault with reversible synthetic ciphertext that hides the text."""
+    import base64
+
+    from backend.apps.ai import sub_chat_orchestration
+    from backend.core.api.app.utils.encryption import EncryptionService
+
+    async def key_id(_cache_service, _user_id):
+        return "synthetic-vault-key"
+
+    async def encrypt(_self, plaintext, key_id):
+        assert key_id == "synthetic-vault-key"
+        return "vault:v1:" + base64.b64encode(plaintext.encode()).decode(), "v1"
+
+    async def decrypt(_self, ciphertext, key_id):
+        assert key_id == "synthetic-vault-key"
+        return base64.b64decode(ciphertext.removeprefix("vault:v1:")).decode()
+
+    monkeypatch.setattr(sub_chat_orchestration, "_wait_vault_key_id", key_id)
+    monkeypatch.setattr(EncryptionService, "__init__", lambda _self, cache_service=None: None)
+    monkeypatch.setattr(EncryptionService, "encrypt_with_user_key", encrypt)
+    monkeypatch.setattr(EncryptionService, "decrypt_with_user_key", decrypt)

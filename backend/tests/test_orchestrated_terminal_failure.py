@@ -9,9 +9,15 @@ import pytest
 
 from backend.apps.ai.processing.preprocessor import PreprocessingResult
 from backend.apps.ai.skills.ask_skill import AskSkillRequest
+from backend.apps.ai.sub_chat_orchestration import load_sub_chat_wait
 from backend.apps.ai.tasks import ask_skill_task, stream_consumer
 from backend.apps.ai.utils.main_processing_failure import main_processing_failure
 from backend.tests.test_chat_failure_notifications import _stub_wrapper_terminal_cleanup
+
+
+@pytest.fixture(autouse=True)
+def _waits_are_sealed(sealed_sub_chat_waits):
+    """Waiting chats in these tests are sealed with synthetic ciphertext."""
 
 
 def _id(n):
@@ -47,7 +53,7 @@ def test_budget_marker_fails_child_and_worker_without_paid_retry(monkeypatch, fa
         sub_chat_depth=1, orchestration_dispatch_token="test-dispatch-token", message_history=[])
     pending_key = stream_consumer._sub_chat_pending_key(parent)
     cache = _Cache({pending_key: {"expected_sub_chat_ids": [child], "completed": {},
-        "parent_request_data": {"chat_id": parent, "user_id_hash": request.user_id_hash}}})
+        "parent_request_data": {"chat_id": parent, "user_id": request.user_id, "user_id_hash": request.user_id_hash}}})
     transitions = []
 
     class Transactions:
@@ -113,10 +119,11 @@ def test_budget_marker_fails_child_and_worker_without_paid_retry(monkeypatch, fa
     assert failed_result["_celery_task_state"] == "FAILURE"
     assert failed_result["failure_reason"] == failure_reason
     assert transitions == ["failed"]
-    entry = cache.rows[pending_key]["completed"][child]
+    waiting = asyncio.run(load_sub_chat_wait(cache, pending_key))
+    entry = waiting["completed"][child]
     assert entry["failed"] is True and entry["cancelled"] is False
     assert entry["source_refs"] == [] and entry["source_bindings"] == {} and entry["source_urls"] == {}
-    assert not stream_consumer._successful_research_reports(cache.rows[pending_key])
+    assert not stream_consumer._successful_research_reports(waiting)
     assert any(call.kwargs.get("state") == "FAILURE" for call in task.update_state.call_args_list)
     broker.assert_not_called()
     retry.assert_not_called()

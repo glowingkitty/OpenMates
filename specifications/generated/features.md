@@ -160,8 +160,8 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | [Music](#music) | not run 0/1 | impl |  | impl | impl | impl | impl | impl | on | on | v0.5.0-alpha |
 | [News](#news) | **FAIL** 0/9 | impl |  | partial 2/9 | impl | partial 4/9 | impl | impl | on | on | v0.5.0-alpha |
 | [Nutrition](#nutrition) | impl | impl |  | impl | impl | impl | impl | impl | on | on | v0.1-alpha-1 |
-| [OpenMates](#openmates) | partial 2/21 | — |  | impl | impl | partial 19/21 | impl | impl | partly on | partly on | v0.5.0-alpha |
-| &nbsp;&nbsp;↳ Sub-chats | not run 0/3 | — |  | ? | ? | **live** 3/3 | ? | ? | | | |
+| [OpenMates](#openmates) | partial 2/22 | — |  | impl | impl | partial 20/22 | impl | impl | partly on | partly on | v0.5.0-alpha |
+| &nbsp;&nbsp;↳ Sub-chats | not run 0/4 | — |  | ? | ? | **live** 4/4 | ? | ? | | | |
 | [PDF](#pdf) | not run 0/17 | impl |  | impl | impl | partial 8/17 | impl | impl | on | on | v0.5.0-alpha |
 | [Plans](#plans) | **FAIL** 8/19 | tested 2/2 |  | partial 1/19 | impl | partial 2/19 | not run 0/19 | not run 0/19 | on | off | unreleased |
 | [Plants](#plants) | impl | wip |  | — | impl | — | impl | wip | off | off | unreleased |
@@ -2382,7 +2382,7 @@ Short pages about using OpenMates, how it works, developing with it and running 
 
 Discover what OpenMates can do for you.
 
-- Specifications: [feature.chat-orchestration](../../specifications/features/chat-orchestration/specification.yml) (draft) · 21 assertion(s)
+- Specifications: [feature.chat-orchestration](../../specifications/features/chat-orchestration/specification.yml) (draft) · 22 assertion(s)
 - Apps: `openmates`
 - Flags: `app:openmates`, `skill:openmates:get-docs` · dev partly on · prod partly on · release v0.5.0-alpha
 
@@ -2390,11 +2390,11 @@ Discover what OpenMates can do for you.
 
 | Surface | Status | Assertions | Proof |
 |---|---|---|---|
-| Web | partial 2/21 | 2 pass · 0 fail · 9 not run · 10 no test | [chat-orchestration-main-chats.spec.ts](../../frontend/apps/web_app/tests/chat-orchestration-main-chats.spec.ts)<br>[chat-orchestration-event-notice.spec.ts](../../frontend/apps/web_app/tests/components/chat-orchestration-event-notice.spec.ts)<br>[real-inference-spec-sub-chats.spec.ts](../../frontend/apps/web_app/tests/real-inference-spec-sub-chats.spec.ts)<br>[voice-call-orchestration-real.spec.ts](../../frontend/apps/web_app/tests/voice-call-orchestration-real.spec.ts)<br>1 unit test file(s), e.g. [test_preprocessor_skill_resolver.py](../../backend/tests/test_preprocessor_skill_resolver.py) |
+| Web | partial 2/22 | 2 pass · 0 fail · 9 not run · 11 no test | [chat-orchestration-main-chats.spec.ts](../../frontend/apps/web_app/tests/chat-orchestration-main-chats.spec.ts)<br>[chat-orchestration-event-notice.spec.ts](../../frontend/apps/web_app/tests/components/chat-orchestration-event-notice.spec.ts)<br>[real-inference-spec-sub-chats.spec.ts](../../frontend/apps/web_app/tests/real-inference-spec-sub-chats.spec.ts)<br>[voice-call-orchestration-real.spec.ts](../../frontend/apps/web_app/tests/voice-call-orchestration-real.spec.ts)<br>1 unit test file(s), e.g. [test_preprocessor_skill_resolver.py](../../backend/tests/test_preprocessor_skill_resolver.py) |
 | Apple | — | — | — |
-| CLI | impl | 0 pass · 0 fail · 0 not run · 21 no test | — |
+| CLI | impl | 0 pass · 0 fail · 0 not run · 22 no test | — |
 | TUI | impl | — | — |
-| REST API | partial 19/21 | 19 pass · 0 fail · 0 not run · 2 no test | 9 unit test file(s), e.g. [test_chat_orchestration_skills.py](../../backend/tests/test_chat_orchestration_skills.py), [test_chat_orchestration_main_chats_jobs.py](../../backend/tests/test_chat_orchestration_main_chats_jobs.py) |
+| REST API | partial 20/22 | 20 pass · 0 fail · 0 not run · 2 no test | 10 unit test file(s), e.g. [test_chat_orchestration_skills.py](../../backend/tests/test_chat_orchestration_skills.py), [test_chat_orchestration_main_chats_jobs.py](../../backend/tests/test_chat_orchestration_main_chats_jobs.py) |
 | npm SDK | impl | — | — |
 | PyPI SDK | impl | — | — |
 
