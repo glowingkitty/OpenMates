@@ -142,7 +142,7 @@
 					{#each page.facts.slice(0, 3) as [value, name] (name)}<span><b>{value}</b><small>{name}</small></span>{/each}
 				</div>
 			{/if}
-			<div data-testid="tl-page-body"><Body content={page.content} used={page.used} /></div>
+			{#if Body}<div data-testid="tl-page-body"><Body content={page.content} used={page.used} /></div>{/if}
 			<svg class="lines" aria-hidden="true">
 				{#each marks.list as m, i (i)}{#if m.kind === 'line'}<path d={linePath(m.points, width, height)} stroke={m.colour} data-testid="tl-page-line" />{/if}{/each}
 			</svg>

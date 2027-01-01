@@ -1,7 +1,7 @@
 /**
- * The page of a web search (drawing l00): the words searched for, how many pages were found with
- * what, and every found page as a tile. The pages are read from the stored search, all at once, and
- * keep the order of the search. A page that cannot be read is left out, never made up.
+ * The page of a web or picture search (drawings l00 and l09): the words searched for, how much was
+ * found with what, and everything found as a tile. It is read from the stored search, all at once,
+ * and keeps the order of the search. What cannot be read is left out, never made up.
  */
 import { readFound } from '../chat/readFound';
 import { foundOf, type StepFound } from '../chat/stepFound';
@@ -10,23 +10,30 @@ import FoundGrid from './FoundGrid.svelte';
 import type { ResultPage } from './resultPages';
 import { S } from './strings';
 
-const WEB = { app: 'web', skill: 'search' };
+/** The searches with such a page, and how each counts what it found. */
+const SEARCHES = {
+	web: { app: 'web', skill: 'search', count: S.pagesFound },
+	images: { app: 'images', skill: 'search', count: S.picturesFound }
+} as const;
+export type SearchKind = keyof typeof SEARCHES;
 
 /** One place in the grid: not read yet, left out, or the page. */
 type Place = StepFound | null | 'waits';
 
 export class FoundPages {
 	places = $state.raw<Place[]>([]);
-	/** The chat the search was made in; the pages are found under it. */
+	readonly kind: SearchKind;
+	/** The chat the search was made in; what it found is stored under it. */
 	readonly chatId: string;
 	#stop = new AbortController();
 
-	constructor(content: Content, chatId: string, locale?: string) {
+	constructor(kind: SearchKind, content: Content, chatId: string, locale?: string) {
+		this.kind = kind;
 		this.chatId = chatId;
 		const ids = childIds(content);
 		if (!ids.length) {
 			// Older searches keep their pages inside.
-			this.places = records(content.results).map((c) => foundOf(WEB.app, WEB.skill, c, locale));
+			this.places = records(content.results).map((c) => foundOf(SEARCHES[kind].app, SEARCHES[kind].skill, c, locale));
 			return;
 		}
 		this.places = ids.map(() => 'waits');
@@ -36,7 +43,7 @@ export class FoundPages {
 	async #read(id: string, n: number, locale?: string): Promise<void> {
 		let found: StepFound | null = null;
 		try {
-			found = await readFound(WEB, id, this.chatId, this.#stop.signal, locale);
+			found = await readFound(SEARCHES[this.kind], id, this.chatId, this.#stop.signal, locale);
 		} catch (error) {
 			if (!this.#stop.signal.aborted) console.error('[timeline/full] a found page could not be read', error);
 		}
@@ -60,21 +67,21 @@ export class FoundPages {
 }
 
 /** Null without words or pages: an unfinished, failed or empty search keeps the current app's view, which says so. */
-export function searchPage(content: Content, chatId: string, locale?: string): ResultPage | null {
+export function searchPage(kind: SearchKind, content: Content, chatId: string, locale?: string): ResultPage | null {
 	const title = text(content, 'query');
 	if (!title) return null;
-	const found = new FoundPages(content, chatId, locale);
+	const found = new FoundPages(kind, content, chatId, locale);
 	if (!found.count) return null;
 	const provider = text(content, 'provider');
 	return {
-		app: WEB.app,
+		app: kind,
 		list: true,
 		get picture() {
-			return { ...(found.first ?? { look: 'thing', upright: false }), title, detail: '' } as ResultPage['picture'];
+			return { ...(found.first ?? { look: kind === 'images' ? 'picture' : 'thing', upright: false }), title, detail: '' } as ResultPage['picture'];
 		},
 		title,
 		get source() {
-			return S.pagesFound(found.count, provider);
+			return SEARCHES[kind].count(found.count, provider);
 		},
 		facts: [],
 		body: FoundGrid,

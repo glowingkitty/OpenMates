@@ -32,16 +32,20 @@ describe('searchPage', () => {
 	});
 
 	it('names the words, how many pages and what found them', () => {
-		expect(searchPage(search, 'chat')).toMatchObject({ list: true, app: 'web', title: 'night trains', source: '3 pages, found with Brave Search' });
-		expect(searchPage({ query: 'x', embed_ids: 'a' }, 'chat')?.source).toBe('1 page');
+		expect(searchPage('web', search, 'chat')).toMatchObject({ list: true, app: 'web', title: 'night trains', source: '3 pages, found with Brave Search' });
+		expect(searchPage('web', { query: 'x', embed_ids: 'a' }, 'chat')?.source).toBe('1 page');
+	});
+	it('counts pictures as pictures', () => {
+		expect(searchPage('images', search, 'chat')).toMatchObject({ list: true, app: 'images', source: '3 pictures, found with Brave Search' });
+		expect(searchPage('images', { query: 'x', embed_ids: 'a' }, 'chat')?.source).toBe('1 picture');
 	});
 	it('leaves an unfinished or empty search to the view that says so', () => {
-		expect(searchPage({ query: 'x' }, 'chat')).toBeNull();
-		expect(searchPage({ query: 'x', results: [] }, 'chat')).toBeNull();
-		expect(searchPage({ embed_ids: ['a'] }, 'chat')).toBeNull();
+		expect(searchPage('web', { query: 'x' }, 'chat')).toBeNull();
+		expect(searchPage('web', { query: 'x', results: [] }, 'chat')).toBeNull();
+		expect(searchPage('web', { embed_ids: ['a'] }, 'chat')).toBeNull();
 	});
 	it('keeps the order of the search and leaves out a page that cannot be read', async () => {
-		const page = searchPage(search, 'chat');
+		const page = searchPage('web', search, 'chat');
 		const pages = page?.content.found as FoundPages;
 		await answer('c', found('Third'));
 		expect(pages.places.map((p) => (p === 'waits' ? p : p?.title))).toEqual(['waits', 'waits', 'Third']);
@@ -52,13 +56,13 @@ describe('searchPage', () => {
 		expect(page?.picture.title).toBe('night trains');
 	});
 	it('reads pages that an older search keeps inside', () => {
-		const page = searchPage({ query: 'x', results: [{ title: 'Old page', url: 'https://example.org/old' }] }, 'chat');
+		const page = searchPage('web', { query: 'x', results: [{ title: 'Old page', url: 'https://example.org/old' }] }, 'chat');
 		const pages = page?.content.found as FoundPages;
 		expect(pages.places).toEqual([expect.objectContaining({ title: 'Old page', detail: 'example.org' })]);
 		expect(h.waiting.size).toBe(0);
 	});
 	it('ends the reading when the page is left', async () => {
-		const page = searchPage(search, 'chat');
+		const page = searchPage('web', search, 'chat');
 		const pages = page?.content.found as FoundPages;
 		page?.close?.();
 		expect(h.stopped.every((signal) => signal.aborted)).toBe(true);

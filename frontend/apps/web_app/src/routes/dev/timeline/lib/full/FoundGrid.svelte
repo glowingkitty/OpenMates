@@ -1,6 +1,6 @@
 <!--
-  FoundGrid: the pages a search found (drawing l00, `.skg`): tile, title, site; two side by side,
-  four on a laptop and an iPad. A tap opens the page in the same frame; Back leads to the search again.
+  FoundGrid: what a search found (drawings l00 and l09, `.skg`): tile, title, site, of pictures only
+  the tile; two side by side, four on a laptop and an iPad. A tap opens the page in the same frame; Back leads to the search again.
 -->
 <script lang="ts">
 	import StepTile from '../chat/StepTile.svelte';
@@ -11,6 +11,8 @@
 	let { content }: { content: Content; used: string } = $props();
 
 	const found = $derived(content.found as FoundPages);
+	/** A picture shows what it is; its name is told to screen readers. */
+	const named = $derived(found.kind !== 'images');
 
 	/** Announced from the tile itself, so the frame knows that it was opened from this list (card/EmbedOverlay.svelte). */
 	function open(e: MouseEvent, { embedId, type }: StepFound): void {
@@ -19,15 +21,17 @@
 	}
 </script>
 
-<div class="grid" data-testid="tl-found">
+<div class="grid" class:bare={!named} data-testid="tl-found">
 	{#each found.places as place, n (n)}
 		{#if place === 'waits'}
-			<div class="waits" aria-hidden="true" data-testid="tl-found-waits"><span class="tile"></span><i></i></div>
+			<div class="waits" aria-hidden="true" data-testid="tl-found-waits"><span class="tile"></span>{#if named}<i></i>{/if}</div>
 		{:else if place}
-			<button disabled={!place.embedId} onclick={(e) => open(e, place)} data-testid="tl-found-page">
-				<span class="tile"><StepTile found={place} app="web" readable /></span>
-				<b>{place.title}</b>
-				{#if place.detail}<small>{place.detail}</small>{/if}
+			<button aria-label={named ? undefined : place.title} disabled={!place.embedId} onclick={(e) => open(e, place)} data-testid="tl-found-page">
+				<span class="tile"><StepTile found={place} app={found.kind} readable /></span>
+				{#if named}
+					<b>{place.title}</b>
+					{#if place.detail}<small>{place.detail}</small>{/if}
+				{/if}
 			</button>
 		{/if}
 	{/each}
@@ -57,6 +61,12 @@
 		display: block;
 		aspect-ratio: 1.42;
 		margin-bottom: 8px;
+	}
+	.bare {
+		gap: 13px;
+	}
+	.bare .tile {
+		margin-bottom: 0;
 	}
 	.tile > :global(*) {
 		border-radius: 20px;

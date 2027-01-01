@@ -9,6 +9,8 @@ export const S = {
 	report: 'Report a problem',
 	openWebsite: 'Open the website',
 	pagesFound: (n: number, by: string): string => `${n} ${n === 1 ? 'page' : 'pages'}${by ? `, found with ${by}` : ''}`,
+	picturesFound: (n: number, by: string): string => `${n} ${n === 1 ? 'picture' : 'pictures'}${by ? `, found with ${by}` : ''}`,
+	openSource: 'Open the source',
 	openWikipedia: 'Open in Wikipedia',
 	signInFirst: 'Sign in first',
 	pen: 'Mark or draw',

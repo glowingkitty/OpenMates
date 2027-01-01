@@ -34,7 +34,8 @@ export interface ResultPage {
 	/** What the pen offers: the text marker and the colours, or only the colours. Left out when there is nothing to mark. */
 	pen?: 'text' | 'colours';
 	go?: MainButton;
-	body: Component<{ content: Content; used: string }>;
+	/** Left out when the picture and the lines above say it all. */
+	body?: Component<{ content: Content; used: string }>;
 	content: Content;
 	/** The words the answer refers to; marked in blue. */
 	used: string;
@@ -45,8 +46,8 @@ export interface ResultPage {
 }
 
 /** Only addresses of web pages become a button. */
-const pageAddress = (content: Content): string => {
-	const url = text(content, 'url');
+const pageAddress = (content: Content, field = 'url'): string => {
+	const url = text(content, field);
 	return /^https?:\/\//i.test(url) && URL.canParse(url) ? url : '';
 };
 
@@ -68,9 +69,29 @@ function website(content: Content, used: string): ResultPage | null {
 	};
 }
 
+/** A picture found on a website (drawing l10): who made it is named when that is stored. */
+function foundPicture(content: Content): ResultPage | null {
+	const href = pageAddress(content, 'source_page_url');
+	const picture = foundOf('images', 'search', content);
+	if (!picture?.image || !picture.title) return null;
+	return {
+		app: 'images',
+		picture,
+		title: picture.title,
+		source: [picture.detail, text(content, 'attribution')].filter((words) => words && words !== picture.title).join(', '),
+		facts: [],
+		pen: 'colours',
+		go: href ? { label: S.openSource, href } : undefined,
+		content,
+		used: ''
+	};
+}
+
 const PAGES: Record<string, (content: Content, used: string, chatId: string, locale?: string) => ResultPage | null> = {
 	'web-website': website,
-	'app:web:search': (content, _used, chatId, locale) => searchPage(content, chatId, locale)
+	'images-image-result': foundPicture,
+	'app:web:search': (content, _used, chatId, locale) => searchPage('web', content, chatId, locale),
+	'app:images:search': (content, _used, chatId, locale) => searchPage('images', content, chatId, locale)
 };
 
 /**
