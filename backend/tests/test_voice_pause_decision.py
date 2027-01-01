@@ -75,6 +75,17 @@ def test_a_clear_request_with_an_unsure_ending_waits_two_seconds_and_not_six(con
 
 
 # contract-test: supporting surface=rest_api assertions=video-call.audio.pause-verdict
+@pytest.mark.parametrize("options", [{}, {"with_feedback": True}, {"playback_control": True}, {"on_hold": True}])
+def test_every_pause_check_tells_a_finished_correction_from_one_that_breaks_off(options):
+    """Without the examples the real check was unsure of "Spain, no, I mean Portugal?" and the call waited 2 s."""
+    questions = vpd._pause_questions(options.get("with_feedback", False), options.get("playback_control", False),
+                                     options.get("on_hold", False))
+    criteria = questions["verdict"]["criteria"]
+    assert "already names what is meant instead" in criteria["finished"]
+    assert "stops before naming what is meant instead" in criteria["still_thinking"]
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.audio.pause-verdict
 def test_low_confidence_and_unknown_choices_degrade_safely():
     low = vpd.parse_pause_decision(response("finished", "wait", .3, .3).answers)
     assert (low.verdict, low.intent) == ("unsure", "none")

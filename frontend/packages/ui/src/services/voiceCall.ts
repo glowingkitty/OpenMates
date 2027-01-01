@@ -31,7 +31,7 @@ import { VoiceCallCuePlayer, type VoiceCallCue } from './voiceCallCues';
 import { isWaitingLine, playWaitingLine, replayLastAnswer, waitingLineText } from './voiceCallWaiting';
 import { ensureVoiceCallPrivacyAcknowledgement } from './voiceCallPrivacy';
 import { VoiceCallCamera, type VoiceCallCameraFacing, type VoiceCallVisualSource } from './voiceCallCamera';
-import { onDeviceTranscriptionActive, reportOnDeviceTranscriptionFailure } from './nativeSpeech';
+import { chooseCallSpeechRecognizer, type CallSpeechRecognizer } from './callSpeechRecognition';
 import { VoiceCallDeviceTranscriber } from './voiceCallDeviceTranscription';
 import type { VoiceHeardBoundary } from '../types/chat';
 import type { ChatSynchronizationService } from './chatSyncService';
@@ -295,6 +295,7 @@ export class VoiceCallController implements VoiceCallControllerLike {
   /** Special terms for speech recognition; sent when live and again after a resume. */
   private specialTerms: string[] | null = null;
   /** Apple app: the phone transcribes the caller; only text goes to the call server. */
+  private speechRecognizer: CallSpeechRecognizer | null = null;
   private deviceTranscriber: VoiceCallDeviceTranscriber | null = null;
   private pendingTyped = new Map<string, {
     callId: string; chatId: string; resolve: (accepted: boolean) => void;
@@ -470,7 +471,10 @@ export class VoiceCallController implements VoiceCallControllerLike {
     // The browser's audio activation must occur in the click handler. The mic is
     // captured but never transmitted until the server acknowledges readiness.
     const current = () => generation === this.generation;
-    const transcriber = onDeviceTranscriptionActive() ? new VoiceCallDeviceTranscriber(
+    const recognizer = chooseCallSpeechRecognizer();
+    this.speechRecognizer = recognizer;
+    const transcriber = recognizer ? new VoiceCallDeviceTranscriber(
+      recognizer,
       (message) => {
         if (!current() || this.state.status !== 'live' || this.reconnecting) return false;
         const sent = this.send({ ...message });
@@ -759,7 +763,7 @@ export class VoiceCallController implements VoiceCallControllerLike {
   private fallBackToServerTranscription(generation: number, error: Error): void {
     if (generation !== this.generation || !this.deviceTranscriber) return;
     console.warn('[VoiceCall] On-device transcription failed; resuming with server transcription', error.name);
-    reportOnDeviceTranscriptionFailure('call');
+    this.speechRecognizer?.reportFailure();
     this.deviceTranscriber.cancel();
     this.deviceTranscriber = null;
     if (this.state.status === 'live' && !this.reconnecting) void this.reconnect(generation);

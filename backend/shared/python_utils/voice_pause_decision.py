@@ -75,8 +75,12 @@ _QUESTIONS = {
             "Automatic transcript punctuation alone does not establish completion. Do not answer the speaker."
         ),
         "criteria": {
-            "finished": "A complete question, request, statement or short answer; submit it now.",
-            "still_thinking": "Unfinished wording or an audible thinking pause; more speech is likely soon.",
+            "finished": ("A complete question, request, statement or short answer; submit it now. Also a self-correction that "
+                         "already names what is meant instead, also when a word such as 'wait' or 'hang on' introduces it: "
+                         "'the train to Rome, no, to Milan?', 'two tickets, hold on, three tickets'."),
+            "still_thinking": ("Unfinished wording or an audible thinking pause; more speech is likely soon. Also a "
+                               "self-correction that takes something back and stops before naming what is meant instead: "
+                               "'the train to Rome, no', 'to Rome, nonsense', 'to Rome, I mean'."),
             "unsure": "The ending does not establish either; wait a moment and then submit.",
             "wait": "The speaker signals they need a longer pause (for example to look something up); give them time.",
         },

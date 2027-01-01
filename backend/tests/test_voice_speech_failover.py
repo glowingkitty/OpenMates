@@ -6,7 +6,8 @@ import pytest
 
 from backend.apps.audio.assistant_speech import speech_failover, speech_providers
 from backend.apps.audio.assistant_speech.voice_profiles import ASSISTANT_VOICE_PROVIDER_IDS
-from backend.shared.providers.assemblyai.realtime import AssemblyAIRealtimeEvent, AssemblyAIRealtimeSession
+from backend.shared.providers.assemblyai.realtime import (
+    AssemblyAIRealtimeEvent, AssemblyAIRealtimeSession, LeadingQuiet)
 
 
 class ProviderError(RuntimeError):
@@ -176,3 +177,39 @@ async def test_other_words_never_use_an_opening_voiced_ahead():
     await turn.begin_ahead("Hello there. ")
     with pytest.raises(speech_failover.SpeechFailoverError):
         await turn.append_text("Something else. ")
+
+
+def pcm(*parts):
+    """Samples as (level, milliseconds) at 24 kHz."""
+    return b"".join(level.to_bytes(2, "little", signed=True) * (24 * ms) for level, ms in parts)
+
+
+# contract-test: supporting surface=rest_api assertions=assistant-speech.voice.call-provider-failover
+def test_near_silence_before_the_first_word_is_not_played():
+    quiet = LeadingQuiet()
+    assert quiet.pass_on(pcm((20, 80))) == b""
+    assert quiet.pass_on(pcm((20, 10), (5000, 70))) == pcm((20, 10), (5000, 70))
+    assert quiet.dropped_ms == 80
+    # Pauses inside and after the sentence stay as spoken.
+    assert quiet.pass_on(pcm((0, 300))) == pcm((0, 300))
+
+
+# contract-test: supporting surface=rest_api assertions=assistant-speech.voice.call-provider-failover
+def test_a_soft_start_and_long_silence_keep_their_sound():
+    soft = LeadingQuiet()
+    assert soft.pass_on(pcm((150, 80))) == pcm((150, 80)) and soft.dropped_ms == 0
+    long = LeadingQuiet()
+    assert long.pass_on(pcm((0, 300))) == pcm((0, 110)) and long.dropped_ms == 190
+    ended = LeadingQuiet()
+    assert ended.pass_on(pcm((0, 80))) == b"" and ended.rest() == pcm((0, 80))
+
+
+# contract-test: supporting surface=rest_api assertions=assistant-speech.voice.call-provider-failover
+def test_word_times_follow_the_sound_that_is_played():
+    session = AssemblyAIRealtimeSession(voice_id="aai-selena", language="english", raw_pcm=True)
+    session._padding_before = {0: 0}
+    session._queue_native(session._leading_quiet.pass_on(pcm((0, 90), (5000, 10))))
+    timings = session._word_timings({"flush_id": 0, "words": [
+        {"word": "Lisbon", "start": 90, "end": 400}, {"word": "is", "start": 20, "end": 60}]})
+    assert timings.char_start_times_ms == (10, 0)
+    assert session._events.get_nowait().audio_bytes == pcm((0, 10), (5000, 10))

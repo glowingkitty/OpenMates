@@ -1,23 +1,23 @@
 /**
  * @file voiceCallDeviceTranscription.ts
- * @description The caller's side of a voice call transcribed on the phone
- * (Apple app, TASK-753).
+ * @description The caller's side of a voice call recognized on the device.
  *
  * The call keeps its microphone capture and speech gate. Instead of sending
  * `mic_audio`, each spoken utterance (gate audio until the gate's end of
- * speech) goes to one on-device transcription session, and only its text goes
- * to the call server as `device_transcript` updates: the whole text so far,
- * the committed prefix, and a final update when the utterance ends. The server
- * then runs the same turn handling as for server transcription
- * (`backend/shared/providers/device_voice.py`).
+ * speech) goes to one session of the call's recognizer (`callSpeechRecognition.ts`,
+ * Voz in the Apple app), and only its text goes to the call server as
+ * `device_transcript` updates: the whole text so far, the committed prefix, and
+ * a final update when the utterance ends. The server then runs the same turn
+ * handling as for server transcription (`backend/shared/providers/device_voice.py`).
  *
  * Specification: specifications/features/video-call/specification.yml
  * Assertions: video-call.audio.on-device-transcription
  */
 
-import { speechText, startNativeSpeech, type NativeSpeechSession } from './nativeSpeech';
+import type { CallSpeechRecognizer, CallSpeechSession } from './callSpeechRecognition';
+import { speechText } from './nativeSpeech';
 
-// About 1.3 s of gate audio while the phone's transcriber starts.
+// About 1.3 s of gate audio while the recognizer starts.
 const MAX_QUEUED_CHUNKS = 64;
 
 export interface DeviceTranscriptMessage {
@@ -31,7 +31,7 @@ export interface DeviceTranscriptMessage {
 export class VoiceCallDeviceTranscriber {
   private utterance: {
     id: string;
-    session: NativeSpeechSession | null;
+    session: CallSpeechSession | null;
     queued: string[];
     ending: boolean;
     cancelled: boolean;
@@ -41,6 +41,7 @@ export class VoiceCallDeviceTranscriber {
   private readonly prefix = Math.random().toString(36).slice(2, 10);
 
   constructor(
+    private readonly recognizer: Pick<CallSpeechRecognizer, 'start'>,
     private readonly send: (message: DeviceTranscriptMessage) => boolean,
     private readonly vocabulary: () => readonly string[],
     private readonly onError: (error: Error) => void,
@@ -75,15 +76,14 @@ export class VoiceCallDeviceTranscriber {
     this.counter += 1;
     const current = {
       id: `${this.prefix}-${this.counter}`,
-      session: null as NativeSpeechSession | null,
+      session: null as CallSpeechSession | null,
       queued: [] as string[],
       ending: false,
       cancelled: false,
       lastSent: '',
     };
     this.utterance = current;
-    void startNativeSpeech({
-      purpose: 'call',
+    void this.recognizer.start({
       vocabulary: this.vocabulary(),
       onUpdate: (update) => {
         if (current.cancelled || update.final) return;

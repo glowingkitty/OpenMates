@@ -667,7 +667,7 @@ specifications:
     version: 12
     status: approved
     path: features/assistant-response-speech
-    fingerprint: 6c9eb1a666bda9c6e50daedfe1d68f0c2cc0444c807e0c465b23e0ef3002e055
+    fingerprint: 99514bc9dea85bbae27b02ec79834f26e96cfb89a4adc956a3436732aee34c01
     required_applies_to:
     - rest_api
     - cli
@@ -1240,7 +1240,7 @@ specifications:
     version: 35
     status: draft
     path: features/video-call
-    fingerprint: bd2ebd8f892205efe4a732065920ed81fa7098ce2fc15b47d3cc6f54285f3f55
+    fingerprint: 8b7e6ffc8c5434fac12a290a056a27549d50dbff1d4d6cace06730fa695c02ef
     required_applies_to:
     - gui.web
     - gui.apple
@@ -9269,7 +9269,7 @@ assertions:
     specification: feature.assistant-response-speech@12
     specification_id: feature.assistant-response-speech
     type: behavior
-    fingerprint: e9747a733d76a140d359bf3bbe70a0741491c237d4430425507750b65f63d120
+    fingerprint: dbe5632d3aa8f5c614ab3cf6cf1a5f429b6b30b15c4096c20b0db727570332bc
     required_applies_to:
     - rest_api
     - cli
@@ -18065,7 +18065,7 @@ assertions:
     specification: feature.video-call@35
     specification_id: feature.video-call
     type: behavior
-    fingerprint: 9b377d7952c0bdeef108dbdda9d2139f4c530c4d44c60d2077b0be51524609f1
+    fingerprint: e01c321e380d113c815c8517d5529fe84ff9d3cdc33cfd002721a10a03c2858d
     required_applies_to:
     - gui.web
     - gui.apple
@@ -18353,7 +18353,7 @@ assertions:
     specification: feature.video-call@35
     specification_id: feature.video-call
     type: invariant
-    fingerprint: dddda1572b1fa21f6ae5d3b3a718781b5c588293726cc214f7537f7be8250973
+    fingerprint: f7dfce353253c67a8cc0728a1e31e50a736e14f0cd2ef7cb688ad9e9e447de06
     required_applies_to:
     - gui.web
     - gui.apple

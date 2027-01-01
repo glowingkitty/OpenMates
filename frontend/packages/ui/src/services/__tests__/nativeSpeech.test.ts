@@ -14,6 +14,7 @@ import {
   speechVocabulary,
 } from '../nativeSpeech';
 import { startAudioRealtimeTranscription } from '../audioRealtimeTranscription';
+import { chooseCallSpeechRecognizer } from '../callSpeechRecognition';
 import { VoiceCallDeviceTranscriber, type DeviceTranscriptMessage } from '../voiceCallDeviceTranscription';
 
 type Message = Record<string, unknown> & { type: string };
@@ -148,7 +149,7 @@ describe('on-device speech in the Apple app', () => {
     installNativeSpeech();
     await flush();
     const sent: DeviceTranscriptMessage[] = [];
-    const transcriber = new VoiceCallDeviceTranscriber((message) => { sent.push(message); return true; },
+    const transcriber = new VoiceCallDeviceTranscriber(chooseCallSpeechRecognizer()!, (message) => { sent.push(message); return true; },
       () => ['Kessler Lab'], (error) => { throw error; });
     transcriber.audio('AAAA');
     await flush();

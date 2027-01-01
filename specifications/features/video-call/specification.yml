@@ -277,7 +277,8 @@ assertions:
     `device`, billing basis `chat_usage` and zero transcription rates, and no transcription is charged. A device
     final ends the turn without the trailing-text grace. Server-transcribed calls refuse `device_transcript`. The
     Apple app uses server transcription while the on-device model is not yet downloaded, for languages the model
-    does not cover, and when the user turned on Cloud transcription in Privacy settings.
+    does not cover, and when the user turned on Cloud transcription in Privacy settings. One chooser picks the
+    recognizer of a call; the web has none on the device yet and uses server transcription.
   depends_on:
   - examples.privacy
 - id: video-call.guest-calls
@@ -798,7 +799,9 @@ assertions:
     intent of none, wait, resume or repeat for a request to hold, a return, or a repeat of the last answer. A low-confidence
     or unknown answer is unsure and none; a timeout or outage fails open like a finished turn and never blocks it.
     Words that clearly carry a complete request, addition or correction with an unsure ending ("no, wait, for six
-    eggs") wait about 2 s instead of 6 s, so the caller can still go on. Each verdict is logged by category, never
+    eggs") wait about 2 s instead of 6 s, so the caller can still go on. A spoken self-correction that already names
+    what is meant instead ("Spain, no, I mean Portugal?") counts as finished; one that stops before naming it ("Spain,
+    no, I mean") counts as still thinking. Each verdict is logged by category, never
     with the caller's words.
     When the user starts speaking again the assistant's speech stops at once.
   depends_on:

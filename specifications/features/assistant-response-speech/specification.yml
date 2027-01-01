@@ -439,6 +439,8 @@ assertions:
       not yet voiced, so the call does not stay silent. Each Mate keeps a curated voice of matching gender per
       provider, in English and German. A provider with exhausted quota is tried last for some minutes. Replayed
       text is billed once, at the unchanged call speech rate. Only released speakable prose reaches either provider.
+      AssemblyAI's near silence before the first word of an answer is left out of native call audio, at most 200 ms;
+      word times follow, and pauses inside an answer stay.
   - id: assistant-speech.playback.live-call-streaming
     type: behavior
     must: >-

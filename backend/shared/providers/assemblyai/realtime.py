@@ -11,6 +11,7 @@ import asyncio
 import base64
 import json
 import os
+from array import array
 from contextlib import suppress
 from dataclasses import dataclass, field
 from time import time_ns
@@ -32,6 +33,11 @@ MAX_EVENT_BYTES = 1024 * 1024
 # Silence after each flushed request releases the clause's last word.
 FLUSH_PADDING_MS = 250
 FLUSH_PADDING = b"\x00\x00" * (SAMPLE_RATE * FLUSH_PADDING_MS // 1000)
+# The provider puts about 90 ms of near silence before the first word, which a caller hears as waiting. Native PCM
+# starts shortly before the first sample above 0.3 % of full scale; what is dropped is inaudible and bounded.
+LEADING_QUIET_LEVEL = 100
+LEADING_QUIET_KEPT_SAMPLES = NATIVE_SAMPLE_RATE * 10 // 1000
+MAX_LEADING_QUIET_SAMPLES = NATIVE_SAMPLE_RATE * 200 // 1000
 ENCODER_COMMAND = (
     "ffmpeg", "-hide_banner", "-loglevel", "error", "-fflags", "nobuffer",
     "-probesize", "32", "-analyzeduration", "0", "-f", "s16le", "-ar", str(SAMPLE_RATE),
@@ -71,6 +77,39 @@ class AssemblyAIRealtimeEvent:
     alignment: AssemblyAIWordTimings | None = None
 
 
+class LeadingQuiet:
+    """Drops the near silence before the first word of one turn's native PCM."""
+
+    def __init__(self) -> None:
+        self._held = b""
+        self._started = False
+        self.dropped_samples = 0
+
+    def pass_on(self, pcm: bytes) -> bytes:
+        """Return what can be played now; empty while only near silence has arrived."""
+        if self._started:
+            return pcm
+        self._held += pcm
+        samples = array("h", self._held)
+        loud = next((index for index, sample in enumerate(samples) if abs(sample) > LEADING_QUIET_LEVEL), None)
+        if loud is None and len(samples) < MAX_LEADING_QUIET_SAMPLES:
+            return b""
+        self._started = True
+        quiet = len(samples) if loud is None else loud
+        self.dropped_samples = max(0, min(quiet, MAX_LEADING_QUIET_SAMPLES) - LEADING_QUIET_KEPT_SAMPLES)
+        held, self._held = self._held, b""
+        return held[self.dropped_samples * 2:]
+
+    def rest(self) -> bytes:
+        """Return near silence still held when the turn ends before any word."""
+        held, self._held = self._held, b""
+        return held
+
+    @property
+    def dropped_ms(self) -> float:
+        return self.dropped_samples * 1000 / NATIVE_SAMPLE_RATE
+
+
 def _error_code(message: dict[str, Any]) -> str:
     error_type = message.get("error_type")
     if error_type == "insufficient_funds":
@@ -102,6 +141,8 @@ class AssemblyAIRealtimeSession:
         self._flush_marks: list[int] = []
         self._padding_before: dict[Any, int] = {}
         self._first_pcm_at_ms: int | None = None
+        self._first_audio_sent = False
+        self._leading_quiet = LeadingQuiet()
         self.submitted_characters = 0
 
     async def _credentials(self) -> str:
@@ -164,7 +205,8 @@ class AssemblyAIRealtimeSession:
         """Place one request's word times on the turn's audio, including added padding.
 
         Times arrive in milliseconds on the provider's continuous session audio,
-        which lacks the silence appended after each earlier flush here.
+        which lacks the silence appended after each earlier flush here and still
+        has the near silence dropped before the first word.
         """
         padding_ms = self._padding_before.get(value.get("flush_id"))
         words = value.get("words")
@@ -178,7 +220,7 @@ class AssemblyAIRealtimeSession:
             return None
         return AssemblyAIWordTimings(
             chars=tuple(word for word, _, _ in rows),
-            char_start_times_ms=tuple(start + padding_ms for _, start, _ in rows),
+            char_start_times_ms=tuple(max(0, start + padding_ms - self._leading_quiet.dropped_ms) for _, start, _ in rows),
             char_durations_ms=tuple(end - start for _, start, end in rows))
 
     async def _pump_socket(self) -> None:
@@ -194,17 +236,16 @@ class AssemblyAIRealtimeSession:
                         continue
                     if len(pcm) % 2:
                         raise AssemblyAIRealtimeError("invalid_audio")
-                    first = self._first_pcm_at_ms is None
-                    if first:
+                    if self._first_pcm_at_ms is None:
                         self._first_pcm_at_ms = time_ns() // 1_000_000
                     if pipe is None:
-                        self._events.put_nowait(AssemblyAIRealtimeEvent(
-                            pcm, first_pcm_at_ms=self._first_pcm_at_ms if first else None,
-                        ))
+                        self._queue_native(self._leading_quiet.pass_on(pcm))
                     else:
                         pipe.write(pcm)
                         await pipe.drain()
                 elif kind == "FlushDone":
+                    if pipe is None:
+                        self._queue_native(self._leading_quiet.rest())
                     self._padding_before[value.get("flush_id")] = len(self._padding_before) * (
                         FLUSH_PADDING_MS if pipe is not None else 0
                     )
@@ -233,6 +274,12 @@ class AssemblyAIRealtimeSession:
             self._events.put_nowait(error)
         except TRANSPORT_ERRORS:
             self._events.put_nowait(AssemblyAIRealtimeError("transport_failed"))
+
+    def _queue_native(self, pcm: bytes) -> None:
+        if pcm:
+            self._events.put_nowait(AssemblyAIRealtimeEvent(
+                pcm, first_pcm_at_ms=None if self._first_audio_sent else self._first_pcm_at_ms))
+            self._first_audio_sent = True
 
     async def _pump_encoder(self) -> None:
         assert self._encoder is not None and self._encoder.stdout
