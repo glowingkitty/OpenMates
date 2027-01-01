@@ -46,7 +46,10 @@ from backend.shared.python_utils.voice_call_registry import require_active_call
 
 _ASSISTANT_ID = re.compile(r"[0-9a-f]{64}|[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}")
 _LANGUAGE = re.compile(r"[a-z]{2}")
-_WARM_PROVIDER_MAX_AGE = 45
+# The voice service ends an idle session after two minutes and any session after one hour.
+_KEEP_WARM_INTERVAL = 30.0
+_KEEP_WARM_TIMEOUT = 5.0
+_WARM_PROVIDER_MAX_AGE = 50 * 60
 _MAX_PREPARED_PROVIDERS = 3
 _EARLY_OPENING_RECEIPT_WAIT = 10.0
 # The engine leaves a turn by itself about two seconds after its admission.
@@ -118,6 +121,7 @@ class WarmCallSpeech:
         self._initial_mate_category = mate_category
         self._prepared_providers: dict[tuple[str, str], _PreparedProvider] = {}
         self._retired_providers: set[asyncio.Task[None]] = set()
+        self._keeping_warm: asyncio.Task[None] | None = None
         self._send = send
         self._selected_focus = selected_context.get("active_focus")
         self._memory_categories = tuple(selected_context.get("app_settings_memories_metadata", [])[:8])
@@ -260,7 +264,14 @@ class WarmCallSpeech:
             history=rows, previous_category=previous_category, mates_by_category=self._mates, language=self._language,
             wellbeing_scores=wellbeing_scores, secrets=self._secrets, telemetry_id=turn_id, memo=self._decisions, extra=extra,
         )
-        return asdict(decision) if decision is not None else None
+        if decision is None:
+            return None
+        # Known while the person still speaks: open this Mate's voice now, without any text, instead of
+        # after the answer was approved. A decision that outlives the call opens nothing.
+        profile = self._profiles.get(decision.mate_id)
+        if profile is not None and active_warm_speech.get(self.identity.call_id) is self:
+            self._prepare_provider(profile, decision.language)
+        return asdict(decision)
 
     async def _engine_safe(self, turn_id: str, *, utterance: str, text: str) -> bool:
         return await evaluate_safety_decision(
@@ -382,6 +393,28 @@ class WarmCallSpeech:
         for category in categories:
             if category is not None and (mate := self._mates.get(category)) is not None:
                 self._prepare_provider(self._profiles[mate], language)
+        self._keeping_warm = asyncio.create_task(self._keep_providers_warm())
+
+    async def _keep_providers_warm(self) -> None:
+        """Hold every prepared voice ready between questions and replace one that was lost."""
+        while True:
+            await asyncio.sleep(_KEEP_WARM_INTERVAL)
+            await self._refresh_providers()
+
+    async def _refresh_providers(self) -> None:
+        for identity, prepared in tuple(self._prepared_providers.items()):
+            kept = prepared.usable()
+            if kept and prepared.opening.done():
+                try:
+                    async with asyncio.timeout(_KEEP_WARM_TIMEOUT):
+                        await prepared.session.keep_alive()
+                except (RuntimeError, OSError, TimeoutError) as error:
+                    logger.info("Prepared voice connection replaced category=%s", type(error).__name__)
+                    kept = False
+            # A turn may have taken this connection while it was being checked.
+            if not kept and self._prepared_providers.get(identity) is prepared:
+                self._retire_provider(self._prepared_providers.pop(identity))
+                self._prepare_provider(*identity)
 
     def _prepare_provider(self, profile: str, language: str) -> None:
         identity = (profile, language)
@@ -764,6 +797,9 @@ class WarmCallSpeech:
             result = (await asyncio.gather(self._funding, return_exceptions=True))[0]
             if isinstance(result, CallSpeechCredit):
                 await self._release_unused_grant(result)
+        if self._keeping_warm is not None:
+            self._keeping_warm.cancel()
+            await asyncio.gather(self._keeping_warm, return_exceptions=True)
         for prepared in self._prepared_providers.values():
             self._retire_provider(prepared)
         self._prepared_providers.clear()

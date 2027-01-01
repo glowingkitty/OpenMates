@@ -129,3 +129,25 @@ def test_assemblyai_word_times_include_padding_between_flushes():
         {"word": "It", "start": 2000, "end": 2100}, {"word": "-", "start": 2100, "end": 2100}]})
     assert (timings.chars, timings.char_start_times_ms, timings.timebase) == (("It",), (2250,), "turn")
     assert session._word_timings({"flush_id": 7, "words": []}) is None
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff
+async def test_only_a_provider_that_can_be_held_open_stays_prepared():
+    held, plain = FakeSession("held"), FakeSession("plain")
+    signals = []
+
+    async def keep_alive():
+        signals.append("kept")
+
+    held.keep_alive = keep_alive
+    for session in (held, plain):
+        call = speech_failover.FailoverSpeechSession([(session.name, lambda session=session: session)])
+        with pytest.raises(speech_failover.SpeechFailoverError):
+            await call.keep_alive()
+        await call.open()
+        if session is held:
+            await call.keep_alive()
+        else:
+            with pytest.raises(speech_failover.SpeechFailoverError):
+                await call.keep_alive()
+    assert signals == ["kept"]

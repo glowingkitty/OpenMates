@@ -383,8 +383,12 @@ assertions:
     The authenticated call prepares its scoped encryption context, credit reservation, Mate catalogue and
     synthesis connections before using the fast route. Its provider order is AssemblyAI TTS-1 then ElevenLabs by
     default. Call startup can prepare connections for the general Mate, the current chat's Mate and the coding
-    Mate for a Project call. It uses a prepared connection only for the selected Mate voice and reply language, and no
-    speech text is sent before the playback gates pass. A completed spoken utterance can use the current
+    Mate for a Project call. When the call answers a question itself, it also prepares the voice of the Mate chosen
+    for that question as soon as the choice is known, which can be while the person still speaks. It uses a prepared connection only for the selected Mate voice and reply language, and no
+    speech text is sent before the playback gates pass. A prepared connection stays ready for as long as the call
+    lasts, also after a long pause between two questions. Holding it ready sends no speech text, a lost
+    connection is replaced before the next answer needs it, and all of them close with the call.
+    A completed spoken utterance can use the current
     call's authorization only when its matching encrypted turn carries the same account, chat, key and source
     version. The opener can use only the utterance, and it cannot authorize chat processing, tools, or playback.
     A fast signed-in call can negotiate transient 24 kHz mono signed PCM16 little-endian for its direct reply

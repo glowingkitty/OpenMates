@@ -266,6 +266,12 @@ class AssemblyAIRealtimeSession:
         self._flush_marks.append(self.submitted_characters)
         await self._send({"type": "Flush"})
 
+    async def keep_alive(self) -> None:
+        """Restart the provider's two-minute idle timer. Sends no text and is not billed."""
+        if not self._tasks or any(task.done() for task in self._tasks):
+            raise AssemblyAIRealtimeError("transport_failed")
+        await self._send({"type": "KeepAlive"})
+
     async def finish_input(self) -> None:
         await self._send({"type": "Terminate"})
 

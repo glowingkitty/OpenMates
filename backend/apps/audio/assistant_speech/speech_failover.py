@@ -169,6 +169,17 @@ class FailoverSpeechSession:
             self._awaiting_since = monotonic()
         await self._forward(lambda session: session.flush())
 
+    async def keep_alive(self) -> None:
+        """Hold an opened, still unused session ready. A lost one raises, so its owner replaces it."""
+        session = self._active
+        if session is None:
+            raise SpeechFailoverError("Speech session is not open")
+        hold = getattr(session, "keep_alive", None)
+        if hold is None:
+            # ElevenLabs ends a quiet reply context by itself, so an old one must not count as ready.
+            raise SpeechFailoverError("Speech session cannot be held open")
+        await hold()
+
     async def finish_input(self) -> None:
         self._finished = True
         await self._forward(lambda session: session.finish_input())
