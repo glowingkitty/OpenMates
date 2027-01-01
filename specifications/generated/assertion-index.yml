@@ -19143,7 +19143,7 @@ assertions:
       surface: cli
     - &id2398
       path: frontend/packages/openmates-cli/tests/recoveryOutputClient.test.ts
-      line: 1208
+      line: 1211
       name: 'recovers parents before children without weakening scope: ${scenario}'
       surface: cli
     - &id2399
@@ -111049,18 +111049,18 @@ assertions:
       surface: gui.web
     - &id14241
       path: frontend/packages/openmates-cli/tests/recoveryOutputClient.test.ts
-      line: 472
+      line: 475
       name: persists the active turn while an older root without a wrapper remains
         rediscoverable
       surface: cli
     - &id14243
       path: frontend/packages/openmates-cli/tests/recoveryOutputClient.test.ts
-      line: 597
+      line: 600
       name: 'persists the sealed child ${role} message ${withThinking ? '
       surface: cli
     - &id14248
       path: frontend/packages/openmates-cli/tests/recoveryOutputClient.test.ts
-      line: 1140
+      line: 1143
       name: persists a child summary through the version-fenced encrypted transaction
       surface: cli
     - &id14251
@@ -113870,35 +113870,35 @@ assertions:
       surface: cli
     - &id14240
       path: frontend/packages/openmates-cli/tests/recoveryOutputClient.test.ts
-      line: 427
+      line: 430
       name: keeps failed browsing recovery pending while later verified records remain
         recoverable
       surface: cli
     - &id14242
       path: frontend/packages/openmates-cli/tests/recoveryOutputClient.test.ts
-      line: 547
+      line: 550
       name: selects the authorized Team wrapping context from the discovered root
         hash
       surface: cli
     - &id14244
       path: frontend/packages/openmates-cli/tests/recoveryOutputClient.test.ts
-      line: 681
+      line: 684
       name: recovers both child message roles with immutable envelopes (${bootstrap})
       surface: cli
     - &id14245
       path: frontend/packages/openmates-cli/tests/recoveryOutputClient.test.ts
-      line: 782
+      line: 785
       name: 'ACKs a ${child ? '
       surface: cli
     - &id14246
       path: frontend/packages/openmates-cli/tests/recoveryOutputClient.test.ts
-      line: 971
+      line: 974
       name: ACKs an existing checkpoint using its canonical ciphertext and source
         manifest
       surface: cli
     - &id14247
       path: frontend/packages/openmates-cli/tests/recoveryOutputClient.test.ts
-      line: 1052
+      line: 1055
       name: reuses a matching canonical diff row and ACKs its ciphertext digest
       surface: cli
     - &id14249
@@ -117481,12 +117481,12 @@ assertions:
       surface: gui.web
     - &id14852
       path: frontend/packages/openmates-cli/tests/recoveryOutputClient.test.ts
-      line: 446
+      line: 449
       name: waits for each discovered page to settle before replaying the next one
       surface: cli
     - &id14853
       path: frontend/packages/openmates-cli/tests/recoveryOutputClient.test.ts
-      line: 597
+      line: 600
       name: 'persists the sealed child ${role} message ${withThinking ? '
       surface: cli
     - &id14859
@@ -118349,7 +118349,7 @@ assertions:
       surface: gui.web
     - &id14854
       path: frontend/packages/openmates-cli/tests/recoveryOutputClient.test.ts
-      line: 681
+      line: 684
       name: recovers both child message roles with immutable envelopes (${bootstrap})
       surface: cli
     - &id14855
@@ -119414,35 +119414,35 @@ assertions:
       surface: gui.web
     - &id15102
       path: frontend/packages/openmates-cli/tests/recoveryFailureRetries.test.ts
-      line: 96
+      line: 99
       name: keeps ${failure} pending with one attempt across recursive and immediate
         independent syncs
       surface: cli
     - &id15103
       path: frontend/packages/openmates-cli/tests/recoveryFailureRetries.test.ts
-      line: 118
+      line: 121
       name: retries a failed leaf immediately after verified related parent/key persistence
       surface: cli
     - &id15104
       path: frontend/packages/openmates-cli/tests/recoveryFailureRetries.test.ts
-      line: 130
+      line: 133
       name: retries unchanged output immediately when local ciphertext ${kind} readiness
         changes
       surface: cli
     - &id15105
       path: frontend/packages/openmates-cli/tests/recoveryFailureRetries.test.ts
-      line: 142
+      line: 145
       name: does not share negative retry state after ${kind} changes
       surface: cli
     - &id15106
       path: frontend/packages/openmates-cli/tests/recoveryFailureRetries.test.ts
-      line: 157
+      line: 160
       name: retries within the same operation when a corrected root wrapper arrives
         on a later pass
       surface: cli
     - &id15107
       path: frontend/packages/openmates-cli/tests/recoveryFailureRetries.test.ts
-      line: 166
+      line: 169
       name: retries immediately for related wrapper arrival/change but not an unrelated
         wrapper
       surface: cli
@@ -119454,23 +119454,23 @@ assertions:
       surface: cli
     - &id15115
       path: frontend/packages/openmates-cli/tests/recoveryOutputClient.test.ts
-      line: 446
+      line: 449
       name: waits for each discovered page to settle before replaying the next one
       surface: cli
     - &id15116
       path: frontend/packages/openmates-cli/tests/recoveryOutputClient.test.ts
-      line: 472
+      line: 475
       name: persists the active turn while an older root without a wrapper remains
         rediscoverable
       surface: cli
     - &id15118
       path: frontend/packages/openmates-cli/tests/recoveryOutputClient.test.ts
-      line: 597
+      line: 600
       name: 'persists the sealed child ${role} message ${withThinking ? '
       surface: cli
     - &id15123
       path: frontend/packages/openmates-cli/tests/recoveryOutputClient.test.ts
-      line: 1140
+      line: 1143
       name: persists a child summary through the version-fenced encrypted transaction
       surface: cli
     - &id15126
@@ -120420,13 +120420,13 @@ assertions:
       surface: cli
     - &id15108
       path: frontend/packages/openmates-cli/tests/recoveryFailureRetries.test.ts
-      line: 184
+      line: 187
       name: caps operation memory without evicting failures and retries overflow in
         a fresh operation
       surface: cli
     - &id15109
       path: frontend/packages/openmates-cli/tests/recoveryFailureRetries.test.ts
-      line: 197
+      line: 200
       name: preserves a stale pending-cache sync and retries after its existing60second
         freshness window
       surface: cli
@@ -120449,35 +120449,35 @@ assertions:
       surface: cli
     - &id15114
       path: frontend/packages/openmates-cli/tests/recoveryOutputClient.test.ts
-      line: 427
+      line: 430
       name: keeps failed browsing recovery pending while later verified records remain
         recoverable
       surface: cli
     - &id15117
       path: frontend/packages/openmates-cli/tests/recoveryOutputClient.test.ts
-      line: 547
+      line: 550
       name: selects the authorized Team wrapping context from the discovered root
         hash
       surface: cli
     - &id15119
       path: frontend/packages/openmates-cli/tests/recoveryOutputClient.test.ts
-      line: 681
+      line: 684
       name: recovers both child message roles with immutable envelopes (${bootstrap})
       surface: cli
     - &id15120
       path: frontend/packages/openmates-cli/tests/recoveryOutputClient.test.ts
-      line: 782
+      line: 785
       name: 'ACKs a ${child ? '
       surface: cli
     - &id15121
       path: frontend/packages/openmates-cli/tests/recoveryOutputClient.test.ts
-      line: 971
+      line: 974
       name: ACKs an existing checkpoint using its canonical ciphertext and source
         manifest
       surface: cli
     - &id15122
       path: frontend/packages/openmates-cli/tests/recoveryOutputClient.test.ts
-      line: 1052
+      line: 1055
       name: reuses a matching canonical diff row and ACKs its ciphertext digest
       surface: cli
     - &id15124
@@ -122769,35 +122769,35 @@ assertions:
       surface: gui.web
     - &id15445
       path: frontend/packages/openmates-cli/tests/recoveryFailureRetries.test.ts
-      line: 96
+      line: 99
       name: keeps ${failure} pending with one attempt across recursive and immediate
         independent syncs
       surface: cli
     - &id15446
       path: frontend/packages/openmates-cli/tests/recoveryFailureRetries.test.ts
-      line: 118
+      line: 121
       name: retries a failed leaf immediately after verified related parent/key persistence
       surface: cli
     - &id15447
       path: frontend/packages/openmates-cli/tests/recoveryFailureRetries.test.ts
-      line: 130
+      line: 133
       name: retries unchanged output immediately when local ciphertext ${kind} readiness
         changes
       surface: cli
     - &id15448
       path: frontend/packages/openmates-cli/tests/recoveryFailureRetries.test.ts
-      line: 142
+      line: 145
       name: does not share negative retry state after ${kind} changes
       surface: cli
     - &id15449
       path: frontend/packages/openmates-cli/tests/recoveryFailureRetries.test.ts
-      line: 157
+      line: 160
       name: retries within the same operation when a corrected root wrapper arrives
         on a later pass
       surface: cli
     - &id15450
       path: frontend/packages/openmates-cli/tests/recoveryFailureRetries.test.ts
-      line: 166
+      line: 169
       name: retries immediately for related wrapper arrival/change but not an unrelated
         wrapper
       surface: cli
@@ -122809,7 +122809,7 @@ assertions:
       surface: cli
     - &id15454
       path: frontend/packages/openmates-cli/tests/recoveryOutputClient.test.ts
-      line: 472
+      line: 475
       name: persists the active turn while an older root without a wrapper remains
         rediscoverable
       surface: cli
@@ -123254,13 +123254,13 @@ assertions:
       surface: gui.web
     - &id15451
       path: frontend/packages/openmates-cli/tests/recoveryFailureRetries.test.ts
-      line: 184
+      line: 187
       name: caps operation memory without evicting failures and retries overflow in
         a fresh operation
       surface: cli
     - &id15452
       path: frontend/packages/openmates-cli/tests/recoveryFailureRetries.test.ts
-      line: 197
+      line: 200
       name: preserves a stale pending-cache sync and retries after its existing60second
         freshness window
       surface: cli
