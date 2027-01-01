@@ -7,6 +7,7 @@ import type { BrowserContext, Page, TestInfo } from '@playwright/test';
 import {
   installRealVoicePlayback, qualifiedVoiceTiming, VOICE_PCM_PHASES, voicePcmProgress, type RealVoicePlayback,
 } from './helpers/real-voice-playback';
+import { firstSentence, limitedMarks, loadQualityQuestions, readFinishedAnswer, saveAnswers, type SavedAnswer } from './helpers/quality-questions';
 import { installProofAudio, proofAudioLaunchArgs } from './helpers/proof-audio';
 import {
   acceptVoiceNotice, answerCharges, conversationShows, ENGINE_STEPS, hangUp, mainAnswerMs, openStartPage, ORDINARY_STEPS,
@@ -41,6 +42,11 @@ const CASE_TITLE = process.env.CI_CASE_TITLE ?? '';
 const PRODUCTION_PATH_CASE = 'voice turn on the production path without the warm chat transport';
 const SPOKEN_QUESTIONS_CASE = 'ten spoken questions on the ordinary path';
 const VOICE_ENGINE_CASE = 'ten spoken questions with the voice engine';
+// The quality set (scripts/fixtures/quality-questions), spoken on either voice path or typed.
+const QUALITY_ORDINARY_CASE = 'quality questions on the ordinary path';
+const QUALITY_ENGINE_CASE = 'quality questions with the voice engine';
+const QUALITY_TYPED_CASE = 'quality questions typed';
+const QUALITY_VOICE_CASES = new Set([QUALITY_ORDINARY_CASE, QUALITY_ENGINE_CASE]);
 const TEXT_ONLY = CASE_TITLE.startsWith('worker benchmark text ');
 const BENCHMARK = CASES.get(CASE_TITLE.replace('worker benchmark text ', 'worker benchmark '));
 const concurrentAccountState = declareTestState({
@@ -632,11 +638,16 @@ async function tenSpokenQuestions({ page: first }: { page: Page }, testInfo: Tes
   const browser = first.context().browser();
   if (!browser) throw new Error('The ten questions need their own browser contexts');
   const videos: string[] = [];
+  const quality = QUALITY_VOICE_CASES.has(CASE_TITLE) ? loadQualityQuestions() : null;
+  const items = quality ?? SPOKEN_QUESTIONS.map((question, index) => ({ ...question, clip: path.join(ROOT,
+    `scripts/fixtures/ten-spoken-questions/q${String(index + 1).padStart(2, '0')}.flac`) }));
+  const record = quality ? limitedMarks((name, value) => phase.question(name, value)) : phase.question;
+  const judged: SavedAnswer[] = [];
   let sample: ReturnType<typeof qualifiedVoiceTiming> = null;
   let measured = 0;
   let saved = 0;
   let charged = 0;
-  for (const [tag, viewport, mobile] of [['l', { width: 1280, height: 800 }, false], ['p', { width: 390, height: 844 }, true]] as const) {
+  for (const [tag, viewport, mobile] of ([['l', { width: 1280, height: 800 }, false], ['p', { width: 390, height: 844 }, true]] as const).slice(0, quality ? 1 : 2)) {
     const context: BrowserContext = await createIsolatedBrowserContext(browser, callState, {
       viewport, isMobile: mobile, hasTouch: mobile, permissions: ['microphone'],
       recordVideo: { dir: testInfo.outputPath(`calls-${tag}`), size: viewport },
@@ -647,14 +658,14 @@ async function tenSpokenQuestions({ page: first }: { page: Page }, testInfo: Tes
     await saveModel(account, api);
     await acceptVoiceNotice(account, api);
     const answered: { name: string; ok: number; chatId: string; turn: string[] }[] = [];
-    for (const [index, question] of SPOKEN_QUESTIONS.entries()) {
+    for (const [index, question] of items.entries()) {
       const name = `voice_q${String(index + 1).padStart(2, '0')}${tag}_`;
       // The step a call stopped at, so a failed call is counted and never hidden.
       let step = 1;
       const page = await context.newPage();
       const recording = await installProofAudio(page, testInfo.outputPath(`sound-${tag}-${index + 1}`));
       try {
-        const clip = readFileSync(path.join(ROOT, `scripts/fixtures/ten-spoken-questions/q${String(index + 1).padStart(2, '0')}.flac`));
+        const clip = readFileSync(question.clip);
         await installRealVoicePlayback(page, clip, undefined, { roomNoise: true });
         await openStartPage(page, app);
         step = 2;
@@ -680,22 +691,34 @@ async function tenSpokenQuestions({ page: first }: { page: Page }, testInfo: Tes
         step = 6;
         const result = timing as ReturnType<typeof qualifiedVoiceTiming>;
         if (!result) throw new Error('The spoken answer was not measured');
-        phase.question(name + 'answer', result.substantiveMs);
-        phase.question(name + 'cue', result.cueMs);
+        record(name + 'answer', result.substantiveMs);
+        record(name + 'cue', result.cueMs);
         measured += 1;
         sample ??= result;
         await expect.poll(async () => (await probeSnapshot(page)).output.some(span => span.ended !== undefined),
           { timeout: 45_000 }).toBe(true).catch(() => {});
-        const right = await conversationShows(page, question);
+        let right: boolean;
+        let written: { answer: string; model: string | null } | null = null;
+        if (quality) {
+          await page.getByTestId('tl-call-grab').click();
+          written = await readFinishedAnswer(page);
+          right = written.answer.length > 0;
+        } else right = await conversationShows(page, question as { heard: RegExp; answer: RegExp });
         const marks = await readServerMarks(page, api, owner.userMessageId) ?? {};
         const after = (mark: string) => marks[mark] === undefined ? null : marks[mark] - inputEnd;
         const engine = marks.voice_direct_answer_enqueued !== undefined;
-        for (const [step, mark] of Object.entries(engine ? ENGINE_STEPS : ORDINARY_STEPS)) phase.question(name + step, after(mark));
+        for (const [step, mark] of Object.entries(engine ? ENGINE_STEPS : ORDINARY_STEPS)) record(name + step, after(mark));
         if (!engine) {
           const left = Object.keys(marks).find(mark => STEPPED_ASIDE.test(mark));
-          if (left) phase.question(name + left.replace('voice_direct_', 'why_'), after(left));
-          phase.question(name + 'main', await mainAnswerMs(page, await probeSnapshot(page), owner, result.substantiveMs, after('voice_tts_second_text'),
+          if (left) record(name + left.replace('voice_direct_', 'why_'), after(left));
+          record(name + 'main', await mainAnswerMs(page, await probeSnapshot(page), owner, result.substantiveMs, after('voice_tts_second_text'),
             marks.voice_call_opening_enqueued !== undefined));
+        }
+        if (quality && written) {
+          // Synthetic questions only: the answers are test results and never committed.
+          const heard = await page.getByTestId('tl-conversation-user').last().innerText({ timeout: 5_000 }).catch(() => '');
+          judged.push({ id: (question as { id: string }).id, path: engine ? 'engine' : 'ordinary', heard: heard.trim(),
+            firstSpoken: firstSentence(written.answer), ...written });
         }
         await hangUp(page, 4_000);
         const turn = [owner.userMessageId, owner.messageId];
@@ -704,7 +727,7 @@ async function tenSpokenQuestions({ page: first }: { page: Page }, testInfo: Tes
         if (stored) saved += 1;
         answered.push({ name, ok: (right ? 1 : 0) + (stored ? 2 : 0), chatId: owner.chatId, turn });
       } catch {
-        phase.question(name + 'stopped_at', step);
+        record(name + 'stopped_at', step);
       }
       await hangUp(page, 1_000).catch(() => {});
       videos.push(...await recording.finish());
@@ -714,11 +737,12 @@ async function tenSpokenQuestions({ page: first }: { page: Page }, testInfo: Tes
       const once = await expect.poll(() => answerCharges(account, api, chatId, turn), { timeout: 24_000, intervals: [1_000, 6_000] }).toBe(1).then(() => true, () => false);
       if (once) charged += 1;
       // 1: the expected words are in question and answer. 2: stored encrypted, once. 4: charged once.
-      phase.question(name + 'ok', ok + (once ? 4 : 0));
+      record(name + 'ok', ok + (once ? 4 : 0));
     }
     await context.close();
   }
-  if (!sample || measured < 10) throw new Error('Fewer than ten spoken answers were measured');
+  if (quality) saveAnswers(testInfo.outputPath('quality-answers.json'), judged);
+  if (!sample || measured < (quality ? 1 : 10)) throw new Error('Fewer than ten spoken answers were measured');
   // The receipt admits this identity only when every measured call was stored encrypted.
   if (saved !== measured) throw new Error('A measured spoken answer was not stored encrypted exactly once');
   if (charged !== measured) throw new Error('A measured spoken answer was not charged exactly once');
@@ -735,6 +759,31 @@ async function tenSpokenQuestions({ page: first }: { page: Page }, testInfo: Tes
   { timeout: 10 * 60_000 });
   if (joined.status !== 0) renameSync(videos[0], proof);
   phase('mux_finished');
+  phase('passed');
+}
+
+/** The same questions typed into a new chat each, saved the same way so the judge sees no path. */
+async function typedQualityQuestions({ page }: { page: Page }, testInfo: TestInfo) {
+  test.setTimeout(25 * 60_000);
+  const phase = recordVoiceProgress(testInfo.outputPath('real-web-voice-progress.json'));
+  const { app, api } = exactVoiceProofRuntime();
+  phase('runtime_verified');
+  await loginToTestAccount(page);
+  phase('signed_in');
+  await saveModel(page, api);
+  const record = limitedMarks((name, value) => phase.question(name, value));
+  const judged: SavedAnswer[] = [];
+  for (const [index, question] of loadQualityQuestions().entries()) {
+    await page.goto(app + '/', { waitUntil: 'domcontentloaded' });
+    await waitForChatReady(page);
+    const started = Date.now();
+    await sendMessage(page, question.text);
+    await waitForAssistantMessage(page, { timeout: 90_000 });
+    const written = await readFinishedAnswer(page);
+    record(`voice_t${String(index + 1).padStart(2, '0')}_typed_answer`, Date.now() - started);
+    judged.push({ id: question.id, path: 'typed', heard: question.text, firstSpoken: null, ...written });
+  }
+  saveAnswers(testInfo.outputPath('quality-answers.json'), judged);
   phase('passed');
 }
 
@@ -763,6 +812,12 @@ if (TEXT_ONLY && BENCHMARK === 'baseline') {
 } else if (CASE_TITLE === SPOKEN_QUESTIONS_CASE) {
   // contract-test: supporting surface=gui.web assertions=video-call.chat.transcripts,video-call.audio.spoken-rich-response
   test(SPOKEN_QUESTIONS_CASE, tenSpokenQuestions);
+} else if (QUALITY_VOICE_CASES.has(CASE_TITLE)) {
+  // contract-test: supporting surface=gui.web assertions=video-call.chat.transcripts,video-call.audio.spoken-rich-response
+  test(CASE_TITLE, tenSpokenQuestions);
+} else if (CASE_TITLE === QUALITY_TYPED_CASE) {
+  // contract-test: supporting surface=gui.web assertions=video-call.chat.transcripts
+  test(QUALITY_TYPED_CASE, typedQualityQuestions);
 } else if (CASE_TITLE === VOICE_ENGINE_CASE) {
   // contract-test: supporting surface=gui.web assertions=video-call.chat.transcripts,video-call.audio.spoken-rich-response,assistant-speech.safety.provider-after-approval
   test(VOICE_ENGINE_CASE, tenSpokenQuestions);

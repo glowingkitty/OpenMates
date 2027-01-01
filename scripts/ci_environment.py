@@ -2173,7 +2173,7 @@ def compose_profile(
                 )
                 if os.environ.get("CI_CASE_TITLE") in benchmark.PRODUCTION_PATH_CASES:
                     service["environment"]["OPENMATES_DEV_WARM_PROJECT_TRANSPORT"] = "false"
-                if os.environ.get("CI_CASE_TITLE") == benchmark.VOICE_ENGINE_CASE:
+                if os.environ.get("CI_CASE_TITLE") in benchmark.VOICE_ENGINE_CASES:
                     service["environment"]["OPENMATES_FAST_VOICE_DIRECT_ANSWER"] = "1"
         elif not codex_real_inference:
             # Image skills and Code Run jobs (a Project turn's test run) run on
@@ -2960,6 +2960,35 @@ def _scoped_proof_file(cases: list[Path], name: str, *, allow_missing: bool = Fa
     return case, path
 
 
+QUALITY_ANSWERS = "quality-answers.json"
+QUALITY_ANSWER_FIELDS = {"id": 40, "path": 10, "heard": 600, "firstSpoken": 2000, "answer": 6000, "model": 200}
+CREDENTIAL_SHAPE = re.compile(r"sk-|sk_|Bearer |eyJ|hvs\.|AKIA|gh[pousr]_|-----BEGIN|[A-Za-z0-9+_=]{40,}")
+
+
+def verify_quality_answers(path: Path, source: Path) -> None:
+    """Admit answers to the fixed synthetic questions only: known ids, bounded text, nothing shaped like a key."""
+    asked = json.loads((source / "scripts/fixtures/quality-questions/questions.json").read_text())["questions"]
+    known = {question["id"] for question in asked if question["testable"] == "yes"}
+    values = _bounded_scoped_receipt(path, 262_144)
+    rows = values.get("answers")
+    if values.keys() != {"schemaVersion", "answers"} or values["schemaVersion"] != 1 or not isinstance(rows, list):
+        raise ValueError("Quality answers have an invalid shape")
+    if not 0 < len(rows) <= len(known):
+        raise ValueError("Quality answers have an invalid count")
+    for row in rows:
+        if (
+            not isinstance(row, dict) or row.keys() != QUALITY_ANSWER_FIELDS.keys() or row["id"] not in known
+            or row["path"] not in ("engine", "ordinary", "typed")
+        ):
+            raise ValueError("Quality answer has an invalid identity")
+        for field, limit in QUALITY_ANSWER_FIELDS.items():
+            text = row[field]
+            if text is None and field in ("firstSpoken", "model"):
+                continue
+            if not isinstance(text, str) or len(text) > limit or CREDENTIAL_SHAPE.search(text):
+                raise ValueError("Quality answer has an invalid field")
+
+
 def scoped_proof_paths(source: Path, spec: str, source_commit: str) -> list[Path]:
     """Find the exact approved files in the sole successful Playwright case."""
     cases = _scoped_playwright_cases(source)
@@ -2967,10 +2996,15 @@ def scoped_proof_paths(source: Path, spec: str, source_commit: str) -> list[Path
     case_dirs = set()
     text_mode = benchmark.TEXT_CASES.get(os.environ.get("CI_CASE_TITLE", ""))
     proof_files = ("worker-text.webm", "worker-text-timing.json") if text_mode else SCOPED_PROOF_FILES[spec]
+    title = os.environ.get("CI_CASE_TITLE", "")
+    if spec == CODEX_WEB_VOICE_SPEC and title in benchmark.QUALITY_CASES:
+        proof_files = (QUALITY_ANSWERS,) if title == benchmark.QUALITY_TYPED_CASE else (*proof_files, QUALITY_ANSWERS)
     for name in proof_files:
         case, path = _scoped_proof_file(cases, name)
         if name == "worker-text-timing.json":
             benchmark.verify_text_measurements(_bounded_scoped_receipt(path), source_commit, text_mode)
+        elif name == QUALITY_ANSWERS:
+            verify_quality_answers(path, source)
         elif path.suffix == ".json":
             verify_scoped_timing(path, source_commit, selected_worker_benchmark(os.environ))
         paths.append(path.relative_to(source))

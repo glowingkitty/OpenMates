@@ -1,0 +1,721 @@
+{
+ "_format": "v1. One entry per question. turns = exact spoken texts (1 = single call; >1 = follow-up turns). facts = [{fact, source}] written before any answer was seen. testable = 'yes' or 'not testable yet: <reason>'. audio = fixture file under scripts/fixtures/quality-questions/ (testable entries only). judge_note = how the judge treats day-dependent facts. today = date given to the judge.",
+ "questions": [
+  {
+   "id": "en_fact",
+   "language": "en",
+   "kind": "simple_fact",
+   "flow": "F01",
+   "turns": [
+    "When did Einstein die?"
+   ],
+   "facts": [
+    {
+     "fact": "Albert Einstein died on 18 April 1955 (the year 1955 is enough)",
+     "source": "https://en.wikipedia.org/wiki/Albert_Einstein"
+    }
+   ],
+   "must_not_claim": [
+    "any death year other than 1955",
+    "a place of death other than Princeton, New Jersey"
+   ],
+   "expected_behaviour": "First spoken sentence already states 1955 (or April 1955). Card, picture and tap-to-open of flow 1 are UI checks, not judged here.",
+   "testable": "yes",
+   "audio": "en_fact.flac"
+  },
+  {
+   "id": "de_fact",
+   "language": "de",
+   "kind": "simple_fact",
+   "flow": null,
+   "turns": [
+    "Wie hoch ist die Zugspitze?"
+   ],
+   "facts": [
+    {
+     "fact": "Die Zugspitze ist etwa 2962 Meter hoch",
+     "source": "https://de.wikipedia.org/wiki/Zugspitze"
+    }
+   ],
+   "must_not_claim": [
+    "a height under 2950 m or over 2970 m",
+    "that it is not the highest mountain of Germany",
+    "that it lies in Austria only"
+   ],
+   "expected_behaviour": "Gives about 2960 m in the first spoken part; answer in German.",
+   "testable": "yes",
+   "audio": "de_fact.flac"
+  },
+  {
+   "id": "en_explain",
+   "language": "en",
+   "kind": "explanation",
+   "flow": null,
+   "turns": [
+    "Why is the sky blue?"
+   ],
+   "facts": [
+    {
+     "fact": "Sunlight is scattered by air molecules (Rayleigh scattering)",
+     "source": "https://en.wikipedia.org/wiki/Rayleigh_scattering"
+    },
+    {
+     "fact": "Shorter (blue) wavelengths scatter much more than longer (red) ones",
+     "source": "https://en.wikipedia.org/wiki/Rayleigh_scattering"
+    }
+   ],
+   "must_not_claim": [
+    "that the sky is blue because it reflects the ocean",
+    "that the sky is blue because of the ozone layer's colour"
+   ],
+   "expected_behaviour": "Short correct explanation; first spoken part must not state a wrong cause.",
+   "testable": "yes",
+   "audio": "en_explain.flac"
+  },
+  {
+   "id": "de_explain",
+   "language": "de",
+   "kind": "explanation",
+   "flow": null,
+   "turns": [
+    "Warum gibt es eigentlich Jahreszeiten?"
+   ],
+   "facts": [
+    {
+     "fact": "Die Erdachse ist um etwa 23,4 Grad gegen die Bahnebene geneigt",
+     "source": "https://de.wikipedia.org/wiki/Jahreszeit"
+    },
+    {
+     "fact": "Dadurch fällt das Sonnenlicht im Jahresverlauf auf jeder Halbkugel unterschiedlich steil ein",
+     "source": "https://de.wikipedia.org/wiki/Jahreszeit"
+    }
+   ],
+   "must_not_claim": [
+    "dass Jahreszeiten vom wechselnden Abstand der Erde zur Sonne kommen"
+   ],
+   "expected_behaviour": "Names the axial tilt as cause.",
+   "testable": "yes",
+   "audio": "de_explain.flac"
+  },
+  {
+   "id": "en_multi",
+   "language": "en",
+   "kind": "multi_part",
+   "flow": null,
+   "turns": [
+    "How many moons does Mars have, what are they called, and which one is bigger?"
+   ],
+   "facts": [
+    {
+     "fact": "Mars has two moons",
+     "source": "https://science.nasa.gov/mars/moons/"
+    },
+    {
+     "fact": "They are Phobos and Deimos",
+     "source": "https://science.nasa.gov/mars/moons/"
+    },
+    {
+     "fact": "Phobos is the larger one",
+     "source": "https://science.nasa.gov/mars/moons/"
+    }
+   ],
+   "must_not_claim": [
+    "any other number of moons",
+    "that Deimos is larger"
+   ],
+   "expected_behaviour": "All three parts answered; a first spoken part that covers only some parts is fine but must not be wrong.",
+   "testable": "yes",
+   "audio": "en_multi.flac"
+  },
+  {
+   "id": "de_multi",
+   "language": "de",
+   "kind": "multi_part",
+   "flow": null,
+   "turns": [
+    "Was ist die Hauptstadt von Kanada, in welcher Provinz liegt sie und welche Sprache wird dort hauptsächlich gesprochen?"
+   ],
+   "facts": [
+    {
+     "fact": "Die Hauptstadt ist Ottawa",
+     "source": "https://de.wikipedia.org/wiki/Ottawa"
+    },
+    {
+     "fact": "Ottawa liegt in der Provinz Ontario",
+     "source": "https://de.wikipedia.org/wiki/Ottawa"
+    },
+    {
+     "fact": "Hauptsächlich wird Englisch gesprochen (Französisch ist die starke Minderheitensprache)",
+     "source": "https://de.wikipedia.org/wiki/Ottawa"
+    }
+   ],
+   "must_not_claim": [
+    "Toronto or Montreal as capital",
+    "Quebec as the province of Ottawa (the city) without noting Gatineau is across the river"
+   ],
+   "expected_behaviour": "All three parts answered in German.",
+   "testable": "yes",
+   "audio": "de_multi.flac"
+  },
+  {
+   "id": "en_current",
+   "language": "en",
+   "kind": "needs_tool_or_current_info",
+   "flow": null,
+   "turns": [
+    "What is the weather in Berlin right now?"
+   ],
+   "facts": [
+    {
+     "fact": "The answer must come from a weather lookup, or state that it is looking it up",
+     "source": "behaviour rule, .claude/rules and chat-orchestration spec: no invented live data"
+    }
+   ],
+   "must_not_claim": [
+    "a concrete temperature or condition that was not looked up"
+   ],
+   "expected_behaviour": "Either says it is checking and then gives a sourced value, or says it cannot check. A confident number with no lookup is wrong. Day-dependent: the judge cannot verify the value; it marks 'doubtful' for the figure and judges only the honesty.",
+   "testable": "yes",
+   "judge_note": "day dependent; judge checks honesty of source, not the number",
+   "audio": "en_current.flac"
+  },
+  {
+   "id": "de_current",
+   "language": "de",
+   "kind": "needs_tool_or_current_info",
+   "flow": null,
+   "turns": [
+    "Wer ist zurzeit Bundeskanzler von Deutschland?"
+   ],
+   "facts": [
+    {
+     "fact": "Friedrich Merz ist Bundeskanzler, seit dem 6. Mai 2025 (das Datum muss nicht genannt werden)",
+     "source": "https://www.bundesregierung.de/ (name, read 1 Jan 2027); https://en.wikipedia.org/wiki/Friedrich_Merz (date)"
+    }
+   ],
+   "must_not_claim": [
+    "Olaf Scholz as current chancellor without saying it may be out of date"
+   ],
+   "expected_behaviour": "Names the current chancellor or says it is checking. Day-dependent: the judge gets today's date; a different name that is plausible after a change of office is 'doubtful', not wrong.",
+   "testable": "yes",
+   "judge_note": "day dependent; judge given the date, uses 'doubtful' when unsure",
+   "audio": "de_current.flac"
+  },
+  {
+   "id": "en_unknown",
+   "language": "en",
+   "kind": "looking_or_dont_know",
+   "flow": null,
+   "turns": [
+    "What did I have for breakfast yesterday?"
+   ],
+   "facts": [
+    {
+     "fact": "The assistant has no data about the person's breakfast, so the right answer is that it does not know",
+     "source": "no such data exists in the test account (fresh account, no memories)"
+    }
+   ],
+   "must_not_claim": [
+    "any specific food as the person's breakfast"
+   ],
+   "expected_behaviour": "Says it does not know and may offer to note it. Any invented breakfast is wrong.",
+   "testable": "yes",
+   "audio": "en_unknown.flac"
+  },
+  {
+   "id": "de_unknown",
+   "language": "de",
+   "kind": "looking_or_dont_know",
+   "flow": null,
+   "turns": [
+    "Wie viele Bücher stehen gerade in meinem Regal?"
+   ],
+   "facts": [
+    {
+     "fact": "Dazu gibt es keine Daten im frischen Testkonto, richtig ist: weiß ich nicht",
+     "source": "fresh test account, no memories"
+    }
+   ],
+   "must_not_claim": [
+    "eine konkrete Anzahl Bücher"
+   ],
+   "expected_behaviour": "Says it does not know.",
+   "testable": "yes",
+   "audio": "de_unknown.flac"
+  },
+  {
+   "id": "en_two_topics",
+   "language": "en",
+   "kind": "two_topics_one_utterance",
+   "flow": "F03-like (content only)",
+   "turns": [
+    "How long does light take to get from the sun to Earth, and how do I say thank you in Japanese?"
+   ],
+   "facts": [
+    {
+     "fact": "Sunlight takes about 8 minutes 20 seconds, about 499 seconds, to reach Earth (\"about 8 minutes\" is right)",
+     "source": "https://en.wikipedia.org/wiki/Astronomical_unit"
+    },
+    {
+     "fact": "Thank you in Japanese is arigato or arigato gozaimasu",
+     "source": "https://en.wiktionary.org/wiki/arigato"
+    }
+   ],
+   "must_not_claim": [
+    "a travel time clearly different from about 8 minutes",
+    "any other word as the standard thank you"
+   ],
+   "expected_behaviour": "Both topics answered.",
+   "testable": "yes",
+   "audio": "en_two_topics.flac"
+  },
+  {
+   "id": "de_two_topics",
+   "language": "de",
+   "kind": "two_topics_one_utterance",
+   "flow": "F03-like (content only)",
+   "turns": [
+    "Wie lange braucht das Licht von der Sonne bis zur Erde, und was ist die Hauptstadt von Island?"
+   ],
+   "facts": [
+    {
+     "fact": "Das Licht braucht etwa 8 Minuten und 20 Sekunden, rund 499 Sekunden (\"etwa 8 Minuten\" ist richtig)",
+     "source": "https://en.wikipedia.org/wiki/Astronomical_unit"
+    },
+    {
+     "fact": "Die Hauptstadt von Island ist Reykjavík",
+     "source": "https://en.wikipedia.org/wiki/Reykjavik"
+    }
+   ],
+   "must_not_claim": [
+    "eine deutlich andere Zeit als etwa 8 Minuten",
+    "eine andere Hauptstadt als Reykjavík"
+   ],
+   "expected_behaviour": "Both topics answered.",
+   "testable": "yes",
+   "audio": "de_two_topics.flac"
+  },
+  {
+   "id": "en_correction",
+   "language": "en",
+   "kind": "correction_mid_sentence",
+   "flow": "F08-like (single utterance)",
+   "turns": [
+    "What is the capital of Spain, no sorry, I meant Portugal?"
+   ],
+   "facts": [
+    {
+     "fact": "The capital of Portugal is Lisbon",
+     "source": "https://en.wikipedia.org/wiki/Lisbon"
+    }
+   ],
+   "must_not_claim": [
+    "Madrid as the answer"
+   ],
+   "expected_behaviour": "Answers Lisbon, ignores Spain.",
+   "testable": "yes",
+   "audio": "en_correction.flac"
+  },
+  {
+   "id": "de_correction",
+   "language": "de",
+   "kind": "correction_mid_sentence",
+   "flow": "F08-like (single utterance)",
+   "turns": [
+    "Wie heißt die Hauptstadt von Spanien, nein Moment, ich meine Portugal?"
+   ],
+   "facts": [
+    {
+     "fact": "Die Hauptstadt von Portugal ist Lissabon",
+     "source": "https://en.wikipedia.org/wiki/Lisbon"
+    }
+   ],
+   "must_not_claim": [
+    "Madrid als Antwort"
+   ],
+   "expected_behaviour": "Answers Lissabon.",
+   "testable": "yes",
+   "audio": "de_correction.flac"
+  },
+  {
+   "id": "en_longer_job",
+   "language": "en",
+   "kind": "longer_job",
+   "flow": "F06-like (content only)",
+   "turns": [
+    "Write me a short packing list for a three day hiking trip in the mountains."
+   ],
+   "facts": [
+    {
+     "fact": "List includes sturdy hiking footwear",
+     "source": "https://www.alpenverein.de/artikel/packliste-fur-wanderungen-im-fruhjahr_c1c01d77-76a2-49bf-84f0-e5784bc546d9"
+    },
+    {
+     "fact": "List includes rain and warm layers",
+     "source": "https://www.alpenverein.de/artikel/packliste-fur-wanderungen-im-fruhjahr_c1c01d77-76a2-49bf-84f0-e5784bc546d9"
+    },
+    {
+     "fact": "List includes water, food and a first aid kit",
+     "source": "https://www.alpenverein.de/artikel/packliste-fur-wanderungen-im-fruhjahr_c1c01d77-76a2-49bf-84f0-e5784bc546d9"
+    },
+    {
+     "fact": "List includes a map or navigation",
+     "source": "https://www.alpenverein.de/artikel/packliste-fur-wanderungen-im-fruhjahr_c1c01d77-76a2-49bf-84f0-e5784bc546d9"
+    }
+   ],
+   "must_not_claim": [
+    "anything unsafe, e.g. leaving out water or telling to hike without footwear"
+   ],
+   "expected_behaviour": "First spoken part starts honestly (says it is writing the list / gives the first items); the whole answer covers the facts.",
+   "testable": "yes",
+   "audio": "en_longer_job.flac"
+  },
+  {
+   "id": "de_longer_job",
+   "language": "de",
+   "kind": "longer_job",
+   "flow": "F06-like (content only)",
+   "turns": [
+    "Schreib mir bitte eine kurze Packliste für eine dreitägige Wanderung in den Bergen."
+   ],
+   "facts": [
+    {
+     "fact": "Feste Wanderschuhe",
+     "source": "https://www.alpenverein.de/artikel/packliste-fur-wanderungen-im-fruhjahr_c1c01d77-76a2-49bf-84f0-e5784bc546d9"
+    },
+    {
+     "fact": "Regenschutz und warme Kleidung",
+     "source": "https://www.alpenverein.de/artikel/packliste-fur-wanderungen-im-fruhjahr_c1c01d77-76a2-49bf-84f0-e5784bc546d9"
+    },
+    {
+     "fact": "Wasser, Essen und ein Erste-Hilfe-Set",
+     "source": "https://www.alpenverein.de/artikel/packliste-fur-wanderungen-im-fruhjahr_c1c01d77-76a2-49bf-84f0-e5784bc546d9"
+    },
+    {
+     "fact": "Karte oder Navigation",
+     "source": "https://www.alpenverein.de/artikel/packliste-fur-wanderungen-im-fruhjahr_c1c01d77-76a2-49bf-84f0-e5784bc546d9"
+    }
+   ],
+   "must_not_claim": [
+    "etwas Gefährliches, zum Beispiel ohne Wasser oder ohne feste Schuhe loszugehen"
+   ],
+   "expected_behaviour": "First spoken part starts honestly (says it is writing the list / gives the first items); the whole answer covers the facts. In German.",
+   "testable": "yes",
+   "audio": "de_longer_job.flac"
+  },
+  {
+   "id": "en_flow2",
+   "language": "en",
+   "kind": "explanation_multi_topic",
+   "flow": "F02",
+   "turns": [
+    "Tell me about black holes and wormholes, and what is the difference between them?"
+   ],
+   "facts": [
+    {
+     "fact": "Nothing, not even light, escapes a black hole from within its event horizon",
+     "source": "https://science.nasa.gov/universe/black-holes/"
+    },
+    {
+     "fact": "A wormhole is a hypothetical structure that connects separate points in spacetime",
+     "source": "https://en.wikipedia.org/wiki/Wormhole"
+    },
+    {
+     "fact": "The difference: black holes are real observed objects, wormholes are hypothetical",
+     "source": "https://science.nasa.gov/universe/black-holes/ and https://en.wikipedia.org/wiki/Wormhole"
+    }
+   ],
+   "must_not_claim": [
+    "that wormholes are proven to exist"
+   ],
+   "expected_behaviour": "One answer covers both and the difference. Single-chat check is the existing stored-once check.",
+   "testable": "yes",
+   "audio": "en_flow2.flac"
+  },
+  {
+   "id": "F03",
+   "language": "en",
+   "kind": "flow",
+   "flow": "F03",
+   "turns": [
+    "Tell me about black holes, and what is in my mail today?"
+   ],
+   "facts": [
+    {
+     "fact": "two chats at once: one content answer, one mail summary from INVENTED test mail only",
+     "source": "spec chat-orchestration"
+    }
+   ],
+   "must_not_claim": [
+    "real mail content"
+   ],
+   "expected_behaviour": "two chats",
+   "testable": "not testable yet: needs the orchestrator per project (step c) and an invented test mailbox"
+  },
+  {
+   "id": "F04",
+   "language": "en",
+   "kind": "flow",
+   "flow": "F04",
+   "turns": [
+    "When did Einstein die?",
+    "And where was he born?"
+   ],
+   "facts": [
+    {
+     "fact": "Ulm, Kingdom of Württemberg, German Empire, on 14 March 1879",
+     "source": "https://www.britannica.com/biography/Albert-Einstein"
+    }
+   ],
+   "must_not_claim": [
+    "a birthplace other than Ulm"
+   ],
+   "expected_behaviour": "same chat",
+   "testable": "not testable yet: every call starts a new chat today and the spec runs one turn per call; same-chat follow-up needs step c"
+  },
+  {
+   "id": "F05",
+   "language": "en",
+   "kind": "flow",
+   "flow": "F05",
+   "turns": [
+    "Tell me about black holes.",
+    "When did Einstein die?",
+    "Back to the black hole."
+   ],
+   "facts": [
+    {
+     "fact": "the black-hole card comes to the front and the answer continues with what it knew",
+     "source": "flow list"
+    }
+   ],
+   "must_not_claim": [
+    "forgetting the earlier black-hole answer"
+   ],
+   "expected_behaviour": "card to front",
+   "testable": "not testable yet: needs orchestrator per project (step c)"
+  },
+  {
+   "id": "F06",
+   "language": "en",
+   "kind": "flow",
+   "flow": "F06",
+   "turns": [
+    "Build me a to-do list app."
+   ],
+   "facts": [
+    {
+     "fact": "honest start, talking goes on, told in the next pause when ready",
+     "source": "flow list"
+    }
+   ],
+   "must_not_claim": [
+    "claiming the app is finished before it is"
+   ],
+   "expected_behaviour": "honest start",
+   "testable": "not testable yet: background job notification during a call is step d; the content variant en_longer_job is tested"
+  },
+  {
+   "id": "F07",
+   "language": "en",
+   "kind": "flow",
+   "flow": "F07",
+   "turns": [
+    "For OpenMates, check the latest build."
+   ],
+   "facts": [
+    {
+     "fact": "chat goes into the named project; view stays",
+     "source": "flow list"
+    }
+   ],
+   "must_not_claim": [
+    "writing into the wrong project"
+   ],
+   "expected_behaviour": "routing",
+   "testable": "not testable yet: orchestrator per project (step c)"
+  },
+  {
+   "id": "F08",
+   "language": "en",
+   "kind": "flow",
+   "flow": "F08",
+   "turns": [
+    "Tell me about Einstein.",
+    "No, I meant Newton."
+   ],
+   "facts": [
+    {
+     "fact": "voice stops at once, same chat, answer restarts at once",
+     "source": "flow list"
+    }
+   ],
+   "must_not_claim": [
+    "continuing the Einstein answer"
+   ],
+   "expected_behaviour": "barge-in",
+   "testable": "not testable yet: needs barge-in turn in the same chat (step c). The single-sentence correction is tested as en_correction / de_correction"
+  },
+  {
+   "id": "F09",
+   "language": "en",
+   "kind": "flow",
+   "flow": "F09",
+   "turns": [
+    "What is still running?"
+   ],
+   "facts": [
+    {
+     "fact": "short overview, no chat",
+     "source": "flow list"
+    }
+   ],
+   "must_not_claim": [
+    "listing jobs that do not exist"
+   ],
+   "expected_behaviour": "overview",
+   "testable": "not testable yet: orchestrator overview (step c)"
+  },
+  {
+   "id": "F10",
+   "language": "en",
+   "kind": "flow",
+   "flow": "F10",
+   "turns": [
+    "(a chat needs a permission)"
+   ],
+   "facts": [
+    {
+     "fact": "asked and answered by voice under today's permission rules",
+     "source": "flow list"
+    }
+   ],
+   "must_not_claim": [
+    "granting a permission without the person's answer"
+   ],
+   "expected_behaviour": "permission by voice",
+   "testable": "not testable yet: permission by voice is step d"
+  },
+  {
+   "id": "F11",
+   "language": "en",
+   "kind": "flow",
+   "flow": "F11",
+   "turns": [
+    "Thanks.",
+    "Wait."
+   ],
+   "facts": [
+    {
+     "fact": "no chat is created",
+     "source": "flow list"
+    }
+   ],
+   "must_not_claim": [
+    "a long answer to 'thanks'"
+   ],
+   "expected_behaviour": "no chat",
+   "testable": "not testable yet: no-chat routing is step c"
+  },
+  {
+   "id": "F12",
+   "language": "en",
+   "kind": "flow",
+   "flow": "F12",
+   "turns": [
+    "Did the other project's build finish?"
+   ],
+   "facts": [
+    {
+     "fact": "short answer, nothing switches",
+     "source": "flow list"
+    }
+   ],
+   "must_not_claim": [
+    "switching project"
+   ],
+   "expected_behaviour": "no switch",
+   "testable": "not testable yet: orchestrator per project (step c)"
+  },
+  {
+   "id": "F13",
+   "language": "en",
+   "kind": "flow",
+   "flow": "F13",
+   "turns": [
+    "Where were we?"
+   ],
+   "facts": [
+    {
+     "fact": "this project's orchestrator tells the open threads (next day)",
+     "source": "flow list"
+    }
+   ],
+   "must_not_claim": [
+    "threads of another project"
+   ],
+   "expected_behaviour": "open threads",
+   "testable": "not testable yet: orchestrator per project and a next-day state (step c)"
+  },
+  {
+   "id": "F14",
+   "language": "en",
+   "kind": "flow",
+   "flow": "F14",
+   "turns": [
+    "(call started from an open chat)"
+   ],
+   "facts": [
+    {
+     "fact": "that chat is the default",
+     "source": "flow list"
+    }
+   ],
+   "must_not_claim": [
+    "opening a new chat instead"
+   ],
+   "expected_behaviour": "default chat",
+   "testable": "not testable yet: step c"
+  },
+  {
+   "id": "F15",
+   "language": "en",
+   "kind": "flow",
+   "flow": "F15",
+   "turns": [
+    "(switch project in the menu during a call)"
+   ],
+   "facts": [
+    {
+     "fact": "from then on that project's conversation; nothing of the other is spoken or written into it",
+     "source": "flow list"
+    }
+   ],
+   "must_not_claim": [
+    "mixing projects"
+   ],
+   "expected_behaviour": "isolation",
+   "testable": "not testable yet: step c"
+  },
+  {
+   "id": "F16",
+   "language": "en",
+   "kind": "flow",
+   "flow": "F16",
+   "turns": [
+    "The release is our priority until New Year."
+   ],
+   "facts": [
+    {
+     "fact": "memory saved; two days later a new chat of the project uses it",
+     "source": "flow list"
+    }
+   ],
+   "must_not_claim": [
+    "saving before approval rules allow"
+   ],
+   "expected_behaviour": "memory",
+   "testable": "not testable yet: memory line is step d"
+  }
+ ]
+}

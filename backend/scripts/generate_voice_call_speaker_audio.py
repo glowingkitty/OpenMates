@@ -54,11 +54,11 @@ def wav_bytes(pcm: bytes, *, lead_seconds: float, tail_seconds: float) -> bytes:
     return buffer.getvalue()
 
 
-async def generate(text: str, lead_seconds: float, tail_seconds: float) -> dict:
+async def generate(text: str, lead_seconds: float, tail_seconds: float, voice_id: str = SPEAKER_VOICE_ID) -> dict:
     secrets_manager = SecretsManager()
     await secrets_manager.initialize()
     client = ElevenLabsClient(secrets_manager=secrets_manager)
-    result = await client.text_to_speech(text=text, voice_id=SPEAKER_VOICE_ID, model=SPEAKER_MODEL,
+    result = await client.text_to_speech(text=text, voice_id=voice_id, model=SPEAKER_MODEL,
                                          output_format=OUTPUT_FORMAT)
     pcm = result.audio_bytes
     if len(pcm) < SAMPLE_RATE:  # under half a second of speech: not a usable question
@@ -71,10 +71,11 @@ async def generate(text: str, lead_seconds: float, tail_seconds: float) -> dict:
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--text", required=True)
+    parser.add_argument("--voice-id", default=SPEAKER_VOICE_ID, help="ElevenLabs premade voice (default: the English test speaker)")
     parser.add_argument("--lead-seconds", type=float, default=1.5)
     parser.add_argument("--tail-seconds", type=float, default=60.0)
     args = parser.parse_args()
-    print(json.dumps(asyncio.run(generate(args.text, args.lead_seconds, args.tail_seconds))))
+    print(json.dumps(asyncio.run(generate(args.text, args.lead_seconds, args.tail_seconds, args.voice_id))))
     return 0
 
 

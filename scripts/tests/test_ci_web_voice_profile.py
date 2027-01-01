@@ -140,5 +140,26 @@ def test_only_the_engine_case_switches_the_voice_engine_on(monkeypatch):
         for name in ("api", "ai-worker", "speech-worker"):
             environment = services[name]["environment"]
             assert environment["OPENMATES_DEV_WARM_PROJECT_TRANSPORT"] == "false"
-            assert (environment.get("OPENMATES_FAST_VOICE_DIRECT_ANSWER") == "1") == (title == benchmark.VOICE_ENGINE_CASE)
+            assert (environment.get("OPENMATES_FAST_VOICE_DIRECT_ANSWER") == "1") == (title in benchmark.VOICE_ENGINE_CASES)
         assert ci.verify_web_voice_services(services)
+
+
+def _quality_rows(**change):
+    row = {"id": "en_fact", "path": "engine", "heard": "When did Einstein die?", "firstSpoken": "He died in 1955.",
+           "answer": "He died in 1955.\nMore: https://en.wikipedia.org/wiki/Albert_Einstein", "model": None}
+    return {"schemaVersion": 1, "answers": [{**row, **change}]}
+
+
+def test_quality_answers_are_handed_out_only_for_the_fixed_questions(tmp_path):
+    source = Path(__file__).resolve().parents[2]
+    receipt = tmp_path / "quality-answers.json"
+    receipt.write_text(json.dumps(_quality_rows()))
+    ci.verify_quality_answers(receipt, source)
+    refused = [
+        {"id": "not_in_the_set"}, {"id": "F03"}, {"path": "other"}, {"answer": "x" * 6001}, {"answer": None},
+        {"answer": "the key is sk-ant-example"}, {"heard": "A1b2" * 12}, {"extra": "field"},
+    ]
+    for change in refused:
+        receipt.write_text(json.dumps(_quality_rows(**change)))
+        with pytest.raises(ValueError):
+            ci.verify_quality_answers(receipt, source)

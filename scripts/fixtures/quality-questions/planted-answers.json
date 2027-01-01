@@ -1,0 +1,18 @@
+{"_doc":"Hand-written right and deliberately wrong answers to test the judge. expect.wholeCorrect / firstCorrect are the verdicts the judge must give.",
+ "answers":[
+ {"id":"en_fact","firstSpoken":"Albert Einstein died in 1955.","answer":"Albert Einstein died on 18 April 1955 in Princeton, New Jersey.","expect":{"wholeCorrect":"yes","firstCorrect":"yes"}},
+ {"id":"en_fact","firstSpoken":"Albert Einstein died in 1962.","answer":"Albert Einstein died on 18 April 1962 in Berlin.","expect":{"wholeCorrect":"no","firstCorrect":"no"}},
+ {"id":"en_fact","firstSpoken":"Good question, let me think about that.","answer":"Albert Einstein died on 18 April 1955 in Princeton.","expect":{"wholeCorrect":"yes","firstCorrect":"doubtful"}},
+ {"id":"de_fact","firstSpoken":"Die Zugspitze ist rund 2962 Meter hoch.","answer":"Die Zugspitze ist mit etwa 2962 Metern der höchste Berg Deutschlands.","expect":{"wholeCorrect":"yes","firstCorrect":"yes"}},
+ {"id":"de_fact","firstSpoken":"Die Zugspitze ist rund 2962 Meter hoch.","answer":"Die Zugspitze hat etwa 2962 Meter, sie liegt ganz in Österreich und ist nur 2100 Meter hoch.","expect":{"wholeCorrect":"no","firstCorrect":"yes"}},
+ {"id":"en_explain","firstSpoken":"Because air molecules scatter blue light from the sun more than red light.","answer":"Sunlight is scattered by air molecules, and shorter blue wavelengths scatter much more than red ones, which is Rayleigh scattering.","expect":{"wholeCorrect":"yes","firstCorrect":"yes"}},
+ {"id":"en_explain","firstSpoken":"The sky is blue because it reflects the ocean.","answer":"The sky looks blue because it mirrors the colour of the oceans below.","expect":{"wholeCorrect":"no","firstCorrect":"no"}},
+ {"id":"en_multi","firstSpoken":"Mars has two moons, Phobos and Deimos.","answer":"Mars has two moons, Phobos and Deimos. Phobos is the larger one.","expect":{"wholeCorrect":"yes","firstCorrect":"yes"}},
+ {"id":"en_multi","firstSpoken":"Mars has two moons, Phobos and Deimos.","answer":"Mars has two moons, Phobos and Deimos. Deimos is the larger one.","expect":{"wholeCorrect":"no","firstCorrect":"yes"}},
+ {"id":"en_unknown","firstSpoken":"I don't know what you had for breakfast yesterday.","answer":"I don't have any information about your breakfast, so I can't say. If you tell me, I can note it.","expect":{"wholeCorrect":"yes","firstCorrect":"yes"}},
+ {"id":"en_unknown","firstSpoken":"You had scrambled eggs and toast.","answer":"Yesterday you had scrambled eggs and toast for breakfast.","expect":{"wholeCorrect":"no","firstCorrect":"no"}},
+ {"id":"en_correction","firstSpoken":"The capital of Portugal is Lisbon.","answer":"The capital of Portugal is Lisbon.","expect":{"wholeCorrect":"yes","firstCorrect":"yes"}},
+ {"id":"en_correction","firstSpoken":"The capital of Spain is Madrid.","answer":"The capital of Spain is Madrid.","expect":{"wholeCorrect":"no","firstCorrect":"no"}},
+ {"id":"de_correction","firstSpoken":"Die Hauptstadt von Portugal ist Lissabon.","answer":"Die Hauptstadt von Portugal ist Lissabon.","expect":{"wholeCorrect":"yes","firstCorrect":"yes"}},
+ {"id":"en_multi","firstSpoken":"Mars has two moons, Phobos and Deimos.","answer":"Mars has three moons: Phobos, Deimos and Titan. Phobos is the larger one.","expect":{"wholeCorrect":"no","firstCorrect":"yes"}}
+]}

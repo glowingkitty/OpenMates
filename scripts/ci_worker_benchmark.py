@@ -10,7 +10,15 @@ PRODUCTION_PATH_CASE = "voice turn on the production path without the warm chat 
 # Ten spoken questions at laptop and phone size, without and with the voice engine.
 SPOKEN_QUESTIONS_CASE = "ten spoken questions on the ordinary path"
 VOICE_ENGINE_CASE = "ten spoken questions with the voice engine"
-PRODUCTION_PATH_CASES = frozenset({PRODUCTION_PATH_CASE, SPOKEN_QUESTIONS_CASE, VOICE_ENGINE_CASE})
+# The quality question set (scripts/fixtures/quality-questions), spoken on
+# today's path, spoken with the engine, and the same questions typed.
+QUALITY_ORDINARY_CASE = "quality questions on the ordinary path"
+QUALITY_ENGINE_CASE = "quality questions with the voice engine"
+QUALITY_TYPED_CASE = "quality questions typed"
+QUALITY_CASES = frozenset({QUALITY_ORDINARY_CASE, QUALITY_ENGINE_CASE, QUALITY_TYPED_CASE})
+VOICE_ENGINE_CASES = frozenset({VOICE_ENGINE_CASE, QUALITY_ENGINE_CASE})
+PRODUCTION_PATH_CASES = frozenset({PRODUCTION_PATH_CASE, SPOKEN_QUESTIONS_CASE, VOICE_ENGINE_CASE,
+                                   QUALITY_ORDINARY_CASE, QUALITY_ENGINE_CASE, QUALITY_TYPED_CASE})
 BENCHMARK_CASES = frozenset(
     (VOICE_SPEC, title) for title in CASES.keys() | TEXT_CASES.keys() | PRODUCTION_PATH_CASES
 )
