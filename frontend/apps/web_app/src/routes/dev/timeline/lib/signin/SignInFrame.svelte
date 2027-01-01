@@ -81,12 +81,12 @@
 </script>
 
 <div class="tl-login" class:dark={nav.dark} class:away={!welcome} data-theme={nav.dark ? 'dark' : undefined} style:--covered={`${covered}px`} data-testid="tl-signed-out">
-	<div class="town" aria-hidden="true"><div class="world" bind:this={world}><Scene bind:this={scene} dark={nav.dark} /></div></div>
-	<div class="name" translate="no">
+	<div class="si-town" aria-hidden="true"><div class="world" bind:this={world}><Scene bind:this={scene} dark={nav.dark} /></div></div>
+	<div class="si-name" translate="no">
 		<img src="/icons/openmates.svg" alt="" width="34" height="34" />
 		<span><b>Open</b>Mates</span>
 	</div>
-	<div class="sheet" data-testid="tl-sign-in-card" use:dressFields>
+	<div class="si-sheet" data-testid="tl-sign-in-card" use:dressFields>
 		{#if welcome}
 			<div class="hello" data-testid="tl-welcome">
 				<h1>{$text('timeline_first_screen.welcome')}</h1>
