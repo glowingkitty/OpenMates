@@ -27,7 +27,11 @@ def test_runtime_keys_change_only_for_declared_compatibility_inputs(tmp_path):
     write(tmp_path, "backend/core/api/main.py", "changed source")
     assert runtime.runtime_key(tmp_path, "api") == first
     write(tmp_path, "backend/core/api/requirements.txt", "fastapi==2")
-    assert runtime.runtime_key(tmp_path, "api") != first
+    second = runtime.runtime_key(tmp_path, "api")
+    assert second != first
+    # The voice engine is compiled into the image, so its source decides which image fits.
+    write(tmp_path, "backend/core/voice_engine/src/wire.rs", "pub struct Mark;")
+    assert runtime.runtime_key(tmp_path, "api") != second
 
 
 def test_cms_runtime_key_includes_every_extension(tmp_path):

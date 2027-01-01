@@ -48,6 +48,7 @@ const QUALITY_ORDINARY_CASE = 'quality questions on the ordinary path';
 const QUALITY_ENGINE_CASE = 'quality questions with the voice engine';
 const QUALITY_TYPED_CASE = 'quality questions typed';
 const QUALITY_VOICE_CASES = new Set([QUALITY_ORDINARY_CASE, QUALITY_ENGINE_CASE]);
+const ENGINE_CASES = new Set([VOICE_ENGINE_CASE, QUALITY_ENGINE_CASE]);
 const TEXT_ONLY = CASE_TITLE.startsWith('worker benchmark text ');
 const BENCHMARK = CASES.get(CASE_TITLE.replace('worker benchmark text ', 'worker benchmark '));
 const concurrentAccountState = declareTestState({
@@ -646,6 +647,7 @@ async function tenSpokenQuestions({ page: first }: { page: Page }, testInfo: Tes
   const judged: SavedAnswer[] = [];
   let sample: ReturnType<typeof qualifiedVoiceTiming> = null;
   let measured = 0;
+  let byEngine = 0;
   let saved = 0;
   let charged = 0;
   for (const [tag, viewport, mobile] of ([['l', { width: 1280, height: 800 }, false], ['p', { width: 390, height: 844 }, true]] as const).slice(0, quality ? 1 : 2)) {
@@ -708,6 +710,7 @@ async function tenSpokenQuestions({ page: first }: { page: Page }, testInfo: Tes
         const marks = await readServerMarks(page, api, owner.userMessageId) ?? {};
         const after = (mark: string) => marks[mark] === undefined ? null : marks[mark] - inputEnd;
         const engine = marks.voice_direct_answer_enqueued !== undefined;
+        if (engine) byEngine += 1;
         for (const [step, mark] of Object.entries(engine ? ENGINE_STEPS : ORDINARY_STEPS)) record(name + step, after(mark));
         const handed = Object.entries(HANDOVER_STEPS).filter(([, mark]) => marks[mark] !== undefined);
         // Only the quality case has room in its receipt for the handover times.
@@ -747,6 +750,8 @@ async function tenSpokenQuestions({ page: first }: { page: Page }, testInfo: Tes
   }
   if (quality) saveAnswers(testInfo.outputPath('quality-answers.json'), judged);
   if (!sample || measured < (quality ? 1 : 10)) throw new Error('Fewer than ten spoken answers were measured');
+  // Without this, a missing engine would pass as a measurement of the ordinary path.
+  if (ENGINE_CASES.has(CASE_TITLE) && byEngine * 2 < measured) throw new Error('The voice engine spoke fewer than half of the answers');
   // The receipt admits this identity only when every measured call was stored encrypted.
   if (saved !== measured) throw new Error('A measured spoken answer was not stored encrypted exactly once');
   if (charged !== measured) throw new Error('A measured spoken answer was not charged exactly once');
