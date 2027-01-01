@@ -8,6 +8,8 @@ import { getTracer } from '../../../services/tracing/setup';
 import { voiceCallController } from '../../../services/voiceCall';
 import { isDesktop } from "../../../utils/platform";
 import { hasActualContent, vibrateMessageField } from "../utils";
+import { holdMessageInPreparation, releaseAllMessagesInPreparation, releaseMessageInPreparation } from "../../../services/messagesInPreparation";
+import { createPrivacySettingsWait, privacySettingsReads } from "./privacySettingsReading";
 import { Extension } from "@tiptap/core";
 import { chatDB } from "../../../services/db";
 import { chatKeyManager } from "../../../services/encryption/ChatKeyManager";
@@ -490,12 +492,12 @@ function captureSendPrivacy(exclusions: ReadonlySet<string>, mappings = getActiv
         : undefined,
     })),
   };
+  const authorityIsCurrent = () => isActiveTeamContext(team.teamId, team.epoch) && get(userProfile).user_id === userId &&
+    get(authStore).isAuthenticated === authenticated && !get(forcedLogoutInProgress);
   const assertAuthorityCurrent = () => {
-    if (!isActiveTeamContext(team.teamId, team.epoch) || get(userProfile).user_id !== userId ||
-        get(authStore).isAuthenticated !== authenticated || get(forcedLogoutInProgress)) {
-      throw new PrivacySendContextChangedError();
-    }
+    if (!authorityIsCurrent()) throw new PrivacySendContextChangedError();
   };
+  const settingsWait = createPrivacySettingsWait(authorityIsCurrent);
   return {
     enabled: settings.masterEnabled,
     enhanced,
@@ -521,6 +523,9 @@ function captureSendPrivacy(exclusions: ReadonlySet<string>, mappings = getActiv
       });
     },
     assertAuthorityCurrent,
+    /** Settings that are only being read again are not changed settings: wait, then assertCurrent() decides. */
+    settingsBeingRead: () => supported && enhancementReady && settingsWait.needed(),
+    untilSettingsRead: settingsWait.untilRead,
     assertCurrent() {
       assertAuthorityCurrent();
       if (supported && (!enhancementReady || get(personalDataStore.enhancementReady) !== enhancementReady)) {
@@ -554,7 +559,9 @@ function failEnhancedPrivacyScan(privacy: SendPrivacySnapshot): never {
 /** Newer text or a settings reload dropped the scan before it had a verdict; the detector did not fail. */
 function scanNeverFinished(error: unknown): boolean {
   const name = (error as Error | undefined)?.name;
-  return name === "WebPIISupersededError" || name === "WebPIIResetError";
+  // A scan from typing time that the settings reload stopped says nothing about this text either:
+  // the new scan makes the complete check again and stops if the settings really changed.
+  return name === "WebPIISupersededError" || name === "WebPIIResetError" || error instanceof PrivacySendContextChangedError;
 }
 
 /** Scan the composer text while the user types, under the policy a click would capture. */
@@ -620,41 +627,87 @@ export async function redactForRouting(markdown: string): Promise<{ markdown: st
   return { markdown: safe, mappings };
 }
 
+/** A sync that keeps reading the settings again must not keep a send waiting for ever. */
+const MOST_SCANS_FOR_SETTINGS = 5;
+
+/**
+ * The text as it may leave the device. When the settings are read again during a scan, that scan is
+ * thrown away, whatever it says, and a complete one is made with the settings that were captured.
+ */
 async function redactTextForSend(markdown: string, privacy: SendPrivacySnapshot, reportFailure = true) {
-  privacy.assertCurrent();
-  if (!privacy.enabled) return { markdown, mappings: [] as PIIMapping[], excludedOriginals: new Set<string>(), detected: [] as { type: PIIMatch["type"]; original: string; id: string }[] };
   try {
-    const { safeMarkdown, restore } = protectEmbedRefsFromPII(markdown);
-    const excludedOriginals = await getExcludedOriginalsForCurrentSend(safeMarkdown, privacy.options, privacy.scanContext);
-    // A basic-only fallback cannot rediscover an excluded semantic span. Known
-    // mappings still have its exact original, so preserve that explicit choice
-    // before the history rewrite without depending on another model scan.
-    for (const mapping of privacy.mappings) {
-      if (privacy.options.excludedIds?.has(modelPIIMatchId(mapping.type as PIIMatch["type"], mapping.original))) {
-        excludedOriginals.add(mapping.original);
+    for (let scans = 1; ; scans += 1) {
+      while (privacy.settingsBeingRead()) await privacy.untilSettingsRead();
+      const reads = privacySettingsReads();
+      const readAgain = () => privacy.supported && privacySettingsReads() !== reads;
+      const mayScanAgain = scans < MOST_SCANS_FOR_SETTINGS && !privacy.scanContext.supersedable;
+      try {
+        const result = await scanTextForSend(markdown, privacy);
+        if (!readAgain()) return { ...result, reads };
+        if (!mayScanAgain) throw new PrivacySendContextChangedError();
+      } catch (error) {
+        if (!readAgain() || !mayScanAgain) throw error;
       }
+      // The scan context keeps "model off" from a call made while the settings were read.
+      privacy.scanContext = createWebPIIScanContext();
     }
-    privacy.assertCurrent();
-    const rewrite = rewriteKnownPIIPlaceholders(safeMarkdown, {
-      mappings: privacy.mappings,
-      excludedOriginals,
-    });
-    const detected = await detectPIIForWeb(rewrite.markdown, privacy.options, privacy.scanContext);
-    privacy.assertCurrent();
-    const matches = privacy.uniqueMatches(detected);
-    return {
-      markdown: restore(matches.length ? replacePIIWithPlaceholders(rewrite.markdown, matches) : rewrite.markdown),
-      mappings: mergePIIMappingsForStorage(rewrite.appliedMappings, createPIIMappingsForStorage(matches)),
-      excludedOriginals,
-      /** Values this scan found in the draft itself (not earlier-message rewrites), with the
-       *  detector's own id: the id the send excludes when the user keeps the value. */
-      detected: matches.map(({ type, match, id }) => ({ type, original: match, id })),
-    };
   } catch (error) {
     if (error instanceof PrivacySendContextChangedError) throw error;
     if (privacy.enhanced && reportFailure) failEnhancedPrivacyScan(privacy);
     throw error;
   }
+}
+
+type CheckedText = Awaited<ReturnType<typeof redactTextForSend>>;
+
+/** Whether this check was made with the settings as last read; one from before that is not used. */
+function checkIsFromLastReading(checked: CheckedText, privacy: SendPrivacySnapshot): boolean {
+  return !privacy.supported || checked.reads === privacySettingsReads();
+}
+
+/**
+ * Before a checked text leaves: when the settings were read again since its check, the complete check
+ * is made again. It must find the same values, otherwise the send stops and the draft stays.
+ */
+async function checkAgainAfterReading(text: string, checked: CheckedText, privacy: SendPrivacySnapshot): Promise<CheckedText> {
+  while (privacy.settingsBeingRead()) await privacy.untilSettingsRead();
+  privacy.assertCurrent();
+  if (checkIsFromLastReading(checked, privacy)) return checked;
+  const again = await redactTextForSend(text, privacy);
+  const found = (check: CheckedText) => JSON.stringify([check.detected, [...check.excludedOriginals].sort()]);
+  if (found(again) !== found(checked)) throw new PrivacySendContextChangedError();
+  return { ...checked, reads: again.reads };
+}
+
+async function scanTextForSend(markdown: string, privacy: SendPrivacySnapshot) {
+  privacy.assertCurrent();
+  if (!privacy.enabled) return { markdown, mappings: [] as PIIMapping[], excludedOriginals: new Set<string>(), detected: [] as { type: PIIMatch["type"]; original: string; id: string }[] };
+  const { safeMarkdown, restore } = protectEmbedRefsFromPII(markdown);
+  const excludedOriginals = await getExcludedOriginalsForCurrentSend(safeMarkdown, privacy.options, privacy.scanContext);
+  // A basic-only fallback cannot rediscover an excluded semantic span. Known
+  // mappings still have its exact original, so preserve that explicit choice
+  // before the history rewrite without depending on another model scan.
+  for (const mapping of privacy.mappings) {
+    if (privacy.options.excludedIds?.has(modelPIIMatchId(mapping.type as PIIMatch["type"], mapping.original))) {
+      excludedOriginals.add(mapping.original);
+    }
+  }
+  privacy.assertCurrent();
+  const rewrite = rewriteKnownPIIPlaceholders(safeMarkdown, {
+    mappings: privacy.mappings,
+    excludedOriginals,
+  });
+  const detected = await detectPIIForWeb(rewrite.markdown, privacy.options, privacy.scanContext);
+  privacy.assertCurrent();
+  const matches = privacy.uniqueMatches(detected);
+  return {
+    markdown: restore(matches.length ? replacePIIWithPlaceholders(rewrite.markdown, matches) : rewrite.markdown),
+    mappings: mergePIIMappingsForStorage(rewrite.appliedMappings, createPIIMappingsForStorage(matches)),
+    excludedOriginals,
+    /** Values this scan found in the draft itself (not earlier-message rewrites), with the
+     *  detector's own id: the id the send excludes when the user keeps the value. */
+    detected: matches.map(({ type, match, id }) => ({ type, original: match, id })),
+  };
 }
 
 /** Recording references include human text inside the protected embed JSON. */
@@ -1026,6 +1079,9 @@ export async function handleSend(
       setSubmittedEmbedContentRef(submittedEditorContent, attrs.uploadEmbedId as string, attrs.id);
     }
   }
+  // The fields of a recording are checked and stored one by one; such a send stops as before when
+  // the settings are read again after that, instead of waiting and using those checks.
+  const hasRecording = submittedEmbeds.some((node) => node.attrs?.type === "recording");
   let clearedEditorDoc: typeof submittedEditorDoc | null = null;
   let optimisticMessageDispatched = false;
   let optimisticMessage: Message | null = null;
@@ -1154,6 +1210,7 @@ export async function handleSend(
 
   const earlyScanInput = originalMarkdownForEarlyScan === null
     ? null : applyChatModelSendRouting(originalMarkdownForEarlyScan, selectedChatModel);
+  while (earlyScanInput !== null && privacyAtClick.settingsBeingRead()) await privacyAtClick.untilSettingsRead();
   const earlyScan = earlyScanInput === null ? null : (() => {
     // Use a separate scan budget and placeholder allocator. Only reuse the
     // result if the actual serialized/routed text is byte-for-byte identical.
@@ -1535,6 +1592,7 @@ export async function handleSend(
   recordSendPreparationPhase('recording_privacy_begin');
   const recordingPIIMappings = await guestDeadline.bound(redactRecordingFieldsForSend(submittedEditorContent, privacyAtClick), "recording_privacy_scan");
   recordSendPreparationPhase('recording_privacy_ready');
+  while (!hasRecording && privacyAtClick.settingsBeingRead()) await privacyAtClick.untilSettingsRead();
   privacyAtClick.assertCurrent();
 
   // OTel: embed registration span (image + audio embeds, includes dynamic imports)
@@ -1750,6 +1808,7 @@ export async function handleSend(
     throw recEmbedRegError;
   }
 
+  while (!hasRecording && privacyAtClick.settingsBeingRead()) await privacyAtClick.untilSettingsRead();
   privacyAtClick.assertCurrent();
 
   // NOTE: PDF embed registration is intentionally NOT done here.
@@ -1824,6 +1883,7 @@ export async function handleSend(
     recordSendPreparationPhase('message_urls_settled');
   }
 
+  while (!hasRecording && privacyAtClick.settingsBeingRead()) await privacyAtClick.untilSettingsRead();
   privacyAtClick.assertCurrent();
 
   // OTel: PII detection span
@@ -1841,20 +1901,23 @@ export async function handleSend(
   // - User-defined personal data entries (names, addresses, etc.) are also detected
   let piiMappingsForStorage: PIIMapping[] = recordingPIIMappings;
   let privacyExcludedOriginals = new Set<string>();
+  let checkedText: { text: string; result: CheckedText } | null = null;
   recordSendDebugStep("pii_detection_started", { currentChatId });
   try {
     // Supported web hosts retain one immutable policy through the send.
     const scanPrivacy = privacyAtClick.supported ? privacyAtClick : captureSendPrivacy(privacyAtClick.options.excludedIds ?? new Set(), undefined, options.knownPeopleStayVisible);
     const prepared = earlyScan && markdown === earlyScanInput
       ? await guestDeadline.bound(earlyScan, "privacy_scan") : undefined;
+    while (!hasRecording && scanPrivacy.settingsBeingRead()) await scanPrivacy.untilSettingsRead();
     scanPrivacy.assertCurrent();
     if (prepared && 'error' in prepared) {
       if (prepared.error instanceof PrivacySendContextChangedError) throw prepared.error;
       failEnhancedPrivacyScan(scanPrivacy);
     }
-    const redacted = prepared && 'result' in prepared
-      ? prepared.result : await guestDeadline.bound(redactTextForSend(markdown, scanPrivacy), "privacy_scan");
-    if (prepared) recordSendPreparationPhase('message_privacy_early_reused');
+    const usable = prepared && 'result' in prepared && checkIsFromLastReading(prepared.result, scanPrivacy) ? prepared.result : null;
+    const redacted = usable ?? await guestDeadline.bound(redactTextForSend(markdown, scanPrivacy), "privacy_scan");
+    if (scanPrivacy === privacyAtClick) checkedText = { text: markdown, result: redacted };
+    if (usable) recordSendPreparationPhase('message_privacy_early_reused');
     markdown = redacted.markdown;
     piiMappingsForStorage = mergePIIMappingsForStorage(recordingPIIMappings, redacted.mappings);
     privacyExcludedOriginals = redacted.excludedOriginals;
@@ -1867,6 +1930,12 @@ export async function handleSend(
     piiSpan.end();
     recordSendPreparationPhase('message_privacy_settled');
   }
+  /** Asked with no pause before the message leaves: is its check still from the last reading? */
+  const mustCheckAgain = () => !!checkedText && !hasRecording &&
+    (privacyAtClick.settingsBeingRead() || (get(personalDataStore.enhancementReady) && !checkIsFromLastReading(checkedText.result, privacyAtClick)));
+  const checkAgain = async () => {
+    if (checkedText) checkedText.result = await checkAgainAfterReading(checkedText.text, checkedText.result, privacyAtClick);
+  };
   recordSendDebugStep("pii_detection_complete", {
     currentChatId,
     piiMappingCount: piiMappingsForStorage.length,
@@ -1945,6 +2014,7 @@ export async function handleSend(
         vibrateMessageField();
         return;
       }
+      while (mustCheckAgain()) await checkAgain();
       privacyAtClick.assertCurrent();
       const anonymousResult = await anonymousChatStorage.sendTextMessage({
         markdown,
@@ -2151,6 +2221,7 @@ export async function handleSend(
       teamSenderName,
       optimisticMessage?.message_id,
     );
+    holdMessageInPreparation(messagePayload.message_id);
     noteChatMetadataTurn(chatIdToUse, "", messagePayload.message_id);
     registerPersonalPrivacyExclusions(messagePayload, privacyExcludedOriginals);
     messagePayload.hashed_user_id = teamAuthorHash;
@@ -2485,9 +2556,12 @@ export async function handleSend(
                   message_id: sibMsgId,
                   chat_id: sib.chat_id,
                 };
+                holdMessageInPreparation(sibMsgId);
                 await chatDB.saveMessage(sibMsgPayload);
                 console.debug(`[handleSend:Broadcast] Saved message copy to sibling sub-chat: ${sib.chat_id}`);
+                while (mustCheckAgain()) await checkAgain();
                 privacyAtClick.assertCurrent();
+                releaseMessageInPreparation(sibMsgId);
                 await chatSyncService.sendNewMessage(sibMsgPayload);
               }
             }
@@ -2759,7 +2833,9 @@ export async function handleSend(
 			messageId: messagePayload.message_id,
 		});
 		recordSendPreparationPhase('send_new_message_begin');
+		while (mustCheckAgain()) await checkAgain();
 		privacyAtClick.assertCurrent();
+		releaseMessageInPreparation(messagePayload.message_id);
 		await chatSyncService.sendNewMessage(
 			serverMessagePayload,
 			encryptedSuggestionToDelete,
@@ -2980,6 +3056,7 @@ export async function handleSend(
     // Synchronous snapshot/tracing preparation above can throw before the
     // pipeline's rollback block exists. Every acquired guard must be released.
     sendInProgress = false;
+    releaseAllMessagesInPreparation();
     sendChatClaims.releaseAll();
     activeSendDebugPhase = null;
     // Name the last step the pipeline reached so a send that ends without a

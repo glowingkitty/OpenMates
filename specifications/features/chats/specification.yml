@@ -296,6 +296,9 @@ assertions:
   type: invariant
   must: Stable chat, turn, message, job, and version identities make chat sync, pending completion delivery, recovery
     persistence, retries, and duplicate clients idempotent without creating duplicate terminal messages.
+    A question the server refuses only because its chat version moved on is sent once more by itself, with the
+    same message identity and the version the server names; if it is refused again it is marked as not sent and
+    goes out only when the person sends it again.
   depends_on:
   - models.ChatMessage.message_id
   - models.ChatPersistenceVersion

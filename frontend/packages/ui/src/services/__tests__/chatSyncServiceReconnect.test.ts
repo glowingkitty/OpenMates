@@ -90,7 +90,6 @@ const mocks = vi.hoisted(() => {
     aiTypingStore: {
       clearTypingForTurn: vi.fn(),
       clearTypingForChat: vi.fn(),
-      clearTypingForTurn: vi.fn(),
       clearTyping: vi.fn(),
     },
     aiTypingByChatStore: createReadable({}),
@@ -224,6 +223,7 @@ import { ChatSynchronizationService, canReuseEarlyEmptyConnectedAccounts, chatSy
 import { sendNewMessageImpl } from "../chatSyncServiceSenders";
 import { getTeam, TeamRequestCancelledError } from "../teamService";
 import { incognitoChatService } from "../incognitoChatService";
+import { holdMessageInPreparation, releaseMessageInPreparation } from "../messagesInPreparation";
 import type { Chat, Message } from "../../types/chat";
 import { awaitPersonalChatPredecessor, bindPersonalChatTurn, clearPersonalChatTurnBarriers, reservePersonalChatTurn } from "../personalChatTurnBarrier";
 import * as handlers from "../chatSyncServiceHandlersAI";
@@ -291,6 +291,32 @@ describe('uncertain queued snapshot during an outbound user send', () => {
     });
     return { sending, finish: () => finish(), signal: signal! };
   }
+
+  // contract-test: direct surface=gui.web assertions=chats.message.identity-idempotent,message-input.send.ownership
+  it('leaves a saved message alone while the composer still checks it and resends it afterwards', async () => {
+    const service = await readyService();
+    const resend = service as unknown as { retryPendingMessagesCore(): Promise<void> };
+    const db = mocks.chatDB as unknown as Record<string, unknown>;
+    db.decryptPendingMessageRetryRow = vi.fn(async (row: Message) => row);
+    db.updateMessageStatus = vi.fn(async () => undefined);
+    const empty = { rows: [], nextCursor: null, oversizedCount: 0 };
+    mocks.chatDB.getPendingMessageRetryPage.mockImplementation((async (kind: string) =>
+      kind === 'sending' ? { ...empty, rows: [message] } : empty) as never);
+    const send = vi.spyOn(service, 'sendNewMessage').mockResolvedValue(undefined);
+    try {
+      holdMessageInPreparation(message.message_id);
+      await resend.retryPendingMessagesCore();
+      expect(send).not.toHaveBeenCalled();
+      releaseMessageInPreparation(message.message_id);
+      await resend.retryPendingMessagesCore();
+      expect(send).toHaveBeenCalledOnce();
+    } finally {
+      releaseMessageInPreparation(message.message_id);
+      mocks.chatDB.getPendingMessageRetryPage.mockImplementation(async () => empty as never);
+      delete db.decryptPendingMessageRetryRow;
+      delete db.updateMessageStatus;
+    }
+  });
 
   // contract-test: supporting surface=gui.web assertions=chats.message.identity-idempotent,message-input.send.ownership
   it('coalesces ordinary and recovery calls through context ACK and permits same-ID replay on reconnect', async () => {
@@ -666,7 +692,7 @@ describe("Personal reconnect embed inventory", () => {
       callback(payload);
     };
     const open = mocks.webSocketService.addEventListener.mock.calls
-      .findLast(([event]) => event === "open")?.[1];
+      .filter(([event]) => event === "open").pop()?.[1];
     const capability = { capabilities: ["chat_startup_opened_v1"] };
     const connection = {};
     mocks.webSocketService.isConnected.mockReturnValue(true);
@@ -1173,7 +1199,7 @@ describe('cancellation preserves encrypted reply dependencies', () => {
     await vi.waitFor(() => expect(sendNewMessageImpl).toHaveBeenCalledOnce());
     const ack = () => handlers.handleAITaskCancelRequestedImpl(service, { task_id: taskId, status: 'revocation_sent' });
     const final = () => handlers.handleAIMessageUpdateImpl(service, {
-      chat_id: chatId, task_id: taskId, message_id: taskId, user_message_id: firstUserId,
+      type: 'ai_message_chunk', chat_id: chatId, task_id: taskId, message_id: taskId, user_message_id: firstUserId,
       is_final_chunk: true, interrupted_by_revocation: true, full_content_so_far: '', sequence: 1,
     });
     if (order === 'ack-first') { await ack(); final(); } else { final(); await ack(); }

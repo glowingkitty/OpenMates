@@ -1,4 +1,5 @@
 import { withoutDesignReference } from "./designSourceForTurn";
+import { isMessageInPreparation } from "./messagesInPreparation";
 import { clearApplicationPreviewSessions, handleApplicationPreviewStatusUpdate } from "./applicationPreviewService";
 import { OutboundMessageSends } from "./outboundMessageSends";
 // frontend/packages/ui/src/services/chatSyncService.ts
@@ -3846,6 +3847,8 @@ export class ChatSynchronizationService extends EventTarget {
           }
           for (const raw of page.rows) {
             if (raw.role !== "user" || seen.has(raw.message_id)) continue;
+            // The composer is still checking this one and sends it itself.
+            if (isMessageInPreparation(raw.message_id)) continue;
             // Voice-call rows have a dedicated ciphertext-only outbox. Sending
             // one through sendNewMessage would start an unrelated AI turn.
             if ((raw as Message & { call_persistence_v1?: unknown }).call_persistence_v1) continue;

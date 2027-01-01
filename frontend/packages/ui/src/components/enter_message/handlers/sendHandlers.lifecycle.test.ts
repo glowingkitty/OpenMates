@@ -81,7 +81,15 @@ const mocks = vi.hoisted(() => {
     wrapTeamChatKey: vi.fn(async () => 'team-wrapped-key'),
     isTeamAIInvocation: vi.fn(() => false),
     cancelDraftSave: vi.fn(),
-    enhancement: { ready: true },
+    enhancement: (() => {
+      let ready = true;
+      const listeners = new Set<(value: boolean) => void>();
+      return {
+        get ready() { return ready; },
+        set ready(value: boolean) { ready = value; listeners.forEach((run) => run(value)); },
+        subscribe(run: (value: boolean) => void) { run(ready); listeners.add(run); return () => { listeners.delete(run); }; },
+      };
+    })(),
     waitForEnhancementReady: vi.fn(async () => undefined),
     waitForPrivacyMutations: vi.fn(async () => true),
     hasPendingPrivacyMutations: vi.fn(() => false),
@@ -124,7 +132,7 @@ vi.mock('../../../stores/appSettingsMemoriesPermissionStore', () => ({ appSettin
 vi.mock('../../../stores/editMessageStore', () => ({ editMessageStore: { subscribe(run: (state: unknown) => void) { run(mocks.editState.current); return () => undefined; } }, cancelEdit: vi.fn() }));
 vi.mock('../../../stores/incognitoModeStore', () => ({ incognitoMode: { get: vi.fn(() => false) } }));
 vi.mock('../../../stores/notificationStore', () => ({ notificationStore: { error: mocks.notifyError, addNotificationWithOptions: mocks.notify, updateNotification: mocks.updateNotification, cancelAutoDismiss: mocks.cancelNotificationAutoDismiss, removeNotification: mocks.removeNotification } }));
-vi.mock('../../../stores/personalDataStore', () => ({ personalDataStore: { settings: mocks.store(mocks.privacySettings), enhancementReady: { subscribe(run: (ready: boolean) => void) { run(mocks.enhancement.ready); return () => undefined; } }, waitForEnhancementReady: mocks.waitForEnhancementReady, waitForPrivacyMutations: mocks.waitForPrivacyMutations, hasPendingPrivacyMutations: mocks.hasPendingPrivacyMutations, enabledEntries: mocks.store([]) } }));
+vi.mock('../../../stores/personalDataStore', () => ({ personalDataStore: { settings: mocks.store(mocks.privacySettings), enhancementReady: { subscribe: mocks.enhancement.subscribe }, waitForEnhancementReady: mocks.waitForEnhancementReady, waitForPrivacyMutations: mocks.waitForPrivacyMutations, hasPendingPrivacyMutations: mocks.hasPendingPrivacyMutations, enabledEntries: mocks.store([]) } }));
 vi.mock('../services/piiDetectionService', async (importOriginal) => ({
   ...await importOriginal<typeof import('../services/piiDetectionService')>(),
   detectPII: vi.fn(() => []), replacePIIWithPlaceholders: vi.fn(), createPIIMappingsForStorage: vi.fn(() => []),
@@ -704,7 +712,7 @@ describe('handleSend authenticated acceptance lifecycle', () => {
       mocks.editState.current = null;
       mocks.chatDB.getChat.mockResolvedValue(chat as never);
     }
-    const sent = mocks.chatSyncService.sendNewMessage.mock.calls.at(-1) as unknown[];
+    const sent = mocks.chatSyncService.sendNewMessage.mock.lastCall as unknown[];
     expect((sent[0] as { starts_chat_over?: boolean }).starts_chat_over).toBe(startsOver);
   });
 
@@ -1147,6 +1155,87 @@ describe('on-device send privacy preparation', () => {
     }
     expect(await pending).toBe(true);
     expect(mocks.scanGate).toHaveBeenCalledTimes(1);
+  });
+
+  describe('while the first sync after a reload reads the privacy settings again', () => {
+    beforeEach(() => {
+      mocks.webPIIEnabled.mockReturnValue(true);
+      mocks.webPIISupported.mockReturnValue(true);
+      mocks.privacySettings.masterEnabled = true;
+      mocks.chatSyncService.sendNewMessage.mockResolvedValue(undefined);
+      mocks.chatDB.getMessage.mockResolvedValue(null);
+      mocks.notifyError.mockClear();
+    });
+    afterEach(() => {
+      mocks.privacySettings.masterEnabled = false;
+      mocks.enhancement.ready = true;
+      mocks.chatDB.saveMessage.mockReset();
+      mocks.chatDB.saveMessage.mockResolvedValue(undefined);
+      mocks.scanGate.mockReset();
+    });
+
+    // contract-test: direct surface=gui.web assertions=message-input.send.ownership,pii.web.local-bounded-inference
+    it('sends the message once when the reading falls into the check, also when Send is pressed again', async () => {
+      mocks.scanGate.mockImplementationOnce(async () => { mocks.enhancement.ready = false; });
+      const { editor } = makeEditor(false);
+      const sent = handleSend(editor, vi.fn(), vi.fn(), 'chat-auth');
+      await vi.waitFor(() => expect(mocks.enhancement.ready).toBe(false));
+      await handleSend(editor, vi.fn(), vi.fn(), 'chat-auth');
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(mocks.chatSyncService.sendNewMessage).not.toHaveBeenCalled();
+      mocks.enhancement.ready = true;
+      expect(await sent).toBe(true);
+      expect(mocks.chatSyncService.sendNewMessage).toHaveBeenCalledOnce();
+      expect(mocks.scanGate).toHaveBeenCalledTimes(2);
+      expect(mocks.notifyError).not.toHaveBeenCalled();
+      const message = mocks.chatSyncService.sendNewMessage.mock.calls[0][0] as { content: string };
+      expect(message.content).toBe('Send these attachments');
+    });
+
+    // contract-test: direct surface=gui.web assertions=message-input.send.ownership,pii.web.local-bounded-inference
+    it('checks the text again when the reading comes after the check', async () => {
+      mocks.chatDB.saveMessage.mockImplementationOnce(async () => {
+        mocks.enhancement.ready = false;
+        setTimeout(() => { mocks.enhancement.ready = true; }, 10);
+      });
+      // The resend after a reconnect must leave the saved message alone until the last check is done.
+      const { isMessageInPreparation } = await import('../../../services/messagesInPreparation');
+      const savedId = () => (mocks.chatDB.saveMessage.mock.calls as unknown as Array<[{ message_id: string }]>)[0]?.[0].message_id ?? '';
+      const heldDuringChecks: boolean[] = [];
+      mocks.scanGate.mockImplementation(async () => { heldDuringChecks.push(isMessageInPreparation(savedId())); });
+      let heldAtDispatch: boolean | null = null;
+      mocks.chatSyncService.sendNewMessage.mockImplementationOnce(async () => { heldAtDispatch = isMessageInPreparation(savedId()); });
+      const { editor } = makeEditor(false);
+      expect(await handleSend(editor, vi.fn(), vi.fn(), 'chat-auth')).toBe(true);
+      expect(heldDuringChecks).toEqual([false, true]);
+      expect(heldAtDispatch).toBe(false);
+      expect(mocks.scanGate).toHaveBeenCalledTimes(2);
+      expect(mocks.chatSyncService.sendNewMessage).toHaveBeenCalledOnce();
+    });
+
+    // contract-test: direct surface=gui.web assertions=pii.web.enhanced-default-and-opt-out,message-input.send.ownership
+    it('sends nothing and keeps the words when the settings really changed', async () => {
+      mocks.scanGate.mockImplementationOnce(async () => {
+        mocks.enhancement.ready = false;
+        setTimeout(() => { mocks.privacySettings.masterEnabled = false; mocks.enhancement.ready = true; }, 10);
+      });
+      const { editor, document } = makeEditor(false);
+      expect(await handleSend(editor, vi.fn(), vi.fn(), 'chat-auth')).toBe(false);
+      expect(mocks.chatSyncService.sendNewMessage).not.toHaveBeenCalled();
+      expect(JSON.stringify(document)).toContain('Send these attachments');
+      expect(mocks.notifyError).toHaveBeenCalledOnce();
+    });
+
+    // contract-test: direct surface=gui.web assertions=pii.web.local-bounded-inference,message-input.send.ownership
+    it('sends nothing when another account is signed in after the reading', async () => {
+      mocks.scanGate.mockImplementationOnce(async () => {
+        mocks.enhancement.ready = false;
+        setTimeout(() => { mocks.profileState.user_id = 'bob-id'; mocks.enhancement.ready = true; }, 10);
+      });
+      const { editor } = makeEditor(false);
+      expect(await handleSend(editor, vi.fn(), vi.fn(), 'chat-auth')).toBe(false);
+      expect(mocks.chatSyncService.sendNewMessage).not.toHaveBeenCalled();
+    });
   });
 
   // contract-test: supporting surface=gui.web assertions=pii.composer.known-people-not-private

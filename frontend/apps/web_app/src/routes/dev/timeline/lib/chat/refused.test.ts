@@ -133,3 +133,15 @@ it('a question that only waits for the connection was not refused, nor one that 
 	expect(wasRefused('question')).toBe(false);
 	stop();
 });
+
+it('a check the app repeats by itself says nothing; refused again, the question says it was not sent', async () => {
+	hideTechnical();
+	refuseCheck();
+	layAside('sending');
+	expect(wasRefused('question')).toBe(false);
+	refuseCheck();
+	layAside('failed');
+	expect(wasRefused('question')).toBe(true);
+	await sendAgain('question');
+	expect(h.status).toHaveBeenCalledExactlyOnceWith('question', 'waiting_for_internet');
+});

@@ -87,7 +87,8 @@ webSocketService.on('error', (payload: unknown) => {
 
 chatSyncService.addEventListener('messageStatusChanged', (e: Event) => {
 	const { chatId, messageId, status } = (e as CustomEvent<{ chatId?: string; messageId?: string; status?: string }>).detail ?? {};
-	if (status !== 'waiting_for_internet' || !chatId || !messageId || Date.now() - checkRefusedAt > LAID_ASIDE_MS) return;
+	// 'failed': the app sent it once more by itself and it was refused again; only the person sends it now.
+	if ((status !== 'waiting_for_internet' && status !== 'failed') || !chatId || !messageId || Date.now() - checkRefusedAt > LAID_ASIDE_MS) return;
 	checkRefusedAt = 0;
 	refusedNow(messageId, chatId);
 });

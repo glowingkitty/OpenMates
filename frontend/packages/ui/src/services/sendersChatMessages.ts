@@ -80,6 +80,7 @@ import { getWorkspaceCacheIdentity } from "./workspaceQueryCache";
 import { getActiveTeamContextSnapshot } from "../stores/teamStore";
 import { activeChatStore } from "../stores/activeChatStore";
 import { ordinaryTeamPreflightStorageKey, retainOrReuseOrdinaryTeamPreflight } from "./ordinaryTeamPreflightRetry";
+import { endConflictedTurn, forgetVersionConflict, isVersionConflict, needsServerVersion, serverVersionForRetry } from "./conflictedTurnRetry";
 import { PreflightRejectionError, isPreflightAcknowledgementTimeout, waitForPreflightAcknowledgement, recoverTimedOutAdmission, type AdmittedProjectFocus } from "./preflightAcknowledgement";
 import { observePersonalChatCanonicalVersion, awaitPersonalChatPredecessor, bindPersonalChatTurn, failPersonalChatTurn, reservePersonalChatTurn, admitPersonalChatTurn, hasRecoveryBoundPersonalChatMessage, markPersonalChatTurnLegacy, type PersonalChatTurn } from "./personalChatTurnBarrier";
 import { isDraftContextDispatchActive, reserveDraftContextDispatch } from "./draftContextDispatchBarrier";
@@ -469,6 +470,12 @@ async function clearPendingMessageJournal(chatId: string, messageId: string, fie
 			store.put(row);
 		};
 	});
+}
+
+/** Nothing of this turn is kept: the next attempt seals a new frame for the same message id. */
+async function clearTurnJournals(chatId: string, messageId: string): Promise<void> {
+	await Promise.all([MESSAGE_TURN_PREFLIGHT_FIELD, contextPhaseJournalField("routing"), contextPhaseJournalField("details")]
+		.map((field) => clearPendingMessageJournal(chatId, messageId, field)));
 }
 
 /** Compare and delete in one transaction, so a newer retry journal survives. */
@@ -1704,6 +1711,7 @@ async function dispatchFastPersonalTurn(input: {
 			// waiting for terminal persistence.
 			else admitPersonalChatTurn(personalTurn, Number(admission.expected_messages_v) + 1);
 			recordSendPreparationPhase('admission_ack');
+			forgetVersionConflict(message.message_id);
 			initialChatHistoryGate.acknowledge(message.chat_id, message.message_id, admission.turn_id as string, contextWorkspace);
 			if (project && ack.project_focus?.project_id === project.activation.project_id
 				&& ack.project_focus.focus_id === project.activation.focus_id) {
@@ -1729,13 +1737,22 @@ async function dispatchFastPersonalTurn(input: {
 					|| !isDraftContextDispatchActive(message.chat_id, admission.turn_id as string),
 			});
 		}, async (error) => {
+			const sameAccount = () => contextWorkspace !== null
+				&& getWorkspaceCacheIdentity() === contextWorkspace
+				&& get(authStore).isAuthenticated
+				&& getActiveTeamContextSnapshot().epoch === contextTeam.epoch
+				&& !contextTeam.teamId && !chat.team_id;
 			cancel();
-			if (isPreflightAcknowledgementTimeout(error)) {
-				const stillOwned = () => contextWorkspace !== null
-					&& getWorkspaceCacheIdentity() === contextWorkspace
-					&& get(authStore).isAuthenticated
-					&& getActiveTeamContextSnapshot().epoch === contextTeam.epoch
-					&& !contextTeam.teamId && !chat.team_id && isContextAttemptCurrent();
+			if (isVersionConflict(error)) {
+				failPersonalChatTurn(personalTurn, error);
+				await endConflictedTurn(message.message_id, {
+					isCurrent: sameAccount,
+					dropFrame: () => clearTurnJournals(message.chat_id, message.message_id),
+					setStatus: (status) => updateMessageStatusForSendRetry(serviceInstance, message, status),
+					reconnect: () => webSocketService.forceReconnect("chat version changed before the question arrived"),
+				});
+			} else if (isPreflightAcknowledgementTimeout(error)) {
+				const stillOwned = () => sameAccount() && isContextAttemptCurrent();
 				await recoverTimedOutAdmission({
 					isCurrent: stillOwned,
 					persistWaiting: () => updateMessageStatusForSendRetry(serviceInstance, message, "waiting_for_internet"),
@@ -1931,6 +1948,9 @@ export async function sendNewMessageImpl(
 				predecessorVersion = await recoverCompletedRepliesBeforeSend(serviceInstance, message.chat_id);
 				chat = await chatDB.getChat(message.chat_id) ?? chat;
 				recordSendPreparationPhase('personal_reply_recovery_ready');
+			}
+			if (chat && !retainedJournal && needsServerVersion(message.message_id)) {
+				predecessorVersion = await serverVersionForRetry(chat);
 			}
 			// A retained frame binds created_at in its encrypted intent MAC. A retry
 			// after a long disconnect must preserve that exact timestamp and identity.
@@ -3530,11 +3550,7 @@ export async function sendNewMessageImpl(
 						chatId: message.chat_id, messageId: message.message_id, turnId: retainedTurnId,
 						settled: admissionCompleted, events: webSocketService,
 						end: async (outcome) => {
-							await Promise.all([
-								clearPendingMessageJournal(message.chat_id, message.message_id, MESSAGE_TURN_PREFLIGHT_FIELD),
-								clearPendingMessageJournal(message.chat_id, message.message_id, contextPhaseJournalField("routing")),
-								clearPendingMessageJournal(message.chat_id, message.message_id, contextPhaseJournalField("details")),
-							]);
+							await clearTurnJournals(message.chat_id, message.message_id);
 							await updateMessageStatusForSendRetry(serviceInstance, message, outcome === "finished" ? "synced" : "failed");
 						},
 					});
@@ -3594,6 +3610,7 @@ export async function sendNewMessageImpl(
 				return acknowledgement;
 			});
 			if (usesPersonalRecovery && preflightState === 'LEGACY') markPersonalChatTurnLegacy(personalTurn);
+			forgetVersionConflict(message.message_id);
 			initialChatHistoryGate.acknowledge(message.chat_id, message.message_id, turnId, sendWorkspaceIdentity);
 			payload.protocol_version = CHAT_RECOVERY_PROTOCOL_VERSION;
 			payload.preflight_id = preflight_id;
@@ -3606,6 +3623,16 @@ export async function sendNewMessageImpl(
 			if (isReceiptConnectionMismatch(error) && sendWorkspaceIdentity === getWorkspaceCacheIdentity()) {
 				await updateMessageStatusForSendRetry(serviceInstance, message, "waiting_for_internet");
 				webSocketService.forceReconnect("chat privacy receipt connection changed");
+			} else if (usesPersonalRecovery && isVersionConflict(error)) {
+				failPersonalChatTurn(personalTurn, error);
+				await endConflictedTurn(message.message_id, {
+					isCurrent: () => sendWorkspaceIdentity !== null && sendWorkspaceIdentity === getWorkspaceCacheIdentity(),
+					dropFrame: () => clearTurnJournals(message.chat_id, message.message_id),
+					setStatus: (status) => updateMessageStatusForSendRetry(serviceInstance, message, status),
+					reconnect: () => webSocketService.forceReconnect("chat version changed before the question arrived"),
+				});
+				// Not thrown on: the pending-message retry would put it back in line for good.
+				return;
 			} else if (isPreflightAcknowledgementTimeout(error)) {
 				await updateMessageStatusForSendRetry(serviceInstance, message, "waiting_for_internet");
 				webSocketService.forceReconnect("chat preflight acknowledgement timed out");

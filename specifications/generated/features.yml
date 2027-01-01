@@ -3466,6 +3466,7 @@ features:
       - frontend/apps/web_app/tests/storage-recovery-canonical-receipts.spec.ts
       - frontend/apps/web_app/tests/storage-recovery-replay.spec.ts
       - frontend/apps/web_app/tests/sub-chats-flow.spec.ts
+      - frontend/apps/web_app/tests/timeline/timeline-version-conflict.spec.ts
       - frontend/apps/web_app/tests/voice-call.spec.ts
       - frontend/apps/web_app/tests/voice-first-preflight-order.spec.ts
       - frontend/apps/web_app/tests/web-rust-core-chat.spec.ts
@@ -7084,7 +7085,7 @@ features:
       - backend/tests/test_streaming_transcript_correction.py
       - frontend/packages/ui/src/services/__tests__/audioRealtimeTranscription.test.ts
       - frontend/packages/ui/src/components/enter_message/handlers/sendHandlers.test.ts
-      unit_test_files: 51
+      unit_test_files: 52
     apple:
       status: failing
       source: tests
@@ -8609,12 +8610,12 @@ features:
       - frontend/apps/web_app/tests/upload-metadata-privacy.spec.ts
       - frontend/apps/web_app/tests/web-rust-core-composer.spec.ts
       key_unit_tests:
+      - frontend/packages/ui/src/components/enter_message/handlers/sendHandlers.lifecycle.test.ts
       - frontend/packages/ui/src/components/enter_message/services/__tests__/webPIIDetectionService.test.ts
       - frontend/packages/ui/src/components/enter_message/services/__tests__/webPIIMatches.test.ts
-      - frontend/packages/ui/src/components/enter_message/handlers/sendHandlers.lifecycle.test.ts
+      - frontend/packages/ui/src/components/enter_message/handlers/sendHandlers.settingsReload.test.ts
       - frontend/packages/ui/src/stores/__tests__/personalDataStore.test.ts
-      - frontend/packages/ui/src/components/enter_message/services/__tests__/embedContentRedaction.test.ts
-      unit_test_files: 29
+      unit_test_files: 30
     apple:
       status: partial
       source: tests
