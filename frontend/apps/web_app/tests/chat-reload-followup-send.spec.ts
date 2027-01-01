@@ -127,8 +127,13 @@ test('first send after several reloads and a refresh-token rotation is accepted 
     await page.waitForTimeout(4000); // playwright-determinism: allow (lets the server store the reply before the reload)
 
     for (let reload = 0; reload < 3; reload += 1) {
+      // The page's own /session call writes back the expiry it read when it began, so one
+      // that is still running would undo the expired access window set below.
+      const ownSessionCall = page.waitForResponse((response: any) =>
+        new URL(response.url()).pathname === '/v1/auth/session' && response.request().method() === 'POST', { timeout: 30000 });
       await page.reload({ waitUntil: 'commit' });
       await expect(page.getByTestId('tl-msg-assistant')).toHaveCount(1, { timeout: 30000 });
+      await ownSessionCall;
     }
 
     // Rotate the refresh token while this page's socket stays open on the old
