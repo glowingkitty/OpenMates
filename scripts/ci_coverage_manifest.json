@@ -842,6 +842,7 @@
         "timeline/timeline-found-pictures.spec.ts",
         "timeline/timeline-new-chat.spec.ts",
         "timeline/timeline-own-chats.spec.ts",
+        "timeline/timeline-plus-menu.spec.ts",
         "timeline/timeline-first-screen-iphone.spec.ts",
         "timeline/timeline-first-screen-tap.spec.ts",
         "timeline/timeline-visitor-iphone.spec.ts",
