@@ -691,8 +691,7 @@ async function tenSpokenQuestions({ page: first }: { page: Page }, testInfo: Tes
         const after = (mark: string) => marks[mark] === undefined ? null : marks[mark] - inputEnd;
         const engine = marks.voice_direct_answer_enqueued !== undefined;
         for (const [step, mark] of Object.entries(engine ? ENGINE_STEPS : ORDINARY_STEPS)) phase.question(name + step, after(mark));
-        if (engine) phase.question(name + 'main', result.substantiveMs);
-        else {
+        if (!engine) {
           const left = Object.keys(marks).find(mark => STEPPED_ASIDE.test(mark));
           if (left) phase.question(name + left.replace('voice_direct_', 'why_'), after(left));
           phase.question(name + 'main', await mainAnswerMs(page, await probeSnapshot(page), owner, result.substantiveMs, after('voice_tts_second_text'),

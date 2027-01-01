@@ -211,6 +211,8 @@ class WarmCallSpeech:
 
     async def _serve_engine(self, event: dict[str, Any]) -> None:
         """Run one existing function for the engine; a failure is answered with null, which means no."""
+        # The time marks of the speech this starts belong to the engine's turn.
+        turn_timeline.bind_turn(event["turn"], self.identity.user_id)
         value = None
         try:
             value = await getattr(self, f"_engine_{event['name']}")(event["turn"], **event["args"] or {})

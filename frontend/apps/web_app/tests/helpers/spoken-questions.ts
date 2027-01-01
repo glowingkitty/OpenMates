@@ -18,10 +18,13 @@ export const SPOKEN_QUESTIONS: { heard: RegExp; answer: RegExp }[] = [
   { heard: /mushroom/i, answer: /pasta|mushroom/i },
 ];
 // Server steps kept per call, at most nine values each: the receipt admits 192 in all.
-export const ENGINE_STEPS = { stt: 'voice_stt_final_ready', decided: 'voice_direct_decided', words: 'voice_direct_first_clause',
-  checked: 'voice_direct_first_clause_allowed', sound: 'voice_tts_first_byte' };
-export const ORDINARY_STEPS = { stt: 'voice_stt_final_ready', opening: 'voice_call_opening_enqueued', words: 'stream_first_chunk',
-  second: 'voice_tts_second_text', sound: 'voice_tts_first_byte' };
+// `quiet`: the pause was noticed. `stt`: the words are final. `admitted`: the browser has handed the question over.
+// `warm`: the voice connection was already open when the answer needed it; missing when it was not.
+// `text`: the first sentence goes to the voice service. `pcm`: its first sound is back on the server.
+export const ENGINE_STEPS = { stt: 'voice_stt_final_ready', admitted: 'voice_call_scope_admitted', warm: 'voice_tts_call_provider_warm_reused',
+  checked: 'voice_direct_first_clause_allowed', early: 'voice_direct_early_reused', text: 'voice_tts_first_text', pcm: 'voice_tts_first_provider_pcm' };
+export const ORDINARY_STEPS = { quiet: 'voice_local_endpoint', stt: 'voice_stt_final_ready', admitted: 'voice_call_scope_admitted',
+  opening: 'voice_call_opening_enqueued', text: 'voice_tts_first_text', pcm: 'voice_tts_first_provider_pcm' };
 
 /** Why the engine left a turn to the ordinary path. */
 export const STEPPED_ASIDE = /^voice_direct_(not_|other_|history_|too_late|dropped|never|track|unsaved|worker|first_clause_withheld)/;
