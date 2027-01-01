@@ -5764,8 +5764,35 @@ def _lock_stale_minutes(lock_type: str) -> int:
     return STALE_LOCK_MINUTES
 
 
+def _process_start(pid: int) -> str:
+    """Start time of a process; empty for one that has ended and only waits to be collected."""
+    state, *fields = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+    return "" if state in ("Z", "X") else fields[18]
+
+
+def _lock_holder() -> dict:
+    """This process, so that others can tell a landing at work from one that was killed."""
+    pid = os.getpid()
+    return {"pid": pid, "start": _process_start(pid), "pid_space": os.readlink("/proc/self/ns/pid")}
+
+
+def _lock_holder_is_gone(lock: dict) -> bool:
+    """True only when the noted process certainly ended; a lock without one just ages."""
+    holder = lock.get("holder")
+    if not holder:
+        return False
+    try:
+        if os.readlink("/proc/self/ns/pid") != holder["pid_space"]:
+            return False
+        return _process_start(int(holder["pid"])) != holder["start"]
+    except (FileNotFoundError, ProcessLookupError):
+        return True
+    except PermissionError:
+        return False
+
+
 def _is_lock_active(lock: dict, lock_type: str) -> bool:
-    if lock.get("status") != "IN_PROGRESS":
+    if lock.get("status") != "IN_PROGRESS" or _lock_holder_is_gone(lock):
         return False
     last_updated = lock.get("last_updated", "")
     return bool(last_updated and _minutes_since(last_updated) < _lock_stale_minutes(lock_type))
@@ -5791,8 +5818,14 @@ def _lock_type_short_name(lock_type: str) -> str:
     return lock_type
 
 
-def _acquire_session_lock(lock_type: str, session_id: str, *, commit_sha: str = "", phase: str = "") -> bool:
-    """Atomically acquire a shared session lock, or raise RuntimeError if active."""
+def _acquire_session_lock(
+    lock_type: str, session_id: str, *, commit_sha: str = "", phase: str = "", holder: dict | None = None
+) -> bool:
+    """Atomically acquire a shared session lock, or raise RuntimeError if active.
+
+    ``holder`` is given by a landing, which keeps the lock only while its process runs. A lock taken
+    by hand outlives the command that took it and has none.
+    """
     now = _now_iso()
 
     def mutate(data: dict) -> bool:
@@ -5809,6 +5842,8 @@ def _acquire_session_lock(lock_type: str, session_id: str, *, commit_sha: str = 
                     lock.pop("commit_sha", None)
                 if phase:
                     lock["phase"] = phase
+                if holder:
+                    lock["holder"] = holder
                 locks[lock_type] = lock
                 return False
             raise RuntimeError(_format_lock_block_message(lock_type, lock))
@@ -5827,6 +5862,8 @@ def _acquire_session_lock(lock_type: str, session_id: str, *, commit_sha: str = 
             locks[lock_type]["commit_sha"] = commit_sha
         if phase:
             locks[lock_type]["phase"] = phase
+        if holder:
+            locks[lock_type]["holder"] = holder
         return True
 
     return _mutate_sessions(mutate)
@@ -11167,10 +11204,11 @@ def _wait_and_acquire_session_lock(
     deadline = time.time() + max(0, timeout)
     last_report = 0.0
     last_error = ""
+    holder = {"holder": _lock_holder()} if lock_type == "vercel_deploy" else {}
 
     while True:
         try:
-            return _acquire_session_lock(lock_type, session_id, commit_sha=commit_sha, phase=phase)
+            return _acquire_session_lock(lock_type, session_id, commit_sha=commit_sha, phase=phase, **holder)
         except RuntimeError as exc:
             last_error = str(exc)
             if heartbeat:
