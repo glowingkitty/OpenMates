@@ -19,10 +19,15 @@ use crate::words::{same_words, spoken_words};
 
 /// Words must stand still this long before a model starts on them.
 const SETTLE: Duration = Duration::from_millis(80);
+/// After a confirmed pause the last words arrive in one burst.
+const QUIET_SETTLE: Duration = Duration::from_millis(15);
 /// Early answers running at the same time; older ones are dropped first.
 const MAX_RUNNING: usize = 2;
 /// Early answers per turn, a bound on model cost for long speech.
 const MAX_EARLY: usize = 12;
+/// More early answers allowed after a confirmed pause, so that a long question
+/// that used up the bound still gets one on its last words.
+const QUIET_EARLY: usize = 3;
 /// Early answers need at least this many words.
 const MIN_EARLY_WORDS: usize = 2;
 /// Finished questions whose answers may still be streaming. Speaking over an
@@ -78,6 +83,7 @@ struct Turn {
     context: Context,
     latest: String,
     settle_at: Option<Instant>,
+    quiet: bool,
     early_count: usize,
     attempts: Vec<Attempt>,
 }
@@ -186,13 +192,15 @@ impl Session {
                     }
                 }
             }
-            Request::Partial { turn, text } => {
-                if let Some(current) = self
-                    .listen_to(&turn)
-                    .filter(|current| current.latest != text)
-                {
-                    current.latest = text;
-                    current.settle_at = Some(Instant::now() + SETTLE);
+            Request::Partial { turn, text, quiet } => {
+                if let Some(current) = self.listen_to(&turn) {
+                    let fresh = current.latest != text || (quiet && !current.quiet);
+                    current.quiet = quiet;
+                    if fresh {
+                        current.latest = text;
+                        let settle = if quiet { QUIET_SETTLE } else { SETTLE };
+                        current.settle_at = Some(Instant::now() + settle);
+                    }
                 }
             }
             Request::Final { turn, text } => self.finish_words(&turn, text),
@@ -222,6 +230,7 @@ impl Session {
                 context,
                 latest: String::new(),
                 settle_at: None,
+                quiet: false,
                 early_count: 0,
                 attempts: Vec::new(),
             });
@@ -256,7 +265,8 @@ impl Session {
             return;
         };
         turn.settle_at = None;
-        if turn.early_count >= MAX_EARLY
+        let bound = MAX_EARLY + if turn.quiet { QUIET_EARLY } else { 0 };
+        if turn.early_count >= bound
             || spoken_words(&turn.latest).len() < MIN_EARLY_WORDS
             || turn
                 .attempts

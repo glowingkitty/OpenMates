@@ -62,6 +62,9 @@ pub(crate) enum Input {
     Heard {
         turn: String,
         text: String,
+        /// The microphone confirmed a pause: these may be the last words.
+        #[serde(default)]
+        quiet: bool,
     },
     /// The exact finished words.
     Finished {

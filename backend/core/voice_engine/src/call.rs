@@ -174,7 +174,7 @@ impl Call {
                 self.give(&turn, Step::Drop);
             }
             Input::Heard { .. } | Input::Finished { .. } if ending => {}
-            Input::Heard { turn, text } => self.words(turn, Step::Heard(text)),
+            Input::Heard { turn, text, quiet } => self.words(turn, Step::Heard(text, quiet)),
             Input::Finished { turn, text } => self.words(turn, Step::Finished(text)),
             Input::Open { .. } | Input::Hangup => return Err(broken("the call is already open")),
         }

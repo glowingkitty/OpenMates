@@ -861,7 +861,8 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
             drop = (drop or turn.assistant_active or turn.interrupted or turn.continues_from is not None
                     or is_prerecorded_clip_echo(turn.text, turn.clip_text))
             warm_speech.tell_engine("drop" if drop else "finished" if final else "heard", turn=turn.message_id,
-                                    **({} if drop else {"text": turn.text}))
+                                    **({} if drop else {"text": turn.text}),
+                                    **({"quiet": True} if verified_quiet_frame is not None and not drop and not final else {}))
 
     def discard_opening(turn: _SpeechTurn) -> None:
         draft = opening_drafts.pop(turn.message_id, None)
@@ -1089,6 +1090,16 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                 turn.relation.cancel()
             turn.relation = asyncio.create_task(_continues(text, turn.previous[1], websocket))
             turn.relation.add_done_callback(lambda task: task.cancelled() or task.exception())
+
+    def recheck_completion(turn: _SpeechTurn) -> None:
+        """Ask about the new words at once: the running check can only answer for the old ones."""
+        text = turn.text.strip()
+        remaining = COMPLETION_CHECK_DEADLINE_SECONDS - (time.monotonic() - turn.completion_started)
+        if (turn.completion is None or remaining < COMPLETION_RECHECK_MIN_BUDGET_SECONDS
+                or not _material_change(turn.completion_text, text)):
+            return
+        turn.completion.cancel()
+        start_completion(turn, text, remaining)
 
     def schedule_endpoint(turn: _SpeechTurn, now: float, *, local: bool, drained: bool = False) -> None:
         if local and (turn.deadline is not None or turn.submit_on_silence):
@@ -1560,6 +1571,8 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                                 await offer_likely_end(current)
                         local_endpoint_bytes = audio.queued_bytes
                         verified_quiet_frame = audio.queued_frames
+                        if current is not None:
+                            tell_engine(current)
                 elif kind == "assistant_state":
                     speaking, generating = event.get("speaking"), event.get("generating", False)
                     text, identity = event.get("text", ""), event.get("assistant_message_id")
@@ -1664,7 +1677,9 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                             # Late delta after turn.end: keep the check in flight;
                             # the verdict is reconciled against the new text.
                             current.submit_on_silence = False
+                            recheck = fast_voice
                         else:
+                            recheck = False
                             invalidate_completion(current)
                         separator = " " if (current.separate_next_delta and current.text
                             and not current.text[-1].isspace() and not delta[0].isspace()) else ""
@@ -1687,6 +1702,8 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                             await barge_in(current)
                             tell_engine(current)
                             await classify_latest(current)
+                        if recheck:
+                            recheck_completion(current)
                 elif kind == "transcription.text.revision" and fast_voice:
                     # A revision covers the whole utterance. After a split its start is already
                     # published, so the words stay as they were heard.

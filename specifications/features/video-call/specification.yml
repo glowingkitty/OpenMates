@@ -410,7 +410,10 @@ assertions:
     and the engine's claim on a turn exclude each other, so only one voice speaks.
     One engine process per call holds the prompt, the complete authorized history and open model connections
     in memory only. It may start the ordinary answer model on unfinished words and discards that text when
-    the final words differ in meaning. Words shaped like an address, phone or account number are never sent
+    the final words differ in meaning. When the microphone confirms a pause, the engine is told so and prepares
+    the answer and the Mate for the last words at once, also after a long question. A pause alone never causes
+    speech. Words that arrive while the check whether the person is done still runs start that same check again
+    for the new words immediately, within its one time limit; the outdated check decides nothing. Words shaped like an address, phone or account number are never sent
     to it early; such a turn takes the ordinary path, where the device replaces private details first.
     Jev decides on the exact final text whether the question is simple and needs no tools, current facts,
     personal data, Focus, preview or stronger model. The first clause is spoken only after the admission of

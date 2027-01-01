@@ -576,6 +576,37 @@ async def test_only_the_drained_verified_window_skips_trailing_text_grace(runtim
         assert not runtime.issued
 
 
+# contract-test: supporting surface=gui.web assertions=video-call.audio.complete-turn-admission,video-call.chat.fast-voice-handoff
+@pytest.mark.parametrize("verdict", ["complete", "incomplete"])
+async def test_last_words_are_checked_at_once_instead_of_after_the_outdated_check(runtime, monkeypatch, verdict):
+    monkeypatch.setattr(route, "fast_voice_model", lambda: "inception/mercury-3")
+    monkeypatch.setattr(route, "STILL_THINKING_SILENCE_SECONDS", 10)
+    checked, outdated = [], asyncio.Event()
+
+    async def complete(text, _socket, *_args, **_options):
+        checked.append(text)
+        if text == "How far is":
+            outdated.set()
+            await asyncio.Event().wait()
+        return verdict
+
+    monkeypatch.setattr(route, "_complete", complete)
+    socket, provider, _ = await runtime.start()
+    provider.push("turn.start")
+    provider.push("transcription.text.delta", text="How far is")
+    provider.push("turn.end")
+    await asyncio.wait_for(outdated.wait(), 1)
+    provider.push("transcription.text.delta", text=" the moon?")
+    if verdict == "complete":
+        await socket.until(lambda _: socket.finals())
+        assert [event["text"] for event in socket.finals()] == ["How far is the moon?"]
+    else:
+        # The new words still decide whether the person is done.
+        await socket.event("transcript.pending")
+        assert not socket.finals() and not runtime.issued
+    assert checked == ["How far is", "How far is the moon?"]
+
+
 # contract-test: supporting surface=gui.web assertions=video-call.audio.complete-turn-admission
 async def test_resumed_microphone_revokes_a_drained_window_before_semantic_confirmation(runtime, monkeypatch):
     checking, finished = asyncio.Event(), asyncio.Event()

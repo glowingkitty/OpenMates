@@ -317,6 +317,39 @@ async fn prepares_on_unfinished_words_and_stays_silent_until_admission() {
     assert!(call.verdict().await);
 }
 
+/// Every further word uses up one early answer; the pause allows one more.
+#[tokio::test]
+async fn a_confirmed_pause_prepares_the_last_words_of_a_long_question() {
+    let mut call = start().await;
+    let mut words = String::from("Tell me");
+    call.send(json!({"op": "heard", "turn": TURN, "text": words}))
+        .await;
+    assert!(
+        call.serve(|event| event["name"] == "voice_direct_speculated")
+            .await
+            .is_some()
+    );
+    for number in 0..16 {
+        words.push_str(&format!(" word{number}"));
+        call.send(json!({"op": "heard", "turn": TURN, "text": words}))
+            .await;
+        sleep(Duration::from_millis(110)).await;
+    }
+    let prepared = |call: &Call, words: &str| {
+        let asked = call.asked.lock().expect("no test panicked");
+        asked.iter().filter(|(_, asked)| asked == words).count()
+    };
+    assert_eq!(prepared(&call, &words), 0, "the bound holds while speaking");
+    call.send(json!({"op": "heard", "turn": TURN, "text": words, "quiet": true}))
+        .await;
+    sleep(Duration::from_millis(200)).await;
+    assert_eq!(prepared(&call, &words), 1);
+    call.say(TURN, &words).await;
+    assert!(call.serve(|event| event["ev"] == "verdict").await.is_none());
+    assert!(call.heard_nothing(), "a pause alone never causes speech");
+    assert_eq!(prepared(&call, &words), 1, "the early answer is reused");
+}
+
 #[tokio::test]
 async fn an_answer_for_another_chat_is_never_used_here() {
     let mut call = start().await;

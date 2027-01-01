@@ -39,6 +39,8 @@ const ADMISSION: Duration = Duration::from_secs(10);
 /// Early guesses of the Mate and language per turn, and the words they need.
 const MAX_GUESSES: usize = 4;
 const MIN_GUESS_WORDS: usize = 3;
+/// More guesses after a confirmed pause: the last words can change the Mate.
+const QUIET_GUESSES: usize = 2;
 
 /// What all turns of the call share.
 pub(crate) struct Shared {
@@ -55,7 +57,8 @@ pub(crate) struct Shared {
 
 /// Input of one turn.
 pub(crate) enum Step {
-    Heard(String),
+    /// Unfinished words, and whether the microphone confirmed a pause.
+    Heard(String, bool),
     Finished(String),
     Admitted(Box<Admission>),
     Saved(bool),
@@ -99,6 +102,7 @@ pub(crate) struct Turn {
     inbox: mpsc::UnboundedSender<Step>,
     stage: Stage,
     text: String,
+    quiet: bool,
     finished: bool,
     history: Option<History>,
     reloaded: bool,
@@ -140,6 +144,7 @@ impl Turn {
             inbox,
             stage: Stage::Preparing,
             text: String::new(),
+            quiet: false,
             finished: false,
             history: None,
             reloaded: false,
@@ -222,7 +227,7 @@ impl Turn {
             Step::Saved(false) => self.unsaved(),
             Step::Begun(begun) => self.begun(begun),
             _ if self.stage != Stage::Preparing => {}
-            Step::Heard(text) => self.heard(text),
+            Step::Heard(text, quiet) => self.heard(text, quiet),
             Step::Finished(text) => self.finish(text),
             Step::History(history) => self.loaded(history),
             Step::Guessed(guess) => self.guessed(guess),
@@ -247,7 +252,7 @@ impl Turn {
         }
     }
 
-    fn heard(&mut self, text: String) {
+    fn heard(&mut self, text: String, quiet: bool) {
         if private_shape(&text) {
             return self.leave("voice_direct_private_shape");
         }
@@ -255,6 +260,7 @@ impl Turn {
             return;
         }
         self.text = text;
+        self.quiet = quiet;
         self.prepare();
     }
 
@@ -309,9 +315,11 @@ impl Turn {
             }
             return;
         }
-        self.request(Request::Partial { turn, text });
+        let quiet = self.quiet;
+        self.request(Request::Partial { turn, text, quiet });
+        let guesses = MAX_GUESSES + if quiet { QUIET_GUESSES } else { 0 };
         if !self.guessing
-            && self.guesses < MAX_GUESSES
+            && self.guesses < guesses
             && self.guessed_words != self.text
             && spoken_words(&self.text).len() >= MIN_GUESS_WORDS
         {
@@ -356,6 +364,10 @@ impl Turn {
         // The admitted turn has its own decision, which replaces this guess.
         if self.decision.is_none() && self.revoice(&guess) {
             self.mark("voice_direct_mate_prepared");
+        }
+        // Words that came meanwhile may be the last ones and need their own guess.
+        if self.quiet && !self.finished && self.decision.is_none() {
+            self.prepare();
         }
     }
 

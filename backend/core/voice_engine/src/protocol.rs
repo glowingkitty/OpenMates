@@ -80,8 +80,12 @@ pub(crate) enum Request {
     },
     /// Set the context for a turn before or while words arrive.
     Context { turn: String, context: Context },
-    /// Unfinished words of a turn.
-    Partial { turn: String, text: String },
+    /// Unfinished words of a turn; `quiet` after the microphone confirmed a pause.
+    Partial {
+        turn: String,
+        text: String,
+        quiet: bool,
+    },
     /// Exact finished words of a turn. Its answer is streamed from here on.
     Final { turn: String, text: String },
     /// Drop everything of a turn.
