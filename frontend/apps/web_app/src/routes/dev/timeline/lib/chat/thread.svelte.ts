@@ -35,6 +35,8 @@ export interface ThreadMessage {
 	streaming: boolean;
 	/** The model thought before answering. */
 	thinking: boolean;
+	/** The model that wrote the answer, as the answer itself names it; never guessed. */
+	model?: string;
 	/** What the check hid in a question, and the stand-ins the AI got instead. Only for drawing: `content` keeps the stand-ins. */
 	pii_mappings?: Message['pii_mappings'];
 }
@@ -124,6 +126,7 @@ function toThread(m: Message): ThreadMessage | null {
 		answerTo: m.user_message_id ?? questionOf.get(m.message_id),
 		streaming: m.status === 'streaming',
 		thinking: m.has_thinking === true || !!m.thinking_content,
+		model: m.model_name || undefined,
 		pii_mappings: m.pii_mappings
 	};
 }
@@ -366,7 +369,8 @@ function listen(chatId: string, gen: number): () => void {
 					createdAt: at >= 0 ? thread.messages[at].createdAt : Date.now() / 1000,
 					answerTo: questionOf.get(d.message_id),
 					streaming: !final,
-					thinking: at >= 0 && thread.messages[at].thinking
+					thinking: at >= 0 && thread.messages[at].thinking,
+					model: typeof d.model_name === 'string' && d.model_name ? d.model_name : at >= 0 ? thread.messages[at].model : undefined
 				};
 				if (at >= 0) thread.messages[at] = next;
 				else thread.messages = [...thread.messages, next];

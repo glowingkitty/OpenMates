@@ -744,7 +744,7 @@ specifications:
     version: 5
     status: draft
     path: features/chat-processing-feedback
-    fingerprint: 86d9ddb432c5dae603bd5a7f5e3ea69d242c8f005b4619a2c2ec91b235184a0d
+    fingerprint: c7e978853f1252abddcc35fe575f5c3be47ce2aed055ff987bee5e7d6b5d14e8
     required_applies_to:
     - gui.web
     - gui.apple
@@ -10784,7 +10784,7 @@ assertions:
     specification: feature.chat-processing-feedback@5
     specification_id: feature.chat-processing-feedback
     type: behavior
-    fingerprint: 08256a58c9f2c5e39d1ca0322f4806c45ffda1ebee95d452e20edbc1edc3d9b4
+    fingerprint: f5f8fefd2341a6871d5ffabfe634584efb1c8b39a936774832b1e57ac07be10f
     required_applies_to:
     - gui.web
     - gui.apple

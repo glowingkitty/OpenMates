@@ -41,6 +41,8 @@ export interface FinishedChat {
 	hidden?: { placeholder: string; original: string; type: string }[];
 	/** Empty: the question is still without an answer (such a chat cannot have results). */
 	answer: string;
+	/** The model the answer names, stored encrypted beside it; without one the answer names none. */
+	model?: string;
 	/** Messages between the question and the answer, oldest first, for a chat longer than one page. */
 	between?: { role: 'user' | 'assistant'; content: string }[];
 	/** This many messages share each second (default 1), so that a page can end between equal times. */
@@ -104,7 +106,8 @@ const { readFileSync } = require('node:fs');
 				created_at: chat.at - Math.floor((history.length - 1 - i) / (chat.perSecond || 1)),
 				encrypted_content: await encrypt(m.content, chatKey),
 				encrypted_sender_name: await encrypt(m.role === 'user' ? 'You' : 'Assistant', chatKey),
-				encrypted_category: await encrypt(chat.category, chatKey)
+				encrypted_category: await encrypt(chat.category, chatKey),
+				...(chat.model && m.role === 'assistant' ? { encrypted_model_name: await encrypt(chat.model, chatKey) } : {})
 			}))), ...await Promise.all(events.map(async (event, i) => ({
 				message_id: randomUUID(), role: 'system', created_at: chat.at + 1 + i,
 				encrypted_content: await encrypt(event, chatKey)

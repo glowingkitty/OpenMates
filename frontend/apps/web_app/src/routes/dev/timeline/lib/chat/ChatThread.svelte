@@ -16,6 +16,7 @@
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
 	import { embedStore, ReadOnlyMessage, text } from '@repo/ui';
+	import { getModelDisplayName } from '@openmates/ui/src/utils/modelDisplayName';
 	import Glyph from '../core/Glyph.svelte';
 	import type { CardPicture, DonePoint, TimelineCard } from '../core/types';
 	import { cardName, holdGlide, landed, openChatOf } from '../core/nav.svelte';
@@ -768,6 +769,7 @@
 								<Glyph name="gl" size={16} width={2} />{source.name}
 							</a>
 						{/if}
+						{#if m.model && !m.streaming}<p class="sk by" data-testid="tl-msg-model">{getModelDisplayName(m.model)}</p>{/if}
 						{#if m.id === newestAnswer?.id && !busy && !asking}<MessageActions message={m} />{/if}
 					</div>
 				{/if}
@@ -1080,6 +1082,10 @@
 		color: var(--mut);
 		font-size: 14px;
 		margin: 0;
+	}
+	.by {
+		font-size: 13px;
+		overflow-wrap: anywhere;
 	}
 	.steps {
 		min-height: 40px;

@@ -82,7 +82,7 @@ const SENTENCES = [BEGINNING, ...Array.from({ length: 16 }, (_, i) => `Bed ${i +
 
 const at = Math.floor(Date.now() / 1000) - 900;
 const GARDEN: FinishedChat = {
-	id: randomUUID(), title: 'A garden from nothing', question: 'We have a new garden. What first?', icon: 'leaf', category: 'general_knowledge', answer: SENTENCES, at: at + 120, embeds: [],
+	id: randomUUID(), model: 'Claude Haiku 5.5', title: 'A garden from nothing', question: 'We have a new garden. What first?', icon: 'leaf', category: 'general_knowledge', answer: SENTENCES, at: at + 120, embeds: [],
 	between: Array.from({ length: 12 }, (_, i) => ({ role: i % 2 ? ('user' as const) : ('assistant' as const), content: i % 2 ? `And what about bed ${i}?` : `Bed ${i + 1} can wait until spring. Cover it with leaves for now.` }))
 };
 const CHATS: FinishedChat[] = [
@@ -91,7 +91,7 @@ const CHATS: FinishedChat[] = [
 		events: [{ type: 'focus_mode_deactivated', focus_id: 'health-example', app_id: 'health' }]
 	},
 	{ id: randomUUID(), title: 'Week plan for six rooms', question: 'Who does what in which room this week?', icon: 'calendar', category: 'maker_prototyping', answer: WIDE, at: at - 60, embeds: [] },
-	{ id: randomUUID(), title: 'Three worktops compared', question: 'Oak, laminate or stone for the worktop? We cook a lot.', icon: 'scale', category: 'maker_prototyping', answer: LONG, at, embeds: [] },
+	{ id: randomUUID(), model: 'Claude Sonnet 5.6', title: 'Three worktops compared', question: 'Oak, laminate or stone for the worktop? We cook a lot.', icon: 'scale', category: 'maker_prototyping', answer: LONG, at, embeds: [] },
 	{
 		id: randomUUID(), title: 'Train to the coast', question: 'Which train takes us to the coast on Friday morning?', icon: 'train-front', category: 'general_knowledge', answer: WITH_SKILL, at: at + 60,
 		embeds: [{ id: SKILL_ID, type: 'app_skill_use', appId: 'travel', skillId: 'search_connections', content: { app_id: 'travel', skill_id: 'search_connections', query: 'Friday morning, to the coast', result_count: 3, results: TRAINS, status: 'finished' } }]
@@ -105,7 +105,9 @@ async function looks(page: Page, testInfo: TestInfo, name: string): Promise<void
 			await page.emulateMedia({ colorScheme: look });
 			await expect.poll(() => page.getByTestId('tl-ready').evaluate((el: Element) => el.classList.contains('dark'))).toBe(look === 'dark');
 			await settled(page);
-			await testInfo.attach(`${name}-${device}-${look}.png`, { body: await page.screenshot(), contentType: 'image/png' });
+			const picture = testInfo.outputPath(`${name}-${device}-${look}.png`);
+			await page.screenshot({ path: picture });
+			await testInfo.attach(`${name}-${device}-${look}.png`, { path: picture, contentType: 'image/png' });
 		}
 	}
 	await page.emulateMedia({ colorScheme: 'light' });
@@ -125,7 +127,7 @@ async function expectBubbles(page: Page, wide: boolean): Promise<void> {
 				const answer = list.querySelector('[data-testid="tl-answer-bubble"]');
 				if (!me || !answer) throw new Error('A bubble is missing');
 				const box = answer.getBoundingClientRect();
-				const parts = ['tl-chat-picture', 'tl-msg-steps', 'tl-msg-assistant', 'tl-msg-copy'].flatMap((id) => at(id, answer) ?? []);
+				const parts = ['tl-chat-picture', 'tl-msg-steps', 'tl-msg-assistant', 'tl-msg-model', 'tl-msg-copy'].flatMap((id) => at(id, answer) ?? []);
 				const tail = (el: Element, side: string): { colour: string; right: string; left: string; bottom: string } => {
 					const s = getComputedStyle(el, side);
 					return { colour: s.backgroundColor, right: s.right, left: s.left, bottom: s.bottom };
@@ -209,13 +211,25 @@ test('timeline: an opened chat reads like a normal chat', async ({ page }: { pag
 	await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
 
 	const [neck, plan, long, skill] = CHATS;
+	let pictureFirst = false;
 	const open = async (chat: FinishedChat): Promise<void> => {
 		await page.setViewportSize(SIZES[0][1]);
 		await page.locator(`[data-testid="tl-card"][data-card-id="${chat.id}"]`).first().click({ timeout: 60_000 });
 		await expect(page.getByTestId('tl-card-title')).toHaveText(chat.title);
+		// A card with a picture opens the picture first; its chat is one tap further.
+		pictureFirst = (await page.getByTestId('tl-card-screen').getAttribute('data-mode')) !== 'chat';
+		if (pictureFirst) await page.getByTestId('tl-open-chat').click();
 		await expect(page.getByTestId('tl-msg-user')).toHaveText(chat.question);
 		await expect(page.getByTestId('tl-pens')).toHaveCount(0);
 		await expect(page.getByTestId('tl-open-chat')).toHaveCount(0);
+	};
+	const close = async (): Promise<void> => {
+		await page.getByTestId('tl-back').click();
+		if (pictureFirst) {
+			await expect(page.getByTestId('tl-card-screen')).toHaveAttribute('data-mode', 'result');
+			await page.getByTestId('tl-back').click();
+		}
+		await expect(page.getByTestId('tl-card-screen')).toBeHidden();
 	};
 	const answer = page.getByTestId('tl-msg-assistant');
 
@@ -226,11 +240,11 @@ test('timeline: an opened chat reads like a normal chat', async ({ page }: { pag
 		await expect(answer.locator('h1, h2, h3'), 'the last sentence is an ordinary one').toHaveCount(0);
 		await expect(answer.locator('hr')).toHaveCount(1);
 		await expect(page.getByTestId('tl-answer-bubble'), 'one answer, one bubble').toHaveCount(1);
+		await expect(page.getByTestId('tl-msg-model'), 'an answer that names no model gets no guess').toHaveCount(0);
 		await scrollTo(page, true);
 		await looks(page, testInfo, 'note-on-advice');
 		await page.setViewportSize(SIZES[0][1]);
-		await page.getByTestId('tl-back').click();
-		await expect(page.getByTestId('tl-card-screen')).toBeHidden();
+		await close();
 	});
 
 	await test.step('a long chat opens at the beginning of its newest answer and then stands still', async () => {
@@ -252,8 +266,7 @@ test('timeline: an opened chat reads like a normal chat', async ({ page }: { pag
 			expect(places.last, `${device}: the newest answer begins near the top`).toBeGreaterThanOrEqual(0);
 			expect(places.last, `${device}: the newest answer begins near the top`).toBeLessThanOrEqual(220);
 			expect(places.moved, `${device}: nothing moves by itself`).toBeLessThanOrEqual(1);
-			await page.getByTestId('tl-back').click();
-			await expect(page.getByTestId('tl-card-screen')).toBeHidden();
+			await close();
 		}
 	});
 
@@ -261,6 +274,7 @@ test('timeline: an opened chat reads like a normal chat', async ({ page }: { pag
 		await open(long);
 		await expect(answer.locator('table')).toBeVisible();
 		await expect(answer.locator('li')).toHaveCount(4);
+		await expect(page.getByTestId('tl-msg-model'), 'the model that answered stands under its answer').toHaveText('Claude Sonnet 5.6');
 		await expectBubbles(page, true);
 		for (const end of [false, true]) {
 			for (const [, size] of SIZES) {
@@ -274,8 +288,7 @@ test('timeline: an opened chat reads like a normal chat', async ({ page }: { pag
 		await page.setViewportSize(SIZES[0][1]);
 		const wide = await page.getByTestId('tl-chat-thread').evaluate((el: Element) => el.scrollWidth - el.clientWidth);
 		expect(wide, 'nothing is cut off at the side of a phone').toBeLessThanOrEqual(0);
-		await page.getByTestId('tl-back').click();
-		await expect(page.getByTestId('tl-card-screen')).toBeHidden();
+		await close();
 	});
 
 	await test.step('a table with many columns fits the phone too', async () => {
@@ -285,8 +298,7 @@ test('timeline: an opened chat reads like a normal chat', async ({ page }: { pag
 		await scrollTo(page, true);
 		await looks(page, testInfo, 'wide-table');
 		await page.setViewportSize(SIZES[0][1]);
-		await page.getByTestId('tl-back').click();
-		await expect(page.getByTestId('tl-card-screen')).toBeHidden();
+		await close();
 	});
 
 	await test.step('an answer made with a skill names what was used', async () => {

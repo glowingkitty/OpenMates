@@ -104433,7 +104433,7 @@ assertions:
     current_direct_proof: false
   chat-processing-feedback.selected-mate-identity:
     specification: feature.chat-processing-feedback@5
-    fingerprint: 08256a58c9f2c5e39d1ca0322f4806c45ffda1ebee95d452e20edbc1edc3d9b4
+    fingerprint: f5f8fefd2341a6871d5ffabfe634584efb1c8b39a936774832b1e57ac07be10f
     direct_tests:
     - &id12975
       path: frontend/apps/web_app/tests/chat-response-processing-ui.spec.ts
