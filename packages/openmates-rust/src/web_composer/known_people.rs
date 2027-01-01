@@ -6,6 +6,7 @@
 //! and are looked up on the device. Only names are affected, and every doubt keeps
 //! the name marked. Twin of `knownPeople.ts`; both read the same list file.
 //! spec: specifications/features/pii-protection#pii.composer.known-people-not-private
+use regex::Regex;
 use std::collections::HashSet;
 use std::sync::OnceLock;
 
@@ -227,6 +228,19 @@ fn words(text: &str) -> Vec<Word> {
     out
 }
 
+/// The text with the underscores of article references ("@wikipedia:en:Ada_Lovelace") as blanks,
+/// so that the name in them is compared like any other. Every offset stays the same.
+fn with_article_names(text: &str) -> String {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r"(?i)@wikipedia:[a-z]{2,10}:\S+").expect("fixed pattern compiles")
+    })
+    .replace_all(text, |found: &regex::Captures<'_>| {
+        found[0].replace('_', " ")
+    })
+    .into_owned()
+}
+
 /// Between two words of one name: a blank, with or without the point of an initial.
 fn joins(gap: &str) -> bool {
     matches!(gap, " " | "\u{a0}" | "." | ". " | ".\u{a0}")
@@ -296,7 +310,7 @@ fn led_in_as_private(words: &[Word], from: usize, count: usize) -> bool {
 /// findings. Empty as soon as one listed name stands for a private person: then the others in the
 /// message may well be the same person again.
 pub(crate) fn readable_ranges(text: &str, names: &[(usize, usize)]) -> Vec<(usize, usize)> {
-    let words = words(text);
+    let words = words(&with_article_names(text));
     if names.is_empty() || speaks_of_own_people(&words) {
         return Vec::new();
     }

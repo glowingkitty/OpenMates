@@ -1,6 +1,6 @@
 // contract-test-file: tooling
 import { describe, expect, it, vi } from 'vitest';
-import { namesFrom, withNames } from './hiddenNames';
+import { namesFrom, namesInArticles, withNames } from './hiddenNames';
 
 // The unit tests do not know the package's name: this is the real file, not a stand-in.
 vi.mock('@openmates/ui/src/components/enter_message/services/piiDetectionService', () =>
@@ -32,6 +32,13 @@ describe('names hidden from the AI', () => {
 		const stored = { receiver: LAST, count: 2, lines: [{ text: `Hi ${FIRST}` }, null] };
 		expect(withNames(stored, namesFrom([question]))).toEqual({ receiver: 'Einstein', count: 2, lines: [{ text: 'Hi Albert' }, null] });
 		expect(stored.receiver).toBe(LAST);
+	});
+
+	it('are put back in the article a question names, and only there', () => {
+		const restore = namesFrom([question]);
+		expect(namesInArticles(`@wikipedia:en:${FIRST}_${LAST} Who was ${LAST}?`, restore)).toBe(`@wikipedia:en:Albert_Einstein Who was ${LAST}?`);
+		const whole = namesFrom([{ role: 'user', pii_mappings: [{ placeholder: FIRST, original: 'Albert Einstein', type: 'PERSON_NAME' }] }]);
+		expect(namesInArticles(`@wikipedia:de:${FIRST} Wer war das?`, whole)).toBe('@wikipedia:de:Albert_Einstein Wer war das?');
 	});
 
 	it('leave a message without hidden details as it is', () => {

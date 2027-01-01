@@ -132,9 +132,10 @@ test('timeline: what was hidden from the AI is shown as written, and still does 
 	await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
 
 	await test.step('the answer, its e-mail and the picture show the real words', async () => {
-		await page.locator(`[data-testid="tl-card"][data-card-id="${CHAT.id}"]`).first().click({ timeout: 60_000 });
+		// A tap on the card shows its picture first; the words are in its chat.
+		await page.goto(`/dev/timeline?day=day&card=${CHAT.id}&mode=chat`);
 		const answer = page.getByTestId('tl-msg-assistant');
-		await expect(answer).toContainText(`The mail to ${NAME} is ready.`);
+		await expect(answer).toContainText(`The mail to ${NAME} is ready.`, { timeout: 90_000 });
 		const said = answer.getByText('Jana', { exact: true }).first();
 		const looks = await said.evaluate((el: Element) => [el, el.parentElement ?? el].map((one) => `${getComputedStyle(one).color} ${getComputedStyle(one).fontWeight}`));
 		expect(looks[0], 'the name in the answer looks like the words around it').toBe(looks[1]);

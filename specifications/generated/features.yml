@@ -11139,17 +11139,13 @@ features:
       intent: implemented
       assertions:
         passing: 2
-        failing: 2
-        not_run: 5
+        failing: 1
+        not_run: 6
         missing: 5
         counted: 14
       failing_tests:
       - frontend/apps/web_app/tests/components/wiki-learning.spec.ts › article, questions, related topics and saved-goal controls
         fit laptop and phone
-      - frontend/apps/web_app/tests/wiki-learning-flow.spec.ts › an article opened without chat context starts a new chat
-        after its question is accepted
-      - frontend/apps/web_app/tests/wiki-learning-flow.spec.ts › wiki actions save one encrypted Study interest and submit
-        in the same chat while retaining its draft
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/components/wiki-learning.spec.ts

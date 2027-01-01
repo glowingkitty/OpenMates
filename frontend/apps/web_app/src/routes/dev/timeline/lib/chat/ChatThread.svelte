@@ -21,7 +21,7 @@
 	import type { CardPicture, DonePoint, TimelineCard } from '../core/types';
 	import { cardName, holdGlide, landed, openChatOf } from '../core/nav.svelte';
 	import type { AnswerSource } from '../card/answered';
-	import { hiddenBy, namesFrom } from '../data/hiddenNames';
+	import { hiddenBy, namesFrom, namesInArticles } from '../data/hiddenNames';
 	import { chatOfWords, plainWords, showHiddenInResults } from './hiddenInResults';
 	import { hiddenIn, onlyTells } from './hiddenMarks';
 	import { setBarSmall } from '../input/inputState.svelte';
@@ -737,7 +737,7 @@
 			{@const hidden = hiddenIn(m, namesFrom([m])(said))}
 			<div class="bubble-me" class:sizing={m.id === sizing} style:--w="{width}px" class:shows={pictures[m.id]?.length > 0} data-testid="tl-msg-user" use:onlyTells>
 				{@render messagePictures(m)}
-				{#if said}<ReadOnlyMessage content={said} role="user" chatId={chatOfWords(said, hidden, thread.chatId)} piiMappings={hidden} piiRevealed selectable on:message-embed-click={(e) => openResultMenu(e.detail, m.id)} />{/if}
+				{#if said}<ReadOnlyMessage content={namesInArticles(said, namesFrom([m]))} role="user" chatId={chatOfWords(said, hidden, thread.chatId)} piiMappings={hidden} piiRevealed selectable on:message-embed-click={(e) => openResultMenu(e.detail, m.id)} />{/if}
 			</div>
 			{#if wasRefused(m.id)}
 				<p class="refused" role="alert"><button type="button" onclick={() => void sendAgain(m.id)} data-testid="tl-msg-refused">{S.refused}</button></p>

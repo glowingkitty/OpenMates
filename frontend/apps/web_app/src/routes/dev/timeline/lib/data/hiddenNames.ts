@@ -23,6 +23,16 @@ export function hiddenBy(rows: Said[]): NonNullable<Message['pii_mappings']> {
 	return rows.flatMap((m) => (m.role === 'user' ? (m.pii_mappings ?? []) : []));
 }
 
+const ARTICLE = /@wikipedia:[a-z]{2,10}:\S+/gi;
+
+/**
+ * A question names an article as "@wikipedia:en:Ada_Lovelace". It is drawn as a link, in which the
+ * message view does not put names back, so that is done here; the other words stay as they are.
+ */
+export function namesInArticles(text: string, names: (text: string) => string): string {
+	return text.replace(ARTICLE, (reference) => names(reference).replace(/\s+/g, '_'));
+}
+
 /** The same content of a result with every text in it put through `names`; the content itself stays as it is. */
 export function withNames(content: Record<string, unknown>, names: (text: string) => string): Record<string, unknown> {
 	const named = (value: unknown): unknown => {

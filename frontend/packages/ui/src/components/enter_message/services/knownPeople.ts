@@ -54,6 +54,9 @@ function wordsOf(text: string): Word[] {
 	});
 }
 
+/** Article references ("@wikipedia:en:Ada_Lovelace") with blanks for underscores: the name in them counts like any other; offsets stay the same. */
+const withArticleNames = (text: string) => text.replace(/@wikipedia:[a-z]{2,10}:\S+/gi, (found) => found.replace(/_/g, ' '));
+
 const joins = (gap: string) => /^(?:\.?[ \u00a0]|\.)$/.test(gap);
 
 function listedAt(words: Word[], from: number, people: ReadonlySet<string>): number {
@@ -84,7 +87,7 @@ function ledInAsPrivate(words: Word[], from: number, count: number): boolean {
 
 /** Ranges of listed names that may stay readable; empty as soon as one of them stands for a private person. */
 export function readableNameRanges(text: string, names: NameRange[], people: ReadonlySet<string>): NameRange[] {
-	const words = wordsOf(text);
+	const words = wordsOf(withArticleNames(text));
 	if (names.length === 0 || speaksOfOwnPeople(words)) return [];
 	const out: NameRange[] = [];
 	for (let i = 0; i < words.length; ) {
