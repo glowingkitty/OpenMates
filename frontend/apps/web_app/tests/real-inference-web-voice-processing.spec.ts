@@ -8,6 +8,7 @@ import {
   installRealVoicePlayback, qualifiedVoiceTiming, VOICE_PCM_PHASES, voicePcmProgress, type RealVoicePlayback,
 } from './helpers/real-voice-playback';
 import { firstSentence, limitedMarks, loadQualityQuestions, readFinishedAnswer, saveAnswers, type SavedAnswer } from './helpers/quality-questions';
+import { openConversation, readAnswer, sendAsNewCard, writeQuestion } from './helpers/prod-smoke-timeline';
 import { installProofAudio, proofAudioLaunchArgs } from './helpers/proof-audio';
 import {
   acceptVoiceNotice, answerCharges, conversationShows, ENGINE_STEPS, hangUp, mainAnswerMs, openStartPage, ORDINARY_STEPS,
@@ -777,11 +778,11 @@ async function typedQualityQuestions({ page }: { page: Page }, testInfo: TestInf
     await page.goto(app + '/', { waitUntil: 'domcontentloaded' });
     await waitForChatReady(page);
     const started = Date.now();
-    await sendMessage(page, question.text);
-    await waitForAssistantMessage(page, { timeout: 90_000 });
-    const written = await readFinishedAnswer(page);
+    const card = await sendAsNewCard(page, await writeQuestion(page, question.text));
+    await openConversation(page, card);
+    const answer = await readAnswer(page, 90_000);
     record(`voice_t${String(index + 1).padStart(2, '0')}_typed_answer`, Date.now() - started);
-    judged.push({ id: question.id, path: 'typed', heard: question.text, firstSpoken: null, ...written });
+    judged.push({ id: question.id, path: 'typed', heard: question.text, firstSpoken: null, answer, model: MODEL_ID });
   }
   saveAnswers(testInfo.outputPath('quality-answers.json'), judged);
   phase('passed');
