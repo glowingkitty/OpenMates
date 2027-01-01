@@ -86,7 +86,7 @@
     },
     "account-profile": {
       "list_settings": {},
-      "migration_through": "0026_account_profile_writer.sql",
+      "migration_through": "0118_account_voice_call_model.sql",
       "requires": {
         "area": "reads",
         "target": "rust"
@@ -1934,7 +1934,7 @@
           "safety_audit_log"
         ]
       },
-      "migration_through": "0116_orchestrator_consents.sql",
+      "migration_through": "0117_message_deletions_reader.sql",
       "requires": {
         "area": "reads",
         "target": "rust"
@@ -2068,7 +2068,9 @@
     "0113_sync_guard_checks_login.sql",
     "0114_message_deletion_entries.sql",
     "0115_timeline_card_budget.sql",
-    "0116_orchestrator_consents.sql"
+    "0116_orchestrator_consents.sql",
+    "0117_message_deletions_reader.sql",
+    "0118_account_voice_call_model.sql"
   ],
   "migrations_dir_in_image": "/migrations",
   "recreate_services": {

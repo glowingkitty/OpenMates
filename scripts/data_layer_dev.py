@@ -261,7 +261,8 @@ AREAS = {
     },
     "account-profile": {
         "requires": ("reads", "rust"),
-        "migration_through": "0026_account_profile_writer.sql",
+        # 0118: the saved call model joins the account settings.
+        "migration_through": "0118_account_voice_call_model.sql",
         "workloads": (
             Workload("openmates_account_profile_writer", "om_data_account_profile_write",
                      "OPENMATES_DATA_ACCOUNT_PROFILE_DATABASE_URL", "OPENMATES_DATA_ACCOUNT_PROFILE_TOKEN"),
