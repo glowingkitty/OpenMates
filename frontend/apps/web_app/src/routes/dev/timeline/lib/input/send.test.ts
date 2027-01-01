@@ -7,7 +7,7 @@ const input = vi.hoisted(() => ({
 	onTheWay: [] as string[],
 	notSent: null as string | null,
 	overResult: false,
-	about: null as { cardId: string; embedId: string; type: string; app: string } | null,
+	about: null as { cardId: string; embedId: string; type: string; app: string } | { cardId: string; mention: string } | null,
 	plusOpen: false,
 	modelOpen: false
 }));
@@ -210,6 +210,16 @@ test('a question about a result names it once, the next question does not', asyn
 	html = 'Which one is open late?';
 	await send();
 	expect(sendPartsToCard).toHaveBeenLastCalledWith(place, ['Which one is open late?', about]);
+	html = 'Thank you';
+	await send();
+	expect(sendPartsToCard).toHaveBeenLastCalledWith(place, ['Thank you']);
+});
+
+test('a question about an article names it in front of the words, once', async () => {
+	input.about = { cardId: place, mention: '@wikipedia:en:Ada_Lovelace' };
+	html = 'What did she write?';
+	await send();
+	expect(sendPartsToCard).toHaveBeenLastCalledWith(place, ['@wikipedia:en:Ada_Lovelace What did she write?']);
 	html = 'Thank you';
 	await send();
 	expect(sendPartsToCard).toHaveBeenLastCalledWith(place, ['Thank you']);

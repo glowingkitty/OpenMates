@@ -144,7 +144,7 @@
 	</div>
 	{#if !nav.typing}
 		<div class="ga" data-testid="tl-page-buttons">
-			<PenRow {marks} words={page.pen === 'text'} />
+			{#if page.pen}<PenRow {marks} words={page.pen === 'text'} />{/if}
 			{#if !marks.tool}
 				{#if page.go}
 					<a class="go" href={page.go.href} target="_blank" rel="noopener noreferrer" data-testid="tl-page-go">

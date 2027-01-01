@@ -9,12 +9,16 @@ import { loadFullscreenComponent } from '@openmates/ui/src/services/embedFullscr
 
 export interface OpenView {
 	embedId: string;
+	/** What a question about it names when it is no embed: a Wikipedia article (article.svelte.ts). */
+	readonly mention?: string;
+	testId?: string;
 	/** Kind of the embed, for a question about it. */
 	type?: string;
 	/** The result's own page in the frame; without it the current app's view is shown. */
-	page?: ResultPage | null;
-	load: () => Promise<Component | null>;
-	props: Record<string, unknown>;
+	readonly page?: ResultPage | null;
+	/** Left out when the page is all there is. */
+	load?: () => Promise<Component | null>;
+	props?: Record<string, unknown>;
 }
 
 type Detail = Record<string, unknown>;

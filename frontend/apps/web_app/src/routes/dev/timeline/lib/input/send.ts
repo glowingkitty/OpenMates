@@ -17,6 +17,14 @@ import { routeText } from './modelChoice';
 import { sendingWords } from './privateDetails.svelte';
 import { S } from './strings';
 
+/** Names what the question is about: a stored result behind the words, an article in front of them. */
+function withAbout(parts: Part[], about: typeof input.about): Part[] {
+	if (!about) return parts;
+	if (!('mention' in about)) return [...parts, about];
+	const at = parts.findIndex((p) => typeof p === 'string');
+	return at < 0 ? [about.mention, ...parts] : parts.map((p, i) => (i === at ? `${about.mention} ${p as string}` : p));
+}
+
 /** Puts the chosen model in front of the first words (existing mention routing). */
 function routed(parts: Part[]): Part[] {
 	const at = parts.findIndex((p) => typeof p === 'string');
@@ -47,7 +55,7 @@ export async function submit(content: Part[], taken: Taken): Promise<boolean> {
 		const conversation = visitor.here ? undefined : await loadConversation();
 		// With a card open its chat gets exactly these words, whatever they name (owner, 25 Dec).
 		if (open) {
-			await sendPartsToCard(open.id, about ? [...parts, about] : parts);
+			await sendPartsToCard(open.id, withAbout(parts, about));
 			// Only once: after that the chat itself knows what it is about.
 			if (about && input.about === about) input.about = null;
 		} else {

@@ -28,7 +28,6 @@
 	import { dayLabel } from '../data/days';
 	import { session } from '../shell/session.svelte';
 	import { loadQuery } from '../shell/urlState';
-	import ArticleOverlay from './ArticleOverlay.svelte';
 	import EmbedOverlay from './EmbedOverlay.svelte';
 	import { watchHolding } from './hold.svelte';
 	import HoldView from './HoldView.svelte';
@@ -412,10 +411,9 @@
 
 	const onReport = $derived(thread.chat ? () => thread.chat && openReport(thread.chat) : undefined);
 	let overlay = $state<EmbedOverlay>();
-	let article = $state<ArticleOverlay>();
 	function onKey(e: KeyboardEvent): void {
 		if (e.key !== 'Escape' || !open || nav.drawer || nav.typing || e.defaultPrevented) return;
-		if (closeSheet() || article?.close() || overlay?.close()) {
+		if (closeSheet() || overlay?.close()) {
 			// The view inside listens for Escape as well; one press goes one step back.
 			e.preventDefault();
 			return;
@@ -565,7 +563,6 @@
 			{onReport}
 			listening={!nav.drawer}
 		/>
-		<ArticleOverlay bind:this={article} cardId={card.id} hasChat={!!thread.chat} {onReport} />
 		{#if !session.confirmed}<!-- as the menu -->
 		{:else if sheet.open?.kind === 'share'}<ShareSheet chat={sheet.open.chat} title={card.title} {tint} answerId={sheet.open.answerId} />
 		{:else if sheet.open?.kind === 'move'}<MoveSheet chat={sheet.open.chat} />

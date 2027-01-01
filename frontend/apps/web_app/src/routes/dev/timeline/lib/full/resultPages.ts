@@ -17,6 +17,10 @@ export interface MainButton {
 }
 
 export interface ResultPage {
+	/** Tells two pages apart that follow each other in the same frame, so the second starts at its top. */
+	id?: string;
+	/** Name in the header when it is not the app's. */
+	name?: string;
 	/** App whose name and symbol stand in the header. */
 	app: string;
 	/** Own picture, or the icon it falls back to. */
@@ -24,8 +28,8 @@ export interface ResultPage {
 	title: string;
 	source: string;
 	facts: [value: string, name: string][];
-	/** What the pen offers: the text marker and the colours, or only the colours. */
-	pen: 'text' | 'colours';
+	/** What the pen offers: the text marker and the colours, or only the colours. Left out when there is nothing to mark. */
+	pen?: 'text' | 'colours';
 	go?: MainButton;
 	body: Component<{ content: Content; used: string }>;
 	content: Content;

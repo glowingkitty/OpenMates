@@ -26,9 +26,15 @@ export interface About {
 	app: string;
 }
 
+/** The opened article a question is about; it is no stored result, so the words name it. */
+export interface AboutArticle {
+	cardId: string;
+	mention: string;
+}
+
 export const input = $state({
 	/** The next message names this result; taken away once it is sent. */
-	about: null as About | null,
+	about: null as About | AboutArticle | null,
 	/** Plus menu open (only the choices; the field comes after picking). */
 	plusOpen: false,
 	/** Model menu above the field open. */

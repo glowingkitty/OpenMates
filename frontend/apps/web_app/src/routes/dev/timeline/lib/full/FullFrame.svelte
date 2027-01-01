@@ -81,7 +81,7 @@
 	let steps = $state.raw<Steps>({ previous: false, next: false });
 	let actions = $state.raw<ViewAction[] | null>(null);
 
-	const name = $derived(page ? appName(page.app, $text) : view.title || title);
+	const name = $derived(page ? (page.name ?? appName(page.app, $text)) : view.title || title);
 	let pageView = $state<PageView>();
 
 	onMount(() => {
@@ -172,7 +172,7 @@
 	</header>
 
 	<div class="view" class:behind={!!page} inert={!!page} bind:this={host} data-testid="tl-full-view">{@render children()}</div>
-	{#if page}<PageView bind:this={pageView} {page} {onTalk} />{/if}
+	{#if page}{#key page.id}<PageView bind:this={pageView} {page} {onTalk} />{/key}{/if}
 
 	{#if steps.previous && !page}
 		<button class="chv l" aria-label={S.previous} data-testid="tl-full-previous" onclick={() => host && pressStep(host, 'previous', flushSync)}

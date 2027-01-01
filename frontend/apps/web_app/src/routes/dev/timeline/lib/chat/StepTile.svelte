@@ -8,7 +8,7 @@
 	import AppDot from './AppDot.svelte';
 	import type { StepFound } from './stepFound';
 
-	let { found, app }: { found: StepFound; app: string } = $props();
+	let { found, app, readable = false }: { found: Omit<StepFound, 'embedId' | 'type'>; app: string; /** On a page that can be drawn on: its picture may be read again. */ readable?: boolean } = $props();
 
 	const sources = $derived([
 		{ url: proxyImage(found.image, MAX_WIDTH_PREVIEW_THUMBNAIL), small: false },
@@ -21,7 +21,7 @@
 <span class="tile" style:--c="var(--color-app-{app})" class:ground={!source || source.small}>
 	{#if source}
 		{@const url = source.url}
-		<img class:small={source.small} src={url} alt="" decoding="async" onerror={() => failed.push(url)} />
+		<img class:small={source.small} src={url} alt="" crossorigin={readable ? 'anonymous' : undefined} decoding="async" onerror={() => failed.push(url)} />
 	{:else}
 		<AppDot {app} size={34} />
 	{/if}

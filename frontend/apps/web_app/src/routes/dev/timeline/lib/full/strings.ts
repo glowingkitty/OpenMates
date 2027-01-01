@@ -8,6 +8,8 @@ export const S = {
 	closeMenu: 'Close the menu',
 	report: 'Report a problem',
 	openWebsite: 'Open the website',
+	openWikipedia: 'Open in Wikipedia',
+	signInFirst: 'Sign in first',
 	pen: 'Mark or draw',
 	markWords: 'Mark words',
 	undo: 'Undo',

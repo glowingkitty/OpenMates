@@ -4,6 +4,7 @@
   recordings with their own events, ../full/mediaViews.ts); the existing full view for that type is shown in the common full screen frame (../full/FullFrame.svelte), growing out
   of what was tapped, and closes back to it. A result with a page of its own (../full/resultPages.ts)
   can be talked about: it stays in view, small above the chat, on a wide screen beside it.
+  An explained word opens its Wikipedia article the same way (../full/article.svelte.ts).
 -->
 <script lang="ts">
 	import { normalizeEmbedType } from '@openmates/ui/src/data/embedRegistry.generated';
@@ -20,10 +21,12 @@
 	import FullFrame from '../full/FullFrame.svelte';
 	import TalkPin from '../full/TalkPin.svelte';
 	import { resultPage } from '../full/resultPages';
+	import { watchArticles } from '../full/article.svelte';
 	import { watchMedia, type OpenView } from '../full/mediaViews';
 	import { watchPresses } from '../full/origin';
 	import { watchResultTaps } from '../full/tapResult';
 	import { input, showToast } from '../input/inputState.svelte';
+	import { sendToCard } from './api';
 	import { whenReadable } from './readable';
 	import { S } from './strings';
 
@@ -108,19 +111,28 @@
 		document.addEventListener('embedfullscreen', onOpen);
 		const stopPresses = watchPresses();
 		const stopTaps = watchResultTaps();
-		const stopMedia = watchMedia((view) => {
+		const open = (view: OpenView): void => {
 			press++;
 			talking = false;
 			shown = view;
-		});
+		};
+		const stopMedia = watchMedia(open);
+		const stopArticles = watchArticles(open, askHere, done);
 		return () => {
 			press++;
 			stopPresses();
 			stopTaps();
 			stopMedia();
+			stopArticles();
 			document.removeEventListener('embedfullscreen', onOpen);
 		};
 	});
+
+	/** A question picked on an article goes into the open card's chat. */
+	function askHere(): ((words: string) => Promise<void>) | undefined {
+		const open = nav.open;
+		return open?.kind === 'card' ? (words) => sendToCard(open.id, words) : undefined;
+	}
 
 	function done(): void {
 		shown = null;
@@ -141,8 +153,11 @@
 
 	// The next question names the result, so the answer is about exactly this one.
 	$effect(() => {
-		if (!talking || !shown?.page || !shown.embedId || !shown.type) return;
-		input.about = { cardId: askedIn, embedId: shown.embedId, type: shown.type, app: shown.page.app };
+		if (!talking || !shown?.page) return;
+		const { mention, embedId, type } = shown;
+		if (mention) input.about = { cardId: askedIn, mention };
+		else if (embedId && type) input.about = { cardId: askedIn, embedId, type, app: shown.page.app };
+		else return;
 		return () => (input.about = null);
 	});
 	// Leaving the chat, also with Back, ends it.
@@ -176,8 +191,8 @@
 	{#if talking && s.page && width < BOTH}
 		<TalkPin page={s.page} onShow={() => (talking = false)} onClose={done} />
 	{:else}
-	<FullFrame bind:this={frame} page={s.page} beside={talking} onTalk={talkable ? talk : undefined} {title} {icon} {onReport} embedId={s.embedId} testId="tl-embed-full" onClose={done}>
-		{#await s.load() then Full}
+	<FullFrame bind:this={frame} page={s.page} beside={talking} onTalk={talkable && (s.load || s.mention) ? talk : undefined} {title} {icon} {onReport} embedId={s.embedId} testId={s.testId ?? 'tl-embed-full'} onClose={done}>
+		{#if s.load}{#await s.load() then Full}
 			{#if Full}
 				<Full {...s.props} embedId={s.embedId || undefined} onClose={done} showChatButton={false} />
 			{:else}
@@ -185,7 +200,7 @@
 			{/if}
 		{:catch error}
 			<p role="alert">{S.openFailed}: {String(error)}</p>
-		{/await}
+		{/await}{/if}
 	</FullFrame>
 	{/if}
 {/if}

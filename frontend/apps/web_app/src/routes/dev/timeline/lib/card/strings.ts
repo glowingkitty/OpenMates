@@ -38,8 +38,6 @@ export const S = {
 	noProjects: 'No projects yet',
 	report: 'Report a problem',
 	reported: 'Thank you, the report was sent',
-	interestSaved: 'Already saved in your memories',
-	signInFirst: 'Sign in first',
 	needsYou: 'Needs your input',
 	running: 'Running',
 	untitled: 'Untitled chat'
