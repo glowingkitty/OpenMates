@@ -129,3 +129,18 @@ def test_other_toolchains_and_wrappers_are_refused(repo: Path, command: str) -> 
 ])
 def test_light_commands_and_remote_runners_stay_allowed(repo: Path, command: str) -> None:
     assert hook.decide(payload(command, repo)) == (0, ""), command
+
+
+def test_wake_guard_passes_the_payload_to_devhost_and_refuses_on_exit_2(monkeypatch):
+    calls = []
+
+    def fake_run(argv, **kwargs):
+        calls.append((argv, kwargs["input"]))
+        return subprocess.CompletedProcess(argv, 2, "", "BLOCKED (waiting goes through the service)")
+
+    monkeypatch.setattr(hook.subprocess, "run", fake_run)
+    monkeypatch.setattr(hook.Path, "exists", lambda self: True)
+    payload = {"tool_name": "Bash", "tool_input": {"command": "e2b-run -- x", "run_in_background": True}}
+    assert hook.wake_guard(payload) == (2, "BLOCKED (waiting goes through the service)")
+    assert calls[0][0][1:] == ["wake", "guard"] and "e2b-run" in calls[0][1]
+    assert hook.wake_guard({"tool_name": "Read"}) == (0, "")
