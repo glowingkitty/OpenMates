@@ -803,6 +803,7 @@
       "specs": [
         "timeline/timeline-full-views-ipad.spec.ts",
         "timeline/timeline-answer-pictures.spec.ts",
+        "timeline/cli-starts-beside-open-app.spec.ts",
         "timeline/timeline-result-once.spec.ts",
         "timeline/timeline-app-start.spec.ts",
         "timeline/timeline-made-cards.spec.ts",

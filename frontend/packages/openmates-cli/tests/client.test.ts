@@ -166,6 +166,7 @@ const {
   encryptWithAesGcmCombined,
   sealChatCompletionRecoveryPayload,
 } = await import("../src/crypto.ts");
+const { WebSocketProtocolError } = await import("../src/ws.ts");
 const {
   clearSession,
   loadSession: loadStoredSession,
@@ -2604,6 +2605,35 @@ describe("CLI streamed embed persistence", () => {
     );
     assert.equal(frames.filter((frame) => frame.type === "store_embed_diff").length, 0);
   });
+
+  for (const stored of ["same", "different", "missing"] as const) {
+    // contract-test: supporting surface=sdks.npm assertions=chats.completion.recovery-takeover,storage.versions.bounded-reconstruction
+    it(`handles a v1 stored by another client during the write: ${stored} source`, async () => {
+      writeLegacySession();
+      const client = OpenMatesClient.load();
+      const frames: Array<{ type: string; payload: Record<string, any> }> = [];
+      const key = await deriveEmbedKeyFromChatKey(new Uint8Array(32).fill(7), "embed-123");
+      const other = await encryptWithAesGcmCombined(stored === "same" ? "<html>source</html>" : "<html>other</html>", key);
+      (client as any).http.get = async () => stored !== "missing" && frames.some((frame) => frame.type === "store_embed_diff")
+        ? versionResponse(other) : { ok: false, status: 404 };
+      const ws = {
+        waitForMessage: async (type: string, match: (payload: unknown) => boolean) => {
+          await new Promise<void>((resolve) => setImmediate(resolve));
+          const sent = frames.at(-1);
+          assert.ok(sent && match(sent.payload));
+          if (type === "store_embed_diff_confirmed") {
+            throw new WebSocketProtocolError("embed_diff_conflict", "Immutable embed version mismatch");
+          }
+          return { payload: type === "store_embed_keys_confirmed" ? { created_count: 2, failed_count: 0 } : sent.payload };
+        },
+        sendAsync: async (type: string, payload: Record<string, any>) => { frames.push({ type, payload }); },
+      };
+      const save = (client as any).persistStreamedEmbeds(persistenceArgs(ws, "<html>source</html>"));
+      if (stored === "same") await save;
+      else await assert.rejects(save, stored === "different" ? /does not match streamed source/ : /Immutable embed version mismatch/);
+      assert.equal(frames.filter((frame) => frame.type === "store_embed_diff").length, 1);
+    });
+  }
 
   // contract-test: supporting surface=sdks.npm assertions=chats.completion.recovery-takeover,storage.versions.bounded-reconstruction
   it("surfaces timeout and mismatched durable history receipts", async () => {

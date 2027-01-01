@@ -810,8 +810,10 @@ async def _async_persist_new_chat_message_task(
                 "updated_at": now_ts,
                 "messages_v": new_chat_messages_version or 1,
                 "title_v": 0,  # Will be updated by metadata task
-                "last_edited_overall_timestamp": new_last_edited_overall_timestamp or now_ts,
-                "last_message_timestamp": new_last_edited_overall_timestamp or now_ts,
+                # An earlier message stored with its chat carries no chat time: its own
+                # time is closer to the truth than the time of this job.
+                "last_edited_overall_timestamp": new_last_edited_overall_timestamp or created_at or now_ts,
+                "last_message_timestamp": new_last_edited_overall_timestamp or created_at or now_ts,
                 "unread_count": 0,
                 "encrypted_title": "",  # Will be updated by metadata task
             }
@@ -945,7 +947,12 @@ async def _async_persist_new_chat_message_task(
             "last_message_timestamp": new_last_edited_overall_timestamp,  # This new message is the latest
             "updated_at": int(datetime.now(timezone.utc).timestamp())
         }
-        
+        # Earlier messages stored with a copied or carried-over chat have no chat
+        # version or time of their own. Never write that over the chat's values.
+        chat_fields_to_update = {
+            field: value for field, value in chat_fields_to_update.items() if value is not None
+        }
+
         if role == "user" and hashed_user_id and new_chat_messages_version is not None:
             # A queued edit can commit after this row is created but before this
             # delayed task reaches metadata. Advance under the Directus chat lock

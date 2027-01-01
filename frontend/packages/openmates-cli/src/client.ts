@@ -2677,6 +2677,9 @@ const CLOUD_API_URL = "https://api.openmates.org";
 const DEFAULT_API_URL = process.env.OPENMATES_API_URL ?? CLOUD_API_URL;
 const SETTINGS_GET_RATE_LIMIT_RETRY_MS = 61_000;
 const SKILL_TASK_POLL_INTERVAL_MS = 2_000;
+/** Reads, and the pause between them, while another client finishes storing the same embed. */
+const OTHER_WRITER_READS = 20;
+const OTHER_WRITER_READ_DELAY_MS = 500;
 const SKILL_TASK_POLL_TIMEOUT_MS = 1_200_000;
 const SKILL_TASK_POLL_TRANSIENT_ERROR_STATUS = 500;
 
@@ -8558,10 +8561,30 @@ export class OpenMatesClient {
           }
           const query = new URLSearchParams({ capability: "bounded-v1", chat_id: output.target_chat_id });
           if (teamId) query.set("team_id", teamId);
-          const existing = await http.get<{ rows?: Array<{ version_number: number; encrypted_snapshot?: string | null; encrypted_patch?: string | null }> }>(
+          const readVersion = () => http.get<{ rows?: Array<{ version_number: number; encrypted_snapshot?: string | null; encrypted_patch?: string | null }> }>(
             `/v1/embeds/${encodeURIComponent(output.subject_id)}/versions/${output.output_version}?${query}`,
             this.getCliRequestHeaders(),
           );
+          let existing = await readVersion();
+          let receipt: Record<string, unknown> | undefined;
+          if (!existing.ok && existing.status === 404) {
+            const encryptedSnapshot = typeof content.snapshot === "string" ? await encryptWithAesGcmCombined(content.snapshot, embedKey) : null;
+            const encryptedPatch = typeof content.patch === "string" ? await encryptWithAesGcmCombined(content.patch, embedKey) : null;
+            try {
+              receipt = await storeWithReceipt("store_embed_diff", "store_embed_diff_confirmed", output.subject_id, {
+                embed_id: output.subject_id, version_number: output.output_version,
+                encrypted_snapshot: encryptedSnapshot, encrypted_patch: encryptedPatch,
+                hashed_user_id: hashedUserId,
+                created_at: typeof content.created_at === "number" ? content.created_at : now,
+              }, output.record_id, output.output_version);
+            } catch (error) {
+              // Another client stored this version after the read above. The
+              // comparison below accepts it only with the same sealed source.
+              if (!(error instanceof WebSocketProtocolError) || error.code !== "embed_diff_conflict") throw error;
+              existing = await readVersion();
+              if (!existing.ok) throw error;
+            }
+          }
           if (existing.ok) {
             const row = existing.data?.rows?.find((candidate) => candidate.version_number === output.output_version);
             if (!row) throw new Error("Canonical recovery diff version was missing from bounded read.");
@@ -8571,15 +8594,7 @@ export class OpenMatesClient {
               throw new Error("Existing canonical recovery diff does not match sealed output.");
             }
             canonicalDigest = computeSHA256(JSON.stringify([row.encrypted_snapshot ?? null, row.encrypted_patch ?? null]));
-          } else if (existing.status === 404) {
-            const encryptedSnapshot = typeof content.snapshot === "string" ? await encryptWithAesGcmCombined(content.snapshot, embedKey) : null;
-            const encryptedPatch = typeof content.patch === "string" ? await encryptWithAesGcmCombined(content.patch, embedKey) : null;
-            const receipt = await storeWithReceipt("store_embed_diff", "store_embed_diff_confirmed", output.subject_id, {
-              embed_id: output.subject_id, version_number: output.output_version,
-              encrypted_snapshot: encryptedSnapshot, encrypted_patch: encryptedPatch,
-              hashed_user_id: hashedUserId,
-              created_at: typeof content.created_at === "number" ? content.created_at : now,
-            }, output.record_id, output.output_version);
+          } else if (receipt) {
             if (receipt.canonical_source !== "version_row" || typeof receipt.canonical_digest !== "string"
               || !/^[0-9a-f]{64}$/.test(receipt.canonical_digest)) {
               throw new Error("Canonical recovery diff receipt was incomplete.");
@@ -11710,16 +11725,25 @@ export class OpenMatesClient {
         : [];
 
       let storedHead = true;
-      const reuseCanonical = async () => {
+      const reuseCanonical = async (waitForOtherWriter = false) => {
         // Typed recovery can ACK this exact head before the terminal stream
         // repeats it. Fresh AES-GCM nonces cannot replace its verified digest.
         // A denial is reusable only after an authorized ciphertext/key read
         // proves the same owner, chat, revision, parent and plaintext.
         const query = params.teamId ? `?team_id=${encodeURIComponent(params.teamId)}` : "";
-        const canonical = await http.get<{
+        const readCanonical = () => http.get<{
           embed?: Record<string, unknown>; embed_keys?: Array<Record<string, unknown>>;
         }>(`/v1/embeds/chats/${encodeURIComponent(params.chatId)}/embeds/${encodeURIComponent(embed.embed_id)}${query}`,
           this.getCliRequestHeaders());
+        let canonical = await readCanonical();
+        // Another client stores its head first and its key wrappers right after.
+        // Until both exist the read route answers 404, so a denied write waits a
+        // bounded moment. Every check below still applies to what is then read.
+        for (let attempt = 1; waitForOtherWriter && canonical.status === 404 && attempt < OTHER_WRITER_READS; attempt += 1) {
+          await new Promise((resolve) => setTimeout(resolve, OTHER_WRITER_READ_DELAY_MS));
+          assertOwner();
+          canonical = await readCanonical();
+        }
         const head = canonical.data?.embed;
         const canonicalKeys = canonical.data?.embed_keys;
         const version = embed.version_number ?? 1;
@@ -11913,7 +11937,7 @@ export class OpenMatesClient {
         if (!(error instanceof WebSocketProtocolError)
           || !["embed_write_denied", "embed_revision_conflict"].includes(error.code)) throw error;
         try {
-          await reuseCanonical();
+          await reuseCanonical(true);
         } catch (canonicalError) {
           if (!(canonicalError instanceof Error)) throw canonicalError;
           throw new WebSocketProtocolError(error.code,
@@ -11954,7 +11978,7 @@ export class OpenMatesClient {
           // already stored it. Its ciphertext is immutable and encryption uses
           // a fresh nonce, so compare the canonical plaintext before deciding
           // whether this writer needs to send a new row.
-          if (row.version_number === 1 || (row.version_number > 1 && canonicalType !== undefined)) {
+          const isStoredIdentically = async (): Promise<boolean> => {
             const query = new URLSearchParams({ capability: "bounded-v1", chat_id: params.chatId });
             if (params.teamId) query.set("team_id", params.teamId);
             const existing = await http.get<{
@@ -11980,12 +12004,15 @@ export class OpenMatesClient {
               if (canonicalSnapshot !== (row.snapshot ?? null) || canonicalPatch !== (row.patch ?? null)) {
                 throw new Error(`Existing canonical embed ${embed.embed_id} v1 does not match streamed source.`);
               }
-              continue;
+              return true;
             }
             if (existing.status !== 404 || canonicalType !== undefined) {
               throw new Error(`Canonical embed ${embed.embed_id} history read failed (HTTP ${existing.status}).`);
             }
-          }
+            return false;
+          };
+          if ((row.version_number === 1 || (row.version_number > 1 && canonicalType !== undefined))
+            && await isStoredIdentically()) continue;
           const encryptedSnapshot =
             typeof row.snapshot === "string"
               ? await encryptWithAesGcmCombined(row.snapshot, embedKey)
@@ -12017,7 +12044,17 @@ export class OpenMatesClient {
             hashed_user_id: hashedUserId,
             created_at: normalizeUnixSeconds(row.created_at, now),
           });
-          const diffReceipt = (await diffConfirmed).payload as Record<string, unknown>;
+          let diffReceipt: Record<string, unknown>;
+          try {
+            diffReceipt = (await diffConfirmed).payload as Record<string, unknown>;
+          } catch (error) {
+            // Another client stored the same version between the read above and
+            // this write. Only the same decrypted source is accepted instead.
+            if (!(error instanceof WebSocketProtocolError) || error.code !== "embed_diff_conflict") throw error;
+            assertOwner();
+            if (!await isStoredIdentically()) throw error;
+            continue;
+          }
           assertOwner();
           const expectedDigest = computeSHA256(JSON.stringify([encryptedSnapshot ?? null, encryptedPatch ?? null]));
           if (diffReceipt.canonical_source !== "version_row" || diffReceipt.canonical_digest !== expectedDigest) {

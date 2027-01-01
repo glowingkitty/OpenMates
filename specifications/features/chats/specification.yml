@@ -306,6 +306,8 @@ assertions:
   must: Any authenticated, non-revoked, recovery-capable owner client that can unlock the chat key can claim a recovery
     job, decrypt the sealed payload locally, encrypt the assistant row with the chat key, persist it durably, and
     acknowledge exactly one terminal completion after the origin device disconnects.
+    When two open clients of the owner store the same result, the later one ends without an error after it has read
+    the stored result and found the same decrypted source; any difference stays an error.
   depends_on:
   - models.ChatKeyReadiness
   - models.CompletionRecoveryJob
@@ -358,7 +360,8 @@ assertions:
   type: behavior
   must: A conversation fork creates a new independently identified encrypted saved chat containing source messages
     only through the selected message boundary, leaves the source chat unchanged, completes without replacing the
-    active chat, and provides an explicit action to open the fork.
+    active chat, and provides an explicit action to open the fork. Storing the earlier messages of a forked chat, or
+    of a chat carried over at sign-up, never empties or replaces that chat's own time and message version.
   depends_on:
   - models.ChatFork
   - examples.conversation_fork
