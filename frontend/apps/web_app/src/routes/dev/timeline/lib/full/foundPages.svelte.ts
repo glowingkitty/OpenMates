@@ -5,8 +5,9 @@
  */
 import { readFound } from '../chat/readFound';
 import { foundOf, type StepFound } from '../chat/stepFound';
-import { childIds, records, text, type Content } from '../pictures/results/fields';
+import { text, type Content } from '../pictures/results/fields';
 import FoundGrid from './FoundGrid.svelte';
+import { FoundList } from './foundList.svelte';
 import type { ResultPage } from './resultPages';
 import { S } from './strings';
 
@@ -17,52 +18,13 @@ const SEARCHES = {
 } as const;
 export type SearchKind = keyof typeof SEARCHES;
 
-/** One place in the grid: not read yet, left out, or the page. */
-type Place = StepFound | null | 'waits';
-
-export class FoundPages {
-	places = $state.raw<Place[]>([]);
+export class FoundPages extends FoundList<StepFound> {
 	readonly kind: SearchKind;
-	/** The chat the search was made in; what it found is stored under it. */
-	readonly chatId: string;
-	#stop = new AbortController();
 
 	constructor(kind: SearchKind, content: Content, chatId: string, locale?: string) {
+		const { app, skill } = SEARCHES[kind];
+		super(content, chatId, (id, signal) => readFound({ app, skill }, id, chatId, signal, locale), (c) => foundOf(app, skill, c, locale));
 		this.kind = kind;
-		this.chatId = chatId;
-		const ids = childIds(content);
-		if (!ids.length) {
-			// Older searches keep their pages inside.
-			this.places = records(content.results).map((c) => foundOf(SEARCHES[kind].app, SEARCHES[kind].skill, c, locale));
-			return;
-		}
-		this.places = ids.map(() => 'waits');
-		ids.forEach((id, n) => void this.#read(id, n, locale));
-	}
-
-	async #read(id: string, n: number, locale?: string): Promise<void> {
-		let found: StepFound | null = null;
-		try {
-			found = await readFound(SEARCHES[this.kind], id, this.chatId, this.#stop.signal, locale);
-		} catch (error) {
-			if (!this.#stop.signal.aborted) console.error('[timeline/full] a found page could not be read', error);
-		}
-		if (!this.#stop.signal.aborted) this.places = this.places.map((p, i) => (i === n ? found : p));
-	}
-
-	/** Pages that are there or still being read. */
-	get count(): number {
-		return this.places.filter((p) => p !== null).length;
-	}
-
-	/** The first one that is read stands for the search where it is shown small. */
-	get first(): StepFound | undefined {
-		return this.places.find((p): p is StepFound => p !== null && p !== 'waits');
-	}
-
-	/** Ends what is still being read. */
-	close(): void {
-		this.#stop.abort();
 	}
 }
 

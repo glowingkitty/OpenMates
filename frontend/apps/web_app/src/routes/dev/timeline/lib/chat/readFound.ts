@@ -11,12 +11,18 @@ export function opens(type: string, content: Content): boolean {
 	return !!key && hasFullscreenComponent(key);
 }
 
-/** Null when it cannot be read or has no name to show. */
-export async function readFound(call: { app: string; skill: string }, id: string, chatId: string, signal: AbortSignal, locale?: string): Promise<StepFound | null> {
+/** What is stored under this id, and its kind; null when it cannot be read. */
+export async function readStored(id: string, chatId: string, signal: AbortSignal): Promise<{ type: string; content: Content } | null> {
 	const embed =
 		(await resolveEmbed(id, { chatId, localOnly: true })) ??
 		(await queued(() => resolveEmbedForOpen(id, { chatId }), signal));
 	const content = embed && (await decodeToonContent(embed.content));
-	const found = content && foundOf(call.app, call.skill, content, locale);
-	return embed && found ? { ...found, embedId: opens(embed.type, content) ? id : undefined, type: embed.type } : null;
+	return embed && content ? { type: embed.type, content } : null;
+}
+
+/** Null when it cannot be read or has no name to show. */
+export async function readFound(call: { app: string; skill: string }, id: string, chatId: string, signal: AbortSignal, locale?: string): Promise<StepFound | null> {
+	const stored = await readStored(id, chatId, signal);
+	const found = stored && foundOf(call.app, call.skill, stored.content, locale);
+	return stored && found ? { ...found, embedId: opens(stored.type, stored.content) ? id : undefined, type: stored.type } : null;
 }

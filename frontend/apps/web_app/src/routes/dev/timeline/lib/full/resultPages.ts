@@ -7,6 +7,7 @@
 import type { Component } from 'svelte';
 import { foundOf, type StepFound } from '../chat/stepFound';
 import { text, type Content } from '../pictures/results/fields';
+import { connectionsPage } from './connections.svelte';
 import { searchPage } from './foundPages.svelte';
 import { S } from './strings';
 import WebsiteText from './WebsiteText.svelte';
@@ -91,6 +92,7 @@ const PAGES: Record<string, (content: Content, used: string, chatId: string, loc
 	'web-website': website,
 	'images-image-result': foundPicture,
 	'app:web:search': (content, _used, chatId, locale) => searchPage('web', content, chatId, locale),
+	'app:travel:search_connections': (content, _used, chatId, locale) => connectionsPage(content, chatId, locale),
 	'app:images:search': (content, _used, chatId, locale) => searchPage('images', content, chatId, locale)
 };
 

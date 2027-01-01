@@ -3,7 +3,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
 vi.stubGlobal('$state', Object.assign(<T>(value: T): T => value, { raw: <T>(value: T): T => value }));
-vi.mock('../chat/readFound', () => ({ readFound: () => Promise.resolve(null) }));
+vi.mock('../chat/readFound', () => ({ readFound: () => Promise.resolve(null), readStored: () => Promise.resolve(null), opens: () => true }));
+vi.mock('./ConnectionRows.svelte', () => ({ default: {} }));
 vi.mock('./FoundGrid.svelte', () => ({ default: {} }));
 vi.mock('./WebsiteText.svelte', () => ({ default: {} }));
 
