@@ -4,7 +4,7 @@
  * account or another team must; and no scan made during the reading may count as the check.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { writable } from 'svelte/store';
+import { get, writable } from 'svelte/store';
 
 const mocks = vi.hoisted(() => ({
   team: { teamId: null as string | null, epoch: 0 },
@@ -37,7 +37,8 @@ vi.mock('../../../stores/teamStore', () => ({
 }));
 vi.mock('../services/webPIIDetectionService', () => ({
   WEB_PII_MAX_ENHANCED_CHARS: 2_048,
-  createWebPIIScanContext: () => ({ purpose: 'send' as const, number: ++mocks.contexts }),
+  // As in the real one: made while the settings are read, it stays without the on-device model.
+  createWebPIIScanContext: () => ({ purpose: 'send' as const, number: ++mocks.contexts, enhancedEnabled: get(mocks.stores.ready) }),
   isWebPIIModelEnabled: () => true,
   isWebPIIModelSupported: () => true,
   resetWebPIIDetector: vi.fn(),
@@ -109,6 +110,7 @@ describe('sending while the privacy settings are read again', () => {
     expect(mocks.detect).toHaveBeenCalledTimes(2);
     const [first, second] = mocks.detect.mock.calls.map((call) => call[2].number);
     expect(second).not.toBe(first);
+    expect(mocks.detect.mock.calls[1][2].enhancedEnabled).toBe(true);
   });
 
   // contract-test: direct surface=gui.web assertions=pii.web.local-bounded-inference

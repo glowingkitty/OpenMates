@@ -157987,7 +157987,7 @@ assertions:
       surface: gui.web
     - &id19937
       path: frontend/packages/ui/src/components/enter_message/handlers/sendHandlers.settingsReload.test.ts
-      line: 126
+      line: 128
       name: stops as before when %s
       surface: gui.web
     - &id19938
@@ -168265,7 +168265,7 @@ assertions:
       surface: gui.web
     - &id21211
       path: frontend/packages/ui/src/components/enter_message/handlers/sendHandlers.settingsReload.test.ts
-      line: 98
+      line: 99
       name: makes a complete new check when the scan %s during the reading
       surface: gui.web
     supporting_tests:
@@ -169887,7 +169887,7 @@ assertions:
       surface: gui.web
     - &id21354
       path: frontend/packages/ui/src/components/enter_message/handlers/sendHandlers.settingsReload.test.ts
-      line: 126
+      line: 128
       name: stops as before when %s
       surface: gui.web
     - &id21355
@@ -170118,12 +170118,12 @@ assertions:
       surface: gui.web
     - &id21391
       path: frontend/packages/ui/src/components/enter_message/handlers/sendHandlers.settingsReload.test.ts
-      line: 98
+      line: 99
       name: makes a complete new check when the scan %s during the reading
       surface: gui.web
     - &id21392
       path: frontend/packages/ui/src/components/enter_message/handlers/sendHandlers.settingsReload.test.ts
-      line: 115
+      line: 117
       name: does not count a scan when the settings were read again and ready before
         it ended
       surface: gui.web
@@ -170221,12 +170221,12 @@ assertions:
       surface: gui.web
     - &id21393
       path: frontend/packages/ui/src/components/enter_message/handlers/sendHandlers.settingsReload.test.ts
-      line: 145
+      line: 147
       name: stops when the settings do not come back
       surface: gui.web
     - &id21394
       path: frontend/packages/ui/src/components/enter_message/handlers/sendHandlers.settingsReload.test.ts
-      line: 158
+      line: 160
       name: still reports a failed check when the settings were not read again
       surface: gui.web
     - &id21395

@@ -638,6 +638,8 @@ async function redactTextForSend(markdown: string, privacy: SendPrivacySnapshot,
   try {
     for (let scans = 1; ; scans += 1) {
       while (privacy.settingsBeingRead()) await privacy.untilSettingsRead();
+      // A context is made with the settings of that moment: a new one only once they are read.
+      if (scans > 1) privacy.scanContext = createWebPIIScanContext();
       const reads = privacySettingsReads();
       const readAgain = () => privacy.supported && privacySettingsReads() !== reads;
       const mayScanAgain = scans < MOST_SCANS_FOR_SETTINGS && !privacy.scanContext.supersedable;
@@ -648,8 +650,6 @@ async function redactTextForSend(markdown: string, privacy: SendPrivacySnapshot,
       } catch (error) {
         if (!readAgain() || !mayScanAgain) throw error;
       }
-      // The scan context keeps "model off" from a call made while the settings were read.
-      privacy.scanContext = createWebPIIScanContext();
     }
   } catch (error) {
     if (error instanceof PrivacySendContextChangedError) throw error;
