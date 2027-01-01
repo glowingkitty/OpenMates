@@ -7,6 +7,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { EmbedStore } from '../embedStore';
 
+// Opening the database reads the sign-in state. The real store loads the whole interface, which takes longer than a test may.
+vi.mock('../../stores/authStore', async () => {
+  const { readable } = await import('svelte/store');
+  return { authStore: readable({ isAuthenticated: true, isInitialized: true }) };
+});
+
 describe('EmbedStore image child ref indexing', () => {
   beforeEach(() => {
     vi.restoreAllMocks();

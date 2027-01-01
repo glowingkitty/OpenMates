@@ -45635,7 +45635,7 @@ assertions:
       surface: gui.web
     - &id5717
       path: frontend/packages/ui/src/services/__tests__/codeRunEmbedStore.test.ts
-      line: 20
+      line: 26
       name: preserves parent metadata and persistence indexes while adding child IDs
       surface: gui.web
     - &id5718
@@ -45845,7 +45845,7 @@ assertions:
       surface: gui.web
     - &id5730
       path: frontend/packages/ui/src/services/__tests__/codeRunEmbedStore.test.ts
-      line: 20
+      line: 26
       name: preserves parent metadata and persistence indexes while adding child IDs
       surface: gui.web
     supporting_tests:
@@ -51979,12 +51979,12 @@ assertions:
       surface: gui.web
     - &id6447
       path: frontend/packages/ui/src/services/__tests__/embedLocalOnlyFields.test.ts
-      line: 20
+      line: 26
       name: are not part of the store_embed payload built from a stored head
       surface: gui.web
     - &id6448
       path: frontend/packages/ui/src/services/__tests__/embedLocalOnlyFields.test.ts
-      line: 29
+      line: 35
       name: are not part of the store_embed payload of a child-list update
       surface: gui.web
     - &id6449
@@ -52247,22 +52247,22 @@ assertions:
       surface: gui.web
     - &id6478
       path: frontend/packages/ui/src/services/__tests__/embedLocalOnlyFields.test.ts
-      line: 20
+      line: 26
       name: are not part of the store_embed payload built from a stored head
       surface: gui.web
     - &id6479
       path: frontend/packages/ui/src/services/__tests__/embedLocalOnlyFields.test.ts
-      line: 29
+      line: 35
       name: are not part of the store_embed payload of a child-list update
       surface: gui.web
     - &id6480
       path: frontend/packages/ui/src/services/__tests__/embedStoreKeptChildHead.test.ts
-      line: 34
+      line: 40
       name: keeps the stored head, drops the memory copy and still notifies listeners
       surface: gui.web
     - &id6481
       path: frontend/packages/ui/src/services/__tests__/embedStoreKeptChildHead.test.ts
-      line: 59
+      line: 65
       name: skips only the kept row of a batch
       surface: gui.web
     - &id6482
@@ -63211,7 +63211,7 @@ assertions:
       surface: gui.web
     - &id7792
       path: frontend/packages/ui/src/services/__tests__/embedStoreImageRef.test.ts
-      line: 17
+      line: 23
       name: indexes decrypted image children by their child type instead of the parent
         search skill
       surface: gui.web
@@ -79695,13 +79695,13 @@ assertions:
       surface: gui.web
     - &id9893
       path: frontend/packages/ui/src/services/__tests__/embedStore.test.ts
-      line: 96
+      line: 102
       name: shares an independently encrypted child with its own key after cold-cache
         recovery
       surface: gui.web
     - &id9894
       path: frontend/packages/ui/src/services/__tests__/embedStore.test.ts
-      line: 118
+      line: 124
       name: does not substitute a parent key when a direct child wrapper cannot be
         unwrapped
       surface: gui.web
@@ -80984,7 +80984,7 @@ assertions:
       surface: gui.web
     - &id10019
       path: frontend/packages/ui/src/services/__tests__/embedStore.test.ts
-      line: 96
+      line: 102
       name: shares an independently encrypted child with its own key after cold-cache
         recovery
       surface: gui.web
@@ -114673,39 +114673,39 @@ assertions:
       surface: gui.web
     - &id14503
       path: frontend/packages/ui/src/services/__tests__/embedStore.test.ts
-      line: 62
+      line: 68
       name: reuses the parent embed key for child embeds
       surface: gui.web
     - &id14504
       path: frontend/packages/ui/src/services/__tests__/embedStore.test.ts
-      line: 118
+      line: 124
       name: does not substitute a parent key when a direct child wrapper cannot be
         unwrapped
       surface: gui.web
     - &id14505
       path: frontend/packages/ui/src/services/__tests__/embedStore.test.ts
-      line: 133
+      line: 139
       name: guards against cycles in parent_embed_id chains
       surface: gui.web
     - &id14506
       path: frontend/packages/ui/src/services/__tests__/embedStore.test.ts
-      line: 155
+      line: 161
       name: can derive a code filename from encrypted local embed content without
         file_path
       surface: gui.web
     - &id14507
       path: frontend/packages/ui/src/services/__tests__/embedStore.test.ts
-      line: 182
+      line: 188
       name: keeps decrypted filename searchable when generic metadata exists
       surface: gui.web
     - &id14508
       path: frontend/packages/ui/src/services/__tests__/embedStore.test.ts
-      line: 206
+      line: 212
       name: allows encrypted shared embed rows to be inspected for upload filenames
       surface: gui.web
     - &id14509
       path: frontend/packages/ui/src/services/__tests__/embedStore.test.ts
-      line: 227
+      line: 233
       name: does not treat web-search documents as uploaded-file candidates
       surface: gui.web
     - &id14510
@@ -123425,12 +123425,12 @@ assertions:
       surface: gui.web
     - &id15519
       path: frontend/packages/ui/src/services/__tests__/embedStore.test.ts
-      line: 62
+      line: 68
       name: reuses the parent embed key for child embeds
       surface: gui.web
     - &id15520
       path: frontend/packages/ui/src/services/__tests__/embedStore.test.ts
-      line: 133
+      line: 139
       name: guards against cycles in parent_embed_id chains
       surface: gui.web
     - &id15521
@@ -126851,34 +126851,34 @@ assertions:
       surface: gui.web
     - &id16044
       path: frontend/packages/ui/src/services/__tests__/embedStore.test.ts
-      line: 14
+      line: 20
       name: defers child ref indexing until finalized parent data is readable
       surface: gui.web
     - &id16045
       path: frontend/packages/ui/src/services/__tests__/embedStore.test.ts
-      line: 254
+      line: 260
       name: repairs plaintext TOON refs without logging JSON parse errors
       surface: gui.web
     - &id16046
       path: frontend/packages/ui/src/services/__tests__/embedStore.test.ts
-      line: 282
+      line: 288
       name: falls back to broad repair when a file ref ends with a six-hex content
         hash
       surface: gui.web
     - &id16047
       path: frontend/packages/ui/src/services/__tests__/embedStore.test.ts
-      line: 298
+      line: 304
       name: ignores non-TOON plaintext ref repair candidates without logging parse
         errors
       surface: gui.web
     - &id16048
       path: frontend/packages/ui/src/services/__tests__/embedStore.test.ts
-      line: 316
+      line: 322
       name: returns memory-only embeds without logging every cache hit
       surface: gui.web
     - &id16049
       path: frontend/packages/ui/src/services/__tests__/embedStore.test.ts
-      line: 335
+      line: 341
       name: repairs video source quote refs that use a YouTube video ID
       surface: gui.web
     - &id16050
@@ -129808,34 +129808,34 @@ assertions:
       surface: gui.web
     - &id16430
       path: frontend/packages/ui/src/services/__tests__/embedStore.test.ts
-      line: 14
+      line: 20
       name: defers child ref indexing until finalized parent data is readable
       surface: gui.web
     - &id16431
       path: frontend/packages/ui/src/services/__tests__/embedStore.test.ts
-      line: 254
+      line: 260
       name: repairs plaintext TOON refs without logging JSON parse errors
       surface: gui.web
     - &id16432
       path: frontend/packages/ui/src/services/__tests__/embedStore.test.ts
-      line: 282
+      line: 288
       name: falls back to broad repair when a file ref ends with a six-hex content
         hash
       surface: gui.web
     - &id16433
       path: frontend/packages/ui/src/services/__tests__/embedStore.test.ts
-      line: 298
+      line: 304
       name: ignores non-TOON plaintext ref repair candidates without logging parse
         errors
       surface: gui.web
     - &id16434
       path: frontend/packages/ui/src/services/__tests__/embedStore.test.ts
-      line: 316
+      line: 322
       name: returns memory-only embeds without logging every cache hit
       surface: gui.web
     - &id16435
       path: frontend/packages/ui/src/services/__tests__/embedStore.test.ts
-      line: 335
+      line: 341
       name: repairs video source quote refs that use a YouTube video ID
       surface: gui.web
     - &id16436
@@ -134973,7 +134973,7 @@ assertions:
       surface: gui.web
     - &id17269
       path: frontend/packages/ui/src/services/__tests__/embedStoreImageRef.test.ts
-      line: 17
+      line: 23
       name: indexes decrypted image children by their child type instead of the parent
         search skill
       surface: gui.web
@@ -155953,23 +155953,23 @@ assertions:
       surface: gui.web
     - &id19634
       path: frontend/packages/ui/src/services/__tests__/embedStore.test.ts
-      line: 155
+      line: 161
       name: can derive a code filename from encrypted local embed content without
         file_path
       surface: gui.web
     - &id19635
       path: frontend/packages/ui/src/services/__tests__/embedStore.test.ts
-      line: 182
+      line: 188
       name: keeps decrypted filename searchable when generic metadata exists
       surface: gui.web
     - &id19636
       path: frontend/packages/ui/src/services/__tests__/embedStore.test.ts
-      line: 206
+      line: 212
       name: allows encrypted shared embed rows to be inspected for upload filenames
       surface: gui.web
     - &id19637
       path: frontend/packages/ui/src/services/__tests__/embedStore.test.ts
-      line: 227
+      line: 233
       name: does not treat web-search documents as uploaded-file candidates
       surface: gui.web
     - &id19638
@@ -220419,7 +220419,7 @@ assertions:
       surface: gui.web
     - &id27672
       path: frontend/packages/ui/src/services/__tests__/embedStore.test.ts
-      line: 365
+      line: 371
       name: returns source image canonical ciphertext and original indexes without
         changing them
       surface: gui.web
