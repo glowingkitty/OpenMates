@@ -255,6 +255,8 @@ class EncryptionService:
                 async with httpx.AsyncClient(timeout=30.0) as client:
                     if method.lower() == "get":
                         response = await client.get(url, headers=headers)
+                    elif method.lower() == "delete":
+                        response = await client.delete(url, headers=headers)
                     else:  # POST
                         response = await client.post(url, headers=headers, json=data)
                 
@@ -296,6 +298,8 @@ class EncryptionService:
                 elif response.status_code == 404:
                     # Not necessarily an error if checking if something exists
                     logger.debug(f"Vault resource not found: {path}")
+                    return {"data": {}}
+                elif response.status_code == 204:
                     return {"data": {}}
                 elif response.status_code != 200:
                     logger.error(
@@ -898,42 +902,33 @@ class EncryptionService:
         """
         Permanently delete a user-specific encryption key from Vault transit.
         This is irreversible — all data encrypted with this key becomes unrecoverable.
-        Called during account deletion (Phase 1) after all encrypted content is already deleted.
+        Called during account deletion after all encrypted content is already deleted.
 
         Args:
             key_id: The Vault transit key name (e.g., "user_<uuid>").
 
         Returns:
-            True if the key was deleted or didn't exist, False on error.
+            True once Vault confirms that the key no longer exists, False otherwise.
         """
         if not key_id:
             logger.warning("delete_user_key called with empty key_id, skipping")
             return True
 
+        key_path = f"{self.transit_mount}/keys/{key_id}"
         try:
-            # Vault requires deletion_allowed=true before a key can be deleted.
-            # First, update the key config to allow deletion.
-            await self._vault_request(
-                "post",
-                f"{self.transit_mount}/keys/{key_id}/config",
-                {"deletion_allowed": True},
-            )
-
-            # Now delete the key
-            await self._vault_request(
-                "delete",
-                f"{self.transit_mount}/keys/{key_id}",
-            )
-            logger.info(f"Deleted Vault transit key: {key_id}")
-            return True
-
-        except Exception as e:
-            error_str = str(e)
-            # Key doesn't exist — treat as success (idempotent)
-            if "no existing key named" in error_str.lower() or "404" in error_str:
+            if not (await self._vault_request("get", key_path)).get("data"):
                 logger.info(f"Vault transit key {key_id} does not exist (already deleted or never created)")
                 return True
-            logger.error(f"Error deleting Vault transit key {key_id}: {error_str}", exc_info=True)
+            # Vault requires deletion_allowed=true before a key can be deleted.
+            await self._vault_request("post", f"{key_path}/config", {"deletion_allowed": True})
+            await self._vault_request("delete", key_path)
+            if (await self._vault_request("get", key_path)).get("data"):
+                logger.error(f"Vault transit key {key_id} still exists after its deletion")
+                return False
+            logger.info(f"Deleted Vault transit key: {key_id}")
+            return True
+        except Exception as e:
+            logger.error(f"Error deleting Vault transit key {key_id}: {e}", exc_info=True)
             return False
 
     async def encrypt_with_user_key(self, plaintext: str, key_id: str) -> Tuple[str, str]:

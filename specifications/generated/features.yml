@@ -25634,7 +25634,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 29
+  assertions: 30
   surfaces:
     web:
       status: failing
@@ -25644,8 +25644,8 @@ features:
         passing: 10
         failing: 2
         not_run: 3
-        missing: 14
-        counted: 29
+        missing: 15
+        counted: 30
       failing_tests:
       - frontend/apps/web_app/tests/legal-history-retention.spec.ts › logged-out privacy policy distinguishes deleted records
         from retained database history
@@ -25696,8 +25696,8 @@ features:
         passing: 13
         failing: 0
         not_run: 0
-        missing: 16
-        counted: 29
+        missing: 17
+        counted: 30
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/StorageSettingsPreviewUITests.swift
@@ -25736,8 +25736,8 @@ features:
         passing: 0
         failing: 0
         not_run: 9
-        missing: 20
-        counted: 29
+        missing: 21
+        counted: 30
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/cli-embed-diff-versions.spec.ts
@@ -25772,9 +25772,9 @@ features:
       assertions:
         passing: 8
         failing: 6
-        not_run: 11
+        not_run: 12
         missing: 4
-        counted: 29
+        counted: 30
       failing_tests:
       - backend/tests/test_standalone_embed_generator.py › test_standalone_direct_generator_reaches_provider_without_chat_identity
       - frontend/apps/web_app/tests/storage-archive-lifecycle.spec.ts › personal and Team ciphertext remains readable after
@@ -25799,8 +25799,8 @@ features:
         passing: 0
         failing: 0
         not_run: 2
-        missing: 27
-        counted: 29
+        missing: 28
+        counted: 30
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -25814,8 +25814,8 @@ features:
         passing: 0
         failing: 0
         not_run: 0
-        missing: 29
-        counted: 29
+        missing: 30
+        counted: 30
       key_tests: []
       evidence: session_client/essential_session storage handling
       e2e_tests: []

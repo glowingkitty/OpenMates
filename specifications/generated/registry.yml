@@ -140,7 +140,7 @@ specifications:
     version: 2
     status: draft
     path: architecture/storage-lifecycle
-    fingerprint: 68ee6a30929faca66aae4e7dbae6422175c73fc8643fd1916ef7807fa652fb19
+    fingerprint: 7e54d82b0d2cbad9c2fbaf6aad599e00aa424a95dbcc9a4dfc9e5cb118492841
     required_applies_to:
     - rest_api
     - cli
@@ -3185,7 +3185,7 @@ assertions:
     specification: architecture.storage-lifecycle@2
     specification_id: architecture.storage-lifecycle
     type: invariant
-    fingerprint: 33b7d15d038a33c9b81f154870544737572e7dbca16d398d0daf9d8b1f3eaf96
+    fingerprint: 0a3aa04458234313c6f8483645af58f82fda101b36c2dd6418fb16a75c5d4a96
     required_applies_to:
     - rest_api
     - cli
@@ -3198,7 +3198,20 @@ assertions:
     specification: architecture.storage-lifecycle@2
     specification_id: architecture.storage-lifecycle
     type: privacy
-    fingerprint: 39e06f7081b622c28039dc6b8d863294ae43296aea64013875d72f1ce58840d6
+    fingerprint: f3086af5c933f3f55ac8a18979747c3c12142c0cd9d9d6a4adb8b6d0013e122a
+    required_applies_to:
+    - rest_api
+    - cli
+    - sdks.rust
+    - sdks.npm
+    - sdks.pip
+    - gui.web
+    - gui.apple
+  storage.deletion.server-key:
+    specification: architecture.storage-lifecycle@2
+    specification_id: architecture.storage-lifecycle
+    type: privacy
+    fingerprint: 6fe54a9ec357c234e27ef29d3f8ab7cadbb6d9bd891f189056dcea73533d4b9f
     required_applies_to:
     - rest_api
     - cli
@@ -3211,7 +3224,7 @@ assertions:
     specification: architecture.storage-lifecycle@2
     specification_id: architecture.storage-lifecycle
     type: privacy
-    fingerprint: 17f36d7a92ae4af787e2c8f55f70816185dbcf0e1f34ddc7badb4e5faf076c1c
+    fingerprint: c3f8a0a792d39a546cdfd06bd2bbafc9e9f1d8bab2aadd960093794b41ecd952
     required_applies_to:
     - rest_api
     - cli
@@ -3276,7 +3289,7 @@ assertions:
     specification: architecture.storage-lifecycle@2
     specification_id: architecture.storage-lifecycle
     type: parity
-    fingerprint: fd1849ce4bf56422bcfc7975bb391a33ab9460bf148486f6db76157443a66d40
+    fingerprint: 5852119b1638b53874e966d39e7039cd14841b88a9009a3610c03513a534e9bd
     required_applies_to:
     - rest_api
     - cli

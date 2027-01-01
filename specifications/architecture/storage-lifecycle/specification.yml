@@ -402,6 +402,10 @@ assertions:
     type: privacy
     must: An authorized explicit deletion makes the resource inaccessible immediately and durably tombstones its hot rows, every cold generation, and every unshared file reference; purge retries until every configured region confirms deletion, and regional outage, versioning, replication, failover, or later reconciliation may never resurrect deleted content. Deletion records are unique per deleted message and per deleted chat separately, so an earlier deleted message never prevents deleting another message, its chat, or the account, and never announces the chat as deleted.
     depends_on: [models.DeletionTombstone, models.ReplicatedObject, examples.deletion]
+  - id: storage.deletion.server-key
+    type: privacy
+    must: Deleting an account destroys the encryption key the server holds for it, and the deletion counts as done only after the key store confirms that the key no longer exists. Until then the emptied account record stays locked and names the key, so the deletion is repeated every 15 minutes, also after a restart, until it has worked; the operator is alerted while a repeat keeps failing. Keys of other accounts are never touched.
+    depends_on: [examples.deletion]
   - id: storage.retention.system-generation-only
     type: privacy
     must: Superseded archive generations created by system migration or compaction may remain recoverable for at most seven days, but explicit user, Team-authorized, or account deletion bypasses that window; statutory financial and compliance retention stays separately classified and is the only eligible Object Lock scope.

@@ -109,6 +109,11 @@ deletion:
     given: {chat_messages: 4, already_deleted_messages: 1}
     when: {operation: delete_second_message_then_chat_then_account}
     expect: {every_deletion_accepted: true, repeated_deletion_accepted: true, deleted_message_announced_as_deleted_chat: false, remaining_messages: 0, remaining_embeds: 0}
+  - id: server-key-destroyed-after-key-store-outage
+    assertion_ids: [storage.deletion.server-key]
+    given: {account_content: deleted, key_store: unavailable}
+    when: {operation: delete_account_then_restart_then_key_store_recovers}
+    expect: {account_record_locked_while_waiting: true, operator_alerted: true, server_key_exists: false, account_record_exists: false, other_account_keys_kept: true}
 
 account_export:
   - id: large-browser-export-is-bounded

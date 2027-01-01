@@ -1371,6 +1371,8 @@ _EXPLICIT_TASK_ROUTES = {
     # User cache tasks
     "app.tasks.user_cache_tasks.warm_user_cache": "user_init",
     "delete_user_account": "user_init",
+    "account_keys.retry_deletions": "user_init",
+    "account_keys.lock_record": "user_init",
 
     # Demo tasks
     "demo.translate_chat": "demo",
@@ -1529,6 +1531,11 @@ app.conf.beat_schedule = {
         'task': 'app.tasks.push_notification_task.deliver_chat_live_activities',
         'schedule': timedelta(seconds=12),
         'options': {'queue': 'push', 'expires': 12},
+    },
+    'account-key-deletion-retry': {
+        'task': 'account_keys.retry_deletions',
+        'schedule': timedelta(minutes=15),
+        'options': {'queue': 'user_init', 'expires': 14 * 60},
     },
     'safety-review-reminder-hourly': {
         'task': 'safety.remind_stale_reviews',
