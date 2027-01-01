@@ -2049,10 +2049,18 @@ pub(super) fn expire_prepared_socket_for_test(prepared:&mut TaskSocketRequest){p
 #[cfg(test)]
 pub(super) fn expire_prepared_source_socket_for_test(prepared:&mut SourceHostSocketRequest){prepared.0.expires_at=Some(0);}
 
+/// The next frame for a connected source host. The server tells every device of
+/// the account about new titles and drafts, in the legacy envelope without
+/// `type`; the host takes them as frames it has no use for. Refusing them would
+/// end the connection on each typed draft and lose requests sent meanwhile.
 pub(super) async fn receive_source_host(socket: &mut Socket) -> Result<(String, Value)> {
+    let _original_receive = socket.own_receive()?;
     // Mode preserves generic codes, but this surface returns only its own
     // bounded allowlist and converts every unknown error to Protocol.
-    let (kind, payload) = receive_ephemeral(socket).await?;
+    let (kind, payload) = match socket.pop_pending()? {
+        Some(frame) => frame,
+        None => receive_raw_mode(socket, true, true).await?,
+    };
     if kind == "error"
         && !matches!(
             payload["code"].as_str(),
