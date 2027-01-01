@@ -10,7 +10,6 @@ export const S = {
 	answerFailed: 'Could not send the answer',
 	ideaFailed: 'The idea could not be opened',
 	answered: 'Sent to the chat',
-	notFound: 'This card is not on this device',
 	loading: 'Loading',
 	loadFailed: 'Could not load this chat',
 	retry: 'Try again',

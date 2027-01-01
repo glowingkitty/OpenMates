@@ -52,12 +52,13 @@ function chatOf(title: string, question: string, answer: string, more: Partial<F
 	return { id: randomUUID(), title, question, answer, icon: 'book-open', category: 'general_knowledge', at: Math.floor(Date.now() / 1000) - 600, embeds: [], ...more };
 }
 
-/** A chat whose answer is one piece of code. */
-function codeChat(): FinishedChat {
-	const id = randomUUID();
+/** A chat whose answer is code: `hours.js`, and with `second` another file after it. */
+function codeChat(second = false): FinishedChat {
 	const fence = '`'.repeat(3);
-	return chatOf('Hours of the week', 'Can you add up my hours?', `${fence}json\n${JSON.stringify({ type: 'code', embed_id: id })}\n${fence}\n\nThis adds them up.`, {
-		embeds: [{ id, type: 'code', appId: 'code', skillId: 'code', content: { type: 'code', app_id: 'code', skill_id: 'code', code: CODE, language: 'javascript', filename: 'hours.js', line_count: 2, status: 'finished' } }]
+	const files = [{ id: randomUUID(), filename: 'hours.js', code: CODE }, ...(second ? [{ id: randomUUID(), filename: 'days.js', code: 'console.log(7);\n' }] : [])];
+	const written = files.map(({ id }) => `${fence}json\n${JSON.stringify({ type: 'code', embed_id: id })}\n${fence}`).join('\n\n');
+	return chatOf('Hours of the week', 'Can you add up my hours?', `${written}\n\nThis adds them up.`, {
+		embeds: files.map(({ id, filename, code }) => ({ id, type: 'code', appId: 'code', skillId: 'code', content: { type: 'code', app_id: 'code', skill_id: 'code', code, language: 'javascript', filename, line_count: code.split('\n').length - 1, status: 'finished' } }))
 	});
 }
 
@@ -124,11 +125,13 @@ test('timeline: "..." on a result opens its menu, and every entry does what it s
 	test.setTimeout(8 * 60_000);
 	await signIn(page);
 	await page.context().grantPermissions(['clipboard-read', 'clipboard-write'], { origin: new URL(page.url()).origin });
-	const chat = codeChat();
+	// The newest result is the picture above the answer; the one before it stays in the words, with its menu.
+	const chat = codeChat(true);
 	await store(page, [chat]);
 	await openChat(page, chat.id);
+	await atRest(page);
 
-	const preview = page.getByTestId('tl-msg-assistant').locator('[data-embed-id], [data-testid="embed-preview"]').first();
+	const preview = page.getByTestId('tl-msg-assistant').locator(`[data-embed-id="${chat.embeds[0].id}"]`).first();
 	// playwright-determinism: allow -- the current app's menu has no test id, and it stays as it is.
 	const menu = page.locator('.menu-container.show');
 	const openMenu = async (): Promise<void> => {
@@ -370,7 +373,9 @@ test('timeline: links in an answer open the chat, the project and the page of Se
 	await press('the look of the app');
 	await expect(page.getByTestId('tl-settings-page').and(page.locator('[data-page="interface"]'))).toBeVisible({ timeout: 30_000 });
 	await picture(page, testInfo, 'link-settings');
-	expect(new URL(page.url()).pathname, 'it stays in the timeline').toBe('/dev/timeline');
+	// The links lead to the main address, and that is the timeline.
+	expect(new URL(page.url()).pathname).toBe('/');
+	await expect(page.getByTestId('tl-ready'), 'it stays in the timeline').toBeVisible();
 });
 
 // contract-test: tooling
@@ -380,7 +385,9 @@ test('timeline: a question about the output of a program puts the output into th
 	const chat = codeChat();
 	await store(page, [chat]);
 	await openChat(page, chat.id);
-	await page.getByTestId('tl-msg-assistant').locator('[data-embed-id], [data-testid="embed-preview"]').first().click();
+	// The only result of an answer is the picture above it; a press there opens it.
+	await atRest(page);
+	await page.getByTestId('tl-chat-picture').click();
 	const full = page.getByTestId('tl-embed-full');
 	await expect(full.getByTestId('tl-full-title')).toHaveText(/hours\.js/, { timeout: 30_000 });
 	// The output of an earlier run arrives as its own record, not inside the code.
