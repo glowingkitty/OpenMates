@@ -43,7 +43,7 @@
 	import { embedIdsOf, wordsOf, type CardResult } from '../card/result';
 	import { lookOf, type EmbedLook } from './embedLook';
 	import { SentPictures } from './sentPictures.svelte';
-	import { askedWords, expectedAbove, expectedDrawn, namesEmbed, picturesOf, shownWords, writtenEmbeds } from './words';
+	import { askedWords, expectedAbove, expectedDrawn, linkedRefs, namesEmbed, picturesOf, shownWords, writtenEmbeds } from './words';
 
 	let {
 		card,
@@ -249,11 +249,38 @@
 	}
 
 	/**
+	 * After a reload nobody has read the results an answer links to, and the links would stay plain
+	 * words. Each is looked for among the results this device keeps for the chat, and a few times
+	 * more as others arrive.
+	 */
+	let linksFound = $state(0);
+	const LOOKS = 3;
+	const lookedFor = new Map<string, number>();
+	$effect(() => {
+		void thread.embedTick;
+		const chatId = thread.chatId;
+		const linked = thread.messages.filter((m) => m.role === 'assistant' && !m.streaming).flatMap((m) => linkedRefs(m.content));
+		for (const ref of linked) {
+			const key = `${chatId} ${ref}`;
+			const looks = lookedFor.get(key) ?? 0;
+			if (looks >= LOOKS || embedStore.resolveByRef(ref)) continue;
+			lookedFor.set(key, looks + 1);
+			embedStore.resolveByRefDeep(ref, chatId).then(
+				(found) => {
+					if (found) linksFound += 1;
+				},
+				(error: unknown) => console.warn('[timeline/chat] a linked result could not be read', error instanceof Error ? error.name : 'unknown')
+			);
+		}
+	});
+
+	/**
 	 * The answers' words by message id; read again when an embed of this chat arrives. They keep the
 	 * stand-ins: the message view writes what it gets into the browser's log, and puts the names back itself.
 	 */
 	const answers = $derived.by(() => {
 		void thread.embedTick;
+		void linksFound;
 		const isHere = (ref: string): boolean => !!embedStore.resolveByRef(decodeURIComponent(ref));
 		const shown: Record<string, string> = {};
 		for (const m of thread.messages) {

@@ -1,6 +1,6 @@
 // contract-test-file: tooling
 import { describe, expect, it } from 'vitest';
-import { askedWords, expectedAbove, expectedDrawn, namesEmbed, picturesOf, shownWords, withoutPictures, writtenEmbeds } from './words';
+import { askedWords, expectedAbove, expectedDrawn, linkedRefs, namesEmbed, picturesOf, shownWords, withoutPictures, writtenEmbeds } from './words';
 
 const block = (type: string, id: string): string => '```json\n' + JSON.stringify({ type, embed_id: id }) + '\n```';
 const here = { isHere: () => true };
@@ -10,6 +10,14 @@ describe('namesEmbed', () => {
 		for (const type of ['app_skill_use', 'image', 'code']) expect(namesEmbed(`One moment.\n\n${block(type, 'a')}`), type).toBe(true);
 		expect(namesEmbed('The setting:\n\n```json\n{"type": "module"}\n```')).toBe(false);
 		expect(namesEmbed('Only words.')).toBe(false);
+	});
+});
+
+describe('linkedRefs', () => {
+	it('names each linked result once and leaves pages and pictures out', () => {
+		const answer = `See [one](embed:source-1), [again](embed:source-1), [two](embed:my%20source) and [a page](https://example.org).\n\n${block('image', 'a')}`;
+		expect(linkedRefs(answer)).toEqual(['source-1', 'my source']);
+		expect(linkedRefs('Only words.')).toEqual([]);
 	});
 });
 

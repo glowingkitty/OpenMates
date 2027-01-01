@@ -40,6 +40,8 @@ const {
 	getE2EDebugUrl
 } = require('./signup-flow-helpers');
 const { openSignupInterface, submitPasswordAndHandleOtp } = require('./helpers/chat-test-helpers');
+const { expectSignedInTimeline, expectSignedOutTimeline } = require('./helpers/timeline-signup');
+const { openTimelineSettings, openSettingsBySearch, closeTimelineSettings } = require('./helpers/timeline-settings');
 
 /**
  * Recovery key setup and login flow test against a deployed web app.
@@ -155,8 +157,7 @@ test('sets up recovery key in settings and logs in with recovery key', async ({
 	expect(otpLoginPayload.tfa_code).toMatch(/^\d{6}$/);
 
 	// Wait for successful login - verify authenticated state
-	const authIndicator = page.locator('[data-authenticated="true"]');
-	await expect(authIndicator).toBeVisible({ timeout: 15000 });
+	await expectSignedInTimeline(page);
 	await takeStepScreenshot(page, 'logged-in');
 	logCheckpoint('Login successful with password + OTP.');
 
@@ -164,21 +165,7 @@ test('sets up recovery key in settings and logs in with recovery key', async ({
 	// PHASE 2: Navigate to Settings > Security > Recovery Key to regenerate
 	// ========================================================================
 
-	// Open settings
-	const settingsMenuButton = page.getByTestId('profile-container');
-	await settingsMenuButton.click();
-	await expect(page.locator('[data-testid="settings-menu"].visible')).toBeVisible();
-	await takeStepScreenshot(page, 'settings-open');
-	logCheckpoint('Opened settings menu.');
-
-	// Navigate: Account -> Security -> Recovery Key
-	await page.getByRole('menuitem', { name: /account/i }).click();
-	logCheckpoint('Navigated to Account settings.');
-
-	await page.getByRole('menuitem', { name: /security/i }).click();
-	logCheckpoint('Navigated to Security settings.');
-
-	await page.getByRole('menuitem', { name: /recovery.*key/i }).click();
+	await openSettingsBySearch(page, 'recovery key', /recovery.*key/i, 'account/security/recovery-key');
 	await takeStepScreenshot(page, 'recovery-key-overview');
 	logCheckpoint('Navigated to Recovery Key settings.');
 
@@ -236,10 +223,7 @@ test('sets up recovery key in settings and logs in with recovery key', async ({
 	expect(recoveryKey.length, 'Recovery key should be 24 characters.').toBe(24);
 	// Verify it contains valid characters (alphanumeric + special chars from generateSecureRecoveryKey)
 	expect(recoveryKey).toMatch(/^[A-Za-z0-9\-_#=+&%$]{24}$/);
-	logCheckpoint('Captured recovery key from clipboard.', {
-		length: recoveryKey.length,
-		firstChars: `${recoveryKey.slice(0, 4)}****`
-	});
+	logCheckpoint('Captured recovery key from clipboard.', { length: recoveryKey.length });
 	await takeStepScreenshot(page, 'recovery-key-copied');
 
 	// Toggle confirmation and continue
@@ -262,44 +246,14 @@ test('sets up recovery key in settings and logs in with recovery key', async ({
 	// PHASE 4: Logout
 	// ========================================================================
 
-	// After saving the recovery key, the settings panel is still open on a sub-page.
-	// We need to navigate back to the main settings menu where the logout item lives.
-	// The back button in the settings header uses `.nav-button` with a visible
-	// `.icon_back` child indicating it's active (not on the main menu).
-
-	// Ensure the settings menu is open
-	const settingsVisible = await page
-		.locator('[data-testid="settings-menu"].visible')
-		.isVisible()
-		.catch(() => false);
-	if (!settingsVisible) {
-		await settingsMenuButton.click();
-		await expect(page.locator('[data-testid="settings-menu"].visible')).toBeVisible();
-	}
-
-	// Navigate back to main settings by clicking the header back button repeatedly.
-	const logoutItem = page.getByRole('menuitem', { name: /logout|abmelden/i });
-	const bannerBackButton = page.getByTestId('banner-back-button').first();
-	const settingsBackButton = (await bannerBackButton.isVisible({ timeout: 1000 }).catch(() => false))
-		? bannerBackButton
-		: page.locator('#settings-back-button');
-	for (let i = 0; i < 5; i++) {
-		const logoutNowVisible = await logoutItem.isVisible().catch(() => false);
-		if (logoutNowVisible) break;
-		const backVisible = await settingsBackButton.isVisible().catch(() => false);
-		if (!backVisible) break;
-		await settingsBackButton.click();
-		await page.waitForTimeout(500);
-	}
-
-	await expect(logoutItem).toBeVisible({ timeout: 10000 });
-	await logoutItem.click();
+	// The log out button stands on the start page of Settings.
+	await closeTimelineSettings(page);
+	await openTimelineSettings(page);
+	await page.getByTestId('tl-set-logout').click();
 	await takeStepScreenshot(page, 'logged-out');
 	logCheckpoint('Logged out.');
 
-	// Logout now returns to the logged-out welcome shell without forcing a demo-chat hash.
-	await expect(page.getByRole('button', { name: /login/i })).toBeVisible({ timeout: 30000 });
-	await expect(page.locator('[data-authenticated="true"]')).toHaveCount(0);
+	await expectSignedOutTimeline(page);
 	logCheckpoint('Logged-out welcome shell visible after logout.');
 
 	// ========================================================================
@@ -351,9 +305,7 @@ test('sets up recovery key in settings and logs in with recovery key', async ({
 	await expect(recoveryKeyInput).toBeVisible({ timeout: 10000 });
 
 	// Enter the recovery key
-	logCheckpoint('Entering recovery key for login.', {
-		keyPreview: `${recoveryKey.slice(0, 4)}****`
-	});
+	logCheckpoint('Entering recovery key for login.');
 	await recoveryKeyInput.fill(recoveryKey);
 	await takeStepScreenshot(page, 'recovery-key-entered');
 	logCheckpoint('Entered recovery key.');
@@ -367,15 +319,12 @@ test('sets up recovery key in settings and logs in with recovery key', async ({
 
 	// Wait for successful login - verify authenticated state
 	// Recovery key login bypasses 2FA entirely, so it should go straight to chat
-	const authIndicatorRelogin = page.locator('[data-authenticated="true"]');
-	await expect(authIndicatorRelogin).toBeVisible({ timeout: 15000 });
+	await expectSignedInTimeline(page);
 	await takeStepScreenshot(page, 'login-success-recovery-key');
 	logCheckpoint('Login successful with recovery key! Test complete.');
 
 	// Verify we're actually authenticated (not on demo)
-	// Check that the settings/profile icon shows (authenticated state indicator)
-	const profileIndicator = page.getByTestId('profile-container');
-	await expect(profileIndicator).toBeVisible({ timeout: 15000 });
+	await expect(page.getByTestId('tl-profile')).toBeVisible({ timeout: 15000 });
 	logCheckpoint('Verified authenticated state - profile indicator visible.');
 
 	// Verify no missing translations after recovery key login

@@ -3353,6 +3353,7 @@ features:
       - frontend/apps/web_app/tests/chat-followup-recovery-disabled.spec.ts
       - frontend/apps/web_app/tests/chat-header-navigation-order.spec.ts
       - frontend/apps/web_app/tests/chat-interrupted-followup.spec.ts
+      - frontend/apps/web_app/tests/chat-key-wrapper-migration.spec.ts
       - frontend/apps/web_app/tests/chat-management-flow.spec.ts
       - frontend/apps/web_app/tests/chat-metadata-recovery.spec.ts
       - frontend/apps/web_app/tests/chat-paste-long-list-send.spec.ts

@@ -16,6 +16,9 @@ const LEFT_OVER = '\u0000';
 const PICTURE = /^(?:image|images-image)$/;
 const SKILL = /^app[-_]skill[-_]use$/;
 
+/** The results an answer links to in its words, each once. */
+export const linkedRefs = (markdown: string): string[] => [...new Set([...markdown.matchAll(WORD_LINK)].map((m) => decodeURIComponent(m[2])))];
+
 interface Shown {
 	/** The embed whose picture already stands above the words. */
 	pictured?: string;
