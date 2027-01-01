@@ -2963,7 +2963,7 @@ def _scoped_proof_file(cases: list[Path], name: str, *, allow_missing: bool = Fa
 
 
 QUALITY_ANSWERS = "quality-answers.json"
-QUALITY_ANSWER_FIELDS = {"id": 40, "path": 10, "heard": 600, "firstSpoken": 2000, "answer": 6000, "model": 200}
+QUALITY_ANSWER_FIELDS = {"id": 40, "path": 16, "heard": 600, "firstSpoken": 2000, "answer": 6000, "model": 200}
 CREDENTIAL_SHAPE = re.compile(r"sk-|sk_|Bearer |eyJ|hvs\.|AKIA|gh[pousr]_|-----BEGIN|[A-Za-z0-9+_=]{40,}")
 
 
@@ -2980,7 +2980,7 @@ def verify_quality_answers(path: Path, source: Path) -> None:
     for row in rows:
         if (
             not isinstance(row, dict) or row.keys() != QUALITY_ANSWER_FIELDS.keys() or row["id"] not in known
-            or row["path"] not in ("engine", "ordinary", "typed")
+            or row["path"] not in ("engine", "handed over", "ordinary", "typed")
         ):
             raise ValueError("Quality answer has an invalid identity")
         for field, limit in QUALITY_ANSWER_FIELDS.items():

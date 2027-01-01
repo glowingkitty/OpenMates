@@ -563,7 +563,11 @@ impl Turn {
         let end = match event {
             Event::Route { .. } => return,
             Event::Speculated { .. } => return self.mark("voice_direct_speculated"),
-            Event::Selected { turn, early } if turn == self.answer_id => {
+            Event::Selected { turn, early, ahead } if turn == self.answer_id => {
+                if early {
+                    let host = &self.shared.host;
+                    host.mark_past(&self.id, "voice_direct_prepared", ahead);
+                }
                 return self.mark(if early {
                     "voice_direct_early_reused"
                 } else {

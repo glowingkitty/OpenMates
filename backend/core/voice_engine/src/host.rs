@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 
 use serde_json::Value;
 use tokio::sync::{mpsc, oneshot};
@@ -80,7 +81,13 @@ impl Host {
     }
 
     pub(crate) fn mark(&self, turn: &str, name: &str) {
-        self.send(&Output::Mark { turn, name });
+        self.mark_past(turn, name, Duration::ZERO);
+    }
+
+    /// Mark a moment that lies `ago` in the past.
+    pub(crate) fn mark_past(&self, turn: &str, name: &str, ago: Duration) {
+        let ago = u64::try_from(ago.as_millis()).unwrap_or(u64::MAX);
+        self.send(&Output::Mark { turn, name, ago });
     }
 
     pub(crate) fn verdict(&self, turn: &str, spoken: bool) {

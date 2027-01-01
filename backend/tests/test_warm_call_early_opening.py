@@ -178,7 +178,7 @@ while line := waiting or sys.stdin.readline():
         if heard:
             ask("speak", turn, text="Blue it is. ", done=False)
     elif request["op"] == "saved":
-        say(ev="mark", turn=turn, name="engine_told_unsaved")
+        say(ev="mark", turn=turn, name="engine_told_unsaved", ago=0)
     elif request["op"] == "hangup":
         break
 """

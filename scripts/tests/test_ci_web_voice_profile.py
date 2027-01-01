@@ -154,8 +154,9 @@ def _quality_rows(**change):
 def test_quality_answers_are_handed_out_only_for_the_fixed_questions(tmp_path):
     source = Path(__file__).resolve().parents[2]
     receipt = tmp_path / "quality-answers.json"
-    receipt.write_text(json.dumps(_quality_rows()))
-    ci.verify_quality_answers(receipt, source)
+    for path in ("engine", "handed over", "ordinary", "typed"):
+        receipt.write_text(json.dumps(_quality_rows(path=path)))
+        ci.verify_quality_answers(receipt, source)
     refused = [
         {"id": "not_in_the_set"}, {"id": "F03"}, {"path": "other"}, {"answer": "x" * 6001}, {"answer": None},
         {"answer": "the key is sk-ant-example"}, {"heard": "A1b2" * 12}, {"extra": "field"},

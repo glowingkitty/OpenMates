@@ -4,6 +4,8 @@
 //! Context and routes hold conversation text and provider keys, so none of
 //! these types can be printed.
 
+use std::time::Duration;
+
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use zeroize::Zeroizing;
@@ -111,7 +113,12 @@ pub(crate) enum Event {
     /// An answer was started on unfinished words.
     Speculated { turn: String },
     /// The answer of the finished words is chosen.
-    Selected { turn: String, early: bool },
+    Selected {
+        turn: String,
+        early: bool,
+        /// Head start: how long the chosen answer was already being written.
+        ahead: Duration,
+    },
     /// Next text of the chosen answer.
     Delta { turn: String, text: String },
     /// The chosen answer is complete.

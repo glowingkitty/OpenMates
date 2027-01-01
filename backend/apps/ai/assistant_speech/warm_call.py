@@ -185,7 +185,8 @@ class WarmCallSpeech:
                 if event["ev"] == "call":
                     self._engine_task(self._serve_engine(event))
                 elif event["ev"] == "mark":
-                    turn_timeline.mark(event["name"], turn_id=event["turn"], user_id=self.identity.user_id)
+                    turn_timeline.mark(event["name"], at_ms=turn_timeline.now_ms() - event["ago"], turn_id=event["turn"],
+                                       user_id=self.identity.user_id)
                 elif event["turn"] in self._verdicts:
                     self._settle(event["turn"], event["spoken"])
         except (ValueError, KeyError, OSError) as error:

@@ -125,8 +125,12 @@ pub(crate) enum Output<'a> {
         turn: &'a str,
         args: Value,
     },
-    /// Content-free timing mark.
-    Mark { turn: &'a str, name: &'a str },
+    /// Content-free timing mark, `ago` milliseconds in the past.
+    Mark {
+        turn: &'a str,
+        name: &'a str,
+        ago: u64,
+    },
     /// Whether the engine speaks this turn; otherwise the ordinary path does.
     Verdict { turn: &'a str, spoken: bool },
 }

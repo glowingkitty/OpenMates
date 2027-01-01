@@ -64,6 +64,7 @@ enum Report {
 struct Attempt {
     number: u64,
     words: String,
+    started: Instant,
     released: bool,
     screen: Screen,
     held: String,
@@ -307,6 +308,7 @@ impl Session {
         turn.attempts.push(Attempt {
             number,
             words: turn.latest.clone(),
+            started: Instant::now(),
             released: false,
             screen: Screen::default(),
             held: String::new(),
@@ -346,12 +348,14 @@ impl Session {
             return;
         };
         attempt.released = true;
+        let ahead = attempt.started.elapsed();
         let (held, outcome) = (std::mem::take(&mut attempt.held), attempt.outcome.clone());
         let handoff = attempt.handoff;
         self.answering.push(turn);
         self.emit(Event::Selected {
             turn: id.to_owned(),
             early,
+            ahead,
         });
         if handoff {
             self.emit(Event::Handoff {
