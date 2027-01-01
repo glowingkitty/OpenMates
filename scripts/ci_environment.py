@@ -1615,6 +1615,8 @@ def compose_profile(
         },
         "PYTHONPATH": "/app",
         "BACKEND_CONFIG_FILE": "/app/backend/config/backend_config.dev.yml",
+        # Off on every real server; the isolated stack tests it with fake agents.
+        "OPENMATES_ENABLED_FEATURES": "platform:local-agents",
         "BUILD_COMMIT_SHA": source_hash,
         "PYTHONDONTWRITEBYTECODE": "1",
         "CMS_URL": "http://cms:8055",
