@@ -5,17 +5,20 @@
  * message of a chat, the chat itself and the account after one deleted message were
  * refused in the background, while the app already showed them as deleted.
  *
- * The rows are counted in the disposable database of the isolated run.
+ * The rows are counted in the disposable database of the isolated run. The page has no button for one
+ * message: its open deletion is written down as the app does it, and the page sends the real request.
  */
 import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { test, expect } from './helpers/cookie-audit';
-import { getTestAccount, withMockMarker } from './signup-flow-helpers';
+import { getTestAccount } from './signup-flow-helpers';
 import { skipWithoutCredentials } from './helpers/env-guard';
-import { createIsolatedBrowserContext, declareTestState, deleteActiveChat, loginToTestAccount, sendMessage, startNewChat, waitForChatReady } from './helpers/chat-test-helpers';
-import { openChatAfterContextSync, waitForContextSyncComplete } from './helpers/chat-hydration';
+import { createIsolatedBrowserContext, declareTestState, loginToTestAccount } from './helpers/chat-test-helpers';
+import { noteMessageDeletion } from './helpers/note-message-deletion';
 import { sql } from './timeline/helpers/isolated-chat-dates';
+import { storeFinishedChats, type FinishedChat } from './timeline/helpers/store-finished-chats';
 
 const log = (message: string, meta?: Record<string, unknown>) => console.log(`[DELETION] ${message}`, meta ?? '');
 /** A refused deletion is tried again after a minute; an accepted one takes seconds. */
@@ -40,8 +43,8 @@ function observer(page: any, testInfo: any) {
 	return {
 		seen,
 		async look(step: string, chatId: string, target: any = page) {
-			const app = { questions: await target.getByTestId('message-user').count(), answers: await target.getByTestId('message-assistant').count(),
-				notices: await target.getByTestId('notification').allTextContents().catch(() => []) };
+			const app = { questions: await target.getByTestId('tl-msg-user').count(), answers: await target.getByTestId('tl-msg-assistant').count(),
+				notices: await target.getByTestId('tl-notices').allTextContents() };
 			seen.push({ step, app, server: left(chatId) });
 			log(step, seen.at(-1) as Record<string, unknown>);
 			await testInfo.attach(step, { body: await target.screenshot(), contentType: 'image/png' });
@@ -52,36 +55,66 @@ function observer(page: any, testInfo: any) {
 	};
 }
 
-async function chatWithTwoAnswers(page: any): Promise<{ chatId: string; answers: string[] }> {
-	await startNewChat(page, log);
-	for (const [index, question] of ['What is the capital?', 'And once more, the capital?'].entries()) {
-		await sendMessage(page, withMockMarker(question, 'chat_flow_capital'), log);
-		await expect(page.getByTestId('message-assistant')).toHaveCount(index + 1, { timeout: 90_000 });
-		await expect(page.getByTestId('stop-processing-button')).toBeHidden({ timeout: 60_000 });
-	}
-	const chatId = page.url().match(/chat-id=([a-zA-Z0-9-]+)/)![1];
+/** The ids of all chats this device has stored. */
+const chatsOnDevice = (page: any): Promise<string[]> => page.evaluate(async () => {
+	const db = await new Promise<IDBDatabase>((resolve, reject) => {
+		const request = indexedDB.open('chats_db');
+		request.onsuccess = () => resolve(request.result);
+		request.onerror = () => reject(request.error);
+	});
+	try {
+		return await new Promise<string[]>((resolve, reject) => {
+			const request = db.transaction('chats').objectStore('chats').getAllKeys();
+			request.onsuccess = () => resolve(request.result.map(String));
+			request.onerror = () => reject(request.error);
+		});
+	} finally { db.close(); }
+});
+
+async function openTimeline(page: any, query = 'day=day'): Promise<void> {
+	await page.goto(`/?${query}`);
+	await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 90_000 });
+}
+
+/** Opens the chat and waits until its questions stand there, so that missing answers mean something. */
+async function openChat(page: any, chatId: string): Promise<void> {
+	await openTimeline(page, `card=${chatId}&mode=chat`);
+	await expect(page.getByTestId('tl-msg-user')).toHaveCount(2, { timeout: 60_000 });
+}
+
+/** One chat with two answers, and one that is kept: where it arrives, the device has synced. */
+async function chatWithTwoAnswers(page: any): Promise<{ chatId: string; keptId: string; answers: string[] }> {
+	const chat = (title: string, ago: number): FinishedChat => ({ id: randomUUID(), title, question: `What about ${title.toLowerCase()}?`,
+		answer: `A short answer about ${title.toLowerCase()}.`, icon: 'file-text', category: 'general_knowledge', at: Math.floor(Date.now() / 1000) - ago, embeds: [] });
+	const two: FinishedChat = { ...chat('Capital cities', 600), between: [{ role: 'assistant', content: 'The capital is Paris.' }, { role: 'user', content: 'And once more, the capital?' }] };
+	const kept = chat('Garden paths', 900);
+	await storeFinishedChats(page, [two, kept]);
+	const chatId = two.id;
 	await expect.poll(() => left(chatId).messages, { timeout: 90_000 }).toBe(4);
-	const answers = await page.getByTestId('message-assistant').evaluateAll((all: Element[]) =>
-		all.map((one) => one.closest('[data-message-id]')?.getAttribute('data-message-id') ?? ''));
-	expect(answers.filter(Boolean)).toHaveLength(2);
+	await openChat(page, chatId);
+	await expect(page.getByTestId('tl-msg-assistant')).toHaveCount(2, { timeout: 60_000 });
+	const answers = sql(`SELECT COALESCE(client_message_id, id::text) FROM messages WHERE chat_id::text = '${chatId}' AND role = 'assistant' ORDER BY created_at;`).filter(Boolean);
+	expect(answers).toHaveLength(2);
 	for (const id of answers) if (!/^[0-9a-zA-Z-]+$/.test(id)) throw new Error('Unexpected message id');
 	// Something made for each answer, as an attached result has it.
 	sql(answers.map((id) => `INSERT INTO embeds (id, embed_id, hashed_embed_id, hashed_chat_id, hashed_message_id, hashed_user_id, status, encrypted_content, created_at, updated_at)
 		SELECT e.id, e.id::text, encode(sha256(e.id::text::bytea), 'hex'), encode(sha256('${chatId}'), 'hex'), encode(sha256('${id}'), 'hex'), c.hashed_user_id, 'finished', 'invented', 1700000000, 1700000000
 		FROM (SELECT gen_random_uuid() AS id) e, chats c WHERE c.id::text = '${chatId}';`).join('\n'));
 	expect(left(chatId).embeds).toBe(2);
-	return { chatId, answers };
+	return { chatId, keptId: kept.id, answers };
 }
 
-async function deleteMessage(page: any, id: string): Promise<void> {
-	const message = page.locator(`[data-message-id="${id}"]`).first();
-	const remove = page.getByTestId('message-context-menu').locator('.menu-item.delete');
-	await expect(async () => {
-		if (!(await remove.isVisible())) await message.locator('p').first().click({ button: 'right', timeout: 2_000 });
-		await remove.click({ timeout: 2_000 });
-		await remove.click({ timeout: 2_000 });
-	}).toPass({ timeout: 45_000 });
-	await expect(message).toHaveCount(0, { timeout: 15_000 });
+/** The open deletion is written down; the next start of the page sends it. */
+async function deleteMessage(page: any, chatId: string, id: string): Promise<void> {
+	await noteMessageDeletion(page, chatId, id);
+	await openChat(page, chatId);
+}
+
+async function deleteOpenChat(page: any, chatId: string): Promise<void> {
+	await page.getByTestId('tl-more').click();
+	page.once('dialog', (dialog: any) => dialog.accept());
+	await page.getByTestId('tl-menu-delete').click();
+	await expect.poll(() => chatsOnDevice(page), { timeout: 15_000 }).not.toContain(chatId);
 }
 
 /** The confirmation dialog needs mail and a second factor; its route queues exactly this task. */
@@ -126,51 +159,41 @@ test('deleted messages and then their chat are gone from the server and every de
 	let second: any;
 	try {
 		await loginToTestAccount(page, log);
-		const { chatId, answers } = await chatWithTwoAnswers(page);
+		const { chatId, keptId, answers } = await chatWithTwoAnswers(page);
 		await watch.look('1-before', chatId);
 
-		await deleteMessage(page, answers[0]);
+		await deleteMessage(page, chatId, answers[0]);
 		await softPoll(() => left(chatId).messages, 'the first deleted answer leaves the server').toBe(3);
 		await watch.look('2-first-answer-deleted', chatId);
 
-		await deleteMessage(page, answers[1]);
+		await deleteMessage(page, chatId, answers[1]);
 		await watch.look('3-second-answer-deleted-at-once', chatId);
 		await softPoll(() => left(chatId).messages, 'the second deleted answer leaves the server').toBe(2);
 		await softPoll(() => left(chatId).embeds, 'what belonged to the answers is gone').toBe(0);
 		await watch.look('4-second-answer-deleted-later', chatId);
 
-		await page.reload({ waitUntil: 'domcontentloaded' });
-		await waitForChatReady(page, log);
-		await openChatAfterContextSync(page, chatId, testInfo);
-		await expect.soft(page.getByTestId('message-assistant')).toHaveCount(0, { timeout: 15_000 });
+		await openChat(page, chatId);
+		await expect.soft(page.getByTestId('tl-msg-assistant')).toHaveCount(0, { timeout: 15_000 });
 		await watch.look('5-after-reload', chatId);
 
 		second = await createIsolatedBrowserContext(browser, declareTestState({ browserStorage: 'fresh', account: 'same account, second device',
 			chat: 'the chat with deleted answers', notifications: 'default', securityReminders: 'default' }), { baseURL: new URL(page.url()).origin });
 		const other = await second.newPage();
 		await loginToTestAccount(other, log);
-		await openChatAfterContextSync(other, chatId, testInfo);
-		await expect(other.getByTestId('message-user')).toHaveCount(2, { timeout: 30_000 });
-		await expect.soft(other.getByTestId('message-assistant')).toHaveCount(0, { timeout: 15_000 });
+		await openChat(other, chatId);
+		await expect.soft(other.getByTestId('tl-msg-assistant')).toHaveCount(0, { timeout: 15_000 });
 		await watch.look('6-second-device', chatId, other);
 
-		await deleteActiveChat(page, log);
+		await deleteOpenChat(page, chatId);
 		await watch.look('7-chat-deleted-at-once', chatId);
 		await softPoll(() => left(chatId).chats + left(chatId).messages + left(chatId).embeds, 'the deleted chat leaves the server').toBe(0);
 		await watch.look('8-chat-deleted-later', chatId);
-		const listed = (target: any) => target.locator(`[data-testid="chat-item-wrapper"][data-chat-id="${chatId}"]`).count();
 		for (const [name, target] of [['9-chat-after-reload', page], ['10-chat-on-second-device', other]] as const) {
-			await target.reload({ waitUntil: 'domcontentloaded' });
-			await waitForChatReady(target, log);
-			await waitForContextSyncComplete(target, testInfo);
-			const toggle = target.getByTestId('sidebar-toggle');
-			if (await toggle.isVisible()) await toggle.click();
-			// The list fills some time after it opens: a chat that comes back must be caught, not an empty list.
-			await expect(target.getByTestId('chat-item-wrapper').first()).toBeVisible({ timeout: 60_000 });
-			const cameBack = await target.locator(`[data-testid="chat-item-wrapper"][data-chat-id="${chatId}"]`).first()
-				.waitFor({ state: 'attached', timeout: 15_000 }).then(() => true, () => false);
-			softly(cameBack, 'the deleted chat does not come back to the list').toBe(false);
-			watch.seen.push({ step: name, chatListed: await listed(target) });
+			await openTimeline(target);
+			await expect.poll(() => chatsOnDevice(target), { timeout: 60_000, message: 'the kept chat is there: the device has synced' }).toContain(keptId);
+			await softly.poll(() => chatsOnDevice(target), { timeout: 45_000, message: 'the deleted chat is not on the device' }).not.toContain(chatId);
+			await target.waitForTimeout(3_000); // playwright-determinism: allow (proves that it does not come back later; nothing on the page announces that)
+			softly(await chatsOnDevice(target), 'the deleted chat does not come back').not.toContain(chatId);
 			await watch.look(name, chatId, target);
 		}
 	} finally {
@@ -188,7 +211,7 @@ test('an account with a deleted message and a consent is deleted with everything
 	try {
 		await loginToTestAccount(page, log, undefined, { credentials: account });
 		const { chatId, answers } = await chatWithTwoAnswers(page);
-		await deleteMessage(page, answers[0]);
+		await deleteMessage(page, chatId, answers[0]);
 		await expect.poll(() => left(chatId).messages, { timeout: SERVER_TIME }).toBe(3);
 		const owner = sql(`SELECT hashed_user_id FROM chats WHERE id::text = '${chatId}';`)[0];
 		const userId = sql(`SELECT id FROM directus_users WHERE encode(sha256(id::text::bytea), 'hex') = '${owner}';`)[0];

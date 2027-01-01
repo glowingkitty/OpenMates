@@ -160,8 +160,19 @@ class LoopBoundClient:
         if client is not None:
             await client.__aexit__(*exc_info)
 
+    async def aclose(self) -> None:
+        """Close this loop's client, if one was opened.
+
+        Delegating this would open a client only to close it. A service holds about
+        35 of these and every background job closes one service, and each opened
+        client loads the certificate store twice: 0.4 s and 40 MiB per closing.
+        """
+        client = self._clients.pop(asyncio.get_running_loop(), None)
+        if client is not None:
+            await client.aclose()
+
     def __getattr__(self, name: str) -> Any:
-        # Delegates request/get/post/patch/delete/aclose/base_url to this loop's client.
+        # Delegates request/get/post/patch/delete/base_url to this loop's client.
         return getattr(self._current(), name)
 
 

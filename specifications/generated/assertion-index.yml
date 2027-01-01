@@ -24395,19 +24395,19 @@ assertions:
       surface: rest_api
     - &id3123
       path: frontend/apps/web_app/tests/chat-deletion-leaves-nothing.spec.ts
-      line: 121
+      line: 154
       name: deleted messages and then their chat are gone from the server and every
         device
       surface: gui.web
     - &id3124
       path: frontend/apps/web_app/tests/chat-deletion-leaves-nothing.spec.ts
-      line: 183
+      line: 206
       name: an account with a deleted message and a consent is deleted with everything
         in it
       surface: gui.web
     - &id3125
       path: frontend/apps/web_app/tests/chat-deletion-leaves-nothing.spec.ts
-      line: 220
+      line: 243
       name: an account without a consent is deleted, beside a consent of somebody
         else and while nobody has one
       surface: gui.web

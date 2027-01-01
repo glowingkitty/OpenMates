@@ -64,6 +64,36 @@ def test_async_with_opens_and_closes_this_loops_client(monkeypatch):
     assert asyncio.run(use()) == (200, True)
 
 
+def test_closing_an_unused_client_opens_nothing(monkeypatch):
+    client = _client(monkeypatch)
+    opened = []
+    monkeypatch.setattr(
+        data_layer_client.httpx, "AsyncClient", lambda **kwargs: opened.append(kwargs) or pytest.fail("opened")
+    )
+
+    async def close_unused() -> None:
+        await client.aclose()
+
+    asyncio.run(close_unused())
+    assert opened == []
+
+
+def test_closing_a_used_client_closes_it_and_the_next_use_opens_a_fresh_one(monkeypatch):
+    client = _client(monkeypatch)
+    client._client_kwargs["transport"] = httpx.MockTransport(lambda request: httpx.Response(200, json={"ok": True}))
+
+    async def use() -> None:
+        first = client._current()
+        assert (await client.get("/items/chats")).status_code == 200
+        await client.aclose()
+        assert first.is_closed
+        await client.aclose()  # closing twice is harmless
+        assert client._current() is not first
+        assert (await client.get("/items/chats")).status_code == 200
+        await client.aclose()
+
+    asyncio.run(use())
+
 
 async def _serve(counter: dict[str, int]) -> asyncio.Server:
     """A small keep-alive HTTP server that counts requests answered at the same time."""
