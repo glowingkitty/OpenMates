@@ -27,7 +27,7 @@ _SETTINGS_FIELDS = frozenset({
     "e2b_upload_consent_v2_at", "voice_processing_ack_v3_at", "last_export_at",
     "push_notification_enabled", "push_notification_subscription", "push_notification_preferences",
     "push_notification_banner_shown", "storage_used_bytes", "default_ai_model_simple",
-    "default_ai_model_complex", "default_ai_model_most_demanding",
+    "default_ai_model_complex", "default_ai_model_most_demanding", "default_ai_model_voice_call",
     "consent_withdrawal_waiver_timestamp", "consent_mates_default_settings",
     "consent_privacy_and_apps_default_settings", "default_app_skill_models", "ui_font",
     "backup_reminder_dismissed_at", "learning_mode_activated_at", "learning_mode_age_group",

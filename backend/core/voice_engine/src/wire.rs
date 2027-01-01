@@ -38,6 +38,8 @@ pub(crate) struct PromptParts {
     pub(crate) apps_enabled: bool,
     pub(crate) suggestions: bool,
     pub(crate) wikipedia: String,
+    /// Ready-made sentence by language for a hand-over without words of its own.
+    pub(crate) starts: BTreeMap<String, String>,
 }
 
 /// One model the account may use, in the ordinary order.
@@ -47,6 +49,9 @@ pub(crate) struct Model {
     pub(crate) name: String,
     pub(crate) server: String,
     pub(crate) server_model: String,
+    /// The provider's address when the operator chose another region.
+    #[serde(default)]
+    pub(crate) base: Option<String>,
     /// Absent when this server has no direct connection to the provider.
     pub(crate) key: Option<Key>,
 }

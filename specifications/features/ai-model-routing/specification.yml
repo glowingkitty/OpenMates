@@ -275,6 +275,10 @@ assertions:
     type: invariant
     must: Each authenticated user retains exactly one Auto or exact-model preference in each existing Simple, Complex and Most demanding bucket. Simple applies to low requests, Complex to both medium and high, and Most demanding to max. Changing one exact model replaces that bucket's prior model, and provider recommendations never silently mutate saved preferences.
     depends_on: [models.TierModelPreference, models.PreferenceBucket, models.ProviderTierCatalog, examples.tier_preferences]
+  - id: ai-model-routing.preferences.voice-call-model
+    type: invariant
+    must: Each authenticated user retains at most one Auto or exact-model preference for voice calls, stored as default_ai_model_voice_call and written through the same owner-scoped settings request as the tier preferences. The server accepts only Auto (null) or a model of the server-side call model list, which holds the models that passed the call questions with the default first; any other id is refused with the same error style as the tier fields and nothing is stored. A call tries the chosen model first and then the remaining call models in list order; an unknown stored value is ignored. An update that omits the field, including one from an older client, leaves the stored choice unchanged and never resets it. The field is returned with the account profile and synced like the tier preferences; it adds no visible control until its design is approved.
+    depends_on: [models.TierModelPreference, examples.tier_preferences]
   - id: ai-model-routing.catalog.capability-recommendation-variants
     type: behavior
     must: Every selectable model variant exposes one provider-independent low, medium, high, or max capability indicator, in the current app and in the timeline interface wherever a model is chosen or shown as chosen; every visible provider identifies one recommended eligible model for each request tier; and provider-specific reasoning variants appear as distinct models only when the provider supports a meaningful stable configuration.

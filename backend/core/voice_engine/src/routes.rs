@@ -29,6 +29,20 @@ fn shape(model: &Model) -> Option<(Kind, String, Value)> {
                 "thinkingConfig": {"includeThoughts": true, "thinkingLevel": "LOW"},
             }}),
         )),
+        ("openai", "gpt-6-luna") => {
+            // Only OpenAI's own hosts: the general one or the one for the EU.
+            let base = match model.base.as_deref().map(|base| base.trim_end_matches('/')) {
+                None | Some("" | "https://api.openai.com/v1") => "https://api.openai.com/v1",
+                Some("https://eu.api.openai.com/v1") => "https://eu.api.openai.com/v1",
+                Some(_) => return None,
+            };
+            Some((
+                Kind::Openai,
+                format!("{base}/chat/completions"),
+                json!({"model": name, "max_completion_tokens": MAX_OUTPUT_TOKENS,
+                       "reasoning_effort": "none", "store": false}),
+            ))
+        }
         ("inception", _) => Some((
             Kind::Openai,
             "https://api.inceptionlabs.ai/v1/chat/completions".into(),
@@ -86,6 +100,9 @@ pub(crate) fn report(model: &Model, usage: &Usage) -> Value {
             set("cache_creation_input_tokens", json!(usage.cache_write));
             set("cache_creation_5m_input_tokens", json!(usage.cache_write));
         } else {
+            if model.server == "openai" {
+                set("cache_creation_input_tokens", json!(usage.cache_write));
+            }
             set("reasoning_tokens", json!(usage.reasoning));
             set("inference_host", json!(model.server));
         }

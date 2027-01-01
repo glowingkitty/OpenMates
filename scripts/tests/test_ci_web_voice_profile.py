@@ -43,7 +43,7 @@ def test_provider_credentials_need_all_four_separate_names_and_live_speech_worke
         name for service in services.values() for name in service.get("environment", {})
     )
     assert set(ci.CODEX_WEB_VOICE_PROVIDERS) == {
-        "assemblyai", "anthropic", "typesafe", "mistral_ai", "elevenlabs",
+        "assemblyai", "anthropic", "typesafe", "mistral_ai", "elevenlabs", "openai",
     }
     assert not (LEGACY_KEYS | NARROW_KEYS) & set(vault)
     assert services["speech-worker"]["environment"]["CELERY_QUEUES"] == "app_music"
@@ -72,6 +72,7 @@ def test_web_voice_connect_is_closed_to_other_providers_and_redacts_all_values()
     env = {"OPENMATES_CI_REAL_INFERENCE_PROXY": "codex-web-voice"}
     assert gateway.provider_proxy_hosts(env) == {
         "api.anthropic.com", "api.typesafe.ai", "api.mistral.ai", "api.elevenlabs.io", "tts.eu.assemblyai.com",
+        "api.openai.com",
     }
     assert gateway.provider_proxy_hosts({"OPENMATES_CI_REAL_INFERENCE_PROXY": "codex"}) == {
         "api.inceptionlabs.ai", "api.typesafe.ai",
@@ -107,7 +108,7 @@ def test_web_voice_evidence_requires_the_workflow_sha_and_its_own_runtime():
         "frontend": {"source_commit": source}, "shared_dev_https": "rejected",
         "services": {"speech-worker": {"running": True}},
         "provider_egress": "real-inference-allowlist", "real_inference_profile": "codex-real-web-voice",
-        "real_inference_providers": ["anthropic", "assemblyai", "elevenlabs", "mistral_ai", "typesafe"],
+        "real_inference_providers": ["anthropic", "assemblyai", "elevenlabs", "mistral_ai", "openai", "typesafe"],
     }
     assert ci_results.expected_job_harness_commit(job, workflow) == workflow
     assert ci_results.green_e2e_source_and_egress_verified(evidence, job, expected_harness_commit=workflow)

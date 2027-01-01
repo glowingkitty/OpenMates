@@ -11,7 +11,7 @@ import { firstSentence, limitedMarks, loadQualityQuestions, readFinishedAnswer, 
 import { openConversation, readAnswer, sendAsNewCard, writeQuestion } from './helpers/prod-smoke-timeline';
 import { installProofAudio, proofAudioLaunchArgs } from './helpers/proof-audio';
 import {
-  acceptVoiceNotice, answerCharges, conversationShows, ENGINE_STEPS, hangUp, mainAnswerMs, openStartPage, ORDINARY_STEPS,
+  acceptVoiceNotice, answerCharges, conversationShows, ENGINE_STEPS, HANDOVER_STEPS, hangUp, mainAnswerMs, openStartPage, ORDINARY_STEPS,
   SPOKEN_QUESTIONS, startSpokenCall, STEPPED_ASIDE, storedOnce,
 } from './helpers/spoken-questions';
 
@@ -709,6 +709,9 @@ async function tenSpokenQuestions({ page: first }: { page: Page }, testInfo: Tes
         const after = (mark: string) => marks[mark] === undefined ? null : marks[mark] - inputEnd;
         const engine = marks.voice_direct_answer_enqueued !== undefined;
         for (const [step, mark] of Object.entries(engine ? ENGINE_STEPS : ORDINARY_STEPS)) record(name + step, after(mark));
+        const handed = Object.entries(HANDOVER_STEPS).filter(([, mark]) => marks[mark] !== undefined);
+        // Only the quality case has room in its receipt for the handover times.
+        if (quality && engine) for (const [step, mark] of handed) record(name + step, after(mark));
         if (!engine) {
           const left = Object.keys(marks).find(mark => STEPPED_ASIDE.test(mark));
           if (left) record(name + left.replace('voice_direct_', 'why_'), after(left));
@@ -718,7 +721,7 @@ async function tenSpokenQuestions({ page: first }: { page: Page }, testInfo: Tes
         if (quality && written) {
           // Synthetic questions only: the answers are test results and never committed.
           const heard = await page.getByTestId('tl-conversation-user').last().innerText({ timeout: 5_000 }).catch(() => '');
-          judged.push({ id: (question as { id: string }).id, path: engine ? 'engine' : 'ordinary', heard: heard.trim(),
+          judged.push({ id: (question as { id: string }).id, path: !engine ? 'ordinary' : handed.length ? 'handed over' : 'engine', heard: heard.trim(),
             firstSpoken: firstSentence(written.answer), ...written });
         }
         await hangUp(page, 4_000);

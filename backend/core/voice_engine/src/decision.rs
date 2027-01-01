@@ -38,7 +38,12 @@ pub(crate) struct Decision {
 }
 
 impl Decision {
-    /// True when the call itself may answer.
+    /// True when only the ordinary path, with its support card, may answer.
+    pub(crate) fn supportive(&self) -> bool {
+        self.supportive
+    }
+
+    /// True when the call itself may answer. Otherwise it hands the question over.
     pub(crate) fn permits(&self) -> bool {
         let below = |name: &str, limit: f64| {
             self.extra

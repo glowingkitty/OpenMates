@@ -6393,6 +6393,7 @@
             "account.settings_extra.Account.report_issue_status",
             "account.settings_extra.Account.set_ai_model_defaults",
             "account.settings_extra.Account.set_chat_auto_delete",
+            "account.settings_extra.Account.set_voice_call_model",
             "account.settings_extra.Account.share_debug_logs",
             "chat_state",
             "chat_state.bookmarks.AccountBookmarkWrite",

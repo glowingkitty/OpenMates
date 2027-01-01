@@ -7,7 +7,10 @@
 //! the API's decision permits a prepared answer, the conversation is unchanged,
 //! the answer was written for the decided Mate and language, and its first
 //! clause passed the safety check. Credit and the claiming sealed copy follow
-//! in `speech`. Every other outcome leaves the turn to the ordinary path.
+//! in `speech`. A question that needs more than the call itself may answer is
+//! handed over aloud: the model's own short sentence, or a ready-made one when it
+//! has none, passes the same conditions, and the worker gives the answer. Every
+//! other outcome leaves the turn to the ordinary path.
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -121,6 +124,14 @@ pub(crate) struct Turn {
     admission: Option<Box<Admission>>,
     decision: Option<Decision>,
     unchanged: bool,
+    /// The model said that it hands over; its sentence may still follow.
+    wanted: bool,
+    /// The first words are the sentence of a hand-over and nothing follows them.
+    handed: bool,
+    /// That sentence is the ready-made one.
+    ready_made: bool,
+    /// The model ended without words that can be used.
+    silent: bool,
     speaking: Option<JoinHandle<()>>,
 }
 
@@ -160,6 +171,10 @@ impl Turn {
             admission: None,
             decision: None,
             unchanged: false,
+            wanted: false,
+            handed: false,
+            ready_made: false,
+            silent: false,
             speaking: None,
         };
         turn.load_history();
@@ -241,6 +256,10 @@ impl Turn {
                 self.release();
             }
             Step::Safe(answer, text) => self.checked(&answer, text),
+            Step::Late(true) if self.unchanged && self.handed => {}
+            Step::Late(true) if self.unchanged && !matches!(self.first, First::Allowed(_)) => {
+                self.say_ready_made();
+            }
             Step::Late(decided) if decided || self.decision.is_none() => {
                 self.leave("voice_direct_too_late");
             }
@@ -377,8 +396,13 @@ impl Turn {
         if voice == self.voice {
             return false;
         }
+        let spoken_alike = voice.1 == self.voice.1;
         self.voice = voice;
         self.context_sent = false;
+        if spoken_alike && (self.handed || self.wanted || self.silent) {
+            // What is being started does not depend on the Mate.
+            return false;
+        }
         if self.asked {
             self.request(Request::Cancel {
                 turn: self.answer_id.clone(),
@@ -388,6 +412,8 @@ impl Turn {
             self.first = First::Waiting;
             self.filter = Suggestion::default();
             self.progress = watch::Sender::default();
+            (self.wanted, self.handed) = (false, false);
+            (self.ready_made, self.silent) = (false, false);
         }
         self.prepare();
         true
@@ -398,7 +424,7 @@ impl Turn {
         if admission.chat != self.shared.chat {
             return self.leave("voice_direct_other_chat");
         }
-        if admission.special || !self.finished || admission.utterance != self.text {
+        if !self.finished || admission.utterance != self.text {
             return self.leave("voice_direct_not_eligible");
         }
         let args = json!({
@@ -417,7 +443,7 @@ impl Turn {
     }
 
     fn decided(&mut self, decision: Option<Decision>) {
-        let Some(decision) = decision.filter(Decision::permits) else {
+        let Some(decision) = decision.filter(|decision| !decision.supportive()) else {
             return self.leave("voice_direct_not_permitted");
         };
         self.mark("voice_direct_decided");
@@ -438,7 +464,87 @@ impl Turn {
             Step::Late(true)
         });
         self.compare_history();
+        if self.silent || !(self.may_answer() || self.wanted || self.blank()) {
+            return self.say_ready_made();
+        }
         self.release();
+    }
+
+    /// The call itself may answer this question, not only hand it over.
+    fn may_answer(&self) -> bool {
+        self.admission.as_ref().is_some_and(|turn| !turn.special)
+            && self.decision.as_ref().is_some_and(Decision::permits)
+    }
+
+    fn blank(&self) -> bool {
+        self.progress.borrow().text.trim().is_empty()
+    }
+
+    /// Stop the model; its late events no longer belong to this turn.
+    fn stop_model(&mut self) {
+        self.request(Request::Cancel {
+            turn: self.answer_id.clone(),
+        });
+        self.answer_id.push('+');
+    }
+
+    /// Say this sentence and leave the answer to the worker.
+    fn hand_over(&mut self, sentence: String) {
+        self.stop_model();
+        self.handed = true;
+        self.first = First::Waiting;
+        self.progress = watch::Sender::new(Progress {
+            text: sentence,
+            end: Some(End::Handed),
+        });
+        self.check_first();
+    }
+
+    /// Never leave a silence: the app's own sentence starts the hand-over.
+    fn say_ready_made(&mut self) {
+        let sentence = self.shared.prompt.start(&self.voice.1).map(str::to_owned);
+        let Some(sentence) = sentence.filter(|_| !self.ready_made) else {
+            return self.leave("voice_direct_handed_over");
+        };
+        self.mark("voice_direct_ready_made");
+        self.ready_made = true;
+        self.hand_over(sentence);
+    }
+
+    /// The model hands over. What it said before the marker is its sentence.
+    fn model_hands_over(&mut self) {
+        self.mark("voice_direct_model_hands_over");
+        self.wanted = true;
+        if self.stage == Stage::Preparing {
+            return self.take_sentence(false);
+        }
+        self.stop_model();
+        self.progress.send_modify(|now| now.end = Some(End::Handed));
+        if self.stage == Stage::Speaking {
+            self.stage = Stage::Over;
+        }
+    }
+
+    /// Use the first complete sentence of a hand-over, or its end.
+    fn take_sentence(&mut self, ended: bool) {
+        let sentence = {
+            let now = self.progress.borrow();
+            let end = first_cut(&now.text).or(ended.then_some(now.text.len()));
+            end.map(|end| now.text[..end].trim().to_owned())
+        };
+        match sentence {
+            Some(sentence) if speakable(&sentence) => self.hand_over(sentence),
+            _ if ended => self.nothing_to_say(),
+            _ => {}
+        }
+    }
+
+    /// The model gave no usable words. The language is certain with the decision.
+    fn nothing_to_say(&mut self) {
+        self.silent = true;
+        if self.decision.is_some() {
+            self.say_ready_made();
+        }
     }
 
     fn compare_history(&mut self) {
@@ -467,8 +573,19 @@ impl Turn {
             Event::Delta { turn, text } if turn == self.answer_id => {
                 let visible = self.filter.push(&text);
                 self.progress.send_modify(|now| now.text.push_str(&visible));
+                if self.stage == Stage::Preparing && self.wanted {
+                    return self.take_sentence(false);
+                }
+                if self.stage == Stage::Preparing
+                    && self.decision.is_some()
+                    && !self.may_answer()
+                    && !self.blank()
+                {
+                    return self.say_ready_made();
+                }
                 return self.check_first();
             }
+            Event::Handoff { turn } if turn == self.answer_id => return self.model_hands_over(),
             Event::Done { turn, route, usage } if turn == self.answer_id => {
                 let (rest, suggestion) = self.filter.finish();
                 self.progress.send_modify(|now| now.text.push_str(&rest));
@@ -481,16 +598,18 @@ impl Turn {
                     None => End::Broken,
                 }
             }
-            Event::Handoff { turn } | Event::Failed { turn, .. } if turn == self.answer_id => {
-                End::Broken
-            }
+            Event::Failed { turn, .. } if turn == self.answer_id => End::Broken,
             // A replaced answer of this turn.
             _ => return,
         };
-        let broken = matches!(end, End::Broken);
+        if self.stage == Stage::Preparing && self.wanted {
+            return self.take_sentence(true);
+        }
+        if self.stage == Stage::Preparing && (matches!(end, End::Broken) || self.blank()) {
+            return self.nothing_to_say();
+        }
         self.progress.send_modify(|now| now.end = Some(end));
         match self.stage {
-            Stage::Preparing if broken => self.leave("voice_direct_handed_over"),
             Stage::Preparing => self.check_first(),
             // The speech reads the end itself and records the final copy.
             Stage::Speaking => self.stage = Stage::Over,
@@ -527,7 +646,11 @@ impl Turn {
             return;
         }
         let Some(text) = text else {
-            return self.leave("voice_direct_first_clause_withheld");
+            self.mark("voice_direct_first_clause_withheld");
+            if self.handed && self.decision.is_some() {
+                return self.say_ready_made();
+            }
+            return self.leave("voice_direct_not_allowed");
         };
         self.mark("voice_direct_first_clause_allowed");
         self.first = First::Allowed(text);
@@ -544,6 +667,9 @@ impl Turn {
         let First::Allowed(first) = &self.first else {
             return;
         };
+        if !(self.handed || self.may_answer()) {
+            return;
+        }
         let usable = self
             .shared
             .usable

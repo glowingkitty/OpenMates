@@ -120,7 +120,7 @@ pub(crate) enum Event {
         route: String,
         usage: Usage,
     },
-    /// The model asked for the ordinary path.
+    /// The model hands the question over. Text that still follows says so aloud.
     Handoff { turn: String },
     /// No permitted model finished an answer.
     Failed {

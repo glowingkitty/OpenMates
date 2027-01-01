@@ -13,7 +13,7 @@ fn parts(change: impl FnOnce(&mut Value)) -> PromptParts {
                  "creator_and_used_model_instruction": "You are {MODEL_NAME} ({MODEL_ID})"},
         "mates": {"cooking": "Cook"}, "voice": "Voice", "delivery": "Short", "questions": "Ask",
         "no_suggestions": "None", "suggestion_reminder": "Remind", "apps": ["web"],
-        "apps_enabled": true, "suggestions": true, "wikipedia": "de",
+        "apps_enabled": true, "suggestions": true, "wikipedia": "de", "starts": {"en": "One moment."},
     });
     change(&mut value);
     serde_json::from_value(value).expect("instruction parts")

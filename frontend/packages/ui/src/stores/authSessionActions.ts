@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required (stores account data, nothing visual)
 // frontend/packages/ui/src/stores/authSessionActions.ts
 /**
  * @fileoverview Actions related to checking and initializing the user's session state.
@@ -672,6 +673,8 @@ async function performAuthCheck(
             : {}),
           default_ai_model_simple:
             data.user.default_ai_model_simple ?? null,
+          default_ai_model_voice_call:
+            data.user.default_ai_model_voice_call ?? null,
           default_ai_model_complex:
             data.user.default_ai_model_complex ?? null,
           default_ai_model_most_demanding:

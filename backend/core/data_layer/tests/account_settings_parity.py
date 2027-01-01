@@ -40,6 +40,7 @@ GROUPS = {
         "default_ai_model_simple": "fixture-simple",
         "default_ai_model_complex": "fixture-complex",
         "default_ai_model_most_demanding": "fixture-demanding",
+        "default_ai_model_voice_call": "fixture-voice-call",
     },
     "mixed_with_profile": {"language": "de", "darkmode": True, "last_opened": "/chats/fixture-mixed"},
 }

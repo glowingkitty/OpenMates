@@ -3,7 +3,8 @@
 //! The API's worker stays the owner of the message: it stores, bills and
 //! publishes the same text. The first sealed copy also claims the turn and fails
 //! once the worker has begun, so exactly one side owns the answer before the
-//! first word is heard.
+//! first word is heard. Every clause passes the safety check before it is heard
+//! or handed over; a refused one leaves the rest of the answer to the worker.
 
 use std::time::Duration;
 
@@ -33,6 +34,8 @@ pub(crate) enum End {
         usage: Value,
         suggestion: Option<String>,
     },
+    /// The text only says what is being started; the worker gives the answer.
+    Handed,
     /// The worker continues with the ordinary answer.
     Broken,
 }
@@ -68,6 +71,19 @@ impl Speech {
             .await
     }
 
+    /// Whether everything up to here may be heard. A check that gave no answer is
+    /// repeated once; without an approval nothing more is spoken.
+    async fn safe(&self, text: &str) -> bool {
+        for _ in 0..2 {
+            let args = json!({"utterance": self.utterance, "text": text});
+            match self.host.call("safe", &self.turn, args).await {
+                Value::Null => {}
+                allowed => return allowed == Value::Bool(true),
+            }
+        }
+        false
+    }
+
     async fn speak(&self, text: &str, done: bool) -> bool {
         self.host
             .allows("speak", &self.turn, json!({"text": text, "done": done}))
@@ -101,36 +117,64 @@ impl Speech {
     pub(crate) async fn follow(mut self, first: String) {
         let mut audible = self.speak(&first, false).await;
         self.host.mark(&self.turn, "voice_direct_answer_enqueued");
-        let (mut spoken, mut written) = (first.len(), first.len());
+        // Everything up to `approved` passed the check; `written` is in the worker's copy.
+        let (mut approved, mut written) = (first.len(), first.len());
         let mut write_at = Instant::now() + SNAPSHOT;
         let last = loop {
             let now = self.progress.borrow_and_update().clone();
-            if let Some(end) = &now.end {
-                if audible && matches!(end, End::Done { .. }) {
+            let ended = matches!(now.end, Some(End::Done { .. } | End::Handed));
+            let next = if ended {
+                Some(now.text.len()).filter(|end| *end > approved)
+            } else if now.end.is_some() {
+                None
+            } else {
+                last_cut(&now.text, approved)
+            };
+            if let Some(next) = next {
+                let blank = now.text[approved..next].trim().is_empty();
+                if !blank && !self.safe(&now.text[..next]).await {
+                    self.host.mark(&self.turn, "voice_direct_clause_withheld");
+                    break Progress {
+                        text: now.text[..approved].to_owned(),
+                        end: Some(End::Broken),
+                    };
+                }
+                approved = next;
+                if audible && !ended {
+                    // Refused playback was interrupted: the text goes on in silence.
+                    audible = self.speak(&now.text[..next], false).await;
+                }
+            }
+            match now.end {
+                Some(End::Done { .. }) if audible => {
                     self.speak(&now.text, true).await;
                 }
-                break now;
+                Some(End::Handed) if audible => {
+                    // The worker's answer follows as a paragraph of its own.
+                    self.speak(&format!("{}\n\n", now.text), false).await;
+                }
+                _ => {}
             }
-            if let Some(cut) = last_cut(&now.text, spoken).filter(|_| audible) {
-                spoken = cut;
-                // Refused playback was interrupted: the text goes on in silence.
-                audible = self.speak(&now.text[..cut], false).await;
+            if now.end.is_some() {
+                // A broken answer keeps only what was approved.
+                let text = now.text[..approved].to_owned();
+                break Progress { text, ..now };
             }
-            if now.text.len() > written && Instant::now() >= write_at {
-                written = now.text.len();
+            if approved > written && Instant::now() >= write_at {
+                written = approved;
                 write_at = Instant::now() + SNAPSHOT;
                 // A failed copy is replaced by the next one.
                 self.record(
                     false,
                     "pending",
                     &self.model,
-                    &now.text,
+                    &now.text[..approved],
                     (&Value::Null, None),
                 )
                 .await;
             }
             let more = self.progress.changed();
-            let gone = if now.text.len() > written {
+            let gone = if approved > written {
                 timeout_at(write_at, more)
                     .await
                     .is_ok_and(|more| more.is_err())
@@ -138,7 +182,8 @@ impl Speech {
                 more.await.is_err()
             };
             if gone {
-                break now;
+                let text = now.text[..approved].to_owned();
+                break Progress { text, end: None };
             }
         };
         self.complete(last).await;
@@ -151,6 +196,7 @@ impl Speech {
                 usage,
                 suggestion,
             }) => ("done", model.as_str(), usage, suggestion.as_deref()),
+            Some(End::Handed) => ("handed", self.model.as_str(), &Value::Null, None),
             Some(End::Broken) | None => ("aborted", self.model.as_str(), &Value::Null, None),
         };
         self.host

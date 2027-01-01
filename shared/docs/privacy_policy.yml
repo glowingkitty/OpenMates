@@ -103,7 +103,15 @@ quick_answers:
     permissions. When fast voice is enabled, Inception Mercury or its Anthropic
     Claude Haiku fallback can receive a provisional transcript before it is final
     to draft a short opening. This request contains only the transcript and opening
-    instructions. A draft based on words that change is discarded. ElevenLabs v4 Turbo receives speakable assistant reply text and
+    instructions. A draft based on words that change is discarded. When direct
+    call answers are enabled for an account, the chosen call model (OpenAI GPT-6
+    Luna by default, or Anthropic Claude Haiku) receives provisional and final
+    transcripts of what is said, the chat's history and instructions, to answer
+    simple questions itself or to say in one short sentence that a request is
+    being started. Answers prepared from words that change are discarded. Words
+    shaped like addresses, phone or account numbers are not sent early in this
+    way; a provisional transcript on the web is otherwise sent before the
+    device's placeholder substitution has run. ElevenLabs v4 Turbo receives speakable assistant reply text and
     curated voice settings to generate spoken replies; it does not receive
     microphone audio on this path. User and rich assistant messages are encrypted
     before durable synchronization or storage. Generated call audio is streamed
@@ -556,17 +564,21 @@ provider_groups:
         used_for:
           - Anthropic Claude model inference (the current Claude models, and the fallback path for older Claude models if AWS Bedrock is unreachable)
           - Brief opening for signed-in voice calls when fast voice is enabled
+          - Answering in voice calls when direct call answers are enabled and Anthropic Claude Haiku is the chosen call model
         data_shared:
           - Chat messages with recognised personal data replaced by placeholders on the device
           - Provisional or final utterance and opening instructions for fast voice fallback
+          - Provisional and final call transcripts, chat history and instructions for direct call answers when Claude Haiku is the chosen call model
       openai:
         privacy_policy: https://openai.com/policies/privacy-policy
         location: US
         used_for:
           - GPT-family model inference (when you select an OpenAI model)
           - GPT Image generation or editing when that image model is selected
+          - Answering in voice calls when direct call answers are enabled (GPT-6 Luna is the default call model). OpenAI states that API inputs and outputs are not used to train its models by default and that abuse-monitoring logs may keep them up to 30 days (https://developers.openai.com/api/docs/guides/your-data); OpenMates asks OpenAI not to store the response (store false)
         data_shared:
           - Chat messages with recognised personal data replaced by placeholders on the device
+          - Provisional and final call transcripts, chat history and instructions for direct call answers; words shaped like addresses, phone or account numbers are not sent early, and a provisional web transcript is otherwise sent before the device's placeholder substitution has run
           - Image prompts, generation settings, and reference images when using GPT Image
       openrouter:
         privacy_policy: https://openrouter.ai/privacy

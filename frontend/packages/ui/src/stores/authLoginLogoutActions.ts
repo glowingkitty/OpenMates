@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required (stores account data, nothing visual)
 // frontend/packages/ui/src/stores/authLoginLogoutActions.ts
 /**
  * @fileoverview Actions related to user login and logout processes.
@@ -487,6 +488,8 @@ export async function login(
                 data.user.email_notification_preferences ?? undefined,
               default_ai_model_simple:
                 data.user.default_ai_model_simple ?? null,
+              default_ai_model_voice_call:
+                data.user.default_ai_model_voice_call ?? null,
               default_ai_model_complex:
                 data.user.default_ai_model_complex ?? null,
               default_ai_model_most_demanding:

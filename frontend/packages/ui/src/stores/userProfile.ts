@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required (stores account data, nothing visual)
 import { get, writable } from "svelte/store";
 import { userDB } from "../services/userDB";
 import { pushNotificationStore, type QuietHoursPreference } from "./pushNotificationStore";
@@ -92,6 +93,7 @@ export interface UserProfile {
   // Synced cross-device via Directus + Redis cache via POST /v1/settings/ai-model-defaults.
   // Format: "provider/model_id" (e.g., "anthropic/claude-haiku-4-5-20251001").
   default_ai_model_simple?: string | null;
+  default_ai_model_voice_call?: string | null;
   default_ai_model_complex?: string | null;
   default_ai_model_most_demanding?: string | null;
   // Default model overrides for app skills keyed by "app.skill".

@@ -113,8 +113,19 @@ pub(crate) fn body(route: &Route, context: &Context, words: &str) -> Value {
             );
         }
         Kind::Openai => {
-            let mut messages =
-                vec![json!({"role": "system", "content": instructions(&context.stable, &tail)})];
+            // OpenAI keeps the marked unchanging part in its cache; other hosts take plain text.
+            let system = if route.id.starts_with("openai/") {
+                let mut parts = vec![json!({
+                    "type": "text", "text": context.stable, "prompt_cache_breakpoint": {"mode": "explicit"},
+                })];
+                if !tail.is_empty() {
+                    parts.push(json!({"type": "text", "text": format!("\n\n{tail}")}));
+                }
+                Value::Array(parts)
+            } else {
+                Value::String(instructions(&context.stable, &tail))
+            };
+            let mut messages = vec![json!({"role": "system", "content": system})];
             messages.extend(chat_messages(&context.history, words));
             body.insert("messages".into(), Value::Array(messages));
             body.insert("stream".into(), Value::Bool(true));
@@ -327,6 +338,8 @@ fn read_openai(
         usage.output = count(reported, "completion_tokens").unwrap_or(usage.output);
         usage.cache_read =
             count(&reported["prompt_tokens_details"], "cached_tokens").unwrap_or(usage.cache_read);
+        usage.cache_write = count(&reported["prompt_tokens_details"], "cache_write_tokens")
+            .unwrap_or(usage.cache_write);
         usage.reasoning = count(&reported["completion_tokens_details"], "reasoning_tokens")
             .unwrap_or(usage.reasoning);
     }

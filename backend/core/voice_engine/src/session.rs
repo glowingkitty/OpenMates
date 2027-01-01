@@ -67,6 +67,8 @@ struct Attempt {
     released: bool,
     screen: Screen,
     held: String,
+    /// The model hands the question over instead of answering it.
+    handoff: bool,
     outcome: Option<Outcome>,
     task: AbortHandle,
 }
@@ -74,7 +76,6 @@ struct Attempt {
 #[derive(Clone)]
 enum Outcome {
     Done { route: usize, usage: Usage },
-    Handoff,
     Failed(ProviderError),
 }
 
@@ -309,6 +310,7 @@ impl Session {
             released: false,
             screen: Screen::default(),
             held: String::new(),
+            handoff: false,
             outcome: None,
             task,
         });
@@ -345,11 +347,17 @@ impl Session {
         };
         attempt.released = true;
         let (held, outcome) = (std::mem::take(&mut attempt.held), attempt.outcome.clone());
+        let handoff = attempt.handoff;
         self.answering.push(turn);
         self.emit(Event::Selected {
             turn: id.to_owned(),
             early,
         });
+        if handoff {
+            self.emit(Event::Handoff {
+                turn: id.to_owned(),
+            });
+        }
         if !held.is_empty() {
             self.emit(Event::Delta {
                 turn: id.to_owned(),
@@ -393,9 +401,6 @@ impl Session {
                     usage,
                 })
             }
-            Outcome::Handoff => self.emit(Event::Handoff {
-                turn: id.to_owned(),
-            }),
             Outcome::Failed(error) => self.emit(Event::Failed {
                 turn: id.to_owned(),
                 category: error.code(),
@@ -439,16 +444,17 @@ impl Session {
             return;
         }
         let mut release = String::new();
-        let mut outcome = outcome;
+        let mut handoff = false;
         if outcome.is_some() {
             release = attempt.screen.finish();
         } else {
             match attempt.screen.push(&text) {
                 Screened::Hold => {}
                 Screened::Release(text) => release = text,
-                Screened::Handoff => {
-                    attempt.task.abort();
-                    outcome = Some(Outcome::Handoff);
+                Screened::Handoff(text) => {
+                    handoff = true;
+                    attempt.handoff = true;
+                    release = text;
                 }
             }
         }
@@ -456,6 +462,9 @@ impl Session {
         if !attempt.released {
             attempt.held.push_str(&release);
             return;
+        }
+        if handoff {
+            self.emit(Event::Handoff { turn: id.clone() });
         }
         if !release.is_empty() {
             self.emit(Event::Delta {

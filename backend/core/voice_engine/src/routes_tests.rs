@@ -12,8 +12,26 @@ fn model(server: &str, name: &str, key: Option<&str>) -> Model {
         name: name.into(),
         server: server.into(),
         server_model: name.into(),
+        base: None,
         key: key.map(|key| key.to_owned().into()),
     }
+}
+
+#[test]
+fn reaches_openai_only_at_its_own_hosts() {
+    let luna = |base: Option<&str>| {
+        let mut luna = model("openai", "gpt-6-luna", Some("k"));
+        luna.base = base.map(str::to_owned);
+        connect(&[luna]).first().map(|route| route.url.clone())
+    };
+    let general = Some("https://api.openai.com/v1/chat/completions".to_owned());
+    assert_eq!(luna(None), general);
+    assert_eq!(luna(Some("")), general);
+    assert_eq!(
+        luna(Some("https://eu.api.openai.com/v1/")).as_deref(),
+        Some("https://eu.api.openai.com/v1/chat/completions")
+    );
+    assert_eq!(luna(Some("https://example.org/v1")), None);
 }
 
 #[test]

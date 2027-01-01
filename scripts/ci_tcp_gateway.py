@@ -148,9 +148,10 @@ class Forwarder(socketserver.BaseRequestHandler):
 
 
 
-# The voice lane answers with the `simple` test-model tier on the Anthropic API.
+# The voice lane answers with the `simple` test-model tier on the Anthropic API;
+# the voice engine cases also ask the default call model at OpenAI.
 CODEX_WEB_VOICE_HOSTS = frozenset({"api.typesafe.ai", "api.anthropic.com", "api.mistral.ai",
-                                   "api.elevenlabs.io", "tts.eu.assemblyai.com"})
+                                   "api.elevenlabs.io", "tts.eu.assemblyai.com", "api.openai.com"})
 
 
 class Gateway(socketserver.ThreadingTCPServer):

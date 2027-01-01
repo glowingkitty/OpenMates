@@ -191,7 +191,7 @@ specifications:
     version: 15
     status: approved
     path: features/ai-model-routing
-    fingerprint: 5c4f9418b700e06f2479b2e49d695b290825fc9a551165336f9f8234eb55945e
+    fingerprint: 2b7593c7df423bf36653673470373235b720e6fac610e7ffda2fc4908eaba870
     required_applies_to:
     - rest_api
     - cli
@@ -1240,7 +1240,7 @@ specifications:
     version: 35
     status: draft
     path: features/video-call
-    fingerprint: 3ed5df76804201dded183dff2bea5aefeccd3030e58622c5d376b378e605e946
+    fingerprint: 6be7236febd6f719f51f11e93f7ef4db82c9a07e5de5e2964793120955ce14fb
     required_applies_to:
     - gui.web
     - gui.apple
@@ -3798,6 +3798,18 @@ assertions:
     specification_id: feature.ai-model-routing
     type: invariant
     fingerprint: e07eeb26ac71b52221645812c2a05ff710d7ecc204638263f8b171fdf65bef84
+    required_applies_to:
+    - rest_api
+    - cli
+    - sdks.npm
+    - sdks.pip
+    - gui.web
+    - gui.apple
+  ai-model-routing.preferences.voice-call-model:
+    specification: feature.ai-model-routing@15
+    specification_id: feature.ai-model-routing
+    type: invariant
+    fingerprint: 273e3113ae9df2262b80a4b741c4b4109a574727644c1c48033139f080cd28c2
     required_applies_to:
     - rest_api
     - cli
@@ -18116,7 +18128,7 @@ assertions:
     specification: feature.video-call@35
     specification_id: feature.video-call
     type: behavior
-    fingerprint: 3cb86e74a438cf98a2f1061fc5de56b1c9852e53c3491b1b8a4529760e77de21
+    fingerprint: f72230e486299b8caca97ea584eae4d620b464ad42af570f979463c69995e79e
     required_applies_to:
     - gui.web
     - gui.apple

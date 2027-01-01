@@ -99,7 +99,7 @@ async def record_call_prefix(
 
 
 async def call_answers(cache: Any, task_id: str) -> bool:
-    """Whether the voice engine already speaks this turn's complete answer."""
+    """Whether the voice engine already speaks in this turn: its answer, or that it hands the question over."""
     data = await cache.get(f"voice:spoken-prefix:{task_id}")
     return isinstance(data, dict) and data.get("answer") is True
 
@@ -108,6 +108,7 @@ def answer_report(opening: VoiceOpening, config: Any, *, cache_pricing_enabled: 
     """Bill a spoken answer like the worker's own: the provider's report with this route and price."""
     from backend.apps.ai.llm_providers.anthropic_shared import AnthropicUsageMetadata
     from backend.apps.ai.llm_providers.google_client import GoogleUsageMetadata
+    from backend.apps.ai.llm_providers.openai_shared import OpenAIUsageMetadata
     from backend.apps.ai.processing.model_usage_tracker import ModelUsageTracker
     from backend.apps.ai.utils.llm_utils import _configured_server_region, _snapshot_for_customer_scope, _tag_main_usage
 
@@ -116,7 +117,8 @@ def answer_report(opening: VoiceOpening, config: Any, *, cache_pricing_enabled: 
     region = _configured_server_region(opening.model, server, usage["server_model"])
     pricing = config.get_model_pricing(provider, model, inference_host=server, region=region)
     event = _tag_main_usage(
-        {"anthropic": AnthropicUsageMetadata, "google_ai_studio": GoogleUsageMetadata}[server](**usage["fields"]),
+        {"anthropic": AnthropicUsageMetadata, "google_ai_studio": GoogleUsageMetadata,
+         "openai": OpenAIUsageMetadata}[server](**usage["fields"]),
         model_id=opening.model, server_id=server, attempt_id=uuid4().hex, region=region,
         tariff_snapshot=_snapshot_for_customer_scope(pricing, cache_pricing_enabled=cache_pricing_enabled) if pricing else None,
     )

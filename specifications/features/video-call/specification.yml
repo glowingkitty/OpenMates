@@ -416,14 +416,26 @@ assertions:
     for the new words immediately, within its one time limit; the outdated check decides nothing. Words shaped like an address, phone or account number are never sent
     to it early; such a turn takes the ordinary path, where the device replaces private details first.
     Jev decides on the exact final text whether the question is simple and needs no tools, current facts,
-    personal data, Focus, preview or stronger model. The first clause is spoken only after the admission of
+    personal data, Focus, preview or stronger model. When it is not simple, or the call carries a Focus, a
+    Project, Memories, an explicit model choice or a partly heard answer, the call never answers it itself. It
+    hands the question to the chat's worker and its normal model, and says so at once. The call model writes one
+    short, honest sentence about what is being started, never a result. If the model has no such sentence, starts
+    an answer of its own, fails or has nothing ready 900 ms after the decision, the call says one ready-made
+    sentence in the language of the turn. An unsupported language gets no ready-made sentence and takes the
+    ordinary opening. Either sentence passes the same admission, safety check, credit check and sealed copy as
+    an answer. It stays the first paragraph of the one assistant message, the worker's answer follows it, and it
+    is not billed as an answer. A question that needs a support card, or has no decision, is never handed over
+    this way. The call uses the account's call model, GPT-6 Luna by default, within the account's provider limits,
+    and the other call model when the first one cannot answer. The first clause is spoken only after the admission of
     exactly this message in this chat, that decision, the safety check of its exact text, the call's
     permission and the funded credit check, and after its sealed copy has claimed the turn. It may precede the
     encrypted save, which still follows. A sentence that is sorted into another chat is never admitted here.
     Its prepared text is neither spoken, saved nor billed, and is discarded after 10 seconds, with the next
     sentence or at the end of the call. A turn that never saves stops the speech and the client shows the
     failure. The turn's worker adopts the sealed answer, saves and bills it once as the one assistant
-    message, and no clause is spoken twice. If the history is not provably complete, the engine is missing or
+    message, and no clause is spoken twice. Every later clause passes the safety check of the text up to its end
+    before it is heard or saved. A refused one ends the spoken answer, and the worker continues after the last
+    approved clause. If the history is not provably complete, the engine is missing or
     fails, or no clause is ready in time, the ordinary opening and worker answer apply.
     For an eligible first-party Personal voice turn, the live call receives that
     durable receipt while the ordinary path binds its context and sends the client acknowledgement.

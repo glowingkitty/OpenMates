@@ -7,6 +7,19 @@ import shutil
 HAIKU_VOICE_MODEL = "anthropic/claude-haiku-5-5"
 MERCURY_VOICE_MODEL = "inception/mercury-3"
 
+# Models that passed the call questions; the first one is the default.
+CALL_MODELS: tuple[str, ...] = ("openai/gpt-6-luna", "anthropic/claude-haiku-5-5")
+
+
+def call_model_candidates(preference: str | None) -> list[str]:
+    """Return the chosen call model first, then the others in order as fallback.
+
+    An unknown or empty preference is ignored, which gives the default order.
+    """
+    if preference not in CALL_MODELS:
+        return list(CALL_MODELS)
+    return [preference, *(model for model in CALL_MODELS if model != preference)]
+
 
 def fast_voice_model() -> str | None:
     """Return the direct opening route for new calls, or the legacy path."""

@@ -61,6 +61,15 @@ fn caches_only_the_unchanging_instructions_and_offers_no_tools() {
 }
 
 #[test]
+fn marks_the_unchanging_part_for_the_cache_of_openai_itself() {
+    let mut route = route(Kind::Openai);
+    route.id = "openai/gpt-6-luna".into();
+    let system = body(&route, &context(), "Question")["messages"][0]["content"].clone();
+    assert_eq!(system[0]["prompt_cache_breakpoint"]["mode"], "explicit");
+    assert!(system[1].get("prompt_cache_breakpoint").is_none());
+}
+
+#[test]
 fn tells_each_model_its_own_name() {
     let mut named = context();
     named.tail = "You are [[MODEL_NAME]] ([[MODEL_ID]]).".into();

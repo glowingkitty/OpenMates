@@ -16,6 +16,7 @@ use tokio::time::{sleep, timeout};
 
 const TURN: &str = "t1";
 const WORDS: &str = "How do I water mint";
+const READY_MADE: &str = "Let me think about that.";
 
 type Asked = Arc<Mutex<Vec<(String, String)>>>;
 
@@ -72,6 +73,12 @@ async fn model_server() -> (String, Asked) {
                 let _ = socket.write_all(head.as_bytes()).await;
                 let pieces = if words.contains("weather") {
                     vec!["[[HAND".to_owned(), "OFF]]".to_owned()]
+                } else if words.contains("news") {
+                    let parts = ["[[HAND", "OFF]] I am looking", " it up now. And", " more"];
+                    parts.map(str::to_owned).to_vec()
+                } else if words.contains("slowly") {
+                    sleep(Duration::from_secs(3)).await;
+                    vec!["Too late.".to_owned()]
                 } else {
                     vec![
                         format!("{mate} on {words}. "),
@@ -161,6 +168,7 @@ async fn start_with(models: &[&str]) -> Call {
             "mates": {"general": "Generalist", "plants": "Gardener"}, "voice": "", "delivery": "",
             "questions": "", "no_suggestions": "", "suggestion_reminder": "", "apps": [],
             "apps_enabled": true, "suggestions": true, "wikipedia": "en",
+            "starts": {"en": READY_MADE, "de": "Ich schaue nach."},
         },
         "models": models.iter().map(|path| json!({
             "id": format!("maker/{path}"), "name": path, "server": "test",
@@ -391,12 +399,12 @@ async fn a_corrected_sentence_loses_its_prepared_answer() {
 
 #[tokio::test]
 async fn each_failed_check_leaves_the_turn_to_the_ordinary_path() {
-    let mut tools = decision("general");
-    tools["extra"]["direct_needs_tools"] = json!(0.9);
+    let mut supportive = decision("general");
+    supportive["supportive"] = json!(true);
     let cases: [(&'static str, Value, &[&str]); 7] = [
         ("safe", json!(false), &["track", "record", "speak"]),
         ("decide", Value::Null, &["track", "record", "speak"]),
-        ("decide", tools, &["track", "record", "speak"]),
+        ("decide", supportive, &["track", "record", "speak"]),
         (
             "message_ids",
             json!(["new", TURN]),
@@ -423,20 +431,120 @@ async fn each_failed_check_leaves_the_turn_to_the_ordinary_path() {
 }
 
 #[tokio::test]
-async fn special_context_changed_words_and_handover_use_the_ordinary_path() {
+async fn changed_words_use_the_ordinary_path() {
+    let mut call = start().await;
+    call.say(TURN, WORDS).await;
+    call.admit(TURN, admission("Something else entirely")).await;
+    assert!(!call.verdict().await);
+    assert!(call.heard_nothing());
+}
+
+/// Ask `words` and return the text that was heard while the worker takes over.
+async fn handed_over(call: &mut Call, words: &str, admitted: Value) -> String {
+    call.say(TURN, words).await;
+    call.admit(TURN, admitted).await;
+    let last = call.serve(is_final).await.expect("a final copy");
+    let (text, answer) = (last["args"]["text"].clone(), &last["args"]["answer"]);
+    assert_eq!(answer["state"], "handed", "the worker gives the answer");
+    assert_eq!(answer["usage"], Value::Null);
+    let spoken = call.called("speak");
+    assert!(spoken.iter().all(|said| said["done"] == false));
+    let text = text.as_str().expect("a text").to_owned();
+    assert_eq!(
+        spoken[spoken.len() - 1]["text"],
+        format!("{text}\n\n"),
+        "the worker's answer starts a paragraph of its own"
+    );
+    let checked = call.called("safe");
+    assert!(
+        checked.iter().any(|check| check["text"] == text.as_str()),
+        "every sentence is checked"
+    );
+    assert!(
+        spoken
+            .iter()
+            .all(|said| !said["text"].to_string().contains("HANDOFF"))
+    );
+    text
+}
+
+#[tokio::test]
+async fn hands_over_with_the_models_own_sentence() {
+    for early in [false, true] {
+        let mut call = start().await;
+        let words = "What is in the news";
+        if early {
+            call.send(json!({"op": "heard", "turn": TURN, "text": words}))
+                .await;
+            sleep(Duration::from_millis(300)).await;
+        }
+        let text = handed_over(&mut call, words, admission(words)).await;
+        assert_eq!(text, "I am looking it up now.", "early {early}");
+    }
+}
+
+#[tokio::test]
+async fn a_handover_without_words_gets_the_ready_made_sentence() {
+    for words in ["What is the weather", "Answer slowly"] {
+        let mut call = start().await;
+        let text = handed_over(&mut call, words, admission(words)).await;
+        assert_eq!(text, READY_MADE, "{words}");
+    }
+    let mut call = start().await;
+    let mut german = decision("general");
+    german["language"] = json!("de");
+    call.answers.insert("decide", german);
+    let words = "What is the weather";
+    let text = handed_over(&mut call, words, admission(words)).await;
+    assert_eq!(text, "Ich schaue nach.");
+}
+
+#[tokio::test]
+async fn an_own_answer_is_never_heard_when_only_a_handover_is_allowed() {
     let mut special = admission(WORDS);
     special["special"] = json!(true);
-    for (words, admitted) in [
-        (WORDS, special),
-        (WORDS, admission("Something else entirely")),
-        ("What is the weather", admission("What is the weather")),
-    ] {
+    let mut tools = decision("general");
+    tools["extra"]["direct_needs_tools"] = json!(0.9);
+    for (decided, admitted) in [(decision("general"), special), (tools, admission(WORDS))] {
         let mut call = start().await;
-        call.say(TURN, words).await;
-        call.admit(TURN, admitted).await;
-        assert!(!call.verdict().await);
-        assert!(call.heard_nothing());
+        call.answers.insert("decide", decided);
+        assert_eq!(handed_over(&mut call, WORDS, admitted).await, READY_MADE);
     }
+}
+
+#[tokio::test]
+async fn an_unsupported_language_has_no_ready_made_sentence() {
+    let mut call = start().await;
+    let mut other = decision("general");
+    other["language"] = json!("xx");
+    call.answers.insert("decide", other);
+    call.say(TURN, "What is the weather").await;
+    call.admit(TURN, admission("What is the weather")).await;
+    assert!(!call.verdict().await);
+    assert!(call.heard_nothing());
+}
+
+#[tokio::test]
+async fn a_later_clause_that_is_refused_is_neither_heard_nor_saved() {
+    let mut call = start().await;
+    call.say(TURN, WORDS).await;
+    call.admit(TURN, admission(WORDS)).await;
+    call.serve(|event| event["name"] == "voice_direct_first_clause_allowed")
+        .await
+        .expect("the first clause is allowed");
+    call.answers.insert("safe", json!(false));
+    let last = call.serve(is_final).await.expect("a final copy");
+    assert_eq!(last["args"]["answer"]["state"], "aborted");
+    assert_eq!(
+        last["args"]["text"],
+        format!("Generalist on {WORDS}. "),
+        "the worker continues after the allowed clause"
+    );
+    assert!(
+        call.called("speak")
+            .iter()
+            .all(|said| !said["text"].to_string().contains("moist"))
+    );
 }
 
 #[tokio::test]
@@ -536,12 +644,10 @@ async fn a_refusing_model_is_replaced_by_the_next_one() {
 }
 
 #[tokio::test]
-async fn refusing_models_leave_the_turn_to_the_ordinary_path() {
+async fn refusing_models_hand_over_with_the_ready_made_sentence() {
     let mut call = start_with(&["refuses"]).await;
-    call.say(TURN, WORDS).await;
-    call.admit(TURN, admission(WORDS)).await;
-    assert!(!call.verdict().await);
-    assert!(call.heard_nothing());
+    let text = handed_over(&mut call, WORDS, admission(WORDS)).await;
+    assert_eq!(text, READY_MADE);
 }
 
 #[tokio::test]

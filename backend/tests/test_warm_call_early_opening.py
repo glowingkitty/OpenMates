@@ -3,6 +3,7 @@
 import asyncio
 from hashlib import sha256
 import json
+from pathlib import Path
 import stat
 import sys
 from types import SimpleNamespace
@@ -152,7 +153,7 @@ async def test_prefix_failure_after_all_retries_never_raises_into_the_call(monke
     assert "voice_call_opening_prefix_unsaved" in harness.marks
 
 
-FAKE_ENGINE = f"""#!{sys.executable} -I
+FAKE_ENGINE = f"""
 import json, sys
 def say(**event): print(json.dumps(event), flush=True)
 def ask(name, turn, **args):
@@ -228,8 +229,10 @@ def store(monkeypatch):
 
 
 async def with_engine(harness, monkeypatch, tmp_path, *, safe=True):
-    path = tmp_path / "engine"
-    path.write_text(FAKE_ENGINE)
+    script, path = tmp_path / "engine.py", tmp_path / "engine"
+    script.write_text(FAKE_ENGINE)
+    # The engine starts with an empty environment, where a relocated Python misses its own library.
+    path.write_text(f'#!/bin/sh\nLD_LIBRARY_PATH="{sys.base_prefix}/lib" exec "{sys.executable}" -I "{script}"\n')
     path.chmod(path.stat().st_mode | stat.S_IXUSR)
     harness.speech._cache = SimpleNamespace(
         get_user_by_id=AsyncMock(return_value={}), set=AsyncMock(return_value=True))
@@ -412,7 +415,7 @@ async def test_the_worker_waits_for_the_whole_answer_and_continues_a_broken_one(
     await record(store)
     assert (await waiting).text == "Blue it is. Done." and waiting.result().alone
     monkeypatch.setattr(voice_opening_handoff, "CALL_ANSWER_STALLED_SECONDS", 0.05)
-    for state in ("pending", "aborted"):
+    for state in ("pending", "aborted", "handed"):
         await record(store, state)
         assert (await voice_opening_handoff.read_call_prefix(store, None, request(), TASK)).alone is False
 
@@ -427,6 +430,36 @@ async def test_a_spoken_answer_is_billed_once_with_its_own_route():
     assert summary["__cumulative_llm_usage__"] is True
     assert (usage.input_tokens, usage.output_tokens, usage.cache_read_input_tokens) == (12, 9, 3000)
     assert usage._normalized_llm_usage.model_id == "anthropic/claude-haiku-5-5"
+    luna = {**ANSWER, "usage": {"server": "openai", "server_model": "gpt-6-luna", "fields": {
+        "input_tokens": 3100, "output_tokens": 9, "total_tokens": 3109, "cache_read_input_tokens": 3000,
+        "cache_creation_input_tokens": 0, "reasoning_tokens": 0, "inference_host": "openai"}}}
+    _, _, usage = voice_opening_handoff.answer_report(
+        VoiceOpening("Blue it is.", True, "openai/gpt-6-luna", luna), config_manager, cache_pricing_enabled=True)
+    assert usage._normalized_llm_usage.model_id == "openai/gpt-6-luna"
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff,ai-model-routing.preferences.voice-call-model
+async def test_the_engine_gets_the_chosen_call_model_first_and_only_permitted_ones():
+    from types import SimpleNamespace
+    import yaml
+    from backend.apps.ai.assistant_speech.voice_context import call_engine_setup
+
+    providers = Path(__file__).resolve().parents[1] / "providers"
+    config = SimpleNamespace(
+        get_provider_config=lambda name: yaml.safe_load((providers / f"{name}.yml").read_text()))
+
+    async def models(**preferences):
+        setup = await call_engine_setup(
+            chat_id="chat", category=None, language="de-DE", preferences=preferences, config=config,
+            cache=SimpleNamespace(get_discovered_apps_metadata=AsyncMock(return_value={})),
+            secrets=SimpleNamespace(get_secret=AsyncMock(return_value=None)))
+        assert setup["prompt"]["starts"][setup["language"]]
+        return [model["id"] for model in setup["models"]]
+
+    luna, haiku = "openai/gpt-6-luna", "anthropic/claude-haiku-5-5"
+    assert await models() == [luna, haiku]
+    assert await models(default_ai_model_voice_call=haiku) == [haiku, luna]
+    assert await models(disabled_ai_providers=["openai"]) == [haiku]
 
 
 # contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff

@@ -388,6 +388,8 @@ CODEX_WEB_VOICE_PROVIDERS = {
     "typesafe": ("api_key", "OPENMATES_CODEX_WEB_VOICE_TYPESAFE_API_KEY"),
     "mistral_ai": ("api_key", "OPENMATES_CODEX_WEB_VOICE_MISTRAL_AI_API_KEY"),
     "elevenlabs": ("api_key", "OPENMATES_CODEX_WEB_VOICE_ELEVENLABS_API_KEY"),
+    # The default model of voice calls (GPT-6 Luna), only asked by the voice engine cases.
+    "openai": ("api_key", "OPENMATES_CODEX_WEB_VOICE_OPENAI_API_KEY"),
 }
 CODEX_WEB_VOICE_POLICY = "codex-web-voice"
 CODEX_WEB_VOICE_PROFILE = "codex-real-web-voice"
@@ -2812,8 +2814,8 @@ def validate_ai_worker_queues(
 def verify_codex_provider_egress(*, web_voice: bool = False) -> None:
     """Confirm the running narrow gateway rejects broader provider authorities."""
     forbidden = (
-        "generativelanguage.googleapis.com", "api.search.brave.com", "api.openai.com",
-        *(("openrouter.ai",) if web_voice else ("api.mistral.ai", "api.elevenlabs.io")),
+        "generativelanguage.googleapis.com", "api.search.brave.com",
+        *(("openrouter.ai",) if web_voice else ("api.openai.com", "api.mistral.ai", "api.elevenlabs.io")),
     )
     compose(
         "exec", "-T", "api", "python", "-c",

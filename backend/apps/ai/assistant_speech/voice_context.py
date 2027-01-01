@@ -59,20 +59,21 @@ async def call_engine_setup(
     *, chat_id: str, category: str | None, language: str, preferences: dict[str, Any], cache: Any, secrets: Any, config: Any,
 ) -> dict[str, Any]:
     """Collect the existing instructions and permitted models for the voice engine, which puts them in order."""
-    from backend.apps.ai.llm_providers.google_client import _get_google_ai_studio_api_key
+    from backend.apps.ai.assistant_speech.voice_waiting import WAITING_PHRASES
     from backend.apps.ai.processing import main_processor as main
-    from backend.apps.ai.processing.model_routing import (
-        LOW_TIER, automatic_model_allowed_servers, automatic_model_candidates, tier_preference_key,
-    )
+    from backend.apps.ai.processing.model_routing import automatic_model_allowed_servers
     from backend.apps.ai.utils.instruction_loader import load_base_instructions
     from backend.apps.ai.utils.mate_utils import load_mates_config, select_mate_system_prompt
     from backend.shared.providers.wikipedia.wikipedia_api import normalize_wikipedia_language
+    from backend.shared.python_utils.fast_voice_settings import call_model_candidates
     from backend.shared.python_utils.server_policy import effective_default_server_id
 
-    keys = {"anthropic": await secrets.get_secret("kv/data/providers/anthropic", "api_key"),
-            "google_ai_studio": await _get_google_ai_studio_api_key(secrets)}
-    models, exact = [], preferences.get(tier_preference_key(LOW_TIER))
-    for model_id in [exact] if isinstance(exact, str) and "/" in exact else automatic_model_candidates(LOW_TIER):
+    keys = {server: await secrets.get_secret(f"kv/data/providers/{server}", "api_key")
+            for server in ("openai", "anthropic")}
+    # An operator's own OpenAI address, such as the one for the EU, also holds for calls.
+    bases = {"openai": await secrets.get_secret("kv/data/providers/openai", "base_url")}
+    models = []
+    for model_id in call_model_candidates(preferences.get("default_ai_model_voice_call")):
         provider, name = model_id.split("/", 1)
         settings = config.get_provider_config(provider) or {}
         model = next((entry for entry in settings.get("models", []) if entry.get("id") == name), {})
@@ -81,6 +82,7 @@ async def call_engine_setup(
         if server is not None and server in automatic_model_allowed_servers(model_id, preferences, settings):
             models.append({
                 "id": model_id, "name": model.get("name") or name, "server": server, "key": keys.get(server),
+                "base": bases.get(server),
                 "server_model": next(entry["model_id"] for entry in model["servers"] if entry["id"] == server),
             })
     base, apps = await asyncio.to_thread(load_base_instructions), await cache.get_discovered_apps_metadata() or {}
@@ -95,7 +97,7 @@ async def call_engine_setup(
             "suggestion_reminder": main.COMPOSER_FOLLOWUP_OUTPUT_REMINDER, "apps": sorted(apps),
             "apps_enabled": preferences.get("apps_enabled") is not False,
             "suggestions": preferences.get("follow_up_suggestions_enabled") is not False,
-            "wikipedia": normalize_wikipedia_language(preferences.get("language")),
+            "wikipedia": normalize_wikipedia_language(preferences.get("language")), "starts": WAITING_PHRASES,
         },
     }
 

@@ -8,10 +8,10 @@ const SET_DIR = path.join(ROOT, 'scripts/fixtures/quality-questions');
 
 export type QualityQuestion = { id: string; language: string; kind: string; text: string; clip: string };
 
-export type SavedAnswer = { id: string; path: 'engine' | 'ordinary' | 'typed'; heard: string; firstSpoken: string | null; answer: string; model: string | null };
+export type SavedAnswer = { id: string; path: 'engine' | 'handed over' | 'ordinary' | 'typed'; heard: string; firstSpoken: string | null; answer: string; model: string | null };
 
 /** Mark budget of one call and of a whole run; the receipt admits 192 in all (scripts/ci_environment.py). */
-export const MARKS_PER_CALL = 9;
+export const MARKS_PER_CALL = 11;
 export const MARKS_PER_RUN = 192;
 
 /** All questions that can be tested today. */
@@ -22,7 +22,7 @@ export function loadQualityQuestions(): QualityQuestion[] {
     text: question.turns[0], clip: path.join(SET_DIR, `${question.id}.flac`) }));
 }
 
-/** Wraps the progress recorder so one call keeps at most nine values and the run at most 192. */
+/** Wraps the progress recorder so one call keeps at most eleven values and the run at most 192. */
 export function limitedMarks(record: (name: string, value: number | null) => void) {
   const perCall = new Map<string, number>();
   let total = 0;

@@ -104,6 +104,11 @@ impl Prompt {
         })
     }
 
+    /// Ready-made sentence for a hand-over; `None` for an unsupported language.
+    pub(crate) fn start(&self, language: &str) -> Option<&str> {
+        self.parts.starts.get(language).map(String::as_str)
+    }
+
     /// Context of one answer; `None` for an unknown Mate.
     pub(crate) fn context(
         &self,
@@ -127,8 +132,12 @@ impl Prompt {
         let handoff = format!(
             "This turn has no tools and no access to other information. If a correct and complete answer needs a \
              tool or app, current or external information, files, the user's saved data or other chats, an action, \
-             or careful long work, reply with exactly {HANDOFF} and nothing else. Never say that you cannot look \
-             something up or do something, and never announce a later step: hand over instead."
+             or careful long work, hand over: start your reply with exactly {HANDOFF}, then write one short, honest \
+             sentence of at most ten words that says what is being started for the user, and stop. The user hears \
+             this sentence while the full answer is prepared. It contains no result, name, number or date, does not \
+             repeat the question and does not claim that anything is done. Never say that you cannot look something \
+             up or do something, and never announce a later step without {HANDOFF}. For a question you answer \
+             yourself, make the first sentence short: at most ten words that already answer, then the rest."
         );
         let reminder = if self.parts.suggestions {
             self.parts.suggestion_reminder.as_str()

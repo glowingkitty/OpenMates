@@ -23,6 +23,8 @@ export const SPOKEN_QUESTIONS: { heard: RegExp; answer: RegExp }[] = [
 // `text`: the first sentence goes to the voice service. `pcm`: its first sound is back on the server.
 export const ENGINE_STEPS = { stt: 'voice_stt_final_ready', decided: 'voice_direct_decided', clause: 'voice_direct_first_clause',
   checked: 'voice_direct_first_clause_allowed', early: 'voice_direct_early_reused', text: 'voice_tts_first_text', pcm: 'voice_tts_first_provider_pcm' };
+/** The call model handed the request over: with its own sentence, or with the app's ready-made one (`made`). */
+export const HANDOVER_STEPS = { hands: 'voice_direct_model_hands_over', made: 'voice_direct_ready_made' };
 export const ORDINARY_STEPS = { quiet: 'voice_local_endpoint', stt: 'voice_stt_final_ready', admitted: 'voice_call_scope_admitted',
   opening: 'voice_call_opening_enqueued', text: 'voice_tts_first_text', pcm: 'voice_tts_first_provider_pcm' };
 

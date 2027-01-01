@@ -212,6 +212,7 @@ AI_USER_PREFERENCE_FIELDS = [
     "language",
     "default_ai_model_simple",
     "default_ai_model_complex",
+    "default_ai_model_voice_call",
     "default_app_skill_models",
     "follow_up_suggestions_enabled",
     "recommendations_enabled",
@@ -2641,6 +2642,9 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
             if default_model_simple:
                 user_preferences_dict["default_ai_model_simple"] = default_model_simple
                 logger.debug(f"Including default simple model '{default_model_simple}' in AI request for user {user_id}")
+            default_model_voice_call = user_data_for_prefs.get("default_ai_model_voice_call")
+            if default_model_voice_call:
+                user_preferences_dict["default_ai_model_voice_call"] = default_model_voice_call
             default_model_complex = user_data_for_prefs.get("default_ai_model_complex")
             if default_model_complex:
                 user_preferences_dict["default_ai_model_complex"] = default_model_complex
