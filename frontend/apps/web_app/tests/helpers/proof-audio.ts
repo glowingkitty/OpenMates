@@ -198,8 +198,23 @@ function inPageRecorder(binding: string): void {
     // Chromium only: Firefox's mozCaptureStream would silence the element's own playback.
     if (elementTracks.has(element) || routed.has(element) || !(element as any).captureStream) return;
     try {
-      const stream: MediaStream = (element as any).captureStream();
       const tracks: MediaStreamTrack[] = [];
+      // A live stream (camera or screen preview) already offers its tracks. Capturing the element
+      // again crashes Chromium's page in a call, so only cloned audio tracks are recorded.
+      if (element.srcObject instanceof MediaStream) {
+        const live = element.srcObject.getAudioTracks().filter((track) => !seenTracks.has(track));
+        if (!live.length) return;
+        elementTracks.set(element, tracks);
+        for (const original of live) {
+          const track = original.clone();
+          tracks.push(track);
+          track.enabled = audible(element);
+          addTrack(track);
+        }
+        element.addEventListener('volumechange', () => syncEnabled(element));
+        return;
+      }
+      const stream: MediaStream = (element as any).captureStream();
       elementTracks.set(element, tracks);
       const take = (track: MediaStreamTrack) => {
         if (track.kind !== 'audio') return;
