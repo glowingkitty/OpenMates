@@ -6,6 +6,7 @@
 import type { Component } from 'svelte';
 import AiCard from './AiCard.svelte';
 import AppsCard from './AppsCard.svelte';
+import CreditsCard from './CreditsCard.svelte';
 import LookCard from './LookCard.svelte';
 import MemoriesCard from './MemoriesCard.svelte';
 import PrivacyCard from './PrivacyCard.svelte';
@@ -22,6 +23,7 @@ export const CARDS: readonly SettingsCard[] = [
 	{ id: 'ai', card: AiCard },
 	{ id: 'interface', card: LookCard },
 	{ id: 'privacy', card: PrivacyCard },
+	{ id: 'billing', card: CreditsCard },
 	{ id: 'settings_memories', card: MemoriesCard },
 	{ id: 'apps', card: AppsCard }
 ];

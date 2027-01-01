@@ -187,9 +187,7 @@ test('settings buy credits: 110k EUR-only tier auto-routes to bank transfer view
 
 	await openBilling(page);
 
-	const buyCreditsItem = page
-		.locator('[data-testid="tl-settings-page"] [data-testid="menu-item"][role="menuitem"]')
-		.filter({ hasText: /buy credits/i });
+	const buyCreditsItem = page.getByTestId('tl-set-buy');
 	await expect(buyCreditsItem).toBeVisible({ timeout: 10000 });
 	await buyCreditsItem.click();
 	await expectSettingsPage(page, 'billing/buy-credits');
@@ -229,14 +227,8 @@ test('settings buy credits: 110k EUR-only tier auto-routes to bank transfer view
 	await closeTimelineSettings(page);
 	log('Closed settings after verifying bank-transfer details.');
 
-	await openBilling(page);
-
-	const invoicesItem = page
-		.locator('[data-testid="tl-settings-page"]')
-		.locator('[data-testid="menu-item"][role="menuitem"]')
-		.filter({ hasText: /invoices/i });
-	await expect(invoicesItem).toBeVisible({ timeout: 10000 });
-	await invoicesItem.click();
+	const billing = await openBilling(page);
+	await billing.getByTestId('tl-set-invoices').click();
 	await screenshot(page, '05-invoices-page-bank-transfer-references');
 
 	const invoiceReferences = page.getByTestId('invoice-bank-transfer-reference');

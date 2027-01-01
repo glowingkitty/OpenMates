@@ -1,6 +1,6 @@
 // contract-test-file: tooling
 import { describe, expect, it } from 'vitest';
-import { leafAllowed, parentRoute, plainTitle, type LeafPerson } from './leafRoutes';
+import { ALL_MEMORIES, appAddress, leafAllowed, parentRoute, plainTitle, type LeafPerson } from './leafRoutes';
 
 const member: LeafPerson = { signedIn: true, restricted: false, selfHosted: false, admin: false };
 
@@ -9,6 +9,8 @@ describe('leafAllowed', () => {
 		expect(leafAllowed('billing/invoices', member)).toBe(true);
 		expect(leafAllowed('server/stats', member)).toBe(false);
 		expect(leafAllowed('server/stats', { ...member, admin: true })).toBe(true);
+		expect(leafAllowed('logs', member)).toBe(false);
+		expect(leafAllowed('logs', { ...member, admin: true })).toBe(true);
 	});
 	it('never leads to a mate', () => {
 		expect(leafAllowed('mates', member)).toBe(false);
@@ -24,6 +26,7 @@ describe('leafAllowed', () => {
 		expect(leafAllowed('account/email', pair)).toBe(false);
 		expect(leafAllowed('account/security/sessions', pair)).toBe(true);
 		expect(leafAllowed('billing', pair)).toBe(false);
+		for (const route of ['settings_memories', ALL_MEMORIES, 'settings_memories/create', 'memories/one']) expect(leafAllowed(route, pair)).toBe(false);
 	});
 	it('shows a signed-out visitor only the open pages', () => {
 		const guest = { ...member, signedIn: false };
@@ -35,6 +38,10 @@ describe('leafAllowed', () => {
 });
 
 describe('route names', () => {
+	it('gives the full list of memories an address of its own', () => {
+		expect(appAddress(ALL_MEMORIES)).toBe('settings_memories');
+		expect(appAddress('settings_memories/create')).toBe('settings_memories/create');
+	});
 	it('finds the page one level up', () => {
 		expect(parentRoute('account/security/password')).toBe('account/security');
 		expect(parentRoute('account')).toBeUndefined();

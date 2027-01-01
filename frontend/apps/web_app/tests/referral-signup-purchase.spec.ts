@@ -66,7 +66,7 @@ async function mockManagedPaymentsConfig(page: any): Promise<void> {
 /** Settings, Billing, then the referral row when it is offered. */
 async function openReferralItem(page: any, timeout: number): Promise<boolean> {
 	const billing = await openBilling(page);
-	const referralItem = billing.getByRole('menuitem', { name: /referral code/i });
+	const referralItem = billing.getByTestId('tl-set-invite');
 	// isVisible() ignores its timeout and answers at once; waitFor honours it.
 	const visible = await referralItem
 		.waitFor({ state: 'visible', timeout })

@@ -170,9 +170,7 @@ test('settings buy credits: completes Stripe Managed Payments (Checkout Session)
 	// ─── Open Settings ───────────────────────────────────────────────────────────
 	await openBilling(page);
 
-	const buyCreditsItem = page
-		.locator('[data-testid="tl-settings-page"] [data-testid="menu-item"][role="menuitem"]')
-		.filter({ hasText: /buy credits/i });
+	const buyCreditsItem = page.getByTestId('tl-set-buy');
 	await buyCreditsItem.click();
 	await expectSettingsPage(page, 'billing/buy-credits');
 	log('Navigated to Buy Credits.');
@@ -438,9 +436,7 @@ test('settings buy credits: completes Stripe Managed Payments (Checkout Session)
 	// opening Invoices, because payment_completed may have fired before this page mounts.
 	await page.waitForTimeout(30000);
 
-	const invoicesItem = page
-		.locator('[data-testid="tl-settings-page"] [data-testid="menu-item"][role="menuitem"]')
-		.filter({ hasText: /invoices/i });
+	const invoicesItem = page.getByTestId('tl-set-invoices');
 	await expect(invoicesItem).toBeVisible({ timeout: 10000 });
 	await invoicesItem.click();
 	log('Opened Invoices after managed payment.');

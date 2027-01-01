@@ -46,7 +46,7 @@ const {
 	loginToTestAccount,
 	waitForChatReady
 } = require('./helpers/chat-test-helpers');
-const { closeTimelineSettings, expectTimelineShell, openBilling } = require('./helpers/timeline-settings');
+const { closeTimelineSettings, expectSettingsPage, expectTimelineShell, openBilling } = require('./helpers/timeline-settings');
 const { backToTimeline, deleteOpenChat, openConversation, readAnswer, sendAsNewCard, writeQuestion } = require('./helpers/timeline-chat');
 const { skipWithoutCredentials } = require('./helpers/env-guard');
 
@@ -115,13 +115,15 @@ test.describe('Usage Token Breakdown', () => {
 
 		// Step 3: Navigate to billing settings via UI
 		const overviewResponsePromise = page.waitForResponse(
-			(response) => response.url().includes('/v1/settings/usage/daily-overview') && response.request().method() === 'GET'
+			(response) => /\/v1\/settings\/usage\/daily-overview\?.*reconcile=true/.test(response.url()) && response.request().method() === 'GET'
 		);
-		const settingsMenu = await openBilling(page);
-		logStep('Navigated to Billing');
+		const credits = await openBilling(page);
+		logStep('Navigated to Credits');
 		await takeScreenshot(page, 'billing-page');
+		await credits.getByTestId('tl-set-usage').click();
+		const settingsMenu = await expectSettingsPage(page, 'billing/usage');
 
-		// Wait for usage overview to load (the "Usage" section in billing).
+		// Wait for the list of all use to load.
 		await expect(settingsMenu.getByTestId('usage-overview-day-heading').first()).toBeVisible({
 			timeout: 15000,
 		});
@@ -147,7 +149,7 @@ test.describe('Usage Token Breakdown', () => {
 
 		await settingsMenu.getByTestId('settings-tab-chats').click();
 		const refreshedOverviewResponsePromise = page.waitForResponse(
-			(response) => response.url().includes('/v1/settings/usage/daily-overview') && response.request().method() === 'GET'
+			(response) => /\/v1\/settings\/usage\/daily-overview\?.*reconcile=true/.test(response.url()) && response.request().method() === 'GET'
 		);
 		await settingsMenu.getByTestId('settings-tab-overview').click();
 		const refreshedOverviewResponse = await refreshedOverviewResponsePromise;

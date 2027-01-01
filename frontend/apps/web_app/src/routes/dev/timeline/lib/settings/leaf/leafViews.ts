@@ -4,6 +4,7 @@
  * time (one app, one team, one model, one saved entry) follow the same patterns as the current window.
  */
 import type { SvelteComponent } from 'svelte';
+import { USAGE } from './leafRoutes';
 
 
 type Loaded = typeof SvelteComponent;
@@ -28,6 +29,7 @@ export async function leafView(route: string): Promise<Loaded | undefined> {
 	const { baseSettingsViews } = await import('@openmates/ui/src/components/settings/settingsRoutes');
 	const found = (baseSettingsViews as unknown as Record<string, Loaded>)[route.split('&')[0]];
 	if (found) return found;
+	if (route === USAGE) return (await import('@openmates/ui/src/components/settings/SettingsUsage.svelte')).default as unknown as Loaded;
 	const memory = /^(?:settings_memories|memories)\/[^/&]+/.test(route);
 	if (memory) return (baseSettingsViews as unknown as Record<string, Loaded>).settings_memories;
 	if (/^developers\/api-keys\/[^/]+$/.test(route)) return (baseSettingsViews as unknown as Record<string, Loaded>)['developers/api-keys'];

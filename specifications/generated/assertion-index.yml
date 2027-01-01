@@ -92787,7 +92787,7 @@ assertions:
       surface: gui.web
     - &id11560
       path: frontend/apps/web_app/tests/buy-credits-flow.spec.ts
-      line: 146
+      line: 144
       name: shows current credit balance in settings main menu
       surface: gui.web
     - &id11561
@@ -92858,7 +92858,7 @@ assertions:
       surface: gui.web
     - &id11573
       path: frontend/apps/web_app/tests/signup-flow-bank-transfer.spec.ts
-      line: 253
+      line: 251
       name: 'signup flow: bank transfer switch button appears in Stripe payment form
         and Continue button works'
       surface: gui.web
@@ -95456,7 +95456,7 @@ assertions:
       surface: gui.web
     - &id11920
       path: frontend/apps/web_app/tests/buy-credits-flow.spec.ts
-      line: 146
+      line: 144
       name: shows current credit balance in settings main menu
       surface: gui.web
     - &id11925
@@ -95521,7 +95521,7 @@ assertions:
       surface: gui.web
     - &id11936
       path: frontend/apps/web_app/tests/signup-flow-bank-transfer.spec.ts
-      line: 253
+      line: 251
       name: 'signup flow: bank transfer switch button appears in Stripe payment form
         and Continue button works'
       surface: gui.web
@@ -96025,7 +96025,7 @@ assertions:
       surface: gui.web
     - &id11965
       path: frontend/apps/web_app/tests/buy-credits-flow.spec.ts
-      line: 146
+      line: 144
       name: shows current credit balance in settings main menu
       surface: gui.web
     - &id11969
@@ -96297,7 +96297,7 @@ assertions:
       surface: gui.web
     - &id12039
       path: frontend/apps/web_app/tests/signup-flow-bank-transfer.spec.ts
-      line: 253
+      line: 251
       name: 'signup flow: bank transfer switch button appears in Stripe payment form
         and Continue button works'
       surface: gui.web

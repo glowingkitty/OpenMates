@@ -2,8 +2,7 @@
   Privacy: what the AI gets to read, what is deleted by itself, location and logs (drawing
   `PG.privacy`). The two switches save here; names, addresses, periods and logs open the current
   app's pages, which ask who is there before they show anything. "Files" of the drawing is left out:
-  nothing on the server deletes files by itself yet. What opens the current app is out of sight
-  (`../shownAreas.ts`).
+  nothing on the server deletes files by itself yet.
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
@@ -17,7 +16,6 @@
 	import SettingRow from '../SettingRow.svelte';
 	import { openAppPage } from '../appPage';
 	import { countOf, kindRoute, KINDS, saveHiding, saveRough } from '../privacyData';
-	import { SHOWN } from '../shownAreas';
 	import { P } from '../stringsPrivacy';
 
 	const { settings, locationSettings, enhancementReady } = personalDataStore;
@@ -42,27 +40,23 @@
 {#if $enhancementReady}
 	<SettingGroup>
 		<SettingRow glyph="ey" title={P.hide} note={P.hideNote} testId="tl-set-hide" checked={on} onSwitch={saveHiding} />
-		{#each SHOWN.privacyRows ? KINDS : [] as { type, glyph } (type)}
+		{#each KINDS as { type, glyph } (type)}
 			<SettingRow {glyph} title={P.kinds[type]} value={String(countOf($personalDataStore, type))} testId="tl-set-hide-{type}" onOpen={() => openAppPage(kindRoute($personalDataStore, type))} />
 		{/each}
 	</SettingGroup>
 {/if}
-{#if SHOWN.privacyRows}
 <SettingGroup heading={P.deleting} glyph="tr2">
 	<SettingRow glyph="ch" title={P.chats} value={days === undefined ? undefined : days === null ? P.never : P.after(days)} testId="tl-set-delete-chats" onOpen={() => openAppPage('privacy/auto-deletion/chats')} />
 </SettingGroup>
-{/if}
 {#if $enhancementReady}
 	<SettingGroup heading={P.location} glyph="pn">
 		<SettingRow glyph="pn" title={P.rough} note={P.roughNote} testId="tl-set-rough" checked={$locationSettings.impreciseByDefault} onSwitch={saveRough} />
 	</SettingGroup>
 {/if}
-{#if SHOWN.privacyRows}
 <SettingGroup heading={P.help} glyph="bg">
 	<SettingRow glyph="bg" title={P.logs} testId="tl-set-logs" onOpen={() => openAppPage('privacy/share-debug-logs')} />
 	<SettingRow glyph="dc" title={P.policy} testId="tl-set-policy" onOpen={openPolicy} />
 </SettingGroup>
-{/if}
 
 <style>
 	.two {

@@ -80,9 +80,7 @@ test('navigates to buy credits, shows pricing tiers, and loads payment form on s
 	await screenshot(page, 'billing-page');
 
 	// Click "Buy Credits" submenu item
-	const buyCreditsItem = page
-		.locator('[data-testid="tl-settings-page"] [data-testid="menu-item"][role="menuitem"]')
-		.filter({ hasText: /buy credits/i });
+	const buyCreditsItem = page.getByTestId('tl-set-buy');
 	await expect(buyCreditsItem).toBeVisible({ timeout: 10000 });
 	await buyCreditsItem.click();
 	await expectSettingsPage(page, 'billing/buy-credits');

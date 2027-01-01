@@ -37,7 +37,7 @@ async function expectSignedOutTimeline(page: Page, timeout = 30000): Promise<voi
 /** Settings, Billing, Buy credits, then the first amount. */
 async function openFirstCreditsOffer(page: Page): Promise<void> {
 	const billing = await openBilling(page);
-	await billing.getByRole('menuitem', { name: /buy credits/i }).click();
+	await billing.getByTestId('tl-set-buy').click();
 	const offers = await expectSettingsPage(page, 'billing/buy-credits');
 	await offers.locator('[data-testid="menu-item"][role="menuitem"]').first().click();
 }

@@ -5,11 +5,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { text } from '@repo/ui';
+	import { authStore } from '@openmates/ui/src/stores/authStore';
 	import { isRestrictedSession } from '@openmates/ui/src/stores/pairSessionStore';
 	import { appSkillsStore } from '@openmates/ui/src/stores/appSkillsStore';
 	import SettingGroup from '../SettingGroup.svelte';
 	import SettingRow from '../SettingRow.svelte';
 	import { openAppPage } from '../appPage';
+	import { ALL_MEMORIES } from '../leaf/leafRoutes';
 	import { groupMemories, loadMemories, type MemoryGroup } from '../memoryGroups';
 	import { A } from '../stringsAccount';
 
@@ -34,7 +36,10 @@
 		}
 	}
 	onMount(() => {
-		if (!$isRestrictedSession) void load();
+		if ($isRestrictedSession) return;
+		// A visitor has no memories stored; the list below still shows what there is to find.
+		if ($authStore.isAuthenticated) void load();
+		else groups = [];
 	});
 </script>
 
@@ -49,7 +54,7 @@
 	{:else if groups}
 		<div class="mcd">
 			{#each groups as group, i (group.app)}
-				<button style:background={GROUNDS[i % GROUNDS.length]} data-testid="tl-set-memory-group" onclick={() => openAppPage('settings_memories')}>
+				<button style:background={GROUNDS[i % GROUNDS.length]} data-testid="tl-set-memory-group" onclick={() => openAppPage(ALL_MEMORIES)}>
 					<b>{nameOf(group.app)}</b>
 					{#each group.titles as title, k (k)}<span>{title}</span>{/each}
 					<em>{M.count(group.count)}</em>
@@ -59,8 +64,8 @@
 	{/if}
 	<div class="gap"></div>
 	<SettingGroup>
-		<SettingRow glyph="p" title={M.add} testId="tl-set-memory-new" onOpen={() => openAppPage('settings_memories/create')} />
-		<SettingRow glyph="zbr" title={M.all} testId="tl-set-memory-all" onOpen={() => openAppPage('settings_memories')} />
+		{#if $authStore.isAuthenticated}<SettingRow glyph="p" title={M.add} testId="tl-set-memory-new" onOpen={() => openAppPage('settings_memories/create')} />{/if}
+		<SettingRow glyph="zbr" title={M.all} testId="tl-set-memory-all" onOpen={() => openAppPage(ALL_MEMORIES)} />
 	</SettingGroup>
 {/if}
 

@@ -166,9 +166,7 @@ test('settings buy credits: completes full Stripe (EU card) purchase flow', asyn
 	log('Navigated to Billing.');
 	await screenshot(page, 'billing-page');
 
-	const buyCreditsItem = page
-		.locator('[data-testid="tl-settings-page"] [data-testid="menu-item"][role="menuitem"]')
-		.filter({ hasText: /buy credits/i });
+	const buyCreditsItem = page.getByTestId('tl-set-buy');
 	await expect(buyCreditsItem).toBeVisible({ timeout: 10000 });
 	await buyCreditsItem.click();
 	await expectSettingsPage(page, 'billing/buy-credits');

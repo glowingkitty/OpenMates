@@ -6,7 +6,20 @@ export const S = {
 	nothingFound: 'Nothing found',
 	pageFailed: (reason: string) => `This page could not be opened: ${reason}`,
 	silent: 'Silent',
+	learning: 'Learning',
+	credits: (n: number) => `${n.toLocaleString('en')} ${n === 1 ? 'credit' : 'credits'}`,
 	openMates: 'OpenMates',
+	rows: {
+		notifications: 'Notifications',
+		prices: 'Prices',
+		newsletter: 'Newsletter',
+		support: 'Support OpenMates',
+		developers: 'Developers',
+		developersNote: 'API keys, webhooks',
+		report: 'Report a problem'
+	},
+	admins: { title: 'Only for admins', server: 'Server', logs: 'Logs' },
+	footer: { meet: 'Meet', follow: 'Follow', legal: 'Legal', imprint: 'Imprint', privacy: 'Privacy', terms: 'Terms' },
 	pageNotHere: 'This page is not available for you.',
 	cards: {
 		ai: { title: 'AI', auto: 'Models are chosen for you', own: 'You chose the models' },

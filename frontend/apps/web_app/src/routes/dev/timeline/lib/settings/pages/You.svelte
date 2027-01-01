@@ -5,6 +5,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { getEmailDecryptedWithMasterKey } from '@openmates/ui/src/services/cryptoService';
+	import { authStore } from '@openmates/ui/src/stores/authStore';
 	import { isRestrictedSession } from '@openmates/ui/src/stores/pairSessionStore';
 	import { userProfile } from '@openmates/ui/src/stores/userProfile';
 	import Glyph from '../../core/Glyph.svelte';
@@ -24,7 +25,7 @@
 	const known = (is: boolean | undefined, yes: string, no: string): string | undefined => (is === undefined ? undefined : is ? yes : no);
 
 	onMount(() => {
-		if ($isRestrictedSession) return;
+		if ($isRestrictedSession || !$authStore.isAuthenticated) return;
 		getEmailDecryptedWithMasterKey().then(
 			(address) => (email = address ?? undefined),
 			// Only the kind of error: its text could carry account data.
@@ -37,7 +38,7 @@
 	});
 </script>
 
-{#if $isRestrictedSession}
+{#if $isRestrictedSession || !$authStore.isAuthenticated}
 	<p class="say" data-testid="tl-set-you-none">{Y.notHere}</p>
 {:else}
 	<div class="head">

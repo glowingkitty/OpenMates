@@ -17,7 +17,7 @@ const { attachShot, openTimeline } = require('./helpers/shoot-state');
 
 const { email, password, otpKey } = getTestAccount();
 
-const ROUTES = ['notifications', 'account/security', 'account/security/password', 'account/security/passkeys', 'account/export', 'privacy/share-debug-logs', 'developers', 'support', 'newsletter'];
+const ROUTES = ['notifications/chat', 'notifications/backup', 'account/security', 'account/security/password', 'account/security/passkeys', 'account/export', 'privacy/share-debug-logs', 'developers', 'support', 'newsletter'];
 
 test.describe.configure({ retries: 0 });
 test.beforeAll(() => ensureIsolatedRecoveryEpoch('timeline/timeline-settings-leaf.spec.ts'));

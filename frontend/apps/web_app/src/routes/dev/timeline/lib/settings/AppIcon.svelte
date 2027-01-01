@@ -7,7 +7,7 @@
 
 	/** Three icon files are named differently from the icon (as in the current app's AppStoreCard). */
 	const RENAMED: Record<string, string> = { email: 'mail', coding: 'code', heart: 'health' };
-	const file = $derived((app.icon_image ?? '').replace(/\.svg$/, '').trim());
+	const file = $derived((app.icon_image ?? '').trim().replace(/\.svg$/, ''));
 </script>
 
 <span class="ai" aria-hidden="true" style:--s="{size}px" style:background="var(--color-app-{app.id})">

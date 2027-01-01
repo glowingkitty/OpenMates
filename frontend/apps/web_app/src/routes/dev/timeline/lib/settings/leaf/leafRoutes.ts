@@ -18,9 +18,18 @@ function openToGuests(route: string): boolean {
 	const top = route.split('/')[0];
 	return (
 		['interface', 'privacy', 'ai', 'apps', 'chats', 'support', 'report_issue'].includes(top) ||
-		['account/connected-accounts', 'settings_memories', 'shared/share', 'newsletter', 'account/delete', 'learning-mode/setup', 'pricing'].includes(route)
+		['account/connected-accounts', 'settings_memories', ALL_MEMORIES, 'shared/share', 'newsletter', 'account/delete', 'learning-mode/setup', 'pricing'].includes(route)
 	);
 }
+
+/** The current app's list of all memories; `settings_memories` itself is the new design's own page. */
+export const ALL_MEMORIES = 'settings_memories/all';
+
+/** The current app's list of all use, which there stands below its billing page. */
+export const USAGE = 'billing/usage';
+
+/** The address as the current app's page knows it. */
+export const appAddress = (route: string): string => (route === ALL_MEMORIES ? 'settings_memories' : route);
 
 const SERVER_ONLY_PAID = ['server/gift-cards', 'server/free-testing-credits', 'server/anonymous-free-usage'];
 
@@ -31,11 +40,11 @@ export function leafAllowed(route: string, person: LeafPerson): boolean {
 	if (!person.selfHosted && route === 'server/openmates-key') return false;
 	if (person.restricted) {
 		const sessions = route === 'account/security' || route === 'account/security/sessions' || route.startsWith('account/security/sessions/');
-		if (route === 'account' || (route.startsWith('account/') && !sessions) || route === 'teams' || route.startsWith('teams/') || route === 'settings_memories' || route === 'billing' || route.startsWith('billing/')) return false;
+		if (route === 'account' || (route.startsWith('account/') && !sessions) || route === 'teams' || route.startsWith('teams/') || /^(settings_memories|memories)(\/|$)/.test(route) || route === 'billing' || route.startsWith('billing/')) return false;
 	}
 	if (!person.signedIn) return openToGuests(route);
 	if (route === 'pricing') return false;
-	return !route.startsWith('server') || person.admin;
+	return !(route.startsWith('server') || route === 'logs') || person.admin;
 }
 
 /** The address one level up: `account/security/password` → `account/security`. */

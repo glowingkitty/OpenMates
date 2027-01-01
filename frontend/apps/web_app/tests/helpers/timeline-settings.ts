@@ -45,7 +45,7 @@ async function openBilling(page: Page): Promise<Locator> {
 	await expect(credits).toBeVisible({ timeout: 20000 });
 	await credits.click();
 	const billing = await expectSettingsPage(page, 'billing');
-	await expect(billing.locator('[data-testid="menu-item"][role="menuitem"]').first()).toBeVisible({ timeout: 15000 });
+	await expect(billing.getByTestId('tl-set-buy')).toBeVisible({ timeout: 15000 });
 	return billing;
 }
 

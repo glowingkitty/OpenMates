@@ -6,7 +6,7 @@
  * Then its screens in Safari's engine at iPhone, iPad and laptop size, light and dark.
  */
 export {};
-import type { Browser, ConsoleMessage, Page } from '@playwright/test';
+import type { Browser, BrowserContext, ConsoleMessage, Page, Request } from '@playwright/test';
 import type { EverydayChat } from './helpers/everyday-chats';
 
 const { randomUUID } = require('node:crypto');
@@ -18,6 +18,7 @@ const { ensureIsolatedRecoveryEpoch } = require('../helpers/recovery-epoch');
 const { createIsolatedBrowserContext, declareTestState, loginToTestAccount } = require('../helpers/chat-test-helpers');
 const { keepAuthCookiesOnPlainHttpWebKit } = require('../helpers/webkit-local-cookies');
 const { deriveApiUrl } = require('../helpers/cli-test-helpers');
+const { mockCloudServerStatus } = require('../helpers/cloud-server-status');
 const { EVERYDAY_CHATS } = require('./helpers/everyday-chats');
 const { storeFinishedChats } = require('./helpers/store-finished-chats');
 const { cutContent } = require('./helpers/cut-content');
@@ -29,7 +30,7 @@ const SAVE = '**/v1/settings/ai-model-defaults';
 /** Failures the pages report themselves, with their reason, into the log of the run. */
 function logFailures(page: Page, device: string): void {
 	page.on('console', (message: ConsoleMessage) => {
-		if (message.type() === 'error' && message.text().includes('[timeline')) console.log(`[page error] ${device}: ${message.text().slice(0, 400)}`);
+		if (message.type() === 'error' && /\[(timeline|PersonalDataStore)/.test(message.text())) console.log(`[page error] ${device}: ${message.text().slice(0, 400)}`);
 	});
 }
 
@@ -41,6 +42,35 @@ async function expectNoSideScroll(page: Page): Promise<void> {
 	expect(wide).toBeLessThanOrEqual(0);
 }
 
+/** One signed-in window of Safari's engine and the requests it still waits for. */
+type Seat = { context: BrowserContext; on: Page; open: Map<Request, number> };
+
+/**
+ * Opens a page in Safari's engine for its picture. A window of that engine sometimes stops loading for
+ * good: not even the next page request reaches the server. The cause is not known yet, so the log names
+ * the page and every request still open, and the pictures go on in a fresh window, at most three times.
+ * The checks of the app in Chromium never repeat.
+ */
+async function openForPicture(seat: Seat, renew: () => Promise<Seat>, stuck: string[], query: string): Promise<Seat> {
+	try {
+		await openTimeline(seat.on, query, 'tl-settings');
+		return seat;
+	} catch (error) {
+		if (!(error instanceof Error) || !/page\.goto: Timeout/.test(error.message)) throw error;
+		stuck.push(query);
+		const open = [...seat.open].map(([request, since]) => {
+			const path = new URL(request.url()).pathname.replace(/[0-9a-f-]{20,}|\/[A-Z0-9]{6}(?=\/|$)/g, '…');
+			return `${request.method()} ${path} ${Math.round((Date.now() - since) / 1000)}s`;
+		});
+		console.log(`[stuck load] ${query}; still open: ${open.length} ${open.slice(0, 20).join(', ')}`);
+		if (stuck.length > 3) throw error;
+		await seat.context.close();
+		const fresh = await renew();
+		await openTimeline(fresh.on, query, 'tl-settings');
+		return fresh;
+	}
+}
+
 test.describe.configure({ retries: 0 });
 test.beforeAll(() => ensureIsolatedRecoveryEpoch('timeline/timeline-settings.spec.ts'));
 
@@ -48,8 +78,12 @@ test.beforeAll(() => ensureIsolatedRecoveryEpoch('timeline/timeline-settings.spe
 test('timeline: Settings opens from the picture, saves for real and says when it could not', async ({ page }: { page: Page }) => {
 	test.setTimeout(19 * 60_000);
 	skipWithoutCredentials(test, email, password, otpKey);
+	// Credits and the legal links belong to openmates.org; the isolated server counts as self-hosted.
+	await mockCloudServerStatus(page);
 	await loginToTestAccount(page);
 	logFailures(page, 'chromium');
+	// A page that never answers is named at once instead of using up the whole time.
+	page.setDefaultNavigationTimeout(60_000);
 
 	await test.step('the picture top right opens Settings, a card opens its page, back goes up', async () => {
 		await page.setViewportSize({ width: 390, height: 844 });
@@ -91,8 +125,11 @@ test('timeline: Settings opens from the picture, saves for real and says when it
 		await openTimeline(page, 'view=settings', 'tl-settings');
 		const cards = page.getByTestId('tl-set-card');
 		await expect.poll(() => cards.evaluateAll((all) => all.map((card) => card.getAttribute('data-card')))).toEqual(
-			['ai', 'interface', 'privacy']
+			['account', 'ai', 'interface', 'privacy', 'billing', 'settings_memories', 'apps']
 		);
+		await expect(page.getByTestId('tl-set-credits')).toHaveText(/\d credits?$/);
+		await expect(page.getByTestId('tl-set-footer').getByTestId('tl-set-link')).toHaveCount(10);
+		await expect(page.getByTestId(/^tl-set-row-(server|logs)$/), 'rows of an admin').toHaveCount(0);
 		// The row carries the name of the page it opens.
 		await expect(page.getByTestId('tl-set-own')).toHaveText('On its own');
 	});
@@ -139,14 +176,26 @@ test('timeline: Settings opens from the picture, saves for real and says when it
 		await expect(rough).toBeEnabled();
 	});
 
-	await test.step('pages not yet drawn in the new design open in the new frame, never in the current app', async () => {
-		const away = /^tl-set-(hide-(name|address|birthday|custom)|delete-chats|logs|policy|teams|mates|shared|projects)$/;
-		await expect(page.getByTestId(away)).toHaveCount(0);
-		for (const open of ['account', 'settings_memories', 'apps']) {
-			await openTimeline(page, `view=settings&set=${open}`, 'tl-settings');
-			await expect(page.getByTestId('tl-settings-page')).toHaveAttribute('data-page', open);
-			await expect(page.getByTestId('tl-settings-leaf')).toBeVisible();
-			await expect(page.getByTestId('settings-menu')).toHaveCount(0);
+	await test.step('every row opens its page in the new frame, never in the current app, and back returns', async () => {
+		const rowsOn = async (set: string): Promise<string[]> => {
+			await openTimeline(page, `view=settings${set ? `&set=${set}` : ''}`, 'tl-settings');
+			const scope = set ? page.getByTestId('tl-settings-page') : page.getByTestId('tl-settings');
+			const rows = scope.locator('button.sr[data-testid], [data-testid="tl-set-learning"], [data-testid="tl-set-credits"], [data-testid="tl-set-buy"], [data-testid="tl-set-picture"], [data-testid="tl-set-delete"]'); // playwright-determinism: allow (all rows at once; their class is what makes them rows)
+			await expect(rows.first()).toBeVisible({ timeout: 60_000 });
+			return rows.evaluateAll((all: Element[]) => all.map((row) => row.getAttribute('data-testid') ?? ''));
+		};
+		for (const set of ['', 'account', 'privacy', 'billing', 'notifications', 'settings_memories', 'apps']) {
+			const rows = await rowsOn(set);
+			expect(new Set(rows).size, `rows of "${set}" have their own names`).toBe(rows.length);
+			for (const row of rows) {
+				// These two leave Settings: the projects of the timeline, and the policy in its own tab.
+				if (row === 'tl-set-projects' || row === 'tl-set-policy') continue;
+				await rowsOn(set);
+				await page.getByTestId(row).click();
+				await expect(page.getByTestId('tl-settings-page'), `${row} opens a page`).not.toHaveAttribute('data-page', set || 'none');
+				await expect(page.getByTestId('tl-settings-leaf-none'), `${row} opens a page that exists`).toHaveCount(0);
+				await expect(page.getByTestId('settings-menu'), `${row} stays in the new look`).toHaveCount(0);
+			}
 		}
 	});
 
@@ -204,9 +253,15 @@ test('timeline: Settings opens from the picture, saves for real and says when it
 	});
 
 	// ── Safari's engine ──
+	const idlePage = async (when: string): Promise<void> => {
+		const shown = await page.getByTestId('tl-settings-page').getAttribute('data-page', { timeout: 5_000 }).catch(() => 'none');
+		console.log(`[idle page] ${when}: ${shown}`);
+	};
+	await idlePage('before Safari');
 	const safari: Browser = await webkit.launch({ args: [] });
 	try {
-		const signedIn = async (width: number, height: number, touch: boolean) => {
+		const stuck: string[] = [];
+		const signedIn = async (width: number, height: number, touch: boolean): Promise<Seat> => {
 			const state = declareTestState({
 				auth: 'fresh login with the same test account',
 				browserStorage: 'fresh',
@@ -217,24 +272,39 @@ test('timeline: Settings opens from the picture, saves for real and says when it
 			});
 			const context = await createIsolatedBrowserContext(safari, state, { viewport: { width, height }, hasTouch: touch, isMobile: touch });
 			await keepAuthCookiesOnPlainHttpWebKit(context, safari.browserType().name());
+			const open: Seat['open'] = new Map();
+			context.on('request', (request: Request) => open.set(request, Date.now()));
+			context.on('requestfinished', (request: Request) => open.delete(request));
+			context.on('requestfailed', (request: Request) => open.delete(request));
 			const on: Page = await context.newPage();
+			on.setDefaultNavigationTimeout(60_000);
+			await mockCloudServerStatus(on);
 			await loginToTestAccount(on);
-			return { context, on };
+			return { context, on, open };
 		};
 		for (const [device, width, height, touch] of [['iphone', 390, 844, true], ['ipad', 820, 1045, true], ['laptop', 1280, 800, false]] as const) {
-			const { context, on } = await signedIn(width, height, touch);
-			logFailures(on, device);
-			for (const [name, set] of [['home', ''], ['look', 'interface'], ['language', 'interface/language'], ['ai', 'ai'], ['privacy', 'privacy'], ['own', 'own']] as const) {
+			const renew = async () => {
+				const fresh = await signedIn(width, height, touch);
+				logFailures(fresh.on, device);
+				return fresh;
+			};
+			let seat = await renew();
+			for (const [name, set] of [['home', ''], ['you', 'account'], ['credits', 'billing'], ['notifications', 'notifications'], ['memories', 'settings_memories'], ['apps', 'apps'], ['look', 'interface'], ['language', 'interface/language'], ['ai', 'ai'], ['privacy', 'privacy'], ['own', 'own']] as const) {
 				for (const theme of ['light', 'dark']) {
-					await openTimeline(on, `view=settings${set ? `&set=${set}` : ''}&theme=${theme}`, 'tl-settings');
+					seat = await openForPicture(seat, renew, stuck, `view=settings${set ? `&set=${set}` : ''}&theme=${theme}`);
+					const on = seat.on;
 					if (set) await expect(on.getByTestId('tl-settings-page')).toHaveAttribute('data-page', set);
 					// The small pages show the person's own newest cards, never the colour shapes, once there are chats.
 					if (set === '' || set === 'interface') await expect(on.getByTestId('tl-set-mini').first().getByTestId('tl-card-pic')).toHaveCount(3, { timeout: 60_000 });
 					await expectNoSideScroll(on);
 					await attachShot(on, `${device}-settings-${name}-${theme}`);
+					if (set === '') {
+						await on.getByTestId('tl-set-footer').scrollIntoViewIfNeeded();
+						await attachShot(on, `${device}-settings-${name}-end-${theme}`);
+					}
 				}
 			}
-			await context.close();
+			await seat.context.close();
 		}
 
 		await test.step('a chosen font is used everywhere; without a choice nothing changes; the widest cuts nothing', async () => {
@@ -287,6 +357,7 @@ test('timeline: Settings opens from the picture, saves for real and says when it
 			await context.close();
 		});
 	} finally {
+		await idlePage('after Safari');
 		await safari.close();
 	}
 });

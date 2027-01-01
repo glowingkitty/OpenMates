@@ -1,9 +1,10 @@
 // contract-test-file: tooling
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PersonalDataEntry } from '@openmates/ui/src/stores/personalDataStore';
 
 const store = vi.hoisted(() => ({
 	ready: true,
+	connection: (_state: { status: string }): void => {},
 	setMasterEnabled: vi.fn(async () => {}),
 	updateLocationSettings: vi.fn(async () => {}),
 	kept: [] as { app_id: string; item_type: string; encrypted_item_json: string }[]
@@ -15,6 +16,14 @@ vi.mock('@openmates/ui/src/stores/personalDataStore', () => ({
 		setMasterEnabled: store.setMasterEnabled,
 		updateLocationSettings: store.updateLocationSettings,
 		enhancementReady: { subscribe: (run: (ready: boolean) => void) => (run(store.ready), () => {}) }
+	}
+}));
+vi.mock('@openmates/ui/src/stores/websocketStatusStore', () => ({
+	websocketStatus: {
+		subscribe: (run: (state: { status: string }) => void) => {
+			store.connection = run;
+			return () => {};
+		}
 	}
 }));
 import { countOf, kindRoute, saveHiding, saveRough } from './privacyData';
@@ -32,10 +41,17 @@ const entry = (id: string, type: PersonalDataEntry['type']): PersonalDataEntry =
 
 describe('privacyData', () => {
 	beforeEach(() => {
+		vi.useFakeTimers();
 		store.ready = true;
+		store.connection({ status: 'connected' });
+		vi.advanceTimersByTime(1_000);
 		store.setMasterEnabled.mockClear();
 		store.updateLocationSettings.mockClear();
 		store.kept = [];
+	});
+	afterEach(() => {
+		store.connection({ status: 'disconnected' });
+		vi.useRealTimers();
 	});
 
 	// contract-test: tooling
@@ -56,6 +72,31 @@ describe('privacyData', () => {
 		expect(store.setMasterEnabled).toHaveBeenCalledWith(false);
 		store.ready = false;
 		await expect(saveHiding(true)).rejects.toThrow('not saved');
+	});
+
+	// contract-test: tooling
+	it('changes nothing while the connection comes and goes, and saves once it holds', async () => {
+		store.connection({ status: 'disconnected' });
+		const saving = saveHiding(false);
+		store.connection({ status: 'connected' });
+		await vi.advanceTimersByTimeAsync(700);
+		store.connection({ status: 'reconnecting' });
+		await vi.advanceTimersByTimeAsync(100);
+		store.connection({ status: 'connected' });
+		await vi.advanceTimersByTimeAsync(900);
+		expect(store.setMasterEnabled).not.toHaveBeenCalled();
+		await vi.advanceTimersByTimeAsync(200);
+		await saving;
+		expect(store.setMasterEnabled).toHaveBeenCalledWith(false);
+	});
+
+	// contract-test: tooling
+	it('gives up without a change when no connection comes', async () => {
+		store.connection({ status: 'disconnected' });
+		const refused = expect(saveHiding(false)).rejects.toThrow('no connection');
+		await vi.advanceTimersByTimeAsync(10_100);
+		await refused;
+		expect(store.setMasterEnabled).not.toHaveBeenCalled();
 	});
 
 	// contract-test: tooling

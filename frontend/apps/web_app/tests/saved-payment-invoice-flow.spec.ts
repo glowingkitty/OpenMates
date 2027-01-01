@@ -146,9 +146,7 @@ test('purchases credits with saved payment method, then verifies invoice is down
 	log('Navigated to Billing.');
 	await screenshot(page, 'billing-page');
 
-	const buyCreditsItem = page
-		.locator('[data-testid="tl-settings-page"] [data-testid="menu-item"][role="menuitem"]')
-		.filter({ hasText: /buy credits/i });
+	const buyCreditsItem = page.getByTestId('tl-set-buy');
 	await expect(buyCreditsItem).toBeVisible({ timeout: 10000 });
 	await buyCreditsItem.click();
 	await expectSettingsPage(page, 'billing/buy-credits');
@@ -243,9 +241,7 @@ test('purchases credits with saved payment method, then verifies invoice is down
 		await page.waitForTimeout(1000);
 
 		// Navigate back to Buy Credits
-		const buyCreditsItemAgain = page
-			.locator('[data-testid="tl-settings-page"] [data-testid="menu-item"][role="menuitem"]')
-			.filter({ hasText: /buy credits/i });
+		const buyCreditsItemAgain = page.getByTestId('tl-set-buy');
 		await expect(buyCreditsItemAgain).toBeVisible({ timeout: 10000 });
 		await buyCreditsItemAgain.click();
 		await expectSettingsPage(page, 'billing/buy-credits');
@@ -365,9 +361,7 @@ test('purchases credits with saved payment method, then verifies invoice is down
 	await screenshot(page, 'back-to-billing');
 
 	// Click "Invoices" menu item in billing submenu
-	const invoicesItem = page
-		.locator('[data-testid="tl-settings-page"] [data-testid="menu-item"][role="menuitem"]')
-		.filter({ hasText: /invoices/i });
+	const invoicesItem = page.getByTestId('tl-set-invoices');
 	await expect(invoicesItem).toBeVisible({ timeout: 10000 });
 	await invoicesItem.click();
 	log('Navigated to Invoices.');

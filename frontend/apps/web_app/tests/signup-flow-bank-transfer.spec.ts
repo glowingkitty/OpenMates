@@ -179,9 +179,7 @@ test('signup flow: bank transfer option available at payment step, Continue to a
 	// in a context where bank transfer is available. The 110k tier auto-routes to
 	// bank transfer — this tests the same BankTransferPayment component used in signup.
 	const billing = await openBilling(page);
-	const buyCreditsItem = billing.getByRole('menuitem', { name: /buy credits/i });
-	await expect(buyCreditsItem).toBeVisible({ timeout: 10000 });
-	await buyCreditsItem.click();
+	await billing.getByTestId('tl-set-buy').click();
 	const offers = await expectSettingsPage(page, 'billing/buy-credits');
 	log('Navigated to Buy Credits.');
 	await screenshot(page, '02-buy-credits');
@@ -326,9 +324,7 @@ test('signup flow: bank transfer switch button appears in Stripe payment form an
 	// Navigate to buy credits and pick a standard tier (non-bank-transfer-only)
 	// This shows the Stripe form with a "Pay via Bank Transfer" switch button
 	const billing = await openBilling(page);
-	const buyCreditsItem = billing.getByRole('menuitem', { name: /buy credits/i });
-	await expect(buyCreditsItem).toBeVisible({ timeout: 10000 });
-	await buyCreditsItem.click();
+	await billing.getByTestId('tl-set-buy').click();
 	const offers = await expectSettingsPage(page, 'billing/buy-credits');
 	await screenshot(page, '02-buy-credits');
 

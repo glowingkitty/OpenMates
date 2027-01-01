@@ -13,7 +13,7 @@
 	import { PAGES } from '../pages/list';
 	import { closePage, openPage } from '../place.svelte';
 	import { S } from '../strings';
-	import { leafAllowed } from './leafRoutes';
+	import { appAddress, leafAllowed } from './leafRoutes';
 	import { leafView } from './leafViews';
 	import { rememberTitle } from './leafTitles';
 
@@ -66,7 +66,7 @@
 <div class="tl-leaf" data-testid="tl-settings-leaf" data-route={route}>
 	{#if phase === 'ready' && View}
 		<View
-			activeSettingsView={route}
+			activeSettingsView={appAddress(route)}
 			accountId={undefined}
 			{teamId}
 			isSelfHosted={person.selfHosted}
