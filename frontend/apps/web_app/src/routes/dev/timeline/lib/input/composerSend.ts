@@ -19,6 +19,8 @@ import { PATIENCE_MS, sendUntilChecked, type SendTry } from './checkAgain';
 import './finishedBefore';
 import '../chat/refused.svelte';
 import { sharedIds } from './privateDetails.svelte';
+import { warmPersonalPrivacyForSend } from '@openmates/ui/src/services/preparedPrivacyForSend';
+import { requestReceiptAtSend } from '@openmates/ui/src/services/sendPrivacyPrewarm';
 import type { About } from './inputState.svelte';
 import { quietly } from './quietNotices';
 import { afresh, settingsReady, tellChecking, watchSettings } from './settingsRest';
@@ -239,14 +241,29 @@ async function untilAnswered(chatId: () => string | null, sending: () => Promise
 	return Promise.race([whole, answering]);
 }
 
-export async function sendParts(chatId: string, parts: Part[], hooks: SendHooks = {}): Promise<void> {
-	if (visitor.here && parts.some((part) => typeof part !== 'string')) throw new NeedsAccountError(get(text)('enter_message.guest_access_file_requires_account'));
-	const [{ Editor }, { getEditorExtensions }, { handleSend }, { processFiles }] = await Promise.all([
+const sendModules = () =>
+	Promise.all([
 		import('@openmates/ui/node_modules/@tiptap/core/dist/index.js'),
 		import('@openmates/ui/src/components/enter_message/editorConfig'),
 		import('@openmates/ui/src/components/enter_message/handlers/sendHandlers'),
 		import('@openmates/ui/src/components/enter_message/fileHandlers')
 	]);
+
+/**
+ * The field opened: loads what the first message of a visit needs, so that its sending does not wait
+ * for it. Nothing of what is typed is read, and the settings are still asked for at the press.
+ */
+export function getReadyToSend(): void {
+	sendModules().catch((error: unknown) => console.warn('[timeline/input] sending is loaded at the press instead', error));
+	if (visitor.here) return;
+	warmPersonalPrivacyForSend();
+	// It answers null instead of failing.
+	void chatSyncService.beginEmptyConnectedAccountLookup();
+}
+
+export async function sendParts(chatId: string, parts: Part[], hooks: SendHooks = {}): Promise<void> {
+	if (visitor.here && parts.some((part) => typeof part !== 'string')) throw new NeedsAccountError(get(text)('enter_message.guest_access_file_requires_account'));
+	const [{ Editor }, { getEditorExtensions }, { handleSend }, { processFiles }] = await sendModules();
 	const editor = new Editor({
 		extensions: getEditorExtensions(),
 		content: { type: 'doc', content: [{ type: 'paragraph' }] }
@@ -306,6 +323,8 @@ export async function sendParts(chatId: string, parts: Part[], hooks: SendHooks 
 					{ preserveDraft: true, knownPeopleStayVisible: !nav.inCall }
 				)) === true;
 			const whole = async (): Promise<boolean> => {
+				// The settings on the server are asked for at the press, while the words are being checked here.
+				if (!visitor.here) requestReceiptAtSend();
 				shared = await sharedIds(editor, parts.filter((part) => typeof part === 'string'));
 				return sendWithFinishedCheck(send, () => leftField, sameSender);
 			};

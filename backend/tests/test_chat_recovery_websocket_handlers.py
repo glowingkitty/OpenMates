@@ -912,6 +912,10 @@ class OriginAwareManager(FakeManager):
     def __init__(self, connected: set[str]) -> None:
         super().__init__(typed=True)
         self.connected = connected
+        self.in_grace: set[str] = set()
+
+    def is_connection_open(self, _user_id: str, device_hash: str) -> bool:
+        return device_hash in self.connected - self.in_grace
 
     def is_connection_completion_capable(self, _user_id: str, device_hash: str) -> bool:
         return device_hash in self.connected
@@ -964,6 +968,10 @@ async def test_watching_device_cannot_claim_a_turn_while_its_origin_is_connected
         {"type": "recovery_jobs_available", "payload": {"jobs": [public_job]}},
         {"type": "recovery_outputs_available", "payload": {"outputs": [public_output]}},
     ]
+    # Origin closed but still in its grace period (a page loaded again right after sending): takes over too.
+    reloaded = OriginAwareManager({"cli", "web-tab"})
+    reloaded.in_grace.add("cli")
+    assert await offers(reloaded, "web-tab") == await offers(alone, "web-tab")
     # Origin-bound wrappers still consult the real connection table.
     wrapped = SimpleNamespace(_manager=both)
     assert chat_recovery_job_handlers._held_by_connected_origin(wrapped, "owner", "web-tab", job) is True

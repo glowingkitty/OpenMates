@@ -212,18 +212,19 @@ test('timeline: a refused question is still known after a reload and after signi
 	});
 
 	await test.step('and after signing out and in again', async () => {
-		await page.goto('/');
-		await page.getByTestId('profile-container').click();
-		await page.getByRole('menuitem', { name: /logout|abmelden/i }).click();
-		await expect(page.locator('[data-authenticated="true"]')).toHaveCount(0, { timeout: 15_000 });
+		// The person leaves the chat first: the profile picture is on the timeline.
+		await openTimeline(page);
+		await page.getByTestId('tl-profile').click();
+		await page.getByTestId('tl-set-logout').click();
+		await expect(page.locator('[data-testid="tl-ready"][data-phase="signedIn"]')).toHaveCount(0, { timeout: 30_000 });
 		await loginToTestAccount(page);
 		await openTimeline(page);
 		await saysSo(page, seen.refused[0], testInfo, 'signed-in-again');
 	});
 });
 
-/** The chat sets a curly apostrophe, the card shows the sentence as it was stored. */
-const NO_CREDITS = /You don['’]t have enough credits to complete this request\./;
+/** The chat sets a curly apostrophe, the card shows the sentence as it was stored, without its full stop. */
+const NO_CREDITS = /You don['’]t have enough credits to complete this request/;
 
 /** The card says it in one sentence and the chat in full, where the answer would stand. */
 async function saysNoCredits(page: Page, chatId: string, testInfo: TestInfo, when: string): Promise<void> {

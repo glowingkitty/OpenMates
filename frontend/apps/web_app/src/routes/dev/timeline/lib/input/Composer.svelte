@@ -26,7 +26,7 @@
 	import { markPrivate, openAt } from './privateDetails.svelte';
 	import PrivateLine from './PrivateLine.svelte';
 	import PrivateMarks from './PrivateMarks.svelte';
-	import type { Part } from './composerSend';
+	import { getReadyToSend, type Part } from './composerSend';
 	import { onDrawingBack } from '../draw/handoff';
 	import { S } from './strings';
 	import { askLogin } from '../shell/session.svelte';
@@ -200,6 +200,7 @@
 			pendingKey = null;
 		}
 		refreshEmpty();
+		getReadyToSend();
 		const closed = fieldOpened({
 			place: () => place,
 			read: () => ed.innerHTML,

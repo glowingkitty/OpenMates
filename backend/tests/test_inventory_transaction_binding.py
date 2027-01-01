@@ -72,6 +72,19 @@ async def test_welcome_confirms_personal_opened_startup_only_when_negotiated(cli
     assert ("chat_startup_opened_v1" in capabilities) == (client_opted and feed_ready)
 
 
+@pytest.mark.anyio
+@pytest.mark.parametrize(("flags", "offered"), [({}, False), ({"one_frame_send_keeps_draft": False}, False),
+                                                ({"one_frame_send_keeps_draft": True}, True)])
+# contract-test: supporting surface=rest_api assertions=chats.send.immediate-admission
+async def test_welcome_offers_the_draft_keeping_send_only_behind_its_switch(flags: dict, offered: bool):
+    manager, socket = await connected(opted=False)
+    config = SimpleNamespace(get_backend_config=lambda: {"feature_flags": flags})
+    socket.app = SimpleNamespace(state=SimpleNamespace(config_manager=config))
+    keeps = websockets._one_frame_send_keeps_draft(socket)
+    assert await websockets._send_initial_server_capabilities(socket, manager, keeps_draft=keeps)
+    assert ("chat_turn_admit_keeps_draft_v1" in socket.messages[0]["payload"]["capabilities"]) is offered
+
+
 @pytest.mark.parametrize("scenario", ["missing-query", "legacy-capability", "foreign-payload", "malformed-query"])
 # contract-test: supporting surface=rest_api assertions=chats.persistence.client-encrypted,chats.completion.recovery-takeover
 def test_phase_payload_cannot_inject_or_select_correlation(scenario):

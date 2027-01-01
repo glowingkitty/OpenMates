@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Editor } from '@tiptap/core';
 import { createHash } from 'node:crypto';
 import { get } from 'svelte/store';
+import { PreflightRejectionError } from '../../../services/preflightAcknowledgement';
 import { discardPendingInspirationChat, setPendingInspirationChat } from '../../../services/pendingInspirationChat';
 
 const mocks = vi.hoisted(() => {
@@ -636,6 +637,21 @@ describe('handleSend authenticated acceptance lifecycle', () => {
     expect(setContent).toHaveBeenCalledWith(original);
     expect(dispatch).toHaveBeenCalledWith('sendMessageRejected', expect.anything());
     expect(mocks.chatDB.saveMessage).not.toHaveBeenCalled();
+  });
+
+  // contract-test: direct surface=gui.web assertions=message-input.send.ownership
+  it('keeps a question into a deleted chat in that chat when the composer keeps its draft', async () => {
+    const gone = new PreflightRejectionError('chat_not_found', 'Encrypted chat preflight was rejected.');
+    for (const preserveDraft of [true, false]) {
+      mocks.chatDB.deleteMessage.mockClear();
+      mocks.chatSyncService.sendNewMessage.mockRejectedValueOnce(gone);
+      const dispatch = vi.fn();
+      const sent = await handleSend(makeEditor(false).editor, dispatch, vi.fn(), 'chat-auth',
+        undefined, undefined, undefined, undefined, undefined, { preserveDraft });
+      expect(sent === true).toBe(preserveDraft);
+      expect(mocks.chatDB.deleteMessage).toHaveBeenCalledTimes(preserveDraft ? 0 : 1);
+      expect(dispatch.mock.calls.some(([type]) => type === 'sendMessageRejected')).toBe(!preserveDraft);
+    }
   });
 
   // contract-test: direct surface=gui.web assertions=message-input.send.ownership

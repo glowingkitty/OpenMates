@@ -105,7 +105,7 @@ async def find_accepted_turn(
                    "turn_id": {"_eq": payload.get("turn_id")},
                    "user_message_id": {"_eq": payload.get("message_id")},
                    "state": {"_in": ["ENQUEUED", "RUNNING"]}, "deletion_invalidated_at": {"_null": True}},
-        "fields": ["id", "state", "outbox_id"], "limit": 1,
+        "fields": ["id", "state", "outbox_id", "committed_messages_v"], "limit": 1,
     }, admin_required=True)
     sent = payload.get("encrypted_user_message")
     ciphertext = sent.get("encrypted_content") if isinstance(sent, dict) else None
@@ -127,7 +127,35 @@ async def find_accepted_turn(
         }, admin_required=True)
         if not outbox or outbox[0].get("state") not in ("PENDING", "DISPATCHED"):
             return None
-    return {"preflight_id": turn.get("id"), "state": turn.get("state")}
+    committed = turn.get("committed_messages_v")
+    return {"preflight_id": turn.get("id"), "state": turn.get("state"),
+            **({"committed_messages_v": committed} if type(committed) is int else {})}
+
+
+async def ended_without_answer(
+    directus_service: Any, *, user_id: str, payload: dict[str, Any],
+) -> bool:
+    """Whether exactly this resent question is stored, but its worker gave up before any answer.
+
+    That happens when the page was gone before it could send the context. The
+    stored turn never runs again, so only the person can ask anew. A turn whose
+    answer is sealed for recovery does not count: that answer still arrives.
+    """
+    owner = hash_id(user_id)
+    turns = await directus_service.get_items("chat_turn_preflights", params={
+        "filter": {"hashed_user_id": {"_eq": owner}, "chat_id": {"_eq": payload.get("chat_id")},
+                   "turn_id": {"_eq": payload.get("turn_id")},
+                   "user_message_id": {"_eq": payload.get("message_id")},
+                   "state": {"_eq": "FAILED"}, "deletion_invalidated_at": {"_null": True}},
+        "fields": ["id", "state"], "limit": 1,
+    }, admin_required=True)
+    if not turns or turns[0].get("state") != "FAILED":
+        return False
+    jobs = await directus_service.get_items("chat_completion_recovery_jobs", params={
+        "filter": {"hashed_user_id": {"_eq": owner}, "preflight_id": {"_eq": turns[0].get("id")}},
+        "fields": ["id"], "limit": 1,
+    }, admin_required=True)
+    return not jobs
 
 
 def log_finished_turn_resend(

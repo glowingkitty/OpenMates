@@ -231,12 +231,20 @@ SLOW_FRAME_LOG_MS = 150.0
 _workflow_metadata_warmup_tasks: set[asyncio.Task] = set()
 
 
+def _one_frame_send_keeps_draft(websocket: WebSocket) -> bool:
+    """Whether browsers may send a turn that keeps the composer draft in one frame."""
+    config = getattr(websocket.app.state, "config_manager", None)
+    flags = (config.get_backend_config().get("feature_flags") or {}) if config else {}
+    return flags.get("one_frame_send_keeps_draft") is True
+
+
 async def _send_initial_server_capabilities(
     websocket: WebSocket,
     manager: ConnectionManager,
     inventory_request_id: str | None = None,
     *,
     supports_opened_startup: bool = False,
+    keeps_draft: bool = False,
 ) -> bool:
     """Send the startup frame, releasing registration if startup cannot continue."""
     sent = False
@@ -250,6 +258,8 @@ async def _send_initial_server_capabilities(
             "chat_turn_project_activation_v1", "chat_turn_admit_inline_context_v1",
             "chat_turn_admit_inline_unfocused_v1",
         ]}
+        if keeps_draft:
+            payload["capabilities"].append("chat_turn_admit_keeps_draft_v1")
         if supports_opened_startup and socket_uses_opened_startup(websocket, None):
             payload["capabilities"].append(STARTUP_OPENED_CAPABILITY)
         if inventory_request_id is not None:
@@ -3691,6 +3701,7 @@ async def websocket_endpoint(
         manager,
         inventory_request_id,
         supports_opened_startup=getattr(websocket.app.state, "chat_sync_feed", None) is not None,
+        keeps_draft=_one_frame_send_keeps_draft(websocket),
     ):
         return
 
@@ -5956,7 +5967,7 @@ async def websocket_endpoint(
         # Include deliberate protocol closes/breaks and task cancellation.
         await frame_reader.close()
         if active_context_lane is not None:
-            await active_context_lane.close()
+            active_context_lane.detach()
         manager.disconnect(websocket, reason=disconnect_reason)
         # Volatile authority ends immediately even though ordinary connection
         # metadata intentionally remains in the manager's 30 second grace.

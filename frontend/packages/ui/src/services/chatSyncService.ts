@@ -3116,6 +3116,10 @@ export class ChatSynchronizationService extends EventTarget {
     return this.serverCapabilityGate.supportsProjectActivation();
   }
 
+  public supportsDraftKeepingAdmission(): boolean {
+    return this.serverCapabilityGate.supportsDraftKeepingAdmission();
+  }
+
   public supportsInlineAdmitContext(): boolean {
     return this.serverCapabilityGate.supportsInlineAdmitContext();
   }

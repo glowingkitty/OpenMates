@@ -623,6 +623,57 @@ describe("webSocketService acknowledged no-op results", () => {
   });
 });
 
+describe("webSocketService handlers that take themselves off", () => {
+  // contract-test: supporting surface=gui.web assertions=chats.send.immediate-admission
+  it("still calls the handler after one that took itself off", async () => {
+    const sockets: Array<{ onmessage: ((event: MessageEvent) => void) | null; open: () => void }> = [];
+    class FakeSocket {
+      static readonly OPEN = 1;
+      readyState = 0;
+      onopen: (() => void) | null = null;
+      onmessage: ((event: MessageEvent) => void) | null = null;
+      onerror: (() => void) | null = null;
+      onclose: (() => void) | null = null;
+      send = vi.fn();
+      close = vi.fn(() => { this.readyState = 3; });
+      constructor(readonly url: string) { sockets.push(this); }
+      open() { this.readyState = FakeSocket.OPEN; this.onopen?.(); }
+    }
+    vi.stubGlobal("WebSocket", FakeSocket);
+    vi.spyOn(
+      webSocketService as unknown as { refreshSessionForWebSocket: (reason: string) => Promise<boolean> },
+      "refreshSessionForWebSocket",
+    ).mockResolvedValue(true);
+    authStore.set({ isAuthenticated: true, isInitialized: true });
+    const sending = webSocketService.sendMessage("chat_turn_admit", {});
+    await vi.waitFor(() => expect(sockets).toHaveLength(1));
+    sockets[0].open();
+    await sending;
+
+    // The waiter of the cut connection and the waiter of the repeat hear the same acknowledgement.
+    const TYPE = "chat_turn_preflight_ack";
+    const removed = vi.fn();
+    const first = vi.fn(() => {
+      webSocketService.off(TYPE, first);
+      webSocketService.off(TYPE, removed);
+    });
+    const second = vi.fn();
+    webSocketService.on(TYPE, first);
+    webSocketService.on(TYPE, second);
+    webSocketService.on(TYPE, removed);
+    sockets[0].onmessage?.({ data: JSON.stringify({ type: TYPE, payload: { turn_id: "turn" } }) } as MessageEvent);
+    await vi.waitFor(() => expect(second).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(removed).not.toHaveBeenCalled();
+
+    webSocketService.off(TYPE, second);
+    authStore.set({ isAuthenticated: false, isInitialized: true });
+    webSocketService.disconnect();
+    vi.unstubAllGlobals();
+  });
+});
+
 describe("request-owned embed errors", () => {
   const defaultError = () => (webSocketService as unknown as {
     messageHandlers: Map<string, Array<(payload: unknown) => void>>;

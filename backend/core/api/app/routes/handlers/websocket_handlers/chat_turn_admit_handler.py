@@ -41,6 +41,8 @@ from backend.core.api.app.services.project_write_authorization_service import (
 
 logger = logging.getLogger(__name__)
 _warm_tasks: set[asyncio.Task] = set()
+# Dispatches of stored questions whose connection has closed; held so they are not collected.
+_detached_dispatches: set[asyncio.Task] = set()
 
 
 def _offer_call_speech(*, cache: Any, encryption: Any, identity: CallSpeechIdentity,
@@ -117,6 +119,16 @@ class ContextAdmissionLane:
             await self.task
             return data, False
         return data, True
+
+    def detach(self) -> None:
+        """Let a stored question go on to its worker although its connection closed.
+
+        The turn is durable and bound to that connection, so a repeat from a new
+        one could not dispatch it: a cancelled dispatch would lose the question.
+        """
+        if not self.task.done():
+            _detached_dispatches.add(self.task)
+            self.task.add_done_callback(_detached_dispatches.discard)
 
     async def close(self) -> None:
         if not self.task.done():

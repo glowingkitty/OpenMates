@@ -20,6 +20,8 @@ vi.mock('@openmates/ui/node_modules/@tiptap/core/dist/index.js', () => ({
 }));
 vi.mock('@openmates/ui/src/components/enter_message/editorConfig', () => ({ getEditorExtensions: () => [] }));
 vi.mock('@openmates/ui/src/components/enter_message/handlers/sendHandlers', () => ({ handleSend }));
+vi.mock('@openmates/ui/src/services/preparedPrivacyForSend', () => ({ warmPersonalPrivacyForSend: () => {} }));
+vi.mock('@openmates/ui/src/services/sendPrivacyPrewarm', () => ({ requestReceiptAtSend: () => {} }));
 vi.mock('@openmates/ui/src/components/enter_message/fileHandlers', () => ({ processFiles: vi.fn() }));
 vi.mock('@repo/ui', async () => {
 	const { writable } = await import('svelte/store');

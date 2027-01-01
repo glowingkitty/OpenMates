@@ -81,7 +81,7 @@ import { getActiveTeamContextSnapshot } from "../stores/teamStore";
 import { activeChatStore } from "../stores/activeChatStore";
 import { ordinaryTeamPreflightStorageKey, retainOrReuseOrdinaryTeamPreflight } from "./ordinaryTeamPreflightRetry";
 import { endConflictedTurn, forgetVersionConflict, isVersionConflict, needsServerVersion, serverVersionForRetry } from "./conflictedTurnRetry";
-import { PreflightRejectionError, isPreflightAcknowledgementTimeout, waitForPreflightAcknowledgement, recoverTimedOutAdmission, type AdmittedProjectFocus } from "./preflightAcknowledgement";
+import { PreflightRejectionError, isChatGoneRejection, isPreflightAcknowledgementTimeout, waitForPreflightAcknowledgement, recoverTimedOutAdmission, type AdmittedProjectFocus } from "./preflightAcknowledgement";
 import { observePersonalChatCanonicalVersion, awaitPersonalChatPredecessor, bindPersonalChatTurn, failPersonalChatTurn, reservePersonalChatTurn, admitPersonalChatTurn, hasRecoveryBoundPersonalChatMessage, markPersonalChatTurnLegacy, type PersonalChatTurn } from "./personalChatTurnBarrier";
 import { isDraftContextDispatchActive, reserveDraftContextDispatch } from "./draftContextDispatchBarrier";
 /** Build-time opt-in to the shared Rust core `sendPrep` unit (default off). */
@@ -1433,6 +1433,7 @@ async function dispatchFastPersonalTurn(input: {
 		broadcast: false,
 		encrypted_chat_key: encryptedChatKey,
 		is_incognito: false,
+		...(message.preserve_draft === true ? { preserve_draft: true } : {}),
 		message: {
 			message_id: message.message_id,
 			role: "user",
@@ -1742,6 +1743,7 @@ async function dispatchFastPersonalTurn(input: {
 				&& get(authStore).isAuthenticated
 				&& getActiveTeamContextSnapshot().epoch === contextTeam.epoch
 				&& !contextTeam.teamId && !chat.team_id;
+			const stillOwned = () => sameAccount() && isContextAttemptCurrent();
 			cancel();
 			if (isVersionConflict(error)) {
 				failPersonalChatTurn(personalTurn, error);
@@ -1751,8 +1753,12 @@ async function dispatchFastPersonalTurn(input: {
 					setStatus: (status) => updateMessageStatusForSendRetry(serviceInstance, message, status),
 					reconnect: () => webSocketService.forceReconnect("chat version changed before the question arrived"),
 				});
+			} else if (error instanceof PreflightRejectionError && !isChatGoneRejection(error) && stillOwned()) {
+				// Refused: laid aside as not sent, instead of looking as if an answer were coming,
+				// and the next question of this chat does not wait for it.
+				failPersonalChatTurn(personalTurn, error);
+				await updateMessageStatusForSendRetry(serviceInstance, message, "waiting_for_internet");
 			} else if (isPreflightAcknowledgementTimeout(error)) {
-				const stillOwned = () => sameAccount() && isContextAttemptCurrent();
 				await recoverTimedOutAdmission({
 					isCurrent: stillOwned,
 					persistWaiting: () => updateMessageStatusForSendRetry(serviceInstance, message, "waiting_for_internet"),
@@ -2036,7 +2042,10 @@ export async function sendNewMessageImpl(
 			(predecessorVersion ?? preflightExpectedMessagesVersion(chat?.messages_v)) > 0
 			|| includePreflightChatMetadata)
 		&& (!projectFocusIntent || serviceInstance.supportsProjectTurnAdmission())
-		&& message.preserve_draft !== true
+		// A turn that keeps its draft (the timeline, a wiki question) says so in the
+		// admitted request. Call turns keep their own delivery path.
+		&& (message.preserve_draft !== true || retainedFastAdmission
+			|| (!message.voice_mode && serviceInstance.supportsDraftKeepingAdmission()))
 		&& !((message as unknown as { broadcast?: boolean }).broadcast)
 		&& !encryptedSuggestionToDelete && (!connectedAccountContext || retainedFastAdmission)
 		&& typeof message.content === "string"

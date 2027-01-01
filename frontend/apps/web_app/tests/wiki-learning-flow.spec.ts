@@ -12,7 +12,7 @@ const question = 'How did Ada Lovelace contribute to computing?';
 const draft = 'My unfinished comparison of Ada Lovelace and Charles Babbage.';
 const captured = new WeakMap<object, {
   entries: Record<string, unknown>[];
-  submissions: { chatId: string; preserveDraft: boolean }[];
+  submissions: { chatId: string; preserveDraft: boolean; frame: string }[];
   draftEvents: Record<string, unknown>[];
 }>();
 const summaries: Record<string, Record<string, string>> = {
@@ -52,7 +52,7 @@ test.beforeEach(async ({ page }, testInfo) => {
       await route.fulfill({ json: { ...data, is_self_hosted: true, ai_models_configured: false } });
     });
   }
-  const frames = { entries: [] as Record<string, unknown>[], submissions: [] as { chatId: string; preserveDraft: boolean }[], draftEvents: [] as Record<string, unknown>[] };
+  const frames = { entries: [] as Record<string, unknown>[], submissions: [] as { chatId: string; preserveDraft: boolean; frame: string }[], draftEvents: [] as Record<string, unknown>[] };
   captured.set(page, frames);
   page.on('request', request => {
     if (request.method() !== 'POST' || !request.url().includes('/v1/settings/encrypted-account')) return;
@@ -72,7 +72,10 @@ test.beforeEach(async ({ page }, testInfo) => {
     socket.on('framesent', frame => {
     try {
       const message = JSON.parse(String(frame.payload));
-      if (message.type === 'chat_message_added') frames.submissions.push({ chatId: message.payload.chat_id, preserveDraft: message.payload.preserve_draft === true });
+      // One frame when the server keeps drafts there, else the question follows its preflight.
+      const sent = message.type === 'chat_turn_admit' ? message.payload.inference_request
+        : message.type === 'chat_message_added' ? message.payload : null;
+      if (sent) frames.submissions.push({ chatId: message.payload.chat_id, preserveDraft: sent.preserve_draft === true, frame: message.type });
     } catch { /* Other transports are outside this assertion. */ }
     });
   });
@@ -149,7 +152,7 @@ test('wiki actions save one encrypted Study interest and submit in the same chat
   const savedSettings = storedEntries[savesBefore];
   expect(savedSettings.encrypted_settings).toBeTruthy();
   expect(JSON.stringify(savedSettings)).not.toContain(title);
-  expect(submissions.at(-1)).toEqual({ chatId: originalChatId, preserveDraft: true });
+  expect(submissions.at(-1)).toEqual({ chatId: originalChatId, preserveDraft: true, frame: 'chat_turn_admit' });
   await deleteActiveChat(page);
 });
 

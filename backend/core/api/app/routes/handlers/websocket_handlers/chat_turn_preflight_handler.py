@@ -27,6 +27,7 @@ from backend.core.api.app.routes.handlers.websocket_handlers.saved_personal_admi
     saved_personal_admission_exclusions,
 )
 from backend.core.api.app.routes.handlers.websocket_handlers.finished_turn_resend import (
+    ended_without_answer,
     find_accepted_turn,
     find_finished_turn,
     log_finished_turn_resend,
@@ -249,12 +250,13 @@ async def handle_chat_turn_preflight(
             finished=finished,
         )
 
-    async def confirm_accepted() -> None:
+    async def confirm_accepted(accepted: dict[str, Any]) -> None:
         inference_message = (payload.get("inference_request") or {}).get("message")
         await send_origin_chat_message_confirmed(websocket, manager, user_id, device_fingerprint_hash, {
             "chat_id": payload.get("chat_id"), "message_id": payload.get("message_id"),
             "temp_id": payload.get("temp_id") or (
                 inference_message.get("temp_id") if isinstance(inference_message, dict) else None),
+            **({"new_messages_v": accepted["committed_messages_v"]} if "committed_messages_v" in accepted else {}),
         })
 
     return await prepare_chat_turn(
@@ -287,7 +289,7 @@ async def prepare_chat_turn(
     allow_atomic_first_personal: bool,
     server_queued_after_task_id: str | None,
     allow_atomic_personal_voice: bool = False,
-    confirm_accepted: Callable[[], Awaitable[None]] | None = None,
+    confirm_accepted: Callable[[dict[str, Any]], Awaitable[None]] | None = None,
 ) -> dict[str, Any] | None:
     """Commit a preflight for an authenticated caller and emit its bounded receipt."""
     _otel_span, _otel_token = _start_ws_span(
@@ -681,6 +683,7 @@ async def prepare_chat_turn(
         logger.info("Chat preflight phase=ack_sent turn=%s", turn_id[:8])
         return result
     except ChatRecoveryProtocolError as exc:
+        turn_ended = False
         if exc.code == "preflight_mismatch":
             finished = await find_finished_turn(
                 directus_service, user_id=user_id,
@@ -706,6 +709,13 @@ async def prepare_chat_turn(
                 return None
             accepted = (await find_accepted_turn(directus_service, user_id=user_id, payload=payload)
                         if confirm_accepted is not None else None)
+            if accepted is not None and atomic_before_ack is not None:
+                # The worker may still wait for this turn's context, which now comes over
+                # the new connection: bind it there before the page is told to send it.
+                try:
+                    await atomic_before_ack(dict(accepted))
+                except ChatRecoveryProtocolError as unavailable:
+                    exc, accepted = unavailable, None
             if confirm_accepted is not None and accepted is not None:
                 # Sent again after a reload while its answer is being written:
                 # confirm it, never start a second answer.
@@ -713,8 +723,10 @@ async def prepare_chat_turn(
                 await send_response({"type": "chat_turn_preflight_ack", "payload": {
                     "preflight_id": accepted.get("preflight_id"), "state": accepted.get("state"),
                     "turn_id": payload.get("turn_id")}})
-                await confirm_accepted()
+                await confirm_accepted(accepted)
                 return None
+            turn_ended = (confirm_accepted is not None and exc.code == "preflight_mismatch"
+                          and await ended_without_answer(directus_service, user_id=user_id, payload=payload))
         await send_response(
             {
                 "type": "error",
@@ -722,6 +734,11 @@ async def prepare_chat_turn(
                     "code": exc.code,
                     "message": "Encrypted chat preflight was rejected.",
                     "turn_id": payload.get("turn_id"),
+                    # A question into a deleted chat can only be asked in a new one: name it.
+                    **({"chat_id": payload.get("chat_id"), "message_id": payload.get("message_id")}
+                       if exc.code == "chat_not_found" or turn_ended else {}),
+                    # Its stored turn never runs again: only the person can ask it anew.
+                    **({"turn_ended_without_answer": True} if turn_ended else {}),
                 },
             }
         )

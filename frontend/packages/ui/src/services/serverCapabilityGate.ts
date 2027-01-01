@@ -46,6 +46,12 @@ export class ServerCapabilityGate {
       && this.capabilities?.has('chat_turn_admit_inline_unfocused_v1') === true;
   }
 
+  /** The one-frame send may say that the composer draft stays (`preserve_draft`). */
+  supportsDraftKeepingAdmission(): boolean {
+    return this.supportsImmediateChatAdmission()
+      && this.capabilities?.has('chat_turn_admit_keeps_draft_v1') === true;
+  }
+
   supportsContextFailure(): boolean {
     return this.supportsImmediateChatAdmission()
       && this.capabilities?.has('chat_turn_context_failure_v1') === true;

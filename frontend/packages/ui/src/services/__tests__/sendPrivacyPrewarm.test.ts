@@ -6,6 +6,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const sendPrepCall = vi.fn();
+const beginPersonalPrivacyForFocusedSend = vi.fn();
+vi.mock('../preparedPrivacyForSend', () => ({ beginPersonalPrivacyForFocusedSend, privacyReceiptFacts: () => ({}) }));
 vi.mock('../rustCore/send/sendPrepUnitClient', () => ({ sendPrepCall }));
 
 async function load() {
@@ -54,5 +56,18 @@ describe('send privacy prewarm scan reuse', () => {
     });
 
     expect(await prewarm.peekPrewarmedScan('Hi Jonas', 'p1')).toBeNull();
+  });
+
+  // contract-test: supporting surface=gui.web assertions=chats.send.immediate-admission
+  it('uses the settings read at the press, never those read while the person typed', async () => {
+    const prewarm = await load();
+    beginPersonalPrivacyForFocusedSend.mockResolvedValueOnce({ generation: 'while typing' }).mockResolvedValueOnce({ generation: 'at the press' });
+    sendPrepCall.mockResolvedValue({ decision: 'reuse' });
+    prewarm.composerTextPresence(true);
+    await vi.waitFor(() => expect(beginPersonalPrivacyForFocusedSend).toHaveBeenCalledTimes(1));
+    prewarm.requestReceiptAtSend();
+
+    expect(await prewarm.takePrewarmedReceipt(() => {})).toEqual({ generation: 'at the press' });
+    expect(await prewarm.takePrewarmedReceipt(() => {}), 'and only once').toBeNull();
   });
 });

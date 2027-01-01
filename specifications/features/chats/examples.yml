@@ -504,6 +504,11 @@ immediate_admission:
   given: Alice submits a personal web or TUI message while account discovery or private Project context is still loading.
   when: The network accepts her admission and later context arrives, or the device reconnects and retries the same turn.
   then: The user row appeared once and the composer cleared immediately; processing uses correlated authorized context without duplicate inference or billing and missing context cannot be mistaken for empty context.
+- id: timeline-question-leaves-in-one-frame
+  assertion_ids: [chats.send.immediate-admission]
+  given: Alice types a question on the timeline, and the server offers the single admission that keeps a draft.
+  when: She sends it.
+  then: One encrypted admission leaves the browser, no preflight and second message precede the answer, and a draft of the same chat stays on her other devices. Without that offer the question goes through the preflight as before.
 - id: ready-context-travels-with-ordinary-send
   assertion_ids: [chats.send.immediate-admission]
   given: Alice submits a Personal web message after the browser has collected routing and selection context without an active Project focus.

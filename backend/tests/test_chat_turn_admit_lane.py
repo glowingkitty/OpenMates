@@ -375,6 +375,23 @@ async def test_disconnect_cancels_held_continuation(lane_admission):
 
 # contract-test: supporting surface=rest_api assertions=chats.message.identity-idempotent,chats.send.immediate-admission
 @pytest.mark.asyncio
+async def test_a_stored_question_still_reaches_its_worker_after_the_connection_closed(lane_admission):
+    args, _, dispatch, started, release, cancelled = lane_admission
+    lanes = []
+    await handler.handle_chat_turn_admit(**args, schedule_context_dispatch=lanes.append)
+    # The page is reloaded before the dispatch has even begun.
+    lanes[0].detach()
+    assert lanes[0].task in handler._detached_dispatches
+    await started.wait()
+    release.set()
+    await lanes[0].task
+    await asyncio.sleep(0)
+    assert dispatch.await_count == 1 and not cancelled.is_set()
+    assert lanes[0].task not in handler._detached_dispatches
+
+
+# contract-test: supporting surface=rest_api assertions=chats.message.identity-idempotent,chats.send.immediate-admission
+@pytest.mark.asyncio
 async def test_dispatch_exception_is_captured_and_unrelated_frame_not_processed(lane_admission, monkeypatch, caplog):
     args, _, _, _, _, _ = lane_admission
     module = sys.modules["backend.core.api.app.routes.handlers.websocket_handlers.message_received_handler"]

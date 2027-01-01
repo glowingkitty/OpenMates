@@ -73,6 +73,7 @@ import {
   shouldDispatchDraftChatAsNewChat,
 } from "./sendClassification";
 import { isPreflightAcknowledgementTimeout } from "../../../services/sendersChatMessages";
+import { isChatGoneRejection } from "../../../services/preflightAcknowledgement";
 import { PendingAdmissionCompatibilityError } from "../../../services/serverCapabilityGate";
 import { selectAudioTranscriptUseCorrected } from "../../embeds/audio/audioTranscriptSelection";
 import { notifyDeferredMessageFinalized } from "./deferredSendMessageEvents";
@@ -2925,6 +2926,12 @@ export async function handleSend(
   } catch (error) {
     if ((isPreflightAcknowledgementTimeout(error) || error instanceof PendingAdmissionCompatibilityError) && persistedMessageId) {
       // The sender retained this exact ID for reconnect as waiting_for_internet.
+      sendAccepted = true;
+      return true;
+    }
+    if (options.preserveDraft && persistedMessageId && isChatGoneRejection(error)) {
+      // Another device deleted the chat. The question stays in it, marked as not sent, and a tap
+      // asks it in a new chat; put back into the field it would go to the same missing chat.
       sendAccepted = true;
       return true;
     }

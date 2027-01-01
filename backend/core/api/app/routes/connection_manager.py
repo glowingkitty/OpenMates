@@ -262,31 +262,20 @@ class ConnectionManager:
             task.cancel()
             logger.debug(f"Reconnected: User {user_id}, Device {device_fingerprint_hash}. Pending disconnect cancelled.")
 
-        # Clean up old websocket's reverse lookup if this is a replacement
-        if user_id in self.active_connections and device_fingerprint_hash in self.active_connections[user_id]:
-            old_websocket = self.active_connections[user_id][device_fingerprint_hash]
-            old_ws_id = id(old_websocket)
-            if old_ws_id != new_ws_id:
-                try:
-                    await self.revoke_volatile_session(old_websocket)
-                except Exception:
-                    # The old nonce remains bounded by its Redis TTL and workers
-                    # fail closed while Redis is unavailable. Do not strand
-                    # ordinary saved-chat WebSocket access during that outage.
-                    logger.warning(
-                        "Could not revoke replaced volatile AI live session",
-                        exc_info=True,
-                    )
-            if old_ws_id != new_ws_id and old_ws_id in self.reverse_lookup:
-                del self.reverse_lookup[old_ws_id]
-                logger.debug(f"Cleaned up reverse_lookup for old ws_id {old_ws_id} during connect.")
-                if _ws_is_live(old_websocket):
-                    self.standby_connections.setdefault(connection_key, []).append(old_websocket)
-                    self.standby_lookup[old_ws_id] = connection_key
-        
         async with self.empty_call_cleanup_gate(user_id):
             if user_id not in self.active_connections:
                 self.active_connections[user_id] = {}
+            # Read the replaced socket only here, with no await before the new one is
+            # stored: of several sockets registering at once none may drop another
+            # that is still open, or its page would get no answer any more.
+            replaced = self.active_connections[user_id].get(device_fingerprint_hash)
+            if replaced is websocket:
+                replaced = None
+            if replaced is not None and self.reverse_lookup.pop(id(replaced), None) is not None:
+                logger.debug(f"Cleaned up reverse_lookup for old ws_id {id(replaced)} during connect.")
+                if _ws_is_live(replaced):
+                    self.standby_connections.setdefault(connection_key, []).append(replaced)
+                    self.standby_lookup[id(replaced)] = connection_key
             self.empty_call_cleanup_capability[connection_key] = supports_empty_call_cleanup
             self.active_connections[user_id][device_fingerprint_hash] = websocket
             self.reverse_lookup[new_ws_id] = connection_key
@@ -321,6 +310,18 @@ class ConnectionManager:
         self.volatile_session_nonce_by_ws[new_ws_id] = session_nonce
         if volatile_session_revoker is not None:
             self.volatile_session_revoker_by_ws[new_ws_id] = volatile_session_revoker
+        if replaced is not None:
+            # It lost its route above, so it can no longer confirm its nonce.
+            try:
+                await self.revoke_volatile_session(replaced)
+            except Exception:
+                # The old nonce remains bounded by its Redis TTL and workers
+                # fail closed while Redis is unavailable. Do not strand
+                # ordinary saved-chat WebSocket access during that outage.
+                logger.warning(
+                    "Could not revoke replaced volatile AI live session",
+                    exc_info=True,
+                )
         return session_nonce
 
     def confirm_volatile_session(self, websocket: WebSocket, session_nonce: str) -> bool:
@@ -814,6 +815,15 @@ class ConnectionManager:
         if not is_connected_or_grace:
             return False
         return self.connection_foreground_state.get(connection_key, True)
+
+    def is_connection_open(self, user_id: str, device_fingerprint_hash: str) -> bool:
+        """True only while a device's socket is really open; a closed one in its grace period is not."""
+        grace_task = self.grace_period_tasks.get((user_id, device_fingerprint_hash))
+        if grace_task is not None and not grace_task.done():
+            return False
+        websocket = self.active_connections.get(user_id, {}).get(device_fingerprint_hash)
+        return websocket is not None and _ws_is_live(websocket) and (
+            getattr(websocket, "client_state", None) != WebSocketState.DISCONNECTED)
 
     def supports_chat_metadata_recovery(self, user_id: str, device_fingerprint_hash: str) -> bool:
         return self.chat_metadata_recovery_capability.get((user_id, device_fingerprint_hash), False)

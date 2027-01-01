@@ -10,6 +10,7 @@ export const S = {
 	working: 'Working on it',
 	refused: 'Not sent yet. Tap to try again.',
 	refusedElsewhere: 'A question was not sent. Open its chat to try again.',
+	chatDeleted: 'This chat was deleted on another device.',
 	doneMeans: 'Done means',
 	helper: '1 helper chat',
 	helpers: (n: number): string => `${n} helper chats`,

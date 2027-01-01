@@ -391,6 +391,18 @@ function listen(chatId: string, gen: number): () => void {
 			}
 		],
 		[
+			// Deleted here or on another device: the copy kept for paging goes too, or it would stay on screen.
+			'messageDeleted',
+			(e) => {
+				const d = detailOf(e);
+				if (!mine(d) || typeof d.messageId !== 'string') return;
+				paged.delete(d.messageId);
+				unsaved.delete(d.messageId);
+				dropLocalMessage(d.messageId);
+				void reload(chatId, gen);
+			}
+		],
+		[
 			'embedUpdated',
 			(e) => {
 				if (mine(detailOf(e))) thread.embedTick += 1;

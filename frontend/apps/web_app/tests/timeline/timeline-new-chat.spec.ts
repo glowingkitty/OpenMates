@@ -90,8 +90,29 @@ const noteEmpty = (page: Page, before: (string | null)[]): Promise<void> =>
 		requestAnimationFrame(look);
 	}, before);
 
+interface TurnFrame {
+	type: string;
+	keepsDraft: boolean;
+	purpose?: string;
+	at: number;
+}
+
+/** The frames that carry a question to the server, in their order; no content is kept. */
+function noteTurnFrames(page: Page): TurnFrame[] {
+	const sent: TurnFrame[] = [];
+	page.on('websocket', (socket) =>
+		socket.on('framesent', ({ payload }) => {
+			const text = String(payload);
+			if (!/^\{\s*"type"\s*:\s*"(chat_turn_admit|chat_turn_preflight|chat_message_added|personal_send_context_snapshot)"/.test(text)) return;
+			const frame = JSON.parse(text) as { type: string; payload?: { purpose?: string; inference_request?: { preserve_draft?: boolean } } };
+			sent.push({ type: frame.type, keepsDraft: frame.payload?.inference_request?.preserve_draft === true, purpose: frame.payload?.purpose, at: Date.now() });
+		})
+	);
+	return sent;
+}
+
 /** Types a question on the timeline and sends it; returns the id of the new card. */
-async function startChat(page: Page, words: string): Promise<string> {
+async function startChat(page: Page, words: string, pressed: () => void = () => {}): Promise<string> {
 	await settled(page);
 	const before = await cardIds(page);
 	await page.getByTestId('tl-type').click();
@@ -100,6 +121,7 @@ async function startChat(page: Page, words: string): Promise<string> {
 	// The time on a card has whole seconds.
 	const sentAt = (await page.evaluate(() => Date.now())) - 1_000;
 	await noteEmpty(page, before);
+	pressed();
 	await page.getByTestId('tl-send').click();
 	let started = '';
 	await expect
@@ -123,9 +145,20 @@ for (const [screen, size] of SCREENS) {
 		await loginToTestAccount(page);
 		// Without it the question goes out with no recorded answer.
 		await installE2EServerContentOverrideGate(page, 'timeline-new-chat');
+		const frames = noteTurnFrames(page);
 		await openTimeline(page);
 
-		const id = await startChat(page, withMockMarker(QUESTION, 'chat_flow_capital', 'slow'));
+		let pressedAt = Infinity;
+		const id = await startChat(page, withMockMarker(QUESTION, 'chat_flow_capital', 'slow'), () => (pressedAt = Date.now()));
+		await expect
+			.poll(() => frames.filter((f) => f.type !== 'personal_send_context_snapshot').map(({ type, keepsDraft }) => ({ type, keepsDraft })), {
+				timeout: 30_000,
+				message: 'the question leaves in one frame, and the draft of the field stays'
+			})
+			.toEqual([{ type: 'chat_turn_admit', keepsDraft: true }]);
+		const asked = frames.filter((f) => f.type === 'personal_send_context_snapshot' && f.purpose === 'send');
+		expect(asked.length, 'the privacy settings on the server are asked for').toBeGreaterThan(0);
+		expect(asked.filter((f) => f.at < pressedAt), 'at the press, never while the person types').toEqual([]);
 		const card = page.locator(`[data-testid="tl-card"][data-card-id="${id}"]`).first();
 		const picture = card.getByTestId('tl-card-pic').first();
 		await expect(card, 'the chat just started stands under Now').toHaveAttribute('data-hero', 'true');

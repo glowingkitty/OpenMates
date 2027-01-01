@@ -12,6 +12,7 @@ scope:
   - Overlap the fresh credit check with permitted preprocessing work and run independent setup reads concurrently.
   - Keep a bounded per-chat worker session with idle expiry and measure worker memory.
   - Reduce time from Send to the wire and from first token to first visible word.
+  - Send a timeline question in the single admission frame while its draft stays (switch one_frame_send_keeps_draft).
   - Measure provider failures and the second inference call on event search turns.
   out:
   - Model changes, early main inference, and weaker privacy, encryption, safety, credit or permission checks.
@@ -21,6 +22,7 @@ specifications:
 - feature.billing
 acceptance_criteria:
 - Preprocessing finishes before the main model starts and all existing checks remain in force.
+- A timeline question leaves the browser in one frame with privacy settings read at the press; refusals, a cut connection, a reload and drafts on other devices behave as before.
 - First visible word is about 2 seconds on dev, with about half a second of overhead outside model calls.
 - Each ordered change has a comparable isolated Playwright cohort of 20 sends per named model.
 - A retained session expires after a few idle minutes and counts toward a hard per-server cap. Capacity exhaustion, expiry, and worker restart preserve the normal durable admission path.
@@ -28,6 +30,8 @@ acceptance_criteria:
 - Memory is measured before and after the per-chat session change on equivalent isolated worker stacks.
 required_checks:
 - Isolated backend admission tests cover matching context, a changed active Project focus and separate-frame fallback.
+- The timeline specs for a new chat, a refused question and a reload or cut connection right after sending pass with the switch on.
+- timeline-one-frame.spec.ts proves on both ways the refusal without credits and into a chat deleted elsewhere, and that a draft on a second device stays.
 - E2B Playwright records Haiku 5.5 and Sonnet 5.5 with direct Anthropic requests, browser and server timings, and ordinary and event search samples reported separately.
 - The warm-session benchmark distinguishes first turns from follow-ups, records when a session is genuinely reused, and reports AI worker memory before and after each cohort.
 - Dev deployment health is checked for the exact verified source.

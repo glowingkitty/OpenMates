@@ -886,8 +886,10 @@ class WebSocketService extends EventTarget {
                 }
 
                 const executeHandlers = async () => {
-                  for (let index = 0; index < handlers.length; index++) {
-                    const handler = handlers[index];
+                  // A handler may take itself off while it runs, which shortens the live
+                  // list: walk a copy, so the handler after it is not skipped.
+                  for (const [index, handler] of [...handlers].entries()) {
+                    if (!handlers.includes(handler)) continue;
                     try {
                       if (messageType !== "ping" && messageType !== "pong") {
                         console.debug(

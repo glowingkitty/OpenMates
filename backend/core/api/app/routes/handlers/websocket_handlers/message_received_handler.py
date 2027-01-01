@@ -3292,21 +3292,24 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                         device_fingerprint_hash=device_fingerprint_hash,
                         known_not_dispatched=True,
                     )
-                error_code = (
-                    "client_update_required"
-                    if exc.code == "client_update_required"
-                    else "inference_temporarily_paused"
-                )
+                if exc.code == "client_update_required":
+                    error_code = "client_update_required"
+                    error_message = ChatRecoveryCutoverController.UPDATE_REQUIRED_MESSAGE
+                elif exc.code == "producer_chat_deleted":
+                    # Another device deleted the chat: no retry into it can ever succeed.
+                    error_code = "chat_deleted"
+                    error_message = "This chat was deleted. Please send your message in a new chat."
+                else:
+                    error_code = "inference_temporarily_paused"
+                    error_message = "Saved-chat sending is temporarily paused. Please retry shortly."
                 await manager.send_personal_message(
                     {
                         "type": "error",
                         "payload": {
                             "code": error_code,
-                            "message": (
-                                ChatRecoveryCutoverController.UPDATE_REQUIRED_MESSAGE
-                                if error_code == "client_update_required"
-                                else "Saved-chat sending is temporarily paused. Please retry shortly."
-                            ),
+                            "message": error_message,
+                            "chat_id": chat_id,
+                            "message_id": message_id,
                         },
                     },
                     user_id,

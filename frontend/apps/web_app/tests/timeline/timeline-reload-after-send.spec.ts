@@ -121,6 +121,33 @@ async function chargedOnce(page: Page, chat: string): Promise<void> {
 
 test.describe.configure({ retries: 0 });
 
+/** What the page warned about and which kinds of frames it exchanged, never their content: a lost answer leaves no other trace. */
+const trace: string[] = [];
+test.beforeEach(({ page }: { page: Page }) => {
+	trace.length = 0;
+	const note = (line: string) => trace.push(`${new Date().toISOString().slice(11, 23)} ${line}`);
+	page.on('console', (message) => {
+		const text = message.text();
+		if (['warning', 'error'].includes(message.type()) || text.includes('Recovery')) note(`${message.type()} ${text.slice(0, 300)}`);
+	});
+	page.on('pageerror', (error) => note(`pageerror ${error.message.slice(0, 300)}`));
+	let sockets = 0;
+	page.on('websocket', (socket) => {
+		const id = (sockets += 1);
+		const kind = (way: string) => ({ payload }: { payload: string | Buffer }) => {
+			const type = /"type"\s*:\s*"([a-z0-9_]+)"/i.exec(String(payload).slice(0, 400))?.[1];
+			if (type && !['ping', 'pong'].includes(type)) note(`socket ${id} ${way} ${type}`);
+		};
+		note(`socket ${id} opened`);
+		socket.on('framesent', kind('sent'));
+		socket.on('framereceived', kind('got'));
+		socket.on('close', () => note(`socket ${id} closed`));
+	});
+});
+test.afterEach(async () => {
+	await test.info().attach('page-trace.txt', { body: trace.join('\n'), contentType: 'text/plain' });
+});
+
 // contract-test: tooling
 test('timeline: a question is still there when the page is loaded again right after sending', async ({ page }: { page: Page }, testInfo: TestInfo) => {
 	test.setTimeout(10 * 60_000);
@@ -246,6 +273,46 @@ test('timeline: a question the server has is never called not sent after loading
 	expect.soft(recognisedRepeats() - before.recognised, 'the server knew the repeat as the question it has').toBeGreaterThan(0);
 	expect.soft(answersBegun() - before.begun, 'the server began exactly one answer').toBe(1);
 	expect(await saidNotSent(), 'the page never said that the question was not sent').toBeNull();
+});
+
+// contract-test: supporting surface=gui.web assertions=chats.message.identity-idempotent,chats.completion.recovery-takeover
+test('timeline: a question whose page was away until its answer was given up is asked once more with a tap', async ({ page }: { page: Page }, testInfo: TestInfo) => {
+	test.setTimeout(8 * 60_000);
+	skipWithoutCredentials(test, email, password, otpKey);
+	await page.setViewportSize({ width: 390, height: 844 });
+	const frames: QuestionFrame[] = watchQuestionFrames(page);
+	const line = await connect(page, 'before its confirmation arrives');
+	await loginToTestAccount(page);
+	await installE2EServerContentOverrideGate(page, 'timeline-reload-after-send');
+	await openTimeline(page);
+	const gaveUp = (): number => logged('ai-worker', 'Client context delivery timed out');
+	const before = gaveUp();
+	line.arm();
+	await sendUntilCard(page);
+	const id = await leftThePage(frames);
+	await expect.poll(() => line.done, { timeout: 30_000, message: 'the server has the question, the page does not know it' }).toBe(true);
+	// The page is away, so the server waits in vain for what the page knows about the question.
+	await page.goto('about:blank');
+	await expect.poll(gaveUp, { timeout: 90_000, intervals: [2_000], message: 'the server gave the answer up' }).toBeGreaterThan(before);
+
+	await openTimeline(page);
+	const card = cardOf(page, id);
+	await expect(card, 'the card says that the question was not sent').toContainText(NOT_SENT, { timeout: ANSWERED_MS });
+	await testInfo.attach('given-up.png', { body: await page.screenshot(), contentType: 'image/png' });
+	await card.getByTestId('tl-hero-open').or(card).first().click();
+	await page.getByTestId('tl-msg-refused').click();
+	await expect(page.getByTestId('tl-msg-assistant')).toContainText(ANSWER, { timeout: ANSWERED_MS });
+	await expect(page.getByTestId('tl-msg-assistant'), 'one answer').toHaveCount(1);
+	await expect(page.getByTestId('tl-msg-user'), 'the question stands there once').toHaveCount(1);
+	await chargedOnce(page, id);
+	await openTimeline(page);
+	await expect(card, 'also after loading the page again').toHaveAttribute('data-state', 'done', { timeout: ANSWERED_MS });
+	await expect(card).not.toContainText(NOT_SENT);
+	await card.getByTestId('tl-hero-open').or(card).first().click();
+	await expect(page.getByTestId('tl-msg-user'), 'still once').toHaveCount(1);
+	await expect(page.getByTestId('tl-msg-user')).toContainText(ASKED);
+	await settled(page);
+	await testInfo.attach('given-up-answered.png', { body: await page.screenshot(), contentType: 'image/png' });
 });
 
 type Cut = 'before the server has it' | 'before its confirmation arrives';

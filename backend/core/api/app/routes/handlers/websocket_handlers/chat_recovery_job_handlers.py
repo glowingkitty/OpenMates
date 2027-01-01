@@ -90,15 +90,18 @@ def _held_by_connected_origin(manager: Any, user_id: str, device_fingerprint_has
 
     feature.chats recovery_takeover: the originating device persists its own
     turn; a secondary device takes over only after the origin disconnects, and
-    the lease fences the handover. The origin hash is server-derived and is
-    never sent to clients.
+    the lease fences the handover. A closed connection in its grace period is
+    disconnected: a page loaded again right after sending is a new device, and
+    would otherwise be told once that there is nothing for it and wait forever.
+    The origin hash is server-derived and is never sent to clients.
     """
     origin = item.get("origin_device_hash")
     if not isinstance(origin, str) or not origin or origin == device_fingerprint_hash:
         return False
     # Origin-bound wrappers answer only for their own socket; ask the real manager.
     base = getattr(manager, "_manager", manager)
-    return bool(base.is_connection_completion_capable(user_id, origin))
+    return bool(base.is_connection_open(user_id, origin)
+                and base.is_connection_completion_capable(user_id, origin))
 
 
 def _without_origin(item: dict[str, Any]) -> dict[str, Any]:

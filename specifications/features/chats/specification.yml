@@ -240,7 +240,7 @@ assertions:
   depends_on: [examples.independent_metadata]
 - id: chats.send.immediate-admission
   type: behavior
-  must: Eligible personal web and TUI submissions immediately hand off the user snapshot, clear the composer and send the encrypted durable admission with transient inference intent without waiting for its acknowledgement or unrelated context discovery. Saved turn, message, task and billing identities remain idempotent. Ready Personal web routing and selection context may travel with the first admission frame. The server applies both under the same checks as separate correlated phases and confirms the Project scope used to prepare them. A fresh unfocused pair can be stored in one transaction at the binding's existing expiry, with both ciphertexts checked against the exact admitted binding. Cold, oversized or unconfirmed context may arrive in separate phases. Missing context fails safely, and pending encrypted recovery is retained until admission and required context are acknowledged. On the server a turn's admission and context frames never wait for the previous turn's client-encrypted post-processing metadata write on the same connection; that write runs beside the turn with all its checks, and every other chat frame still waits for it. Team human-only messages do not start AI.
+  must: Eligible personal web and TUI submissions immediately hand off the user snapshot, clear the composer and send the encrypted durable admission with transient inference intent without waiting for its acknowledgement or unrelated context discovery. A submission that keeps the composer draft (the timeline, a wiki question) uses the same single admission where the server offers it, and the draft stays on every device. The timeline loads what sending needs when its field opens and reads the privacy settings from the server at the press, beside the local check, never while the person types. Saved turn, message, task and billing identities remain idempotent. Ready Personal web routing and selection context may travel with the first admission frame. The server applies both under the same checks as separate correlated phases and confirms the Project scope used to prepare them. A fresh unfocused pair can be stored in one transaction at the binding's existing expiry, with both ciphertexts checked against the exact admitted binding. Cold, oversized or unconfirmed context may arrive in separate phases. A stored question goes on to its worker when its connection closes. An exact repeat from a new connection of the same person is confirmed without a second answer, and its context is bound to that connection within the original expiry. Missing context fails safely, and pending encrypted recovery is retained until admission and required context are acknowledged. On the server a turn's admission and context frames never wait for the previous turn's client-encrypted post-processing metadata write on the same connection; that write runs beside the turn with all its checks, and every other chat frame still waits for it. Team human-only messages do not start AI.
   depends_on: [examples.immediate_admission]
 - id: chats.send.warm-personal-worker
   type: behavior
@@ -299,6 +299,9 @@ assertions:
     A question the server refuses only because its chat version moved on is sent once more by itself, with the
     same message identity and the version the server names; if it is refused again it is marked as not sent and
     goes out only when the person sends it again.
+    A stored question whose answer was given up before it began, with no recovery job, is named as ended to its owner
+    only. It is marked as not sent; sending it again asks the same words under a new identity in the same chat, stores
+    them before the old question is deleted, and leaves one question and one answer.
   depends_on:
   - models.ChatMessage.message_id
   - models.ChatPersistenceVersion
@@ -308,7 +311,8 @@ assertions:
   type: behavior
   must: Any authenticated, non-revoked, recovery-capable owner client that can unlock the chat key can claim a recovery
     job, decrypt the sealed payload locally, encrypt the assistant row with the chat key, persist it durably, and
-    acknowledge exactly one terminal completion after the origin device disconnects.
+    acknowledge exactly one terminal completion after the origin device disconnects. A closed connection counts as
+    disconnected at once, also during its reconnect grace period.
     When two open clients of the owner store the same result, the later one ends without an error after it has read
     the stored result and found the same decrypted source; any difference stays an error.
   depends_on:

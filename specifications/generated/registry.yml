@@ -790,7 +790,7 @@ specifications:
     version: 7
     status: approved
     path: features/chats
-    fingerprint: 1836beed7edd025772d3bbb0aa1acea4dcbbecdd55c936fafe5cf42d3ebba87b
+    fingerprint: f7673125980d14d5060822e8fe14ea0911f1ca0371964519d56946afaf25d103
     required_applies_to:
     - cli
     - gui.web
@@ -11068,7 +11068,7 @@ assertions:
     specification: feature.chats@7
     specification_id: feature.chats
     type: behavior
-    fingerprint: b6f0276f645fb6c3f4e799a64b8a8c70e4f5b855f371778a0a9787f461d47818
+    fingerprint: f76dbb0b37a7f5c4bb2e843d2df48a25b423fd70fa59f2a061f5e0ecadc7ba46
     required_applies_to:
     - cli
     - gui.web
@@ -11077,7 +11077,7 @@ assertions:
     specification: feature.chats@7
     specification_id: feature.chats
     type: behavior
-    fingerprint: 9cde2ce71a94363f133f8f1d6b48d5bb1973e94297970dcdd2c710d5b76d344b
+    fingerprint: ad3a630d3a60df5a56aaa1070a46103569aab33032895d4e9cfbb3405d7e2a06
     required_applies_to:
     - cli
     - gui.web
@@ -11140,7 +11140,7 @@ assertions:
     specification: feature.chats@7
     specification_id: feature.chats
     type: invariant
-    fingerprint: ee518c178ff397484d7d0fc1fbdb8afd3b127e381109244dc4f9e792efeff1d9
+    fingerprint: c889f7ec0e30511a7f814bfb9a1cd3fd7d1eb7d5460804e73167f40b059f7fe0
     required_applies_to:
     - cli
     - gui.web
@@ -11149,7 +11149,7 @@ assertions:
     specification: feature.chats@7
     specification_id: feature.chats
     type: behavior
-    fingerprint: 3b1d963bbe59d30e77fb575ea5646280ece2645c4d72ac6973c12775488b46fe
+    fingerprint: 7cc69478e9e26785785fc7cad98c9bf84014f3e4226808368f14022db31e040b
     required_applies_to:
     - cli
     - gui.web
@@ -11302,7 +11302,7 @@ assertions:
     specification: feature.chats@7
     specification_id: feature.chats
     type: behavior
-    fingerprint: 5d125ca4a00f1d42feff5a468ffdc219ca58c1ed5d3c0475467334366628eb67
+    fingerprint: 22c9208494e9b68e0d507a07339fbdc48ed62848ab470319561eb6987947a8d7
     required_applies_to:
     - cli
     - gui.web
@@ -11365,7 +11365,7 @@ assertions:
     specification: feature.chats@7
     specification_id: feature.chats
     type: parity
-    fingerprint: 67bbd29ab2c673f4b08ff7c49c3634e810bea97b4c168300a9ffc397d6ac4fb0
+    fingerprint: 746a9b57639d37bda12d5d19fed37437787672837d9fdb47e4dd198f490a229d
     required_applies_to:
     - cli
     - gui.web

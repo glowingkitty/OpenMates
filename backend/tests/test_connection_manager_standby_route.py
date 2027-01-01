@@ -55,6 +55,26 @@ def test_late_registered_superseded_socket_hands_route_back_on_close():
     asyncio.run(run())
 
 
+# contract-test: supporting surface=rest_api assertions=chats.completion.recovery-takeover
+def test_a_closed_socket_is_not_open_during_its_grace_period():
+    async def run():
+        manager = ConnectionManager()
+        first, second = _socket([]), _socket([])
+        assert not manager.is_connection_open("owner", "route")
+        await manager.connect(first, "owner", "route")
+        assert manager.is_connection_open("owner", "route")
+        manager.disconnect(first, reason="page loaded again")
+        # Still kept for a reconnect, but nobody is there to take an answer.
+        assert manager.is_connection_completion_capable("owner", "route")
+        assert not manager.is_connection_open("owner", "route")
+        await manager.connect(second, "owner", "route")
+        assert manager.is_connection_open("owner", "route")
+        second.client_state = WebSocketState.DISCONNECTED
+        assert not manager.is_connection_open("owner", "route")
+
+    asyncio.run(run())
+
+
 # contract-test: supporting surface=rest_api assertions=auth.session.lifecycle
 def test_kept_socket_gets_its_own_capabilities_back_from_superseded_attempts():
     """A page that reconnects to declare an ability keeps it when older attempts register late."""
@@ -138,5 +158,45 @@ def test_call_lifecycle_receipt_targets_the_request_socket_on_a_shared_device():
         assert not latest_frames
         assert await manager.send_request_receipt(receipt, "owner", "device", websocket=latest)
         assert [json.loads(frame["text"]) for frame in latest_frames] == [receipt]
+
+    asyncio.run(run())
+
+
+# contract-test: supporting surface=rest_api assertions=auth.session.lifecycle
+def test_sockets_registering_at_once_never_strand_the_one_the_page_keeps():
+    """A slow revocation of the replaced socket must not let an older attempt drop a newer one."""
+    async def run():
+        manager = ConnectionManager()
+        kept_frames, dead_frames = [], []
+        before, older, kept = _socket(dead_frames), _socket(dead_frames), _socket(kept_frames)
+        revoking, go_on, revoked = asyncio.Event(), asyncio.Event(), []
+
+        def revoker(name, slow=False):
+            async def revoke(_nonce):
+                revoked.append(name)
+                if slow:
+                    revoking.set()
+                    await go_on.wait()
+            return revoke
+
+        await manager.connect(before, "owner", "route", volatile_session_revoker=revoker("before", slow=True))
+        first = asyncio.create_task(
+            manager.connect(older, "owner", "route", volatile_session_revoker=revoker("older")))
+        await revoking.wait()
+        await manager.connect(kept, "owner", "route", volatile_session_revoker=revoker("kept"),
+                              supports_memory_write_jobs=True)
+        go_on.set()
+        await first
+        assert revoked == ["before", "older"]
+
+        # The page closed both others; the server hears of the newer attempt first.
+        for stale in (older, before):
+            _close(stale)
+            manager.disconnect(stale, reason="client closed superseded socket")
+        assert manager.active_connections["owner"]["route"] is kept
+        assert manager.supports_memory_write_jobs("owner", "route")
+        assert await manager.send_personal_message({"type": "native_client_lifecycle_ack"}, "owner", "route")
+        assert len(kept_frames) == 1 and not dead_frames
+        assert not manager.grace_period_tasks and not manager.standby_lookup
 
     asyncio.run(run())
