@@ -11,7 +11,7 @@ const { expect, test: auditedTest } = require('./helpers/cookie-audit');
 const { withProofAudio, proofAudioLaunchArgs } = require('./helpers/proof-audio');
 const { loginToTestAccount } = require('./helpers/chat-test-helpers');
 import { installNativeVoiceInput, nativeVoiceInput } from './helpers/voice-call-test-helpers';
-import { DEVICES, openTimeline, askCapital, picture, callCore, acknowledgeVoice } from './timeline/helpers/call-conversation';
+import { DEVICES, openTimeline, askCapital, picture, callCore, acknowledgeVoice, switchCamera } from './timeline/helpers/call-conversation';
 import type { Locator, Page, Route, TestInfo } from '@playwright/test';
 
 const test = withProofAudio(auditedTest);
@@ -143,18 +143,18 @@ for (const device of [...DEVICES, IPAD]) {
 			if (goesOn) await closeDrawer();
 			await expect(line).toContainText('Listening', { timeout: 20_000 });
 			await picture(page, testInfo, `call-listening-${suffix}`);
-			await expect(bar.getByRole('button').filter({ visible: true }), 'handle, words, camera, hang up: no file button while calls take no files').toHaveCount(4);
+			await expect(bar.getByRole('button').filter({ visible: true }), 'handle, words, plus, microphone, hang up').toHaveCount(5);
 			const emptyHeight = await heightOf(line);
 			expect(emptyHeight).toBeCloseTo(47, 0);
 			await expect(bar, 'no time in the bar').not.toContainText(/\d:\d\d/);
 			expect(await freeRightOfWords(page), 'the words use the whole width').toBeCloseTo(0, 0);
 
 			// Camera on and off again: it fills the page above the bar, the call goes on.
-			await press(page.getByTestId('tl-call-camera-toggle'), device);
+			await switchCamera(page, (target) => press(target, device));
 			await expect(page.getByTestId('tl-call-camera')).toBeVisible({ timeout: 15_000 });
 			await expect(bar).toHaveAttribute('data-status', 'live');
 			await picture(page, testInfo, `call-camera-${suffix}`);
-			await press(page.getByTestId('tl-call-camera-toggle'), device);
+			await switchCamera(page, (target) => press(target, device));
 			await expect(page.getByTestId('tl-call-camera')).toHaveCount(0);
 			// The call engine gives up after five seconds without the shared core: outlast that.
 			// playwright-determinism: allow (the time itself is tested: longer than the five seconds after which the engine gives up)

@@ -1,5 +1,5 @@
 schema_version: 1
-specification: feature.video-call@34
+specification: feature.video-call@35
 authenticated_playback_socket:
 - id: two-tabs-one-call
   given: Maya is signed in to two browser tabs with the same session and starts a voice call in the first tab.
@@ -636,3 +636,9 @@ guest_speech_windows:
   given: Maya is in a guest call with free allowance remaining.
   when: She says "give me a second".
   then: The fast intent check uses the guest allowance and the client plays the ready-made acknowledgment. This request starts no chat answer or speech synthesis.
+timeline_call_bar:
+- id: mute-in-the-row
+  given: Maya is in a live call on the timeline and the bar shows plus, the big microphone and hang up.
+  when: She taps the microphone, says something, and taps it again.
+  then: While muted the bar says her microphone is off and nothing she says is sent, no audio leaves the device and no
+    glow shows. After the second tap she is heard again. If she mutes while OpenMates answers, the answer goes on.

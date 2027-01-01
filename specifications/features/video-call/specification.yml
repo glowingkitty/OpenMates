@@ -1,6 +1,6 @@
 schema_version: 1
 id: feature.video-call
-version: 34
+version: 35
 status: draft
 title: Chat-bound Voice And Video Calls
 summary: Voxtral transcription and AssemblyAI TTS-1 speech with ElevenLabs fallback connect authenticated web and supported Apple calls to the existing encrypted chat pre/main/post
@@ -816,6 +816,20 @@ assertions:
     the assistant or into the assistant speech playback.
   depends_on:
   - examples.call_activity
+- id: video-call.timeline.call-bar-row
+  type: behavior
+  must: >-
+    On the timeline the call bar's row is, from left to right, a plus button (behind it the camera, and only what
+    works during a call), the big round microphone in the centre and hang up. One tap on the microphone mutes and the
+    next unmutes; the button shows the call engine's own muted state, also when it changes elsewhere, and is labelled
+    Mute or Unmute with a pressed state. While muted no audio leaves the device (the engine stops sending and ends a
+    half-spoken sentence once) and the bar says "Your microphone is off" and "Nothing you say is sent." without the
+    coloured glow, at the height of the transcript. While OpenMates speaks, its words and colours stay and its answer
+    is not interrupted. Mute stays on when the conversation is pulled up, a chat opens or the camera changes; a new
+    call starts unmuted. The tap that started the call never mutes or hangs up. With the timeline scrolled the row is
+    one small row without the words, and the muted button stays visible.
+  depends_on:
+  - examples.timeline_call_bar
 - id: video-call.waiting.spoken-intent-and-merge
   type: invariant
   must: The call bar's call controls are mute and end call; it has no hold or pause button. Waiting starts only from the

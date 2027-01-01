@@ -11,7 +11,7 @@ const { withProofAudio, proofAudioLaunchArgs } = require('./helpers/proof-audio'
 const { loginToTestAccount } = require('./helpers/chat-test-helpers');
 import type { Page, TestInfo } from '@playwright/test';
 import { installNativeVoiceInput, nativeVoiceInput } from './helpers/voice-call-test-helpers';
-import { acknowledgeVoice, openTimeline, picture } from './timeline/helpers/call-conversation';
+import { acknowledgeVoice, openTimeline, picture, switchCamera } from './timeline/helpers/call-conversation';
 
 const test = withProofAudio(auditedTest);
 test.use({ launchOptions: { args: proofAudioLaunchArgs({ voiceWav: null }) }, actionTimeout: 15_000 });
@@ -63,7 +63,7 @@ for (const { name, size } of [
 		const camera = page.getByTestId('tl-call-camera');
 		await page.getByTestId('tl-mic').click();
 		await expect(bar).toHaveAttribute('data-status', 'live', { timeout: 45_000 });
-		await page.getByTestId('tl-call-camera-toggle').click();
+		await switchCamera(page, (target) => target.click());
 		await expect(camera).toBeVisible();
 		const switchedOn = Date.now();
 		await expect.poll(() => previewShows(page), { message: 'the preview shows the camera', timeout: 15_000 }).toBe('a picture');
@@ -95,7 +95,7 @@ for (const { name, size } of [
 		const total = `camera on ${seconds} s, pictures sent ${pictures.sent}`;
 		console.log(`[camera] ${name}: ${total}`);
 		await testInfo.attach(`camera-count-${name}`, { body: total, contentType: 'text/plain' });
-		await page.getByTestId('tl-call-camera-toggle').click();
+		await switchCamera(page, (target) => target.click());
 		await expect(camera).toHaveCount(0);
 		await expect(bar).toHaveAttribute('data-status', 'live');
 		await page.getByTestId('tl-call-end').click();

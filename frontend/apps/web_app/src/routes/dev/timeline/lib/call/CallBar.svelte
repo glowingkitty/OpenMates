@@ -2,7 +2,8 @@
   CallBar: the call while it runs (prototype `callbar()`, pictures cans, tkcall, cam, cfile,
   tcall, L_call). The message being spoken, at a fixed height of two lines and over the whole
   width: no clock (owner's decision of 25 December 2026, the pictures still show one). Camera,
-  hang up; the glow underneath. Pull the bar up, tap the handle or tap the message to read the
+  the row (owner, 29 Dec): plus on the left (behind it the camera), the big round microphone in the centre
+  (mute), hang up on the right; the glow underneath. Pull the bar up, tap the handle or tap the message to read the
   conversation. Mounted by the shell while `nav.inCall`; takes no props.
 -->
 <script lang="ts">
@@ -12,7 +13,8 @@
 	import CameraView from './CameraView.svelte';
 	import Glow from './Glow.svelte';
 	import Transcript from './Transcript.svelte';
-	import { call, hangUp, refreshSaid, setCamera, watchCall } from './api.svelte';
+	import { call, hangUp, refreshSaid, setCamera, setMuted, watchCall } from './api.svelte';
+	import { input } from '../input/inputState.svelte';
 	import { conversation } from '../conversation/api.svelte';
 	import { S } from './strings';
 
@@ -67,12 +69,28 @@
 		};
 	}
 
+	let plusOpen = $state(false);
+	/** Muted and OpenMates is not speaking: the bar says so instead of showing words and glow. */
+	const quiet = $derived(call.muted && call.status === 'live' && call.mood !== 'its' && !call.error);
+	const compact = $derived(input.small && !nav.drawer);
+
+	function toggleMute(): void {
+		setMuted(!call.muted);
+	}
+
+	function onWindowDown(e: PointerEvent): void {
+		if (plusOpen && !(e.target as Element).closest?.('.plusw')) plusOpen = false;
+	}
+
 	function toggleCamera(): void {
+		plusOpen = false;
 		void setCamera(!call.camera).catch((error: unknown) => {
 			console.error('[timeline/call] camera could not change', error);
 		});
 	}
 </script>
+
+<svelte:window onpointerdown={onWindowDown} onkeydown={(e) => e.key === 'Escape' && (plusOpen = false)} />
 
 {#if call.camera}
 	<CameraView />
@@ -80,10 +98,13 @@
 
 <section
 	class="cb {call.mood}"
+	class:compact
+	class:muted={call.muted}
 	aria-label={S.region}
 	data-testid="tl-call-bar"
 	data-status={call.status}
 	data-speaker={call.speaker}
+	data-muted={call.muted}
 	onpointerdown={onPointerDown}
 	onpointerup={onPointerUp}
 >
@@ -96,7 +117,7 @@
 	>
 	<div
 		class="said"
-		class:hid={nav.drawer}
+		class:hid={nav.drawer || compact}
 		role="button"
 		tabindex="0"
 		aria-live="polite"
@@ -106,23 +127,61 @@
 	>
 		{#if call.error}
 			<p class="note">{call.error}</p>
+		{:else if quiet}
+			<div class="off" data-testid="tl-call-muted-note">
+				<svg aria-hidden="true" width="25" height="25" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6a3 3 0 016 0v5a3 3 0 01-.6 1.800M9 9v2a3 3 0 004.500 2.600M5 11a7 7 0 0011 5.600M19 11a7 7 0 01-.5 2.600M12 18v3M4 4l16 16" /></svg>
+				<div>
+					<p class="l1">{S.micOff}</p>
+					<p class="l2">{S.micOffSub}</p>
+				</div>
+			</div>
 		{:else}
 			<Transcript said={call.said.at(-1)} empty={call.status === 'connecting' ? S.connecting : S.listening} />
 		{/if}
 	</div>
 	<div class="bar">
+		<div class="plusw">
+			{#if plusOpen}
+				<div class="menu" role="menu" data-testid="tl-call-plus-menu">
+					<button
+						type="button"
+						role="menuitemcheckbox"
+						disabled={call.status !== 'live' || call.cameraPending}
+						aria-checked={call.camera}
+						onclick={guard(toggleCamera)}
+						data-testid="tl-call-camera-toggle"
+					>
+						<span class="ic"><Glyph name="v" size={25} /></span>{call.camera ? S.cameraOff : S.camera}
+					</button>
+				</div>
+			{/if}
+			<button
+				type="button"
+				class="b side"
+				aria-label={S.add}
+				aria-haspopup="menu"
+				aria-expanded={plusOpen}
+				onclick={guard(() => (plusOpen = !plusOpen))}
+				data-testid="tl-call-plus"><Glyph name={plusOpen ? 'x' : 'p'} size={29} /></button
+			>
+		</div>
 		<button
 			type="button"
-			class="b"
-			aria-label={call.camera ? S.cameraOff : S.camera}
-			aria-pressed={call.camera}
-			disabled={call.status !== 'live' || call.cameraPending}
-			onclick={guard(toggleCamera)}
-			data-testid="tl-call-camera-toggle"><Glyph name={call.camera ? 'x' : 'v'} size={25} /></button
+			class="b mic"
+			class:on={!call.muted}
+			aria-label={call.muted ? S.unmute : S.mute}
+			aria-pressed={call.muted}
+			disabled={call.status !== 'live'}
+			onclick={guard(toggleMute)}
+			data-testid="tl-call-mute"
 		>
+			<svg aria-hidden="true" class="micsvg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"
+				><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0014 0M12 18v3" />{#if call.muted}<path d="M4 4l16 16" />{/if}</svg
+			>
+		</button>
 		<button
 			type="button"
-			class="b end"
+			class="b side end"
 			aria-label={S.end}
 			onclick={guard(() => void hangUp())}
 			data-testid="tl-call-end"
@@ -135,10 +194,10 @@
 				></span
 			>
 		</button>
-		<!-- The place of "Show a file" (prototype): the app takes no files during a call yet, so nothing is offered. -->
-		<span class="gap" aria-hidden="true"></span>
 	</div>
-	<Glow mood={call.status === 'live' ? call.mood : 'calm'} />
+	{#if !quiet}
+		<Glow mood={call.status === 'live' ? call.mood : 'calm'} />
+	{/if}
 </section>
 
 <style>
@@ -201,23 +260,25 @@
 		display: flex;
 		justify-content: center;
 		align-items: center;
-		gap: 44px;
-		padding: 10px 0 max(30px, env(safe-area-inset-bottom, 0px));
+		gap: 34px;
+		padding: 14px 0 max(34px, env(safe-area-inset-bottom, 0px));
 		position: relative;
 		z-index: 2;
+		transition: padding 0.3s;
 	}
 	.b {
-		width: 52px;
-		height: 52px;
+		width: 58px;
+		height: 58px;
 		border-radius: 50%;
 		background: var(--btn);
 		color: var(--bi);
 		display: grid;
 		place-items: center;
-		transition: transform 0.3s;
-	}
-	.gap {
-		width: 52px;
+		transition:
+			transform 0.3s,
+			width 0.3s,
+			height 0.3s,
+			background 0.2s;
 	}
 	.b:disabled {
 		opacity: 0.55;
@@ -226,9 +287,73 @@
 	.b :global(svg) {
 		pointer-events: none;
 	}
+	.b:focus-visible,
+	.menu button:focus-visible {
+		outline: 3px solid var(--bi);
+		outline-offset: 3px;
+	}
+	.plusw {
+		position: relative;
+	}
+	.menu {
+		position: absolute;
+		left: 0;
+		bottom: calc(100% + 14px);
+		z-index: 6;
+		padding: 8px;
+		border-radius: 20px;
+		background: var(--card);
+		box-shadow: 0 8px 30px rgba(38, 52, 110, 0.28);
+	}
+	.menu button {
+		display: flex;
+		align-items: center;
+		gap: 12px;
+		padding: 6px 14px 6px 6px;
+		border-radius: 14px;
+		font-size: 16px;
+		white-space: nowrap;
+		color: var(--ink);
+	}
+	.menu button:disabled {
+		opacity: 0.55;
+	}
+	.ic {
+		width: 44px;
+		height: 44px;
+		border-radius: 12px;
+		background: var(--btn);
+		color: var(--bi);
+		display: grid;
+		place-items: center;
+	}
+	.mic {
+		width: 88px;
+		height: 88px;
+		background: var(--ink);
+		color: var(--card);
+		box-shadow: 0 0 0 11px rgba(23, 25, 30, 0.11);
+	}
+	.mic.on {
+		background: linear-gradient(150deg, #4867cd, #6f93ff);
+		color: #fff;
+		box-shadow: 0 10px 28px rgba(72, 103, 205, 0.4);
+	}
+	.micsvg {
+		width: 40px;
+		height: 40px;
+	}
+	:global(.tl-root.dark) .mic {
+		background: #fff;
+		color: #17191e;
+		box-shadow: 0 0 0 7px rgba(255, 255, 255, 0.14);
+	}
+	:global(.tl-root.dark) .mic.on {
+		background: linear-gradient(150deg, #4867cd, #6f93ff);
+		color: #fff;
+		box-shadow: 0 10px 28px rgba(72, 103, 205, 0.4);
+	}
 	.end {
-		width: 70px;
-		height: 70px;
 		background: var(--end, #d93d24);
 		color: var(--on-end, #fff);
 		box-shadow: none;
@@ -236,5 +361,46 @@
 	.tel {
 		transform: rotate(135deg);
 		display: grid;
+	}
+	/* Scrolled timeline: one small row, no words; the microphone stays, muted or not. */
+	.compact .bar {
+		gap: 24px;
+		padding-top: 6px;
+		padding-bottom: max(16px, env(safe-area-inset-bottom, 0px));
+	}
+	.compact .side {
+		width: 42px;
+		height: 42px;
+	}
+	.compact .mic {
+		width: 56px;
+		height: 56px;
+	}
+	.compact .micsvg {
+		width: 28px;
+		height: 28px;
+	}
+	.off {
+		display: flex;
+		gap: 11px;
+		align-items: flex-start;
+		color: var(--ink);
+	}
+	.off svg {
+		margin-top: 0;
+		flex: none;
+	}
+	.off p {
+		margin: 0;
+	}
+	.off .l1 {
+		font-size: 18px;
+		line-height: 23.5px;
+		font-weight: 500;
+	}
+	.off .l2 {
+		font-size: 15px;
+		line-height: 23.5px;
+		color: var(--mut);
 	}
 </style>

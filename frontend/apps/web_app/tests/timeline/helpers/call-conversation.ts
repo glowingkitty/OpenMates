@@ -6,7 +6,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- Existing shared helpers use CommonJS. */
 const { expect } = require('../../helpers/cookie-audit');
 const { withMockMarker } = require('../../signup-flow-helpers');
-import type { Page, TestInfo } from '@playwright/test';
+import type { Locator, Page, TestInfo } from '@playwright/test';
 
 export const DEVICES = [
 	{ name: 'phone', size: { width: 390, height: 844 } },
@@ -76,4 +76,10 @@ export async function acknowledgeVoice(page: Page): Promise<void> {
 		return response.ok && (await response.json()).acknowledged === true;
 	}, process.env.PLAYWRIGHT_TEST_API_URL!);
 	expect(saved, 'save the voice processing acknowledgement').toBe(true);
+}
+
+/** The camera of a call sits behind the plus: open the menu, then press the camera entry with the given press. */
+export async function switchCamera(page: Page, press: (target: Locator) => Promise<void>): Promise<void> {
+	await press(page.getByTestId('tl-call-plus'));
+	await press(page.getByTestId('tl-call-camera-toggle'));
 }

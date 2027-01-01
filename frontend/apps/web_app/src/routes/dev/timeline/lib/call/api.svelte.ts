@@ -63,6 +63,8 @@ export const call = $state<{
 	/** Who is speaking right now, for the glow. */
 	mood: 'mine' | 'its' | 'calm';
 	camera: boolean;
+	/** The microphone is off: the engine sends no audio. Straight from the engine, never kept apart. */
+	muted: boolean;
 	error: string | null;
 	/** Live camera picture and facing, for the camera view. */
 	cameraStream: MediaStream | null;
@@ -75,6 +77,7 @@ export const call = $state<{
 	speaker: 'none',
 	mood: 'calm',
 	camera: false,
+	muted: false,
 	error: null,
 	cameraStream: null,
 	cameraFacing: 'environment',
@@ -168,6 +171,7 @@ function apply(state: VoiceCallState): void {
 function take(state: VoiceCallState): void {
 	call.status = state.status;
 	call.camera = state.cameraEnabled;
+	call.muted = state.muted;
 	call.cameraStream = state.cameraStream;
 	call.cameraFacing = state.cameraFacing;
 	call.cameraPending = state.cameraPending;
@@ -335,6 +339,11 @@ export function hangUp(): Promise<void> {
 	voiceCallController.hangup();
 	nav.inCall = false;
 	return Promise.resolve();
+}
+
+/** The engine stops sending audio at once, ends a half-spoken sentence once and plays the short sound. */
+export function setMuted(muted: boolean): void {
+	voiceCallController.setMuted(muted);
 }
 
 export function setCamera(on: boolean): Promise<void> {

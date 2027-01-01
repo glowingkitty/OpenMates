@@ -10651,7 +10651,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 65
+  assertions: 66
   surfaces:
     web:
       status: failing
@@ -10660,9 +10660,9 @@ features:
       assertions:
         passing: 35
         failing: 7
-        not_run: 20
+        not_run: 21
         missing: 10
-        counted: 72
+        counted: 73
       failing_tests:
       - frontend/apps/web_app/tests/components/voice-call-audio-gate.spec.ts › starts during a cold model load, gates actual
         silence, resumes short speech and releases native resources
@@ -10720,6 +10720,7 @@ features:
       - frontend/apps/web_app/tests/voice-call-orchestration-real.spec.ts
       - frontend/apps/web_app/tests/voice-call-real.spec.ts
       - frontend/apps/web_app/tests/voice-call-screen-share.spec.ts
+      - frontend/apps/web_app/tests/voice-call-timeline-mute.spec.ts
       - frontend/apps/web_app/tests/voice-call.spec.ts
       key_unit_tests:
       - frontend/packages/ui/src/services/__tests__/voiceCall.test.ts
@@ -10736,8 +10737,8 @@ features:
         passing: 33
         failing: 0
         not_run: 0
-        missing: 25
-        counted: 58
+        missing: 26
+        counted: 59
       key_tests:
       - apple/OpenMatesUITests/NativeVoiceCallControlsUITests.swift
       e2e_tests:
