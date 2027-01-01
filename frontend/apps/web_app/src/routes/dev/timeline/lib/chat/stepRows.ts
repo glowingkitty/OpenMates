@@ -4,18 +4,16 @@
  * few entries each, through the timeline's slow queue.
  */
 import { normalizeEmbedType } from '@openmates/ui/src/data/embedRegistry.generated';
-import { hasFullscreenComponent, resolveRegistryKey } from '@openmates/ui/src/services/embedFullscreenResolver';
 import {
 	decodeToonContent,
 	extractEmbedReferences,
 	resolveEmbed,
-	resolveEmbedForOpen,
 	type EmbedData
 } from '@openmates/ui/src/services/embedResolver';
 import { openEmbed } from '../card/result';
 import { VISUAL_KINDS } from '../core/types';
-import { queued } from '../data/chatContent';
 import { childIds, records, text, type Content } from '../pictures/results/fields';
+import { opens, readFound } from './readFound';
 import { foundOf, type StepFound } from './stepFound';
 import { keptResults, madeSentence, stepSentence, type MadeKind, type StepState } from './steps';
 import type { ThreadMessage } from './thread.svelte';
@@ -69,11 +67,6 @@ function stateOf(status: EmbedData['status']): StepState {
 	return status === 'finished' ? 'done' : 'failed';
 }
 
-const opens = (type: string, content: Content): boolean => {
-	const key = resolveRegistryKey(type, content);
-	return !!key && hasFullscreenComponent(key);
-};
-
 /** A page, map or chart, also while it is still being written; see `embedLook.ts`. */
 async function isPage(embed: EmbedData): Promise<boolean> {
 	const opened = await openEmbed(embed.embed_id, async () => ({ ...embed, status: 'finished' }));
@@ -124,12 +117,8 @@ export async function findsOf(row: StepRow, chatId: string, signal: AbortSignal,
 	const inside = ids.length === 0 ? records(row.content.results) : [];
 	for (const id of ids) {
 		if (shown.length >= room || signal.aborted) break;
-		const embed =
-			(await resolveEmbed(id, { chatId, localOnly: true })) ??
-			(await queued(() => resolveEmbedForOpen(id, { chatId }), signal));
-		const content = embed && (await decodeToonContent(embed.content));
-		const found = content && foundOf(row.app, row.skill, content, locale);
-		if (embed && found) shown.push({ ...found, embedId: opens(embed.type, content) ? id : undefined, type: embed.type });
+		const found = await readFound(row, id, chatId, signal, locale);
+		if (found) shown.push(found);
 	}
 	for (const content of inside) {
 		if (shown.length >= room) break;

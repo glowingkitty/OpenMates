@@ -5,7 +5,7 @@
   picture as soon as that opens.
 -->
 <script lang="ts">
-	import { untrack } from 'svelte';
+	import { onMount, untrack } from 'svelte';
 	import Glyph from '../core/Glyph.svelte';
 	import { nav } from '../core/nav.svelte';
 	import { addAttachment, input, showToast } from '../input/inputState.svelte';
@@ -20,9 +20,15 @@
 
 	const marks = new PageMarks();
 	let sheet = $state<HTMLElement>();
+	let scroller = $state<HTMLElement>();
 	let width = $state(0);
 	let height = $state(0);
 	const Body = $derived(page.body);
+
+	// Coming back to a list: it stands where it was left.
+	onMount(() => {
+		if (scroller && page.top) scroller.scrollTop = page.top;
+	});
 
 	const words = $derived.by((): Box[] => {
 		// The words move when the page changes its size.
@@ -121,14 +127,14 @@
 </script>
 
 <div class="page" data-testid="tl-page" data-app={page.app}>
-	<div class="sc" class:still={!!marks.tool} data-testid="tl-page-scroll">
+	<div class="sc" class:still={!!marks.tool} data-testid="tl-page-scroll" bind:this={scroller} onscroll={(e) => (page.top = e.currentTarget.scrollTop)}>
 		<!-- Marking is a way to show something; everything can be said in words as well. -->
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
-		<div class="in" bind:this={sheet} bind:clientWidth={width} bind:clientHeight={height} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
+		<div class="in" class:list={page.list} bind:this={sheet} bind:clientWidth={width} bind:clientHeight={height} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
 			<svg class="words" aria-hidden="true">
 				{#each words as b, i (i)}<rect x={b.x - 1} y={b.y} width={b.width + 2} height={b.height} rx="4" data-testid="tl-page-marked" />{/each}
 			</svg>
-			<PagePicture picture={page.picture} app={page.app} />
+			{#if !page.list}<PagePicture picture={page.picture} app={page.app} />{/if}
 			<h1 data-testid="tl-page-title">{page.title}</h1>
 			<p class="line" data-testid="tl-page-source">{page.source}</p>
 			{#if page.facts.length}
@@ -192,6 +198,12 @@
 		max-width: 560px;
 		margin: 0 auto;
 		padding: 6px 24px 22px;
+	}
+	.list h1 {
+		margin-top: 12px;
+	}
+	:global(.lap) .in.list {
+		max-width: 908px;
 	}
 	.still .in {
 		touch-action: none;

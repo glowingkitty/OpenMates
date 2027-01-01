@@ -54,6 +54,8 @@
 	const APP = 'code-application';
 
 	let shown = $state.raw<OpenView | null>(null);
+	/** The list the shown result was opened from: one step back leads to it. */
+	let list: OpenView | null = null;
 	let frame = $state<FullFrame>();
 	/** The person asks about this result; it stays in view meanwhile. */
 	let talking = $state(false);
@@ -66,7 +68,8 @@
 	/** The latest press; an earlier one that is still waiting for its result opens nothing any more. */
 	let press = 0;
 
-	async function show(detail: EmbedFullscreenDispatchDetail): Promise<void> {
+	/** `inside`: pressed on the open page itself, a list of results. */
+	async function show(detail: EmbedFullscreenDispatchDetail, inside = false): Promise<void> {
 		const mine = ++press;
 		const counts = (): boolean => mine === press;
 		const embedId = String(detail.embedId ?? '').replace(/^embed:/, '');
@@ -89,11 +92,15 @@
 			const type = normalizeEmbedType(detail.embedType || embed?.type || '');
 			const key = resolveRegistryKey(type, content);
 			if (!key || !hasFullscreenComponent(key)) return showToast(S.noFullView);
+			const page = resultPage(key, content, detail.highlightQuoteText ?? '', home ?? '', document.documentElement.lang || undefined);
+			if (page) page.id = embedId;
 			talking = false;
+			if (inside && shown?.page?.list) list = shown;
+			else leave();
 			shown = {
 				embedId,
 				type,
-				page: resultPage(key, content, detail.highlightQuoteText ?? ''),
+				page,
 				load: () => loadFullscreenComponent(key),
 				props: { data: { decodedContent: content, attrs: detail.attrs, embedData: detail.embedData ?? embed ?? undefined }, ...(key === APP ? { chatId: detail.sourceChatId ?? chatId ?? thread.chat?.chat_id ?? undefined } : {}) }
 			};
@@ -106,13 +113,15 @@
 	$effect(() => {
 		if (!listening) return;
 		const onOpen = (e: Event): void => {
-			void show((e as CustomEvent<EmbedFullscreenDispatchDetail>).detail);
+			const inside = e.target instanceof Element && !!e.target.closest('[data-full-frame]');
+			void show((e as CustomEvent<EmbedFullscreenDispatchDetail>).detail, inside);
 		};
 		document.addEventListener('embedfullscreen', onOpen);
 		const stopPresses = watchPresses();
 		const stopTaps = watchResultTaps();
 		const open = (view: OpenView): void => {
 			press++;
+			leave();
 			talking = false;
 			shown = view;
 		};
@@ -134,7 +143,23 @@
 		return open?.kind === 'card' ? (words) => sendToCard(open.id, words) : undefined;
 	}
 
+	/** What was open is not needed any more. */
+	function leave(): void {
+		list?.page?.close?.();
+		shown?.page?.close?.();
+		list = null;
+	}
+
+	/** Out of a result opened from a list to that list, else out of the frame. */
+	function stepBack(): void {
+		if (!list) return done();
+		shown?.page?.close?.();
+		shown = list;
+		list = null;
+	}
+
 	function done(): void {
+		leave();
 		shown = null;
 		talking = false;
 		onClosed?.();
@@ -191,7 +216,7 @@
 	{#if talking && s.page && width < BOTH}
 		<TalkPin page={s.page} onShow={() => (talking = false)} onClose={done} />
 	{:else}
-	<FullFrame bind:this={frame} page={s.page} beside={talking} onTalk={talkable && (s.load || s.mention) ? talk : undefined} {title} {icon} {onReport} embedId={s.embedId} testId={s.testId ?? 'tl-embed-full'} onClose={done}>
+	<FullFrame bind:this={frame} page={s.page} beside={talking} onTalk={talkable && (s.load || s.mention) ? talk : undefined} {title} {icon} {onReport} embedId={s.embedId} testId={s.testId ?? 'tl-embed-full'} onClose={stepBack}>
 		{#if s.load}{#await s.load() then Full}
 			{#if Full}
 				<Full {...s.props} embedId={s.embedId || undefined} onClose={done} showChatButton={false} />

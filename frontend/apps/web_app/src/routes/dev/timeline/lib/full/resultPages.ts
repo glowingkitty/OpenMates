@@ -7,6 +7,7 @@
 import type { Component } from 'svelte';
 import { foundOf, type StepFound } from '../chat/stepFound';
 import { text, type Content } from '../pictures/results/fields';
+import { searchPage } from './foundPages.svelte';
 import { S } from './strings';
 import WebsiteText from './WebsiteText.svelte';
 
@@ -23,10 +24,12 @@ export interface ResultPage {
 	name?: string;
 	/** App whose name and symbol stand in the header. */
 	app: string;
-	/** Own picture, or the icon it falls back to. */
-	picture: Omit<StepFound, 'embedId' | 'type'>;
+	/** A list of results: no picture on top, and on a laptop the whole width. */
+	list?: boolean;
+	/** Own picture, or the icon it falls back to; a list shows it only where it stands small above the chat. */
+	readonly picture: Omit<StepFound, 'embedId' | 'type'>;
 	title: string;
-	source: string;
+	readonly source: string;
 	facts: [value: string, name: string][];
 	/** What the pen offers: the text marker and the colours, or only the colours. Left out when there is nothing to mark. */
 	pen?: 'text' | 'colours';
@@ -35,6 +38,10 @@ export interface ResultPage {
 	content: Content;
 	/** The words the answer refers to; marked in blue. */
 	used: string;
+	/** How far it was scrolled, for the way back to it. */
+	top?: number;
+	/** Ends what it is still reading. */
+	close?: () => void;
 }
 
 /** Only addresses of web pages become a button. */
@@ -61,9 +68,14 @@ function website(content: Content, used: string): ResultPage | null {
 	};
 }
 
-const PAGES: Record<string, (content: Content, used: string) => ResultPage | null> = {
-	'web-website': website
+const PAGES: Record<string, (content: Content, used: string, chatId: string, locale?: string) => ResultPage | null> = {
+	'web-website': website,
+	'app:web:search': (content, _used, chatId, locale) => searchPage(content, chatId, locale)
 };
 
-/** `key`: name of the embed in the app's registry. Null: the current app's view is shown. */
-export const resultPage = (key: string, content: Content, used = ''): ResultPage | null => PAGES[key]?.(content, used.trim()) ?? null;
+/**
+ * `key`: name of the embed in the app's registry; `chatId`: the chat the result was made in.
+ * Null: the current app's view is shown.
+ */
+export const resultPage = (key: string, content: Content, used = '', chatId = '', locale?: string): ResultPage | null =>
+	PAGES[key]?.(content, used.trim(), chatId, locale) ?? null;

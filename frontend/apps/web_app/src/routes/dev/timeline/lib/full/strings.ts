@@ -8,6 +8,7 @@ export const S = {
 	closeMenu: 'Close the menu',
 	report: 'Report a problem',
 	openWebsite: 'Open the website',
+	pagesFound: (n: number, by: string): string => `${n} ${n === 1 ? 'page' : 'pages'}${by ? `, found with ${by}` : ''}`,
 	openWikipedia: 'Open in Wikipedia',
 	signInFirst: 'Sign in first',
 	pen: 'Mark or draw',
