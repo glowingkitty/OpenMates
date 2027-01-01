@@ -1285,10 +1285,9 @@ class WebSocketService extends EventTarget {
     const message: WebSocketMessage = { type, payload };
     const voiceCallBootstrap = type === "voice_call_chat_prepare" && payload !== null && typeof payload === "object"
       && (payload as Record<string, unknown>).voice_call_bootstrap === true;
-    // Optional metadata contains the call transcript before client encryption.
-    // Admin/debug console forwarding must never retain that payload, nor the text of a timeline card.
-    const logMessage = voiceCallBootstrap || type === "timeline_card_get" || type.startsWith("task_update_job_") ? { type } : type.startsWith("voice_metadata_")
-      ? summarizeIncomingMessageForLogging(message) : message;
+    // A frame can hold a person's own words before they are encrypted. The console is collected and can be
+    // forwarded, so a line about a frame names its type and counts, never its payload.
+    const logMessage = summarizeIncomingMessageForLogging(message);
     if (!this.isConnected()) {
       if (type !== "ping") {
         console.warn(

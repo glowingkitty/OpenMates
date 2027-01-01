@@ -5782,10 +5782,10 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 2
+        passing: 3
         failing: 5
         not_run: 0
-        missing: 5
+        missing: 4
         counted: 12
       failing_tests:
       - frontend/apps/web_app/tests/chat-error-report-consent.spec.ts › shows notification and submits details only after
@@ -5808,8 +5808,8 @@ features:
       - backend/tests/test_report_issue_dictation_quota.py
       - frontend/packages/ui/src/services/__tests__/issueReportSubmission.test.ts
       - frontend/packages/ui/src/services/__tests__/logCollectorIssueReport.test.ts
-      - scripts/tests/test_claude_dispatch.py
-      unit_test_files: 5
+      - frontend/packages/ui/src/services/__tests__/websocketService.test.ts
+      unit_test_files: 6
     apple:
       status: partial
       source: tests
@@ -5882,7 +5882,7 @@ features:
       - backend/tests/test_apple_startup_timings.py
       - backend/tests/test_client_log_batch_limit.py
       - backend/tests/test_issue_report_archive.py
-      unit_test_files: 9
+      unit_test_files: 10
     sdk_npm:
       status: not_planned
       source: intent

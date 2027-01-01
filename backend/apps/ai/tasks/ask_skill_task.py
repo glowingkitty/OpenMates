@@ -6161,8 +6161,10 @@ def process_ai_skill_ask_task(
             request_data = AskSkillRequest(**request_data_dict)
             skill_config = AskSkillDefaultConfig(**skill_config_dict)
     except ValidationError as e:
-        logger.error(f"[Task ID: {task_id}] Validation error for input data: {e}", exc_info=True)
-        self.update_state(state='FAILURE', meta={'exc_type': 'ValidationError', 'exc_message': str(e.errors())})
+        # Without the rejected values: they can be words of the person's question.
+        problems = e.errors(include_input=False, include_context=False, include_url=False)
+        logger.error(f"[Task ID: {task_id}] Validation error for input data: {problems}")
+        self.update_state(state='FAILURE', meta={'exc_type': 'ValidationError', 'exc_message': str(problems)})
         notification_identity = _validation_failure_identity(request_data_dict, task_id)
         if notification_identity:
             notify_chat_failure_sync(

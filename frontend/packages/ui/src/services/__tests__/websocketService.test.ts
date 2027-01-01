@@ -732,3 +732,29 @@ describe("turn-owned errors", () => {
     expect(toast).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("webSocketService console lines about a sent frame", () => {
+  // contract-test: supporting surface=gui.web assertions=issue-reporting.logs.role-aware-forwarding
+  it("names the type of a sent message and never its words", async () => {
+    const lines: unknown[][] = [];
+    for (const level of ["debug", "info", "log", "warn", "error"] as const)
+      vi.spyOn(console, level).mockImplementation((...args: unknown[]) => void lines.push(args));
+    const service = webSocketService as unknown as { ws: unknown };
+    const before = service.ws;
+    const send = vi.fn();
+    service.ws = { readyState: WebSocket.OPEN, send };
+    try {
+      await webSocketService.sendMessage("chat_message_added", {
+        chat_id: "chat-1",
+        message: { content: "my very own words" },
+      });
+    } finally {
+      service.ws = before;
+    }
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0][0]).toContain("my very own words");
+    const said = JSON.stringify(lines);
+    expect(said).toContain("chat_message_added");
+    expect(said).not.toContain("my very own words");
+  });
+});
