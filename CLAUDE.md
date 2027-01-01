@@ -122,11 +122,15 @@ server from outside, use DNS subdomains + Caddy, and only after Marco approves.
    the old way (`ci_coordinator.py wait`, `sessions.py wait-deploy`). Never end a turn while your own job, deploy or
    script is still running unless a background waiter or a scheduled wake-up
    will re-invoke you; a Stop hook refuses the turn end when CI jobs of this
-   chat have no waiter. Waiting on another chat or an outside event: register
-   it (`python3 scripts/claude_chat_waiters.py add --on "<what>"`, the other side
-   runs `fire`); the chat lifecycle never stops a waiting chat as idle and reopens
-   it when the wait ends. A `SendMessage` to another chat waits in its mailbox
-   (shown at its next turn); start it with `URGENT:` only to wake it now.
+   chat have no waiter. Tasks are the normal way between chats: state, owner, blocker and result
+   (with commit) go into the Task, once, when they change; whoever needs them
+   waits on the Task (`python3 scripts/claude_chat_waiters.py add --task <Task
+   UUID>`) and is woken by itself when it is done. Only when there is no Task:
+   `add --on "<what>"`, the other side runs `fire`. The chat lifecycle never
+   stops a waiting chat as idle and reopens it when the wait ends.
+   `SendMessage` is only for a question the Task cannot answer or something
+   urgent (starts with `URGENT:`, wakes the other chat now; others wait in its
+   mailbox until its next turn): no results, thanks or progress.
    Report outcome, commit and verification.
 7. Root operations on the dev server: `scripts/agent_root.sh <verb>` (fixed
    allowlist: Caddy validate/reload/apply, start/status of named units,
