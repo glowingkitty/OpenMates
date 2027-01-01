@@ -10,32 +10,32 @@ const ROUTE: &str = "/internal/v1/orchestrator-questions";
 const AGREED: &str = "11111111-1111-4111-8111-111111111111";
 const OTHER: &str = "22222222-2222-4222-8222-222222222222";
 
-/// Creates the consent table where no migration has done so yet, with one row per account.
+/// Two accounts that exist only for this test; a stored decision belongs to a real account.
+const ACCOUNTS: &str = "(VALUES
+    ('route-yes', '33333333-3333-4333-8333-333333333331'::uuid, 'granted'),
+    ('route-no', '33333333-3333-4333-8333-333333333332'::uuid, 'declined')
+) AS decided (name, account, state)";
+
+/// Stores one decision per account, as migration 0116 keeps them.
 async fn store_decisions(parity: &Parity) {
     parity
         .exec(&format!(
-            "CREATE TABLE IF NOT EXISTS public.orchestrator_consents (
-                 id uuid PRIMARY KEY,
-                 hashed_user_id character varying(128) NOT NULL UNIQUE,
-                 orchestrator_chat_id uuid NOT NULL,
-                 state character varying(16) NOT NULL CHECK (state IN ('granted', 'declined')),
-                 decided_at bigint NOT NULL
-             );
-             GRANT SELECT ON TABLE public.orchestrator_consents TO om_data_items_read;
+            "INSERT INTO public.directus_users (id) SELECT account FROM {ACCOUNTS};
              INSERT INTO public.orchestrator_consents
-             SELECT gen_random_uuid(), encode(sha256(convert_to(name, 'UTF8')), 'hex'), '{AGREED}', state, 1
-             FROM (VALUES ('route-yes', 'granted'), ('route-no', 'declined')) AS decided (name, state)"
+                 (id, user_id, hashed_user_id, orchestrator_chat_id, state, decided_at)
+             SELECT gen_random_uuid(), account, encode(sha256(convert_to(name, 'UTF8')), 'hex'),
+                    '{AGREED}', state, 1
+             FROM {ACCOUNTS}"
         ))
         .await;
 }
 
+/// Removes the accounts; their decisions go with them.
 async fn delete_decisions(parity: &Parity) {
     parity
-        .exec(
-            "DELETE FROM public.orchestrator_consents WHERE hashed_user_id IN
-             (SELECT encode(sha256(convert_to(name, 'UTF8')), 'hex')
-              FROM (VALUES ('route-yes'), ('route-no')) AS decided (name))",
-        )
+        .exec(&format!(
+            "DELETE FROM public.directus_users WHERE id IN (SELECT account FROM {ACCOUNTS})"
+        ))
         .await;
 }
 
