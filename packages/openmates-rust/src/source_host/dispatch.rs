@@ -17,6 +17,7 @@
 //! - an invalid or mismatched bootstrap is dropped without any completion so
 //!   no plaintext diagnostic reaches the relay.
 
+use super::agents::{self, AgentHost, Reply, RunScope, SealedReply};
 use super::reads::{self, HostRoot};
 use super::worktrees::WorktreeArea;
 use super::writes::{self, Mutation, WriteRequest};
@@ -158,6 +159,8 @@ fn operation_name(operation: SourceHostOperation) -> &'static str {
         SourceHostOperation::GitCommit => git_ops::COMMIT_OPERATION,
         SourceHostOperation::GitLand => git_ops::LAND_OPERATION,
         SourceHostOperation::CreateSource => create_source::OPERATION,
+        SourceHostOperation::AgentCommand => agents::COMMAND_OPERATION,
+        SourceHostOperation::AgentEvents => agents::EVENTS_OPERATION,
     }
 }
 
@@ -173,6 +176,8 @@ pub(crate) enum Handled {
         /// The new folder to serve.
         source: HostedSource,
     },
+    /// An event read stays open; `AgentHost::drive` answers it.
+    Waiting,
     /// A routing discovery probe was answered.
     Discovery,
     /// The bootstrap was invalid; the request was dropped without completion.
@@ -189,6 +194,7 @@ pub(crate) async fn handle(
     host: &mut SourceHostSession,
     request: SourceHostRequest,
     sources: &[HostedSource],
+    agent_host: &mut AgentHost,
     cancel: &CancellationToken,
 ) -> Result<Handled> {
     let frame = request.provisional_envelope()?;
@@ -225,12 +231,17 @@ pub(crate) async fn handle(
         || !bootstrap["arguments"].is_object()
         || bootstrap["requester_handshake"].is_null()
         || (source.team_id.is_some()
-            && frame.routing_identity.as_ref().map(|r| r.context_type.as_str()) != Some("team"))
+            && frame
+                .routing_identity
+                .as_ref()
+                .map(|r| r.context_type.as_str())
+                != Some("team"))
     {
         host.abandon(request);
         return Ok(Handled::Dropped);
     }
-    let Ok(requester) = Handshake::from_json(bootstrap["requester_handshake"].to_string().as_bytes())
+    let Ok(requester) =
+        Handshake::from_json(bootstrap["requester_handshake"].to_string().as_bytes())
     else {
         host.abandon(request);
         return Ok(Handled::Dropped);
@@ -259,7 +270,7 @@ pub(crate) async fn handle(
             .map(|(crypto, answer)| (crypto, Some(answer))),
         None => state.finish(&requester).map(|crypto| (crypto, None)),
     };
-    let Ok((mut crypto, source_pq)) = finished else {
+    let Ok((crypto, source_pq)) = finished else {
         // A requester handshake or offer that fails authentication is a forged
         // or stale request: fail closed without diagnostics.
         host.abandon(request);
@@ -275,31 +286,57 @@ pub(crate) async fn handle(
         proposal_digest: frame.proposal_digest.clone(),
         source_session_id: frame.source_session_id.clone(),
     };
-    let mut created_source = None;
-    let outcome = execute(
-        client,
-        &source,
-        &context,
-        frame.operation,
-        &bootstrap,
-        &key,
-        &mut created_source,
-    )
-    .await;
-    let response = match outcome {
-        Ok(result) => reads::serialize_success(result),
-        Err(error) => json!({"ok": false, "error": error.code}).to_string(),
+    let mut reply = SealedReply {
+        crypto,
+        source_handshake: serde_json::to_value(source_handshake)?,
+        source_pq: source_pq.map(serde_json::to_value).transpose()?,
     };
+    let scope = RunScope {
+        project: context.project_id.clone(),
+        source: context.source_id.clone(),
+    };
+    let team = source.team_id.as_deref();
+    let mut created_source = None;
+    let outcome = match frame.operation {
+        SourceHostOperation::AgentEvents => {
+            match agent_host.events(team, &scope, &bootstrap["arguments"]) {
+                Reply::Now(outcome) => outcome,
+                Reply::Wait(deadline) => {
+                    let arguments = bootstrap["arguments"].clone();
+                    agent_host.hold(request, reply, scope, arguments, deadline);
+                    return Ok(Handled::Waiting);
+                }
+            }
+        }
+        SourceHostOperation::AgentCommand => {
+            // Only a start chooses the folder; a run keeps the one it has.
+            let start = bootstrap["arguments"]["action"] == "start";
+            let root = match agent_host.check(team) {
+                Ok(()) if start => request_root_blocking(&source, &context, true).await,
+                Ok(()) => Ok(source.root.clone()),
+                Err(error) => Err(error),
+            };
+            root.and_then(|root| agent_host.command(team, &scope, &root, &bootstrap["arguments"]))
+        }
+        _ => {
+            execute(
+                client,
+                &source,
+                &context,
+                frame.operation,
+                &bootstrap,
+                &key,
+                &mut created_source,
+            )
+            .await
+        }
+    };
+    let response = agents::response(outcome);
     let code = serde_json::from_str::<Value>(&response)
         .ok()
         .and_then(|v| v["error"].as_str().map(str::to_owned))
         .unwrap_or_else(|| "ok".to_owned());
-    let envelope = crypto.seal(response.as_bytes())?;
-    let mut payload = json!({"source_handshake": source_handshake, "envelope": envelope});
-    if let Some(answer) = source_pq {
-        payload["source_pq"] = serde_json::to_value(answer)?;
-    }
-    let payload = payload.to_string();
+    let payload = reply.payload(&response)?;
     host.complete(request, payload, cancel).await?;
     let summary = format!("{operation} {code}");
     Ok(match created_source {
@@ -333,9 +370,11 @@ async fn execute(
         SourceHostOperation::CreateFile | SourceHostOperation::UpdateFile => {
             write(client, source, context, operation, &args, key).await
         }
-        SourceHostOperation::CopyEntries | SourceHostOperation::MoveEntries => {
-            Err(HostError::failed("unsupported_operation"))
-        }
+        // Agent operations never reach this function (see `handle`).
+        SourceHostOperation::CopyEntries
+        | SourceHostOperation::MoveEntries
+        | SourceHostOperation::AgentCommand
+        | SourceHostOperation::AgentEvents => Err(HostError::failed("unsupported_operation")),
         SourceHostOperation::RunCommand => run_command(client, source, context, &args, key).await,
         SourceHostOperation::CreateSource => {
             create_source_op(client, source, context, &args, key, created_source).await
@@ -409,10 +448,16 @@ async fn require_read_and_search(client: &mut Client, source: &HostedSource) -> 
 }
 
 /// npm `verifyProjectIgnoredReadGrant` for the exact requested path.
-fn ignored_read_approved(key: &[u8; 32], bootstrap: &Value, context: &RequestContext, path: &str) -> bool {
+fn ignored_read_approved(
+    key: &[u8; 32],
+    bootstrap: &Value,
+    context: &RequestContext,
+    path: &str,
+) -> bool {
     let grant = &bootstrap["ignored_read_grant"];
     let scope = &bootstrap["ignored_read_context"];
-    let (Some(chat), Some(operation)) = (scope["chatId"].as_str(), scope["operationId"].as_str()) else {
+    let (Some(chat), Some(operation)) = (scope["chatId"].as_str(), scope["operationId"].as_str())
+    else {
         return false;
     };
     let expected = [
@@ -430,7 +475,8 @@ fn ignored_read_approved(key: &[u8; 32], bootstrap: &Value, context: &RequestCon
             && !p.starts_with('/')
             && !(p.as_bytes().get(1) == Some(&b':') && p.as_bytes()[0].is_ascii_alphabetic())
             && !p.chars().any(|c| (c as u32) < 32 || c as u32 == 127)
-            && p.split('/').all(|part| !part.is_empty() && part != "." && part != "..")
+            && p.split('/')
+                .all(|part| !part.is_empty() && part != "." && part != "..")
     };
     let ids_ok = expected[..5]
         .iter()
@@ -439,10 +485,11 @@ fn ignored_read_approved(key: &[u8; 32], bootstrap: &Value, context: &RequestCon
     let Some(expires) = grant["expiresAt"].as_u64() else {
         return false;
     };
-    let Some(signature) = grant["signature"]
-        .as_str()
-        .filter(|s| s.len() == 64 && s.bytes().all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c)))
-    else {
+    let Some(signature) = grant["signature"].as_str().filter(|s| {
+        s.len() == 64
+            && s.bytes()
+                .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+    }) else {
         return false;
     };
     if grant["version"] != 1
@@ -497,8 +544,12 @@ async fn write(
     if Some(chat_id) != context.chat_id.as_deref()
         || mutation.operation() != expected_op
         || Some(mutation.operation_id.as_str()) != context.operation_id.as_deref()
-        || Some(writes::digest(key, &context.project_id, chat_id, &mutation)?)
-            != context.proposal_digest
+        || Some(writes::digest(
+            key,
+            &context.project_id,
+            chat_id,
+            &mutation,
+        )?) != context.proposal_digest
     {
         return Err(denied());
     }
@@ -556,15 +607,21 @@ async fn run_command(
     let chat_id = args["chat_id"].as_str().ok_or_else(denied)?;
     if Some(chat_id) != context.chat_id.as_deref()
         || Some(proposal.operation_id.as_str()) != context.operation_id.as_deref()
-        || Some(commands::digest(key, &context.project_id, chat_id, &proposal)?)
-            != context.proposal_digest
+        || Some(commands::digest(
+            key,
+            &context.project_id,
+            chat_id,
+            &proposal,
+        )?) != context.proposal_digest
     {
         return Err(denied());
     }
     let sandbox = tokio::task::spawn_blocking(command_sandbox::detect)
         .await
         .map_err(|_| HostError::failed("Host operation was interrupted"))?
-        .map_err(|unavailable| HostError::new(unavailable.code(), "No command sandbox tier is available"))?;
+        .map_err(|unavailable| {
+            HostError::new(unavailable.code(), "No command sandbox tier is available")
+        })?;
     let route = source_route(
         source,
         &format!(
@@ -586,7 +643,10 @@ async fn run_command(
     } else {
         Some(super::writes_journal::source_lock_exclusive().await?)
     };
-    blocking(root, move |root| commands::run(&root, &proposal, &sandbox, worktree)).await
+    blocking(root, move |root| {
+        commands::run(&root, &proposal, &sandbox, worktree)
+    })
+    .await
 }
 
 /// `git_status`: a read of the chat worktree; a chat without one answers
@@ -634,7 +694,11 @@ async fn git_write(
     let lookup_source = source.clone();
     let workspace = context.workspace_chat_id.clone();
     let (_, worktree) = tokio::task::spawn_blocking(move || {
-        git_ops::existing_worktree(&lookup_source, workspace.as_deref(), crate::client::now_ms())
+        git_ops::existing_worktree(
+            &lookup_source,
+            workspace.as_deref(),
+            crate::client::now_ms(),
+        )
     })
     .await
     .map_err(|_| HostError::failed("Host operation was interrupted"))??;
@@ -680,8 +744,12 @@ async fn create_source_op(
     let chat_id = args["chat_id"].as_str().ok_or_else(denied)?;
     if Some(chat_id) != context.chat_id.as_deref()
         || Some(proposal.operation_id.as_str()) != context.operation_id.as_deref()
-        || Some(create_source::digest(key, &context.project_id, chat_id, &proposal)?)
-            != context.proposal_digest
+        || Some(create_source::digest(
+            key,
+            &context.project_id,
+            chat_id,
+            &proposal,
+        )?) != context.proposal_digest
     {
         return Err(denied());
     }
@@ -689,9 +757,11 @@ async fn create_source_op(
     let name = proposal.project_name.clone();
     let plan = tokio::task::spawn_blocking(move || {
         let folder = create_source::configured_folder(&state_dir)?;
-        let home = std::env::var_os("HOME").map(std::path::PathBuf::from).ok_or_else(|| {
-            HostError::new("identity_missing", "The home directory is unavailable")
-        })?;
+        let home = std::env::var_os("HOME")
+            .map(std::path::PathBuf::from)
+            .ok_or_else(|| {
+                HostError::new("identity_missing", "The home directory is unavailable")
+            })?;
         create_source::preflight(&folder, &name, &home)
     })
     .await

@@ -42,6 +42,12 @@ pub enum SourceHostOperation {
     /// folder (write class: chat/operation/digest like a write; claimed only
     /// where the host configured that folder).
     CreateSource,
+    /// Start, continue, answer or stop a run of an agent program installed on
+    /// the host computer (needs `agent` and an explicit user action).
+    AgentCommand,
+    /// Read the events of such a run from a position; may stay open for some
+    /// seconds (needs `agent` and an explicit user action).
+    AgentEvents,
 }
 impl SourceHostOperation {
     fn capability(self) -> ProjectSourceCapability {
@@ -55,6 +61,7 @@ impl SourceHostOperation {
             | Self::GitLand => ProjectSourceCapability::WriteRequest,
             Self::CreateSource => ProjectSourceCapability::CreateSource,
             Self::RunCommand => ProjectSourceCapability::RunCommand,
+            Self::AgentCommand | Self::AgentEvents => ProjectSourceCapability::Agent,
             _ => ProjectSourceCapability::Read,
         }
     }
@@ -238,7 +245,10 @@ impl SourceHostHandshake {
         self,
         remote: &crate::remote_access_crypto::Handshake,
         offer: &crate::remote_access_crypto::PqOffer,
-    ) -> Result<(SourceHostRemoteCrypto, crate::remote_access_crypto::PqAnswer)> {
+    ) -> Result<(
+        SourceHostRemoteCrypto,
+        crate::remote_access_crypto::PqAnswer,
+    )> {
         self.fence.check()?;
         let (state, answer) = self.state.finish_hybrid(remote, offer)?;
         self.fence.check()?;
@@ -364,7 +374,13 @@ impl Client {
             self.native_master_key()?,
             &[],
         )?;
-        self.prepare_source_host_registration(bindings, options, cancel, team_id, Some(encrypted_name))
+        self.prepare_source_host_registration(
+            bindings,
+            options,
+            cancel,
+            team_id,
+            Some(encrypted_name),
+        )
     }
 
     fn prepare_source_host_registration(
@@ -472,7 +488,11 @@ impl Client {
             bindings.push(binding);
         }
         self.prepare_source_host_registration(
-            bindings, options, cancel, host.team_id.clone(), host.encrypted_machine_name.clone(),
+            bindings,
+            options,
+            cancel,
+            host.team_id.clone(),
+            host.encrypted_machine_name.clone(),
         )
     }
     /// Apply a detached Expired failure only to this exact original Client epoch.
@@ -573,8 +593,11 @@ impl SourceHostStart {
             &self.lifetime,
             &self.authority.cancel,
             &self.lifetime,
-            self.bindings.iter().filter_map(|b| b.expires_at)
-                .chain(self.credential_expires_at).min(),
+            self.bindings
+                .iter()
+                .filter_map(|b| b.expires_at)
+                .chain(self.credential_expires_at)
+                .min(),
             None,
             transport::connect_source_host_socket(self.socket),
         )
@@ -653,10 +676,7 @@ impl SourceHostSession {
         v
     }
     fn check(&self) -> Result<()> {
-        if self.terminal
-            || self.lifetime.is_cancelled()
-            || self.authority.cancel.is_cancelled()
-        {
+        if self.terminal || self.lifetime.is_cancelled() || self.authority.cancel.is_cancelled() {
             return Err(Error::Cancelled);
         }
         if self
@@ -723,7 +743,10 @@ impl SourceHostSession {
         }
         if matches!(
             frame.operation,
-            SourceHostOperation::CopyEntries | SourceHostOperation::MoveEntries
+            SourceHostOperation::CopyEntries
+                | SourceHostOperation::MoveEntries
+                | SourceHostOperation::AgentCommand
+                | SourceHostOperation::AgentEvents
         ) && frame.user_initiated != Some(true)
         {
             return Err(Error::Forbidden);
@@ -773,6 +796,11 @@ impl SourceHostSession {
     pub(crate) fn take_job_frames(&mut self) -> Vec<(String, Value)> {
         self.job_frames.drain(..).collect()
     }
+    /// Whether a request still belongs to this live registration.
+    pub(crate) fn holds(&self, request: &SourceHostRequest) -> bool {
+        Arc::ptr_eq(&request.identity, &self.identity)
+            && self.pending.contains_key(&request.frame.request_id)
+    }
     /// Source session id of this registration (stable across reconnects).
     pub(crate) fn source_session_id(&self) -> &str {
         &self.options.source_session_id
@@ -800,9 +828,17 @@ impl SourceHostSession {
         let owner = self.authority.cancel.clone();
         let expires_at = self.bindings.iter().filter_map(|b| b.expires_at).min();
         let lease = self.lease;
-        let result = bounded_host_io(ACK_TIMEOUT, &CancellationToken::new(), &owner, &lifetime, expires_at, lease, async {
-            transport::send(self.socket.as_mut().ok_or(Error::Offline)?, kind, payload).await
-        })
+        let result = bounded_host_io(
+            ACK_TIMEOUT,
+            &CancellationToken::new(),
+            &owner,
+            &lifetime,
+            expires_at,
+            lease,
+            async {
+                transport::send(self.socket.as_mut().ok_or(Error::Offline)?, kind, payload).await
+            },
+        )
         .await;
         if result.is_err() {
             self.close();
@@ -866,9 +902,7 @@ impl SourceHostSession {
                     return Err(error);
                 }
             }
-            Ok(Some((kind, value)))
-                if is_job_frame(&kind) =>
-            {
+            Ok(Some((kind, value))) if is_job_frame(&kind) => {
                 if let Err(error) = self.stash_job_frame(kind, value) {
                     self.close();
                     return Err(error);

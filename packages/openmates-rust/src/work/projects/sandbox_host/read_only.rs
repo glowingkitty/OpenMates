@@ -137,6 +137,7 @@ impl CommandView {
             cwd: self.root.join(&self.scope),
             root_read_only: true,
             git: GitAccess::default(),
+            keep: Default::default(),
             masked: Vec::new(),
             system,
             scratch: PathBuf::new(),

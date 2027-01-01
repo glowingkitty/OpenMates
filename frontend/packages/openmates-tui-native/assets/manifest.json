@@ -9,7 +9,7 @@
     {
       "path": "assets/cli-command-catalog.json",
       "source": "config/cli-command-catalog.json",
-      "sha256": "a7a238a0f83c6b7c2459b10d96dec7e71d4e109d13e5c76f1cd84fa973c70a78"
+      "sha256": "6d1bdadb6f380d6cc6c02eb57060b17cb272f3c03865deea05d41af20fce3ac6"
     },
     {
       "path": "assets/data-layer-areas.json",

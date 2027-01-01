@@ -20,6 +20,10 @@ from backend.apps.ai.processing.workspace_ask_planner import WorkspaceAskPlannin
 from backend.core.api.app.models.user import User
 from backend.core.api.app.routes.auth_routes.auth_dependencies import get_current_user, get_current_user_or_api_key
 from backend.core.api.app.services.feature_availability_guards import ensure_projects_enabled
+from backend.core.api.app.services.feature_availability_service import (
+    PLATFORM_FEATURES,
+    FeatureAvailabilityService,
+)
 from backend.core.api.app.services.data_layer_client import create_client
 from backend.core.api.app.services.directus import DirectusService
 from backend.core.api.app.services.directus.project_methods import ProjectMoveError
@@ -35,6 +39,8 @@ from backend.core.api.app.services.project_remote_access_service import (
     SINGLE_USE_OPERATIONS,
     WRITE_OPERATIONS,
     USER_FILE_OPERATIONS,
+    AGENT_CAPABILITY,
+    AGENT_OPERATIONS,
 )
 from backend.core.api.app.services.project_write_authorization_service import (
     ProjectWriteAuthorizationError,
@@ -61,6 +67,7 @@ router = APIRouter(prefix="/v1/projects", tags=["Projects"], dependencies=[Depen
 PROJECT_SOURCE_ID_MAX_LENGTH = 128
 PROJECT_SOURCE_CIPHERTEXT_MAX_LENGTH = 128_000
 PROJECT_SOURCE_CAPABILITIES_MAX_COUNT = 8
+LOCAL_AGENTS_FEATURE = "platform:local-agents"
 TEAM_READ_ROLES = {"owner", "admin", "member", "viewer"}
 TEAM_MUTATE_ROLES = {"owner", "admin", "member"}
 TEAM_ADMIN_ROLES = {"owner", "admin"}
@@ -398,7 +405,7 @@ class ProjectSourceCreateRequest(BaseModel):
     ]
     encrypted_display_name: str = Field(max_length=PROJECT_SOURCE_CIPHERTEXT_MAX_LENGTH)
     encrypted_metadata: str = Field(max_length=PROJECT_SOURCE_CIPHERTEXT_MAX_LENGTH)
-    capabilities: List[Literal["read", "search", "import", "write_request", "run_command"]] = Field(
+    capabilities: List[Literal["read", "search", "import", "write_request", "run_command", "agent"]] = Field(
         default_factory=list,
         max_length=PROJECT_SOURCE_CAPABILITIES_MAX_COUNT,
     )
@@ -439,7 +446,7 @@ class ProjectSourceCreationCompleteRequest(BaseModel):
 
 
 class ProjectSourceCapabilitiesUpdateRequest(BaseModel):
-    capabilities: List[Literal["read", "search", "import", "write_request", "run_command"]] = Field(
+    capabilities: List[Literal["read", "search", "import", "write_request", "run_command", "agent"]] = Field(
         min_length=1,
         max_length=PROJECT_SOURCE_CAPABILITIES_MAX_COUNT,
     )
@@ -457,7 +464,7 @@ class ProjectRemoteAccessRequestCreate(BaseModel):
 
     request_id: str = Field(min_length=1, max_length=128)
     requesting_client_id: str = Field(min_length=1, max_length=128)
-    operation: Literal["list", "search", "read_text", "read_image_chunk", "read_file_chunk", "create_file", "update_file", "run_command", "git_status", "git_commit", "git_land", "create_source", "copy_entries", "move_entries"]
+    operation: Literal["list", "search", "read_text", "read_image_chunk", "read_file_chunk", "create_file", "update_file", "run_command", "git_status", "git_commit", "git_land", "create_source", "copy_entries", "move_entries", "agent_command", "agent_events"]
     key_epoch: int = Field(ge=1)
     encrypted_envelope: str = Field(min_length=1, max_length=350_000)
     chat_id: str | None = Field(default=None, min_length=1, max_length=128)
@@ -471,6 +478,8 @@ class ProjectRemoteAccessRequestCreate(BaseModel):
             raise ValueError("Project writes require an originating chat and committed proposal")
         if self.operation in USER_FILE_OPERATIONS and (not self.user_initiated or self.chat_id or self.operation_id or self.proposal_digest):
             raise ValueError("File transfers require an explicit user action without chat-write context")
+        if self.operation in AGENT_OPERATIONS and (not self.user_initiated or self.operation_id or self.proposal_digest):
+            raise ValueError("Agent operations require an explicit user action without write context")
         return self
 
 
@@ -1124,6 +1133,17 @@ async def list_project_sources(
     return {"sources": live_sources}
 
 
+def _require_local_agents(request: Request, team_id: str | None) -> None:
+    """Agents on the user's own computer: behind a switch, personal Projects only."""
+
+    config_manager = getattr(request.app.state, "config_manager", None)
+    config = config_manager.get_backend_config() if config_manager else {}
+    if not FeatureAvailabilityService(PLATFORM_FEATURES, config).is_enabled(LOCAL_AGENTS_FEATURE):
+        raise HTTPException(status_code=403, detail="LOCAL_AGENTS_DISABLED")
+    if team_id:
+        raise HTTPException(status_code=403, detail="LOCAL_AGENTS_PERSONAL_ONLY")
+
+
 @router.post("/{project_id}/sources")
 @limiter.limit("30/minute")
 async def create_project_source(
@@ -1134,6 +1154,8 @@ async def create_project_source(
     current_user: User = Depends(get_current_user),
     directus_service: DirectusService = Depends(get_directus_service),
 ) -> Dict[str, Any]:
+    if AGENT_CAPABILITY in body.capabilities:
+        _require_local_agents(request, team_id)
     await _require_project_role(directus_service, team_id, current_user.id, TEAM_MUTATE_ROLES)
     project = await directus_service.project.get_project(project_id, current_user.id, team_id=team_id)
     if not project:
@@ -1222,7 +1244,8 @@ async def update_project_source_capabilities(
     current_user: User = Depends(get_current_user),
     directus_service: DirectusService = Depends(get_directus_service),
 ) -> Dict[str, Any]:
-    del request
+    if AGENT_CAPABILITY in body.capabilities:
+        _require_local_agents(request, team_id)
     membership = await _require_project_role(
         directus_service, team_id, current_user.id, TEAM_MUTATE_ROLES
     )
@@ -1271,6 +1294,8 @@ async def create_project_remote_access_request(
 ) -> Dict[str, Any]:
     """Create an opaque request on the first-party encrypted bridge."""
 
+    if body.operation in AGENT_OPERATIONS:
+        _require_local_agents(request, team_id)
     await _require_project_role(
         directus_service, team_id, current_user.id,
         TEAM_MUTATE_ROLES if body.operation in WRITE_OPERATIONS | USER_FILE_OPERATIONS else TEAM_READ_ROLES,

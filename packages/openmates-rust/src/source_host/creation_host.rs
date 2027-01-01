@@ -61,6 +61,10 @@ pub(crate) struct HostState {
     pub(crate) rebind_needed: bool,
     /// The run's `publish_landed` setting, copied to every hosted source.
     pub(crate) publish_landed: bool,
+    /// Personal sources registered with the `agent` capability at start
+    /// (`--enable-agents`). A folder created later offers agents after the next
+    /// start, because its source is registered without them.
+    pub(crate) agent_sources: BTreeSet<String>,
 }
 
 impl HostState {
@@ -71,6 +75,12 @@ impl HostState {
             placeholders: BTreeSet::new(),
             rebind_needed: false,
             publish_landed: run.publish_landed,
+            agent_sources: run
+                .sources
+                .iter()
+                .filter(|source| run.enable_agents && source.team_id.is_none())
+                .map(|source| source.source_id.clone())
+                .collect(),
         }
     }
 
@@ -78,6 +88,8 @@ impl HostState {
     pub(crate) fn adapter(&self, source_id: &str) -> Arc<dyn SourceHostAdapter> {
         if self.placeholders.contains(source_id) {
             Arc::new(CreationAdapter)
+        } else if self.agent_sources.contains(source_id) {
+            Arc::new(super::agents::AgentSourceAdapter)
         } else {
             Arc::new(super::dispatch::FilesystemSourceAdapter)
         }
@@ -226,7 +238,9 @@ pub(crate) async fn discover(
     let stored = load_remote_sources(&run.state_dir)
         .map_err(|_| Error::Invalid("remote_sources_invalid"))?;
     let (pending, visible) = {
-        let mut projects = client.projects().with_filters(creation_scope(run.team_id.as_deref()));
+        let mut projects = client
+            .projects()
+            .with_filters(creation_scope(run.team_id.as_deref()));
         let pending = projects.pending_source_creations().await?;
         if pending.is_empty() {
             return Ok(found);
@@ -269,7 +283,15 @@ pub(crate) async fn discover(
                 project_id,
                 source_id,
                 root,
-            } => match complete_backend(client, &project_id, &source_id, &root, run.team_id.as_deref()).await {
+            } => match complete_backend(
+                client,
+                &project_id,
+                &source_id,
+                &root,
+                run.team_id.as_deref(),
+            )
+            .await
+            {
                 Ok(()) => {
                     state.sources.push(SourceHostRunSource {
                         project_id,
@@ -313,7 +335,10 @@ async fn complete_backend(
     let mut metadata = serde_json::Map::new();
     metadata.insert("root".into(), json!(root_text));
     metadata.insert("binding_root".into(), json!(root_text));
-    metadata.insert("creation_machine_name".into(), json!(super::runner::local_machine_name()));
+    metadata.insert(
+        "creation_machine_name".into(),
+        json!(super::runner::local_machine_name()),
+    );
     let completion = ProjectSourceCompletion {
         source_type: ProjectSourceType::LocalGitRepository,
         display_name: folder_label(root)?,

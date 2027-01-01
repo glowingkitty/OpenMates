@@ -60,6 +60,7 @@ class ConfigManager:
             if self._backend_config is None: # Handle empty YAML file
                 self._backend_config = {}
             self._backend_config = self._migrate_legacy_feature_config(self._backend_config)
+            self._enable_features_from_environment(self._backend_config)
             logger.info(f"Successfully loaded backend configuration from {BACKEND_CONFIG_FILE}")
         except yaml.YAMLError as e:
             logger.error(f"Error parsing backend configuration file {BACKEND_CONFIG_FILE}: {e}")
@@ -68,6 +69,20 @@ class ConfigManager:
             logger.error(f"Error reading backend configuration file {BACKEND_CONFIG_FILE}: {e}")
             self._backend_config = {} # Default to empty on error
 
+
+    @staticmethod
+    def _enable_features_from_environment(config: Dict[str, Any]) -> None:
+        """Switch on features an operator names in OPENMATES_ENABLED_FEATURES.
+
+        For features that ship off everywhere (isolated test stacks, a private
+        trial) without changing the shared configuration files.
+        """
+        names = [name.strip() for name in os.getenv("OPENMATES_ENABLED_FEATURES", "").split(",") if name.strip()]
+        if not names:
+            return
+        overrides = dict(config.get("feature_overrides") or {})
+        overrides["enabled"] = [*(overrides.get("enabled") or []), *names]
+        config["feature_overrides"] = overrides
 
     def _merge_provider_config(self, config_data: Dict[str, Any], source_name: str) -> None:
         """Merge a provider config into the loaded provider map."""

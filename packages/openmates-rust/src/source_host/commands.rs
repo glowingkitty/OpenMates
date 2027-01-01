@@ -213,8 +213,28 @@ pub(crate) fn digest(
         .collect())
 }
 
-/// Removes the per-run Seatbelt scratch directory.
-struct Scratch(Option<PathBuf>);
+/// Per-run Seatbelt scratch directory, removed on drop.
+pub(crate) struct Scratch(Option<PathBuf>);
+
+impl Scratch {
+    /// A new private directory with `home` and `tmp`.
+    ///
+    /// # Errors
+    /// `launch_failed` when it cannot be created.
+    pub(crate) fn new() -> HostResult<Self> {
+        scratch_directory().map(|path| Self(Some(path)))
+    }
+
+    /// No directory: bubblewrap has its own temporary file system.
+    pub(crate) fn none() -> Self {
+        Self(None)
+    }
+
+    /// The directory, if there is one.
+    pub(crate) fn path(&self) -> Option<&Path> {
+        self.0.as_deref()
+    }
+}
 
 impl Drop for Scratch {
     fn drop(&mut self) {
@@ -319,11 +339,11 @@ pub(crate) fn run(
         return Err(HostError::invalid_path("Command cwd is not a directory"));
     }
     let seatbelt = sandbox.tier == SandboxTier::Seatbelt;
-    let scratch = Scratch(if seatbelt {
-        Some(scratch_directory()?)
+    let scratch = if seatbelt {
+        Scratch::new()?
     } else {
-        None
-    });
+        Scratch::none()
+    };
     let plan = plan(
         host,
         PlanInputs {

@@ -992,6 +992,44 @@ project_machine_creation:
   when: She confirms creating a Project "Recipe Manager" on her laptop.
   then: The laptop refuses with target_exists, the existing folder is unchanged, and Alice can retry with another name
     or remove the pending request.
+project_local_agents:
+- id: agent-writes-after-yes
+  assertion_ids:
+  - projects.local-agents.events
+  - projects.local-agents.approval
+  - projects.local-agents.folder
+  - projects.local-agents.sign-in
+  given: Alice signed in to Claude Code on her laptop and runs remote access with --enable-agents for her Project "Garden
+    planner".
+  when: She asks it from her phone to add a watering plan.
+  then: She sees the answer arrive and a question to write watering.md. Nothing is written until she allows it, then the
+    file is in the folder. A wish to write outside the folder or to .env is refused without asking her.
+- id: agent-continues-and-stops
+  assertion_ids:
+  - projects.local-agents.resume
+  - projects.local-agents.events
+  given: The run has ended its first turn and its program was closed after ten quiet minutes.
+  when: Alice sends another message and then stops it.
+  then: The same session goes on with the earlier messages, the turn ends as stopped, and the next message works again.
+- id: agent-runs-command-after-yes
+  assertion_ids:
+  - projects.local-agents.commands
+  - projects.local-agents.model
+  - projects.local-agents.picture
+  given: Alice asks Claude Code on her laptop to build a small to-do app with tests. Her laptop has a working sandbox.
+  when: The agent wants to run "node --test".
+  then: She sees exactly this command and allows it. The tests run inside the folder without network, .env reads as empty,
+    and the result goes back to the agent. On a computer without a sandbox no command is offered, and the agent says so.
+    The run names the model that Claude Code reports. The data it wrote for the chat's picture is not part of the shown
+    text.
+- id: agent-clear-states
+  assertion_ids:
+  - projects.local-agents.limits
+  - projects.local-agents.switch
+  - projects.local-agents.personal-only
+  given: Alice's Codex plan has reached its limit. Bob is in a Team with Alice.
+  when: Alice sends a message to Codex, closes her laptop and tries again, and Bob tries to start an agent in the Team Project.
+  then: Alice sees that her own limit is reached, then that the computer is offline. Bob is refused and no program starts.
 project_chat_worktrees:
 - id: two-chats-one-repository
   assertion_ids:

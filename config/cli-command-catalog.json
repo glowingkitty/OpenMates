@@ -20743,6 +20743,58 @@
           "symbol": "choose_during_install"
         }
       ]
+    },
+    {
+      "long": "agent",
+      "arity": "value",
+      "repeatable": false,
+      "sensitive": false,
+      "sources": [
+        {
+          "path": "frontend/packages/openmates-tui-native/src/cli/projects/local_agents.rs",
+          "line": 1,
+          "symbol": "projects::local_agents"
+        }
+      ]
+    },
+    {
+      "long": "allow",
+      "arity": "switch",
+      "repeatable": false,
+      "sensitive": false,
+      "sources": [
+        {
+          "path": "frontend/packages/openmates-tui-native/src/cli/projects/local_agents.rs",
+          "line": 1,
+          "symbol": "projects::local_agents"
+        }
+      ]
+    },
+    {
+      "long": "decline",
+      "arity": "switch",
+      "repeatable": false,
+      "sensitive": false,
+      "sources": [
+        {
+          "path": "frontend/packages/openmates-tui-native/src/cli/projects/local_agents.rs",
+          "line": 1,
+          "symbol": "projects::local_agents"
+        }
+      ]
+    },
+    {
+      "long": "enable-agents",
+      "arity": "switch",
+      "repeatable": false,
+      "sensitive": false,
+      "sources": [
+        {
+          "path": "frontend/packages/openmates-tui-native/src/cli/remote_access.rs",
+          "line": 1,
+          "symbol": "remote_access"
+        }
+      ]
     }
   ],
   "commands": [
@@ -53184,7 +53236,7 @@
       "summary": "remote-access",
       "usages": [
         "remote-access [--path <folder>] [--enable-commands]",
-        "remote-access [--path <folder>]... [--project <slug|id|new>] [--write-policy apply_and_show|always_ask] [--task-cache <folder>] [--enable-commands] [--publish-landed] [--json]",
+        "remote-access [--path <folder>]... [--project <slug|id|new>] [--write-policy apply_and_show|always_ask] [--task-cache <folder>] [--enable-commands] [--publish-landed] [--enable-agents] [--json]",
         "remote-access --creation-only [--personal|--team <id>] [--json]",
         "remote-access"
       ],
@@ -53193,6 +53245,7 @@
         "api-key",
         "api-url",
         "creation-only",
+        "enable-agents",
         "enable-commands",
         "help",
         "json",
@@ -67305,6 +67358,266 @@
     {
       "path": [
         "projects",
+        "agent",
+        "start"
+      ],
+      "summary": "projects agent start",
+      "usages": [
+        "projects agent start <project> --agent claude|codex --message <text> [--chat <chat-id>] [--source <source-id>] [--personal] [--json]"
+      ],
+      "positionals": [
+        {
+          "name": "project",
+          "required": true,
+          "variadic": false,
+          "at": 3,
+          "synopsis": "<project>"
+        }
+      ],
+      "flags": [
+        "agent",
+        "api-url",
+        "chat",
+        "help",
+        "json",
+        "message",
+        "personal",
+        "profile",
+        "source"
+      ],
+      "source_locations": [
+        {
+          "path": "frontend/packages/openmates-tui-native/src/cli/projects/local_agents.rs",
+          "line": 1,
+          "symbol": "projects::local_agents"
+        }
+      ],
+      "implementation": {
+        "parser": "native_clap",
+        "handler": "sdk.projects.agent_command",
+        "status": "partial",
+        "module": "frontend/packages/openmates-tui-native/src/cli/projects/local_agents.rs"
+      },
+      "gaps": [
+        "Rust-first native command (no npm CLI counterpart); macOS not verified."
+      ],
+      "platforms": {
+        "linux": "not_verified",
+        "macos": "not_verified",
+        "windows": "not_verified"
+      }
+    },
+    {
+      "path": [
+        "projects",
+        "agent",
+        "send"
+      ],
+      "summary": "projects agent send",
+      "usages": [
+        "projects agent send <project> --run <run-id> --message <text> [--after <n>] [--source <source-id>] [--personal] [--json]"
+      ],
+      "positionals": [
+        {
+          "name": "project",
+          "required": true,
+          "variadic": false,
+          "at": 3,
+          "synopsis": "<project>"
+        }
+      ],
+      "flags": [
+        "after",
+        "api-url",
+        "help",
+        "json",
+        "message",
+        "personal",
+        "profile",
+        "run",
+        "source"
+      ],
+      "source_locations": [
+        {
+          "path": "frontend/packages/openmates-tui-native/src/cli/projects/local_agents.rs",
+          "line": 1,
+          "symbol": "projects::local_agents"
+        }
+      ],
+      "implementation": {
+        "parser": "native_clap",
+        "handler": "sdk.projects.agent_command",
+        "status": "partial",
+        "module": "frontend/packages/openmates-tui-native/src/cli/projects/local_agents.rs"
+      },
+      "gaps": [
+        "Rust-first native command (no npm CLI counterpart); macOS not verified."
+      ],
+      "platforms": {
+        "linux": "not_verified",
+        "macos": "not_verified",
+        "windows": "not_verified"
+      }
+    },
+    {
+      "path": [
+        "projects",
+        "agent",
+        "answer"
+      ],
+      "summary": "projects agent answer",
+      "usages": [
+        "projects agent answer <project> --run <run-id> --question <id> --allow|--decline [--after <n>] [--source <source-id>] [--personal] [--json]"
+      ],
+      "positionals": [
+        {
+          "name": "project",
+          "required": true,
+          "variadic": false,
+          "at": 3,
+          "synopsis": "<project>"
+        }
+      ],
+      "flags": [
+        "after",
+        "allow",
+        "api-url",
+        "decline",
+        "help",
+        "json",
+        "personal",
+        "profile",
+        "question",
+        "run",
+        "source"
+      ],
+      "source_locations": [
+        {
+          "path": "frontend/packages/openmates-tui-native/src/cli/projects/local_agents.rs",
+          "line": 1,
+          "symbol": "projects::local_agents"
+        }
+      ],
+      "implementation": {
+        "parser": "native_clap",
+        "handler": "sdk.projects.agent_command",
+        "status": "partial",
+        "module": "frontend/packages/openmates-tui-native/src/cli/projects/local_agents.rs"
+      },
+      "gaps": [
+        "Rust-first native command (no npm CLI counterpart); macOS not verified."
+      ],
+      "platforms": {
+        "linux": "not_verified",
+        "macos": "not_verified",
+        "windows": "not_verified"
+      }
+    },
+    {
+      "path": [
+        "projects",
+        "agent",
+        "stop"
+      ],
+      "summary": "projects agent stop",
+      "usages": [
+        "projects agent stop <project> --run <run-id> [--after <n>] [--source <source-id>] [--personal] [--json]"
+      ],
+      "positionals": [
+        {
+          "name": "project",
+          "required": true,
+          "variadic": false,
+          "at": 3,
+          "synopsis": "<project>"
+        }
+      ],
+      "flags": [
+        "after",
+        "api-url",
+        "help",
+        "json",
+        "personal",
+        "profile",
+        "run",
+        "source"
+      ],
+      "source_locations": [
+        {
+          "path": "frontend/packages/openmates-tui-native/src/cli/projects/local_agents.rs",
+          "line": 1,
+          "symbol": "projects::local_agents"
+        }
+      ],
+      "implementation": {
+        "parser": "native_clap",
+        "handler": "sdk.projects.agent_command",
+        "status": "partial",
+        "module": "frontend/packages/openmates-tui-native/src/cli/projects/local_agents.rs"
+      },
+      "gaps": [
+        "Rust-first native command (no npm CLI counterpart); macOS not verified."
+      ],
+      "platforms": {
+        "linux": "not_verified",
+        "macos": "not_verified",
+        "windows": "not_verified"
+      }
+    },
+    {
+      "path": [
+        "projects",
+        "agent",
+        "watch"
+      ],
+      "summary": "projects agent watch",
+      "usages": [
+        "projects agent watch <project> --run <run-id> [--after <n>] [--source <source-id>] [--personal] [--json]"
+      ],
+      "positionals": [
+        {
+          "name": "project",
+          "required": true,
+          "variadic": false,
+          "at": 3,
+          "synopsis": "<project>"
+        }
+      ],
+      "flags": [
+        "after",
+        "api-url",
+        "help",
+        "json",
+        "personal",
+        "profile",
+        "run",
+        "source"
+      ],
+      "source_locations": [
+        {
+          "path": "frontend/packages/openmates-tui-native/src/cli/projects/local_agents.rs",
+          "line": 1,
+          "symbol": "projects::local_agents"
+        }
+      ],
+      "implementation": {
+        "parser": "native_clap",
+        "handler": "sdk.projects.agent_events",
+        "status": "partial",
+        "module": "frontend/packages/openmates-tui-native/src/cli/projects/local_agents.rs"
+      },
+      "gaps": [
+        "Rust-first native command (no npm CLI counterpart); macOS not verified."
+      ],
+      "platforms": {
+        "linux": "not_verified",
+        "macos": "not_verified",
+        "windows": "not_verified"
+      }
+    },
+    {
+      "path": [
+        "projects",
         "remote",
         "run"
       ],
@@ -68693,9 +69006,9 @@
     "Remote command protection is Linux-specific; unsupported hosts must fail closed."
   ],
   "coverage": {
-    "command_patterns": 795,
-    "flags": 709,
-    "native_handlers_partial": 790,
+    "command_patterns": 800,
+    "flags": 713,
+    "native_handlers_partial": 795,
     "unsupported": 5,
     "feature_complete": false
   },

@@ -15,6 +15,8 @@ Layout of the assembled package (outside the workspace, its own `[workspace]`):
               the former CLI-library modules itself, names the SDK
               `openmates_sdk` (extern crate alias) and reads `openmates::x` of the
               old CLI library as `crate::x`.
+- `src/answer_picture/` the sources of the internal crate `openmates-answer-picture`
+              as a private module (crates.io takes no path dependency).
 - `cli/assets/` the CLI assets (relative `include_*!` paths keep working).
 Dependencies are merged: SDK entries stay as they are (features of the CLI's
 entry for the same crate are added), CLI-only dependencies stay optional behind
@@ -36,6 +38,8 @@ REPO = Path(__file__).resolve().parents[1]
 SDK_DIR = REPO / "packages/openmates-rust"
 CLI_DIR = REPO / "frontend/packages/openmates-tui-native"
 SDK_PACKAGE = "openmates-sdk"
+PICTURE_DIR = REPO / "packages/openmates-answer-picture"
+PICTURE_PACKAGE = "openmates-answer-picture"
 DESCRIPTION = (
     "OpenMates CLI/TUI and Rust SDK in one crate: cargo install openmates for the "
     "command line, or the library with default-features = false"
@@ -90,7 +94,9 @@ def merge_manifests(sdk: dict, cli: dict, version: str) -> dict:
     package["autobenches"] = False
     package["include"] = ["Cargo.toml", "Cargo.lock", "README.md", "LICENSE", "NOTICE", "src/**", "cli/src/**", "cli/assets/**"]
 
-    sdk_tables: dict[str, dict] = {"": sdk.get("dependencies", {})}
+    sdk_tables: dict[str, dict] = {
+        "": {name: spec for name, spec in sdk.get("dependencies", {}).items() if name != PICTURE_PACKAGE}
+    }
     for cfg, table in sdk.get("target", {}).items():
         if "dependencies" in table:
             sdk_tables[cfg] = table["dependencies"]
@@ -224,6 +230,29 @@ def binary_root(main_rs: str, lib_rs: str) -> str:
     return "\n".join(header) + "\n" + body + "\n"
 
 
+def embed_picture_crate(src: Path) -> None:
+    """Put the picture crate into the SDK sources as the module `answer_picture`."""
+    for path in src.rglob("*.rs"):
+        text = path.read_text()
+        rewritten = text.replace("openmates_answer_picture::", "crate::answer_picture::")
+        if rewritten != text:
+            path.write_text(rewritten)
+    module = src / "answer_picture"
+    shutil.copytree(PICTURE_DIR / "src", module)
+    (module / "lib.rs").rename(module / "mod.rs")
+    for path in module.rglob("*.rs"):
+        text = path.read_text().replace("crate::", "crate::answer_picture::")
+        for name in re.findall(r'"\.\./\.\./\.\./shared/config/([\w.]+)"', text):
+            shutil.copy(REPO / "shared/config" / name, module / name)
+        path.write_text(text.replace("../../../shared/config/", ""))
+    root = src / "lib.rs"
+    root.write_text(
+        root.read_text().rstrip("\n")
+        + "\n\n// Shared with the server; only a part of it is used here.\n"
+        + "#[allow(dead_code, unused_imports)]\nmod answer_picture;\n"
+    )
+
+
 def assemble(out: Path, version: str) -> Path:
     """Write the package to `out` (replaced) and return it."""
     sdk = tomllib.loads((SDK_DIR / "Cargo.toml").read_text())
@@ -233,6 +262,7 @@ def assemble(out: Path, version: str) -> Path:
         shutil.rmtree(out)
     out.mkdir(parents=True)
     shutil.copytree(SDK_DIR / "src", out / "src", ignore=shutil.ignore_patterns("bin"))
+    embed_picture_crate(out / "src")
     shutil.copytree(CLI_DIR / "src", out / "cli/src", ignore=shutil.ignore_patterns("bin", "lib.rs"))
     shutil.copytree(CLI_DIR / "assets", out / "cli/assets")
     for path in (out / "cli/src").rglob("*.rs"):

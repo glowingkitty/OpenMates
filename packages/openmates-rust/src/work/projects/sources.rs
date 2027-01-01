@@ -20,6 +20,9 @@ pub enum ProjectSourceCapability {
     /// Placeholder capability: the bound machine may create the new Project
     /// folder this source stands for (wire `create_source`).
     CreateSource,
+    /// The host computer offers its installed agent programs here
+    /// (`--enable-agents`, personal Projects only; wire `agent`).
+    Agent,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]

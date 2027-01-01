@@ -25,6 +25,7 @@ const FLAGS: &[&str] = &[
     "write-policy",
     "task-cache",
     "enable-commands",
+    "enable-agents",
     "publish-landed",
     "creation-only",
     "personal",
@@ -99,6 +100,18 @@ fn check(i: &Invocation) -> Result<(), CliError> {
         return Err(contract(
             "invalid_enable_commands",
             "--enable-commands does not accept a value.",
+        ));
+    }
+    if i.has("enable-agents") && !i.boolean("enable-agents") {
+        return Err(contract(
+            "invalid_enable_agents",
+            "--enable-agents does not accept a value.",
+        ));
+    }
+    if i.boolean("enable-agents") && i.has("team") {
+        return Err(contract(
+            "agents_personal_only",
+            "--enable-agents works only for your personal Projects: a Team would use your own subscription.",
         ));
     }
     if i.has("task-cache") {
@@ -359,6 +372,7 @@ pub(super) async fn execute(
     let context = AttachContext {
         team_id,
         state_dir: state_dir.clone(),
+        enable_agents: i.boolean("enable-agents"),
     };
     let (mut attachments, unresolved) = stored_attachments(client, &context, &discovery.roots)
         .await
@@ -444,6 +458,7 @@ pub(super) async fn execute(
             credential_sync: credential_sync.clone(),
             enable_commands: i.boolean("enable-commands"),
             publish_landed: i.boolean("publish-landed"),
+            enable_agents: i.boolean("enable-agents"),
         };
         let mut on_event = |event: SourceHostEvent| lifecycle(json_output, &event);
         match run_source_host(client, run, cancel.clone(), &mut on_event).await {

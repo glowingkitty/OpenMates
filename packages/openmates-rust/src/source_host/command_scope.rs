@@ -5,7 +5,7 @@
 //! needs. Mirrors npm `discoverProjectPathProtection` in `remoteCommandRuntime.ts`.
 //! spec: specifications/features/app-skills/code-run `code-run.remote.private-path-deny`.
 
-use super::command_sandbox::{ConfinementPlan, GitAccess, MaskedPath, SystemPath};
+use super::command_sandbox::{ConfinementPlan, GitAccess, KeepInPlace, MaskedPath, SystemPath};
 use super::path_policy::PathPolicy;
 use super::reads::HostRoot;
 use super::{HostError, HostResult};
@@ -50,6 +50,7 @@ pub(crate) fn plan(host: &HostRoot, inputs: PlanInputs<'_>) -> HostResult<Confin
         cwd: inputs.cwd.to_path_buf(),
         root_read_only: false,
         git,
+        keep: KeepInPlace::default(),
         masked: normalize(masked),
         system: inputs.system,
         scratch: inputs.scratch,
@@ -75,6 +76,17 @@ fn normalize(mut masks: Vec<MaskedPath>) -> Vec<MaskedPath> {
         }
     }
     out
+}
+
+/// Existing private paths below `root`, for the agent runs in `agents/`.
+///
+/// # Errors
+/// As [`plan`]: an incomplete list must stop the run.
+pub(crate) fn private_paths(root: &Path, policy: &PathPolicy) -> HostResult<Vec<PathBuf>> {
+    Ok(normalize(private_masks(root, policy)?)
+        .into_iter()
+        .map(|mask| mask.path)
+        .collect())
 }
 
 /// Walk the root without following symlinks and collect what to hide.

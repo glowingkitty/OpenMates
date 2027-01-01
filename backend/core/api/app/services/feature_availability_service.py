@@ -172,6 +172,9 @@ PLATFORM_FEATURES: tuple[FeatureDefinition, ...] = (
     FeatureDefinition(id=platform_feature_id("projects"), kind="platform", default_enabled=True, source="platform"),
     FeatureDefinition(id=platform_feature_id("plans"), kind="platform", default_enabled=False, source="platform"),
     FeatureDefinition(id=platform_feature_id("teams"), kind="platform", default_enabled=False, source="platform"),
+    # Claude Code or Codex on the user's own computer. Off until the owner decides
+    # on the providers' terms for a commercial product.
+    FeatureDefinition(id=platform_feature_id("local-agents"), kind="platform", default_enabled=False, source="platform"),
     FeatureDefinition(id=platform_feature_id("workflows"), kind="platform", default_enabled=True, source="platform"),
     FeatureDefinition(id=platform_feature_id("tasks"), kind="platform", default_enabled=True, source="platform"),
 )

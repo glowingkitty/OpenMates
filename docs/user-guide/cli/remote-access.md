@@ -15,7 +15,7 @@ Ctrl+C, so closing it makes its sources unavailable in OpenMates.
 ## Commands
 
 ```bash
-openmates remote-access [--path <folder>]... [--personal|--team <team>] [--enable-commands] [--publish-landed] [--json]
+openmates remote-access [--path <folder>]... [--personal|--team <team>] [--enable-commands] [--publish-landed] [--enable-agents] [--json]
 ```
 
 Interactive hosting confirms the current Personal or Team context before any
@@ -43,6 +43,31 @@ target branch's configured upstream (for example `origin/dev`), rebase the
 chat's commits onto it, push them without force and fast-forward your clean
 local branch. Without the flag, an approved apply lands the commits on the
 local branch only. Pushing uses your existing Git credentials on this machine.
+
+Pass `--enable-agents` to use Claude Code or Codex on this computer from
+OpenMates. This is an early test that is switched off on OpenMates servers
+unless the operator enables it. Install the official program and sign in with it
+yourself first; OpenMates never sees that sign-in, and the work uses your own
+subscription, not OpenMates credits. It works in your personal Projects only. The
+agent stays inside the connected folder and asks you before it writes:
+
+```bash
+openmates projects agent start <project> --agent claude --message "Add a watering plan" --personal
+openmates projects agent answer <project> --run <run-id> --question <id> --allow --personal
+openmates projects agent send <project> --run <run-id> --message "Shorter, please" --personal
+openmates projects agent watch <project> --run <run-id> --personal
+openmates projects agent stop <project> --run <run-id> --personal
+```
+
+A run lives as long as `remote-access` keeps running on the computer.
+
+Claude Code can also run commands, such as tests. Each one is shown to you in
+full and runs only after your yes, in a sandbox: it can change only the connected
+folder, private files such as `.env` look empty, Git data stays as it is, and there
+is no network. Everything a command started ends with it, so start the finished
+program yourself. Programs installed in your home folder are not visible there. If
+the sandbox is missing, the agent gets no commands at all: on Linux, install
+`bubblewrap`. Codex uses its own sandbox.
 
 OpenMates can browse bounded directory listings, search safe text files, and
 preview a selected text file while the source is connected. A preview remains

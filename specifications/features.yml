@@ -1326,6 +1326,10 @@ features:
         name: "Agentic runs and checks"
         description: "Long turns, test results, checks, workspace chain, remote access"
         assertions: ["projects.agentic.*", "projects.checks.*", "projects.workspace.*", "projects.remote-access.*", "projects.sources.*", "projects.history.*"]
+      - id: local-agents
+        name: "Claude Code and Codex on the own computer"
+        description: "Runs the installed, signed-in agent program in a connected folder, off by default (CLI first)"
+        assertions: ["projects.local-agents.*"]
       - id: tile-presentation
         name: "Project tile description, icon and category"
         description: "Encrypted one-line description, icon and category gradient on Project tiles; set at assistant creation and once on Specification approval, manual edits locked, older Projects backfilled once by the client"

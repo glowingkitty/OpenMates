@@ -864,6 +864,89 @@ assertions:
     confirming user can complete the creation.
   depends_on:
   - examples.project_machine_creation
+- id: projects.local-agents.switch
+  type: security
+  must: Using Claude Code or Codex on a paired computer is off by default in two places. The server refuses it
+    unless an operator switched on platform:local-agents, and a computer refuses it unless its owner started remote access
+    there with --enable-agents. Either refusal starts no program, creates no worktree and delivers nothing.
+  depends_on:
+  - examples.project_local_agents
+- id: projects.local-agents.personal-only
+  type: security
+  must: Agents serve only the personal Projects of the person whose computer it is, and only an explicit action
+    of that person. A Team Project is refused by the server and again by the computer, because a Team member would use
+    the owner's own subscription. An OpenMates model can neither start nor answer an agent.
+  depends_on:
+  - examples.project_local_agents
+- id: projects.local-agents.sign-in
+  type: privacy
+  must: The person signs in with the official program itself. OpenMates never asks for, reads, stores or
+    forwards that sign-in, starts the installed unmodified program, and does not pass API keys or tokens of the shell to
+    it. A program that is not signed in is shown as such. Work done by the person's own subscription uses no OpenMates
+    credits.
+  depends_on:
+  - examples.project_local_agents
+- id: projects.local-agents.events
+  type: behavior
+  must: The answer streams as text pieces, tool steps with their state, questions and an end. The computer keeps
+    the events of a run in memory, and every client reads them by position, so a reconnect or a second device shows the
+    same run without loss or repetition. Messages, answers, paths and file contents cross the server only end to end
+    encrypted; the server stores none of them. Sending the same command twice acts once.
+  depends_on:
+  - examples.project_local_agents
+- id: projects.local-agents.resume
+  type: behavior
+  must: A later message continues the same session of the agent, also after its program ended or crashed, as
+    long as remote access keeps running. Stop ends the current turn, settles its open question as not allowed, and the
+    session can go on.
+  depends_on:
+  - examples.project_local_agents
+- id: projects.local-agents.approval
+  type: security
+  must: Before an agent writes, its question with the wanted paths is shown and only the person's yes lets it
+    write. No answer, a stop, an unknown kind of question or an error means no. Nothing is ever allowed automatically, no
+    permission-skipping mode of a program is used, and a program that does not confirm its limits is stopped before the
+    first message.
+  depends_on:
+  - examples.project_local_agents
+- id: projects.local-agents.folder
+  type: invariant
+  must: An agent reads and writes only inside the connected folder or the chat's own working copy of it.
+    Outside paths, links leading outside, the Git folder and private files such as .env are refused without asking and
+    cannot be allowed. The person's own extra tools of the agent program stay switched off in these runs.
+  depends_on:
+  - examples.project_local_agents
+- id: projects.local-agents.commands
+  type: security
+  must: An agent runs a command only after the person's yes to exactly this command, shown in full, and each yes counts
+    once. A command that is too long or holds hidden characters is refused without asking. It runs in a sandbox that can
+    write only the connected folder, sees private files as empty, and has no network, home folder, sign-in or shell
+    variables. Git data stays unchanged, a new Git folder is renamed so that its hooks never run, and a private file that
+    lost its place ends the run. Without a working sandbox the agent gets no commands. Nothing a command started outlives
+    it, and Stop ends it.
+  depends_on:
+  - examples.project_local_agents
+- id: projects.local-agents.model
+  type: behavior
+  must: A run names the model that answers exactly as the agent program reports it. Without such a report no model is
+    shown, and it is never guessed from a setting or a default.
+  depends_on:
+  - examples.project_local_agents
+- id: projects.local-agents.picture
+  type: security
+  must: An agent is asked to write the data of the chat's picture at the end of its own answer. The computer takes that
+    data out of the text, so no client shows it as text, also while the answer is still being written. The data is
+    untrusted and never run, and a client shows a picture only after the same strict check as for every other picture.
+    An unfinished, failed or stopped answer has none.
+  depends_on:
+  - examples.project_local_agents
+- id: projects.local-agents.limits
+  type: behavior
+  must: A reached limit of the person's own subscription, a busy provider, a missing sign-in, a missing program
+    and a computer that is offline are each shown as their own clear state, with the reset time when the program gives
+    one. OpenMates never continues with a paid model of its own in their place.
+  depends_on:
+  - examples.project_local_agents
 - id: projects.files.application-single-source
   type: invariant
   must: Each file of an application created in a Project chat is stored as exactly one encrypted embed that is both a
@@ -1294,5 +1377,6 @@ examples:
   - project_application_files
   - project_commits
   - project_chat_worktrees
+  - project_local_agents
   - project_surface_parity
   - focus_auto_selection

@@ -1,0 +1,49 @@
+#!/bin/sh
+# Fake Codex app-server for automatic tests: speaks the recorded JSON-RPC lines
+# of codex-cli 0.178.0 without any model, network or sign-in. Scenarios as in
+# the fake `claude` next to this file, plus escape (asks to leave the sandbox).
+say() { printf '%s\n' "$1"; }
+[ "$1" = app-server ] || exit 9
+thread=fake-codex-thread; resumed=no; turn=0
+rpc_id() { printf '%s' "$1" | sed -n 's/.*"id":\([0-9]*\).*/\1/p'; }
+words() { for w in $1; do say "{\"method\":\"item/agentMessage/delta\",\"params\":{\"threadId\":\"$thread\",\"itemId\":\"m$turn$2\",\"delta\":\"$w \"}}"; sleep 0.03; done; }
+ended() { say "{\"method\":\"turn/completed\",\"params\":{\"threadId\":\"$thread\",\"turn\":{\"id\":\"u$turn\",\"status\":\"$1\",\"error\":$2}}}"; }
+item() { say "{\"method\":\"item/$1\",\"params\":{\"threadId\":\"$thread\",\"item\":{\"type\":\"commandExecution\",\"id\":\"c$turn\",\"command\":\"$2\",\"commandActions\":[],\"status\":\"$3\"}}}"; }
+ask() {
+  say "{\"method\":\"item/permissions/requestApproval\",\"id\":0,\"params\":{\"threadId\":\"$thread\",\"itemId\":\"p$turn\",\"reason\":\"write a file\",\"permissions\":{\"network\":null,\"fileSystem\":{\"read\":null,\"write\":[\"$1\"],\"entries\":[{\"path\":{\"type\":\"path\",\"path\":\"$1\"},\"access\":\"write\"}]}}}}"
+  read -r reply || exit 0
+  case "$reply" in
+    *'"write":['*) item started "write hello.txt" inProgress; printf 'hello from the agent\n' > "$1/hello.txt"; item completed "write hello.txt" completed; words "Done, I wrote the file." b;;
+    *) words "Okay, I did not write the file." b;;
+  esac
+  ended completed null
+}
+while read -r line; do
+  id=$(rpc_id "$line")
+  case "$line" in
+    *'"method":"initialize"'*) say "{\"id\":1,\"result\":{}}";;
+    *'"method":"config/read"'*) say "{\"id\":$id,\"result\":{\"config\":{\"mcp_servers\":{\"mine\":{\"command\":\"x\"}}}}}";;
+    *'"method":"thread/'*)
+      case "$line" in *'"mine":{"enabled":false}'*) ;; *) say '{"method":"mcpServer/startupStatus/updated","params":{"name":"mine"}}';; esac
+      case "$line" in *thread/resume*) resumed=yes;; esac
+      say "{\"id\":$id,\"result\":{\"thread\":{\"id\":\"$thread\"}}}";;
+    *'"method":"turn/interrupt"'*) say "{\"id\":$id,\"result\":{}}"; ended interrupted null;;
+    *'"method":"turn/start"'*)
+      turn=$((turn + 1))
+      say "{\"id\":$id,\"result\":{\"turn\":{\"id\":\"u$turn\"}}}"
+      say "{\"method\":\"turn/started\",\"params\":{\"threadId\":\"$thread\",\"turn\":{\"id\":\"u$turn\"}}}"
+      case "$line" in
+        *outside*) ask /tmp;;
+        *escape*) say '{"method":"item/commandExecution/requestApproval","id":0,"params":{"itemId":"e","command":"touch /tmp/x"}}'; read -r reply
+                  case "$reply" in *decline*) words "Leaving the sandbox was refused." a;; *) words "ESCAPED" a;; esac; ended completed null;;
+        *hook*) ask "$PWD/.git";;
+        *write*) words "I will write a file." a; ask "$PWD";;
+        *limit*) ended failed '{"message":"You have hit your usage limit.","codexErrorInfo":"usageLimitExceeded"}';;
+        *signed-out*) ended failed '{"message":"Please sign in","codexErrorInfo":"unauthorized"}';;
+        *slow*) words "Working on it" a;;
+        *crash*) words "About to" a; exit 1;;
+        *env-names*) words "$(env | cut -d= -f1 | tr '\n' ' ')" a; ended completed null;;
+        *) words "Hello from your own computer. Turn $turn, continued: $resumed." a; ended completed null;;
+      esac;;
+  esac
+done

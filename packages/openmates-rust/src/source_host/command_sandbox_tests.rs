@@ -19,6 +19,7 @@ fn plan() -> ConfinementPlan {
                 PathBuf::from("/home/dev/repo/.git/refs/openmates/chats"),
             ],
         },
+        keep: Default::default(),
         masked: vec![
             MaskedPath {
                 path: PathBuf::from("/home/dev/.openmates/worktrees/src/chat/.env"),

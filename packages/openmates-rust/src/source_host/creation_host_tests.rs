@@ -119,6 +119,7 @@ fn run_with(sources: Vec<SourceHostRunSource>) -> SourceHostRun {
         credential_sync: None,
         enable_commands: false,
         publish_landed: false,
+        enable_agents: false,
     }
 }
 

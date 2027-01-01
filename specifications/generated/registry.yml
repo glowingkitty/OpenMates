@@ -1073,7 +1073,7 @@ specifications:
     version: 2
     status: approved
     path: features/projects
-    fingerprint: e708ec3810d3325dd5b602bd54000ca3a38f66d9c9153d85997f8d5ad8146dd5
+    fingerprint: 50bfc78975bfdd73658b2d07a5770257ad180362bad455bfe62f2529934e5ad9
     required_applies_to:
     - rest_api
     - cli
@@ -14830,7 +14830,7 @@ assertions:
     specification: feature.projects@2
     specification_id: feature.projects
     type: security
-    fingerprint: 6528b623e49b48d48a2e9a760b5f02bccc6cda8e4c5778bd5d7a6506aa037d2f
+    fingerprint: 8b903a054d6f7525f0045ff9f1e637703e5ad9e39506d111a9fcb55e73a059e4
     required_applies_to:
     - rest_api
     - cli
@@ -14842,7 +14842,7 @@ assertions:
     specification: feature.projects@2
     specification_id: feature.projects
     type: behavior
-    fingerprint: 0c0b4796e051942cb02f7c38732f5dd6d977b93b160ee4b337dccd60ced8895e
+    fingerprint: 04f6b7e149fecef5c4bd747ef76e9d0dae8d521cafdb4ec80e4024721a92f719
     required_applies_to:
     - rest_api
     - cli
@@ -14878,7 +14878,7 @@ assertions:
     specification: feature.projects@2
     specification_id: feature.projects
     type: behavior
-    fingerprint: 5d139ab1ff0793e6e77c681eb9667bcddf67444c5f95870b428f2e92c39d5ff9
+    fingerprint: f3cab6b8c0b509195db87f56b8b52e1bd0f549cc36253aab6c73858e46f4485d
     required_applies_to:
     - rest_api
     - cli
@@ -14890,7 +14890,7 @@ assertions:
     specification: feature.projects@2
     specification_id: feature.projects
     type: behavior
-    fingerprint: 252e92bcdb879567073cdef1a6fdedbb6667f3c58490cb7ee9d29762f3cac07f
+    fingerprint: 8ad34d242b9e1d3e9cd82cf6c1e043c3d5477896193c4b0b49e3c559119baa0e
     required_applies_to:
     - rest_api
     - cli
@@ -14902,7 +14902,7 @@ assertions:
     specification: feature.projects@2
     specification_id: feature.projects
     type: invariant
-    fingerprint: 439abffad4cc4b40e2b81dad10c7113276188fd143e2c3000c28c55cc4a10073
+    fingerprint: f4bd6e36c637418723d42f9d055f01dd76c304ddcb2e5e2f2cd8d892d31988d9
     required_applies_to:
     - rest_api
     - cli
@@ -14914,7 +14914,7 @@ assertions:
     specification: feature.projects@2
     specification_id: feature.projects
     type: privacy
-    fingerprint: df65841ef806927721d391a4e3dd6077807ab22f0be2dfafc1c21cafe8cca470
+    fingerprint: 53aa789ee83d6d94350dbedb6a6baea6552867bd615dc47cfd11b4f559864d34
     required_applies_to:
     - rest_api
     - cli
@@ -14926,7 +14926,7 @@ assertions:
     specification: feature.projects@2
     specification_id: feature.projects
     type: behavior
-    fingerprint: d922c6850601b3657ddf0e7676970bc0868427754767e2520e1e32bd8aeb4a26
+    fingerprint: 1bd1789125367d2cba464aa5c66cae7b9ff493c8c4758c3d42a51963fec41227
     required_applies_to:
     - rest_api
     - cli
@@ -14938,7 +14938,7 @@ assertions:
     specification: feature.projects@2
     specification_id: feature.projects
     type: invariant
-    fingerprint: 20b76bff71fde2987c3e613642ec11ce55b4d873d5b1609959ed638e89f48c31
+    fingerprint: 52caaed47ed58b4674344aa0ff944e5dc004480a7bcfddf7a8059fab8ea884ad
     required_applies_to:
     - rest_api
     - cli
@@ -14950,7 +14950,7 @@ assertions:
     specification: feature.projects@2
     specification_id: feature.projects
     type: invariant
-    fingerprint: 28249c2a11f98c6d951bed3d01b9109d6496e92bd09bec9c5d32a6a2e9170d53
+    fingerprint: 0fcc8a2b134707d9b55708af40bc40381245187e0aab3bbc2cca10c9abc95092
     required_applies_to:
     - rest_api
     - cli
@@ -14962,7 +14962,7 @@ assertions:
     specification: feature.projects@2
     specification_id: feature.projects
     type: invariant
-    fingerprint: 92751a655f7be6e2c57f2172f973b130d7cac4880fcdf381c93041f98f215857
+    fingerprint: 605265c545f18d69659cce649dd4c07ff2910285716827be8f0000eeeab7dd58
     required_applies_to:
     - rest_api
     - cli
@@ -14974,7 +14974,7 @@ assertions:
     specification: feature.projects@2
     specification_id: feature.projects
     type: privacy
-    fingerprint: 256e4be1ecaea1a800b3c47c29d14088b61ccd491530a6aede835fa54456b755
+    fingerprint: 71d8de39f2a324747affd6936877f5f4425d0eb805e50ee7d47a40d418bd1165
     required_applies_to:
     - rest_api
     - cli
@@ -14986,7 +14986,7 @@ assertions:
     specification: feature.projects@2
     specification_id: feature.projects
     type: invariant
-    fingerprint: 95659ec089c9650f4a9aac9e23b0fee919617477a09da64bb57846ab8b8e1872
+    fingerprint: b80f76dc63c6483580b84905251c2bfd19d0767fc1f41ec71061b815dc24afd6
     required_applies_to:
     - rest_api
     - cli
@@ -14998,7 +14998,7 @@ assertions:
     specification: feature.projects@2
     specification_id: feature.projects
     type: invariant
-    fingerprint: 0eb0ccbcc4fc6beec6f80fa0b4ff564261b4a5545693b788cdcc01aeabbc637d
+    fingerprint: 70233d77b47bf4ffd6b2b3062a8c1d101ce6c5f1a5265a977d06c428c1827e59
     required_applies_to:
     - rest_api
     - cli
@@ -15010,7 +15010,7 @@ assertions:
     specification: feature.projects@2
     specification_id: feature.projects
     type: invariant
-    fingerprint: 1ddf80c6e5e61c910d790a9bdadb7f20cd247d795adfacb4b6d37c260c84afa9
+    fingerprint: 07319e1cdbdc6e266e0e769c4dabe0c37ad7426e7c4a7fc8b4092d0c11f787e4
     required_applies_to:
     - rest_api
     - cli
@@ -15022,7 +15022,7 @@ assertions:
     specification: feature.projects@2
     specification_id: feature.projects
     type: behavior
-    fingerprint: c02cf94e35cb541ae66e37f119b93ec3059970df9d38fcc40c7474228919d757
+    fingerprint: f8b0a75442055043ace979b5c87111958c0811edf2de6058e0e3c2b186276e62
     required_applies_to:
     - rest_api
     - cli
@@ -15034,7 +15034,7 @@ assertions:
     specification: feature.projects@2
     specification_id: feature.projects
     type: failure
-    fingerprint: 04b4825431675fc3fbb7913e8e996f2a83e47cd9f54efb61d0e47c300435e0d1
+    fingerprint: 0fd42af80985c7ec2d2412e0720755452a614e6241e1b54d5fe10fc949ee084b
     required_applies_to:
     - rest_api
     - cli
@@ -15046,7 +15046,7 @@ assertions:
     specification: feature.projects@2
     specification_id: feature.projects
     type: security
-    fingerprint: a6df95fec8fbc2ee2a4f1298e920fa6e9273467d0692e16e99afbcc664d1896e
+    fingerprint: 43eb59428db4edd263de8ea8bae93024f72bf1c6d4938fa2b29931c9234d54ae
     required_applies_to:
     - rest_api
     - cli
@@ -15058,7 +15058,7 @@ assertions:
     specification: feature.projects@2
     specification_id: feature.projects
     type: invariant
-    fingerprint: 5176851da17d449ad23690e94c02f8ba711376c086870d11da8c77f4c3c24165
+    fingerprint: 872ce18c71a9815260f300fbae6f415908da0a7afe4c66c098fece1660449730
     required_applies_to:
     - rest_api
     - cli
@@ -15070,7 +15070,7 @@ assertions:
     specification: feature.projects@2
     specification_id: feature.projects
     type: behavior
-    fingerprint: 4c3ebaf825fe2807a8e6e90036e66a65543f893f2bf906248517590922f02056
+    fingerprint: c907030fae085c823954836264db31b8c40727628fe0e59d71090f709b6439a6
     required_applies_to:
     - rest_api
     - cli
@@ -15082,7 +15082,7 @@ assertions:
     specification: feature.projects@2
     specification_id: feature.projects
     type: security
-    fingerprint: d5da4d38a8e55fa27e7a1a939423368c327148ada67f3dc702b8d81335970b2c
+    fingerprint: b57fb82e8f421f8158c34b45c1c020bf52bd9284edb13d253048e6b4c9d3a26e
     required_applies_to:
     - rest_api
     - cli
@@ -15106,7 +15106,7 @@ assertions:
     specification: feature.projects@2
     specification_id: feature.projects
     type: behavior
-    fingerprint: c4cec4a96096dde35fb0deb337de6ae6b31ed500a5e8e53db2c1ac44556daff4
+    fingerprint: 4d2d0ef3b59c83918334ff6caed0606dcdb3d0dc17147093d4384d4f3dcf92d0
     required_applies_to:
     - rest_api
     - cli
@@ -15118,7 +15118,7 @@ assertions:
     specification: feature.projects@2
     specification_id: feature.projects
     type: behavior
-    fingerprint: 7de530ac928b428120478b4dd444fceb11fb893e2f13b39f994dfd228278c723
+    fingerprint: 8c781c4a86f2644248a4fbc79690d9f9a9960fb4bfb2ddd26d4698f0ce1e1eb7
     required_applies_to:
     - rest_api
     - cli
@@ -15142,7 +15142,7 @@ assertions:
     specification: feature.projects@2
     specification_id: feature.projects
     type: security
-    fingerprint: 66e26c8da5d7ecc115f7ce479a519fc07c489252d5e97e86a6f6296ddc3e4318
+    fingerprint: 7c071ebb569bf20fe99cabd942bdb6055aad5bf800e18b5a094bd0032bbac191
     required_applies_to:
     - rest_api
     - cli
@@ -15154,7 +15154,7 @@ assertions:
     specification: feature.projects@2
     specification_id: feature.projects
     type: behavior
-    fingerprint: 728ed7dd92e3017d4b3507a9c5b085eb77df057b74d5c6777be11d5295f9ce71
+    fingerprint: 34b944ca9c072bbd966e906b21d288bfad9072f4ca5a98917ce5eb6e4d18564d
     required_applies_to:
     - rest_api
     - cli
@@ -15166,7 +15166,7 @@ assertions:
     specification: feature.projects@2
     specification_id: feature.projects
     type: behavior
-    fingerprint: e4d7b9e3021ec3fe1900909a151f2f3bdc9656bedce377c472ab228604b2d588
+    fingerprint: 45e5833ae5cbd19cb958b4b15b6e5bac3578bdac58cf54b68f79c5aa5ebca006
     required_applies_to:
     - rest_api
     - cli
@@ -15178,7 +15178,7 @@ assertions:
     specification: feature.projects@2
     specification_id: feature.projects
     type: security
-    fingerprint: ebd7ce3819e3014340747684f96f716787500f6139abf9fe27d2ef6a49e62791
+    fingerprint: c5d344bc73f5b85f1510ae8cc9a68a2e7ca1411a59f3174c2fcc7d29a4b08cae
     required_applies_to:
     - rest_api
     - cli
@@ -15478,7 +15478,7 @@ assertions:
     specification: feature.projects@2
     specification_id: feature.projects
     type: parity
-    fingerprint: 9ac514b2658ff306697cb4f911d391cc5035c8666785e7c52a770ec605dab63d
+    fingerprint: eff066d8a52f3c518320e45d2cbece2fb4fa3a4d7ca6a47bcc903c6be98138b6
     required_applies_to:
     - rest_api
     - cli
@@ -15575,6 +15575,138 @@ assertions:
     specification_id: feature.projects
     type: behavior
     fingerprint: 5afad759c1eb3d1d142bb6ab24073532dc3f9f8a8fdd3d25a6739f30cf3f0162
+    required_applies_to:
+    - rest_api
+    - cli
+    - sdks.npm
+    - sdks.pip
+    - gui.web
+    - gui.apple
+  projects.local-agents.switch:
+    specification: feature.projects@2
+    specification_id: feature.projects
+    type: security
+    fingerprint: 7ed9ccf980d8c49ccc02212b6544658389e560ebeea8eea18c33cdab11b96f3e
+    required_applies_to:
+    - rest_api
+    - cli
+    - sdks.npm
+    - sdks.pip
+    - gui.web
+    - gui.apple
+  projects.local-agents.personal-only:
+    specification: feature.projects@2
+    specification_id: feature.projects
+    type: security
+    fingerprint: ca99e4836a136d9ed6ff8dbadad9adc25aaa42f3ed76762a677e3ca2c9fa7bf9
+    required_applies_to:
+    - rest_api
+    - cli
+    - sdks.npm
+    - sdks.pip
+    - gui.web
+    - gui.apple
+  projects.local-agents.sign-in:
+    specification: feature.projects@2
+    specification_id: feature.projects
+    type: privacy
+    fingerprint: 49fdb14550328cdea2c3109b24fd49b29c07535f409c6453ca6c725aaa4b812e
+    required_applies_to:
+    - rest_api
+    - cli
+    - sdks.npm
+    - sdks.pip
+    - gui.web
+    - gui.apple
+  projects.local-agents.events:
+    specification: feature.projects@2
+    specification_id: feature.projects
+    type: behavior
+    fingerprint: 168a0cf9a65cdcea82957ff49d9c12a56d32a7faa0e87a6f1c88cad9ef430380
+    required_applies_to:
+    - rest_api
+    - cli
+    - sdks.npm
+    - sdks.pip
+    - gui.web
+    - gui.apple
+  projects.local-agents.resume:
+    specification: feature.projects@2
+    specification_id: feature.projects
+    type: behavior
+    fingerprint: 7d99c4c60e2ef5f920aa35902278d9f55e2e9ef8fd7c8bf8fcceac29f1a0b874
+    required_applies_to:
+    - rest_api
+    - cli
+    - sdks.npm
+    - sdks.pip
+    - gui.web
+    - gui.apple
+  projects.local-agents.approval:
+    specification: feature.projects@2
+    specification_id: feature.projects
+    type: security
+    fingerprint: fe4ca990dcd12cbb968f0bbaa260c9eebd40175938cf0938f77b3a269ba8e2e1
+    required_applies_to:
+    - rest_api
+    - cli
+    - sdks.npm
+    - sdks.pip
+    - gui.web
+    - gui.apple
+  projects.local-agents.folder:
+    specification: feature.projects@2
+    specification_id: feature.projects
+    type: invariant
+    fingerprint: b2ad680391fc78cc7ad8050f0e59b84e12768a774b86899ecec5b7fe92a6ea55
+    required_applies_to:
+    - rest_api
+    - cli
+    - sdks.npm
+    - sdks.pip
+    - gui.web
+    - gui.apple
+  projects.local-agents.commands:
+    specification: feature.projects@2
+    specification_id: feature.projects
+    type: security
+    fingerprint: eeefecd2d768f00b7d91c0c3b756b64c704fafb14eccffb38a27fd7ae9f07f39
+    required_applies_to:
+    - rest_api
+    - cli
+    - sdks.npm
+    - sdks.pip
+    - gui.web
+    - gui.apple
+  projects.local-agents.model:
+    specification: feature.projects@2
+    specification_id: feature.projects
+    type: behavior
+    fingerprint: 53a17261effb290331bea6af51ffd6ec87795ca4c6bbb222458a0fd5979f472c
+    required_applies_to:
+    - rest_api
+    - cli
+    - sdks.npm
+    - sdks.pip
+    - gui.web
+    - gui.apple
+  projects.local-agents.picture:
+    specification: feature.projects@2
+    specification_id: feature.projects
+    type: security
+    fingerprint: 9fa3ea7f0ed1372fcb21010094d7581c33b67a40bfacc99c43309cad883a4061
+    required_applies_to:
+    - rest_api
+    - cli
+    - sdks.npm
+    - sdks.pip
+    - gui.web
+    - gui.apple
+  projects.local-agents.limits:
+    specification: feature.projects@2
+    specification_id: feature.projects
+    type: behavior
+    fingerprint: 368d46130c531e2ce8278bb51716a80822a8576d7480115b16bb9f1144849586
     required_applies_to:
     - rest_api
     - cli

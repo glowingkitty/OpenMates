@@ -10,6 +10,8 @@ use crate::remote_access_crypto::{
 
 const PROTOCOL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(45);
 const POLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(250);
+const SLOW_POLL_AFTER: std::time::Duration = std::time::Duration::from_secs(2);
+const SLOW_POLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(500);
 const MAX_RESULT_BYTES: usize = 200 * 1024;
 
 /// A read-only source operation.
@@ -145,6 +147,9 @@ fn request_body(
     if let Some(chat) = chat {
         body["chat_id"] = json!(chat);
     }
+    if super::local_agent_requests::user_operation(operation) {
+        body["user_initiated"] = json!(true);
+    }
     if let Some((operation_id, digest)) = approval {
         body["operation_id"] = json!(operation_id);
         body["proposal_digest"] = json!(digest);
@@ -208,7 +213,8 @@ impl Projects<'_> {
             &format!("/{request}"),
             &[("requesting_client_id".into(), client_id.into())],
         )?;
-        let deadline = crate::platform::time::Instant::now() + timeout;
+        let started = crate::platform::time::Instant::now();
+        let deadline = started + timeout;
         while crate::platform::time::Instant::now() < deadline {
             if self.operation_cancel.is_cancelled() {
                 return Err(Error::Cancelled.into());
@@ -219,7 +225,15 @@ impl Projects<'_> {
                 Err(Error::Invalid("The requested item is unavailable.")) => {}
                 Err(error) => return Err(error.into()),
             }
-            crate::platform::time::sleep(POLL_INTERVAL).await;
+            // Short waits answer fast; a long one (an open agent read) slows down
+            // to stay below the relay's 180 result checks per minute.
+            let waited = started.elapsed();
+            let pause = if waited < SLOW_POLL_AFTER {
+                POLL_INTERVAL
+            } else {
+                SLOW_POLL_INTERVAL
+            };
+            crate::platform::time::sleep(pause).await;
         }
         Err(remote(
             "protocol_timeout",

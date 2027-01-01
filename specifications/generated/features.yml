@@ -17559,7 +17559,7 @@ features:
     - platform:projects
     dev: enabled
     prod: enabled
-  assertions: 90
+  assertions: 101
   surfaces:
     web:
       status: failing
@@ -17569,8 +17569,8 @@ features:
         passing: 24
         failing: 14
         not_run: 20
-        missing: 32
-        counted: 90
+        missing: 43
+        counted: 101
       failing_tests:
       - backend/tests/test_main_processor_invalid_tool_calls.py › test_mixed_project_and_web_batch_defers_web_until_file_result
       - backend/tests/test_main_processor_invalid_tool_calls.py › test_multiple_project_jobs_dispatch_only_first
@@ -17655,8 +17655,8 @@ features:
         passing: 17
         failing: 2
         not_run: 3
-        missing: 68
-        counted: 90
+        missing: 79
+        counted: 101
       failing_tests:
       - apple/OpenMatesUITests/DevComponentPreviewUITests.swift › testProjectsWorkspaceLandingOverviewAndFilesAtWebPhoneWidth
       key_tests: []
@@ -17690,12 +17690,13 @@ features:
       assertions:
         passing: 21
         failing: 0
-        not_run: 17
-        missing: 52
-        counted: 90
+        not_run: 26
+        missing: 54
+        counted: 101
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/cli-native-agentic-app-real.spec.ts
+      - frontend/apps/web_app/tests/cli-native-local-agents.spec.ts
       - frontend/apps/web_app/tests/cli-native-press-release-project-memory-real.spec.ts
       - frontend/apps/web_app/tests/cli-native-project-application-files.spec.ts
       - frontend/apps/web_app/tests/cli-native-project-create-request.spec.ts
@@ -17705,6 +17706,7 @@ features:
       - frontend/apps/web_app/tests/cli-project-focus-settings.spec.ts
       - frontend/apps/web_app/tests/cli-recovery-discovery.spec.ts
       - frontend/apps/web_app/tests/real-inference-cli-project-inline-context.spec.ts
+      - frontend/apps/web_app/tests/real-inference-local-agent-claude.spec.ts
       key_unit_tests:
       - frontend/packages/openmates-cli/tests/projectFileExecutor.test.ts
       - backend/tests/test_project_file_operations.py
@@ -17738,11 +17740,11 @@ features:
       source: tests
       intent: implemented
       assertions:
-        passing: 35
+        passing: 37
         failing: 0
         not_run: 21
-        missing: 34
-        counted: 90
+        missing: 43
+        counted: 101
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/jev-project-context-api.spec.ts
@@ -17753,7 +17755,7 @@ features:
       - backend/tests/test_project_remote_sources.py
       - backend/tests/test_project_edit_prefetch.py
       - backend/tests/test_embed_version_routes.py
-      unit_test_files: 85
+      unit_test_files: 86
     sdk_npm:
       status: not_run
       source: tests
@@ -17762,8 +17764,8 @@ features:
         passing: 0
         failing: 0
         not_run: 6
-        missing: 84
-        counted: 90
+        missing: 95
+        counted: 101
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -17779,8 +17781,8 @@ features:
         passing: 0
         failing: 0
         not_run: 5
-        missing: 85
-        counted: 90
+        missing: 96
+        counted: 101
       key_tests: []
       e2e_tests: []
       key_unit_tests:
@@ -18484,6 +18486,92 @@ features:
           not_run: 0
           missing: 16
           counted: 16
+  - id: local-agents
+    name: Claude Code and Codex on the own computer
+    description: Runs the installed, signed-in agent program in a connected folder, off by default (CLI first)
+    assertion_ids:
+    - projects.local-agents.approval
+    - projects.local-agents.commands
+    - projects.local-agents.events
+    - projects.local-agents.folder
+    - projects.local-agents.limits
+    - projects.local-agents.model
+    - projects.local-agents.personal-only
+    - projects.local-agents.picture
+    - projects.local-agents.resume
+    - projects.local-agents.sign-in
+    - projects.local-agents.switch
+    surfaces:
+      web:
+        status: unverified
+        source: intent
+        intent: unverified
+        assertions:
+          passing: 0
+          failing: 0
+          not_run: 0
+          missing: 11
+          counted: 11
+      apple:
+        status: unverified
+        source: intent
+        intent: unverified
+        assertions:
+          passing: 0
+          failing: 0
+          not_run: 0
+          missing: 11
+          counted: 11
+      cli:
+        status: not_run
+        source: tests
+        intent: unverified
+        assertions:
+          passing: 0
+          failing: 0
+          not_run: 9
+          missing: 2
+          counted: 11
+      tui:
+        status: unverified
+        source: intent
+        intent: unverified
+        assertions:
+          passing: 0
+          failing: 0
+          not_run: 0
+          missing: 0
+          counted: 0
+      rest_api:
+        status: partial
+        source: tests
+        intent: unverified
+        assertions:
+          passing: 2
+          failing: 0
+          not_run: 0
+          missing: 9
+          counted: 11
+      sdk_npm:
+        status: unverified
+        source: intent
+        intent: unverified
+        assertions:
+          passing: 0
+          failing: 0
+          not_run: 0
+          missing: 11
+          counted: 11
+      sdk_pypi:
+        status: unverified
+        source: intent
+        intent: unverified
+        assertions:
+          passing: 0
+          failing: 0
+          not_run: 0
+          missing: 11
+          counted: 11
   - id: tile-presentation
     name: Project tile description, icon and category
     description: Encrypted one-line description, icon and category gradient on Project tiles; set at assistant creation and

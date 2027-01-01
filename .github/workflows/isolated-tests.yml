@@ -1211,6 +1211,9 @@ jobs:
         env:
           CI_TEST_MODE: ${{ inputs.mode }}
           CI_SPECS_JSON: ${{ inputs.specs_json }}
+          # Only this spec, run alone, plays a person's computer with the real Claude Code. It takes the
+          # test key out of its environment first and never hands it to the program.
+          LOCAL_AGENT_TEST_KEY: ${{ inputs.mode == 'e2e' && inputs.specs_json == '["real-inference-local-agent-claude.spec.ts"]' && secrets.OPENMATES_REAL_ANTHROPIC_API_KEY || '' }}
         run: |
           if [ "$CI_TEST_MODE:$CI_SPECS_JSON" = 'e2e:["web-essential-startup-performance.spec.ts"]' ]; then
             /usr/bin/python3 -I - "${{ inputs.harness_commit || github.sha }}" <<'PAIRED_TOOLING'

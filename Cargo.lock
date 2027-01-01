@@ -3198,6 +3198,7 @@ dependencies = [
  "js-sys",
  "libcrux-ml-kem",
  "opaque-ke",
+ "openmates-answer-picture",
  "pbkdf2",
  "rand 0.10.3",
  "rand 0.8.8",

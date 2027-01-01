@@ -18,8 +18,8 @@ use crate::client::Client;
 use crate::error::Error;
 use crate::work::{
     ProjectCreate, ProjectDefaultFocus, ProjectFilters, ProjectSettingsPatch,
-    ProjectSourceCapabilitiesPatch, ProjectSourceCapability, ProjectSourceCreate, ProjectSourceStatus,
-    ProjectSourceType, ProjectWriteMode, Projects,
+    ProjectSourceCapabilitiesPatch, ProjectSourceCapability, ProjectSourceCreate,
+    ProjectSourceStatus, ProjectSourceType, ProjectWriteMode, Projects,
 };
 use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
@@ -76,7 +76,9 @@ pub fn resolve_roots(paths: &[String], cwd: &Path, state_dir: &Path) -> HostResu
         paths.iter().map(PathBuf::from).collect()
     };
     if paths.iter().any(String::is_empty) {
-        return Err(HostError::failed("--path requires a non-empty folder value"));
+        return Err(HostError::failed(
+            "--path requires a non-empty folder value",
+        ));
     }
     if requested.len() > MAX_APPROVED_ROOTS {
         return Err(HostError::failed(format!(
@@ -131,7 +133,11 @@ pub fn hosting_candidates(roots: &[PathBuf], explicit_path: bool) -> HostResult<
                 Err(error) if error.kind() == std::io::ErrorKind::PermissionDenied => {
                     let relative = directory.strip_prefix(root).unwrap_or(&directory);
                     let label = relative.to_string_lossy();
-                    denied.push(if label.is_empty() { ".".to_owned() } else { label.into_owned() });
+                    denied.push(if label.is_empty() {
+                        ".".to_owned()
+                    } else {
+                        label.into_owned()
+                    });
                     continue;
                 }
                 Err(error) => return Err(HostError::io("Repository discovery", &error)),
@@ -140,7 +146,9 @@ pub fn hosting_candidates(roots: &[PathBuf], explicit_path: bool) -> HostResult<
             let mut repository = false;
             for entry in entries {
                 let entry = entry.map_err(|e| HostError::io("Repository discovery", &e))?;
-                let kind = entry.file_type().map_err(|e| HostError::io("Repository discovery", &e))?;
+                let kind = entry
+                    .file_type()
+                    .map_err(|e| HostError::io("Repository discovery", &e))?;
                 if entry.file_name() == ".git" {
                     repository |= kind.is_dir() || kind.is_file();
                     continue;
@@ -150,7 +158,8 @@ pub fn hosting_candidates(roots: &[PathBuf], explicit_path: bool) -> HostResult<
                 }
             }
             if repository {
-                let real = std::fs::canonicalize(&directory).map_err(|e| HostError::io("Repository discovery", &e))?;
+                let real = std::fs::canonicalize(&directory)
+                    .map_err(|e| HostError::io("Repository discovery", &e))?;
                 if !repositories.contains(&real) {
                     repositories.push(real);
                 }
@@ -159,10 +168,18 @@ pub fn hosting_candidates(roots: &[PathBuf], explicit_path: bool) -> HostResult<
         }
     }
     // npm sorts with the default (code unit) comparator.
-    repositories.sort_by(|a: &PathBuf, b| a.to_string_lossy().encode_utf16().cmp(b.to_string_lossy().encode_utf16()));
+    repositories.sort_by(|a: &PathBuf, b| {
+        a.to_string_lossy()
+            .encode_utf16()
+            .cmp(b.to_string_lossy().encode_utf16())
+    });
     denied.sort();
     Ok(HostingCandidates {
-        roots: if repositories.is_empty() { roots.to_vec() } else { repositories },
+        roots: if repositories.is_empty() {
+            roots.to_vec()
+        } else {
+            repositories
+        },
         permission_denied: denied,
     })
 }
@@ -183,6 +200,9 @@ pub struct AttachContext {
     pub team_id: Option<String>,
     /// npm-compatible state directory holding `remote-sources.json`.
     pub state_dir: PathBuf,
+    /// The machine owner started the host with `--enable-agents`. Team
+    /// contexts never offer agents, whatever this says.
+    pub enable_agents: bool,
 }
 
 impl AttachContext {
@@ -231,13 +251,17 @@ pub async fn stored_attachments(
     let (mut attached, mut unresolved) = (Vec::new(), Vec::new());
     for root in roots {
         let root_text = root.to_string_lossy();
-        let found = stored.iter().find(|s| s.root_path == root_text && s.project_id.is_some());
+        let found = stored
+            .iter()
+            .find(|s| s.root_path == root_text && s.project_id.is_some());
         match found.and_then(|s| s.project_id.as_ref().map(|p| (s, p))) {
-            Some((source, project)) if visible.contains(project) => attached.push(StoredAttachment {
-                root: root.clone(),
-                project_id: project.clone(),
-                source_id: source.source_id.clone(),
-            }),
+            Some((source, project)) if visible.contains(project) => {
+                attached.push(StoredAttachment {
+                    root: root.clone(),
+                    project_id: project.clone(),
+                    source_id: source.source_id.clone(),
+                })
+            }
             _ => unresolved.push(root.clone()),
         }
     }
@@ -248,7 +272,10 @@ pub async fn stored_attachments(
 ///
 /// # Errors
 /// Project listing errors.
-pub async fn selectable_projects(client: &mut Client, context: &AttachContext) -> AttachResult<Vec<(String, String)>> {
+pub async fn selectable_projects(
+    client: &mut Client,
+    context: &AttachContext,
+) -> AttachResult<Vec<(String, String)>> {
     Ok(context
         .projects(client)
         .list()
@@ -270,14 +297,20 @@ fn root_instructions(root: &Path) -> HostResult<Option<(String, String)>> {
     let mut names = Vec::new();
     for entry in std::fs::read_dir(root).map_err(|e| HostError::io("Project instructions", &e))? {
         let entry = entry.map_err(|e| HostError::io("Project instructions", &e))?;
-        let is_file = entry.file_type().map_err(|e| HostError::io("Project instructions", &e))?.is_file();
+        let is_file = entry
+            .file_type()
+            .map_err(|e| HostError::io("Project instructions", &e))?
+            .is_file();
         if let (true, Ok(name)) = (is_file, entry.file_name().into_string()) {
             names.push(name);
         }
     }
     let order = NameOrder::new()?;
     for (canonical, exact) in [("agents.md", "AGENTS.md"), ("claude.md", "CLAUDE.md")] {
-        let mut matching: Vec<&String> = names.iter().filter(|n| n.to_lowercase() == canonical).collect();
+        let mut matching: Vec<&String> = names
+            .iter()
+            .filter(|n| n.to_lowercase() == canonical)
+            .collect();
         matching.sort_by(|a, b| match (a.as_str() == exact, b.as_str() == exact) {
             (true, _) => std::cmp::Ordering::Less,
             (_, true) => std::cmp::Ordering::Greater,
@@ -316,7 +349,11 @@ pub async fn attach_root(
         ProjectChoice::New => {
             let name = folder_name(root);
             let imported = root_instructions(root)?;
-            let label = if name.trim().is_empty() { "Untitled project".to_owned() } else { name.trim().to_owned() };
+            let label = if name.trim().is_empty() {
+                "Untitled project".to_owned()
+            } else {
+                name.trim().to_owned()
+            };
             let focus = ProjectDefaultFocus {
                 focus_id: uuid::Uuid::new_v4().to_string(),
                 name: format!("Work on {label}"),
@@ -341,11 +378,17 @@ pub async fn attach_root(
                     ..Default::default()
                 })
                 .await?;
-            created["project_id"].as_str().ok_or(Error::Protocol)?.to_owned()
+            created["project_id"]
+                .as_str()
+                .ok_or(Error::Protocol)?
+                .to_owned()
         }
         ProjectChoice::Existing(selector) => {
             let project = projects.show(selector).await?;
-            let id = project["project_id"].as_str().ok_or(Error::Protocol)?.to_owned();
+            let id = project["project_id"]
+                .as_str()
+                .ok_or(Error::Protocol)?
+                .to_owned();
             projects
                 .update_settings(
                     &id,
@@ -399,7 +442,9 @@ pub async fn prepare_source(
     attachment: &StoredAttachment,
 ) -> AttachResult<SourceHostRunSource> {
     let mut projects = context.projects(client);
-    projects.ensure_default_focus(&attachment.project_id).await?;
+    projects
+        .ensure_default_focus(&attachment.project_id)
+        .await?;
     let root_text = attachment.root.to_string_lossy().into_owned();
     let display_name = folder_name(&attachment.root);
     let source_type = remote_source_type(&attachment.root);
@@ -419,11 +464,16 @@ pub async fn prepare_source(
             updated_at: now,
             extra: serde_json::Map::new(),
         },
-    )
-    ?;
-    let desired = host_capabilities();
+    )?;
+    let mut desired = host_capabilities();
+    if context.enable_agents && context.team_id.is_none() {
+        desired.push(ProjectSourceCapability::Agent);
+    }
     let remote = projects.list_sources_raw(&attachment.project_id).await?;
-    match remote.iter().find(|s| s["source_id"] == attachment.source_id.as_str()) {
+    match remote
+        .iter()
+        .find(|s| s["source_id"] == attachment.source_id.as_str())
+    {
         None => {
             let mut metadata = serde_json::Map::new();
             metadata.insert("root".into(), json!(root_text));
@@ -452,11 +502,17 @@ pub async fn prepare_source(
         Some(existing) => {
             let mut current: Vec<String> = existing["capabilities"]
                 .as_array()
-                .map(|values| values.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+                .map(|values| {
+                    values
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .map(str::to_owned)
+                        .collect()
+                })
                 .unwrap_or_default();
-            let mut wanted: Vec<String> = host_capability_names(command_sandbox::detect().is_ok(), false)
+            let mut wanted: Vec<String> = desired
                 .iter()
-                .map(|c| (*c).to_owned())
+                .filter_map(|c| json!(c).as_str().map(str::to_owned))
                 .collect();
             current.sort();
             wanted.sort();

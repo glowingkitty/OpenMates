@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+import tempfile
 import tomllib
 import unittest
 from pathlib import Path
@@ -63,6 +64,22 @@ class MergeManifestsTests(unittest.TestCase):
         self.assertIn("workflow-yaml", cli)
         self.assertTrue(self.manifest["dependencies"]["clap"]["optional"])
         self.assertNotIn("openmates-sdk", self.manifest["dependencies"])
+
+    def test_the_picture_crate_is_a_module_and_no_dependency(self) -> None:
+        path_dependency = {assemble.PICTURE_PACKAGE: {"path": "../openmates-answer-picture"}}
+        sdk = {**SDK, "dependencies": {**SDK["dependencies"], **path_dependency}}
+        manifest = assemble.merge_manifests(sdk, CLI, "0.1.0-alpha.2")
+        self.assertNotIn(assemble.PICTURE_PACKAGE, manifest["dependencies"])
+        with tempfile.TemporaryDirectory() as folder:
+            src = Path(folder) / "src"
+            src.mkdir()
+            (src / "lib.rs").write_text("fn f() { openmates_answer_picture::tool(); }\n")
+            assemble.embed_picture_crate(src)
+            self.assertIn("crate::answer_picture::tool()", (src / "lib.rs").read_text())
+            module = src / "answer_picture"
+            self.assertTrue((module / "answer_picture.schema.json").is_file())
+            text = "".join(path.read_text() for path in module.glob("*.rs"))
+            self.assertNotIn("../", text)
 
     def test_sdk_only_targets_never_gain_cli_features(self) -> None:
         native = self.manifest["target"][NATIVE]["dependencies"]["reqwest"]

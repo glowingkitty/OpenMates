@@ -268,3 +268,19 @@ default_enabled: false
 
     workflows = next(definition for definition in definitions if definition.id == "app:workflows")
     assert workflows.default_enabled is False
+
+
+# contract-test: supporting surface=rest_api assertions=projects.local-agents.switch
+def test_local_agents_are_off_until_an_operator_names_them(monkeypatch) -> None:
+    from backend.core.api.app.services.feature_availability_service import PLATFORM_FEATURES
+    from backend.core.api.app.utils.config_manager import ConfigManager
+
+    def enabled() -> bool:
+        config: dict = {"feature_overrides": {"enabled": ["platform:projects"]}}
+        ConfigManager._enable_features_from_environment(config)
+        return FeatureAvailabilityService(PLATFORM_FEATURES, config).is_enabled("platform:local-agents")
+
+    monkeypatch.delenv("OPENMATES_ENABLED_FEATURES", raising=False)
+    assert enabled() is False
+    monkeypatch.setenv("OPENMATES_ENABLED_FEATURES", "platform:local-agents")
+    assert enabled() is True
