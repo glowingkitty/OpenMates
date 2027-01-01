@@ -648,6 +648,15 @@ def deliver(waiters: dict[str, list[Waiter]], live: dict, registry: dict[str, di
                         hold=hold)
 
 
+def tell_owner_held(chat_id: str, title: str, why: str) -> bool:
+    """One Discord line that a finished wait is not woken on purpose (wake policy); False without a webhook."""
+    import chat_usage_watch
+
+    return chat_usage_watch.send(f"Chat “{title or chat_id[:8]}” ({chat_id[:8]}): its wait is over but it is not "
+                                 f"woken: {why}. Send it a message to continue, or close its Task.",
+                                 chats=[chat_id])
+
+
 def _deliver(waiters: dict[str, list[Waiter]], live: dict, registry: dict[str, dict], state: Path, now: float, *,
              type_into, resume, room: int, log, asks, priority, resume_archived,
              live_resume, hold) -> tuple[set[str], list[dict]]:
@@ -696,6 +705,11 @@ def _deliver(waiters: dict[str, list[Waiter]], live: dict, registry: dict[str, d
                              (registry.get(chat_id) or {}).get("title", ""),
                              "reason": "wait is over but " + chat_wake_policy.listed(why), "held": True,
                              "waits_on": [w.label(now) for w in ready]})
+            held_key = f"held {mark}"
+            if held_key not in marks:  # TASK-3364: a held chat must not sleep unnoticed; one short message
+                marks[held_key] = _utc(now)
+                tell_owner_held(chat_id, (chat.title or chat.name) if chat is not None else
+                                (registry.get(chat_id) or {}).get("title", ""), why)
             continue
         text = wake_text(ready)
         if chat is not None:

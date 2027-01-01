@@ -1497,6 +1497,16 @@ def stalled_chats(live: list[Chat], registry: dict[str, dict], claude_home: Path
 CONTINUE_MARKS = "continue_woken.json"
 
 
+def notify_stalled(chat: Chat) -> bool:
+    """One short Discord message to Marco when a chat did not react to its nudges (TASK-3364); False when the
+    webhook is not configured. The lifecycle keeps the chat running and listed as stalled."""
+    import chat_usage_watch
+
+    label = chat.title or chat.name or chat.session_id[:8]
+    return chat_usage_watch.send(f"Chat “{label}” ({chat.session_id[:8]}) has open work and did not react to "
+                                 f"{claude_chat_continue.MAX_WAKES} nudges. It needs a look.", chats=[chat.session_id])
+
+
 def continue_unfinished(chats: list[Chat], directory: Path, now: float, keep: set[str]) -> list[dict]:
     """Wake chats whose turn ended without ✅, question or waiter; returns the stalled ones (TASK-7707).
 
@@ -1535,6 +1545,9 @@ def continue_unfinished(chats: list[Chat], directory: Path, now: float, keep: se
                if chat.kind != "pane" else "ended its turn without ✅, question or waiter; the wake failed")
         stalled.append(_stalled_entry(chat.session_id, chat.title or chat.name, chat.kind, chat.last_activity,
                                       f"{why}: it keeps running; look at it or answer it (connector send_message)"))
+        if step == "stalled" and mark.get("stall_notified") != chat.last_activity:
+            notify_stalled(chat)
+            marks[chat.session_id] = {**mark, "stall_notified": chat.last_activity}
     save_marks(directory, CONTINUE_MARKS, marks)
     return stalled
 

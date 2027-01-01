@@ -27,8 +27,8 @@ from pathlib import Path
 
 AGENT_STALE_HOURS = 3.0
 NOTIFICATION_WINDOW = 16 * 1024 * 1024  # bytes of the chat transcript searched for an agent's notification
-MAX_WAKES = 3
-RETRY_MINUTES = 10.0
+MAX_WAKES = 2  # owner, 1 Jan 2027: after two nudges without effect Marco is told once instead of more nudges
+RETRY_MINUTES = 30.0  # at most one nudge per 30 minutes
 REOPEN_MINUTES = 30.0  # a chat stopped under memory pressure is reopened this long after
 CONTINUE_PROMPT = (
     "(Chat lifecycle) Your last turn ended without a ✅ done push, a question to Marco or a registered "
