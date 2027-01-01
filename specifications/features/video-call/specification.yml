@@ -428,7 +428,10 @@ assertions:
     this way. The call uses the account's call model, GPT-6 Luna by default, within the account's provider limits,
     and the other call model when the first one cannot answer. The first clause is spoken only after the admission of
     exactly this message in this chat, that decision, the safety check of its exact text, the call's
-    permission and the funded credit check, and after its sealed copy has claimed the turn. It may precede the
+    permission and the funded credit check, and after its sealed copy has claimed the turn. Once the admission,
+    the decision and the credit for the answer are there, the server may have this clause voiced while its
+    safety check still runs. That sound stays on the server and is not billed. It is used only when every check has passed for
+    exactly the same words, Mate and language, and is thrown away unheard otherwise. The clause may precede the
     encrypted save, which still follows. A sentence that is sorted into another chat is never admitted here.
     Its prepared text is neither spoken, saved nor billed, and is discarded after 10 seconds, with the next
     sentence or at the end of the call. A turn that never saves stops the speech and the client shows the

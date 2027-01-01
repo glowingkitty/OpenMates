@@ -86,7 +86,7 @@ pub(crate) enum Step {
 /// First words of the answer.
 enum First {
     Waiting,
-    Checking,
+    Checking(String),
     Allowed(String),
 }
 
@@ -467,6 +467,7 @@ impl Turn {
         if self.silent || !(self.may_answer() || self.wanted || self.blank()) {
             return self.say_ready_made();
         }
+        self.voice_ahead();
         self.release();
     }
 
@@ -635,7 +636,7 @@ impl Turn {
             }
         };
         self.mark("voice_direct_first_clause");
-        self.first = First::Checking;
+        self.first = First::Checking(first.clone());
         let (answer, args) = (
             self.answer_id.clone(),
             json!({"utterance": self.text, "text": first}),
@@ -643,6 +644,26 @@ impl Turn {
         self.ask("safe", args, move |allowed| {
             Step::Safe(answer, (allowed == Value::Bool(true)).then_some(first))
         });
+        self.voice_ahead();
+    }
+
+    /// Have the first clause voiced while it is still being checked.
+    ///
+    /// Only for a turn that may be spoken. The sound stays in the API until
+    /// `release`; without it the API throws the sound away unheard.
+    fn voice_ahead(&self) {
+        let (First::Checking(first), Some(_), Some(decision)) =
+            (&self.first, &self.admission, &self.decision)
+        else {
+            return;
+        };
+        if !(self.handed || self.may_answer()) {
+            return;
+        }
+        let args =
+            json!({"mate_id": decision.mate_id, "language": decision.language, "text": first});
+        let (host, turn) = (self.shared.host.clone(), self.id.clone());
+        tokio::spawn(async move { host.call("voice_ahead", &turn, args).await });
     }
 
     fn checked(&mut self, answer: &str, text: Option<String>) {

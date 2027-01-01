@@ -171,7 +171,7 @@ while line := waiting or sys.stdin.readline():
         if "silent" in words:
             continue
         heard = (not request["admission"]["special"] and ask("safe", turn, utterance=words, text="Blue it is.") is True
-                 and ask("track", turn, mate_id="mate", language="en", source_version=5) is True
+                 and ask("track", turn, mate_id="mate", language="en", source_version=5, text="Blue it is.") is True
                  and ask("record", turn, utterance=words, text="Blue it is.", model="anthropic/claude-haiku-5-5",
                          first=True, answer=dict(state="pending", usage=None, suggestion=None)) is True)
         say(ev="verdict", turn=turn, spoken=heard)
@@ -304,7 +304,8 @@ async def test_a_silent_engine_loses_the_turn_and_the_present_way_speaks(monkeyp
     # An engine that wakes up late may neither claim nor speak the turn, and later turns skip it.
     assert not await harness.speech._engine_record(TURN, utterance=UTTERANCE, text="Late.", model="m", first=True,
                                                    answer={"state": "pending"})
-    assert not await harness.speech._engine_track(TURN, mate_id="mate", language="en", source_version=5)
+    assert not await harness.speech._engine_track(TURN, mate_id="mate", language="en", source_version=5,
+                                                    text="Blue it is.")
     assert harness.events == ["enqueued", "recorded"] and harness.speech._engine_silent
     await harness.speech._end_engine(engine)
     assert await asyncio.wait_for(engine.wait(), 3) != 0
@@ -498,3 +499,77 @@ def test_the_engine_is_off_unless_the_account_is_listed(monkeypatch):
     assert call_engine_program("owner") is None
     monkeypatch.setenv("OPENMATES_FAST_VOICE_DIRECT_ACCOUNTS", sha256(b"owner").hexdigest())
     assert call_engine_program("owner") and call_engine_program("other") is None
+
+
+class Voice:
+    """A provider session that notes what it was asked to voice and whether it was thrown away."""
+
+    def __init__(self, error=None):
+        self.ahead, self.cancelled, self.error = [], False, error
+
+    async def begin_ahead(self, text):
+        self.ahead.append(text)
+        if self.error:
+            raise self.error
+
+    async def cancel(self):
+        self.cancelled = True
+
+
+def with_voice(harness, monkeypatch, *, error=None):
+    speech, voice = harness.speech, Voice(error)
+    monkeypatch.setattr(warm_call, "is_payment_enabled", lambda: False)
+    opening = asyncio.get_running_loop().create_future()
+    opening.set_result(None)
+    speech._profiles["mate"] = "profile"
+    speech._prepared_providers["profile", "en"] = warm_call._PreparedProvider(voice, opening, warm_call.monotonic())
+    speech._verdicts[TURN] = asyncio.get_running_loop().create_future()
+    return speech, voice
+
+
+CLAUSE = {"mate_id": "mate", "language": "en", "text": "Blue it is."}
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff
+async def test_a_clause_voiced_during_its_check_is_used_for_exactly_that_clause(monkeypatch):
+    harness = Harness(monkeypatch)
+    speech, voice = with_voice(harness, monkeypatch)
+    assert await speech._engine_voice_ahead(TURN, **CLAUSE) is True
+    harness.start_turn.assert_not_awaited()
+    harness.start_turn.return_value.uses = lambda session: session is voice
+    assert await speech._engine_track(TURN, source_version=5, **CLAUSE) is True
+    assert harness.start_turn.await_args.kwargs["voiced"] is voice
+    assert voice.ahead == ["Blue it is. "] and not voice.cancelled
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff
+@pytest.mark.parametrize("case", ["refused", "other words", "other voice", "provider failed", "no track"])
+async def test_an_unapproved_or_different_clause_throws_its_sound_away(monkeypatch, case):
+    harness = Harness(monkeypatch)
+    speech, voice = with_voice(harness, monkeypatch, error=OSError() if case == "provider failed" else None)
+    assert await speech._engine_voice_ahead(TURN, **CLAUSE) is True
+    if case == "refused":
+        speech._settle(TURN, False)
+        assert await speech._engine_track(TURN, source_version=5, **CLAUSE) is False
+    else:
+        changed = {"other words": {"text": "Red it is."}, "other voice": {"language": "de"}}.get(case, {})
+        if case == "no track":
+            harness.start_turn.return_value = None
+        await speech._engine_track(TURN, source_version=5, **CLAUSE | changed)
+        assert (harness.start_turn.await_args.kwargs["voiced"] is voice) == (case == "no track")
+    await asyncio.gather(*speech._retired_providers)
+    assert voice.cancelled and not speech._voices_ahead
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff
+@pytest.mark.parametrize("funding", ["missing", "pending", "refused"])
+async def test_nothing_is_voiced_ahead_without_credit(monkeypatch, funding):
+    harness = Harness(monkeypatch)
+    speech, voice = with_voice(harness, monkeypatch)
+    monkeypatch.setattr(warm_call, "is_payment_enabled", lambda: True)
+    if funding != "missing":
+        speech._funding = asyncio.get_running_loop().create_future()
+    if funding == "refused":
+        speech._funding.set_result(None)
+    assert await speech._engine_voice_ahead(TURN, **CLAUSE) is False
+    assert voice.ahead == []

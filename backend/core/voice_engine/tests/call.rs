@@ -421,6 +421,9 @@ async fn each_failed_check_leaves_the_turn_to_the_ordinary_path() {
         call.admit(TURN, admission(WORDS)).await;
         assert!(!call.verdict().await, "{name}");
         call.serve(|_| false).await;
+        if name == "decide" {
+            assert!(call.called("voice_ahead").is_empty(), "no right to speak");
+        }
         for later in never {
             assert!(
                 call.called(later).is_empty(),
@@ -437,6 +440,23 @@ async fn changed_words_use_the_ordinary_path() {
     call.admit(TURN, admission("Something else entirely")).await;
     assert!(!call.verdict().await);
     assert!(call.heard_nothing());
+    assert!(call.called("voice_ahead").is_empty());
+}
+
+#[tokio::test]
+async fn the_first_clause_is_voiced_during_its_check_and_heard_after_it() {
+    let mut call = start().await;
+    call.slow = Some("safe");
+    call.say(TURN, WORDS).await;
+    call.admit(TURN, admission(WORDS)).await;
+    call.serve(is_final).await.expect("a final copy");
+    let ahead = call.called("voice_ahead");
+    assert_eq!(ahead.len(), 1);
+    let track = call.called("track")[0];
+    for field in ["mate_id", "language", "text"] {
+        assert_eq!(ahead[0][field], track[field], "{field}");
+    }
+    assert_eq!(ahead[0]["text"], call.called("safe")[0]["text"]);
 }
 
 /// Ask `words` and return the text that was heard while the worker takes over.

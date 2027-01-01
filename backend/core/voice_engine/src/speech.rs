@@ -95,11 +95,9 @@ impl Speech {
     /// The order is fixed: a paid, permitted track, the sealed copy that claims
     /// the turn, and only then sound.
     pub(crate) async fn begin(&self, first: &str) -> bool {
-        if !self
-            .host
-            .allows("track", &self.turn, self.track.clone())
-            .await
-        {
+        let mut track = self.track.clone();
+        track["text"] = json!(first);
+        if !self.host.allows("track", &self.turn, track).await {
             self.host.mark(&self.turn, "voice_direct_track_unavailable");
             return false;
         }

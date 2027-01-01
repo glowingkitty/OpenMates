@@ -151,3 +151,28 @@ async def test_only_a_provider_that_can_be_held_open_stays_prepared():
             with pytest.raises(speech_failover.SpeechFailoverError):
                 await call.keep_alive()
     assert signals == ["kept"]
+
+
+# contract-test: supporting surface=rest_api assertions=assistant-speech.voice.call-provider-failover
+async def test_an_opening_voiced_ahead_is_sent_and_counted_once():
+    provider = FakeSession("first")
+    turn = speech_failover.FailoverSpeechSession([("assemblyai", lambda: provider)])
+    await turn.begin_ahead("Hello there. ")
+    await turn.append_text("Hello there. ")
+    await turn.flush()
+    await turn.append_text("Goodbye. ")
+    await turn.flush()
+    await turn.finish_input()
+    async with asyncio.timeout(5):
+        audio = [event.audio_bytes async for event in turn.audio_events()]
+    assert provider.texts == ["Hello there. ", "Goodbye. "]
+    assert audio == [b"first", b"first", b""]
+    assert turn.submitted_characters == len("Hello there. Goodbye. ")
+
+
+# contract-test: supporting surface=rest_api assertions=assistant-speech.voice.call-provider-failover
+async def test_other_words_never_use_an_opening_voiced_ahead():
+    turn = speech_failover.FailoverSpeechSession([("assemblyai", lambda: FakeSession("first"))])
+    await turn.begin_ahead("Hello there. ")
+    with pytest.raises(speech_failover.SpeechFailoverError):
+        await turn.append_text("Something else. ")

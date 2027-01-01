@@ -17,6 +17,9 @@ from fastapi import HTTPException
 from redis.exceptions import RedisError
 
 from backend.apps.ai.assistant_speech.call_mailbox import CallSpeechMailbox
+from backend.apps.ai.assistant_speech.projection import (
+    project_streaming_speech_segment, voice_speech_source_boundaries,
+)
 from backend.apps.ai.assistant_speech.streaming import ImmutableSpeechBoundaryTracker
 from backend.apps.ai.assistant_speech.voice_context import call_engine_setup
 from backend.apps.ai.processing import answer_safety
@@ -54,6 +57,8 @@ _MAX_PREPARED_PROVIDERS = 3
 _EARLY_OPENING_RECEIPT_WAIT = 10.0
 # The engine leaves a turn by itself about two seconds after its admission.
 _ENGINE_VERDICT_WAIT = 3.0
+# Longest wait for handing an already started first clause to its track.
+_VOICE_AHEAD_WAIT = 0.3
 # It may finish a spoken answer as text for ten seconds after the call.
 _ENGINE_EXIT_WAIT = 15.0
 _PREFIX_RECORD_ATTEMPTS = 3
@@ -97,6 +102,16 @@ class _PreparedProvider:
         await self.session.cancel()
 
 
+@dataclass
+class _VoiceAhead:
+    """The voice of a first clause that is still being checked; nobody can hear it yet."""
+
+    prepared: _PreparedProvider
+    identity: tuple[str, str]
+    text: str
+    sending: asyncio.Task[None]
+
+
 class WarmCallSpeech:
     """Keep provider and key preparation outside the bound turn."""
 
@@ -121,6 +136,7 @@ class WarmCallSpeech:
         self._initial_mate_category = mate_category
         self._prepared_providers: dict[tuple[str, str], _PreparedProvider] = {}
         self._retired_providers: set[asyncio.Task[None]] = set()
+        self._voices_ahead: dict[str, _VoiceAhead] = {}
         self._keeping_warm: asyncio.Task[None] | None = None
         self._send = send
         self._selected_focus = selected_context.get("active_focus")
@@ -202,6 +218,8 @@ class WarmCallSpeech:
 
     def _settle(self, turn_id: str, spoken: bool) -> None:
         """Decide once who speaks a turn: the engine or the ordinary path."""
+        if not spoken:
+            self._drop_voice_ahead(turn_id)
         if not self._verdicts[turn_id].done():
             self._verdicts[turn_id].set_result(spoken)
 
@@ -284,12 +302,62 @@ class WarmCallSpeech:
             http_client=call_jev_http_client(), timeout_seconds=.7,
         )
 
-    async def _engine_track(self, turn_id: str, *, mate_id: str, language: str, source_version: int) -> bool:
+    def _drop_voice_ahead(self, turn_id: str) -> None:
+        if (ahead := self._voices_ahead.pop(turn_id, None)) is not None:
+            ahead.sending.cancel()
+            self._retire_provider(ahead.prepared)
+
+    async def _engine_voice_ahead(self, turn_id: str, *, mate_id: str, language: str, text: str) -> bool:
+        """Voice the first clause while it is checked. Only `_engine_track` can let it be heard."""
+        self._drop_voice_ahead(turn_id)
+        profile = self._profiles.get(mate_id)
+        verdict = self._verdicts.get(turn_id)
+        if profile is None or verdict is None or verdict.done():
+            return False
+        # No paid voice without the credit that is already set aside for the next answer.
+        if is_payment_enabled() and (self._funding is None or not self._funding.done() or self._funding.cancelled()
+                                     or self._funding.exception() is not None or self._funding.result() is None):
+            return False
+        # The track splits the text in the same way; only a single clause can be matched with it.
+        clauses = voice_speech_source_boundaries(text.strip(), is_final=True)
+        spoken = project_streaming_speech_segment(clauses[0][1], voice_mode=True) if len(clauses) == 1 else None
+        prepared = self._prepared_providers.get((profile, language))
+        if spoken is None or not spoken[1].strip() or prepared is None or not prepared.usable():
+            return False
+        del self._prepared_providers[profile, language]
+        sending = asyncio.create_task(prepared.session.begin_ahead(spoken[1].strip() + " "))
+        sending.add_done_callback(lambda task: task.cancelled() or task.exception())
+        self._voices_ahead[turn_id] = _VoiceAhead(prepared, (profile, language), text.strip(), sending)
+        return True
+
+    async def _take_voice_ahead(self, turn_id: str, mate_id: str, language: str, text: str) -> Any:
+        """The prepared voice of exactly this clause, or None for the ordinary way."""
+        ahead = self._voices_ahead.get(turn_id)
+        if ahead is None:
+            return None
+        if ahead.identity == (self._profiles.get(mate_id), language) and ahead.text == text.strip():
+            await asyncio.wait({ahead.sending}, timeout=_VOICE_AHEAD_WAIT)
+            if (ahead.sending.done() and not ahead.sending.cancelled() and ahead.sending.exception() is None
+                    and self._voices_ahead.pop(turn_id, None) is ahead):
+                turn_timeline.mark("voice_direct_voiced_ahead")
+                return ahead.prepared
+        self._drop_voice_ahead(turn_id)
+        return None
+
+    async def _engine_track(self, turn_id: str, *, mate_id: str, language: str, source_version: int,
+                            text: str) -> bool:
         if self._verdicts[turn_id].done():
             return False
+        ahead = await self._take_voice_ahead(turn_id, mate_id, language, text)
         assistant_id = call_speech_task_id(turn_id)
-        track = await self.start_turn(turn_id, assistant_id=assistant_id, mate_id=mate_id, language=language,
-                                      source_version=source_version, require_funded=True)
+        track = None
+        try:
+            track = await self.start_turn(turn_id, assistant_id=assistant_id, mate_id=mate_id, language=language,
+                                          source_version=source_version, require_funded=True,
+                                          voiced=ahead.session if ahead else None)
+        finally:
+            if ahead is not None and (track is None or not track.uses(ahead.session)):
+                self._retire_provider(ahead)
         if track is None or track.has_queued_speech():
             return False
         self._engine_speech[turn_id] = track, self._tracker(track, turn_id, mate_id, language, source_version)
@@ -343,6 +411,7 @@ class WarmCallSpeech:
                     self.tell_engine("drop", turn=turn_id)
         except asyncio.CancelledError:
             verdict.cancel()
+            self._drop_voice_ahead(turn_id)
             self.tell_engine("drop", turn=turn_id)
             raise
         if spoken:
@@ -615,7 +684,7 @@ class WarmCallSpeech:
 
     async def start_turn(
         self, turn_id: str, *, assistant_id: str, mate_id: str, language: str, source_version: int,
-        require_funded: bool = False,
+        require_funded: bool = False, voiced: Any = None,
     ) -> RealtimeSpeechTurn | None:
         """Bind one validated answer to the live call without opening a new socket."""
         profile = self._profiles.get(mate_id)
@@ -630,11 +699,12 @@ class WarmCallSpeech:
         if binding.state != "active" or not binding.spoken:
             return None
         async with self._turn_lock:
-            return await self._replace_turn(turn_id, assistant_id, mate_id, language, source_version, profile, require_funded)
+            return await self._replace_turn(turn_id, assistant_id, mate_id, language, source_version, profile, require_funded,
+                                            voiced)
 
     async def _replace_turn(self, turn_id: str, assistant_id: str, mate_id: str,
                             language: str, source_version: int, profile: str,
-                            require_funded: bool) -> RealtimeSpeechTurn | None:
+                            require_funded: bool, voiced: Any) -> RealtimeSpeechTurn | None:
         identity = self.identity
         grant = None
         if self._active is not None:
@@ -662,7 +732,7 @@ class WarmCallSpeech:
             return None
         if grant is not None:
             self._credits[turn_id] = grant
-        provider = self._take_provider(profile, language)
+        provider = voiced or self._take_provider(profile, language)
         track = create_realtime_speech_turn(
             metadata={
                 "chat_id": identity.chat_id, "assistant_message_id": assistant_id, "source_version": source_version,
@@ -801,6 +871,8 @@ class WarmCallSpeech:
         if self._keeping_warm is not None:
             self._keeping_warm.cancel()
             await asyncio.gather(self._keeping_warm, return_exceptions=True)
+        for turn_id in tuple(self._voices_ahead):
+            self._drop_voice_ahead(turn_id)
         for prepared in self._prepared_providers.values():
             self._retire_provider(prepared)
         self._prepared_providers.clear()

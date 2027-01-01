@@ -113,6 +113,8 @@ class RealtimeSpeechTurn:
         self._prepare_task: asyncio.Task[int] | None = None
         self._credit_checks: list[asyncio.Task[None]] = []
         self._first_released = False
+        # Sound may have been made ahead; nothing is sent on before the first clause was handed over here.
+        self._first_text_passed = asyncio.Event()
         self._first_audio_task: asyncio.Task[None] | None = None
         self._task: asyncio.Task[None] | None = None
         self._provider: Any = None
@@ -163,6 +165,10 @@ class RealtimeSpeechTurn:
         task = self._open_task
         return (not self._closed and task is not None
                 and (not task.done() or (not task.cancelled() and task.exception() is None)))
+
+    def uses(self, provider: Any) -> bool:
+        """True while this turn owns the given provider session."""
+        return self._provider is provider
 
     def has_queued_speech(self) -> bool:
         """The owner has accepted at least one authorised text span."""
@@ -382,6 +388,7 @@ class RealtimeSpeechTurn:
             item = await self._queue.get()
             if item is None:
                 await self._provider.finish_input()
+                self._first_text_passed.set()
                 return
             text, hidden, registered = item
             if registered is not None and self._live_admission is None:
@@ -415,6 +422,7 @@ class RealtimeSpeechTurn:
                     (offset + match.start(), offset + match.end()) for match in _DELIVERY_CUE_TAG.finditer(text)
                 )
             self._spoken_source += text
+            self._first_text_passed.set()
             await self._provider.flush()
             if index == 1:
                 turn_timeline.mark("voice_tts_first_flush")
@@ -422,6 +430,7 @@ class RealtimeSpeechTurn:
     async def _read(self) -> None:
         completed = False
         async for event in self._provider.audio_events():
+            await self._first_text_passed.wait()
             if event.audio_bytes and not self._audio_started:
                 pcm_at = getattr(event, "first_pcm_at_ms", None)
                 if pcm_at is not None:

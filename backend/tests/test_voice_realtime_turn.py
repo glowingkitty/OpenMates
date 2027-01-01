@@ -929,3 +929,38 @@ async def test_unused_early_claim_is_released_when_the_reply_has_no_speech(finis
     assert provider.inputs == [] and events == []
     await owner.cancel()
     finalize.assert_awaited_once()
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff,assistant-speech.playback.fast-call-order
+@pytest.mark.parametrize("gate", ["credit", "permission"])
+async def test_sound_made_ahead_is_held_until_credit_and_permission_passed(gate):
+    passed = asyncio.Event()
+    provider = Provider()
+    provider.events.put_nowait(SimpleNamespace(audio_bytes=b"ahead", alignment=None, final=False))
+    owner, provider, events, audible, _finalize, credits = make_turn(
+        provider, admit_live_playback=passed.wait if gate == "permission" else None)
+    if gate == "credit":
+        async def credit(_characters):
+            await passed.wait()
+
+        credits.side_effect = credit
+    owner.prewarm()
+    await owner.enqueue({**span(0, "Blue it is."), "kind": "voice_prose_clause"})
+    await asyncio.sleep(0.05)
+    assert events == []
+    passed.set()
+    await asyncio.wait_for(audible.wait(), 1)
+    assert provider.inputs == ["Blue it is. "]
+    owner.finish_input()
+    await owner.wait()
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff,assistant-speech.playback.fast-call-order
+async def test_sound_made_ahead_without_credit_is_never_heard():
+    provider = Provider()
+    provider.events.put_nowait(SimpleNamespace(audio_bytes=b"ahead", alignment=None, final=False))
+    owner, provider, events, _audible, _finalize, credits = make_turn(provider)
+    credits.side_effect = RealtimeTurnUnavailable("No credit")
+    await owner.enqueue({**span(0, "Blue it is."), "kind": "voice_prose_clause"})
+    await owner.wait()
+    assert provider.cancel_count and not any(event["payload"]["phase"] == "chunk" for event in events)
