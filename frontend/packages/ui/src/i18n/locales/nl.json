@@ -19957,9 +19957,6 @@
       "companies_and_organisations": {
         "text": "Bedrijven en organisaties"
       },
-      "api_keys_and_secrets": {
-        "text": "API-sleutels en andere geheimen"
-      },
       "never_flagged": {
         "text": "Nooit gemarkeerd"
       },

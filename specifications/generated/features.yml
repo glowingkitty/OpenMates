@@ -8573,18 +8573,18 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 18
+  assertions: 19
   surfaces:
     web:
       status: failing
       source: tests
       intent: implemented
       assertions:
-        passing: 13
+        passing: 14
         failing: 2
         not_run: 2
         missing: 1
-        counted: 18
+        counted: 19
       failing_tests:
       - frontend/apps/web_app/tests/plumber-privacy-example.spec.ts › ${profile.device} protects approved fictional plumber
         contacts
@@ -8616,17 +8616,17 @@ features:
       - frontend/packages/ui/src/components/enter_message/services/__tests__/webPIIMatches.test.ts
       - frontend/packages/ui/src/components/enter_message/handlers/sendHandlers.settingsReload.test.ts
       - frontend/packages/ui/src/stores/__tests__/personalDataStore.test.ts
-      unit_test_files: 30
+      unit_test_files: 32
     apple:
       status: partial
       source: tests
       intent: implemented
       assertions:
-        passing: 4
+        passing: 5
         failing: 0
         not_run: 4
         missing: 10
-        counted: 18
+        counted: 19
       key_tests: []
       e2e_tests:
       - apple/OpenMatesUITests/ChatOpeningScalabilityUITests.swift
@@ -8635,9 +8635,9 @@ features:
       - apple/OpenMatesUITests/PrivacyProtectionUITests.swift
       key_unit_tests:
       - apple/OpenMatesTests/PrivacyProtectionDetectionTests.swift
+      - apple/OpenMatesTests/ComposerPIIDetectionCoordinatorTests.swift
       - apple/OpenMatesTests/NativeComposerMentionPIITests.swift
       - apple/OpenMatesTests/ChatSendPipelineParityTests.swift
-      - apple/OpenMatesTests/ComposerPIIDetectionCoordinatorTests.swift
       - apple/OpenMatesTests/StreamingClientFanoutTests.swift
       unit_test_files: 8
       platforms:
@@ -8651,20 +8651,20 @@ features:
       assertions:
         passing: 2
         failing: 0
-        not_run: 0
+        not_run: 1
         missing: 16
-        counted: 18
+        counted: 19
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/cli-privacy.spec.ts
       - frontend/apps/web_app/tests/upload-metadata-privacy.spec.ts
       key_unit_tests:
       - frontend/packages/openmates-cli/tests/privacy.test.ts
+      - frontend/packages/openmates-cli/tests/outputRedactor.test.ts
+      - frontend/packages/openmates-cli/tests/cli.test.ts
       - frontend/packages/openmates-cli/tests/tuiAppsRequests.test.ts
       - frontend/packages/openmates-cli/tests/tuiStartup.test.ts
-      - frontend/packages/openmates-cli/tests/uploadService.test.ts
-      - frontend/packages/upload-privacy/src/audio.test.ts
-      unit_test_files: 10
+      unit_test_files: 12
     tui:
       status: live
       source: tests

@@ -836,7 +836,7 @@ export function detectPII(
       // Skip patterns whose category has been disabled by the user
       if (hasDisabledCategories) {
         const category = PII_TYPE_TO_CATEGORY[pattern.type];
-        if (category && disabledCategories.has(category)) continue;
+        if (category && !isMandatoryPIICategory(category) && disabledCategories.has(category)) continue;
       }
 
       // Reset regex lastIndex directly instead of creating a new RegExp object.

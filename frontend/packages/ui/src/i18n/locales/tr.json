@@ -19957,9 +19957,6 @@
       "companies_and_organisations": {
         "text": "Şirketler ve kuruluşlar"
       },
-      "api_keys_and_secrets": {
-        "text": "API anahtarları ve diğer gizli bilgiler"
-      },
       "never_flagged": {
         "text": "Asla işaretlenmeyenler"
       },

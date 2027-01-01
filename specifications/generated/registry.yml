@@ -1053,7 +1053,7 @@ specifications:
     version: 6
     status: approved
     path: features/pii-protection
-    fingerprint: 298ed3ab1f914915348c619b042f53c2aa8854bc5929886b3d647cf448cf251a
+    fingerprint: 66aac994025d30f70205089dec6d6070e692a05e6ca9da2f9382dec683baac97
     required_applies_to:
     - cli
     - gui.web
@@ -14498,7 +14498,16 @@ assertions:
     specification: feature.pii-protection@6
     specification_id: feature.pii-protection
     type: privacy
-    fingerprint: c582967218a2079fce8a52184cd5f3d51b17729e4279942f70530ca64f492c09
+    fingerprint: 8a5cebaff2486a356af7a08dca541dc9f82b6ac24cc0d7915457ce6f4b7bf9a2
+    required_applies_to:
+    - cli
+    - gui.web
+    - gui.apple
+  pii.secrets.always-hidden:
+    specification: feature.pii-protection@6
+    specification_id: feature.pii-protection
+    type: privacy
+    fingerprint: b0a49e8f39899f8a1d1bb9784e703a54b2074b7495a0474eff3adbd85258ce7e
     required_applies_to:
     - cli
     - gui.web
@@ -14552,7 +14561,7 @@ assertions:
     specification: feature.pii-protection@6
     specification_id: feature.pii-protection
     type: privacy
-    fingerprint: 2614842c459d81f1e5b1ca25edc16e7f7ca2d33c3d0cbff91b4cb096a2f0da18
+    fingerprint: 2fc990fa14b9b1da92d821e6e5d87e7df2143e0719d979093edf7702ad929e19
     required_applies_to:
     - cli
     - gui.web

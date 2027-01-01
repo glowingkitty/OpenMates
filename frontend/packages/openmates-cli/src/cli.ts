@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 import type { BuyerAddress } from "./billingAddress.js";
 import { runPrivacyCommand, PRIVACY_HELP } from "./privacyCommands.js";
+import { memoriesWithProtectionOff } from "./privacyScan.js";
 import { taskMutationStore, type TaskMutation } from "./taskMutationDelivery.js";
 /*
  * OpenMates CLI command entry.
@@ -12077,9 +12078,8 @@ async function sendMessageStreaming(
   }
   const memorySnapshotMs = Math.round(performance.now() - preparationStartedAt);
   const redactorSeedStartedAt = performance.now();
-  if (params.piiDetection !== false && redactor) {
-    redactor.initializeFromMemories(memorySnapshot);
-  }
+  // Secrets are hidden in every message and file; --no-pii-detection leaves the rest readable.
+  redactor?.initializeFromMemories(params.piiDetection === false ? memoriesWithProtectionOff(memorySnapshot) : memorySnapshot);
   const redactorSeedMs = Math.round(performance.now() - redactorSeedStartedAt);
 
   let headerPrinted = false;
@@ -12540,7 +12540,7 @@ async function sendMessageStreaming(
     finalMessage = `@openmates ${finalMessage}`.trim();
   }
 
-  const piiResult = params.piiDetection !== false && redactor?.isInitialized
+  const piiResult = redactor?.isInitialized
     ? redactor.redactWithMappings(finalMessage)
     : { redacted: finalMessage, mappings: [] };
   finalMessage = piiResult.redacted;
@@ -14924,8 +14924,9 @@ Options for 'new', 'send', and 'incognito':
                             Use only for trusted non-interactive runs.
   privacy                 Optional offline personal-data anonymization; use privacy help.
 
-  --no-pii-detection       Send the message exactly as typed. By default, the CLI
-                            replaces detected PII with placeholders before send.
+  --no-pii-detection       Send personal data in this message as typed. By default,
+                            the CLI replaces it with placeholders before send.
+                            API keys, tokens and other secrets are always replaced.
 
 Saved-chat task options for 'new', 'send', and 'answer-interactive':
   --accept-task-proposals  Explicitly save assistant task proposals as encrypted

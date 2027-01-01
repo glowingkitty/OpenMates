@@ -24363,9 +24363,6 @@
       "companies_and_organisations": {
         "text": "Firmen und Organisationen"
       },
-      "api_keys_and_secrets": {
-        "text": "API-Schlüssel und andere Geheimnisse"
-      },
       "never_flagged": {
         "text": "Nie markiert"
       },

@@ -19957,9 +19957,6 @@
       "companies_and_organisations": {
         "text": "บริษัทและองค์กร"
       },
-      "api_keys_and_secrets": {
-        "text": "คีย์ API และข้อมูลลับอื่น ๆ"
-      },
       "never_flagged": {
         "text": "ไม่ทำเครื่องหมายเลย"
       },

@@ -433,7 +433,7 @@ pub fn merge_matches_json(input: &str) -> Result<String, String> {
         if !mandatory && (never_flagged_names.contains(&i) || options.is_never_flag(&original)) {
             continue;
         }
-        if category(kind).is_some_and(|c| options.disabled_categories.contains(c)) {
+        if category(kind).is_some_and(|c| options.is_disabled(c)) {
             continue;
         }
         if hard.iter().any(|&r| overlaps(s, e, r)) {

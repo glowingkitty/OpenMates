@@ -35,6 +35,7 @@ describe("OutputRedactor", () => {
   });
 
   describe("initializeFromMemories", () => {
+    // contract-test: supporting surface=cli assertions=pii.surface.semantic-parity
     it("loads personal data entries from memory list", () => {
       const memories: DecryptedMemoryEntry[] = [
         makePersonalDataEntry("name-1", {
@@ -51,6 +52,7 @@ describe("OutputRedactor", () => {
       assert.ok(redactor.entryCount > 0);
     });
 
+    // contract-test: supporting surface=cli assertions=pii.surface.semantic-parity
     it("skips disabled entries", () => {
       const memories: DecryptedMemoryEntry[] = [
         makePersonalDataEntry("name-1", {
@@ -67,6 +69,7 @@ describe("OutputRedactor", () => {
       assert.equal(redactor.entryCount, 0);
     });
 
+    // contract-test: supporting surface=cli assertions=pii.surface.semantic-parity
     it("ignores non-privacy entries", () => {
       const memories: DecryptedMemoryEntry[] = [
         {
@@ -85,6 +88,7 @@ describe("OutputRedactor", () => {
       assert.equal(redactor.entryCount, 0);
     });
 
+    // contract-test: supporting surface=cli assertions=pii.surface.semantic-parity
     it("loads address entries with additional lines", () => {
       const memories: DecryptedMemoryEntry[] = [
         makePersonalDataEntry("addr-1", {
@@ -109,6 +113,7 @@ describe("OutputRedactor", () => {
   });
 
   describe("redact", () => {
+    // contract-test: supporting surface=cli assertions=pii.surface.semantic-parity
     it("redacts personal data from text", () => {
       redactor.initializeFromMemories([
         makePersonalDataEntry("name-1", {
@@ -125,11 +130,13 @@ describe("OutputRedactor", () => {
       assert.ok(result.includes("[MY_NAME]"));
     });
 
+    // contract-test: supporting surface=cli assertions=pii.surface.semantic-parity
     it("returns text unchanged when not initialized", () => {
       const text = "Hello John Smith";
       assert.equal(redactor.redact(text), text);
     });
 
+    // contract-test: supporting surface=cli assertions=pii.secrets.always-hidden
     it("detects API keys via pattern matching", () => {
       redactor.initializeFromMemories([]); // initialize with no personal data
 
@@ -139,6 +146,7 @@ describe("OutputRedactor", () => {
       assert.ok(result.includes("[OPENAI_KEY_"));
     });
 
+    // contract-test: supporting surface=cli assertions=pii.surface.semantic-parity
     it("detects web composer email and phone PII patterns", () => {
       redactor.initializeFromMemories([]);
 
@@ -151,6 +159,7 @@ describe("OutputRedactor", () => {
       assert.ok(result.includes("[PHONE_1_567]"));
     });
 
+    // contract-test: supporting surface=cli assertions=pii.surface.semantic-parity
     it("does not redact phone-like URL path segments", () => {
       redactor.initializeFromMemories([]);
 
@@ -164,6 +173,7 @@ describe("OutputRedactor", () => {
   });
 
   describe("redactWithMappings", () => {
+    // contract-test: supporting surface=cli assertions=pii.surface.semantic-parity
     it("returns both redacted text and mappings", () => {
       redactor.initializeFromMemories([
         makePersonalDataEntry("name-1", {
@@ -183,6 +193,7 @@ describe("OutputRedactor", () => {
   });
 
   describe("restore", () => {
+    // contract-test: supporting surface=cli assertions=pii.surface.semantic-parity
     it("restores previously redacted text", () => {
       redactor.initializeFromMemories([
         makePersonalDataEntry("name-1", {
@@ -200,6 +211,28 @@ describe("OutputRedactor", () => {
 
       const restored = redactor.restore(redacted);
       assert.equal(restored, original);
+    });
+  });
+  describe("secrets are always hidden", () => {
+    const settings = (masterEnabled: boolean): DecryptedMemoryEntry => ({
+      id: "s", app_id: "privacy", item_type: "pii_detection_settings", item_key_hash: "h", item_version: 1,
+      created_at: 1, updated_at: 1,
+      data: { masterEnabled, categories: { api_keys: false, jwt_tokens: false, private_keys: false, generic_secrets: false } },
+    });
+    const input = "key sk-abcdefghijklmnopqrstuvwxyz123456 mail jane.doe@example.org";
+
+    // contract-test: direct surface=cli assertions=pii.secrets.always-hidden
+    it("redacts secrets stored as off per category", () => {
+      redactor.initializeFromMemories([settings(true)]);
+      assert.ok(!redactor.redact(input).includes("sk-abcdefghijklmnopqrstuvwxyz123456"));
+    });
+
+    // contract-test: direct surface=cli assertions=pii.secrets.always-hidden
+    it("redacts secrets but nothing else with the master switch off", () => {
+      redactor.initializeFromMemories([settings(false)]);
+      const out = redactor.redact(input);
+      assert.ok(!out.includes("sk-abcdefghijklmnopqrstuvwxyz123456"));
+      assert.ok(out.includes("jane.doe@example.org"));
     });
   });
 });

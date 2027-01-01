@@ -170,3 +170,17 @@ fn lockfile_versions_are_not_phone_numbers() {
         "{redacted}"
     );
 }
+
+// contract-test: direct surface=sdks.rust assertions=pii.secrets.always-hidden
+#[test]
+fn secrets_are_redacted_with_protection_off_and_categories_stored_as_off() {
+    let memories = vec![json!({"app_id":"privacy","item_type":"pii_detection_settings","data":{
+        "masterEnabled":false,
+        "categories":{"api_keys":false,"jwt_tokens":false,"private_keys":false,"generic_secrets":false}}})];
+    let mut p = FilePrivacy::new(false, memories, &[]).unwrap();
+    let out = p
+        .redact_text("key sk-abcdefghijklmnopqrstuvwxyz123456 mail jane.doe@example.org")
+        .unwrap();
+    assert!(!out.contains("sk-abcdefghijklmnopqrstuvwxyz123456"));
+    assert!(out.contains("jane.doe@example.org"));
+}

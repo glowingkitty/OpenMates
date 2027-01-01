@@ -170,7 +170,7 @@ export function mergeWebPIIMatches(text: string, entities: WebPIIEntity[], optio
     if ((entity.label === 'SECONDARY_ADDRESS' || entity.label === 'ZIP_CODE') && !nearAddressCore(entity, entities)) continue;
     if ((entity.label === 'CITY' || entity.label === 'STATE') && nearAddressCore(entity, entities)) type = 'ADDRESS';
     if (!isMandatoryPIICategory(PII_TYPE_TO_CATEGORY[type]) && (neverFlaggedNames.has(entity) || isNeverFlagged(entity.original, options))) continue;
-    if (options.disabledCategories?.has(PII_TYPE_TO_CATEGORY[type])) continue;
+    if (!isMandatoryPIICategory(PII_TYPE_TO_CATEGORY[type]) && options.disabledCategories?.has(PII_TYPE_TO_CATEGORY[type])) continue;
     if (hardReserved.some(r => overlaps(entity.start, entity.end, r))) continue;
     // Reject semantic versions misidentified as IP addresses (e.g. 3.14.159).
     if (type === 'IPV4' && (!/^(?:\d{1,3}\.){3}\d{1,3}$/.test(entity.original) || entity.original.split('.').some(part => Number(part) > 255))) continue;

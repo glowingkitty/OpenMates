@@ -19957,9 +19957,6 @@
       "companies_and_organisations": {
         "text": "회사 및 단체"
       },
-      "api_keys_and_secrets": {
-        "text": "API 키 및 기타 비밀 정보"
-      },
       "never_flagged": {
         "text": "표시하지 않음"
       },

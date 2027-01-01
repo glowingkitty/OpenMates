@@ -1110,6 +1110,11 @@ describe('literal Apps result URL data', () => {
   });
   // contract-test: direct surface=gui.web assertions=apps.requests.natural-language
   it('retains the exact ignored URL snapshot through an upload-delayed send', async () => {
+    // Detection also runs with protection off (secrets); drop the results an earlier test left behind.
+    const pii = await import('../services/piiDetectionService');
+    vi.mocked(pii.detectPII).mockReturnValue([]);
+    const rewrite = await import('../services/placeholderRewriteService');
+    vi.mocked(rewrite.rewriteKnownPIIPlaceholders).mockImplementation((markdown) => ({ markdown, appliedMappings: [] }));
     const literal = 'Explain result {"practice_url":"https://example.test/practice"}';
     mocks.tipTapToCanonicalMarkdown.mockReturnValue(literal);
     const { editor, document } = makeEditor();
@@ -1304,6 +1309,25 @@ describe('on-device send privacy preparation', () => {
     expect(sent.pii_mappings).toContainEqual(expect.objectContaining({ original: 'person@example.test' }));
     expect(mocks.notifyError).not.toHaveBeenCalled();
     expect(setContent).not.toHaveBeenCalled();
+  });
+
+  // contract-test: direct surface=gui.web assertions=pii.secrets.always-hidden
+  it('sends no secret in the clear with protection off, and leaves other details as written', async () => {
+    const facade = await import('../services/webPIIDetectionService');
+    const pii = await import('../services/piiDetectionService');
+    const basic = await vi.importActual<typeof import('../services/piiDetectionService')>('../services/piiDetectionService');
+    mocks.privacySettings.masterEnabled = false;
+    const sampleKey = 'sk-abcdefghijklmnopqrstuvwxyz123456';
+    vi.mocked(facade.detectPIIForWeb).mockImplementationOnce(async (value, options) => basic.detectPII(value, options));
+    vi.mocked(pii.replacePIIWithPlaceholders).mockImplementation(basic.replacePIIWithPlaceholders);
+    vi.mocked(pii.createPIIMappingsForStorage).mockImplementation(basic.createPIIMappingsForStorage);
+    mocks.tipTapToCanonicalMarkdown.mockReturnValue(`Use ${sampleKey} and write to person@example.test`);
+    const { editor } = makeEditor(false);
+    expect(await handleSend(editor, vi.fn(), vi.fn(), 'chat-auth')).toBe(true);
+    expect(mocks.chatSyncService.sendNewMessage).toHaveBeenCalledTimes(1);
+    const sent = mocks.chatSyncService.sendNewMessage.mock.calls[0][0] as { content: string };
+    expect(sent.content).not.toContain(sampleKey);
+    expect(sent.content).toContain('person@example.test');
   });
 
   // contract-test: supporting surface=gui.web assertions=pii.composer.detect-redact-exclude,pii.outbound.known-original-rewrite

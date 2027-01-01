@@ -10,7 +10,8 @@
 //!   before sending. Project focus/context and write policy remain mandatory.
 //! - `incognito`: `messagePayload.is_incognito`; it also disables admission,
 //!   persistence and history retention, rather than merely changing this flag.
-//! - `pii_detection`: controls local privacy preparation, never a model option.
+//! - `pii_detection`: controls local privacy preparation, never a model option;
+//!   without it only secrets are hidden.
 //! - `task_update_jobs`: controls socket capabilities and encrypted job execution;
 //!   disabling it must not report received jobs as successfully persisted.
 //! - `response_timeout_ms`: positive idle timeout up to one day for response and

@@ -4613,30 +4613,6 @@ companies_and_organisations:
   sv: "Företag och organisationer"
   he: "חברות וארגונים"
   verified_by_human: []
-api_keys_and_secrets:
-  context: Toggle label covering API keys, tokens and other secrets
-  en: "API keys and other secrets"
-  de: "API-Schlüssel und andere Geheimnisse"
-  zh: "API 密钥和其他机密"
-  es: "Claves de API y otros secretos"
-  fr: "Clés d'API et autres secrets"
-  pt: "Chaves de API e outros segredos"
-  ru: "API-ключи и другие секреты"
-  ja: "APIキーなどのシークレット"
-  ko: "API 키 및 기타 비밀 정보"
-  it: "Chiavi API e altri segreti"
-  tr: "API anahtarları ve diğer gizli bilgiler"
-  vi: "Khóa API và các bí mật khác"
-  id: "Kunci API dan rahasia lainnya"
-  pl: "Klucze API i inne sekrety"
-  nl: "API-sleutels en andere geheimen"
-  ar: "مفاتيح API وأسرار أخرى"
-  hi: "API कुंजियाँ और अन्य गोपनीय जानकारी"
-  th: "คีย์ API และข้อมูลลับอื่น ๆ"
-  cs: "Klíče API a další tajné údaje"
-  sv: "API-nycklar och andra hemligheter"
-  he: "מפתחות API וסודות אחרים"
-  verified_by_human: []
 never_flagged:
   context: Section heading for words that are never flagged
   en: "Never flagged"

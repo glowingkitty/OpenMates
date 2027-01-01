@@ -25348,9 +25348,6 @@
       "companies_and_organisations": {
         "text": "Companies and organisations"
       },
-      "api_keys_and_secrets": {
-        "text": "API keys and other secrets"
-      },
       "never_flagged": {
         "text": "Never flagged"
       },

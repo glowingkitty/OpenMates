@@ -179,6 +179,16 @@ apple_enhanced_detection:
     expect: {basic_detection_available: true, enhanced_coverage_claimed: false, per_keystroke_reload: false, private_diagnostics: false}
 
 category_choices:
+  - id: secrets-without-a-switch
+    assertion_ids: [pii.secrets.always-hidden]
+    given: Privacy protection is off, and an old saved setting has the secret categories switched off.
+    when: A user types "key sk-abcdefghijklmnopqrstuvwxyz123456 to jane.doe@example.org".
+    then: The key is highlighted and replaced with a placeholder when sent; the email address is sent unchanged.
+  - id: secrets-in-a-message-without-detection
+    assertion_ids: [pii.secrets.always-hidden]
+    given: A user sends a message from the command line with --no-pii-detection.
+    when: The message is "Email jane.doe@example.org the key sk-abcdefghijklmnopqrstuvwxyz123456 please".
+    then: The key is replaced with a placeholder; the email address is sent as typed.
   - id: landmark-and-street-without-number
     assertion_ids: [pii.composer.city-not-personal, pii.composer.category-choices]
     given: Privacy protection is on with default choices.

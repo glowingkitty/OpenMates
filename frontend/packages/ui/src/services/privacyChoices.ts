@@ -41,15 +41,22 @@ export const DEFAULT_PII_CATEGORIES: Record<string, boolean> = {
   home_folder: true,
 };
 
-/** Resolves a category toggle; keys missing from old stored settings use the default. */
+/** Secret categories: always hidden, whatever is stored and whether protection is on. */
+export const SECRET_PII_CATEGORIES: ReadonlySet<string> = new Set(["api_keys", "jwt_tokens", "private_keys", "generic_secrets"]);
+
+/** Resolves a category toggle; keys missing from old stored settings use the default. Secrets are always on. */
 export function isPIICategoryOn(categories: Record<string, boolean> | undefined, category: string): boolean {
+  if (SECRET_PII_CATEGORIES.has(category)) return true;
   return categories?.[category] ?? DEFAULT_PII_CATEGORIES[category] ?? true;
 }
 
-/** Categories that are off, with defaults applied for keys the stored settings lack. */
-export function disabledPIICategories(categories: Record<string, boolean> | undefined): Set<string> {
+/**
+ * Categories that are off, with defaults applied for keys the stored settings lack.
+ * Secret categories are never in the set; with `masterEnabled` false every other category is.
+ */
+export function disabledPIICategories(categories: Record<string, boolean> | undefined, masterEnabled = true): Set<string> {
   const keys = new Set([...Object.keys(DEFAULT_PII_CATEGORIES), ...Object.keys(categories ?? {})]);
-  return new Set([...keys].filter((key) => !isPIICategoryOn(categories, key)));
+  return new Set([...keys].filter((key) => !SECRET_PII_CATEGORIES.has(key) && (!masterEnabled || !isPIICategoryOn(categories, key))));
 }
 
 /** Normalises a stored never-flag list (old items have none; plain strings count as enabled). */

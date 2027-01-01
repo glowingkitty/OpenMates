@@ -113,7 +113,10 @@ struct ApplePIIDetectionSettings: Codable, Equatable, Sendable {
     init(masterEnabled: Bool = true, categories: [String: Bool] = ApplePrivacySettingsContract.defaultCategories,
          neverFlag: [ApplePrivacyNeverFlagWord] = []) {
         self.masterEnabled = masterEnabled
-        self.categories = ApplePrivacySettingsContract.defaultCategories.merging(categories) { _, new in new }
+        // Secret categories are always on; a stored "off" is dropped on load and never saved.
+        var merged = ApplePrivacySettingsContract.defaultCategories.merging(categories) { _, new in new }
+        for key in PIIPrivacyCategory.secretCategoryKeys { merged[key] = true }
+        self.categories = merged
         self.neverFlag = neverFlag
     }
 
@@ -452,6 +455,7 @@ final class ApplePrivacySettingsService: ObservableObject {
     }
 
     func setCategory(_ category: String, enabled: Bool) async {
+        guard !PIIPrivacyCategory.secretCategoryKeys.contains(category) else { return }
         var settings = state.detectionSettings
         settings.categories[category] = enabled
         await save(settings: settings)
@@ -914,7 +918,6 @@ struct SettingsHidePersonalDataView: View {
     ] }
 
     @MainActor private static var developerCategories: [PrivacyCategoryRow] { [
-        .init(id: "api_keys", title: PrivacyProtectionCopy.apiKeysAndSecrets, icon: "secret"),
         .init(id: "ip_addresses", title: AppStrings.privacyIpAddresses, icon: "server"),
     ] }
 }

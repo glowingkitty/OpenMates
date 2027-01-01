@@ -19984,9 +19984,6 @@
       "companies_and_organisations": {
         "text": "Empresas e organizações"
       },
-      "api_keys_and_secrets": {
-        "text": "Chaves de API e outros segredos"
-      },
       "never_flagged": {
         "text": "Nunca sinalizadas"
       },

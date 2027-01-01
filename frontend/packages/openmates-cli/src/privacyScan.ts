@@ -1,8 +1,9 @@
 /** Local model ranges join the existing reversible encrypted-mapping boundary. */
 import { codingIdentifierRanges } from "../../secret-scanner/src/identifierRanges.js";
 import { ProjectFilePrivacy } from "../../ui/src/services/projectFilePrivacy.js";
-import type { PIIDetectionOptions, PIIMappingGeneric } from "../../ui/src/components/enter_message/services/piiDetectionService.js";
+import { PII_TYPE_TO_CATEGORY, type PIIDetectionOptions, type PIIMappingGeneric } from "../../ui/src/components/enter_message/services/piiDetectionService.js";
 import type { DecryptedMemoryEntry } from "./client.js";
+import { SECRET_PII_CATEGORIES, disabledPIICategories } from "../../ui/src/services/privacyChoices.js";
 import { enhancedScopeEnabled, privacyError, privacyProfile, readPrivacyPreferences, type PrivacyScope } from "./privacyModel.js";
 import { ensurePrivacyDaemon, privacyRpc, stopPrivacyDaemon, type NativePrivacyRange } from "./privacyWorker.js";
 
@@ -23,7 +24,7 @@ export function convertNativePrivacyRanges(text: string, spans: NativePrivacyRan
     const label = LABELS[span.label];
     const start = offsets.get(span.start), end = offsets.get(span.end);
     if (!label || !Number.isInteger(span.start) || !Number.isInteger(span.end) || start === undefined || end === undefined || end <= start) throw privacyError("privacy_invalid_semantic_range");
-    if (disabled.has(label.category) || span.label === "secret" && disabled.has("api_keys")) continue;
+    if (!SECRET_PII_CATEGORIES.has(label.category) && disabled.has(label.category)) continue;
     const context = text.slice(Math.max(0, start - 60), Math.min(text.length, end + 60));
     const explicitSecret = /\b(?:password|secret|credential|api[_ -]?key|token)\b/i.test(context);
     if (protectedRanges.some((r) => start < r.end && end > r.start) && !(span.label === "secret" && explicitSecret && !text.slice(start, end).startsWith("["))) continue;
@@ -34,13 +35,35 @@ export function convertNativePrivacyRanges(text: string, spans: NativePrivacyRan
 }
 export function privacyDetectionOptions(memories: DecryptedMemoryEntry[]): { enabled: boolean; detection: PIIDetectionOptions } {
   const settings = memories.find((m) => m.app_id === "privacy" && m.item_type === "pii_detection_settings")?.data as { masterEnabled?: boolean; categories?: Record<string, boolean> } | undefined;
-  return { enabled: settings?.masterEnabled !== false, detection: {
-    disabledCategories: new Set(Object.entries(settings?.categories ?? {}).filter(([, value]) => value === false).map(([key]) => key)),
-    personalDataEntries: memories.filter((m) => m.app_id === "privacy" && m.item_type === "personal_data_entry").flatMap((entry) => {
+  const master = settings?.masterEnabled !== false;
+  // Secrets are always hidden: a stored "off" (per category or master) never reaches detection,
+  // and with the master switch off every other category, the semantic ones included, is skipped.
+  const disabled = disabledPIICategories(settings?.categories, master);
+  if (!master) for (const { category } of Object.values(LABELS)) if (!SECRET_PII_CATEGORIES.has(category)) disabled.add(category);
+  return { enabled: true, detection: {
+    disabledCategories: disabled,
+    personalDataEntries: !master ? [] : memories.filter((m) => m.app_id === "privacy" && m.item_type === "personal_data_entry").flatMap((entry) => {
       const data = entry.data as { enabled?: boolean; textToHide?: string; replaceWith?: string; addressLines?: Record<string, string> };
       return data.enabled && data.textToHide && data.replaceWith ? [{ id: entry.id, textToHide: data.textToHide, replaceWith: data.replaceWith, additionalTexts: Object.values(data.addressLines ?? {}) }] : [];
     }),
   } };
+}
+/**
+ * Memories for one message sent with `--no-pii-detection` / `piiDetection: false`:
+ * the same as Privacy protection being off. Secrets are still hidden.
+ * Spec: pii.secrets.always-hidden.
+ */
+export function memoriesWithProtectionOff(memories: DecryptedMemoryEntry[]): DecryptedMemoryEntry[] {
+  return [
+    ...memories.filter((m) => m.app_id !== "privacy"),
+    { id: "message-protection-off", app_id: "privacy", item_type: "pii_detection_settings", data: { masterEnabled: false } } as unknown as DecryptedMemoryEntry,
+  ];
+}
+/** A known value that is certainly no secret. Untyped values count as secrets. */
+function isKnownPersonalValue(mapping: PIIMappingGeneric): boolean {
+  if (!mapping.type) return false;
+  const category = (PII_TYPE_TO_CATEGORY as Record<string, string | undefined>)[mapping.type];
+  return category === undefined || !SECRET_PII_CATEGORIES.has(category);
 }
 export async function scanEnhancedText(text: string, scope: PrivacyScope, disabled = new Set<string>(), progress?: (done: number, total: number) => void): Promise<Array<{ start: number; end: number; type: string }>> {
   const preferences = await readPrivacyPreferences(); if (!text || !enhancedScopeEnabled(preferences, scope)) return [];
@@ -91,9 +114,9 @@ export function compileCliPrivacy(memories: DecryptedMemoryEntry[]): CompiledCli
   };
 }
 
-export async function prepareCliMessagePrivacy(text: string, memories: DecryptedMemoryEntry[], existing: PIIMappingGeneric[] = [], scope: PrivacyScope = { kind: "message" }, progress?: (done: number, total: number) => void, compiled?: CompiledCliPrivacy): Promise<{ message: string; mappings: Array<{ original: string; placeholder: string; type: string }> }> {
-  const options = compiled ?? compileCliPrivacy(memories); let mappings = existing;
-  const privacy = new ProjectFilePrivacy({ ...options, preserveMappedTokens: true, mappings: existing, save: async (value) => { mappings = value; },
+export async function prepareCliMessagePrivacy(text: string, memories: DecryptedMemoryEntry[], existing: PIIMappingGeneric[] = [], scope: PrivacyScope = { kind: "message" }, progress?: (done: number, total: number) => void, compiled?: CompiledCliPrivacy, secretsOnly = false): Promise<{ message: string; mappings: Array<{ original: string; placeholder: string; type: string }> }> {
+  const options = secretsOnly ? compileCliPrivacy(memoriesWithProtectionOff(memories)) : compiled ?? compileCliPrivacy(memories); let mappings = existing;
+  const privacy = new ProjectFilePrivacy({ ...options, preserveMappedTokens: true, mappings: existing, ...(secretsOnly ? { keepVisible: isKnownPersonalValue } : {}), save: async (value) => { mappings = value; },
     detectEnhanced: async (value) => [...options.matchPersonal(value), ...await scanEnhancedText(value, scope, options.detection.disabledCategories, progress)],
   });
   const message = await privacy.redactResult(text) as string;

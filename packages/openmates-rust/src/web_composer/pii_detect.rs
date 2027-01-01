@@ -58,6 +58,12 @@ pub(crate) struct Options {
 }
 
 impl Options {
+    /// Whether `category` is skipped; secret categories never are, so a stored
+    /// `false` for them has no effect.
+    pub(crate) fn is_disabled(&self, category: &str) -> bool {
+        !MANDATORY_CATEGORIES.contains(&category) && self.disabled_categories.contains(category)
+    }
+
     /// Options with only disabled categories (internal callers).
     pub(crate) fn with_disabled(categories: &[&str]) -> Self {
         Self {
@@ -228,7 +234,7 @@ pub(crate) fn detect(text: &str, options: &Options) -> Vec<Match> {
             .map(|m| (index.at(m.start()), index.at(m.end())))
             .collect();
         for pattern in patterns() {
-            if category(pattern.kind).is_some_and(|c| options.disabled_categories.contains(c)) {
+            if category(pattern.kind).is_some_and(|c| options.is_disabled(c)) {
                 continue;
             }
             for (bs, be) in scan(&pattern.regex, pattern.kind, text) {

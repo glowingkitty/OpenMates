@@ -3464,8 +3464,8 @@
     /** Detection options for the composer text under the current privacy settings. */
     function buildPIIDetectionOptions(): PIIDetectionOptions {
         const piiSettings: PIIDetectionSettings = cachedPIISettings ?? get(personalDataStore.settings);
-        const disabledCategories = disabledPIICategories(piiSettings.categories);
-        const enabledEntries: PersonalDataEntry[] = cachedPIIEnabledEntries ?? get(personalDataStore.enabledEntries);
+        const disabledCategories = disabledPIICategories(piiSettings.categories, piiSettings.masterEnabled);
+        const enabledEntries: PersonalDataEntry[] = piiSettings.masterEnabled ? (cachedPIIEnabledEntries ?? get(personalDataStore.enabledEntries)) : [];
         const personalDataEntries: PersonalDataForDetection[] = enabledEntries.map((entry) => {
             const result: PersonalDataForDetection = {
                 id: entry.id,
@@ -3499,7 +3499,6 @@
     }
 
     async function blockSendForUnseenPII(editor: Editor): Promise<boolean> {
-        if (!get(personalDataStore.settings).masterEnabled) return false;
         // What the user could see when pressing Send. A scan still running at that moment may add
         // highlights while we wait, but those were not seen before the click, so they still block.
         const shown = [...detectedPII];
@@ -3609,17 +3608,7 @@
             return;
         }
         
-        // Performance: Read from cached store values (updated via subscription)
-        // instead of calling get() on every detection run.
-        const piiSettings: PIIDetectionSettings = cachedPIISettings ?? get(personalDataStore.settings);
-        
-        // If master toggle is off, skip all PII detection
-        if (!piiSettings.masterEnabled) {
-            detectedPII = [];
-            currentPIIDecorations = [];
-            return;
-        }
-        
+        // With the master toggle off only secrets are detected (see buildPIIDetectionOptions).
         const detectionOptions: PIIDetectionOptions = buildPIIDetectionOptions();
         
         const document = editor.state.doc;

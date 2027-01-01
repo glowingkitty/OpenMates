@@ -482,10 +482,10 @@ function captureSendPrivacy(exclusions: ReadonlySet<string>, mappings = getActiv
   let placeholderSequence = 0;
   const options: PIIDetectionOptions = {
     excludedIds: new Set(exclusions),
-    disabledCategories: disabledPIICategories(settings.categories),
+    disabledCategories: disabledPIICategories(settings.categories, settings.masterEnabled),
     neverFlag: activeNeverFlagWords(settings.neverFlag),
     ...(knownPeopleStayVisible ? { knownPeopleStayVisible } : {}),
-    personalDataEntries: entries.map((entry: PersonalDataEntry): PersonalDataForDetection => ({
+    personalDataEntries: (settings.masterEnabled ? entries : []).map((entry: PersonalDataEntry): PersonalDataForDetection => ({
       id: entry.id, textToHide: entry.textToHide, replaceWith: entry.replaceWith,
       type: entry.type === "address" ? "ADDRESS" : undefined,
       additionalTexts: entry.type === "address" && entry.addressLines
@@ -682,7 +682,7 @@ async function checkAgainAfterReading(text: string, checked: CheckedText, privac
 
 async function scanTextForSend(markdown: string, privacy: SendPrivacySnapshot) {
   privacy.assertCurrent();
-  if (!privacy.enabled) return { markdown, mappings: [] as PIIMapping[], excludedOriginals: new Set<string>(), detected: [] as { type: PIIMatch["type"]; original: string; id: string }[] };
+  // With protection off the options leave only secrets to find; those are always hidden.
   const { safeMarkdown, restore } = protectEmbedRefsFromPII(markdown);
   const excludedOriginals = await getExcludedOriginalsForCurrentSend(safeMarkdown, privacy.options, privacy.scanContext);
   // A basic-only fallback cannot rediscover an excluded semantic span. Known
@@ -713,7 +713,7 @@ async function scanTextForSend(markdown: string, privacy: SendPrivacySnapshot) {
 
 /** Recording references include human text inside the protected embed JSON. */
 async function redactRecordingFieldsForSend(document: JSONContent, privacy: SendPrivacySnapshot): Promise<PIIMapping[]> {
-  if (!privacy.enabled || !privacy.supported) return [];
+  // Runs with protection off and without the on-device model too: secrets are always hidden.
   try {
     let mappings: PIIMapping[] = [];
     let recordingMappings: PIIMapping[] = [];
@@ -737,7 +737,7 @@ async function redactRecordingFieldsForSend(document: JSONContent, privacy: Send
       }
       // Deferred uploads have already registered their TOON. Sanitize only human
       // text in that cache too; opaque upload IDs and encryption material stay intact.
-      if (privacy.supported && typeof node.attrs.contentRef === "string") {
+      if (typeof node.attrs.contentRef === "string") {
         const { embedStore } = await import("../../../services/embedStore");
         const piiKey = `embed_pii:${node.attrs.contentRef.replace(/^embed:/, "")}`;
         const previousPII = await embedStore.get(piiKey);
@@ -761,7 +761,8 @@ async function redactRecordingFieldsForSend(document: JSONContent, privacy: Send
         privacy.assertCurrent();
         const stored: Record<string, unknown> | undefined = typeof rawStored === "string" ? { content: rawStored } : rawStored;
         if (stored && typeof stored.content !== "string") failEnhancedPrivacyScan(privacy);
-        if (!stored && !node.attrs.uploadEmbedId) failEnhancedPrivacyScan(privacy);
+        // Without a stored copy there is no text to check; only the full scan insists on one.
+        if (!stored && !node.attrs.uploadEmbedId && privacy.enabled && privacy.supported) failEnhancedPrivacyScan(privacy);
         if (stored && typeof stored.content === "string") {
           const { decode, encode } = await import("@toon-format/toon");
           let content: unknown;
@@ -1897,7 +1898,7 @@ export async function handleSend(
   // The PII mappings are stored encrypted with the message for later restoration.
   //
   // Respects personalDataStore settings:
-  // - If masterEnabled is false, skip ALL PII detection
+  // - If masterEnabled is false, only secrets are detected (they are always hidden)
   // - Disabled categories are skipped (user can toggle individual PII types)
   // - User-defined personal data entries (names, addresses, etc.) are also detected
   let piiMappingsForStorage: PIIMapping[] = recordingPIIMappings;

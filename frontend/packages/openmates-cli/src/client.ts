@@ -4099,11 +4099,11 @@ export class OpenMatesClient {
     /** Prompt-budget metrics surfaced by the backend when available. */
     promptBudget: AiResponsePromptBudget | null;
   }> {
-    const safe = params.piiDetection === false ? { message: params.message, mappings: [] } : await prepareCliMessagePrivacy(params.message, [], params.piiMappings ?? [], { kind: "message" }, params.onPrivacyProgress);
+    const safe = await prepareCliMessagePrivacy(params.message, [], params.piiMappings ?? [], { kind: "message" }, params.onPrivacyProgress, undefined, params.piiDetection === false);
     params.onPrivacyPrepared?.(safe.message);
     const safeHistory = [];
     for (const message of params.messageHistory ?? []) {
-      const prepared = params.piiDetection === false ? { message: message.content, mappings: [] } : await prepareCliMessagePrivacy(message.content, [], safe.mappings, { kind: "message" }, params.onPrivacyProgress);
+      const prepared = await prepareCliMessagePrivacy(message.content, [], safe.mappings, { kind: "message" }, params.onPrivacyProgress, undefined, params.piiDetection === false);
       safe.mappings = prepared.mappings; safeHistory.push({ ...message, content: prepared.message });
     }
     const availability = await this.getAnonymousFreeUsageStatus();
@@ -9423,22 +9423,22 @@ export class OpenMatesClient {
       ? await joinSavedPrivacyHistory() : null;
     let piiMappings = [...(savedPrivacyHistory?.messages.flatMap((message) => (message.piiMappings ?? []).map((mapping) => ({ ...mapping, type: mapping.type ?? "OTHER" }))) ?? []), ...(params.piiMappings ?? [])];
     try {
-    if (params.piiDetection !== false) {
-      const prepared = await prepareCliMessagePrivacy(finalMessage, availableMemories, piiMappings, { kind: "message" }, params.onPrivacyProgress, compiledPrivacy);
-      finalMessage = prepared.message; piiMappings = prepared.mappings;
-      // Model-visible text fields only. Embed IDs, protocol metadata and binary
-      // uploads are never treated as semantic text or sent to the local model.
-      for (const embed of params.preparedEmbeds ?? []) {
-        if (!["code-code", "docs-doc", "sheets-sheet"].includes(embed.type)) continue;
-        const decoded = toonDecode(embed.content) as Record<string, unknown>;
-        for (const field of ["code", "html", "table", "text"]) if (typeof decoded[field] === "string") {
-          const value = await prepareCliMessagePrivacy(decoded[field] as string, availableMemories, piiMappings, { kind: "document" }, params.onPrivacyProgress, compiledPrivacy);
-          decoded[field] = value.message; piiMappings = value.mappings;
-        }
-        embed.content = toonEncodeContent(decoded);
-        const content = decoded.code ?? decoded.table ?? decoded.html ?? decoded.text;
-        if (typeof content === "string") { embed.contentHash = createHash("sha256").update(content).digest("hex"); embed.textLengthChars = content.length; }
+    // Secrets are hidden in every message; the option only leaves other personal data readable.
+    const secretsOnly = params.piiDetection === false;
+    const prepared = await prepareCliMessagePrivacy(finalMessage, availableMemories, piiMappings, { kind: "message" }, params.onPrivacyProgress, compiledPrivacy, secretsOnly);
+    finalMessage = prepared.message; piiMappings = prepared.mappings;
+    // Model-visible text fields only. Embed IDs, protocol metadata and binary
+    // uploads are never treated as semantic text or sent to the local model.
+    for (const embed of params.preparedEmbeds ?? []) {
+      if (!["code-code", "docs-doc", "sheets-sheet"].includes(embed.type)) continue;
+      const decoded = toonDecode(embed.content) as Record<string, unknown>;
+      for (const field of ["code", "html", "table", "text"]) if (typeof decoded[field] === "string") {
+        const value = await prepareCliMessagePrivacy(decoded[field] as string, availableMemories, piiMappings, { kind: "document" }, params.onPrivacyProgress, compiledPrivacy, secretsOnly);
+        decoded[field] = value.message; piiMappings = value.mappings;
       }
+      embed.content = toonEncodeContent(decoded);
+      const content = decoded.code ?? decoded.table ?? decoded.html ?? decoded.text;
+      if (typeof content === "string") { embed.contentHash = createHash("sha256").update(content).digest("hex"); embed.textLengthChars = content.length; }
     }
     params.onPrivacyPrepared?.(finalMessage);
     } catch (error) {

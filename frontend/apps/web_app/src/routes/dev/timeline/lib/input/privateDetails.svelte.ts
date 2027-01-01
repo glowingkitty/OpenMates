@@ -57,11 +57,11 @@ const sharedHere = (): SharedWord[] => (nav.inCall ? [] : (shared.get(draftPlace
 function options(): PIIDetectionOptions {
 	const settings = get(personalDataStore.settings);
 	return {
-		disabledCategories: disabledPIICategories(settings.categories),
+		disabledCategories: disabledPIICategories(settings.categories, settings.masterEnabled),
 		neverFlag: activeNeverFlagWords(settings.neverFlag),
 		// As in `sendParts`, so that the marks and what is sent agree. A call hides every name.
 		knownPeopleStayVisible: !nav.inCall,
-		personalDataEntries: get(personalDataStore.enabledEntries).map((entry) => ({
+		personalDataEntries: (settings.masterEnabled ? get(personalDataStore.enabledEntries) : []).map((entry) => ({
 			id: entry.id,
 			textToHide: entry.textToHide,
 			replaceWith: entry.replaceWith,
@@ -103,7 +103,7 @@ async function look(): Promise<void> {
 	const current = (): boolean => mine === round && !!field && here.text === text;
 	// The check at sending has the detector for itself, and the settings must be the person's own.
 	if (input.onTheWay.length > 0 || !get(personalDataStore.enhancementReady)) return;
-	if (!text.trim() || !get(personalDataStore.settings).masterEnabled) return publish([]);
+	if (!text.trim()) return publish([]);
 	try {
 		const [{ detectPIIForWeb, isWebPIIModelEnabled, webPIIDetectorState }, { mergeWebPIIMatches }, { carryOverModelMatches }] = await Promise.all([
 			detector(),

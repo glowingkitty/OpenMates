@@ -106,7 +106,7 @@ Owning contract: [`specifications/features/pii-protection/specification.yml`](..
 
 ### What counts as personal
 
-Categories live in the encrypted `pii_detection_settings` app-settings item (see [`personalDataStore.ts`](../../frontend/packages/ui/src/stores/personalDataStore.ts)). On by default: names, email addresses, phone numbers, street addresses, credit cards, IBAN / bank accounts, tax IDs, passport and ID numbers, API keys and other secrets, IP addresses. Off by default: city names, companies and organisations (also for settings saved before these keys existed). The same item holds the never-flag list `neverFlag: [{word, enabled}]`; it is encrypted client-side with the master key, so the server cannot read it.
+Categories live in the encrypted `pii_detection_settings` app-settings item (see [`personalDataStore.ts`](../../frontend/packages/ui/src/stores/personalDataStore.ts)). On by default: names, email addresses, phone numbers, street addresses, credit cards, IBAN / bank accounts, tax IDs, passport and ID numbers, IP addresses. Secrets (API keys, private keys, tokens, other secrets) have no switch: they are always hidden, a stored `false` for them is ignored by detection, and they are still hidden when Privacy protection is off (only secrets then). The CLI option `--no-pii-detection` and the SDK option `piiDetection: false` mean the same for one message and its files. Off by default: city names, companies and organisations (also for settings saved before these keys existed). The same item holds the never-flag list `neverFlag: [{word, enabled}]`; it is encrypted client-side with the master key, so the server cannot read it.
 
 ### Detection Flow
 

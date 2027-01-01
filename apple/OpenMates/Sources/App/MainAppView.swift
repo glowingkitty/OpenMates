@@ -11726,7 +11726,7 @@ struct NewChatWelcomeView: View {
         let visible = ComposerPIIDecorations.visibleText(document: composerSession.controller.document)
         piiExcludedValues = piiExcludedValues.filter { visible.contains($0) }
         piiDetectionCoordinator.submit(text: visible, options: piiPrivacySettingsStore.detectionOptions(),
-            context: welcomePIIContext, enabled: piiPrivacySettingsStore.settings.masterEnabled,
+            context: welcomePIIContext, enabled: true,
             foreground: welcomePIIForeground)
     }
     private func applyWelcomePIIPublication(_ publication: ComposerPIIDetectionPublication?) {

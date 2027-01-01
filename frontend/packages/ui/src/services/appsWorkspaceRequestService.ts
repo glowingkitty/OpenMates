@@ -1,6 +1,7 @@
 import { get } from 'svelte/store';
 import { authStore } from '../stores/authState';
 import { userProfile } from '../stores/userProfile';
+import { activeNeverFlagWords, disabledPIICategories } from './privacyChoices';
 import { ProjectFilePrivacy } from './projectFilePrivacy';
 import type { AppsRequestDeps } from './rustCore/apps/rustAppsRequest';
 
@@ -44,11 +45,12 @@ async function requestPrivacy(authenticated: boolean) {
   const ownerMappings = authenticated && settings.masterEnabled ? getActivePIIMappingsForRewrite().map(mapping => ({ ...mapping })) : [];
   const receipt = JSON.stringify({ settings, entries });
   const privacy = new ProjectFilePrivacy({
-    enabled: settings.masterEnabled,
+    // Detection options carry the master switch: with it off only secrets are found.
+    enabled: true,
     detection: {
-      disabledCategories: disabledPIICategories(settings.categories),
+      disabledCategories: disabledPIICategories(settings.categories, settings.masterEnabled),
       neverFlag: activeNeverFlagWords(settings.neverFlag),
-      personalDataEntries: entries.map(entry => ({ id: entry.id, textToHide: entry.textToHide, replaceWith: entry.replaceWith,
+      personalDataEntries: (settings.masterEnabled ? entries : []).map(entry => ({ id: entry.id, textToHide: entry.textToHide, replaceWith: entry.replaceWith,
         type: entry.type === 'address' ? 'ADDRESS' as const : undefined,
         additionalTexts: entry.type === 'address' && entry.addressLines
           ? [entry.addressLines.street, entry.addressLines.city].filter(Boolean) : undefined })),

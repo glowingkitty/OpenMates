@@ -106,26 +106,21 @@ export interface EmbedRedactionResult {
  * Respects the master toggle and per-category toggles in personalDataStore.
  * User-defined personal data entries (names, addresses, etc.) are included.
  *
- * Returns null if PII detection is disabled by the user.
+ * Returns null if the settings cannot be read.
  */
 function buildCodePIIDetectionOptions(): PIIDetectionOptions | null {
   try {
     const piiSettings: PIIDetectionSettings = get(personalDataStore.settings);
 
-    // Respect the master toggle — if disabled, skip all detection
-    if (!piiSettings.masterEnabled) {
-      return null;
-    }
-
-    // Build set of disabled categories from user's per-category toggles
-    const disabledCategories = disabledPIICategories(piiSettings.categories);
+    // Secrets are always detected; with the master toggle off nothing else is.
+    const disabledCategories = disabledPIICategories(piiSettings.categories, piiSettings.masterEnabled);
 
     // Get user-defined personal data entries (names, addresses, etc.)
     // NOTE: User-specific entries are kept client-side only (zero-knowledge architecture).
     // TODO: In a future iteration, consider server-side user-specific PII detection
     //       for document processing (pdf, docx, xlsx). Requires careful privacy architecture
     //       to avoid leaking user's personal data definitions to the server.
-    const enabledPersonalEntries = get(personalDataStore.enabledEntries);
+    const enabledPersonalEntries = piiSettings.masterEnabled ? get(personalDataStore.enabledEntries) : [];
     const personalDataEntries: PersonalDataForDetection[] =
       enabledPersonalEntries.map((entry) => {
         const result: PersonalDataForDetection = {
