@@ -122,12 +122,12 @@
 	}
 
 	function toggleMenu(): void {
-		actions = actions || !host ? null : readActions(host, flushSync);
+		actions = actions || !host ? null : readActions(host, flushSync, !!page);
 	}
 
 	function run(action: ViewAction): void {
 		actions = null;
-		if (host && !runAction(host, action.key, flushSync)) {
+		if (host && !runAction(host, action.key, flushSync, !!page)) {
 			console.error('[timeline/full] the view no longer offers this action', action.key);
 		}
 	}
@@ -278,6 +278,8 @@
 		position: absolute;
 		inset: 0;
 		visibility: hidden;
+		/* Some parts, like the note on a map, insist on being visible. */
+		opacity: 0;
 		pointer-events: none;
 	}
 	.behind :global(*) {

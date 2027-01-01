@@ -14,6 +14,10 @@ const CLOSE = '.close-action-row > .button-wrapper:last-child > .header-action';
 const ELSEWHERE = new Set(['embed-share-button', 'embed-report-issue-button', 'embed-show-chat-button']);
 /** Shown as their own buttons by the frame. */
 const STEPS = new Set(['embed-previous', 'embed-next']);
+/** A search offers this above its results, so behind a page of our own it belongs into the menu. */
+const ABOVE_RESULTS = '[data-testid="search-template-save-search"], .maps-search-actions button:first-child';
+/** Opens a panel inside the view, which nobody sees behind a page. */
+const INSIDE = new Set(['search-template-filter-button']);
 
 export interface ViewAction {
 	/** Finds the same button again after the view has drawn its menu anew. */
@@ -45,6 +49,7 @@ const GLYPH: [RegExp, string][] = [
 	[/icon_preview|icon_visible|icon_hidden/, 'eye'],
 	[/edit-icon/, 'sk'],
 	[/save-icon/, 'ck'],
+	[/search-heart/, 'bm'],
 	[/icon_project/, 'fo'],
 	[/icon_enhance/, 'sp'],
 	[/import-icon/, 'up2']
@@ -64,7 +69,7 @@ const idOf = (button: Element): string => button.getAttribute('data-testid') ?? 
 const keyOf = (button: Element): string => idOf(button) || labelOf(button);
 
 function labelOf(button: Element): string {
-	return (button.querySelector('.action-label, .embed-icon-button-label')?.textContent || button.getAttribute('aria-label') || '').trim();
+	return (button.querySelector('.action-label, .embed-icon-button-label')?.textContent || button.getAttribute('aria-label') || button.textContent || '').trim();
 }
 
 export function readView(host: HTMLElement): ViewState {
@@ -78,11 +83,15 @@ export function readView(host: HTMLElement): ViewState {
 	};
 }
 
-function buttons(bar: HTMLElement): HTMLElement[] {
+/** `behind`: the view lies unseen behind a page of our own. */
+function buttons(bar: HTMLElement, behind: boolean): HTMLElement[] {
 	const close = bar.querySelector(CLOSE);
-	return [...bar.querySelectorAll<HTMLElement>('button, a')].filter(
+	const found = [...bar.querySelectorAll<HTMLElement>('button, a')].filter(
 		(b) => b !== close && !b.matches(`${TRIGGER}, .page-arrow`) && !ELSEWHERE.has(idOf(b)) && !STEPS.has(idOf(b))
 	);
+	if (!behind) return found;
+	const above = bar.parentElement?.querySelectorAll<HTMLElement>(ABOVE_RESULTS) ?? [];
+	return [...found.filter((b) => !INSIDE.has(idOf(b))), ...above];
 }
 
 /** Runs `use` while the view's own menu is drawn, because its entries exist only then. */
@@ -102,9 +111,9 @@ function withMenu<T>(host: HTMLElement, use: (bar: HTMLElement) => T, flush: () 
 	return result;
 }
 
-export function readActions(host: HTMLElement, flush: () => void): ViewAction[] {
+export function readActions(host: HTMLElement, flush: () => void, behind = false): ViewAction[] {
 	const read = (bar: HTMLElement): ViewAction[] =>
-		buttons(bar).map((b) => {
+		buttons(bar, behind).map((b) => {
 			const icon = b.querySelector('[aria-hidden]')?.className ?? '';
 			return {
 				key: keyOf(b),
@@ -117,12 +126,12 @@ export function readActions(host: HTMLElement, flush: () => void): ViewAction[] 
 }
 
 /** Presses the view's own button; false when it is no longer there. */
-export function runAction(host: HTMLElement, key: string, flush: () => void): boolean {
+export function runAction(host: HTMLElement, key: string, flush: () => void, behind = false): boolean {
 	return (
 		withMenu(
 			host,
 			(bar) => {
-				const button = buttons(bar).find((b) => keyOf(b) === key);
+				const button = buttons(bar, behind).find((b) => keyOf(b) === key);
 				button?.click();
 				return !!button;
 			},

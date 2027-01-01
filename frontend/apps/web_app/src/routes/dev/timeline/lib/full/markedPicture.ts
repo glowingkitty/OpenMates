@@ -21,6 +21,9 @@ function spanOf(marks: Mark[], page: HTMLElement): Span {
 	return { top: Math.max(0, Math.min(...ys) - AROUND), bottom: Math.min(height, Math.max(...ys) + AROUND) };
 }
 
+/** A picture of another site without its permission (the parts of a map) would make the whole drawing unreadable. */
+const readable = (img: HTMLImageElement): boolean => img.crossOrigin !== null || new URL(img.currentSrc, location.href).origin === location.origin || /^(data|blob):/.test(img.currentSrc);
+
 function drawPicture(ctx: CanvasRenderingContext2D, img: HTMLImageElement, r: DOMRect, x: number, y: number): void {
 	const cover = getComputedStyle(img).objectFit === 'cover';
 	const k = (cover ? Math.max : Math.min)(r.width / img.naturalWidth, r.height / img.naturalHeight);
@@ -73,7 +76,7 @@ export async function markedPicture(page: HTMLElement, marks: Mark[], ground: st
 		for (const r of node.getClientRects()) {
 			const [x, y] = [r.left - corner.left, r.top - corner.top];
 			if (node instanceof HTMLImageElement) {
-				if (node.complete && node.naturalWidth > 0) drawPicture(ctx, node, r, x, y);
+				if (node.complete && node.naturalWidth > 0 && readable(node)) drawPicture(ctx, node, r, x, y);
 				continue;
 			}
 			ctx.fillStyle = style.backgroundColor;

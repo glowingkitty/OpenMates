@@ -6,7 +6,7 @@
  * and with a long title. A tap opens one page in the same frame, and Back leads to the search at the
  * place where it was left. The chat is stored by a client; no search and no inference runs.
  */
-import type { Locator, Page, Request, Route, TestInfo } from '@playwright/test';
+import type { Locator, Page, Request, Response, Route, TestInfo } from '@playwright/test';
 import { settled } from './helpers/settled';
 import { storeFinishedChats, type FinishedChat, type StoredEmbed } from './helpers/store-finished-chats';
 
@@ -54,7 +54,7 @@ function searchChat(): FinishedChat {
 		embeds: [
 			{
 				id: searchId, type: 'app_skill_use', appId: 'web', skillId: 'search',
-				content: { app_id: 'web', skill_id: 'search', status: 'finished', query: QUERY, provider: 'Brave Search', result_count: pages.length, embed_ids: pages.map((p) => p.id) }
+				content: { app_id: 'web', skill_id: 'search', status: 'finished', query: QUERY, input: { requests: [{ query: QUERY }] }, provider: 'Brave Search', result_count: pages.length, embed_ids: pages.map((p) => p.id) }
 			},
 			...pages
 		]
@@ -150,6 +150,20 @@ test('a web search opens in the page frame, and a found page leads back to it', 
 		await page.getByTestId('tl-page-pin-show').click();
 		await expect(title).toHaveText(QUERY);
 		await expect(tiles).toHaveCount(PAGES.length);
+	});
+	await test.step('the search is saved from the menu, as in the current view', async () => {
+		const action = full.getByTestId('tl-full-menu').getByTestId('tl-full-action');
+		await full.getByTestId('tl-full-more').click();
+		await expect(action.filter({ hasText: 'Filter' }), 'the list here has nothing to filter with').toHaveCount(0);
+		await shot(page, testInfo, 'search-menu');
+		const stored = page.waitForResponse((r: Response) => r.url().includes('/saved-searches') && r.request().method() === 'POST');
+		await action.filter({ hasText: 'Save this search' }).click();
+		expect((await stored).ok(), 'the server keeps the search').toBe(true);
+		await expect(async () => {
+			if (!(await action.first().isVisible())) await full.getByTestId('tl-full-more').click();
+			await expect(action.filter({ hasText: 'Saved search' })).toBeDisabled({ timeout: 1_000 });
+		}).toPass({ timeout: 15_000 });
+		await shot(page, testInfo, 'search-saved');
 	});
 	expect(directly, 'nothing is loaded from the found pages themselves').toEqual([]);
 });
