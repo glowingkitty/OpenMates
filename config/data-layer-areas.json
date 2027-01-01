@@ -1036,6 +1036,27 @@
         }
       ]
     },
+    "local-agent-messages": {
+      "list_settings": {},
+      "migration_through": "0119_local_agent_messages.sql",
+      "requires": null,
+      "routing": {
+        "directus": {
+          "OPENMATES_LOCAL_AGENT_MESSAGES_BACKEND": "directus"
+        },
+        "rust": {
+          "OPENMATES_LOCAL_AGENT_MESSAGES_BACKEND": "rust"
+        }
+      },
+      "workloads": [
+        {
+          "access_group": "om_data_local_agent_messages",
+          "database_url_env": "OPENMATES_DATA_LOCAL_AGENT_MESSAGES_DATABASE_URL",
+          "login": "openmates_local_agent_messages",
+          "token_env": "OPENMATES_DATA_LOCAL_AGENT_MESSAGES_TOKEN"
+        }
+      ]
+    },
     "onboarding-write": {
       "list_settings": {},
       "migration_through": "0001_workload_roles.sql",
@@ -2070,7 +2091,8 @@
     "0115_timeline_card_budget.sql",
     "0116_orchestrator_consents.sql",
     "0117_message_deletions_reader.sql",
-    "0118_account_voice_call_model.sql"
+    "0118_account_voice_call_model.sql",
+    "0119_local_agent_messages.sql"
   ],
   "migrations_dir_in_image": "/migrations",
   "recreate_services": {

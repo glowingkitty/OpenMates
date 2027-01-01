@@ -519,6 +519,17 @@ AREAS = {
         "rust": {"OPENMATES_TIMELINE_CARDS_BACKEND": "rust"},
         "directus": {"OPENMATES_TIMELINE_CARDS_BACKEND": "directus"},
     },
+    "local-agent-messages": {
+        # New operation without a Directus twin: "directus" means the message is refused.
+        "migration_through": "0119_local_agent_messages.sql",
+        "workloads": (
+            Workload("openmates_local_agent_messages", "om_data_local_agent_messages",
+                     "OPENMATES_DATA_LOCAL_AGENT_MESSAGES_DATABASE_URL",
+                     "OPENMATES_DATA_LOCAL_AGENT_MESSAGES_TOKEN"),
+        ),
+        "rust": {"OPENMATES_LOCAL_AGENT_MESSAGES_BACKEND": "rust"},
+        "directus": {"OPENMATES_LOCAL_AGENT_MESSAGES_BACKEND": "directus"},
+    },
     "project-chat-links": {
         # New operation without a Directus twin: "directus" means the API route answers 503.
         "migration_through": "0110_project_chat_links_reader.sql",
