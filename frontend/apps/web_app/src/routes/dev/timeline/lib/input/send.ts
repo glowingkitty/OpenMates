@@ -1,8 +1,8 @@
 /**
- * Where typed or dictated words go (CONTRACT.md "Routing"): a card's chat is open ->
- * `sendToCard`; otherwise -> `say()` of the one conversation (chat D). Until chat D's module
- * exists, words typed with no card open start a normal new chat through the existing send
- * path, and that card is large under Now for that moment (`nav.freshCardId`).
+ * Where typed or dictated words go (CONTRACT.md "Routing"): a card is open -> `sendToCard`;
+ * otherwise, and with the conversation opened over a card -> `say()` (conversation/api). That one
+ * puts words typed in the opened conversation or in a call into the conversation, and gives a
+ * question asked on the timeline a chat and a card of its own.
  */
 import { nav } from '../core/nav.svelte';
 import { sendPartsToCard } from '../card/api';
@@ -46,8 +46,9 @@ export async function submit(content: Part[], taken: Taken): Promise<boolean> {
 	let went = false;
 	try {
 		const parts = routed(content);
-		const open = nav.open?.kind === 'card' ? nav.open : null;
-		const overResult = input.overResult;
+		const inFront = nav.drawer;
+		const open = nav.open?.kind === 'card' && !inFront ? nav.open : null;
+		const overResult = input.overResult && !inFront;
 		// Read at the press, as all of the above: the person may have moved on before it leaves.
 		const about = open && input.about?.cardId === open.id ? input.about : null;
 		const drawn = ink.handedOff;
@@ -67,7 +68,8 @@ export async function submit(content: Part[], taken: Taken): Promise<boolean> {
 		went = true;
 		const empty = takeSent(place, taken);
 		if (place === draftPlace()) {
-			drawingSent();
+			// Strokes on a result under the conversation are not part of what was said in it.
+			if (!inFront) drawingSent();
 			input.plusOpen = false;
 			input.modelOpen = false;
 		}

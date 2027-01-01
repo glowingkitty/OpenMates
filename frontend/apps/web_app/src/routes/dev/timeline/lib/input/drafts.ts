@@ -8,8 +8,11 @@ import { dictation } from './dictation.svelte';
 import { input, type Attachment } from './inputState.svelte';
 import { typedSince } from './typedSince';
 
-/** Where typed words go: the id of the open card, or '' for the one conversation. */
-export const draftPlace = (): string => (nav.open?.kind === 'card' ? nav.open.id : '');
+/**
+ * Where typed words go: the id of the open card, or '' for everything else. The conversation opened
+ * over a card is what the person has in front of them, so the words are for it.
+ */
+export const draftPlace = (): string => (nav.open?.kind === 'card' && !nav.drawer ? nav.open.id : '');
 
 const words = new Map<string, string>();
 const files = new Map<string, Attachment[]>();

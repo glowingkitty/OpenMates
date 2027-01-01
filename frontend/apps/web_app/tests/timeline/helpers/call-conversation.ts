@@ -19,7 +19,11 @@ export async function openTimeline(page: Page, theme: 'light' | 'dark'): Promise
 	const handle = page.getByTestId('tl-conversation-handle');
 	const first = page.getByTestId('tl-first');
 	await open();
-	await expect.poll(async () => (await handle.isVisible()) || (await first.isVisible()), { timeout: 45_000 }).toBe(true);
+	// Until its chats are read, an account without any shows the handle too.
+	const chats = page.locator('[data-testid="tl-timeline"][data-ready="true"]:not([data-count="0"])');
+	await expect
+		.poll(async () => (await first.isVisible()) || ((await chats.count()) > 0 && (await handle.isVisible())), { timeout: 45_000 })
+		.toBe(true);
 	if (await first.isVisible()) {
 		await askCapital(page);
 		await expect(first, 'the first answer has taken the place of the picture').toHaveCount(0, { timeout: 90_000 });

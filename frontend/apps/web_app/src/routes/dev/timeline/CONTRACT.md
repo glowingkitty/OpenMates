@@ -148,8 +148,9 @@ export function sendToCard(cardId: string, text: string, attachments?: File[]): 
 Wire contract of the back end (field names, messages, consent, orchestrator shapes):
 `docs/plans/timeline-interface/wire-contract.md` (B).
 
-Routing of what the user says or types: a card's chat is open -> `sendToCard`; otherwise ->
-`say` (the one conversation with the orchestrator). The bottom area shows `call/CallBar` while
+Routing of what the user says or types: a card is open -> `sendToCard`; otherwise, and with the
+conversation opened over a card -> `say`. That one puts words typed in the opened conversation or in
+a call into the conversation, and gives a question asked on the timeline a chat and a card of its own. The bottom area shows `call/CallBar` while
 `nav.inCall`, else `input/InputBar`; the handle above it opens `conversation/ConversationDrawer`.
 
 ## Card details before the back end is on

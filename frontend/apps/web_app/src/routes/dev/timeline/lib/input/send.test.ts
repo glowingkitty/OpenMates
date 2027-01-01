@@ -1,7 +1,7 @@
 // contract-test-file: tooling
 import { beforeEach, expect, test, vi } from 'vitest';
 
-const nav = vi.hoisted(() => ({ open: null as { kind: string; id: string } | null, typing: true, freshCardId: null as string | null }));
+const nav = vi.hoisted(() => ({ drawer: false, open: null as { kind: string; id: string } | null, typing: true, freshCardId: null as string | null }));
 const input = vi.hoisted(() => ({
 	attachments: [] as { id: string; file: File; url?: string }[],
 	onTheWay: [] as string[],
@@ -13,14 +13,15 @@ const input = vi.hoisted(() => ({
 }));
 const sendPartsToCard = vi.hoisted(() => vi.fn());
 const showToast = vi.hoisted(() => vi.fn());
+const say = vi.hoisted(() => vi.fn());
+const drawingSent = vi.hoisted(() => vi.fn());
 vi.mock('../core/nav.svelte', () => ({ nav }));
 vi.mock('./inputState.svelte', () => ({ input, showToast }));
 vi.mock('../shell/visitor.svelte', () => ({ visitor: { here: false }, NeedsAccountError: class extends Error {} }));
 vi.mock('./dictation.svelte', () => ({ dictation: { active: false } }));
 vi.mock('../card/api', () => ({ sendPartsToCard }));
-const say = vi.hoisted(() => vi.fn());
 vi.mock('../card/peers', () => ({ loadConversation: async () => ({ say }) }));
-vi.mock('../draw/handoff', () => ({ drawingSent: vi.fn() }));
+vi.mock('../draw/handoff', () => ({ drawingSent }));
 vi.mock('../draw/ink.svelte', () => ({ ink: { handedOff: false } }));
 vi.mock('./privateDetails.svelte', () => ({ sendingWords: () => () => {} }));
 vi.mock('./modelChoice', () => ({ routeText: (words: string) => words }));
@@ -68,7 +69,8 @@ beforeEach(() => {
 	vi.clearAllMocks();
 	vi.spyOn(console, 'error').mockImplementation(() => {});
 	closed();
-	Object.assign(input, { attachments: [], onTheWay: [], notSent: null, about: null });
+	Object.assign(input, { attachments: [], onTheWay: [], notSent: null, about: null, overResult: false });
+	nav.drawer = false;
 	nav.open = { kind: 'card', id: crypto.randomUUID() };
 	moveFiles();
 	openField();
@@ -201,6 +203,61 @@ test('a drawing that lands in the field while its message is leaving is not left
 	first.left();
 	expect(await sent).toBe(true);
 	expect(html).toBe('');
+});
+
+/** The place in front changes while the field is open (Composer.svelte follows it). */
+function follow(): void {
+	moveFiles();
+	keepWords(place, html);
+	place = draftPlace();
+	html = wordsOf(place);
+}
+
+test('a card is open and the conversation closed: the words go into the card', async () => {
+	html = 'For the card';
+	expect(await send()).toBe(true);
+	expect(sendPartsToCard).toHaveBeenCalledWith(nav.open?.id, ['For the card']);
+	expect(say).not.toHaveBeenCalled();
+	expect(drawingSent).toHaveBeenCalledTimes(1);
+});
+
+test('the conversation is opened over a card: the words go into the conversation, without a notice about the card', async () => {
+	input.overResult = true;
+	nav.drawer = true;
+	follow();
+	html = 'For the conversation';
+	expect(await send()).toBe(true);
+	expect(say).toHaveBeenCalledWith('For the conversation', []);
+	expect(sendPartsToCard).not.toHaveBeenCalled();
+	expect(showToast).not.toHaveBeenCalled();
+	expect(drawingSent, 'the strokes on the result stay').not.toHaveBeenCalled();
+});
+
+test('no card is open: the words go to say(), with the conversation open or closed', async () => {
+	nav.open = null;
+	for (const drawer of [false, true]) {
+		nav.drawer = drawer;
+		follow();
+		html = 'A question';
+		expect(await send()).toBe(true);
+	}
+	expect(say).toHaveBeenCalledTimes(2);
+	expect(sendPartsToCard).not.toHaveBeenCalled();
+});
+
+test('words and files waiting for a card do not follow into the conversation, and are there again after it', async () => {
+	html = 'Half a question for the card';
+	input.attachments = [{ id: 'one', file: new File(['x'], 'one.txt') }];
+	nav.drawer = true;
+	follow();
+	expect(html).toBe('');
+	expect(input.attachments).toEqual([]);
+	html = 'For the conversation';
+	await send();
+	nav.drawer = false;
+	follow();
+	expect(html).toBe('Half a question for the card');
+	expect(input.attachments.map((a) => a.id)).toEqual(['one']);
 });
 
 const aboutIn = (cardId: string) => ({ cardId, embedId: crypto.randomUUID(), type: 'website', app: 'web' });

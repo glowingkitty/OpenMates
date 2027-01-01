@@ -83,5 +83,25 @@ for (const device of [...DEVICES, { name: 'ipad', size: { width: 820, height: 11
 		await handle.click();
 		await expect(said, 'the conversation has only what was typed in it').toHaveCount(1, { timeout: 60_000 });
 		await expect(said.first()).toContainText('capital of Germany');
+
+		// Opened over a card, the conversation is what the person has in front of them: the words are for it.
+		await page.getByTestId('tl-conversation-grab').click();
+		await expect(drawer).toHaveCount(0);
+		await glideOver(page);
+		const cardId = (await started())[0];
+		await page.locator(`[data-testid="tl-card"][data-card-id="${cardId}"]`).first().click();
+		await expect(page.getByTestId('tl-card-screen')).toHaveAttribute('data-card-id', cardId);
+		await expect(page.getByTestId('tl-msg-user').first()).toBeVisible({ timeout: 60_000 });
+		await glideOver(page);
+		await handle.click();
+		await expect(drawer).toBeVisible();
+		await askCapital(page);
+		await expect(said, 'the words are in the conversation').toHaveCount(2, { timeout: 60_000 });
+		await picture(page, testInfo, `conversation-over-card-${device.name}`);
+		if (await page.getByTestId('tl-field').isVisible()) await page.keyboard.press('Escape');
+		await page.getByTestId('tl-conversation-grab').click();
+		await expect(drawer).toHaveCount(0);
+		await expect(page.getByTestId('tl-card-screen')).toHaveAttribute('data-card-id', cardId);
+		await expect(page.getByTestId('tl-msg-user'), 'the card below has only its own question').toHaveCount(1);
 	});
 }

@@ -75,6 +75,8 @@
 	function openField(): void {
 		input.plusOpen = false;
 		nav.typing = true;
+		// Under the opened conversation the strokes stay on their result.
+		if (nav.drawer) return;
 		// Strokes on the opened result go with the words as a marked screenshot.
 		handDrawingToField().catch((err: unknown) =>
 			showToast(err instanceof Error ? err.message : String(err), true)
