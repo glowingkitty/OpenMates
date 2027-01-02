@@ -51,10 +51,10 @@
 		onReport?: () => void;
 	} = $props();
 
-	/** Their views have to know the chat they were made in: an app's preview is started for it, the last run of a file is kept in it, and a document is edited in it. */
-	const IN_CHAT = new Set(['code-application', 'code-code', 'docs-doc']);
+	/** Their views have to know the chat they were made in: an app's preview is started for it, the last run of a file is kept in it, and documents and tables are edited in it. */
+	const IN_CHAT = new Set(['code-application', 'code-code', 'docs-doc', 'sheets-sheet']);
 	/** Private details can be hidden in these; today's view offers to show them. */
-	const HIDES = new Set(['code-code', 'docs-doc']);
+	const HIDES = new Set(['code-code', 'docs-doc', 'sheets-sheet']);
 
 	let shown = $state.raw<OpenView | null>(null);
 	/** The list the shown result was opened from: one step back leads to it. */
@@ -97,7 +97,7 @@
 			if (!key || !hasFullscreenComponent(key)) return showToast(S.noFullView);
 			const keepsView = HIDES.has(key) && (await hidesDetails(embedId, home));
 			if (!counts()) return;
-			const page = keepsView ? null : resultPage(key, content, detail.highlightQuoteText ?? '', home ?? '', document.documentElement.lang || undefined);
+			const page = keepsView ? null : resultPage(key, content, detail.highlightQuoteText ?? detail.focusSheetRange ?? '', home ?? '', document.documentElement.lang || undefined);
 			if (page) page.id = embedId;
 			talking = false;
 			if (inside && shown?.page?.list) list = shown;

@@ -6,6 +6,7 @@ vi.stubGlobal('$state', Object.assign(<T>(value: T): T => value, { raw: <T>(valu
 vi.mock('../chat/readFound', () => ({ readFound: () => Promise.resolve(null), readStored: () => Promise.resolve(null), opens: () => true }));
 vi.mock('./CodeText.svelte', () => ({ default: {} }));
 vi.mock('./DocumentText.svelte', () => ({ default: {} }));
+vi.mock('./SheetGrid.svelte', () => ({ default: {} }));
 vi.mock('@openmates/ui/src/utils/embedLinkUtils', () => ({}));
 vi.mock('./TripText.svelte', () => ({ default: {} }));
 vi.mock('./PlaceText.svelte', () => ({ default: {} }));

@@ -144,15 +144,15 @@
 </script>
 
 <div class="page" data-testid="tl-page" data-app={page.app}>
-	<div class="sc" class:still={!!marks.tool} data-testid="tl-page-scroll" bind:this={scroller} onscroll={(e) => (page.top = e.currentTarget.scrollTop)}>
+	<div class="sc" class:both={page.grid} class:still={!!marks.tool} data-testid="tl-page-scroll" bind:this={scroller} onscroll={(e) => (page.top = e.currentTarget.scrollTop)}>
 		<!-- Marking is a way to show something; everything can be said in words as well. -->
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
-		<div class="in" class:list={page.list} class:paper={page.paper} bind:this={sheet} bind:clientWidth={width} bind:clientHeight={height} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
+		<div class="in" class:list={page.list} class:paper={page.paper} class:grid={page.grid} bind:this={sheet} bind:clientWidth={width} bind:clientHeight={height} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
 			<svg class="words" aria-hidden="true">
 				{#each words as b, i (i)}<rect x={b.x - 1} y={b.y} width={b.width + 2} height={b.height} rx="4" data-testid="tl-page-marked" />{/each}
 			</svg>
 			{#if page.pins?.length}<PageMap pins={page.pins} lines={page.lines} chatId={(page.content.found as { chatId?: string } | undefined)?.chatId} />{:else if !page.list && !page.plain}<PagePicture picture={page.picture} app={page.app} />{/if}
-			{#if !page.paper}
+			{#if !page.paper && !page.grid}
 				<h1 data-testid="tl-page-title">{page.title}</h1>
 				<p class="line" data-testid="tl-page-source">{page.source}</p>
 			{/if}
@@ -169,7 +169,7 @@
 	</div>
 	{#if !nav.typing}
 		<div class="ga" data-testid="tl-page-buttons">
-			{#if onEdit && !marks.tool}<button class="edit" aria-label={S.edit} data-testid="tl-page-edit" onclick={onEdit}
+			{#if onEdit && !marks.tool}<button class="edit" class:corner={page.grid} aria-label={S.edit} data-testid="tl-page-edit" onclick={onEdit}
 					><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4.500L19.500 9a2.100 2.100 0 00-3-3L5.500 17zM14 7.500l3 3M13 20h7" /></svg></button
 				>{/if}
 			{#if page.pen}<PenRow {marks} words={page.pen === 'text'} />{/if}
@@ -211,6 +211,15 @@
 		min-height: 0;
 		overflow: hidden auto;
 		overscroll-behavior: contain;
+	}
+	.both {
+		overflow: auto;
+	}
+	.in.grid {
+		width: max-content;
+		min-width: 100%;
+		max-width: none;
+		padding: 0 0 90px;
 	}
 	.still {
 		overflow: hidden;
@@ -335,6 +344,12 @@
 		display: grid;
 		place-items: center;
 		box-shadow: 0 3px 14px rgba(20, 28, 60, 0.24);
+	}
+	.edit.corner {
+		right: 16px;
+	}
+	:global([data-theme='dark']) .edit {
+		background: var(--btn);
 	}
 	.ga {
 		position: relative;

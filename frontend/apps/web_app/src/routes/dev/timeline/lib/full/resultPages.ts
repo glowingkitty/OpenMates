@@ -13,6 +13,7 @@ import { connectionsPage } from './connections.svelte';
 import { eventPage, eventsPage } from './events.svelte';
 import { searchPage } from './foundPages.svelte';
 import { placePage, placesPage, type Pin } from './places.svelte';
+import { sheetPage } from './sheetFile';
 import { S } from './strings';
 import { connectionPage } from './tripPage';
 import type { Point } from './trip';
@@ -43,6 +44,8 @@ export interface ResultPage {
 	plain?: boolean;
 	/** A white sheet of paper, in both themes; its name and line stand in the header. */
 	paper?: boolean;
+	/** A grid from edge to edge that moves in both directions; its name and line stand in the header. */
+	grid?: boolean;
 	title: string;
 	readonly source: string;
 	facts: [value: string, name: string][];
@@ -57,6 +60,8 @@ export interface ResultPage {
 	download?: string;
 	/** Test id of the view's button that the floating edit button presses; it shows only while the view offers it. */
 	edit?: string;
+	/** Entry of the menu that shows the current app's view, for what only that can do; Back leads to the page again. */
+	inView?: string;
 	/** Left out when the picture and the lines above say it all. */
 	body?: Component<{ content: Content; used: string; id?: string }>;
 	content: Content;
@@ -114,6 +119,7 @@ const PAGES: Record<string, (content: Content, used: string, chatId: string, loc
 	'web-website': website,
 	'code-code': codePage,
 	'docs-doc': documentPage,
+	'sheets-sheet': sheetPage,
 	'images-image-result': foundPicture,
 	'app:web:search': (content, _used, chatId, locale) => searchPage('web', content, chatId, locale),
 	'events-event': (content, _used, _chatId, locale) => eventPage(content, locale),

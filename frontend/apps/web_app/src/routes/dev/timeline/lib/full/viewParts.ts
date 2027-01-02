@@ -43,7 +43,7 @@ export interface ViewState {
 
 const GLYPH: [RegExp, string][] = [
 	[/icon_copy/, 'cp'],
-	[/icon_download/, 'dn'],
+	[/icon_download|icon-url-download/, 'dn'],
 	[/icon_calendar/, 'al'],
 	[/icon_play/, 'pl'],
 	[/icon_preview|icon_visible|icon_hidden/, 'eye'],
@@ -114,7 +114,9 @@ function withMenu<T>(host: HTMLElement, use: (bar: HTMLElement) => T, flush: () 
 export function readActions(host: HTMLElement, flush: () => void, behind = false): ViewAction[] {
 	const read = (bar: HTMLElement): ViewAction[] =>
 		buttons(bar, behind).map((b) => {
-			const icon = b.querySelector('[aria-hidden]')?.className ?? '';
+			// Some buttons name their symbol in the class, others in the style.
+			const drawn = b.querySelector('[aria-hidden]');
+			const icon = `${drawn?.className ?? ''} ${drawn?.getAttribute('style') ?? ''}`;
 			return {
 				key: keyOf(b),
 				label: labelOf(b),

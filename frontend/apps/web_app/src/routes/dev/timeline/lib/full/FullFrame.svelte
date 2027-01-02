@@ -72,6 +72,8 @@
 	// The frame itself moves in, so the view inside stands still from the start.
 	/** The page that stepped aside for what its button started in the view. */
 	let aside = $state.raw<ResultPage | null>(null);
+	/** Whether Back leads to it again. */
+	let returns = false;
 	const page = $derived(own === aside ? null : own);
 
 	setContext<EmbedChatContext>(EMBED_CHAT_CONTEXT, {
@@ -136,7 +138,7 @@
 		if (actions) actions = null;
 		else if (pageView?.closePen()) return;
 		else if (host && closeNested(host)) return;
-		else if (aside?.goShowsView && own === aside) comeBack();
+		else if (returns && aside && own === aside) comeBack();
 		else onClose();
 	}
 
@@ -144,13 +146,19 @@
 	function goInView(): void {
 		if (!host || !page?.goInView) return;
 		pressButton(host, page.goInView);
-		if (page.goShowsView) aside = page;
+		if (page.goShowsView) showView(true);
 	}
 
 	/** The view edits, in the same place; its Save stands in the header. What is changed there makes the page out of date, so Back closes both. */
 	function editInView(): void {
 		if (!host || !page?.edit) return;
 		pressButton(host, page.edit);
+		showView(false);
+	}
+
+	function showView(thenBack: boolean): void {
+		actions = null;
+		returns = thenBack;
 		aside = page;
 	}
 
@@ -166,6 +174,8 @@
 
 	function run(action: ViewAction): void {
 		actions = null;
+		// Behind the page nobody would see the editor open.
+		if (page?.edit && action.key === page.edit) return editInView();
 		if (host && !runAction(host, action.key, flushSync, !!page)) {
 			console.error('[timeline/full] the view no longer offers this action', action.key);
 		}
@@ -198,7 +208,7 @@
 		<div class="ti">
 			{#if page}<AppDot app={page.app} size={26} />
 			{:else if icon}<ProjectIcon icon={icon.icon} category={icon.category} />{/if}
-			{#if page?.paper}<span><b data-testid="tl-full-title">{name}</b><small data-testid="tl-page-source">{page.source}</small></span>
+			{#if page?.paper || page?.grid}<span><b data-testid="tl-full-title">{name}</b><small data-testid="tl-page-source">{page.source}</small></span>
 			{:else}<b data-testid="tl-full-title">{name}</b>{/if}
 		</div>
 		{#if view.save && !page}
@@ -242,10 +252,13 @@
 					><Glyph name={action.glyph} size={22} />{action.label}</button
 				>
 			{/each}
+			{#if page?.inView}
+				<button role="menuitem" data-testid="tl-full-in-view" onclick={() => showView(true)}><Glyph name="li" size={22} />{page.inView}</button>
+			{/if}
 			{#if onReport}
 				<button role="menuitem" data-testid="tl-full-report" onclick={report}><Glyph name="bu" size={22} />{S.report}</button>
 			{/if}
-			{#if !actions.length && !onReport}<p>{S.nothingHere}</p>{/if}
+			{#if !actions.length && !onReport && !page?.inView}<p>{S.nothingHere}</p>{/if}
 		</div>
 	{/if}
 </div>
