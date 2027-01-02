@@ -99,11 +99,8 @@ async function decodeToonContentSafe(
     } catch (err) {
       console.debug(
         "[ChatSyncService:AI] TOON decode failed, JSON fallback:",
-        err instanceof Error ? err.message : String(err),
-        {
-          contentLength: toonContent.length,
-          contentPreview: toonContent.substring(0, 200),
-        },
+        err instanceof Error ? err.name : typeof err,
+        { contentLength: toonContent.length },
       );
     }
   }
@@ -686,16 +683,13 @@ export function handleAIThinkingChunkImpl(
 ): void {
   const messageId = payload.message_id || payload.task_id;
   const contentLength = payload.content?.length || 0;
-  const contentPreview =
-    payload.content?.substring(0, 80).replace(/\n/g, "\\n") || "(empty)";
 
   console.log(
     `[ChatSyncService:AI] 🧠 THINKING CHUNK | ` +
       `chat_id: ${payload.chat_id} | ` +
       `task_id: ${payload.task_id} | ` +
       `message_id: ${messageId} | ` +
-      `content_length: ${contentLength} chars | ` +
-      `preview: "${contentPreview}${contentLength > 80 ? "..." : ""}"`,
+      `content_length: ${contentLength} chars`,
   );
 
   // Buffer thinking content so we can persist on completion.
@@ -1355,10 +1349,7 @@ export async function handleAITypingStartedImpl( // Changed to async
   payload: AITypingStartedPayload,
 ): Promise<void> {
   // Added Promise<void>
-  const safePayloadForLog = payload.encrypted_chat_key
-    ? { ...payload, encrypted_chat_key: "[redacted]" }
-    : payload;
-  console.debug("[ChatSyncService:AI] Received 'ai_typing_started':", safePayloadForLog);
+  console.debug("[ChatSyncService:AI] Received 'ai_typing_started':", sanitizedForLog(payload));
 
   // Update aiTypingStore first
   aiTypingStore.setTyping(
@@ -3019,7 +3010,7 @@ export async function handlePostProcessingCompletedImpl(
           chat.encrypted_title = encryptedUpdatedTitle;
           chat.title_v = Math.max(chat.title_v || 0, latestTitleV) + 1;
           console.info(
-            `[ChatSyncService:AI] Post-processing title update: '${payload.updated_chat_title}' (title_v: ${chat.title_v})`,
+            `[ChatSyncService:AI] Post-processing title update: ${payload.updated_chat_title.length} characters (title_v: ${chat.title_v})`,
           );
         }
       }
@@ -4088,10 +4079,6 @@ export async function handleSendEmbedDataImpl(
     return;
   }
   // Enhanced logging for send_embed_data events (helps debug composite embed issues)
-  const contentPreview =
-    typeof embedData.content === "string"
-      ? embedData.content.substring(0, 300)
-      : "NOT_STRING";
   const hasResultsInContent =
     typeof embedData.content === "string" &&
     embedData.content.includes("results:");
@@ -4104,7 +4091,7 @@ export async function handleSendEmbedDataImpl(
       `  status=${embedData.status}, type=${embedData.type}\n` +
       `  hasResultsInContent=${hasResultsInContent}, hasEmbedIdsInContent=${hasEmbedIdsInContent}\n` +
       `  embedIdsInPayload=${JSON.stringify(embedIdsInPayload)} (count=${embedIdsInPayload?.length || 0})\n` +
-      `  contentPreview="${contentPreview}..."`,
+      `  contentLength=${typeof embedData.content === "string" ? embedData.content.length : "none"}`,
   );
 
   // DEBUG: Check if embedData contains any Promises
@@ -4247,7 +4234,7 @@ export async function handleSendEmbedDataImpl(
           {
             skill_id: embedPayload.skill_id,
             app_id: embedPayload.app_id,
-            query: queryStr?.substring(0, 30),
+            queryLength: queryStr?.length,
           },
         );
       } catch (err) {
@@ -6096,7 +6083,7 @@ export async function handleSpawnSubChatsImpl(
       if (!scId) {
         console.error(
           "[ChatSyncService:AI] Skipping malformed sub-chat payload; missing id",
-          { parentChatId, subChatPayload },
+          { parentChatId, subChat: sanitizedForLog(subChatPayload) },
         );
         continue;
       }
