@@ -1124,7 +1124,7 @@ export async function createDelimitedTableFileEmbedNode(
   const delimiter = file.name.toLowerCase().endsWith(".tsv") ? "\t" : ",";
   const tableMarkdown = delimitedTextToMarkdownTable(fileContent, delimiter);
   if (!tableMarkdown) {
-    console.warn("[EmbedHandlers] Empty table file skipped:", file.name);
+    console.warn("[EmbedHandlers] Empty table file skipped");
     return null;
   }
 
@@ -1241,7 +1241,7 @@ export async function createOfficeDocumentFileEmbedNode(
   }
 
   if (!html) {
-    console.warn("[EmbedHandlers] Empty DOCX file skipped:", file.name);
+    console.warn("[EmbedHandlers] Empty DOCX file skipped");
     return null;
   }
 
@@ -1311,7 +1311,7 @@ export async function createOfficeSpreadsheetFileEmbedNodes(
   }
 
   if (workbook.sheets.length === 0) {
-    console.warn("[EmbedHandlers] Empty XLSX file skipped:", file.name);
+    console.warn("[EmbedHandlers] Empty XLSX file skipped");
     return null;
   }
 

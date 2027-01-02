@@ -2414,7 +2414,7 @@ function setLastActiveChatIdForDisplay(chatId: string | null): void {
 		// Re-run the search here so the results are immediately visible on reopen.
 		const currentSearchState = $searchStore;
 		if (currentSearchState.isActive && currentSearchState.query.trim().length > 0) {
-			console.debug('[Chats] Restoring search results on mount for query:', currentSearchState.query);
+			console.debug('[Chats] Restoring search results on mount, characters:', currentSearchState.query.length);
 			await handleSearchQuery(currentSearchState.query);
 		}
 	});

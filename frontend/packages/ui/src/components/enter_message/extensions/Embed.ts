@@ -1620,7 +1620,7 @@ export const Embed = Node.create<EmbedOptions>({
             case "web-website":
               // For website embeds, restore the original URL
               markdown = attrs.url || "";
-              console.debug("[Embed] Converting web-website to URL:", markdown);
+              console.debug("[Embed] Converting web-website to URL, characters:", markdown.length);
               break;
             case "videos-video":
               // For video embeds, restore the original URL
