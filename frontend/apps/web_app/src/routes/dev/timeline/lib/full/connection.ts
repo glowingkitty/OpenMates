@@ -39,7 +39,7 @@ function part(c: Content, field: string, n: number): Content | null {
 	return own.length ? Object.fromEntries(own.map(([key, value]) => [key.slice(start.length), value])) : null;
 }
 
-function parts(c: Content, field: string): Content[] {
+export function parts(c: Content, field: string): Content[] {
 	const all: Content[] = [];
 	for (let one = part(c, field, 0); one; one = part(c, field, all.length)) all.push(one);
 	return all;
@@ -51,12 +51,12 @@ export function minutesOf(words: string): number {
 	return m ? Number(m[1] ?? 0) * 1440 + Number(m[2] ?? 0) * 60 + Number(m[3] ?? 0) : 0;
 }
 
-const lasting = (minutes: number): string => (minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`);
+export const lasting = (minutes: number): string => (minutes < 60 ? `${minutes} min` : `${Math.floor(minutes / 60)} h ${String(minutes % 60).padStart(2, '0')}`);
 
 /** "07:38" -> "7:38", as drawn. */
-const hour = (time: string): string => time.replace(/^0(?=\d)/, '');
+export const hour = (time: string): string => time.replace(/^0(?=\d)/, '');
 
-const byDay = (segment: Content | undefined, field: string): boolean | undefined => {
+export const byDay = (segment: Content | undefined, field: string): boolean | undefined => {
 	const value = segment?.[field];
 	return typeof value === 'boolean' ? value : undefined;
 };

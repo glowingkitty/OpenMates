@@ -16,8 +16,21 @@
 	import PenRow from './PenRow.svelte';
 	import type { ResultPage } from './resultPages';
 	import { S } from './strings';
+	import type { ViewButton } from './viewParts';
 
-	let { page, onTalk }: { page: ResultPage; /** Ask about exactly this result. */ onTalk?: () => void } = $props();
+	let {
+		page,
+		viewGo = null,
+		onViewGo,
+		onTalk
+	}: {
+		page: ResultPage;
+		/** The button of the current app's view that stands for the main button. */
+		viewGo?: ViewButton | null;
+		onViewGo?: () => void;
+		/** Ask about exactly this result. */
+		onTalk?: () => void;
+	} = $props();
 
 	const marks = new PageMarks();
 	let sheet = $state<HTMLElement>();
@@ -135,7 +148,7 @@
 			<svg class="words" aria-hidden="true">
 				{#each words as b, i (i)}<rect x={b.x - 1} y={b.y} width={b.width + 2} height={b.height} rx="4" data-testid="tl-page-marked" />{/each}
 			</svg>
-			{#if page.pins?.length}<PageMap pins={page.pins} chatId={(page.content.found as { chatId?: string } | undefined)?.chatId} />{:else if !page.list}<PagePicture picture={page.picture} app={page.app} />{/if}
+			{#if page.pins?.length}<PageMap pins={page.pins} lines={page.lines} chatId={(page.content.found as { chatId?: string } | undefined)?.chatId} />{:else if !page.list}<PagePicture picture={page.picture} app={page.app} />{/if}
 			<h1 data-testid="tl-page-title">{page.title}</h1>
 			<p class="line" data-testid="tl-page-source">{page.source}</p>
 			{#if page.facts.length}
@@ -158,6 +171,8 @@
 						<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 5h6v6M19 5l-9 9M17 14v4a1.500 1.500 0 01-1.500 1.500h-9A1.500 1.500 0 015 18V9a1.500 1.500 0 011.500-1.500H10" /></svg>
 						<span>{page.go.label}</span>
 					</a>
+				{:else if viewGo}
+					<button class="go" disabled={viewGo.busy} data-testid="tl-page-go" onclick={onViewGo}><span>{viewGo.label || S.oneMoment}</span></button>
 				{/if}
 				{#if onTalk}<button class="talk" aria-label={S.talk} data-testid="tl-page-talk" onclick={talk}><Glyph name="ch" size={24} /></button>{/if}
 			{/if}
@@ -297,6 +312,12 @@
 		font-weight: 600;
 		font-size: 16px;
 		text-decoration: none;
+	}
+	button.go {
+		padding: 0 21px;
+	}
+	.go:disabled {
+		opacity: 0.6;
 	}
 	.go svg {
 		flex: none;

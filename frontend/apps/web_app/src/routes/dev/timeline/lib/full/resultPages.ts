@@ -12,6 +12,8 @@ import { eventPage, eventsPage } from './events.svelte';
 import { searchPage } from './foundPages.svelte';
 import { placePage, placesPage, type Pin } from './places.svelte';
 import { S } from './strings';
+import { connectionPage } from './tripPage';
+import type { Point } from './trip';
 import WebsiteText from './WebsiteText.svelte';
 
 export interface MainButton {
@@ -33,12 +35,16 @@ export interface ResultPage {
 	readonly picture: Omit<StepFound, 'embedId' | 'type'>;
 	/** A map in place of the picture. */
 	readonly pins?: Pin[];
+	/** Lines on that map. */
+	lines?: Point[][];
 	title: string;
 	readonly source: string;
 	facts: [value: string, name: string][];
 	/** What the pen offers: the text marker and the colours, or only the colours. Left out when there is nothing to mark. */
 	pen?: 'text' | 'colours';
 	go?: MainButton;
+	/** Test id of the button in the current app's view that the main button presses, when `go` is not known yet. */
+	goInView?: string;
 	/** Left out when the picture and the lines above say it all. */
 	body?: Component<{ content: Content; used: string }>;
 	content: Content;
@@ -100,6 +106,7 @@ const PAGES: Record<string, (content: Content, used: string, chatId: string, loc
 	'app:events:search': (content, _used, chatId, locale) => eventsPage(content, chatId, locale),
 	'maps-place': (content, _used, _chatId, locale) => placePage(content, locale),
 	'app:maps:search': (content, _used, chatId, locale) => placesPage(content, chatId, locale),
+	'travel-connection': (content, _used, _chatId, locale) => connectionPage(content, locale),
 	'app:travel:search_connections': (content, _used, chatId, locale) => connectionsPage(content, chatId, locale),
 	'app:images:search': (content, _used, chatId, locale) => searchPage('images', content, chatId, locale)
 };

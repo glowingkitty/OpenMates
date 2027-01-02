@@ -8,6 +8,7 @@
 	import type { Connection } from './connection';
 	import type { FoundConnections } from './connections.svelte';
 	import { S } from './strings';
+	import TravelTime from './TravelTime.svelte';
 
 	let { content }: { content: Content; used: string } = $props();
 
@@ -31,14 +32,6 @@
 	<svg width={size} height={size} viewBox="0 0 24 24" aria-hidden="true"><path d="M20 14.5A8.5 8.5 0 019.5 4 8.5 8.5 0 1020 14.5z" fill="currentColor" /></svg>
 {/snippet}
 
-{#snippet time(clock: string, byDay: boolean | undefined)}
-	<b class="t" class:day={byDay === true} class:night={byDay === false}>
-		{#if byDay}
-			<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4.5" /><path d="M12 2.5v2M12 19.5v2M2.5 12h2M19.5 12h2M5.3 5.3l1.4 1.4M17.3 17.3l1.4 1.4M18.7 5.3l-1.4 1.4M6.7 17.3l-1.4 1.4" /></svg>
-		{:else if byDay === false}{@render moon(15)}{/if}{clock}
-	</b>
-{/snippet}
-
 <div class="rows" data-testid="tl-connections">
 	{#each found.places as c, n (n)}
 		{#if c === 'waits'}
@@ -46,9 +39,9 @@
 		{:else if c}
 			<button class="row" disabled={!c.embedId} onclick={(e) => open(e, c)} data-testid="tl-connection">
 				<span class="way">
-					{@render time(c.leaves, c.leavesByDay)}
+					<TravelTime time={c.leaves} byDay={c.leavesByDay} />
 					<i style:width="{Math.round((c.minutes / longest) * 66)}px" style:background={ground(c)}></i>
-					{@render time(c.arrives, c.arrivesByDay)}
+					<TravelTime time={c.arrives} byDay={c.arrivesByDay} />
 				</span>
 				<small>
 					{[found.dayOf(c), c.detail].filter(Boolean).join(', ')}
@@ -95,31 +88,6 @@
 		align-items: center;
 		gap: 7px;
 		min-width: 0;
-	}
-	.t {
-		flex: none;
-		display: inline-flex;
-		align-items: center;
-		gap: 5px;
-		height: 30px;
-		padding: 0 11px;
-		border-radius: 15px;
-		font-size: 16px;
-		font-weight: 700;
-		white-space: nowrap;
-		background: var(--btn);
-	}
-	.t.day,
-	.t.night {
-		padding-left: 8px;
-	}
-	.t.day {
-		background: #ffe9a8;
-		color: #5a3d00;
-	}
-	.t.night {
-		background: linear-gradient(90deg, #3a4aa0, #26327a);
-		color: #fff;
 	}
 	i {
 		flex: 0 1 auto;

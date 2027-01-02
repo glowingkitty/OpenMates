@@ -6,8 +6,9 @@
 <script lang="ts">
 	import EmbedLeafletMap from '@openmates/ui/src/components/embeds/EmbedLeafletMap.svelte';
 	import type { Pin } from './places.svelte';
+	import type { Point } from './trip';
 
-	let { pins, chatId = '', testId = 'tl-page-map' }: { pins: Pin[]; /** The chat they were found in. */ chatId?: string; testId?: string } = $props();
+	let { pins, lines = [], chatId = '', testId = 'tl-page-map' }: { pins: Pin[]; /** The way to get there, dotted. */ lines?: Point[][]; /** The chat they were found in. */ chatId?: string; testId?: string } = $props();
 
 	let box = $state<HTMLElement>();
 	const markers = $derived(
@@ -16,6 +17,8 @@
 			selectionKey: n === undefined ? undefined : String(n), iconClass: n === undefined ? undefined : 'default-map-marker tl-numbered'
 		}))
 	);
+
+	const paths = $derived(lines.map((points) => ({ points, color: '#3a5bd0', weight: 6, opacity: 1, dashArray: '1 13', testId: 'tl-page-map-line' })));
 
 	function ready(map: unknown): void {
 		if (matchMedia('(pointer: coarse)').matches) (map as { dragging: { disable: () => void } }).dragging.disable();
@@ -29,7 +32,7 @@
 </script>
 
 <div class="map" bind:this={box} data-testid={testId}>
-	<EmbedLeafletMap center={pins[0]} zoom={15} {markers} controlStyle="compact" scrollWheelZoom={false} onMapReady={ready} onMarkerSelect={open} />
+	<EmbedLeafletMap center={pins[0]} zoom={15} {markers} {paths} controlStyle="compact" scrollWheelZoom={false} onMapReady={ready} onMarkerSelect={open} />
 </div>
 
 <style>

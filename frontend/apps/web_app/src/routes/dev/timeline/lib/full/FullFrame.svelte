@@ -27,13 +27,16 @@
 	import {
 		closeNested,
 		pressSave,
+		pressButton,
 		pressStep,
 		readActions,
+		readButton,
 		readSteps,
 		readView,
 		runAction,
 		type Steps,
 		type ViewAction,
+		type ViewButton,
 		type ViewState
 	} from './viewParts';
 
@@ -78,6 +81,7 @@
 	const from = untrack(() => pressedPlace());
 	let host: HTMLDivElement | undefined = $state();
 	let view = $state.raw<ViewState>({ title: '', save: null, nested: false });
+	let viewGo = $state.raw<ViewButton | null>(null);
 	let steps = $state.raw<Steps>({ previous: false, next: false });
 	let actions = $state.raw<ViewAction[] | null>(null);
 
@@ -96,6 +100,8 @@
 				steps = now.nested ? readSteps(el, flushSync) : { previous: false, next: false };
 			}
 			if (JSON.stringify(now) !== JSON.stringify(view)) view = now;
+			const go = page?.goInView ? readButton(el, page.goInView) : null;
+			if (JSON.stringify(go) !== JSON.stringify(viewGo)) viewGo = go;
 		};
 		const seen = new MutationObserver(() => {
 			frame ||= requestAnimationFrame(read);
@@ -172,7 +178,7 @@
 	</header>
 
 	<div class="view" class:behind={!!page} inert={!!page} bind:this={host} data-testid="tl-full-view">{@render children()}</div>
-	{#if page}{#key page.id}<PageView bind:this={pageView} {page} {onTalk} />{/key}{/if}
+	{#if page}{#key page.id}<PageView bind:this={pageView} {page} {viewGo} onViewGo={() => host && page?.goInView && pressButton(host, page.goInView)} {onTalk} />{/key}{/if}
 
 	{#if steps.previous && !page}
 		<button class="chv l" aria-label={S.previous} data-testid="tl-full-previous" onclick={() => host && pressStep(host, 'previous', flushSync)}

@@ -140,6 +140,24 @@ export function runAction(host: HTMLElement, key: string, flush: () => void, beh
 	);
 }
 
+/** One button of the view that a page of our own shows itself. */
+export interface ViewButton {
+	label: string;
+	/** The view is at work and shows no button meanwhile. */
+	busy: boolean;
+}
+
+const buttonIn = (host: HTMLElement, testId: string): HTMLElement | null => topView(host)?.querySelector<HTMLElement>(`[data-testid="${testId}"]`) ?? null;
+
+export function readButton(host: HTMLElement, testId: string): ViewButton | null {
+	const button = buttonIn(host, testId);
+	return button && { label: labelOf(button), busy: !button.matches('button, a') };
+}
+
+export function pressButton(host: HTMLElement, testId: string): void {
+	buttonIn(host, testId)?.click();
+}
+
 export function pressSave(host: HTMLElement): void {
 	barOf(topView(host))?.querySelector<HTMLElement>('[data-edit-state="save"]')?.click();
 }
