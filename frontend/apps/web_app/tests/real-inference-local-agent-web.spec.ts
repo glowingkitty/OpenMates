@@ -163,6 +163,7 @@ test('the real Claude Code builds a to-do app in a regular chat on the web page'
 			const said = recorded.slice(lastQuestion).filter((event) => event.kind === 'text').map((event) => event.text).join('');
 			expect(letters(shown.answers.at(-1) ?? '')).toContain(letters(said));
 			expect(shown.answers.join(' '), 'the data of a picture is never text').not.toContain('answer_picture');
+			expect(shown.steps.length, 'the steps are still told after a reload').toBeGreaterThan(0);
 			for (const line of await page.getByTestId('tl-steps-line').all()) await line.click();
 			expect((await agentPictures(page)).own, 'pictures the agent wrote are used').toBeGreaterThan(0);
 			await shoot('whole-chat-after-reload');

@@ -8,7 +8,9 @@ import { expect } from './cookie-audit';
 import { openConversation, sendAsNewCard, writeQuestion } from './timeline-chat';
 
 /** The page follows the system's light or dark look; a test account may have a fixed one. Before the page is opened. */
-export const followSystemLook = (page: Page): Promise<void> => page.addInitScript(() => localStorage.setItem('theme_mode', 'auto'));
+export const followSystemLook = (page: Page): Promise<void> => {
+	await page.addInitScript(() => localStorage.setItem('theme_mode', 'auto'));
+};
 
 /** Shows the page light or dark and makes sure it really is. */
 export async function setLook(page: Page, colorScheme: 'light' | 'dark'): Promise<void> {
@@ -98,8 +100,8 @@ async function isAnswered(page: Page): Promise<boolean> {
 	return !!last?.answer && !last.streaming;
 }
 
-/** What the opened chat says: questions, finished answers and the names under them, in order. */
-export async function shownChat(page: Page): Promise<{ questions: string[]; answers: string[]; models: string[] }> {
+/** What the opened chat says: questions, finished answers, the line of the steps above them and the names under them, in order. */
+export async function shownChat(page: Page): Promise<{ questions: string[]; answers: string[]; steps: string[]; models: string[] }> {
 	const texts = async (id: string): Promise<string[]> => {
 		const words: string[] = [];
 		for (const one of await page.getByTestId(id).all()) {
@@ -110,7 +112,7 @@ export async function shownChat(page: Page): Promise<{ questions: string[]; answ
 		}
 		return words;
 	};
-	return { questions: await texts('tl-msg-user'), answers: await texts('tl-msg-assistant'), models: await texts('tl-msg-model') };
+	return { questions: await texts('tl-msg-user'), answers: await texts('tl-msg-assistant'), steps: await texts('tl-steps-line'), models: await texts('tl-msg-model') };
 }
 
 /** How often this page used the picture the agent wrote, and how often the picture service was asked instead. */

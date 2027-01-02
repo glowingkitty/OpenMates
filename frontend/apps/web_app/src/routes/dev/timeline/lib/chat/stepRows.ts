@@ -106,6 +106,29 @@ export async function stepsOf(message: ThreadMessage, nameOf: (app: string) => s
 	return { rows: rows.filter((row) => row.id !== picture), known };
 }
 
+/** A read right after a reload is refused while the sign-in settles, and nothing says when it would succeed. */
+const READ_AGAIN_MS = [500, 1_500, 4_000, 11_000, 20_000];
+
+/** Tells the steps of an answer, and again while something it names could not be read yet. The result ends the reading. */
+export function followSteps(message: ThreadMessage, nameOf: (app: string) => string, onSteps: (steps: Steps) => void): () => void {
+	let timer: ReturnType<typeof setTimeout> | undefined;
+	let current = true;
+	const read = async (again: number): Promise<void> => {
+		const steps = await stepsOf(message, nameOf);
+		if (!current) return;
+		onSteps(steps);
+		if (!steps.known && again < READ_AGAIN_MS.length) timer = setTimeout(() => start(again + 1), READ_AGAIN_MS[again]);
+	};
+	const start = (again: number): void => {
+		read(again).catch((error: unknown) => console.error('[timeline/chat] reading the steps failed', error));
+	};
+	start(0);
+	return () => {
+		current = false;
+		clearTimeout(timer);
+	};
+}
+
 /** Photos stand four in a row, videos two, anything else alone with its name beside it. */
 const ROOM: Record<string, number> = { images: 4, videos: 2 };
 

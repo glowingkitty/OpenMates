@@ -123,6 +123,7 @@ test('an agent on the own computer answers a regular chat on the web page', asyn
 
 		const before = await shownChat(page);
 		expect(before.questions).toEqual(['hi there', 'picture please', 'write a file', 'command please', 'slow please']);
+		expect(before.steps.length, 'the steps of the agent are told').toBeGreaterThan(0);
 		await reloadAgentChat(page, id);
 		await expect.poll(() => shownChat(page), { message: 'the same chat after a reload', timeout: 60_000 }).toEqual(before);
 

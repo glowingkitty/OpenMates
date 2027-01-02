@@ -40,7 +40,7 @@
 	import { S as INPUT } from '../input/strings';
 	import StepList from './StepList.svelte';
 	import { fitTables } from './fitTables';
-	import { hasSteps, stepsOf, type StepRow } from './stepRows';
+	import { followSteps, hasSteps, type StepRow } from './stepRows';
 	import AnswerPlace from './AnswerPlace.svelte';
 	import { isAgentAnswer } from '../data/agentAnswer';
 	import type { MadePicture } from './answerPicture';
@@ -441,19 +441,14 @@
 		const translate = $text;
 		const t = (key: string, values?: Record<string, string | number>): string => translate(key, values ? { values } : undefined);
 		const told = untrack(() => thread.messages.filter((m) => m.role === 'assistant'));
-		let current = true;
-		for (const m of told) {
-			stepsOf(m, (app) => appName(app, t)).then(
-				({ rows, known }) => {
-					if (!current) return;
-					const line = agentLine(rows) ?? activityLine([...new Set(rows.map((r) => r.app))], m.thinking && !m.streaming, t);
-					if (line || known) lines[m.id] = line ?? '';
-					if (rows.length > 0 || known) steps = { ...steps, [m.id]: rows };
-				},
-				(error: unknown) => console.error('[timeline/chat] reading the steps failed', error)
-			);
-		}
-		return () => (current = false);
+		const ends = told.map((m) =>
+			followSteps(m, (app) => appName(app, t), ({ rows, known }) => {
+				const line = agentLine(rows) ?? activityLine([...new Set(rows.map((r) => r.app))], m.thinking && !m.streaming, t);
+				if (line || known) lines[m.id] = line ?? '';
+				if (rows.length > 0 || known) steps = { ...steps, [m.id]: rows };
+			})
+		);
+		return () => ends.forEach((end) => end());
 	});
 
 	$effect(() => {

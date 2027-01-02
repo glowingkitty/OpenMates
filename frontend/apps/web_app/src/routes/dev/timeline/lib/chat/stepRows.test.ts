@@ -1,6 +1,6 @@
 // contract-test-file: tooling
 /** The steps of an answer: what was done for the question, not the page that is only its picture. */
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { ThreadMessage } from './thread.svelte';
 
 const h = vi.hoisted(() => ({ embeds: new Map<string, { type: string; status: string; content: Record<string, unknown> }>() }));
@@ -21,7 +21,7 @@ vi.mock('@openmates/ui/src/services/encryption/mediaEncryption', () => ({ hasMed
 vi.mock('../data/chatContent', () => ({ queued: vi.fn() }));
 vi.mock('../pictures/foundImage', () => ({ foundImage: () => undefined }));
 
-const { hasSteps, stepsOf } = await import('./stepRows');
+const { followSteps, hasSteps, stepsOf } = await import('./stepRows');
 
 const block = (type: string, id: string): string => `\`\`\`json\n${JSON.stringify({ type, embed_id: id })}\n\`\`\``;
 function answer(...embeds: [id: string, type: string, content: Record<string, unknown>, status?: string][]): ThreadMessage {
@@ -62,5 +62,38 @@ describe('stepsOf', () => {
 		const message = answer(['script', 'code', script]);
 		h.embeds.clear();
 		expect(await read(message)).toEqual({ ids: [], known: false });
+	});
+});
+
+describe('followSteps', () => {
+	beforeEach(() => {
+		h.embeds.clear();
+		vi.useFakeTimers();
+	});
+	afterEach(() => vi.useRealTimers());
+
+	it('a step that could not be read right after a reload is read again, and then no more', async () => {
+		const run = { app_id: 'code', skill_id: 'run_command' };
+		const message = answer(['run', 'app_skill_use', run]);
+		h.embeds.clear();
+		const told: number[] = [];
+		const end = followSteps(message, (app) => app, ({ rows }) => told.push(rows.length));
+		await vi.advanceTimersByTimeAsync(600);
+		expect(told).toEqual([0, 0]);
+		answer(['run', 'app_skill_use', run]);
+		await vi.advanceTimersByTimeAsync(60_000);
+		expect(told).toEqual([0, 0, 1]);
+		end();
+	});
+	it('a step that never comes is not asked for without end, and a closed chat reads nothing more', async () => {
+		const message = answer(['gone', 'app_skill_use', {}]);
+		h.embeds.clear();
+		const told = vi.fn();
+		followSteps(message, (app) => app, told);
+		await vi.advanceTimersByTimeAsync(600_000);
+		expect(told).toHaveBeenCalledTimes(6);
+		followSteps(message, (app) => app, told)();
+		await vi.advanceTimersByTimeAsync(600_000);
+		expect(told).toHaveBeenCalledTimes(6);
 	});
 });

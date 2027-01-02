@@ -13,6 +13,7 @@ import type { Message, SendEmbedDataPayload } from '../types/chat';
 import { chatDB } from './db';
 import { chatSyncService } from './chatSyncService';
 import { handleSendEmbedDataImpl } from './chatSyncServiceHandlersAI';
+import { userProfile } from '../stores/userProfile';
 import { chatKeyManager } from './encryption/ChatKeyManager';
 import { ensureChatKeySafeForWrite } from './chatKeyWriteGuard';
 import { storeSystemEvent } from './contextEntryEvents';
@@ -409,10 +410,13 @@ async function showStep(chatId: string, turn: LocalAgentTurn, step: LocalAgentSt
 	const shown = asks && !turn.finished ? 'asks' : status;
 	if (sentSteps.get(step.embed) === shown) return;
 	if (turn.finished && (await chatDB.getMessage(turn.answer_id))?.status === 'synced') return;
+	// Without the owner the step is not stored and would be gone after a reload.
+	const owner = get(userProfile).user_id;
+	if (!owner) throw new Error('local_agent_owner_unknown');
 	const now = Date.now();
 	const skill = SKILLS[step.kind];
 	await handleSendEmbedDataImpl(chatSyncService, {
-		embed_id: step.embed, type: 'app_skill_use', status, chat_id: chatId, message_id: turn.answer_id,
+		embed_id: step.embed, type: 'app_skill_use', status, user_id: owner, chat_id: chatId, message_id: turn.answer_id,
 		content: JSON.stringify({ app_id: 'code', skill_id: skill, status, target: step.target,
 			...(shown === 'asks' ? { asks: true } : {}), ...(step.state === 'declined' ? { declined: true } : {}) }),
 		app_id: 'code', skill_id: skill, createdAt: now, updatedAt: now
