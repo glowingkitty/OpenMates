@@ -25,6 +25,8 @@ REAL_INFERENCE_RECOVERY_SPECS = CODEX_REAL_INFERENCE_SPECS | {
     "real-inference-timeline-card-details.spec.ts",
     # The fallback visual joins the answer through the same sealed job.
     "real-inference-timeline-answer-visuals.spec.ts",
+    # A typed answer may begin early only for turns admitted on epoch one.
+    "real-inference-timeline-typed-answer.spec.ts",
     # Real servers run on epoch one; on epoch zero a reload sends the answered question again.
     "real-inference-local-agent-hand-over.spec.ts",
     CODEX_WEB_VOICE_SPEC,
