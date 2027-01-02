@@ -20,7 +20,6 @@ export interface CallResult {
 	pictureChatId: string | null;
 	/** What the chat's card says: title and summary. */
 	cardText: string;
-	answerChatId: string | null;
 	detectorReady: number;
 	detectorFailed: number;
 	good: boolean;
@@ -49,8 +48,16 @@ export async function openCallPage(page: Page): Promise<void> {
 	await openTimeline(page, 'light');
 }
 
+/** Ids of the chats that have a card on the timeline. */
+async function chatCards(page: Page): Promise<string[]> {
+	return page.evaluate(() =>
+		[...document.querySelectorAll('[data-card-id]')].map((card) => card.getAttribute('data-card-id') ?? '').filter((id) => /^[0-9a-f]{8}-[0-9a-f-]{27}$/.test(id))
+	);
+}
+
 export async function oneCall(page: Page, label: string, clip: string, slice?: { from: number; seconds: number }): Promise<CallResult> {
 	const bar = page.getByTestId('tl-call-bar');
+	const before = new Set(await chatCards(page));
 	await page.getByTestId('tl-mic').tap();
 	await expect.poll(() => bar.getAttribute('data-status'), { timeout: 45_000, intervals: [100] }).toMatch(/live|error/);
 	if ((await bar.getAttribute('data-status')) !== 'live') {
@@ -62,10 +69,6 @@ export async function oneCall(page: Page, label: string, clip: string, slice?: {
 	await ask(page, clip, slice);
 
 	await expect(bar, 'the answer starts').toHaveAttribute('data-speaker', 'assistant', { timeout: 90_000 });
-	const answerChatId = await page.evaluate(() => {
-		const sent = (window as unknown as { __voiceCallEvidence?: { sent: { chatId?: string }[] } }).__voiceCallEvidence?.sent ?? [];
-		return sent.map((frame) => frame.chatId).find(Boolean) ?? null;
-	});
 	// The bar names who spoke last, also after the voice has ended: only the loudspeaker tells the end.
 	const quiet = ({ lastSoundAfterQuestionSeconds: last, nowAfterQuestionSeconds: now }: Heard) => now - (last ?? 0) > (last === null ? 45 : LIMITS.endSeconds);
 	await expect.poll(async () => quiet(await heard(page)), { timeout: 150_000, intervals: [500] }).toBe(true);
@@ -74,23 +77,25 @@ export async function oneCall(page: Page, label: string, clip: string, slice?: {
 	await expect(bar).toHaveCount(0, { timeout: 15_000 });
 	const final = await heard(page);
 
-	const card = page.getByTestId('tl-card').first();
-	await expect(card, 'the call left a chat card').toBeVisible({ timeout: 60_000 });
+	// The call's own card is the one that was not there before the call.
+	let pictureChatId: string | null = null;
+	await expect
+		.poll(async () => (pictureChatId = (await chatCards(page)).find((id) => !before.has(id)) ?? null), { message: 'the call left a chat card', timeout: 60_000 })
+		.not.toBeNull();
+	const card = page.locator(`[data-card-id="${pictureChatId}"]`).first();
 	const picture = card.getByTestId('tl-chat-picture');
 	const pictureThere = await picture
 		.first()
 		.waitFor({ state: 'visible', timeout: 60_000 })
 		.then(() => true, () => false);
-	const pictureChatId = await card.getAttribute('data-card-id');
 	const cardText = (await card.innerText()).trim();
 
-	const heardSeconds = Math.max(final.heardSeconds, final.mediaSeconds);
+	const heardSeconds = final.heardSeconds;
 	const why: string[] = [];
 	if (heardSeconds < LIMITS.minHeardSeconds) why.push(`only ${heardSeconds}s heard`);
 	if (final.longestGapSeconds > LIMITS.longestGapSeconds) why.push(`a ${final.longestGapSeconds}s silence inside the answer`);
 	if (heardSeconds < spokenLetters / LIMITS.lettersPerSecond) why.push(`only ${heardSeconds}s heard of ${spokenLetters} letters`);
 	if (!pictureThere) why.push('no picture on the chat card');
-	if (answerChatId && pictureChatId && answerChatId !== pictureChatId) why.push('the picture belongs to another chat than the answer');
 	if (final.detectorFailed > 0) why.push('the speech detector failed');
 	return {
 		label,
@@ -101,7 +106,6 @@ export async function oneCall(page: Page, label: string, clip: string, slice?: {
 		pictureThere,
 		pictureChatId,
 		cardText,
-		answerChatId,
 		detectorReady: final.detectorReady,
 		detectorFailed: final.detectorFailed,
 		good: why.length === 0,

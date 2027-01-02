@@ -5,8 +5,9 @@
  *
  * - Microphone: WebKit in Playwright has no fake microphone, so getUserMedia returns the stream of
  *   an AudioContext destination that plays synthetic speech clips (only synthetic voices).
+ *   The call's own inaudible background loop does not count.
  * - Heard sound: every node the page connects to an AudioContext destination also feeds an
- *   analyser; HTMLMediaElements are watched for a moving clock. Levels are sampled every 50 ms.
+ *   analyser; HTMLMediaElements are watched for a moving clock. `loud` and `media` together are what was heard. Levels are sampled every 50 ms.
  * - Echo: the sound the page plays is mixed back into the microphone stream, delayed and quieter,
  *   like a phone whose loudspeaker is picked up by its own microphone.
  * Used by voice-call-safari.spec.ts and, with real voices and models, helpers/safari-calls.ts.
@@ -182,6 +183,8 @@ function installInPage(echo: Echo | null): void {
 		}
 		let playing = false;
 		for (const element of media) {
+			// The call's inaudible loop that keeps the page alive in the background is no voice.
+			if (element.dataset.testid === 'voice-call-keepalive') continue;
 			const before = lastTime.get(element);
 			lastTime.set(element, element.currentTime);
 			if (!element.paused && !element.muted && element.volume > 0 && before !== undefined && element.currentTime > before) playing = true;
@@ -255,7 +258,7 @@ function installInPage(echo: Echo | null): void {
 		},
 		report(): Heard {
 			const after = samples.filter((s) => s.at >= state.questionEndedAt);
-			const loud = after.filter((s) => s.loud);
+			const loud = after.filter((s) => s.loud || s.media);
 			const secondsOf = (ms: number): number => Math.round(ms) / 1000;
 			let longestGap = 0;
 			for (let i = 1; i < loud.length; i++) longestGap = Math.max(longestGap, loud[i].at - loud[i - 1].at - STEP_MS);
