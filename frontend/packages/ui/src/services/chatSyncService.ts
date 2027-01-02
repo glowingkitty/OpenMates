@@ -2104,7 +2104,7 @@ export class ChatSynchronizationService extends EventTarget {
                 true, // force — caller verified user is on welcome screen
               );
               console.warn(
-                `[ChatSyncService] Updated resume card from cross-device last_opened_updated: "${displayTitle}" (${chat_id})`,
+                `[ChatSyncService] Updated resume card from cross-device last_opened_updated: ${chat_id}`,
               );
             }
             // If the chat isn't in IndexedDB yet, the userProfile.last_opened update above
