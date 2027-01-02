@@ -601,6 +601,10 @@ features:
         name: "Web and Apple shell parity"
         description: "Shared shell behavior"
         assertions: ["settings-ui.parity.*"]
+      - id: timeline-settings
+        name: "Settings in the timeline"
+        description: "Start page, one frame for every page, honest saving"
+        assertions: ["settings-ui.timeline.*"]
       - id: chat-share-settings
         name: "Chat share settings"
         description: "Chat settings share controls (other spec)"

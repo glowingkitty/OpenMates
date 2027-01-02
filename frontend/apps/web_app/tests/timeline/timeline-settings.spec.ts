@@ -74,7 +74,7 @@ async function openForPicture(seat: Seat, renew: () => Promise<Seat>, stuck: str
 test.describe.configure({ retries: 0 });
 test.beforeAll(() => ensureIsolatedRecoveryEpoch('timeline/timeline-settings.spec.ts'));
 
-// contract-test: tooling
+// contract-test: supporting surface=gui.web assertions=settings-ui.timeline.start-page,settings-ui.timeline.one-frame,settings-ui.timeline.honest-saving
 test('timeline: Settings opens from the picture, saves for real and says when it could not', async ({ page }: { page: Page }) => {
 	test.setTimeout(19 * 60_000);
 	skipWithoutCredentials(test, email, password, otpKey);

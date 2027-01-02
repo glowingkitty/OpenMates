@@ -31,7 +31,7 @@ async function expectInNewFrame(page: Page, route: string): Promise<void> {
 	expect.soft(wide, `${route} must not scroll sideways`).toBeLessThanOrEqual(0);
 }
 
-// contract-test: tooling
+// contract-test: supporting surface=gui.web assertions=settings-ui.timeline.one-frame,settings-ui.timeline.start-page
 test('timeline: pages of the current app open in the new Settings frame', async ({ page }: { page: Page }) => {
 	test.setTimeout(15 * 60_000);
 	skipWithoutCredentials(test, email, password, otpKey);

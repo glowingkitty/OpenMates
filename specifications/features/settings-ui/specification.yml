@@ -87,6 +87,16 @@ models:
       required: true
       constraints: {cloud_only: true, legal_chats_during_normal_use: true, external_during_login_or_signup: true}
 
+  TimelineSettings:
+    start_page:
+      type: ordered_cards
+      required: true
+      constraints: {values: [account, ai, interface, privacy, billing, settings_memories, apps], real_state_only: true, billing_cloud_only: true}
+    page_frame:
+      type: single_frame
+      required: true
+      constraints: {earlier_settings_window_forbidden: true, existing_page_content_reused: true}
+
   SettingsPlatformParity:
     base_routes:
       type: reachable_route_inventory
@@ -134,6 +144,18 @@ assertions:
     type: behavior
     must: On small screens where the settings menu is an overlay it slides in from the inline-end edge and out again with the same ease-in-out curve and duration as the chat sidebar, over a dim backdrop that fades with it and closes the menu when tapped; the close button sits exactly where the button that opened the menu was, and reduced-motion preferences remove the animation.
     depends_on: [models.SettingsShell, examples.overlay_motion]
+  - id: settings-ui.timeline.start-page
+    type: behavior
+    must: The Settings start page of the web timeline shows its cards in a fixed order with the real state of the account, offers log out, finds pages by everyday words, and shows no row for something that is not available to this person or this server.
+    depends_on: [models.TimelineSettings, examples.timeline]
+  - id: settings-ui.timeline.one-frame
+    type: behavior
+    must: In the web timeline every settings row and every settings address opens its page in the timeline's own frame, never in the earlier settings window. Back returns to the page above. Password, passkey, export, payment and deletion pages keep the steps and checks they have there, and a page this person may not open stays closed.
+    depends_on: [models.TimelineSettings, examples.timeline]
+  - id: settings-ui.timeline.honest-saving
+    type: behavior
+    must: A switch in the timeline's Settings shows what is really saved. When a save is refused, the row says so and the switch keeps its saved state; a saved choice is still there after a reload.
+    depends_on: [models.TimelineSettings, examples.timeline]
   - id: settings-ui.parity.web-apple-shell
     type: parity
     must: Apple exposes reachable native equivalents for the web base settings route inventory and preserves equivalent shell navigation and canonical OpenMates presentation without stock Form/List chrome or browser fallback for native settings operations.
@@ -169,4 +191,4 @@ applies_to:
 
 examples:
   file: examples.yml
-  required_groups: [shell_navigation, visibility, composition, localization, footer, overlay_motion, apple_parity]
+  required_groups: [shell_navigation, visibility, composition, localization, footer, overlay_motion, timeline, apple_parity]

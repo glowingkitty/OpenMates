@@ -9290,7 +9290,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 10
+  assertions: 13
   surfaces:
     web:
       status: failing
@@ -9299,9 +9299,9 @@ features:
       assertions:
         passing: 1
         failing: 7
-        not_run: 1
+        not_run: 4
         missing: 1
-        counted: 10
+        counted: 13
       failing_tests:
       - frontend/apps/web_app/tests/report-issue-flow.spec.ts › Report issue form submits successfully and shows confirmation
       - frontend/apps/web_app/tests/settings-apps-navigation.spec.ts › guest settings routes replace AI after opening a dynamic
@@ -9338,6 +9338,8 @@ features:
       - frontend/apps/web_app/tests/settings-privacy-pii-deep-link.spec.ts
       - frontend/apps/web_app/tests/settings-translation-coverage.spec.ts
       - frontend/apps/web_app/tests/skill-weather-forecast.spec.ts
+      - frontend/apps/web_app/tests/timeline/timeline-settings-leaf.spec.ts
+      - frontend/apps/web_app/tests/timeline/timeline-settings.spec.ts
       - frontend/apps/web_app/tests/unauthenticated-app-load.spec.ts
       - frontend/apps/web_app/tests/website-redirects.spec.ts
       key_unit_tests:
@@ -9355,8 +9357,8 @@ features:
         passing: 6
         failing: 0
         not_run: 0
-        missing: 4
-        counted: 10
+        missing: 7
+        counted: 13
       key_tests: []
       e2e_tests:
       - apple/OpenMatesMacUITests/SettingsMacPrivacyParityUITests.swift
@@ -9965,6 +9967,94 @@ features:
           not_run: 1
           missing: 0
           counted: 1
+      cli:
+        status: not_planned
+        source: intent
+        intent: not_planned
+        assertions:
+          passing: 0
+          failing: 0
+          not_run: 0
+          missing: 0
+          counted: 0
+      tui:
+        status: unverified
+        source: intent
+        intent: unverified
+        assertions:
+          passing: 0
+          failing: 0
+          not_run: 0
+          missing: 0
+          counted: 0
+      rest_api:
+        status: unverified
+        source: intent
+        intent: unverified
+        assertions:
+          passing: 0
+          failing: 0
+          not_run: 0
+          missing: 0
+          counted: 0
+      sdk_npm:
+        status: not_planned
+        source: intent
+        intent: not_planned
+        assertions:
+          passing: 0
+          failing: 0
+          not_run: 0
+          missing: 0
+          counted: 0
+      sdk_pypi:
+        status: not_planned
+        source: intent
+        intent: not_planned
+        assertions:
+          passing: 0
+          failing: 0
+          not_run: 0
+          missing: 0
+          counted: 0
+  - id: timeline-settings
+    name: Settings in the timeline
+    description: Start page, one frame for every page, honest saving
+    assertion_ids:
+    - settings-ui.timeline.honest-saving
+    - settings-ui.timeline.one-frame
+    - settings-ui.timeline.start-page
+    surfaces:
+      web:
+        status: not_run
+        source: tests
+        intent: unverified
+        assertions:
+          passing: 0
+          failing: 0
+          not_run: 3
+          missing: 0
+          counted: 3
+      apple:
+        status: unverified
+        source: intent
+        intent: unverified
+        assertions:
+          passing: 0
+          failing: 0
+          not_run: 0
+          missing: 3
+          counted: 3
+      watchos:
+        status: unverified
+        source: intent
+        intent: unverified
+        assertions:
+          passing: 0
+          failing: 0
+          not_run: 0
+          missing: 0
+          counted: 0
       cli:
         status: not_planned
         source: intent

@@ -86,6 +86,19 @@ overlay_motion:
     when: The user opens the settings menu.
     then: The menu and the backdrop appear without any animated frames in between.
 
+timeline:
+  - id: search-by-everyday-word
+    given: {surface: web, page: timeline-settings-start}
+    when: {search: dark, open_first_hit: true}
+    expect: {opened_page: interface}
+  - id: existing-page-in-the-new-frame
+    given: {surface: web, page: timeline-settings, address: account/security/password}
+    expect: {timeline_frame: true, earlier_settings_window: false, existing_checks_kept: true}
+  - id: refused-save
+    given: {surface: web, switch: follow-up-suggestions, saved_state: true}
+    when: {switch_off: true, server_answer: refused}
+    expect: {message_on_the_row: true, switch_state: true}
+
 apple_parity:
   - id: native-route-inventory
     given: {web_base_routes: current, apple_native_routes: current}

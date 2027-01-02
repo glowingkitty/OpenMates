@@ -1136,7 +1136,7 @@ specifications:
     version: 1
     status: approved
     path: features/settings-ui
-    fingerprint: 33e41e285b5058749fcd8146270d53d21b08caac6803d3be08977364b2881a36
+    fingerprint: 2e88ff5319ad14898a9083c4591578be379185360bf9c4bda11d833f814c0584
     required_applies_to:
     - gui.web
     - gui.apple
@@ -16577,6 +16577,30 @@ assertions:
     specification_id: feature.settings-ui
     type: behavior
     fingerprint: 28ad17ae8f55c9ba7c63aefb2bc6393083d72c4e77a54f97f48943e0c3c6e194
+    required_applies_to:
+    - gui.web
+    - gui.apple
+  settings-ui.timeline.start-page:
+    specification: feature.settings-ui@1
+    specification_id: feature.settings-ui
+    type: behavior
+    fingerprint: 8ca50b21acbbfdaad5a64c384791b3812f20a3946b46166996034696ff9548d0
+    required_applies_to:
+    - gui.web
+    - gui.apple
+  settings-ui.timeline.one-frame:
+    specification: feature.settings-ui@1
+    specification_id: feature.settings-ui
+    type: behavior
+    fingerprint: e816c77f25c17299e50eb7d512d6e8dbe5272ef52f7e6aac29dca6556ad12e9f
+    required_applies_to:
+    - gui.web
+    - gui.apple
+  settings-ui.timeline.honest-saving:
+    specification: feature.settings-ui@1
+    specification_id: feature.settings-ui
+    type: behavior
+    fingerprint: 43ed205cbf38bd920e2df594d686166c48a8225aff3b1f31388b51bd1f866037
     required_applies_to:
     - gui.web
     - gui.apple
