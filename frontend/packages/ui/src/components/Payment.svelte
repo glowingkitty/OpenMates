@@ -901,7 +901,7 @@
     // Handle gift card created notification from server
     // This is called when the webhook creates a gift card after payment
     function handleGiftCardCreated(payload: { order_id: string, gift_card_code: string, credits_value: number }) {
-        console.log('[Payment] Received gift_card_created notification from server:', payload);
+        console.log('[Payment] Received gift_card_created notification from server');
         
         // Clear the timeout since we received confirmation
         if (paymentConfirmationTimeoutId) {

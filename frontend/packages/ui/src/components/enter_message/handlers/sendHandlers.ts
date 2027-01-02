@@ -341,7 +341,7 @@ function createMessagePayload(
 ): Message {
   // Validate markdown content
   if (!markdown || typeof markdown !== "string") {
-    console.error("Invalid markdown content:", markdown);
+    console.error("Invalid markdown content:", typeof markdown);
     throw new Error("Invalid markdown content");
   }
 

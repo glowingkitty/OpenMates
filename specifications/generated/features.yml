@@ -5810,7 +5810,7 @@ features:
       - frontend/packages/ui/src/services/__tests__/issueReportSubmission.test.ts
       - frontend/packages/ui/src/services/__tests__/logCollectorIssueReport.test.ts
       - frontend/packages/ui/src/services/__tests__/websocketService.test.ts
-      unit_test_files: 6
+      unit_test_files: 7
     apple:
       status: partial
       source: tests

@@ -7407,7 +7407,7 @@
         await handleSendMessage(testMockMarker ? new CustomEvent('custom-send-message', { detail: { testMockMarker } }) : undefined);
     }
     export function setSuggestionText(text: string) {
-        console.debug('[MessageInput] setSuggestionText called with:', text);
+        console.debug('[MessageInput] setSuggestionText called, characters:', text.length);
         console.debug('[MessageInput] editor available:', !!editor);
         console.debug('[MessageInput] editor destroyed:', editor?.isDestroyed);
         
