@@ -40,3 +40,9 @@ answer:
   given: Alice asked an Incognito question and switched to another browser tab; push and email notices are on.
   when: The answer is finished.
   then: It stands in the chat when she returns. Neither her phone nor her inbox got a notice with its words.
+- id: second-device
+  assertion_ids:
+  - incognito-chats.answer.asking-connection
+  given: Alice is signed in on her phone and has OpenMates open on her laptop.
+  when: She asks an Incognito question on the phone and the answer arrives.
+  then: It goes to the phone. Nothing about the question or the answer is sent to the laptop.

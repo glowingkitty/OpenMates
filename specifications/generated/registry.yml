@@ -922,7 +922,7 @@ specifications:
     version: 1
     status: draft
     path: features/incognito-chats
-    fingerprint: 86549b8bcbe88784565189bfc930c9f4b1b6f12b438f4e8b33c27d5f6395491f
+    fingerprint: 1a3996e7c943e3c69da9665658dfb3060d335dc3564bbbd9252a332dce29d5cb
     required_applies_to:
     - rest_api
     - gui.web
@@ -12847,7 +12847,15 @@ assertions:
     specification: feature.incognito-chats@1
     specification_id: feature.incognito-chats
     type: privacy
-    fingerprint: 71294019617ea26384d1e741f4706adcacb6cfc233f27ef3ae23af6d312b6dd2
+    fingerprint: 7ae8770f9a2bdf6884ae9d52b4729099f1b4f10829dcbce92e55b21a3b1f69b4
+    required_applies_to:
+    - rest_api
+    - gui.web
+  incognito-chats.answer.asking-connection:
+    specification: feature.incognito-chats@1
+    specification_id: feature.incognito-chats
+    type: privacy
+    fingerprint: f2c2c42a9ac0e9005eca9d97c9316e390af4cda39a64c176e8bc3e7d2a8d552f
     required_applies_to:
     - rest_api
     - gui.web

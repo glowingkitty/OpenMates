@@ -4454,6 +4454,10 @@ async def websocket_endpoint(
                         },
                     })
                     continue
+                manager.note_chat_sender(
+                    user_id, payload.get("chat_id"), device_fingerprint_hash,
+                    is_incognito=bool(payload.get("is_incognito")),
+                )
                 await handle_message_received(
                     websocket=websocket,
                     manager=manager,

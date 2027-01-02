@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import logging
 import secrets
+from collections import OrderedDict
 from fastapi import WebSocket
 from starlette.websockets import WebSocketDisconnect, WebSocketState
 from typing import Awaitable, Callable, Dict, Tuple, Optional
@@ -10,6 +11,7 @@ from typing import Awaitable, Callable, Dict, Tuple, Optional
 logger = logging.getLogger(__name__)
 VOLATILE_AI_LIVE_PREFIX = "volatile_ai_live:v1:"
 VOLATILE_AI_LIVE_TTL_SECONDS = 90
+MAX_INCOGNITO_CHATS = 2000
 
 
 def volatile_ai_live_key(session_nonce: str) -> str:
@@ -221,10 +223,47 @@ class ConnectionManager:
         # over the route immediately instead of a 30 s grace-period gap.
         self.standby_connections: Dict[Tuple[str, str], list[WebSocket]] = {}
         self.standby_lookup: Dict[int, Tuple[str, str]] = {}
+        # (user_id, chat_id) of an Incognito chat -> the connection that asks in it.
+        # In memory only and bounded: an Incognito chat is written down nowhere.
+        self.incognito_connection_by_chat: OrderedDict[Tuple[str, str], str] = OrderedDict()
         # What each open socket declared when it connected, by capability store name.
         # A route has the capabilities of the socket that serves it, so a socket
         # that takes the route over brings its own back.
         self.capabilities_by_ws: Dict[int, Dict[str, bool]] = {}
+
+    def note_chat_sender(
+        self, user_id: str, chat_id: object, device_fingerprint_hash: str, *, is_incognito: bool,
+    ) -> None:
+        """Remember which connection asks in an Incognito chat; an ordinary question clears the mark."""
+        if not isinstance(chat_id, str) or not chat_id:
+            return
+        key = (user_id, chat_id)
+        self.incognito_connection_by_chat.pop(key, None)
+        if is_incognito:
+            self.incognito_connection_by_chat[key] = device_fingerprint_hash
+            while len(self.incognito_connection_by_chat) > MAX_INCOGNITO_CHATS:
+                self.incognito_connection_by_chat.popitem(last=False)
+
+    def _belongs_to_other_incognito_connection(
+        self, user_id: str, device_fingerprint_hash: str, message: object,
+    ) -> bool:
+        """Whether a message of an Incognito chat is meant for another, still open connection.
+
+        If the asking connection is gone, every connection gets the message as
+        before: its client may have come back under a new id, and clients that do
+        not hold the chat discard it.
+        """
+        if not self.incognito_connection_by_chat or not isinstance(message, dict):
+            return False
+        payload = message.get("payload")
+        chat_id = (payload.get("chat_id") if isinstance(payload, dict) else None) or message.get("chat_id")
+        if not isinstance(chat_id, str):
+            return False
+        asking = self.incognito_connection_by_chat.get((user_id, chat_id))
+        if asking is None or asking == device_fingerprint_hash:
+            return False
+        websocket = self.active_connections.get(user_id, {}).get(asking)
+        return websocket is not None and _ws_is_live(websocket)
 
     def empty_call_cleanup_gate(self, user_id: str) -> asyncio.Lock:
         # Keep lock identity stable even when the final socket disconnects.
@@ -553,6 +592,8 @@ class ConnectionManager:
         self, message: dict, user_id: str, device_fingerprint_hash: str,
         *, expected_websocket: WebSocket | None = None,
     ) -> bool:
+        if self._belongs_to_other_incognito_connection(user_id, device_fingerprint_hash, message):
+            return False
         # Snapshot once. A bound producer may write only its original live
         # connection, never whatever replacement now occupies the same route.
         websocket = self.active_connections.get(user_id, {}).get(device_fingerprint_hash)
@@ -638,6 +679,8 @@ class ConnectionManager:
             # Iterate safely over a copy of items in case disconnect modifies the dict
             for device_hash, websocket in list(self.active_connections[user_id].items()):
                 if device_hash == exclude_device_hash:
+                    continue
+                if self._belongs_to_other_incognito_connection(user_id, device_hash, message):
                     continue
                 outbound = message
                 if (message.get("type") == "chat_deleted"
@@ -733,6 +776,8 @@ class ConnectionManager:
 
             for device_hash, websocket in list(self.active_connections[user_id].items()):
                 if device_hash == exclude_device_hash:
+                    continue
+                if self._belongs_to_other_incognito_connection(user_id, device_hash, message):
                     continue
                 if target_logical_session_id or exclude_logical_session_id:
                     bound_session = self.logical_session_per_connection.get((user_id, device_hash))

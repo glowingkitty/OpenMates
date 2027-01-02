@@ -5400,7 +5400,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 6
+  assertions: 7
   surfaces:
     web:
       status: partial
@@ -5410,8 +5410,8 @@ features:
         passing: 1
         failing: 0
         not_run: 6
-        missing: 1
-        counted: 8
+        missing: 2
+        counted: 9
       key_tests:
       - frontend/apps/web_app/tests/incognito-mode.spec.ts
       - frontend/apps/web_app/tests/timeline/timeline-incognito.spec.ts
@@ -5480,15 +5480,16 @@ features:
       assertions:
         passing: 0
         failing: 0
-        not_run: 1
+        not_run: 2
         missing: 5
-        counted: 6
+        counted: 7
       key_tests: []
       evidence: routes/sdk.py POST /v1/sdk/chats (chat:create_incognito, save_to_account=false)
       e2e_tests: []
       key_unit_tests:
       - backend/tests/test_chat_email_notification_service.py
-      unit_test_files: 1
+      - backend/tests/test_incognito_asking_connection.py
+      unit_test_files: 2
     sdk_npm:
       status: implemented
       source: intent

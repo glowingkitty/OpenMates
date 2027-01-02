@@ -79,6 +79,14 @@ assertions:
     about it.
   depends_on:
   - examples.answer
+- id: incognito-chats.answer.asking-connection
+  type: privacy
+  must: While the connection that asked is open, whatever the server sends about an Incognito chat goes to it alone and
+    to no other device or tab of the account. If that connection is gone, the answer is sent as for any chat, so that a
+    tab that came back under a new connection still gets it, and a client that does not hold the chat discards it. The
+    server remembers the asking connection in memory only.
+  depends_on:
+  - examples.answer
 applies_to:
   rest_api:
     required: true
