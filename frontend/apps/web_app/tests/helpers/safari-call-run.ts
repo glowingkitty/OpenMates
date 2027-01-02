@@ -94,7 +94,17 @@ export async function oneCall(page: Page, label: string, clip: string, slice?: {
 		const turns = id ? await storedTurns(page, id) : null;
 		return !!turns && turns.questions > 0 && turns.answers >= turns.questions;
 	};
-	await expect.poll(async () => quiet(await heard(page)) && (await answered()) && quiet(await heard(page)), { timeout: 150_000, intervals: [500] }).toBe(true);
+	// The voice may start only after the answer is stored: listen on for as long as a silence may last.
+	let storedAt = 0;
+	const ended = async (): Promise<string> => {
+		const sound = await heard(page);
+		if (!quiet(sound)) return `still sounding: last ${sound.lastSoundAfterQuestionSeconds}s of ${sound.nowAfterQuestionSeconds}s, ${sound.heardSeconds}s heard, ${sound.mediaSeconds}s of it from media elements`;
+		if (!(await answered())) return 'the answer is not stored';
+		storedAt ||= Date.now();
+		if (Date.now() - storedAt < LIMITS.endSeconds * 1000) return 'the answer has just been stored';
+		return quiet(await heard(page)) ? 'over' : 'it went on';
+	};
+	await expect.poll(ended, { timeout: 150_000, intervals: [500] }).toBe('over');
 	const spokenLetters = (await page.getByTestId('tl-call-said').last().innerText()).trim().length;
 	// Before hanging up: the sound that ends a call is not part of the answer.
 	const final = await heard(page);

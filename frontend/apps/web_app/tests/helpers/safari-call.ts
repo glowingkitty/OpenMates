@@ -178,6 +178,8 @@ function installInPage(echo: Echo | null): void {
 	setInterval(() => {
 		let loud = false;
 		for (const analyser of analysers) {
+			// The loudspeaker of an ended call is closed: its analyser keeps the last sound for ever.
+			if (analyser.context.state !== 'running') continue;
 			analyser.getFloatTimeDomainData(buffer);
 			let sum = 0;
 			for (const value of buffer) sum += value * value;
