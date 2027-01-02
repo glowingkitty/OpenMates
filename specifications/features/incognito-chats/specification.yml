@@ -42,6 +42,15 @@ assertions:
   depends_on:
   - models.IncognitoChat.place
   - examples.storage
+- id: incognito-chats.mode.promise-kept
+  type: privacy
+  must: The switch on the start page of Settings shows whether Incognito is on in this tab. The first time it opens the
+    page that explains Incognito, and that page turns it on. Turning it off deletes the Incognito chats of the tab. While
+    it is on no call starts, because calls are saved, and the person is told why. A new question is then a chat of the
+    tab; nobody is asked which saved chat it belongs to.
+  depends_on:
+  - models.IncognitoChat.place
+  - examples.mode
 - id: incognito-chats.actions.nothing-kept
   type: privacy
   must: The card offers only what leaves nothing behind. Deleting removes the chat from the tab without telling the
@@ -109,3 +118,4 @@ examples:
   - actions
   - send
   - answer
+  - mode

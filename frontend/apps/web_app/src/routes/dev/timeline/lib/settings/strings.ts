@@ -7,6 +7,7 @@ export const S = {
 	pageFailed: (reason: string) => `This page could not be opened: ${reason}`,
 	silent: 'Silent',
 	learning: 'Learning',
+	incognito: 'Incognito',
 	credits: (n: number) => `${n.toLocaleString('en')} ${n === 1 ? 'credit' : 'credits'}`,
 	openMates: 'OpenMates',
 	rows: {

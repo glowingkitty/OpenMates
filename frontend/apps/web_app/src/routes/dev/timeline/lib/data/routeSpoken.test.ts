@@ -38,6 +38,7 @@ vi.mock('../conversation/ready', () => ({
 		if (!same()) throw new Error('changed');
 	}
 }));
+vi.mock('@openmates/ui/src/stores/incognitoModeStore', () => ({ incognitoMode: { get: () => false } }));
 vi.mock('../card/api', () => ({ sendPartsToCard: h.toOpenCard }));
 vi.mock('../input/composerSend', () => ({ sendParts: h.send }));
 vi.mock('./cards.svelte', () => ({ timeline: { all: [] }, cardById: (id: string) => h.cards.get(id) }));

@@ -5400,7 +5400,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 7
+  assertions: 8
   surfaces:
     web:
       status: partial
@@ -5409,9 +5409,9 @@ features:
       assertions:
         passing: 1
         failing: 0
-        not_run: 6
+        not_run: 7
         missing: 2
-        counted: 9
+        counted: 10
       key_tests:
       - frontend/apps/web_app/tests/incognito-mode.spec.ts
       - frontend/apps/web_app/tests/timeline/timeline-incognito.spec.ts
@@ -5419,9 +5419,9 @@ features:
       e2e_tests:
       - frontend/apps/web_app/tests/timeline/timeline-incognito.spec.ts
       key_unit_tests:
+      - frontend/apps/web_app/src/routes/dev/timeline/lib/data/routing.svelte.test.ts
       - frontend/packages/ui/src/services/__tests__/incognitoPending.test.ts
       - frontend/apps/web_app/src/routes/dev/timeline/lib/card/incognitoActions.test.ts
-      - frontend/apps/web_app/src/routes/dev/timeline/lib/data/routing.svelte.test.ts
       - frontend/apps/web_app/src/routes/dev/timeline/lib/data/unsent.test.ts
       - frontend/packages/ui/src/services/__tests__/incognitoSessionRetry.test.ts
       unit_test_files: 6
@@ -5481,8 +5481,8 @@ features:
         passing: 0
         failing: 0
         not_run: 2
-        missing: 5
-        counted: 7
+        missing: 6
+        counted: 8
       key_tests: []
       evidence: routes/sdk.py POST /v1/sdk/chats (chat:create_incognito, save_to_account=false)
       e2e_tests: []

@@ -17,6 +17,7 @@ import {
 	type OrchestratorRoute,
 	type RoutePart
 } from '@openmates/ui/src/services/rustCore/crypto/orchestratorRouteOps';
+import { incognitoMode } from '@openmates/ui/src/stores/incognitoModeStore';
 import type { Message } from '@repo/ui';
 import { sendPartsToCard } from '../card/api';
 import { stopIfChanged } from '../conversation/ready';
@@ -320,7 +321,8 @@ async function place(said: Said): Promise<Placed> {
 	if (saidBySame && !saidBySame()) forget();
 	stopIfChanged(sameSender);
 	// What is said in an open Incognito chat stays there: no question is asked and no other card gets it.
-	if (!routing.consent || inIncognito()) {
+	// With Incognito on, a new question is a chat of this tab and never goes to a saved one.
+	if (!routing.consent || incognitoMode.get() || inIncognito()) {
 		forget();
 		return { kind: 'unknown' };
 	}

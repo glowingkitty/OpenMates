@@ -121,9 +121,9 @@ async function savedTraces(page: Page, chatId: string): Promise<string[]> {
 
 test.describe.configure({ retries: 0 });
 
-// contract-test: supporting surface=gui.web assertions=incognito-chats.storage.tab-only,incognito-chats.actions.nothing-kept,incognito-chats.send.refused-session,incognito-chats.send.waiting-connection,incognito-chats.send.no-sign
+// contract-test: supporting surface=gui.web assertions=incognito-chats.storage.tab-only,incognito-chats.actions.nothing-kept,incognito-chats.send.refused-session,incognito-chats.send.waiting-connection,incognito-chats.send.no-sign,incognito-chats.mode.promise-kept
 test('timeline: an Incognito chat stands, opens and answers, and is saved nowhere', async ({ page, browser }: { page: Page; browser: Browser }) => {
-	test.setTimeout(540_000);
+	test.setTimeout(660_000);
 	skipWithoutCredentials(test, email, password, otpKey);
 	await page.setViewportSize({ width: 390, height: 844 });
 	await loginToTestAccount(page);
@@ -142,9 +142,26 @@ test('timeline: an Incognito chat stands, opens and answers, and is saved nowher
 	const spoken = await watchConsole(page);
 	await openTimeline(page);
 	const before = await cardIds(page);
-	// The switch is not in Settings yet; this is the store's own mark, read when the page loads.
-	await page.evaluate(() => sessionStorage.setItem('incognito_mode_enabled', 'true'));
-	await openTimeline(page);
+
+	await test.step('the switch in Settings explains Incognito once and turns it on', async () => {
+		await page.goto('/dev/timeline?day=day&theme=light&view=settings');
+		const incognito = page.getByTestId('tl-set-incognito');
+		await expect(incognito).toHaveAttribute('aria-pressed', 'false', { timeout: 60_000 });
+		await incognito.click();
+		await page.locator('[data-testid="tl-settings-leaf"][data-route="incognito/info"] .info-footer button').click({ timeout: 30_000 });
+		await expect(incognito).toHaveAttribute('aria-pressed', 'true', { timeout: 30_000 });
+		await attachShot(page, 'incognito-switch');
+	});
+
+	await test.step('a call is not started: it would be saved', async () => {
+		await openTimeline(page);
+		const started = frames.length;
+		await page.getByTestId('tl-mic').click();
+		await expect(page.getByTestId('tl-call-line')).toContainText('Turn Incognito off', { timeout: 15_000 });
+		await attachShot(page, 'incognito-no-call');
+		await expect(page.getByTestId('tl-call-bar')).toBeHidden({ timeout: 15_000 });
+		expect(frames.slice(started).filter((frame) => frame.includes('voice_call'))).toEqual([]);
+	});
 
 	await test.step('the card stands on the timeline and opens with the answer', async () => {
 		await say(page, withMockMarker(WORDS, 'incognito_mode'));
@@ -295,6 +312,15 @@ test('timeline: an Incognito chat stands, opens and answers, and is saved nowher
 		expect(await page.evaluate(() => JSON.stringify({ ...sessionStorage }))).not.toContain(chatId);
 		const told = toServer().slice(already);
 		expect(told.filter((type) => type.includes('delete')), 'the server is not asked to delete it').toEqual([]);
+	});
+
+	await test.step('turning Incognito off deletes the chats of the tab', async () => {
+		await say(page, withMockMarker(WORDS, 'incognito_mode'));
+		await expect.poll(() => page.evaluate((words) => (sessionStorage.getItem('incognito_chat_messages') ?? '').includes(words), WORDS), { timeout: 60_000 }).toBe(true);
+		await page.goto('/dev/timeline?day=day&theme=light&view=settings');
+		await page.getByTestId('tl-set-incognito').click({ timeout: 60_000 });
+		await expect(page.getByTestId('tl-set-incognito')).toHaveAttribute('aria-pressed', 'false');
+		await expect.poll(() => page.evaluate(() => JSON.stringify({ ...sessionStorage }))).not.toContain(WORDS);
 	});
 
 	await test.step('no console line ever held its words', async () => {

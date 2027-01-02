@@ -19,6 +19,7 @@ const h = vi.hoisted(() => ({
 	consent: vi.fn(),
 	projects: vi.fn(async (): Promise<{ project_id: string; name: string }[]> => []),
 	safe: vi.fn(async (words: string): Promise<string | null> => words),
+	incognito: false,
 	mappings: [] as { placeholder: string; original: string; type: string }[],
 	question: vi.fn(async (moment: { safe_message: string }) => ({ sentence: moment.safe_message }))
 }));
@@ -44,6 +45,7 @@ vi.mock('../conversation/ready', () => ({
 vi.mock('../../../../../../../../packages/ui/src/services/orchestratorConversation.ts', () => ({
 	orchestratorRoutingContext: async () => ({ orchestrator_chat_records: [] })
 }));
+vi.mock('@openmates/ui/src/stores/incognitoModeStore', () => ({ incognitoMode: { get: () => h.incognito } }));
 vi.mock('../card/api', () => ({ sendPartsToCard: h.sendPartsToCard }));
 vi.mock('../input/composerSend', () => ({ sendParts: h.sendParts }));
 vi.mock('./cards.svelte', () => ({
@@ -73,6 +75,7 @@ const answered = { state: 'answered', answers: {} };
 beforeEach(() => {
 	vi.clearAllMocks();
 	sender = 'ann';
+	h.incognito = false;
 	h.sendParts.mockReset();
 	h.ask.mockResolvedValue(answered);
 	h.consent.mockResolvedValue({ state: 'granted', orchestratorChatId: 'talk', decidedAt: 1 });
@@ -110,6 +113,13 @@ describe('routeSaid', () => {
 		expect(await routeSaid('Back to Einstein', [], 'talk')).toBe(true);
 		expect(h.sendPartsToCard).toHaveBeenCalledExactlyOnceWith('secret', ['Back to Einstein'], expect.any(Function));
 		for (const leaves of [h.safe, h.question, h.ask, h.route, h.sendParts]) expect(leaves).not.toHaveBeenCalled();
+	});
+
+	// contract-test: supporting surface=gui.web assertions=incognito-chats.mode.promise-kept
+	it('with Incognito on no question is asked about new words, and no saved card gets them', async () => {
+		h.incognito = true;
+		expect(await routeSaid('Back to Einstein', [], 'talk')).toBe(false);
+		for (const leaves of [h.safe, h.question, h.ask, h.route, h.sendParts, h.sendPartsToCard]) expect(leaves).not.toHaveBeenCalled();
 	});
 
 	// contract-test: supporting surface=gui.web assertions=incognito-chats.storage.tab-only

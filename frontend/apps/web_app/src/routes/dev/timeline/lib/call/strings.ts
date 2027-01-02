@@ -20,6 +20,7 @@ export const S = {
 	showConversation: 'Show the conversation',
 	closeConversation: 'Close the conversation',
 	yourCamera: 'Your camera',
+	incognito: 'Calls are saved. Turn Incognito off to call.',
 	microphoneNotAllowed: 'The microphone is not allowed on this page yet',
 	cameraNotAllowed: 'The camera is not allowed on this page yet'
 } as const;

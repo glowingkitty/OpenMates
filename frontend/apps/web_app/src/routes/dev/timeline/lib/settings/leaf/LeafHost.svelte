@@ -58,6 +58,8 @@
 	function opens(event: CustomEvent<{ settingsPath?: string; title?: string }>): void {
 		const next = event.detail?.settingsPath;
 		if (!next) return;
+		// The current app's name for the start page of Settings.
+		if (next === 'main') return openPage('');
 		if (event.detail.title) rememberTitle(next, event.detail.title);
 		openPage(next);
 	}

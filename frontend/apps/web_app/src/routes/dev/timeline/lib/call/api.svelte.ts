@@ -18,6 +18,7 @@ import {
 import { voiceCallSpokenProgress } from '@openmates/ui/src/services/voiceCallSpokenProgressStore';
 import { assistantSpeechController } from '@openmates/ui/src/services/assistantSpeechController';
 import { webSocketService } from '@openmates/ui/src/services/websocketService';
+import { incognitoMode } from '@openmates/ui/src/stores/incognitoModeStore';
 import { websocketStatus } from '@openmates/ui/src/stores/websocketStatusStore';
 import { nav } from '../core/nav.svelte';
 import {
@@ -319,6 +320,11 @@ function begin(): Promise<void> {
 	clearFailed();
 	call.error = null;
 	nav.typing = false;
+	// A call is saved as a chat, which Incognito promises not to do.
+	if (incognitoMode.get()) {
+		refuse(S.incognito);
+		return Promise.resolve();
+	}
 	if (pageForbids('microphone')) {
 		refuse(S.microphoneNotAllowed);
 		return Promise.resolve();

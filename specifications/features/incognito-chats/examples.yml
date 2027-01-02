@@ -46,3 +46,10 @@ answer:
   given: Alice is signed in on her phone and has OpenMates open on her laptop.
   when: She asks an Incognito question on the phone and the answer arrives.
   then: It goes to the phone. Nothing about the question or the answer is sent to the laptop.
+mode:
+- id: switch-and-call
+  assertion_ids:
+  - incognito-chats.mode.promise-kept
+  given: Alice never used Incognito. She taps its switch in Settings, reads the page and chooses Got it.
+  when: She taps the microphone, and later turns Incognito off again.
+  then: No call starts and she reads that calls are saved. After she turned it off, her Incognito chats are gone.

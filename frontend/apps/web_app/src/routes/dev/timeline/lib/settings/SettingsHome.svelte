@@ -15,6 +15,7 @@
 	import Glyph from '../core/Glyph.svelte';
 	import OwnRow from '../own/OwnRow.svelte';
 	import HomeFooter from './HomeFooter.svelte';
+	import IncognitoSwitch from './IncognitoSwitch.svelte';
 	import LearningSwitch from './LearningSwitch.svelte';
 	import OpenMatesGroups from './OpenMatesGroups.svelte';
 	import ProfilePicture from './ProfilePicture.svelte';
@@ -90,6 +91,8 @@
 		</div>
 	{/if}
 	<div class="qk">
+		<!-- Incognito answers need an account, as in the current app. -->
+		{#if person.signedIn}<IncognitoSwitch />{/if}
 		<LearningSwitch />
 		<button aria-pressed={$silentMode} data-testid="tl-set-silent" onclick={() => setSilentMode(!$silentMode)}>
 			<Glyph name={$silentMode ? 'bo' : 'be'} size={24} width={1.9} />{S.silent}
