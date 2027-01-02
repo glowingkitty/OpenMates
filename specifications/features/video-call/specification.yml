@@ -765,7 +765,10 @@ assertions:
     marking it failed, an inaudible audio session and lock-screen controls keep the page running, and on return it
     restores capture and reconnects a lost call connection to the same chat without a second consent or duplicate chat,
     waits for the server to release the previous connection, preserves the conversation and unsent turn writes, and
-    resumes listening. When a kept call cannot be restored it ends with an explicit retryable message, never silently.
+    resumes listening. A connection that breaks without a closing message while the page is in front is resumed in the
+    same way, with the same sign-in, consent and credit checks; a call the server ended is never reopened, and a
+    connection that breaks again within ten seconds of a resume ends the call. When a kept call cannot be restored it
+    ends with an explicit retryable message, never silently.
     The supported native Apple apps keep the call running in the background and with the screen locked; microphone
     capture, the call connection, assistant speech and the call timer continue. They end it, with the same clean ending
     and notice, only when the system takes the microphone away and does not give it back (an interruption that does not

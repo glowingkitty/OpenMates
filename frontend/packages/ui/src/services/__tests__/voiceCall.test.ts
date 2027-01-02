@@ -415,6 +415,55 @@ describe('integrated voice call typed turns', () => {
     return { ...started, socket, background, audio, interrupt };
   }
 
+  type CallSocket = { onopen: (() => void) | null; onmessage: ((event: { data: string }) => void) | null;
+    onerror: (() => void) | null; onclose: ((event: { code: number }) => void) | null };
+  const resumedReady = JSON.stringify({ type: 'ready', call_id: 'call-2', speech_output_transport: 'mp3_turn_stream_v2' });
+
+  // contract-test: direct surface=gui.web assertions=video-call.audio.background-resume
+  it('resumes a call in front whose connection broke without a goodbye, and ends it when it breaks again at once', async () => {
+    vi.useFakeTimers();
+    try {
+      const { controller, sockets, socket } = await liveBackgroundCall();
+      const first = socket as unknown as CallSocket;
+      // The browser reports the error first; only the close says what happened.
+      first.onerror!();
+      expect(get(controller)).toMatchObject({ status: 'live', error: null });
+      first.onclose!({ code: 1006 });
+      expect(get(controller)).toMatchObject({ status: 'live', connection: 'reconnecting', chatId: 'chat-1' });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sockets).toHaveLength(2);
+      const second = sockets[1] as unknown as CallSocket;
+      second.onmessage!({ data: resumedReady });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(get(controller)).toMatchObject({ status: 'live', connection: null, callId: 'call-2', chatId: 'chat-1' });
+      second.onclose!({ code: 1006 });
+      expect(get(controller)).toMatchObject({ status: 'error', error: 'connection_lost' });
+      expect(sockets).toHaveLength(2);
+    } finally { vi.useRealTimers(); }
+  });
+
+  // contract-test: direct surface=gui.web assertions=video-call.audio.background-resume
+  it.each([1000, 1008, 1011, 1013])('does not reconnect a call the server closed with code %s', async (code) => {
+    const { controller, sockets, socket } = await liveBackgroundCall();
+    (socket as unknown as CallSocket).onclose!({ code });
+    expect(get(controller)).toMatchObject({ status: 'error', error: 'connection_lost' });
+    expect(sockets).toHaveLength(1);
+  });
+
+  // contract-test: direct surface=gui.web assertions=video-call.audio.background-resume
+  it('ends a resumed call when the server refuses it for missing credits', async () => {
+    vi.useFakeTimers();
+    try {
+      const { controller, sockets, socket } = await liveBackgroundCall();
+      (socket as unknown as CallSocket).onclose!({ code: 1006 });
+      await vi.advanceTimersByTimeAsync(0);
+      (sockets[1] as unknown as CallSocket).onmessage!({ data: JSON.stringify({ type: 'error', code: 'call_unavailable', stage: 'credits' }) });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(get(controller)).toMatchObject({ status: 'error', error: 'insufficient_credits' });
+      expect(sockets).toHaveLength(2);
+    } finally { vi.useRealTimers(); }
+  });
+
   function setVisibility(state: 'visible' | 'hidden') {
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
     document.dispatchEvent(new Event('visibilitychange'));

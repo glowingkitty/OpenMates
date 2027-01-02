@@ -426,6 +426,11 @@ background_resume:
   when: The browser keeps microphone capture running.
   then: The call is not interrupted; if the connection drops it reconnects to the same chat when she returns, or shows
     a retryable message.
+- id: connection-breaks-in-front
+  given: Maya is in a live call with the page in front and her network drops for a few seconds.
+  when: The network comes back.
+  then: The call goes on in the same chat without a tap, and her next question is answered; had the server ended the call
+    itself, for example because her credits ran out, it would stay ended.
 - id: apple-app-in-background
   given: Maya is in a live call in the OpenMates iPhone app and switches to another app or locks the screen.
   when: She keeps talking and later comes back.

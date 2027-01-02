@@ -40,6 +40,8 @@ export interface RealVoicePlayback {
   playInterruption?(): Promise<void>;
   /** Another utterance in the same call (a follow-up or a question over the answer). Resolves to the audio clock frame it starts at. */
   playClip?(encoded: string): Promise<number>;
+  /** Breaks the running call connection the way a lost network does: no goodbye, close code 1006. */
+  breakCall?(): boolean;
   snapshot(): {
     /** The audio clock frame now. */
     frame?: number;
@@ -293,11 +295,13 @@ export async function installRealVoicePlayback(
       return url.origin === location.origin && url.pathname.startsWith('/audio/assistant-acknowledgements/')
         ? url.pathname : null;
     };
+    let callSocket: WebSocket | null = null;
     const NativeSocket = window.WebSocket;
     window.WebSocket = new Proxy(NativeSocket, { construct(Target, args) {
       const socket: WebSocket = Reflect.construct(Target, args);
       const path = new URL(String(args[0]), location.href).pathname;
       if (path !== '/v1/voice-call' && path !== '/v1/ws') return socket;
+      if (path === '/v1/voice-call') callSocket = socket;
       let voiceChatId: string | undefined;
       let voiceCallId: string | undefined;
       const pending = new Map<string, AdmissionMark>();
@@ -488,6 +492,11 @@ export async function installRealVoicePlayback(
 
     const probe: RealVoicePlayback = {
       playClip: playFollowUp,
+      breakCall() {
+        if (callSocket?.readyState !== NativeSocket.OPEN) return false;
+        callSocket.dispatchEvent(new CloseEvent('close', { code: 1006, wasClean: false }));
+        return true;
+      },
       playQuestion: () => playSyntheticSpeech(encodedFixture, false),
       ...(interruptionFixture ? { playInterruption: () => playSyntheticSpeech(interruptionFixture, true) } : {}),
       snapshot() {

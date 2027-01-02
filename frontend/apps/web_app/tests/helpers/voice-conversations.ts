@@ -58,7 +58,8 @@ class Call {
   readonly pending: { row: TurnRow; chatId: string; ids: string[] }[] = [];
   /**
    * Where the scene is, handed out as a number when it stops, because a failed run exports no text.
-   * 1 page open, 2 call running, 90 hanging up; within turn n: n0 speaking, n1 waiting for the answer's voice,
+   * 1 page open, 2 call running, 90 hanging up; within turn n: n0 speaking, n1 waiting for the question to be heard,
+   * n6 heard, waiting for the answer's voice,
    * n2 waiting for its sound, n3 reading the words, n4 waiting for silence, n5 reading the storage.
    */
   step = 0;
@@ -73,13 +74,15 @@ class Call {
 
   /** Waits for the server to hear the next question: its turn, and the answer's speech with its identity. */
   async heardNext(timeout = 60_000): Promise<{ owner: Call['owners'][number]; snap: Snap }> {
-    const index = this.owners.length;
+    const asked = this.step;
     let found: { owner: Call['owners'][number]; snap: Snap } | null = null;
     await expect.poll(async () => {
       const snap = await snapshot(this.page);
-      const turn = snap.turns[index];
+      const turn = snap.turns.filter(item => !this.owners.some(known => known.userMessageId === item.messageId)).pop();
       if (!turn) return false;
-      const spoken = snap.proseSources.find(item => item.identity.callId === turn.callId
+      this.step = asked - asked % 10 + 6;
+      // The wire, not the rendered source: all answers of a call are rendered by one player.
+      const spoken = snap.proseWire?.find(item => item.chunked && item.identity.callId === turn.callId
         && !this.owners.some(known => known.messageId === item.identity.messageId));
       if (!spoken) return false;
       found = { snap, owner: { callId: turn.callId, chatId: spoken.identity.chatId, messageId: spoken.identity.messageId, userMessageId: turn.messageId } };
@@ -341,8 +344,9 @@ async function scene(name: string, call: Call, env: ConversationEnv, problems: s
     call.step = 21;
     const { owner } = await call.heardNext();
     call.step = 23;
-    const after = await snapshot(page);
+    let after = await snapshot(page);
     const secondEnd = after.input?.last ?? startedAt;
+    await expect.poll(async () => soundAfter(after = await snapshot(page), secondEnd) !== null, { timeout: 30_000, intervals: [250] }).toBe(true).catch(() => {});
     // The old voice ends in the last stretch of sound that began before the second question was finished.
     const old = (after.bursts ?? []).filter(burst => burst.first < secondEnd).pop();
     const stopMs = old ? Math.round((old.last - startedAt) * 1000 / after.sampleRate) : null;
@@ -382,14 +386,20 @@ async function scene(name: string, call: Call, env: ConversationEnv, problems: s
   } else if (name === 'cut') {
     problems.push(...await askTurn(call, 1, turnClip('en_capital'), { heard: /portugal/i, answer: [LISBON] }, record));
     const bar = page.getByTestId('tl-call-bar');
+    call.step = 17;
     await call.page.context().setOffline(true);
+    // The browser's offline switch leaves an open socket alone, so the connection is broken by hand.
+    const broken = await page.evaluate(() => (window as unknown as { __omRealVoicePlayback: { breakCall(): boolean } }).__omRealVoicePlayback.breakCall());
+    record('voice_c4_cut_seen', broken ? 1 : 0);
+    if (!broken) problems.push(`${call.scene}: there was no open connection to break`);
     // playwright-determinism: allow (the length of the cut is what this scene is about)
     await page.waitForTimeout(4_000);
-    const during = await bar.getAttribute('data-status').catch(() => null);
+    const connections = (await snapshot(page)).stt.length;
     await call.page.context().setOffline(false);
-    record('voice_c4_cut_seen', during === 'live' ? 0 : 1);
-    await expect(bar).toHaveAttribute('data-status', 'live', { timeout: 30_000 });
-    await expect(page.getByTestId('tl-call-line')).toContainText('Listening', { timeout: 30_000 });
+    call.step = 18;
+    // The server answers the new connection with `ready`, in the same chat and without a tap.
+    await expect.poll(async () => (await snapshot(page)).stt.length, { timeout: 45_000, intervals: [500] }).toBeGreaterThan(connections);
+    await expect(bar).toHaveAttribute('data-status', 'live');
     problems.push(...await askTurn(call, 2, turnClip('en_people'), { heard: /people|live/i, answer: [PEOPLE] }, record));
   } else {
     problems.push(...await askTurn(call, 1, qualityClip('en_fact'), { heard: /einstein/i, answer: [/1955/] }, record));

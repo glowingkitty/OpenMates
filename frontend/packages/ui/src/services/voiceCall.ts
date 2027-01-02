@@ -208,6 +208,10 @@ export const VOICE_CALL_SERVER_SILENCE_MS = 15_000;
 export const VOICE_CALL_RESUME_WINDOW_MS = 90_000;
 const RESUME_RETRY_DELAYS_MS = [500, 1_000, 2_000, 3_000, 5_000];
 const RESUME_ATTEMPT_TIMEOUT_MS = 15_000;
+/** The browser's code for a socket that closed without a closing message. */
+const NETWORK_BROKEN_CLOSE_CODE = 1006;
+/** A connection that breaks again sooner than this after a resume ends the call instead of looping. */
+const RESUME_SETTLE_MS = 10_000;
 const TURN_WRITE_RETRY_DELAYS_MS = [1_500, 4_000, 8_000];
 const TURN_ERROR_OWNERSHIP_GRACE_MS = 5_000;
 const CALL_PROMPT_SPEECH_PREFIX = 'call-prompt:';
@@ -255,6 +259,8 @@ export class VoiceCallController implements VoiceCallControllerLike {
   private background: VoiceCallBackground | null = null;
   private resumeWaiter: ((outcome: 'ready' | 'retry') => void) | null = null;
   private reconnecting = false;
+  /** When a broken connection was last resumed in this call. */
+  private resumedAt: number | null = null;
   private startedAt = 0;
   private clockUpdatedAt = 0;
   private activeMillis = 0;
@@ -667,8 +673,11 @@ export class VoiceCallController implements VoiceCallControllerLike {
       try { this.handleMessage(JSON.parse(event.data) as Record<string, unknown>); }
       catch { this.fail('invalid_response'); }
     };
-    socket.onerror = () => { if (this.socket === socket) this.socketLost(generation); };
-    socket.onclose = () => { if (this.socket === socket) this.socketLost(generation); };
+    socket.onerror = () => {
+      // A close with its code always follows; only that tells a broken network from an ended call.
+      if (this.socket === socket && (this.state.status !== 'live' || this.background?.awayRecently)) this.socketLost(generation);
+    };
+    socket.onclose = (event?: CloseEvent) => { if (this.socket === socket) this.socketLost(generation, event?.code); };
     return socket;
   }
 
@@ -770,9 +779,13 @@ export class VoiceCallController implements VoiceCallControllerLike {
     else if (this.state.status === 'connecting') this.fail('connection_failed');
   }
 
-  private socketLost(generation: number): void {
+  private socketLost(generation: number, code?: number): void {
     if (generation !== this.generation || this.reconnecting) return;
-    if (this.state.status === 'live' && this.background?.awayRecently) {
+    // The server ends a call with a message and a proper close, and that stands. A connection
+    // that breaks without a goodbye is resumed, unless it breaks again right after a resume.
+    const broken = code === NETWORK_BROKEN_CLOSE_CODE
+      && (this.resumedAt === null || performance.now() - this.resumedAt > RESUME_SETTLE_MS);
+    if (this.state.status === 'live' && (this.background?.awayRecently || broken)) {
       void this.reconnect(generation);
       return;
     }
@@ -818,7 +831,7 @@ export class VoiceCallController implements VoiceCallControllerLike {
       });
       this.resumeWaiter = null;
       if (generation !== this.generation) return;
-      if (outcome === 'ready') { this.reconnecting = false; return; }
+      if (outcome === 'ready') { this.reconnecting = false; this.resumedAt = performance.now(); return; }
       const failed = this.socket;
       this.socket = null;
       if (failed) { failed.onopen = failed.onmessage = failed.onerror = failed.onclose = null; if (failed.readyState < WebSocket.CLOSING) failed.close(); }
@@ -1529,6 +1542,7 @@ export class VoiceCallController implements VoiceCallControllerLike {
     this.background = null;
     this.resumeWaiter = null;
     this.reconnecting = false;
+    this.resumedAt = null;
     this.audio?.stop();
     this.audio = null;
     const socket = this.socket;
