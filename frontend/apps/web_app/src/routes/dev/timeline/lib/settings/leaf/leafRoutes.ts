@@ -36,6 +36,8 @@ const SERVER_ONLY_PAID = ['server/gift-cards', 'server/free-testing-credits', 's
 /** True when this person may open the address in the new frame. No address ever leads to a mate. */
 export function leafAllowed(route: string, person: LeafPerson): boolean {
 	if (!route || route === 'mates' || route.startsWith('mates/')) return false;
+	// The choice on this page is saved nowhere yet, so it must not look as if it were.
+	if (route === 'privacy/auto-deletion/files') return false;
 	if (person.selfHosted && (route === 'billing' || route.startsWith('billing/') || route === 'shared/tip' || SERVER_ONLY_PAID.includes(route))) return false;
 	if (!person.selfHosted && route === 'server/openmates-key') return false;
 	if (person.restricted) {

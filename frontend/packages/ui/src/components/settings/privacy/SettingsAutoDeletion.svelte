@@ -19,7 +19,7 @@ backend/core/api/app/services/s3/config.py.
 <script lang="ts">
     import { createEventDispatcher } from 'svelte';
     import { text } from '@repo/ui';
-    import { SettingsSectionHeading } from '../../settings/elements';
+    import { SettingsInfoBox, SettingsSectionHeading } from '../../settings/elements';
     import { getApiUrl, apiEndpoints } from '../../../config/api';
     import { userProfile, updateProfile } from '../../../stores/userProfile';
 
@@ -58,14 +58,14 @@ backend/core/api/app/services/s3/config.py.
     }
 
     const PERIOD_OPTIONS: PeriodOption[] = [
-        { key: '30d', translationKey: 'privacy.auto_deletion.period.30_days' },
-        { key: '60d', translationKey: 'privacy.auto_deletion.period.60_days' },
-        { key: '90d', translationKey: 'privacy.auto_deletion.period.90_days' },
-        { key: '6m', translationKey: 'privacy.auto_deletion.period.6_months' },
-        { key: '1y', translationKey: 'privacy.auto_deletion.period.1_year' },
-        { key: '2y', translationKey: 'privacy.auto_deletion.period.2_years' },
-        { key: '5y', translationKey: 'privacy.auto_deletion.period.5_years' },
-        { key: 'never', translationKey: 'privacy.auto_deletion.period.never' },
+        { key: '30d', translationKey: 'auto_deletion.period.30_days' },
+        { key: '60d', translationKey: 'auto_deletion.period.60_days' },
+        { key: '90d', translationKey: 'auto_deletion.period.90_days' },
+        { key: '6m', translationKey: 'auto_deletion.period.6_months' },
+        { key: '1y', translationKey: 'auto_deletion.period.1_year' },
+        { key: '2y', translationKey: 'auto_deletion.period.2_years' },
+        { key: '5y', translationKey: 'auto_deletion.period.5_years' },
+        { key: 'never', translationKey: 'auto_deletion.period.never' },
     ];
 
     let periodOptions = $derived(PERIOD_OPTIONS);
@@ -94,6 +94,7 @@ backend/core/api/app/services/s3/config.py.
 
     let selectedPeriod = $state('');
     let isSaving = $state(false);
+    let saveFailed = $state(false);
 
     /**
      * Derive the initial period from the user profile store for the "chats" category.
@@ -128,7 +129,9 @@ backend/core/api/app/services/s3/config.py.
     async function selectPeriod(periodKey: string) {
         if (periodKey === selectedPeriod || isSaving) return;
 
+        const previousPeriod = selectedPeriod;
         selectedPeriod = periodKey;
+        saveFailed = false;
 
         if (category === 'chats') {
             isSaving = true;
@@ -145,6 +148,7 @@ backend/core/api/app/services/s3/config.py.
                         `[SettingsAutoDeletion] Failed to save period for chats: ` +
                         `${response.status} – ${errorData?.detail ?? 'unknown error'}`
                     );
+                    saveFailed = true;
                 } else {
                     const PERIOD_TO_DAYS: Record<string, number | null> = {
                         '30d': 30, '60d': 60, '90d': 90, '6m': 180,
@@ -154,8 +158,14 @@ backend/core/api/app/services/s3/config.py.
                 }
             } catch (err) {
                 console.error('[SettingsAutoDeletion] Network error while saving period:', err);
+                saveFailed = true;
             } finally {
                 isSaving = false;
+            }
+            if (saveFailed) {
+                // Nothing was saved: show the period that still applies and stay on the page.
+                selectedPeriod = previousPeriod;
+                return;
             }
         } else {
             // "files" category — server endpoint not yet implemented; selection is visual-only.
@@ -180,6 +190,10 @@ backend/core/api/app/services/s3/config.py.
         {$text(`settings.privacy.auto_deletion.${category}.description`)}
     </p>
 </div>
+
+{#if saveFailed}
+    <SettingsInfoBox type="error">{$text('common.detail_save_error')}</SettingsInfoBox>
+{/if}
 
 <!-- Period options list -->
 <SettingsSectionHeading title={$text(`settings.privacy.auto_deletion.select_period`)} icon={categoryIcon} />

@@ -12,6 +12,10 @@ describe('leafAllowed', () => {
 		expect(leafAllowed('logs', member)).toBe(false);
 		expect(leafAllowed('logs', { ...member, admin: true })).toBe(true);
 	});
+	it('keeps a page closed whose choice is not saved', () => {
+		expect(leafAllowed('privacy/auto-deletion/files', member)).toBe(false);
+		expect(leafAllowed('privacy/auto-deletion/chats', member)).toBe(true);
+	});
 	it('never leads to a mate', () => {
 		expect(leafAllowed('mates', member)).toBe(false);
 		expect(leafAllowed('mates/someone', member)).toBe(false);

@@ -9345,10 +9345,10 @@ features:
       key_unit_tests:
       - backend/tests/test_focus_instruction_sources.py
       - frontend/packages/ui/src/components/settings/focusModeInstructions.test.ts
+      - frontend/packages/ui/src/components/settings/privacy/__tests__/SettingsAutoDeletion.test.ts
       - frontend/packages/ui/src/legal/__tests__/publicLegalRendering.test.ts
       - frontend/packages/ui/src/services/__tests__/appsWorkspaceDeepLink.test.ts
-      - frontend/packages/ui/src/services/__tests__/deepLinkHandler.test.ts
-      unit_test_files: 8
+      unit_test_files: 9
     apple:
       status: partial
       source: tests
