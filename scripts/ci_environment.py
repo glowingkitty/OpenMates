@@ -3017,20 +3017,22 @@ def verify_voice_conversations(path: Path) -> None:
         if not isinstance(row, dict) or row.keys() != {*CONVERSATION_TURN_FIELDS, "marks"}:
             raise ValueError("Voice conversation turn has an invalid shape")
         marks = row["marks"]
-        if not isinstance(marks, dict) or len(marks) > 160 or not all(
-            TURN_MARK.fullmatch(mark) and type(at) is int and abs(at) <= 3_600_000 for mark, at in marks.items()
-        ):
-            raise ValueError("Voice conversation turn has invalid server marks")
+        if not isinstance(marks, dict) or len(marks) > 160:
+            raise ValueError("Voice conversation turn has too many server marks")
+        if not all(TURN_MARK.fullmatch(mark) for mark in marks):
+            raise ValueError("Voice conversation turn has an invalid name of a server mark")
+        if not all(type(at) is int and abs(at) <= 3_600_000 for at in marks.values()):
+            raise ValueError("Voice conversation turn has an invalid time of a server mark")
         for field, limit in CONVERSATION_TURN_FIELDS.items():
             value = row[field]
             if limit is None:
                 if value is not None and (type(value) is not int or not -1 <= value <= 3_600_000):
-                    raise ValueError("Voice conversation turn has an invalid number")
+                    raise ValueError(f"Voice conversation turn has an invalid number: {field}")
             elif field == "turn":
                 if type(value) is not int or not 1 <= value <= 12:
-                    raise ValueError("Voice conversation turn has an invalid number")
+                    raise ValueError(f"Voice conversation turn has an invalid number: {field}")
             elif not isinstance(value, str) or len(value) > limit or CREDENTIAL_SHAPE.search(value):
-                raise ValueError("Voice conversation turn has an invalid field")
+                raise ValueError(f"Voice conversation turn has an invalid text: {field}")
 
 
 def scoped_proof_paths(source: Path, spec: str, source_commit: str) -> list[Path]:
@@ -4152,9 +4154,12 @@ def main():
             for alias in PROVIDER_KEY_ALIASES:
                 os.environ.pop(alias, None)
         run_action(action)
-    except Exception:
+    except Exception as error:
         if action == "proof":
             print("Scoped CI proof requires its approved recordings and timing receipt.", file=sys.stderr)
+            # These sentences are fixed in verify_voice_conversations and carry nothing from the record.
+            if type(error) is ValueError and str(error).startswith("Voice conversation"):
+                print(error, file=sys.stderr)
         elif action == "recipe-progress":
             print("Scoped CI recipe progress receipt is missing or invalid.", file=sys.stderr)
         elif action == "web-voice-progress":

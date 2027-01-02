@@ -184,5 +184,7 @@ def test_conversation_record_is_handed_out_only_in_its_fixed_shape(tmp_path):
                    {"answer": "the key is sk-ant-example"}, {"extra": 1}, {"path": "somewhere else"}, {"marks": []},
                    {"marks": {"Any text": 1}}, {"marks": {"voice_stt_final_ready": "words"}}):
         receipt.write_text(json.dumps(_conversation_record(**change)))
-        with pytest.raises(ValueError):
+        with pytest.raises(ValueError, match="^Voice conversation") as refused:
             ci.verify_voice_conversations(receipt)
+        # The reason is printed in the public log, so it must not repeat anything from the record.
+        assert not any(str(value) in str(refused.value) for value in change.values() if isinstance(value, str))

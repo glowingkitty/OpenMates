@@ -485,6 +485,13 @@ audible_feedback:
     picture shortly after.
   assertion_ids:
   - video-call.chat.answer-picture
+- id: a-follow-up-is-answered-by-the-call-itself
+  given: Maya's call wrote its start line into the chat, and she heard what the capital of Portugal is.
+  when: She asks whether it is bigger than Porto.
+  then: The call model answers this question too, with the earlier question and answer as its context. The start
+    line is not read to it as part of the conversation.
+  assertion_ids:
+  - video-call.chat.fast-voice-handoff
 - id: quick-answer-in-a-connected-call
   given: Maya is already in a call with a fast model and asks what the capital of France is.
   when: Her final voiced sound ends.

@@ -218283,7 +218283,7 @@ assertions:
     current_direct_proof: false
   video-call.chat.fast-voice-handoff:
     specification: feature.video-call@35
-    fingerprint: 1c78d5ba634c42928c24f40a9fc7111e19988b8f975b59b184e8b0dc68ed8a86
+    fingerprint: b6f3b604ca93245a2511e83e3cea50d06c25bc2463f144cb59879a518fbde670
     direct_tests: []
     supporting_tests:
     - &id27369
@@ -219383,7 +219383,7 @@ assertions:
     current_direct_proof: false
   video-call.chat.answer-picture:
     specification: feature.video-call@35
-    fingerprint: 2c1a47779caa8d8911fcd54555ed29a84b88a6c2079d6d56049a7829f1e8980d
+    fingerprint: f4c9f2732c299bb679574ed76bbb4ce7970f2dc22429a9f7427b75202092780f
     direct_tests: []
     supporting_tests:
     - &id27511
@@ -221742,7 +221742,7 @@ assertions:
     current_direct_proof: false
   video-call.audio.intentional-interruption:
     specification: feature.video-call@35
-    fingerprint: 8e0999b53f32940a1877fd66f046744378a07f9e19d00d5e605e9778592e0e17
+    fingerprint: 7ea98c7f1cc2f6c98ba175e47b1903038fcd21d6a792fa6ed248d3167473af3d
     direct_tests:
     - &id27815
       path: backend/tests/test_assistant_speech_call_lifecycle.py
@@ -223611,7 +223611,7 @@ assertions:
     current_direct_proof: false
   video-call.audio.first-audible-response:
     specification: feature.video-call@35
-    fingerprint: 67be339e5a93b8e6317feb3d629a145d383a2cbdbb305dd92f011e340012b84e
+    fingerprint: fbde1b164f42cfbb5955fde2dfc41901ad4619eaed9cae90b2cfe88026af3db1
     direct_tests: []
     supporting_tests:
     - &id28059

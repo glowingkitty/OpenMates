@@ -27,6 +27,54 @@ fn accepts_the_whole_dialogue_and_notices_changes() {
     assert_eq!(rows[2], json!({"role": "user", "content": "Next"}));
 }
 
+/// A call writes its own line into the chat, so every follow-up in a call has one.
+#[test]
+fn a_line_about_the_call_is_not_part_of_the_dialogue() {
+    let with_line = |content: Value, stored: u64| {
+        loaded(|value| {
+            let line = json!({"id": "c0", "role": "system", "content": content, "category": null});
+            value["rows"]
+                .as_array_mut()
+                .unwrap()
+                .insert(0, line.clone());
+            value["rows"][0]["id"] = json!("c0");
+            value["rows"].as_array_mut().unwrap().push(line);
+            value["rows"][3]["id"] = json!("c1");
+            let sent = json!({"role": "system", "content": content});
+            value["messages"]
+                .as_array_mut()
+                .unwrap()
+                .insert(0, sent.clone());
+            value["messages"].as_array_mut().unwrap().push(sent);
+            value["cached"] = json!(4);
+            value["stored"] = json!(stored);
+        })
+    };
+    let event = |kind: &str, action: &str| {
+        json!(json!({"schema_version": 1, "type": kind, "action": action}).to_string())
+    };
+    let history = History::accept(with_line(event("voice_call", "started"), 2))
+        .unwrap_or_else(|problem| panic!("{problem}"));
+    assert_eq!(history.messages.len(), 2);
+    assert_eq!(history.category.as_deref(), Some("cooking"));
+    assert!(history.unchanged(&json!(["c0", "m1", "m2", "c1", "turn"]), "turn"));
+    assert!(!history.unchanged(&json!(["m1", "m2", "turn"]), "turn"));
+    let rows = history.decision_rows("Next");
+    assert_eq!(rows[0]["role"], "system");
+    assert_eq!(rows[4], json!({"role": "user", "content": "Next"}));
+    // A line never stands in for a message that is missing in the cache.
+    let missing = History::accept(with_line(event("voice_call", "started"), 3)).err();
+    assert_eq!(missing, Some("voice_direct_history_not_cached"));
+    for other in [
+        event("rules_loaded", "started"),
+        event("voice_call", "other"),
+        json!("Be kind"),
+    ] {
+        let problem = History::accept(with_line(other, 2)).err();
+        assert_eq!(problem, Some("voice_direct_history_unusual"));
+    }
+}
+
 #[test]
 fn refuses_everything_that_may_be_incomplete() {
     type Change = fn(&mut Value);

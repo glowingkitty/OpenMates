@@ -442,7 +442,9 @@ assertions:
     failure. The turn's worker adopts the sealed answer, saves and bills it once as the one assistant
     message, and no clause is spoken twice. Every later clause passes the safety check of the text up to its end
     before it is heard or saved. A refused one ends the spoken answer, and the worker continues after the last
-    approved clause. If the history is not provably complete, the engine is missing or
+    approved clause. The app's own lines about a call in the chat, such as its start, are not part of the
+    dialogue and do not keep a later question of the call from being answered this way; any other system
+    message does. If the history is not provably complete, the engine is missing or
     fails, or no clause is ready in time, the ordinary opening and worker answer apply.
     For an eligible first-party Personal voice turn, the live call receives that
     durable receipt while the ordinary path binds its context and sends the client acknowledgement.
