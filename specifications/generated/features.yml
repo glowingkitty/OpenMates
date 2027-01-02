@@ -5805,10 +5805,10 @@ features:
       - frontend/apps/web_app/tests/report-issue-flow.spec.ts
       - frontend/apps/web_app/tests/storage-capacity-replay.spec.ts
       key_unit_tests:
+      - frontend/packages/ui/src/services/__tests__/logCollectorIssueReport.test.ts
       - backend/tests/test_claude_issue_dispatch.py
       - backend/tests/test_report_issue_dictation_quota.py
       - frontend/packages/ui/src/services/__tests__/issueReportSubmission.test.ts
-      - frontend/packages/ui/src/services/__tests__/logCollectorIssueReport.test.ts
       - frontend/packages/ui/src/services/__tests__/websocketService.test.ts
       unit_test_files: 7
     apple:

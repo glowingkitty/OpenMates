@@ -2164,7 +2164,7 @@
                     case 'video':
                         // YouTube videos use the video highlight color.
                         className = 'unclosed-block-video';
-                        console.debug('[MessageInput] Video block detected, using video highlight color (red):', block.content?.substring(0, 50));
+                        console.debug('[MessageInput] Video block detected, using video highlight color (red), characters:', block.content?.length);
                         break;
                     case 'markdown':
                         className = 'unclosed-block-markdown';

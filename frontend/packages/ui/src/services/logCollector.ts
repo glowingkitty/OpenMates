@@ -14,6 +14,8 @@
  * ClientLogForwarder to forward admin console logs to the server for centralized debugging.
  */
 
+import { sanitizedForLog } from "../utils/sanitizedForLog";
+
 export interface ConsoleLogEntry {
   timestamp: number;
   level: "log" | "info" | "warn" | "error" | "debug";
@@ -181,10 +183,11 @@ class LogCollectorService {
             return parts.join(': ');
           } else if (typeof arg === "object") {
             try {
-              const json = JSON.stringify(arg, null, 2);
+              // Objects can hold words of a chat: only ids, kinds and lengths are kept.
+              const json = JSON.stringify(sanitizedForLog(arg), null, 2);
               // Guard against Error-like objects that serialize to "{}" despite having useful info
               if (json === '{}' && arg.constructor !== Object) {
-                return `[${arg.constructor.name}] ${String(arg)}`;
+                return `[${arg.constructor?.name ?? 'Object'}]`;
               }
               return json;
             } catch {
@@ -261,14 +264,7 @@ class LogCollectorService {
         return { name: arg.name, message: arg.message, stack: arg.stack };
       } else if (typeof arg === "object" && arg !== null) {
         try {
-          const sanitized = { ...arg };
-          // Remove common sensitive fields
-          if (sanitized.password) sanitized.password = "[REDACTED]";
-          if (sanitized.token) sanitized.token = "[REDACTED]";
-          if (sanitized.apiKey) sanitized.apiKey = "[REDACTED]";
-          if (sanitized.authorization) sanitized.authorization = "[REDACTED]";
-          if (sanitized.bearer) sanitized.bearer = "[REDACTED]";
-          return sanitized;
+          return sanitizedForLog(arg);
         } catch {
           return "[Object - could not sanitize]";
         }
