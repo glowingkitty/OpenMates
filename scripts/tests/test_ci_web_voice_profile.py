@@ -170,7 +170,8 @@ def test_quality_answers_are_handed_out_only_for_the_fixed_questions(tmp_path):
 
 def _conversation_record(**change):
     turn = {"scene": "english follow-ups", "turn": 1, "question": "What is the capital of Portugal?", "heard": "What is the capital of Portugal?",
-            "answer": "Lisbon.", "firstSoundMs": 1800, "substantiveMs": None, "stored": 0, "charges": 1, "ok": 7}
+            "answer": "Lisbon.", "firstSoundMs": 1800, "substantiveMs": None, "stored": 0, "charges": 1, "ok": 7,
+            "path": "ordinary", "left": "voice_direct_history_incomplete", "answerMs": None, "marks": {"voice_stt_final_ready": -12}}
     return {"schemaVersion": 1, "turns": [{**turn, **change}], "failures": []}
 
 
@@ -180,7 +181,8 @@ def test_conversation_record_is_handed_out_only_in_its_fixed_shape(tmp_path):
     receipt.write_text(json.dumps(_conversation_record()))
     ci.verify_voice_conversations(receipt)
     for change in ({"answer": "x" * 6001}, {"answer": None}, {"turn": 0}, {"firstSoundMs": "fast"}, {"heard": "A1b2" * 12},
-                   {"answer": "the key is sk-ant-example"}, {"extra": 1}):
+                   {"answer": "the key is sk-ant-example"}, {"extra": 1}, {"path": "somewhere else"}, {"marks": []},
+                   {"marks": {"Any text": 1}}, {"marks": {"voice_stt_final_ready": "words"}}):
         receipt.write_text(json.dumps(_conversation_record(**change)))
         with pytest.raises(ValueError):
             ci.verify_voice_conversations(receipt)

@@ -253,7 +253,8 @@ export async function runConversations(env: ConversationEnv): Promise<void> {
   const failures: string[] = [];
   const videos: string[] = [];
   const file = testInfo.outputPath('voice-conversations.json');
-  const save = () => writeFileSync(file, JSON.stringify({ schemaVersion: 1, turns: rows.map(row => ({ ...row, answer: row.answer.slice(0, 6_000) })), failures: failures.map(text => text.slice(0, 600)) }));
+  const save = () => writeFileSync(file, JSON.stringify({ schemaVersion: 1, turns: rows.map(row => ({
+    ...row, answer: row.answer.slice(0, 6_000), path: row.path ?? '', left: row.left ?? '', answerMs: row.answerMs ?? null, marks: row.marks ?? {} })), failures: failures.map(text => text.slice(0, 600)) }));
   let sample: ReturnType<typeof qualifiedVoiceTiming> = null;
   save();
   try {

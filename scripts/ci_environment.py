@@ -2998,7 +2998,9 @@ def verify_quality_answers(path: Path, source: Path) -> None:
 
 CONVERSATIONS_RECORD = "voice-conversations.json"
 CONVERSATION_TURN_FIELDS = {"scene": 80, "turn": 2, "question": 300, "heard": 600, "answer": 6000,
-                            "firstSoundMs": None, "substantiveMs": None, "stored": None, "charges": None, "ok": None}
+                            "firstSoundMs": None, "substantiveMs": None, "stored": None, "charges": None, "ok": None,
+                            "path": 11, "left": 60, "answerMs": None}
+TURN_MARK = re.compile(r"[a-z][a-z0-9_]{0,79}")
 
 
 def verify_voice_conversations(path: Path) -> None:
@@ -3012,8 +3014,13 @@ def verify_voice_conversations(path: Path) -> None:
         if not isinstance(text, str) or len(text) > 600 or CREDENTIAL_SHAPE.search(text):
             raise ValueError("Voice conversations have an invalid failure text")
     for row in turns:
-        if not isinstance(row, dict) or row.keys() != CONVERSATION_TURN_FIELDS.keys():
+        if not isinstance(row, dict) or row.keys() != {*CONVERSATION_TURN_FIELDS, "marks"}:
             raise ValueError("Voice conversation turn has an invalid shape")
+        marks = row["marks"]
+        if not isinstance(marks, dict) or len(marks) > 160 or not all(
+            TURN_MARK.fullmatch(mark) and type(at) is int and abs(at) <= 3_600_000 for mark, at in marks.items()
+        ):
+            raise ValueError("Voice conversation turn has invalid server marks")
         for field, limit in CONVERSATION_TURN_FIELDS.items():
             value = row[field]
             if limit is None:
