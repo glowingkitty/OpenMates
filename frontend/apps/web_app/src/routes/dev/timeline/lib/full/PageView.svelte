@@ -148,7 +148,7 @@
 			<svg class="words" aria-hidden="true">
 				{#each words as b, i (i)}<rect x={b.x - 1} y={b.y} width={b.width + 2} height={b.height} rx="4" data-testid="tl-page-marked" />{/each}
 			</svg>
-			{#if page.pins?.length}<PageMap pins={page.pins} lines={page.lines} chatId={(page.content.found as { chatId?: string } | undefined)?.chatId} />{:else if !page.list}<PagePicture picture={page.picture} app={page.app} />{/if}
+			{#if page.pins?.length}<PageMap pins={page.pins} lines={page.lines} chatId={(page.content.found as { chatId?: string } | undefined)?.chatId} />{:else if !page.list && !page.plain}<PagePicture picture={page.picture} app={page.app} />{/if}
 			<h1 data-testid="tl-page-title">{page.title}</h1>
 			<p class="line" data-testid="tl-page-source">{page.source}</p>
 			{#if page.facts.length}
@@ -156,7 +156,7 @@
 					{#each page.facts.slice(0, 3) as [value, name] (name)}<span><b>{value}</b><small>{name}</small></span>{/each}
 				</div>
 			{/if}
-			{#if Body}<div data-testid="tl-page-body"><Body content={page.content} used={page.used} /></div>{/if}
+			{#if Body}<div data-testid="tl-page-body"><Body content={page.content} used={page.used} id={page.id} /></div>{/if}
 			<svg class="lines" aria-hidden="true">
 				{#each marks.list as m, i (i)}{#if m.kind === 'line'}<path d={linePath(m.points, width, height)} stroke={m.colour} data-testid="tl-page-line" />{/if}{/each}
 			</svg>
@@ -172,7 +172,7 @@
 						<span>{page.go.label}</span>
 					</a>
 				{:else if viewGo}
-					<button class="go" disabled={viewGo.busy} data-testid="tl-page-go" onclick={onViewGo}><span>{viewGo.label || S.oneMoment}</span></button>
+					<button class="go" disabled={viewGo.busy} data-testid="tl-page-go" onclick={onViewGo}>{#if page.goShowsView}<i class="play"><Glyph name="pl" size={20} /></i>{/if}<span>{viewGo.label || S.oneMoment}</span></button>
 				{/if}
 				{#if onTalk}<button class="talk" aria-label={S.talk} data-testid="tl-page-talk" onclick={talk}><Glyph name="ch" size={24} /></button>{/if}
 			{/if}
@@ -321,6 +321,13 @@
 	}
 	.go svg {
 		flex: none;
+	}
+	.play {
+		display: grid;
+		flex: none;
+	}
+	.play :global(path) {
+		fill: currentColor;
 	}
 	.go span {
 		overflow: hidden;

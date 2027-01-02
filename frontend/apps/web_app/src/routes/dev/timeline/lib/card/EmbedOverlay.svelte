@@ -20,6 +20,7 @@
 	import { nav, openChatOf } from '../core/nav.svelte';
 	import FullFrame from '../full/FullFrame.svelte';
 	import TalkPin from '../full/TalkPin.svelte';
+	import { hidesDetails } from '../full/hiddenDetails';
 	import { resultPage } from '../full/resultPages';
 	import { watchArticles } from '../full/article.svelte';
 	import { watchMedia, type OpenView } from '../full/mediaViews';
@@ -50,8 +51,8 @@
 		onReport?: () => void;
 	} = $props();
 
-	/** Registry name of an app: its preview is started for the chat it was made in, so its view has to know that chat. */
-	const APP = 'code-application';
+	/** Their views have to know the chat they were made in: an app's preview is started for it, and the last run of a file is kept in it. */
+	const IN_CHAT = new Set(['code-application', 'code-code']);
 
 	let shown = $state.raw<OpenView | null>(null);
 	/** The list the shown result was opened from: one step back leads to it. */
@@ -92,7 +93,9 @@
 			const type = normalizeEmbedType(detail.embedType || embed?.type || '');
 			const key = resolveRegistryKey(type, content);
 			if (!key || !hasFullscreenComponent(key)) return showToast(S.noFullView);
-			const page = resultPage(key, content, detail.highlightQuoteText ?? '', home ?? '', document.documentElement.lang || undefined);
+			const keepsView = key === 'code-code' && (await hidesDetails(embedId, home));
+			if (!counts()) return;
+			const page = keepsView ? null : resultPage(key, content, detail.highlightQuoteText ?? '', home ?? '', document.documentElement.lang || undefined);
 			if (page) page.id = embedId;
 			talking = false;
 			if (inside && shown?.page?.list) list = shown;
@@ -102,7 +105,7 @@
 				type,
 				page,
 				load: () => loadFullscreenComponent(key),
-				props: { data: { decodedContent: content, attrs: detail.attrs, embedData: detail.embedData ?? embed ?? undefined }, ...(key === APP ? { chatId: detail.sourceChatId ?? chatId ?? thread.chat?.chat_id ?? undefined } : {}) }
+				props: { data: { decodedContent: content, attrs: detail.attrs, embedData: detail.embedData ?? embed ?? undefined }, ...(IN_CHAT.has(key) ? { chatId: detail.sourceChatId ?? chatId ?? thread.chat?.chat_id ?? undefined } : {}) }
 			};
 		} catch (error) {
 			console.error('[timeline/card] opening the embed failed', error);

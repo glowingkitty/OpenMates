@@ -187,7 +187,7 @@ test('timeline: "..." on a result opens its menu, and every entry does what it s
 	await test.step('View', async () => {
 		await openMenu();
 		await menu.getByRole('button', { name: 'View', exact: true }).click();
-		await expect(page.getByTestId('tl-embed-full').getByTestId('tl-full-title')).toHaveText(/hours\.js/, { timeout: 30_000 });
+		await expect(page.getByTestId('tl-embed-full').getByTestId('tl-page-title')).toHaveText('hours.js', { timeout: 30_000 });
 	});
 });
 
@@ -389,7 +389,7 @@ test('timeline: a question about the output of a program puts the output into th
 	await atRest(page);
 	await page.getByTestId('tl-chat-picture').click();
 	const full = page.getByTestId('tl-embed-full');
-	await expect(full.getByTestId('tl-full-title')).toHaveText(/hours\.js/, { timeout: 30_000 });
+	await expect(full.getByTestId('tl-page-title')).toHaveText('hours.js', { timeout: 30_000 });
 	// The output of an earlier run arrives as its own record, not inside the code.
 	await page.evaluate(
 		([embedId, chatId]) => {
@@ -399,8 +399,8 @@ test('timeline: a question about the output of a program puts the output into th
 		},
 		[chat.embeds[0].id, chat.id]
 	);
-	// The common frame hides the coloured banner this button stands in, so it is pressed from here.
-	await full.getByTestId('embed-run-button').dispatchEvent('click');
+	await expect(full.getByTestId('tl-page-go')).toHaveText('Show output');
+	await full.getByTestId('tl-page-go').click();
 	await expect(full.getByTestId('code-run-output')).toContainText('21', { timeout: 30_000 });
 	await picture(page, testInfo, 'run-output');
 	await full.getByTestId('code-run-action-ask-followup').click();

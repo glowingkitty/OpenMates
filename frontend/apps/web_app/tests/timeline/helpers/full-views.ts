@@ -159,7 +159,7 @@ export async function fullViewsOpenOn(device: Device, first: Page, testInfo: Tes
 		await helper.close();
 		cases.push(
 			{ name: 'web-page', chatId: web.id, title: /^Web$/, page: /Ten places for dinner/, asPicture: true },
-			{ name: 'code', chatId: code.id, title: /hours\.ts/, action: /copy/i }
+			{ name: 'code', chatId: code.id, title: /^Code$/, action: /copy/i, asPicture: true }
 		);
 	});
 

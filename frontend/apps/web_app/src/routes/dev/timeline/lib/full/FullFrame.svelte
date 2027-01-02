@@ -45,7 +45,7 @@
 		icon = null,
 		embedId = '',
 		testId = 'tl-full',
-		page = null,
+		page: own = null,
 		beside = false,
 		onTalk,
 		onClose,
@@ -70,6 +70,10 @@
 	} = $props();
 
 	// The frame itself moves in, so the view inside stands still from the start.
+	/** The page that stepped aside for what its button started in the view. */
+	let aside = $state.raw<ResultPage | null>(null);
+	const page = $derived(own === aside ? null : own);
+
 	setContext<EmbedChatContext>(EMBED_CHAT_CONTEXT, {
 		showChatButton: false,
 		get presentedEmbedId() {
@@ -78,6 +82,8 @@
 		onShowChat: () => back()
 	});
 
+	/** Leads from a run back to the code inside the view. */
+	const CLOSES_RUN = 'code-run-view-code';
 	const from = untrack(() => pressedPlace());
 	let host: HTMLDivElement | undefined = $state();
 	let view = $state.raw<ViewState>({ title: '', save: null, nested: false });
@@ -100,6 +106,8 @@
 				steps = now.nested ? readSteps(el, flushSync) : { previous: false, next: false };
 			}
 			if (JSON.stringify(now) !== JSON.stringify(view)) view = now;
+			// A run that was asked for just before Back must not open unseen: its button would be gone.
+			if (page?.goShowsView) pressButton(el, CLOSES_RUN);
 			const go = page?.goInView ? readButton(el, page.goInView) : null;
 			if (JSON.stringify(go) !== JSON.stringify(viewGo)) viewGo = go;
 		};
@@ -124,7 +132,22 @@
 	export function back(): void {
 		if (actions) actions = null;
 		else if (pageView?.closePen()) return;
-		else if (!host || !closeNested(host)) onClose();
+		else if (host && closeNested(host)) return;
+		else if (aside && own === aside) comeBack();
+		else onClose();
+	}
+
+	/** The page's main button, when it stands for one of the view. */
+	function goInView(): void {
+		if (!host || !page?.goInView) return;
+		pressButton(host, page.goInView);
+		if (page.goShowsView) aside = page;
+	}
+
+	/** Closes what was started, so that its button is there again, and shows the page. */
+	function comeBack(): void {
+		if (host) pressButton(host, CLOSES_RUN);
+		aside = null;
 	}
 
 	function toggleMenu(): void {
@@ -178,7 +201,7 @@
 	</header>
 
 	<div class="view" class:behind={!!page} inert={!!page} bind:this={host} data-testid="tl-full-view">{@render children()}</div>
-	{#if page}{#key page.id}<PageView bind:this={pageView} {page} {viewGo} onViewGo={() => host && page?.goInView && pressButton(host, page.goInView)} {onTalk} />{/key}{/if}
+	{#if page}{#key page.id}<PageView bind:this={pageView} {page} {viewGo} onViewGo={goInView} {onTalk} />{/key}{/if}
 
 	{#if steps.previous && !page}
 		<button class="chv l" aria-label={S.previous} data-testid="tl-full-previous" onclick={() => host && pressStep(host, 'previous', flushSync)}

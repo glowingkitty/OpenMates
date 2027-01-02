@@ -45,7 +45,7 @@ const GLYPH: [RegExp, string][] = [
 	[/icon_copy/, 'cp'],
 	[/icon_download/, 'dn'],
 	[/icon_calendar/, 'al'],
-	[/icon_play/, 'ply'],
+	[/icon_play/, 'pl'],
 	[/icon_preview|icon_visible|icon_hidden/, 'eye'],
 	[/edit-icon/, 'sk'],
 	[/save-icon/, 'ck'],

@@ -7,6 +7,7 @@
 import type { Component } from 'svelte';
 import { foundOf, type StepFound } from '../chat/stepFound';
 import { text, type Content } from '../pictures/results/fields';
+import { codePage } from './codeFile';
 import { connectionsPage } from './connections.svelte';
 import { eventPage, eventsPage } from './events.svelte';
 import { searchPage } from './foundPages.svelte';
@@ -37,6 +38,8 @@ export interface ResultPage {
 	readonly pins?: Pin[];
 	/** Lines on that map. */
 	lines?: Point[][];
+	/** Neither picture nor map on top, in the width of a page. */
+	plain?: boolean;
 	title: string;
 	readonly source: string;
 	facts: [value: string, name: string][];
@@ -45,8 +48,10 @@ export interface ResultPage {
 	go?: MainButton;
 	/** Test id of the button in the current app's view that the main button presses, when `go` is not known yet. */
 	goInView?: string;
+	/** What that button starts happens in the current app's view: the page steps aside, and Back leads to it again. */
+	goShowsView?: boolean;
 	/** Left out when the picture and the lines above say it all. */
-	body?: Component<{ content: Content; used: string }>;
+	body?: Component<{ content: Content; used: string; id?: string }>;
 	content: Content;
 	/** The words the answer refers to; marked in blue. */
 	used: string;
@@ -100,6 +105,7 @@ function foundPicture(content: Content): ResultPage | null {
 
 const PAGES: Record<string, (content: Content, used: string, chatId: string, locale?: string) => ResultPage | null> = {
 	'web-website': website,
+	'code-code': codePage,
 	'images-image-result': foundPicture,
 	'app:web:search': (content, _used, chatId, locale) => searchPage('web', content, chatId, locale),
 	'events-event': (content, _used, _chatId, locale) => eventPage(content, locale),
