@@ -16,6 +16,8 @@ const FLAGS: &[&str] = &[
 ];
 /// Exit code of a turn that did not complete (limit, signed out, failed).
 const EXIT_NOT_COMPLETED: u8 = 1;
+/// How long one read stays open without news; this command has the connection for itself.
+const EVENTS_WAIT: std::time::Duration = std::time::Duration::from_secs(15);
 
 /// Validated, network-free view of one invocation.
 #[derive(Debug, PartialEq, Eq)]
@@ -265,7 +267,8 @@ pub(super) async fn execute(
         }
     }
     loop {
-        let page = match service.agent_events(&project, source, &run, after).await {
+        let read = service.agent_events(&project, source, &run, after, EVENTS_WAIT);
+        let page = match read.await {
             Ok(page) => page,
             Err(error) => return refused(i, error),
         };

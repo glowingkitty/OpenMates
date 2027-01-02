@@ -359,7 +359,7 @@ pub async fn run_source_host(
     let mut driver = run
         .enable_commands
         .then(|| JobDriver::new(&run.source_session_id, Vec::new()));
-    let mut agents = AgentHost::new(run.enable_agents);
+    let mut agents = AgentHost::new(run.enable_agents, &run.state_dir);
     loop {
         let error = match step(
             client,

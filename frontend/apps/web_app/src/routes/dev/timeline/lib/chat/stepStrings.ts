@@ -55,6 +55,17 @@ export const S = {
 		'travel.search_stays': 'Looking for places to stay',
 		'weather.forecast': 'Getting the forecast'
 	} as Partial<Record<string, string>>,
+	/** What a program on the person's own computer does, before the name of the file or the command. */
+	agent: {
+		'code.run_command': { done: 'Ran', running: 'Running', plain: 'run' },
+		'code.write_file': { done: 'Changed', running: 'Changing', plain: 'change' },
+		'code.read_file': { done: 'Read', running: 'Reading', plain: 'read' },
+		'code.search_files': { done: 'Searched for', running: 'Searching for', plain: 'search for' },
+		'code.use_tool': { done: 'Used', running: 'Using', plain: 'use' }
+	} as Partial<Record<string, { done: string; running: string; plain: string }>>,
+	agentWants: (plain: string, what: string): string => `Wants to ${plain} ${what}`,
+	agentDeclined: (plain: string, what: string): string => `Did not ${plain} ${what}`,
+	workedOn: (n: number): string => `Worked on ${count(n, 'step', 'steps')}`,
 	/** What a search finds: one, several. */
 	found: {
 		'travel.search_connections': ['connection', 'connections'],

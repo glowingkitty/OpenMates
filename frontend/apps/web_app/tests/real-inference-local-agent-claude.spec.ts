@@ -118,10 +118,10 @@ test('the real Claude Code builds, changes and continues a to-do app on a connec
 		});
 
 		await test.step('changes it in the same chat', async () => {
-			const before = filesOf(folder).map((file) => readFileSync(join(folder, file), 'utf8')).join();
+			const before = filesOf(folder).map((file: string) => readFileSync(join(folder, file), 'utf8')).join();
 			const end = await seconds('change s', async () => untilEnd(await agent('send', ['--message', 'Add a button "Clear done" that removes the finished to-dos, and test it too.'])));
 			expect(end).toMatchObject({ kind: 'ended', outcome: 'completed' });
-			expect(filesOf(folder).map((file) => readFileSync(join(folder, file), 'utf8')).join()).not.toBe(before);
+			expect(filesOf(folder).map((file: string) => readFileSync(join(folder, file), 'utf8')).join()).not.toBe(before);
 			await useApp('changed', async (app) => {
 				await addTodo(app, 'Buy seeds');
 				await addTodo(app, 'Water the tomatoes');

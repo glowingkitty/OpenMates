@@ -6,6 +6,7 @@
 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import { resumeLocalAgents } from '@openmates/ui/src/services/localAgentChat';
 	import { replaceState } from '$app/navigation';
 	import { page } from '$app/state';
 	import { authStore } from '@repo/ui';
@@ -97,6 +98,7 @@
 
 	onMount(() => {
 		const watch = watchMenuScroll(window);
+		resumeLocalAgents();
 		scrolling = watch;
 		const stops: (() => void)[] = [watch.stop, watchPermissions()];
 		function on<T>(target: Document | Window, name: string, answer: (detail: T) => unknown): void {

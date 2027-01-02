@@ -57,6 +57,7 @@ mod inspiration_pool_write;
 mod inspiration_write;
 mod items_gateway;
 mod js_number;
+mod local_agent_messages;
 mod message_deletions;
 mod onboarding_usecases;
 #[cfg(test)]
@@ -616,6 +617,14 @@ async fn run() -> Result<(), StartupError> {
             .map_err(StartupError::Invalid)?;
         let pool = postgres::connect_read_write_workload(&url, 2).await?;
         router = router.merge(timeline_cards::router(pool, token, limits));
+    }
+    if let Some(url) = optional_secret("OPENMATES_DATA_LOCAL_AGENT_MESSAGES_DATABASE_URL")? {
+        let token = register_token(
+            "OPENMATES_DATA_LOCAL_AGENT_MESSAGES_TOKEN",
+            &mut workload_tokens,
+        )?;
+        let pool = postgres::connect_read_write_workload(&url, 4).await?;
+        router = router.merge(local_agent_messages::router(pool, token));
     }
     if let Some(url) = optional_secret("OPENMATES_DATA_PROJECT_CHAT_LINKS_DATABASE_URL")? {
         let token = register_token(

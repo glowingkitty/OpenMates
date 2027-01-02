@@ -20,6 +20,9 @@ vi.mock('@openmates/ui/src/services/rustCore/crypto/orchestrationOps', () => ({ 
 vi.mock('@openmates/ui/src/services/voiceCall', () => ({ voiceCallController: readable(() => h.call) }));
 vi.mock('@openmates/ui/src/stores/userProfile', () => ({ userProfile: readable(() => ({ user_id: 'anna' })) }));
 vi.mock('@openmates/ui/src/services/projectService', () => ({ listProjects: async () => [] }));
+vi.mock('@openmates/ui/src/services/localAgentChat', () => ({ startLocalAgentChat: vi.fn() }));
+vi.mock('../input/localAgents.svelte', () => ({ localAgents: { chosen: null } }));
+vi.mock('../shell/confirmed', () => ({ signInConfirmed: async () => true }));
 vi.mock('../core/nav.svelte', () => ({ nav: h.nav }));
 vi.mock('../data/routing.svelte', () => ({ routeSaid: h.route, routing: h.routing }));
 vi.mock('../input/composerSend', () => ({ sendParts: h.send }));

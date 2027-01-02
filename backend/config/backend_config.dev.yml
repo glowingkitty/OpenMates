@@ -11,6 +11,9 @@ feature_overrides:
     - "platform:tasks"
     - "platform:workflows"
     - "platform:teams"
+    # Claude Code or Codex on the person's own connected computer answers a chat. Dev only, and a
+    # computer still offers it only when its owner started remote access with --enable-agents.
+    - "platform:local-agents"
   disabled:
     # Life coaching is on for dev with its Life compass focus; Crisis support is still
     # a placeholder without instructions, so it stays off.

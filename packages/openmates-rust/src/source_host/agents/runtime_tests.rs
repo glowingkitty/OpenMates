@@ -39,11 +39,12 @@ impl Bench {
             path: PathBuf::from("/bin/sh"),
             prefix: vec![script.into()],
         };
+        let state = dir.path().join("state");
         Self {
-            runtime: AgentRuntime::with_program(kind, program),
+            runtime: AgentRuntime::with_program(kind, program, &state),
             host: HostRoot {
                 root,
-                state_dir: dir.path().join("state"),
+                state_dir: state,
                 policy_source: None,
             },
             scope: RunScope {
@@ -402,4 +403,83 @@ fn the_picture_data_is_an_event_of_its_own_and_never_part_of_the_text() {
     let pictures: Vec<_> = events.iter().filter(|e| e["kind"] == "picture").collect();
     assert_eq!(pictures.len(), 1, "{events:#?}");
     assert_eq!(pictures[0]["data"]["answer"], "Canberra");
+}
+
+/// The same computer after a restart: a new host process with the same state.
+fn restarted(bench: &mut Bench, kind: AgentKind) {
+    let fresh = Bench::new(kind);
+    bench.runtime = fresh.runtime;
+    bench.runtime.remember_in(&bench.host.state_dir);
+}
+
+// contract-test: supporting surface=rest_api assertions=projects.local-agents.resume
+#[test]
+fn a_run_goes_on_after_a_restart_of_the_computer_with_new_positions() {
+    for kind in BOTH {
+        let mut bench = Bench::new(kind);
+        bench.start(kind, "hi");
+        let before = last(&bench.ended())["seq"].as_u64();
+        restarted(&mut bench, kind);
+        bench
+            .command(json!({"action": "send", "text": "again"}))
+            .expect("send");
+        let events = bench.ended();
+        assert!(text(&events).contains("continued: yes"), "{kind:?}");
+        assert!(events[0]["seq"].as_u64() > before, "{kind:?}");
+    }
+}
+
+// contract-test: supporting surface=rest_api assertions=projects.local-agents.resume
+#[test]
+fn a_turn_cut_off_by_a_restart_is_over_and_a_repeated_start_does_nothing() {
+    let mut bench = Bench::new(AgentKind::Claude);
+    bench.start(AgentKind::Claude, "slow");
+    bench.until(|e| e["kind"] == "text");
+    restarted(&mut bench, AgentKind::Claude);
+    bench.commands = 0;
+    bench.start(AgentKind::Claude, "slow");
+    let events = bench.ended();
+    assert_eq!(events.len(), 1);
+    assert_eq!(events[0]["outcome"], "failed");
+}
+
+// contract-test: supporting surface=rest_api assertions=projects.local-agents.resume
+#[test]
+fn only_ids_are_remembered_and_only_for_the_same_folder() {
+    let mut bench = Bench::new(AgentKind::Claude);
+    bench.start(AgentKind::Claude, "a private sentence");
+    bench.ended();
+    let file = bench.host.state_dir.join("agent-runs.json");
+    let noted = std::fs::read_to_string(file).expect("remembered");
+    assert!(noted.contains("fake-claude-session") && !noted.contains("private sentence"));
+    restarted(&mut bench, AgentKind::Claude);
+    bench.host.root = bench.host.root.join(".git");
+    let refused = bench.command(json!({"action": "send", "text": "again"}));
+    assert_eq!(refused.expect_err("another folder"), "agent_run_not_found");
+}
+
+// contract-test: supporting surface=rest_api assertions=projects.local-agents.limits
+#[test]
+fn goes_on_by_itself_at_the_agreed_time_and_not_after_a_stop() {
+    let mut bench = Bench::new(AgentKind::Claude);
+    bench.start(AgentKind::Claude, "limit");
+    assert_eq!(last(&bench.ended())["outcome"], "usage_limit");
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("time")
+        .as_secs();
+    let status = bench
+        .command(json!({"action": "go_on", "at": now + 3600}))
+        .expect("agreed");
+    assert_eq!(status["later"], now + 3600);
+    let status = bench.command(json!({"action": "stop"})).expect("stop");
+    assert!(status.get("later").is_none());
+    bench
+        .command(json!({"action": "go_on", "at": now}))
+        .expect("agreed");
+    let events = bench.ended();
+    assert_eq!(events[0]["text"], "Go on.");
+    assert_eq!(last(&events)["outcome"], "completed");
+    let far = bench.command(json!({"action": "go_on", "at": now * 2}));
+    assert_eq!(far.expect_err("too far"), "invalid_request");
 }

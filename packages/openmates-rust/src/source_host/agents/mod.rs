@@ -13,6 +13,7 @@ mod claude_tool;
 mod codex;
 mod commands;
 mod guard;
+mod kept;
 mod log;
 mod process;
 mod program;

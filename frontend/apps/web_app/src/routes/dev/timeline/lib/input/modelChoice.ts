@@ -10,6 +10,7 @@ import {
 	mentionPrefixSeparator
 } from '@openmates/ui/src/components/enter_message/handlers/chatModelSendRouting';
 import { input } from './inputState.svelte';
+import { AGENTS, localAgents, type AgentChoice } from './localAgents.svelte';
 
 export type PresetMode = 'auto' | 'fast' | 'thorough';
 
@@ -17,12 +18,22 @@ const ALIAS: Record<Exclude<PresetMode, 'auto'>, string> = { fast: 'fast', thoro
 
 /** Presets need no storage: the choice applies to the next messages of this screen. */
 export async function setModelMode(mode: PresetMode): Promise<void> {
+	localAgents.chosen = null;
 	input.model = mode;
 	input.chosenModelId = null;
 	input.chosenModelName = null;
 }
 
+/** New chats are answered by the agent on the person's computer; an open chat keeps what answers it. */
+export function chooseAgent(choice: AgentChoice): void {
+	localAgents.chosen = choice;
+	input.model = 'agent';
+	input.chosenModelId = null;
+	input.chosenModelName = AGENTS[choice.agent].name;
+}
+
 export function chooseModel(selection: string, name: string): void {
+	localAgents.chosen = null;
 	input.model = 'chosen';
 	input.chosenModelId = selection;
 	input.chosenModelName = name;

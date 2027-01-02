@@ -3159,6 +3159,7 @@ dependencies = [
  "futures-util",
  "js-sys",
  "openmates-sdk",
+ "serde",
  "serde_json",
  "sha2 0.10.9",
  "tokio",

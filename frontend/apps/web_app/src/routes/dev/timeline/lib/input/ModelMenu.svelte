@@ -4,10 +4,14 @@
   model" opens the full list with prices from the existing model data.
 -->
 <script lang="ts">
+	import { onMount } from 'svelte';
+	import AgentSign from './AgentSign.svelte';
+	import { draftPlace } from './drafts';
+	import { AGENTS, agentsByComputer, loadLocalAgents, localAgents, sameAgent, type AgentChoice } from './localAgents.svelte';
 	import Glyph from '../core/Glyph.svelte';
 	import ModelBars from './ModelBars.svelte';
 	import { input, showToast } from './inputState.svelte';
-	import { setModelMode, type PresetMode } from './modelChoice';
+	import { chooseAgent, setModelMode, type PresetMode } from './modelChoice';
 	import { S } from './strings';
 
 	const rows: { mode: PresetMode | 'chosen'; t: readonly [string, string]; bars: number }[] = [
@@ -16,6 +20,17 @@
 		{ mode: 'thorough', t: S.model.thorough, bars: 3 },
 		{ mode: 'chosen', t: S.model.choose, bars: 9 }
 	];
+
+	// A chat that exists keeps what answers it, so they are offered for a new one only.
+	const computers = $derived(draftPlace() === '' ? agentsByComputer(localAgents.choices, localAgents.chosen) : []);
+	onMount(() => {
+		loadLocalAgents().catch((error: unknown) => console.warn('[timeline/input] reading the connected computers failed', error));
+	});
+
+	function pickAgent(choice: AgentChoice): void {
+		chooseAgent(choice);
+		input.modelOpen = false;
+	}
 
 	async function pick(mode: PresetMode | 'chosen'): Promise<void> {
 		if (mode === 'chosen') {
@@ -35,6 +50,19 @@
 
 <div class="mm" data-testid="tl-model-menu">
 	{#each rows as r (r.mode)}
+		{#if r.mode === 'chosen'}
+			{#each computers as { computer, agents } (computer)}
+				<h4 data-testid="tl-model-computer">{S.model.onComputer(computer)}</h4>
+				{#each agents as choice (choice.agent)}
+					{@const sel = input.model === 'agent' && sameAgent(localAgents.chosen, choice)}
+					<button aria-pressed={sel} onclick={() => pickAgent(choice)} data-testid="tl-model-agent" data-agent={choice.agent}>
+						<AgentSign agent={choice.agent} size={30} />
+						<span><b>{AGENTS[choice.agent].name}</b><small>{S.model.noCredits}</small></span>
+						{#if sel}<Glyph name="ck" size={20} width={2.8} />{/if}
+					</button>
+				{/each}
+			{/each}
+		{/if}
 		<button
 			aria-pressed={input.model === r.mode}
 			onclick={() => pick(r.mode)}
@@ -82,6 +110,13 @@
 	[aria-pressed='true'] {
 		background: var(--btn);
 		color: var(--bi);
+	}
+	h4 {
+		margin: 0;
+		padding: 11px 14px 3px;
+		font-size: 13.5px;
+		font-weight: 500;
+		color: var(--mut);
 	}
 	b {
 		display: block;

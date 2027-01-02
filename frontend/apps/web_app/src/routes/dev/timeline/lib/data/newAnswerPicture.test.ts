@@ -12,6 +12,8 @@ const h = vi.hoisted(() => ({
 	note: false,
 	asked: [] as unknown[],
 	replies: [] as (() => unknown)[],
+	/** The chat is answered by an agent on the person's own computer, which wrote this picture. */
+	agent: undefined as { picture: unknown } | undefined,
 	kept: [] as { chatId: string; version: number; picture: unknown }[]
 }));
 
@@ -20,6 +22,10 @@ vi.mock('@openmates/ui/src/services/db', () => ({
 	chatDB: { getChat: async () => h.chat, getMessageWindowForChat: async () => ({
 			messages: [...(h.last ? [{ role: 'assistant', created_at: 1, ...h.last }] : []), ...(h.note ? [{ role: 'system', created_at: 2, message_id: 'note', content: 'Call ended' }] : [])]
 		}) }
+}));
+vi.mock('@openmates/ui/src/services/localAgentChat', () => ({
+	localAgentOf: async () => h.agent ?? null,
+	pictureOfLocalAgent: async () => h.agent?.picture ?? null
 }));
 vi.mock('./answerText', () => ({ answerText: async (_chatId: string, { content }: { content: string }) => content.replace(/\[result\]/, '') }));
 vi.mock('./askCard', () => ({
@@ -45,8 +51,14 @@ const same = (text: string): string => text;
 const now = (): number => Date.now() / 1000;
 const chat = (at = now()): LatestMessage[] => [
 	{ role: 'user', content: 'Does basil like the sun?', streaming: false, id: 'question', at },
-	{ role: 'assistant', content: 'Yes, it does.[result]', streaming: false, id: 'answer', at }
+	{ role: 'assistant', content: 'Yes, it does.[result]', streaming: false, id: h.agent ? 'local-agent-run-answer' : 'answer', at }
 ];
+
+/** The answer is the one of an agent on the person's own computer. */
+function byAgent(agent: NonNullable<typeof h.agent>): void {
+	h.agent = agent;
+	h.last = { message_id: 'local-agent-run-answer', content: 'Yes, it does.[result]' };
+}
 
 /** A page that was just opened. */
 async function fetchIt(messages = chat(), names = same): Promise<boolean> {
@@ -72,6 +84,7 @@ beforeEach(() => {
 	h.last = { message_id: 'answer', content: 'Yes, it does.[result]' };
 	h.asked = [];
 	h.replies = [];
+	h.agent = undefined;
 	h.kept = [];
 	sent.clear();
 });
@@ -95,6 +108,36 @@ describe('the picture of a new answer', () => {
 		const { answerPictureComing } = await import('./newAnswerPicture');
 		expect(answerPictureComing('chat', chat(), same, 'tint'), 'it is over').toBeUndefined();
 		expect(h.asked).toHaveLength(1);
+	});
+
+	it('is the one an agent on the own computer wrote, without asking the service', async () => {
+		byAgent({ picture: PICTURE });
+		expect(await fetchIt()).toBe(true);
+		expect(h.asked).toEqual([]);
+		expect(h.kept).toHaveLength(1);
+		expect(sent.get('openmates.localAgents.pictures.own')).toBe('1');
+	});
+
+	it('of an agent needs no switched on picture service, which is then not asked either', async () => {
+		h.on = false;
+		byAgent({ picture: PICTURE });
+		expect(await fetchIt()).toBe(true);
+		byAgent({ picture: null });
+		h.kept = [];
+		expect(await fetchIt()).toBe(false);
+		expect(h.asked).toEqual([]);
+	});
+
+	it.each([
+		['wrote none', null],
+		['wrote one that is not as described', { template: 'yesno', lang: 'en' }]
+	])('is asked for and counted when the agent %s', async (_, picture) => {
+		byAgent({ picture });
+		h.replies = [ready];
+		expect(await fetchIt()).toBe(true);
+		expect(h.asked).toHaveLength(1);
+		expect(sent.get('openmates.localAgents.pictures.own')).toBeUndefined();
+		expect(sent.get('openmates.localAgents.pictures.service')).toBe('1');
 	});
 
 	it.each([

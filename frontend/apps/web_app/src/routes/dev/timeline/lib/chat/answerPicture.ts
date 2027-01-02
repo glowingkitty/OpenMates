@@ -10,6 +10,7 @@ import { resolveEmbed, resolveEmbedForOpen } from '@openmates/ui/src/services/em
 import { MAX_WIDTH_PREVIEW_THUMBNAIL, proxyImage } from '@openmates/ui/src/utils/imageProxy';
 import { embedsNewestFirst, isVisual, openEmbed, wordsOf, type EmbedReader, type OpenedEmbed } from '../card/result';
 import type { CardPicture, DrawnPicture } from '../core/types';
+import { isAgentAnswer } from '../data/agentAnswer';
 import { queued } from '../data/chatContent';
 import { answerPicture } from '../pictures/answer/answerPicture';
 import { imageAddress, imageSource } from '../pictures/foundImage';
@@ -122,7 +123,8 @@ export async function pictureOfAnswer(
 	// What the answer found, as the picture of a template. What it made itself goes before that.
 	const embeds: OpenedEmbed[] = [];
 	for await (const { embed } of embedsNewestFirst([message], read)) embeds.push(embed);
-	if (!embeds.some(isMade)) {
+	// An agent on the person's own computer writes its picture itself: that one goes before a command it names.
+	if (!embeds.some(isMade) || isAgentAnswer(message.id)) {
 		const stored = await storedPictureOf(chatId, message.id, tint);
 		if (signal.aborted) return undefined;
 		if (stored) return stored;

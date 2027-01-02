@@ -12,7 +12,8 @@ const h = vi.hoisted(() => ({
 	/** Whether a picture for the answer is asked for, and how that ends. */
 	coming: undefined as Promise<boolean> | undefined,
 	/** When the answer was written, in seconds. */
-	at: undefined as number | undefined
+	at: undefined as number | undefined,
+	id: undefined as string | undefined
 }));
 
 vi.mock('@repo/ui', () => ({
@@ -55,7 +56,7 @@ vi.mock('./chatContent', () => ({
 			{ role: 'user', content: 'Hello' },
 			{ role: 'assistant', content: 'Hello, what can I do?' },
 			{ role: 'user', content: h.question },
-			{ role: 'assistant', content: 'It counts 25 minutes.', at: h.at }
+			{ role: 'assistant', content: 'It counts 25 minutes.', at: h.at, id: h.id }
 		]
 	}),
 	ownMessages: async () => ({ messages: ['Hello', h.question], whole: true }),
@@ -111,6 +112,7 @@ describe('the card of something that was made', () => {
 		h.kept.clear();
 		h.coming = undefined;
 		h.at = undefined;
+		h.id = undefined;
 		h.embed = { key: 'code-application', status: 'finished', shot: false };
 	});
 	afterEach(() => vi.unstubAllGlobals());
@@ -214,5 +216,21 @@ describe('the card of something that was made', () => {
 		const { nearScreen, pictureOf } = await import('./cardPictures.svelte');
 		nearScreen({ parentElement: null } as HTMLElement, card);
 		await vi.waitFor(() => expect(pictureOf(card)?.drawn).toBeDefined());
+	});
+
+	it('asks first for the picture an agent on the own computer wrote, also when it ran a command', async () => {
+		h.embed = { key: 'code-code', status: 'finished', shot: false };
+		h.id = 'local-agent-run-answer';
+		let end: (made: boolean) => void = () => undefined;
+		h.coming = new Promise((resolve) => (end = resolve));
+		vi.resetModules();
+		const { nearScreen, pictureOf, questionNow } = await import('./cardPictures.svelte');
+		nearScreen({ parentElement: null } as HTMLElement, card);
+		await vi.waitFor(() => expect(questionNow(card)).toBe(h.question));
+		expect(pictureOf(card)?.drawn, 'not the command').toBeUndefined();
+		h.coming = undefined;
+		h.kept.set('timer', { drawn: { layout: 'results', heading: 'Made' }, answer: h.id });
+		end(true);
+		await vi.waitFor(() => expect(pictureOf(card)?.drawn?.heading).toBe('Made'));
 	});
 });

@@ -891,14 +891,16 @@ assertions:
   must: The answer streams as text pieces, tool steps with their state, questions and an end. The computer keeps
     the events of a run in memory, and every client reads them by position, so a reconnect or a second device shows the
     same run without loss or repetition. Messages, answers, paths and file contents cross the server only end to end
-    encrypted; the server stores none of them. Sending the same command twice acts once.
+    encrypted, and it keeps nothing of a run besides the encrypted messages and step lines of its chat. Sending the same command twice acts once.
   depends_on:
   - examples.project_local_agents
 - id: projects.local-agents.resume
   type: behavior
-  must: A later message continues the same session of the agent, also after its program ended or crashed, as
-    long as remote access keeps running. Stop ends the current turn, settles its open question as not allowed, and the
-    session can go on.
+  must: A later message continues the same session of the agent, also after its program ended or crashed and after
+    remote access was started again. For that the computer keeps the ids of its runs in a private file, never what was
+    said. Stop ends the current turn, settles its open question as not allowed, and the session can go on. A message
+    written while the computer is not reachable waits encrypted in its chat, also after a reload, and is sent once, in
+    order, when the computer is back and the chat's owner has OpenMates open.
   depends_on:
   - examples.project_local_agents
 - id: projects.local-agents.approval
@@ -934,17 +936,37 @@ assertions:
   - examples.project_local_agents
 - id: projects.local-agents.picture
   type: security
-  must: An agent is asked to write the data of the chat's picture at the end of its own answer. The computer takes that
-    data out of the text, so no client shows it as text, also while the answer is still being written. The data is
-    untrusted and never run, and a client shows a picture only after the same strict check as for every other picture.
-    An unfinished, failed or stopped answer has none.
+  must: An agent is asked to write the data of the chat's picture into its own answer, right after the short answer; longer
+    details may follow it and are shown. The computer takes that data out of the text, so no client shows it as text, also
+    while the answer is still being written. The data is untrusted and never run, and a client shows a picture only after
+    the same strict check as for every other picture. An unfinished, failed or stopped answer has none. When a finished
+    answer has no usable data, the picture service for ordinary chats is asked once, with its privacy check, private details
+    replaced on the device first and its limits. It gets only the question and the final answer, never steps, commands,
+    their output or file contents read by the agent. The client counts on the device how often that was needed.
+  depends_on:
+  - examples.project_local_agents
+- id: projects.local-agents.regular-chat
+  type: behavior
+  must: A chat answered by an agent is an ordinary encrypted chat with the same bubbles, title, card, step lines and model
+    name under the answer, which reads "<reported model> via Claude Code" or "via Codex". The model menu offers, for a new
+    chat, only programs that a connected computer says are installed, under the computer's own name; one line above the
+    words names computer and folder, and a tap changes the folder. The closed step line reads "Worked on 3 steps". Questions and finished
+    answers are stored once under lasting ids, encrypted with the chat key, also after a reload or from a second device. The
+    server accepts such a message only from the owner of a personal chat, with the switch on and after the question it
+    answers, and asks no OpenMates model for it. Besides the messages the chat shows only the open permission question as an
+    ordinary answer bubble with the computer, the folder, the whole command or paths, one yes and "No", a stop while the
+    agent works, no place for a picture before there is one, messages that wait, and why it cannot go on. There is no yes to everything. Files and results cannot be sent along to an agent.
   depends_on:
   - examples.project_local_agents
 - id: projects.local-agents.limits
   type: behavior
   must: A reached limit of the person's own subscription, a busy provider, a missing sign-in, a missing program
     and a computer that is offline are each shown as their own clear state, with the reset time when the program gives
-    one. OpenMates never continues with a paid model of its own in their place.
+    one. That nothing was changed is said only when it is certain. At a used-up plan the person can let the computer go on
+    by itself at the reset time, or let OpenMates do it in the same chat. Only that press lets an OpenMates model answer
+    and costs credits; before it an appointment on the computer is cancelled. OpenMates never does it by itself. A
+    question that nothing answered yet then still stands in the chat once. When the question cannot be sent to
+    OpenMates, the chat stays with the agent and both ways to go on are still offered.
   depends_on:
   - examples.project_local_agents
 - id: projects.files.application-single-source

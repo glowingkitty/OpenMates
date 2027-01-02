@@ -21,8 +21,13 @@ export const S = {
 		fast: ['Fast', 'For short questions'],
 		thorough: ['Thorough', 'For difficult work'],
 		choose: ['Choose a model', 'All models, with prices'],
-		listTitle: 'Choose a model'
+		listTitle: 'Choose a model',
+		onComputer: (computer: string): string => `On your ${computer}, with your own plan`,
+		noCredits: 'Uses no credits'
 	},
+	/** Above the words, when a program on the person's computer answers. */
+	where: (computer: string, folder: string): string => [computer, folder].filter(Boolean).join(', '),
+	changeFolder: 'Change the folder',
 	dictationLocked: 'Dictation locked. Tap the microphone to stop.',
 	slideToLock: 'Slide up to lock',
 	listening: 'Listening',
@@ -46,6 +51,7 @@ export const S = {
 	notSentYet: 'Not sent yet.',
 	/** On top, about words that wait in the draft of the card that was left. */
 	notSentElsewhere: 'Not sent. Try again',
+	thisResult: 'This result',
 	cannotAdd: (name: string): string => `${name} cannot be added`,
 	sentToChat: 'Sent to the chat',
 	drawingSent: 'Your drawing is in the chat',

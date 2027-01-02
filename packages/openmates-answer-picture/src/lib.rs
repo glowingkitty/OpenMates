@@ -15,7 +15,9 @@ use std::{fmt, sync::LazyLock};
 
 use serde_json::{Map, Value};
 
-pub use in_answer::{Written, instruction_in_answer, shown_while_writing, split_answer};
+pub use in_answer::{
+    Written, instruction_in_answer, shown_when_finished, shown_while_writing, split_answer,
+};
 
 static FORMS: LazyLock<Value> = LazyLock::new(|| {
     embedded(include_str!(

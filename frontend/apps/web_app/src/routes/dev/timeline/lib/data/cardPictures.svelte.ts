@@ -38,6 +38,7 @@ import { copyOf, photoThere } from './cardPhoto';
 import { chatLook, messageWith } from './cards.svelte';
 import { hiddenNames, latestMessages, ownMessages, queued } from './chatContent';
 import { firstMessage, firstOf } from './firstMessage';
+import { isAgentAnswer } from './agentAnswer';
 import { answerPictureComing } from './newAnswerPicture';
 import { olderPictureComing, olderWanted, onOlderMade } from './olderPicture';
 import { isLater } from './answerGone';
@@ -597,7 +598,16 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 		 */
 		const waits = async (): Promise<boolean> => {
 			const coming = e.running || noAnswer ? undefined : answerPictureComing(chatId, latest.messages, named, nextTint(e.card, chatId));
-			if (!coming) return false;
+			if (!coming) {
+				if (e.running || noAnswer || !newest?.id) return false;
+				// It may have come after this look had read what is kept: then the words must not take its place.
+				const now = (await keptPicture(chatId, latest.version))?.picture;
+				if (gone()) return true;
+				if (!now || !('drawn' in now) || now.answer !== newest.id) return false;
+				showDrawn(now.drawn);
+				if (!missing) settle();
+				return true;
+			}
 			const begins = !answered && newest && (newest.at ?? Infinity) < OPENED ? cardAnswer([wordsOf(named(newest.content))].filter(Boolean), chatId) : undefined;
 			if (says(begins)) {
 				useDrawn(begins, true);
@@ -643,7 +653,8 @@ async function look(e: Entry, signal: AbortSignal): Promise<void> {
 			if (making.size > 0) return waitFor(latest.messages, newest);
 		}
 		// An answer of words has nothing of its own to show, also with a table or pages it read; what older answers found is not its picture.
-		if (newest && !(await showsItself(newest, read))) {
+		// An agent on the person's own computer writes its picture itself: that one goes before a command or file it names.
+		if (newest && (isAgentAnswer(newest.id) || !(await showsItself(newest, read)))) {
 			if (await waits()) return;
 			// The card stays as it is until the picture of an older answer is here.
 			const older = gone() || e.running || noAnswer ? undefined : olderPictureComing(chatId, latest.messages, () => e.near.size > 0, named, nextTint(e.card, chatId));

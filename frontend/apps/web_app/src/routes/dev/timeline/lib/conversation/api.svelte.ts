@@ -15,12 +15,15 @@ import { chatSyncService } from '@openmates/ui/src/services/chatSyncService';
 import { fetchAuthenticatedChatMessageWindow } from '@openmates/ui/src/services/authenticatedChatMessageWindow';
 import { orchestrationParseEvent } from '@openmates/ui/src/services/rustCore/crypto/orchestrationOps';
 import { voiceCallController } from '@openmates/ui/src/services/voiceCall';
+import { startLocalAgentChat } from '@openmates/ui/src/services/localAgentChat';
 import { userProfile } from '@openmates/ui/src/stores/userProfile';
 import { listProjects } from '@openmates/ui/src/services/projectService';
 import type { Message } from '@openmates/ui/src/types/chat';
 import { nav } from '../core/nav.svelte';
 import { routeSaid, routing } from '../data/routing.svelte';
-import { sendParts, type Part } from '../input/composerSend';
+import { NotSentError, sendParts, wordsOnly, type Part } from '../input/composerSend';
+import { localAgents } from '../input/localAgents.svelte';
+import { signInConfirmed } from '../shell/confirmed';
 import { readConsent, sendConsent, watchConsent, type ConsentRecord } from './consentLink';
 import { buildItems, type ConversationItem } from './items';
 import { conversationOnDevice, rememberSender, stopIfChanged, watchSync } from './ready';
@@ -290,6 +293,12 @@ function noteStartedChats(items: readonly ConversationItem[]): void {
 
 /** A question of its own: a new chat, whose card is the large one under Now from its first moment. */
 async function startNewChat(parts: Part[], sameSender: () => boolean): Promise<void> {
+	const agent = localAgents.chosen;
+	if (agent) {
+		if (!(await signInConfirmed()) || !sameSender()) throw new NotSentError();
+		nav.freshCardId = await startLocalAgentChat(agent.agent, agent, wordsOnly(parts));
+		return;
+	}
 	const newId = crypto.randomUUID();
 	await sendParts(newId, parts, { onLocalMessage: () => (nav.freshCardId = newId), sameSender });
 }
@@ -323,6 +332,11 @@ export async function say(text: string, attachments: File[] = []): Promise<void>
 		const callState = get(voiceCallController);
 		if (!attachments.length && callId && callState.status === 'live' && callState.chatId === callId) {
 			if (!(await sayInCall(callId, words, sameSender))) throw new Error(S.sendFailed);
+			return;
+		}
+		if (localAgents.chosen && !inConversation) {
+			// The person chose who answers: nothing is sorted into another chat.
+			await startNewChat(parts, sameSender);
 			return;
 		}
 		// Right after opening, the conversation may still be on its way to this device: the words

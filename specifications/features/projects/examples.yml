@@ -1016,6 +1016,7 @@ project_local_agents:
   - projects.local-agents.commands
   - projects.local-agents.model
   - projects.local-agents.picture
+  - projects.local-agents.regular-chat
   given: Alice asks Claude Code on her laptop to build a small to-do app with tests. Her laptop has a working sandbox.
   when: The agent wants to run "node --test".
   then: She sees exactly this command and allows it. The tests run inside the folder without network, .env reads as empty,
@@ -1029,7 +1030,8 @@ project_local_agents:
   - projects.local-agents.personal-only
   given: Alice's Codex plan has reached its limit. Bob is in a Team with Alice.
   when: Alice sends a message to Codex, closes her laptop and tries again, and Bob tries to start an agent in the Team Project.
-  then: Alice sees that her own limit is reached, then that the computer is offline. Bob is refused and no program starts.
+  then: Alice sees until when her own plan is used up and can let Codex go on then, or OpenMates do it. Her message waits
+    in the chat and starts when the laptop is back. Bob is refused and no program starts.
 project_chat_worktrees:
 - id: two-chats-one-repository
   assertion_ids:

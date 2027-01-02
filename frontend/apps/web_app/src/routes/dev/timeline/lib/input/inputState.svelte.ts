@@ -5,7 +5,7 @@
  * the input area and safe for other areas to read.
  */
 
-export type ModelMode = 'auto' | 'fast' | 'thorough' | 'chosen';
+export type ModelMode = 'auto' | 'fast' | 'thorough' | 'chosen' | 'agent';
 
 /** A file the user added; shown as a picture inside the text when it is an image. */
 export interface Attachment {

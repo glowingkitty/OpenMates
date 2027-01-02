@@ -45,9 +45,28 @@ function queryOf(content: Record<string, unknown>): string {
 
 const keyOf = (call: StepCall): string => `${call.app}.${call.skill.replaceAll('-', '_')}`;
 
+/** Steps of a program on the person's own computer name the file or command they are about. */
+function agentSentence(key: string, { content, state }: StepCall): string | undefined {
+	const say = S.agent[key];
+	const target = text(content.target).split('\n')[0];
+	if (!say || !target) return undefined;
+	const what = key === 'code.read_file' || key === 'code.write_file' ? (target.split(/[\\/]/).filter(Boolean).at(-1) ?? target) : target;
+	const name = what.length > LONGEST_QUERY ? `${what.slice(0, LONGEST_QUERY - 1).trimEnd()}…` : what;
+	if (content.declined === true) return S.agentDeclined(say.plain, name);
+	if (state === 'failed') return S.failed(name);
+	if (state === 'running') return content.asks === true ? S.agentWants(say.plain, name) : `${say.running} ${name}`;
+	return `${say.done} ${name}`;
+}
+
+/** "Worked on 3 steps", when all of them were done by a program on the person's own computer. */
+export const agentLine = (calls: Pick<StepCall, 'app' | 'skill'>[]): string | undefined =>
+	calls.length > 0 && calls.every(({ app, skill }) => `${app}.${skill}` in S.agent) ? S.workedOn(calls.length) : undefined;
+
 export function stepSentence(call: StepCall): string {
 	const key = keyOf(call);
 	const { content } = call;
+	const byAgent = agentSentence(key, call);
+	if (byAgent) return byAgent;
 	const query = queryOf(content);
 	if (call.state === 'failed') return S.failed(call.appName);
 	if (call.state === 'running') return S.running[key] ?? (query ? S.searchingFor(query) : S.using(call.appName));

@@ -33,6 +33,14 @@ pub(super) struct Page {
 }
 
 impl EventLog {
+    /// An empty list whose next event follows position `last`.
+    pub(super) fn after(last: u64) -> Self {
+        Self {
+            last,
+            ..Self::default()
+        }
+    }
+
     /// Append one event and return its sequence number.
     pub(super) fn push(&mut self, event: AgentEvent) -> u64 {
         self.last += 1;

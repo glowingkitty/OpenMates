@@ -6,15 +6,18 @@
 
 use super::remote_ops::{RemoteOpError, WireCall};
 use super::*;
-use crate::local_agents::{AgentCommand, AgentEventPage, AgentRunStatus};
+use crate::local_agents::{AgentCommand, AgentEventPage, AgentOffer, AgentRunStatus};
 use serde_json::json;
 use std::time::Duration;
 
 /// Time a command may take, including the start of the program.
 const COMMAND_TIMEOUT: Duration = Duration::from_secs(45);
-/// The host answers a waiting read after at most 15 s.
-const EVENTS_TIMEOUT: Duration = Duration::from_secs(30);
-const EVENTS_WAIT_MS: u64 = 15_000;
+/// A connected computer answers at once; a silent one must not hold up a menu.
+const OFFER_TIMEOUT: Duration = Duration::from_secs(8);
+/// The host answers a waiting read after at most this time.
+const LONGEST_WAIT: Duration = Duration::from_secs(15);
+/// Time the way through the relay may take on top of the waiting.
+const EVENTS_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// Relay operations an explicit user action must accompany.
 pub(super) fn user_operation(operation: &str) -> bool {
@@ -22,6 +25,20 @@ pub(super) fn user_operation(operation: &str) -> bool {
 }
 
 impl Projects<'_> {
+    /// The computer's name and the agent programs installed on it.
+    ///
+    /// # Errors
+    /// As [`Projects::agent_command`].
+    pub async fn agent_offer(
+        &mut self,
+        selector: &str,
+        source: Option<&str>,
+    ) -> std::result::Result<AgentOffer, RemoteOpError> {
+        let call = ("agent_command", json!({"action": "offer"}));
+        self.agent_call(selector, source, call, None, OFFER_TIMEOUT)
+            .await
+    }
+
     /// Start, continue, answer or stop the run `run_id` on the Project's
     /// computer. `command_id` makes a repeated send harmless. `chat` picks the
     /// chat's own working copy of a Git folder at the start.
@@ -53,8 +70,9 @@ impl Projects<'_> {
         .await
     }
 
-    /// Read the events of a run after position `after`. Stays open for some
-    /// seconds when there is nothing new, then returns an empty page.
+    /// Read the events of a run after position `after`. Without anything new it
+    /// stays open for `wait` (at most 15 s), then returns an empty page. A
+    /// client that shares its one connection with other work waits shortly.
     ///
     /// # Errors
     /// As [`Projects::agent_command`].
@@ -64,14 +82,17 @@ impl Projects<'_> {
         source: Option<&str>,
         run_id: &str,
         after: u64,
+        wait: Duration,
     ) -> std::result::Result<AgentEventPage, RemoteOpError> {
-        let arguments = json!({"run_id": run_id, "after": after, "wait_ms": EVENTS_WAIT_MS});
+        let wait = wait.min(LONGEST_WAIT);
+        let wait_ms = u64::try_from(wait.as_millis()).map_err(|_| Error::Protocol)?;
+        let arguments = json!({"run_id": run_id, "after": after, "wait_ms": wait_ms});
         self.agent_call(
             selector,
             source,
             ("agent_events", arguments),
             None,
-            EVENTS_TIMEOUT,
+            wait + EVENTS_TIMEOUT,
         )
         .await
     }

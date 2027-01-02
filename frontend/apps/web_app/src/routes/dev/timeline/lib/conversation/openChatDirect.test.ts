@@ -7,9 +7,11 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 
 const h = vi.hoisted(() => ({
-	nav: { drawer: false, inCall: false, typing: true, open: null as { kind: string; id: string } | null, freshCardId: null },
+	nav: { drawer: false, inCall: false, typing: true, open: null as { kind: string; id: string } | null, freshCardId: null as string | null },
 	routing: { consent: true as boolean | null, last: null },
 	names: false,
+	agents: { chosen: null as Record<string, string> | null },
+	startAgent: vi.fn(),
 	toCard: vi.fn(),
 	route: vi.fn(),
 	send: vi.fn(),
@@ -23,11 +25,14 @@ vi.mock('@openmates/ui/src/services/rustCore/crypto/orchestrationOps', () => ({ 
 vi.mock('@openmates/ui/src/services/voiceCall', () => ({ voiceCallController: readable({ status: 'idle', chatId: null }) }));
 vi.mock('@openmates/ui/src/stores/userProfile', () => ({ userProfile: readable({ user_id: 'anna' }) }));
 vi.mock('@openmates/ui/src/services/projectService', () => ({ listProjects: async () => [] }));
+vi.mock('@openmates/ui/src/services/localAgentChat', () => ({ startLocalAgentChat: h.startAgent }));
+vi.mock('../input/localAgents.svelte', () => ({ localAgents: h.agents }));
+vi.mock('../shell/confirmed', () => ({ signInConfirmed: async () => true }));
 vi.mock('../core/nav.svelte', () => ({ nav: h.nav }));
 vi.mock('../data/routing.svelte', () => ({ routeSaid: h.route, routing: h.routing, namesAnotherCard: async () => h.names }));
 vi.mock('../card/api', () => ({ sendPartsToCard: h.toCard }));
 vi.mock('../card/peers', () => ({ loadConversation: () => import('./api.svelte') }));
-vi.mock('../input/composerSend', () => ({ sendParts: h.send, CannotAddError: class extends Error {} }));
+vi.mock('../input/composerSend', () => ({ sendParts: h.send, CannotAddError: class extends Error {}, NotSentError: class extends Error {}, wordsOnly: (parts: string[]) => parts.join(' ') }));
 vi.mock('../input/inputState.svelte', () => ({
 	input: { attachments: [], onTheWay: [], notSent: null, overResult: false, about: null, plusOpen: false, modelOpen: false },
 	showToast: vi.fn()
@@ -81,4 +86,17 @@ it('without an open chat the orchestrator is asked', async () => {
 	await submit(['Can it be frozen?'], { html: '', files: [] });
 	expect(h.route).toHaveBeenCalledTimes(1);
 	expect(h.toCard).not.toHaveBeenCalled();
+});
+
+// contract-test: supporting surface=gui.web assertions=projects.local-agents.regular-chat
+it('a chosen agent on the own computer gets a new chat with the words, and no one else is asked', async () => {
+	h.nav.open = null;
+	h.agents.chosen = { agent: 'claude', projectId: 'garden', sourceId: 'laptop', computer: 'Studio laptop', folder: 'garden-website' };
+	h.startAgent.mockResolvedValue('new-chat');
+	await submit(['Add a watering plan'], { html: '', files: [] });
+	expect(h.startAgent.mock.calls).toEqual([['claude', h.agents.chosen, 'Add a watering plan']]);
+	expect(h.nav.freshCardId, 'its card is the large one').toBe('new-chat');
+	expect(h.route).not.toHaveBeenCalled();
+	expect(h.send, 'no OpenMates model is asked').not.toHaveBeenCalled();
+	h.agents.chosen = null;
 });

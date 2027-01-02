@@ -4,7 +4,8 @@
 //! `Reply::Wait` and never block it. Invariants: a run belongs to exactly one
 //! Project source and owner; a repeated command id never acts twice; every end
 //! of a turn settles its open steps, questions and commands; commands of a run
-//! happen one after the other; nothing is written to disk.
+//! happen one after the other; only ids are written to disk
+//! (`kept.rs`), so that a run goes on after a restart of the computer.
 //! spec: specifications/features/projects `projects.local-agents.*`.
 
 use super::adapter::{AgentAdapter, Effect, Launch};
@@ -13,6 +14,7 @@ use super::claude::ClaudeAdapter;
 use super::codex::CodexAdapter;
 use super::commands::RunningCommand;
 use super::guard::FolderGuard;
+use super::kept::{self, KeptRun, cut_off, kept_page, kept_status, status};
 use super::log::EventLog;
 use super::process::{AgentProcess, Output};
 use super::program::Program;
@@ -22,7 +24,8 @@ use crate::source_host::reads::HostRoot;
 use crate::source_host::{HostError, HostResult};
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap, VecDeque};
-use std::time::{Duration, Instant};
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 /// Runs with a live program at the same time.
 const MAX_ACTIVE: usize = 4;
@@ -36,6 +39,16 @@ const IDLE_LIMIT: Duration = Duration::from_secs(10 * 60);
 /// Time a program has to end a turn after a stop before it is ended itself.
 const STOP_GRACE: Duration = Duration::from_secs(5);
 const MAX_COMMAND_IDS: usize = 64;
+/// Longest appointment for going on; the limits of the programs reset weekly.
+const MAX_LATER: u64 = 14 * 24 * 60 * 60;
+/// The user's words when a run goes on by appointment.
+const GO_ON: &str = "Go on.";
+
+fn unix_now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |time| time.as_secs())
+}
 
 /// Who and where a run belongs to.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -79,6 +92,10 @@ struct Run {
     /// The running command and the id for its result, empty when the program
     /// that asked for it is gone.
     running: Option<(Option<String>, RunningCommand)>,
+    /// Unix seconds at which the run goes on by itself.
+    later: Option<u64>,
+    /// Something changed that [`AgentRuntime::remember`] has to note down.
+    changed: bool,
 }
 
 struct WaitingCommand {
@@ -95,6 +112,8 @@ pub(crate) struct AgentRuntime {
     programs: Vec<(AgentKind, Program)>,
     /// Sandbox to use instead of the one of this computer (tests only).
     sandbox: Option<Option<Sandbox>>,
+    /// Private folder in which the runs are remembered.
+    state_dir: PathBuf,
 }
 
 fn adapter(kind: AgentKind) -> Box<dyn AgentAdapter> {
@@ -112,13 +131,30 @@ fn text<'a>(arguments: &'a Value, name: &str) -> HostResult<&'a str> {
 }
 
 impl AgentRuntime {
+    /// Runtime that remembers its runs in `state_dir`.
+    pub(super) fn new(state_dir: &Path) -> Self {
+        Self {
+            state_dir: state_dir.to_path_buf(),
+            ..Self::default()
+        }
+    }
+
+    /// Programs found on this computer.
+    pub(super) fn installed(&self) -> Vec<AgentKind> {
+        [AgentKind::Claude, AgentKind::Codex]
+            .into_iter()
+            .filter(|kind| self.program(*kind).is_ok())
+            .collect()
+    }
+
     /// Runtime that starts `program` for `kind` (fake agents in tests).
     #[cfg(test)]
-    pub(super) fn with_program(kind: AgentKind, program: Program) -> Self {
+    pub(super) fn with_program(kind: AgentKind, program: Program, state_dir: &Path) -> Self {
         Self {
             runs: HashMap::new(),
             programs: vec![(kind, program)],
             sandbox: Some(None),
+            state_dir: state_dir.to_path_buf(),
         }
     }
 
@@ -127,6 +163,12 @@ impl AgentRuntime {
     pub(super) fn with_sandbox(mut self, sandbox: Sandbox) -> Self {
         self.sandbox = Some(Some(sandbox));
         self
+    }
+
+    /// Use the memory of an earlier host process.
+    #[cfg(test)]
+    pub(super) fn remember_in(&mut self, state_dir: &Path) {
+        self.state_dir = state_dir.to_path_buf();
     }
 
     /// Codex brings its own sandbox; only Claude Code needs the host's.
@@ -157,7 +199,7 @@ impl AgentRuntime {
             .ok_or_else(|| HostError::new("agent_run_not_found", "Unknown agent run"))
     }
 
-    /// `agent_command`: `start`, `send`, `answer` or `stop`.
+    /// `agent_command`: `start`, `send`, `go_on`, `answer` or `stop`.
     ///
     /// # Errors
     /// Stable codes: `invalid_request`, `agent_run_not_found`, `agent_busy`,
@@ -181,6 +223,15 @@ impl AgentRuntime {
         {
             return Ok(run.status());
         }
+        if !self.runs.contains_key(&id)
+            && let Some(kept) = self.kept(scope, &id)
+        {
+            if action == "start" {
+                // Started before the computer was restarted.
+                return Ok(kept_status(&kept));
+            }
+            self.take_up(scope, host, &id, kept)?;
+        }
         match action {
             "start" => {
                 if self.runs.contains_key(&id) {
@@ -191,26 +242,8 @@ impl AgentRuntime {
                 let message = Self::message(arguments)?;
                 let program = self.program(kind)?;
                 self.make_room()?;
-                let mut run = Run {
-                    scope: scope.clone(),
-                    kind,
-                    host: host.clone(),
-                    guard: FolderGuard::new(host)?,
-                    adapter: adapter(kind),
-                    process: None,
-                    session: None,
-                    log: EventLog::default(),
-                    answer: AnswerText::default(),
-                    working: false,
-                    stop_by: None,
-                    questions: Vec::new(),
-                    steps: BTreeMap::new(),
-                    command_ids: VecDeque::new(),
-                    touched: Instant::now(),
-                    sandbox: self.sandbox(kind),
-                    commands: VecDeque::new(),
-                    running: None,
-                };
+                let mut run = Run::new(scope, kind, host.clone())?;
+                run.sandbox = self.sandbox(kind);
                 run.send(&program, &message)?;
                 self.runs.insert(id.clone(), run);
             }
@@ -228,6 +261,18 @@ impl AgentRuntime {
                     return Err(HostError::new("agent_busy", "The agent is still working"));
                 }
                 run.send(&program, &message)?;
+            }
+            "go_on" => {
+                let at = arguments["at"]
+                    .as_u64()
+                    .filter(|at| *at <= unix_now() + MAX_LATER)
+                    .ok_or_else(|| HostError::new("invalid_request", "at is missing or too far"))?;
+                let run = self.owned(scope, &id)?;
+                if run.working {
+                    return Err(HostError::new("agent_busy", "The agent is still working"));
+                }
+                run.later = Some(at);
+                run.changed = true;
             }
             "answer" => {
                 let question = text(arguments, "question")?.to_owned();
@@ -258,7 +303,110 @@ impl AgentRuntime {
             run.command_ids.pop_front();
         }
         run.touched = Instant::now();
-        Ok(run.status())
+        let status = run.status();
+        self.remember();
+        Ok(status)
+    }
+
+    fn kept(&self, scope: &RunScope, id: &str) -> Option<KeptRun> {
+        kept::load(&self.state_dir)
+            .remove(id)
+            .filter(|run| run.project == scope.project && run.source == scope.source)
+    }
+
+    /// Continue a run of an earlier host process, in the folder it had. That
+    /// folder must still belong to the source the request came for.
+    fn take_up(
+        &mut self,
+        scope: &RunScope,
+        host: &HostRoot,
+        id: &str,
+        kept: KeptRun,
+    ) -> HostResult<()> {
+        if *kept.policy_source.as_ref().unwrap_or(&kept.root) != host.root {
+            return Err(HostError::new("agent_run_not_found", "Unknown agent run"));
+        }
+        self.make_room()?;
+        let mut log = EventLog::after(kept.base());
+        if kept.working {
+            log.push(cut_off());
+        }
+        let folder = HostRoot {
+            root: kept.root,
+            state_dir: host.state_dir.clone(),
+            policy_source: kept.policy_source,
+        };
+        let mut run = Run::new(scope, kept.agent, folder)?;
+        run.session = Some(kept.session);
+        run.log = log;
+        run.later = kept.later;
+        run.sandbox = self.sandbox(kept.agent);
+        self.runs.insert(id.to_owned(), run);
+        Ok(())
+    }
+
+    /// Note down the runs that changed. A run that cannot be noted down works
+    /// on; only after a restart of the computer it is reported as unknown.
+    fn remember(&mut self) {
+        for (id, run) in &mut self.runs {
+            if !std::mem::take(&mut run.changed) {
+                continue;
+            }
+            let Some(session) = run.session.clone() else {
+                continue;
+            };
+            let noted = KeptRun {
+                project: run.scope.project.clone(),
+                source: run.scope.source.clone(),
+                agent: run.kind,
+                session,
+                root: run.host.root.clone(),
+                policy_source: run.host.policy_source.clone(),
+                last: run.log.last(),
+                working: run.working,
+                later: run.later,
+                used: unix_now(),
+            };
+            let _ = kept::save(&self.state_dir, id, noted);
+        }
+    }
+
+    /// Runs whose appointment has come go on with the same session.
+    fn go_on(&mut self) {
+        let now = unix_now();
+        let due = |run: &Run| !run.working && run.later.is_some_and(|at| at <= now);
+        let ids: Vec<String> = self
+            .runs
+            .iter()
+            .filter(|(_, run)| due(run))
+            .map(|(id, _)| id.clone())
+            .collect();
+        for id in ids {
+            // No free place yet: the appointment stays and is tried again.
+            if self.make_room().is_err() {
+                return;
+            }
+            let Some(kind) = self.runs.get(&id).map(|run| run.kind) else {
+                continue;
+            };
+            let (program, sandbox) = (self.program(kind), self.sandbox(kind));
+            let Some(run) = self.runs.get_mut(&id) else {
+                continue;
+            };
+            if run.process.is_none() {
+                run.sandbox = sandbox;
+            }
+            if let Err(error) = program.and_then(|program| run.send(&program, GO_ON)) {
+                run.later = None;
+                run.changed = true;
+                run.log.push(AgentEvent::User { text: GO_ON.into() });
+                run.log.push(AgentEvent::Ended {
+                    outcome: TurnOutcome::Failed,
+                    message: Some(error.code.to_owned()),
+                    resets_at: None,
+                });
+            }
+        }
     }
 
     fn message(arguments: &Value) -> HostResult<String> {
@@ -283,7 +431,7 @@ impl AgentRuntime {
             let idle = self
                 .runs
                 .iter()
-                .filter(|(_, r)| !r.working)
+                .filter(|(_, r)| !r.working && r.later.is_none())
                 .min_by_key(|(_, r)| r.touched);
             let id = idle.map(|(id, _)| id.clone()).ok_or_else(full)?;
             self.runs.remove(&id);
@@ -309,6 +457,12 @@ impl AgentRuntime {
         deadline: Instant,
     ) -> Option<HostResult<Value>> {
         let after = arguments["after"].as_u64().unwrap_or(0);
+        if let Ok(id) = text(arguments, "run_id")
+            && !self.runs.contains_key(id)
+            && let Some(kept) = self.kept(scope, id)
+        {
+            return Some(Ok(kept_page(&kept, after)));
+        }
         let run = match text(arguments, "run_id").and_then(|id| self.owned(scope, id)) {
             Ok(run) => run,
             Err(error) => return Some(Err(error)),
@@ -339,12 +493,39 @@ impl AgentRuntime {
                 run.process = None;
             }
         }
+        self.go_on();
+        self.remember();
     }
 }
 
 impl Run {
+    fn new(scope: &RunScope, kind: AgentKind, host: HostRoot) -> HostResult<Self> {
+        Ok(Self {
+            scope: scope.clone(),
+            kind,
+            guard: FolderGuard::new(&host)?,
+            host,
+            adapter: adapter(kind),
+            process: None,
+            session: None,
+            log: EventLog::default(),
+            answer: AnswerText::default(),
+            working: false,
+            stop_by: None,
+            questions: Vec::new(),
+            steps: BTreeMap::new(),
+            command_ids: VecDeque::new(),
+            touched: Instant::now(),
+            sandbox: None,
+            commands: VecDeque::new(),
+            running: None,
+            later: None,
+            changed: false,
+        })
+    }
+
     fn status(&self) -> Value {
-        json!({"agent": self.kind, "working": self.working, "last": self.log.last()})
+        status(self.kind, self.working, self.log.last(), self.later)
     }
 
     fn send(&mut self, program: &Program, message: &str) -> HostResult<()> {
@@ -371,6 +552,8 @@ impl Run {
             self.apply(opened);
         }
         self.working = true;
+        self.changed = true;
+        self.later = None;
         self.stop_by = None;
         self.log.push(AgentEvent::User {
             text: message.to_owned(),
@@ -381,6 +564,7 @@ impl Run {
     }
 
     fn stop(&mut self) {
+        self.changed |= self.later.take().is_some();
         if self.working && self.stop_by.is_none() {
             self.stop_by = Some(Instant::now() + STOP_GRACE);
             self.settle_questions(true);
@@ -502,6 +686,7 @@ impl Run {
             resets_at,
         });
         self.working = false;
+        self.changed = true;
         self.stop_by = None;
     }
 
@@ -538,7 +723,10 @@ impl Run {
                     }
                     self.log.push(event);
                 }
-                Effect::Session(session) => self.session = Some(session),
+                Effect::Session(session) => {
+                    self.changed |= self.session.as_ref() != Some(&session);
+                    self.session = Some(session);
+                }
                 Effect::Ask {
                     id,
                     action,

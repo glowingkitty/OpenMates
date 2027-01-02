@@ -3,6 +3,7 @@
   Images" with the apps' icons; a tap unfolds one row per step with what it found. While the answer
   has no words yet, the steps stand open and the running one has moving dots; with the first word
   they fold into the line, so words that can be read are never moved.
+  figma-visual-proof: not-required (built from the design approved by the owner; compared with the pictures of the browser test)
 -->
 <script lang="ts">
 	import { untrack } from 'svelte';
@@ -96,7 +97,7 @@
 						{:else}
 							<p class="s">{row.sentence}{#if row.state === 'running'}<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span>{/if}</p>
 						{/if}
-						{#if row.state === 'running'}
+						{#if row.state === 'running' && !row.content.target}
 							<div class="bnd" aria-hidden="true"><span class="pic wait"></span><span class="words wait"><i></i><i></i></span></div>
 						{:else if found && found.shown.length > 0}
 							<div class="bnd">

@@ -13,6 +13,10 @@
 	import ModelList from './ModelList.svelte';
 	import ModelBars from './ModelBars.svelte';
 	import ModelSign from './ModelSign.svelte';
+	import AgentSign from './AgentSign.svelte';
+	import AgentWhere from './AgentWhere.svelte';
+	import { AGENTS, localAgents } from './localAgents.svelte';
+	import { localAgentLinkChanges, localAgentOf, type LocalAgentChat } from '@openmates/ui/src/services/localAgentChat';
 	import { modelsMetadata } from '@openmates/ui/src/data/modelsMetadata';
 	import { aiModelSelectionValue } from '@openmates/ui/src/utils/aiModelSelection';
 	import PlusMenu from './PlusMenu.svelte';
@@ -47,8 +51,29 @@
 	const chosenModel = $derived(
 		input.model === 'chosen' ? modelsMetadata.find((m) => aiModelSelectionValue(m) === input.chosenModelId) : undefined
 	);
+	/** The program on the person's computer behind the open chat; that stays as it is. */
+	let agentHere = $state.raw<LocalAgentChat | null>(null);
+	const openChat = $derived(draftPlace());
+	$effect(() => {
+		const id = openChat;
+		void input.onTheWay.length;
+		void $localAgentLinkChanges; // Handed over to OpenMates, the chat is an ordinary one.
+		if (!id) {
+			agentHere = null;
+			return;
+		}
+		let current = true;
+		localAgentOf(id).then(
+			(found) => current && (agentHere = found),
+			(error: unknown) => console.error('[timeline/input] reading what answers the chat failed', error)
+		);
+		return () => (current = false);
+	});
+	const agent = $derived(agentHere ?? (openChat === '' ? localAgents.chosen : null));
 	const modelLabel = $derived(
-		input.model === 'auto'
+		agent
+			? AGENTS[agent.agent].name
+			: input.model === 'auto' || input.model === 'agent'
 			? S.model.auto[0]
 			: input.model === 'fast'
 				? S.model.fast[0]
@@ -61,7 +86,7 @@
 	const shortName = $derived(/^[^\s\d]+\s+(?=.*[a-z])(.+)$/i.exec(chosenModel?.name ?? '')?.[1]);
 	let nameBox = $state<HTMLSpanElement>();
 	let cut = $state(false);
-	const short = $derived(cut && !!shortName);
+	const short = $derived(cut && !agent && !!shortName);
 	let windowWidth = $state(0);
 	$effect(() => {
 		void [modelLabel, windowWidth];
@@ -351,6 +376,7 @@
 	{:else if fromLink}
 		<p class="checking" data-testid="tl-link-hint">{S.fromLink}</p>
 	{/if}
+	{#if agent}<AgentWhere computer={agent.computer} folder={agent.folder} fixed={!!agentHere} />{/if}
 	<div class="words">
 		<PrivateMarks />
 		<div
@@ -393,7 +419,9 @@
 		>
 		<button
 			class="mdl"
-			class:tight={short}
+			class:tight={short || (cut && !!agent)}
+			class:whole={cut && !!agent}
+			disabled={!!agentHere}
 			onclick={() => {
 				input.plusOpen = false;
 				input.modelOpen = !input.modelOpen;
@@ -401,15 +429,17 @@
 			data-testid="tl-model"
 			aria-expanded={input.modelOpen}
 		>
-			{#if chosenModel}
+			{#if agent}
+				<AgentSign agent={agent.agent} size={22} />
+			{:else if chosenModel}
 				<span class="sign"><ModelSign model={chosenModel} size={22} /></span>
-			{:else if input.model === 'auto' || input.model === 'chosen'}
-				<Glyph name={input.model === 'auto' ? 'sp' : 'li'} size={19} width={2} />
+			{:else if input.model === 'auto' || input.model === 'chosen' || input.model === 'agent'}
+				<Glyph name={input.model === 'chosen' ? 'li' : 'sp'} size={19} width={2} />
 			{:else}
 				<ModelBars n={input.model === 'fast' ? 1 : 3} small />
 			{/if}
 			<span class="ml" bind:this={nameBox} title={chosenModel?.name}>{short ? shortName : modelLabel}</span>
-			{#if !short}<Glyph name="d" size={16} width={2.6} />{/if}
+			{#if !short && !agentHere && !(cut && agent)}<Glyph name="d" size={16} width={2.6} />{/if}
 		</button>
 		<button class="chatb push" data-testid="tl-field-close" aria-label={S.close} onclick={close}
 			><Glyph name="d" size={23} /></button
@@ -589,6 +619,11 @@
 	.mdl.tight {
 		gap: 3px;
 		padding: 0 9px 0 8px;
+	}
+	/* Claude Code and Codex have no shorter name. */
+	.mdl.whole {
+		padding: 0 7px 0 6px;
+		font-size: 13.5px;
 	}
 	/* The bars stand over the corner of the logo. */
 	.sign {

@@ -8,6 +8,9 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+mod turns;
+pub use turns::{AgentTurn, StepKind, TurnStep};
+
 /// Agent program on the user's computer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -152,7 +155,13 @@ pub enum AgentCommand {
         /// The user's decision.
         allow: bool,
     },
-    /// Stop the current turn.
+    /// Continue the same session by itself at a time, for example when a used-up
+    /// limit resets. The host keeps the appointment; no client has to be open.
+    GoOn {
+        /// Unix seconds.
+        at: u64,
+    },
+    /// Stop the current turn and drop an appointment.
     Stop,
 }
 
@@ -165,6 +174,18 @@ pub struct AgentRunStatus {
     pub working: bool,
     /// Position of the newest event.
     pub last: u64,
+    /// Unix seconds at which the run goes on by itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub later: Option<u64>,
+}
+
+/// What a computer offers before a chat exists: its name and the installed programs.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AgentOffer {
+    /// Name the computer's owner gave it.
+    pub computer: String,
+    /// Installed agent programs.
+    pub agents: Vec<AgentKind>,
 }
 
 /// One page of events after a position.
@@ -252,6 +273,15 @@ pub struct AgentView {
     /// Model that answers now, as the program reported it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub model: Option<String>,
+    /// Program of the run, once a page was read.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub agent: Option<AgentKind>,
+    /// Unix seconds at which the run goes on by itself.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub later: Option<u64>,
+    /// Position of each question of `parts`; names its messages for good.
+    #[serde(skip)]
+    starts: Vec<u64>,
     /// Unchecked picture data of the last answer; never leaves the core.
     #[serde(skip)]
     picture: Option<Value>,
@@ -283,9 +313,14 @@ impl AgentView {
     /// Add a page of events.
     pub fn apply(&mut self, page: &AgentEventPage) {
         self.gap |= page.gap;
+        self.agent = Some(page.status.agent);
+        self.later = page.status.later;
         for record in &page.events {
             if record.seq > self.next {
                 self.next = record.seq;
+                if matches!(record.event, AgentEvent::User { .. }) {
+                    self.starts.push(record.seq);
+                }
                 self.add(&record.event);
             }
         }

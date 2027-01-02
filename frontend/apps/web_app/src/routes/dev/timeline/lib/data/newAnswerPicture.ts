@@ -9,11 +9,13 @@
  * this page was opened; older ones are asked for in olderPicture.ts. Nothing is
  * kept of an answer that was deleted or changed, or that is no longer the last one, meanwhile.
  */
+import { localAgentOf, pictureOfLocalAgent } from '@openmates/ui/src/services/localAgentChat';
 import { get } from 'svelte/store';
 import { locale } from 'svelte-i18n';
 import { chatDB } from '@openmates/ui/src/services/db';
 import { checkedPicture } from '../pictures/info/checked';
 import type { InfoPicture } from '../pictures/info/types';
+import { isAgentAnswer } from './agentAnswer';
 import { answerText } from './answerText';
 import { askCard, cardsSwitchedOn, type CardQuestion, type CardReply } from './askCard';
 import type { LatestMessage } from './chatContent';
@@ -82,13 +84,20 @@ const underWay = new Map<string, Promise<boolean>>();
  */
 export function answerPictureComing(chatId: string, messages: LatestMessage[], names: (text: string) => string, tint: string): Promise<boolean> | undefined {
 	const answer = lastAnswer(messages);
-	if (!cardsSwitchedOn() || !answer?.id || (answer.at ?? 0) < opened - CLOCKS_S) return undefined;
+	// The switch is for the picture service; an agent brings its own picture.
+	if (!answer?.id || !(cardsSwitchedOn() || isAgentAnswer(answer.id)) || (answer.at ?? 0) < opened - CLOCKS_S) return undefined;
 	const { id } = answer;
 	if (asked.has(id)) return underWay.get(id);
 	asked.add(id);
 	const coming = fetchAnswerPicture(chatId, answer, messages, names, tint).finally(() => underWay.delete(id));
 	underWay.set(id, coming);
 	return coming;
+}
+
+/** How often the agent's own picture was used and how often the service was asked; numbers only, on this device. */
+function countAgentPicture(from: 'own' | 'service'): void {
+	const key = `openmates.localAgents.pictures.${from}`;
+	localStorage.setItem(key, String(Number(localStorage.getItem(key) ?? 0) + 1));
 }
 
 async function fetchAnswerPicture(chatId: string, answer: Answer, messages: LatestMessage[], names: (text: string) => string, tint: string): Promise<boolean> {
@@ -100,6 +109,18 @@ async function fetchAnswerPicture(chatId: string, answer: Answer, messages: Late
 		messages: await Promise.all(messages.map(async (message) => ({ role: message.role, content: await answerText(chatId, message) }))),
 		language: (get(locale) ?? 'en').split('-')[0]
 	};
+	// An agent on the person's own computer writes the picture with its answer. Only when that is
+	// missing or refused, the picture service is asked like for every other chat.
+	const own = await pictureOfLocalAgent(chatId, question.language).catch((error: unknown) => {
+		console.warn('[timeline] reading the picture of the agent failed', error instanceof Error ? error.message : 'unknown');
+		return null;
+	});
+	if (own && (await keepReply(chatId, answer, { status: 'ready', picture: own } as CardReply, names, tint))) {
+		countAgentPicture('own');
+		return true;
+	}
+	if (!cardsSwitchedOn()) return false;
+	if (await localAgentOf(chatId)) countAgentPicture('service');
 	// Signing out ends the request by itself (askCard.ts).
 	const signal = AbortSignal.timeout(LONGEST_MS);
 	/** This device sent the answer, now or before a reload, and got nothing back. */

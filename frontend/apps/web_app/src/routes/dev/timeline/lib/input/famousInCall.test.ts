@@ -36,6 +36,7 @@ vi.mock('@openmates/ui/src/stores/teamStore', () => ({
 	isActiveTeamContext: () => true
 }));
 vi.mock('../shell/visitor.svelte', () => ({ visitor: { here: false }, NeedsAccountError: class extends Error {} }));
+vi.mock('@openmates/ui/src/services/localAgentChat', () => ({ localAgentOf: async () => null, sendToLocalAgent: vi.fn() }));
 vi.mock('./finishedBefore', () => ({}));
 vi.mock('../chat/refused.svelte', () => ({}));
 vi.mock('./privateDetails.svelte', () => ({ sharedIds: async () => new Set<string>() }));

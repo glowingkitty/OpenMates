@@ -59,7 +59,8 @@ openmates projects agent watch <project> --run <run-id> --personal
 openmates projects agent stop <project> --run <run-id> --personal
 ```
 
-A run lives as long as `remote-access` keeps running on the computer.
+A later message continues the same session, also after you started `remote-access`
+again. For that the computer keeps the ids of the sessions, not what was said.
 
 Claude Code can also run commands, such as tests. Each one is shown to you in
 full and runs only after your yes, in a sandbox: it can change only the connected
@@ -68,6 +69,23 @@ is no network. Everything a command started ends with it, so start the finished
 program yourself. Programs installed in your home folder are not visible there. If
 the sandbox is missing, the agent gets no commands at all: on Linux, install
 `bubblewrap`. Codex uses its own sandbox.
+
+In the web app you choose Claude Code or Codex in the model menu, below the name of
+the connected computer; the line above your words shows the folder, and a tap
+changes it. Such a chat looks like every other chat. If the computer is not
+reachable, your message waits encrypted in the chat and is sent when the computer
+is back and OpenMates is open on one of your devices. If your own plan is used up,
+you can let the computer go on by itself once it resets, or let OpenMates do it in
+the same chat. Only the second costs credits.
+
+The messages and step
+lines of the chat are kept end-to-end encrypted, like those of your other chats. The agent
+writes the data of the chat's picture together with its answer. If that is
+missing or not usable, OpenMates makes the picture as for other chats: the text
+of your question and of the final answer then goes to the OpenMates picture
+model, with private details replaced on your device first. Files, commands and
+their output that the agent worked with are not sent. Text it quotes in its
+answer is part of the answer.
 
 OpenMates can browse bounded directory listings, search safe text files, and
 preview a selected text file while the source is connected. A preview remains

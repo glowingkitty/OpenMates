@@ -10,6 +10,7 @@
 import type { Editor as EditorType } from '@openmates/ui/node_modules/@tiptap/core/dist/index.js';
 import { get } from 'svelte/store';
 import { chatSyncService } from '@repo/ui';
+import { localAgentOf, sendToLocalAgent } from '@openmates/ui/src/services/localAgentChat';
 import { NeedsAccountError, visitor } from '../shell/visitor.svelte';
 import { notificationStore, text, userProfile, type Message } from '@repo/ui';
 import { nav } from '../core/nav.svelte';
@@ -241,6 +242,14 @@ async function untilAnswered(chatId: () => string | null, sending: () => Promise
 	return Promise.race([whole, answering]);
 }
 
+/** An agent on the person's own computer takes words; its files are the ones in its folder. */
+export function wordsOnly(parts: Part[]): string {
+	const other = parts.find((part) => typeof part !== 'string');
+	if (other) throw new CannotAddError(other instanceof File ? other.name : S.thisResult);
+	// The chosen model only routes to OpenMates models (modelChoice.ts); the agent uses its own.
+	return parts.join('\n\n').replace(/^@(?:ai-model|best-model):\S+\s*/, '');
+}
+
 const sendModules = () =>
 	Promise.all([
 		import('@openmates/ui/node_modules/@tiptap/core/dist/index.js'),
@@ -263,6 +272,11 @@ export function getReadyToSend(): void {
 
 export async function sendParts(chatId: string, parts: Part[], hooks: SendHooks = {}): Promise<void> {
 	if (visitor.here && parts.some((part) => typeof part !== 'string')) throw new NeedsAccountError(get(text)('enter_message.guest_access_file_requires_account'));
+	if (await localAgentOf(chatId)) {
+		// The agent on the person's own computer answers this chat; no OpenMates model is asked.
+		await sendToLocalAgent(chatId, wordsOnly(parts));
+		return;
+	}
 	const [{ Editor }, { getEditorExtensions }, { handleSend }, { processFiles }] = await sendModules();
 	const editor = new Editor({
 		extensions: getEditorExtensions(),

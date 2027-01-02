@@ -37,7 +37,7 @@ const APPLIED_TYPES: ReadonlySet<string> = new Set([
 	'chat_message_confirmed', 'chat_turn_preflight_ack', 'chat_turn_admit', 'chat_title_updated',
 	'encrypted_chat_metadata', 'chat_deleted',
 	// messages_v receipts of shell-owned features (calls, system messages, queued follow-ups, deletion)
-	'call_message_confirmed', 'call_message_changed', 'system_message_confirmed', 'message_deleted',
+	'call_message_confirmed', 'call_message_changed', 'system_message_confirmed', 'local_agent_message_confirmed', 'message_deleted',
 	'message_queued', 'queued_message_status', 'queued_message_updated',
 	// an assistant reply this page persisted through browser recovery (version + its row)
 	'recovery_job_persisted',

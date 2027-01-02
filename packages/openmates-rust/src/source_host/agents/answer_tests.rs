@@ -31,6 +31,19 @@ fn takes_the_data_out_at_every_piece_size() {
 }
 
 #[test]
+fn text_after_the_data_goes_on_being_shown() {
+    let mut answer = AnswerText::default();
+    let mut shown = String::new();
+    for piece in format!("{ANSWER}\nIt was chosen in 1908.").split_inclusive(' ') {
+        shown += &text(answer.push("a".into(), piece));
+    }
+    let (rest, picture) = answer.finish();
+    shown += &text(rest);
+    assert_eq!(shown, "It is Canberra.\n\nIt was chosen in 1908.");
+    assert!(picture.is_some());
+}
+
+#[test]
 fn keeps_other_code_blocks_and_hands_out_a_held_back_end() {
     let mut answer = AnswerText::default();
     let shown = text(answer.push("a".into(), "Run:\n```sh\nls\n```\n``"));

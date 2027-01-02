@@ -1,11 +1,11 @@
 //! The text of an agent's answer on its way into the event list: takes out the
-//! data of the picture that the agent writes at the end, so that no client ever
+//! data of the picture that the agent writes with it, so that no client ever
 //! gets to see the block itself. The data goes out as one event of its own and
 //! stays untrusted; `AgentView::picture` checks it on the reader's side.
 //! spec: specifications/features/projects `projects.local-agents.picture`.
 
 use crate::local_agents::AgentEvent;
-use openmates_answer_picture::{shown_while_writing, split_answer};
+use openmates_answer_picture::{shown_when_finished, shown_while_writing, split_answer};
 use serde_json::Value;
 
 /// The text block being written.
@@ -13,7 +13,7 @@ use serde_json::Value;
 pub(super) struct AnswerText {
     item: String,
     written: String,
-    /// Bytes of `written` that were already handed out.
+    /// Bytes of the shown text that were already handed out.
     sent: usize,
 }
 
@@ -27,27 +27,23 @@ impl AnswerText {
             self.item = item;
         }
         self.written.push_str(text);
-        let shown = shown_while_writing(&self.written).len();
-        events.extend(self.up_to(shown));
+        let shown = shown_while_writing(&self.written);
+        events.extend(self.rest_of(&shown));
         events
     }
 
     /// The block is complete: text that was still held back, and the data.
     pub(super) fn finish(&mut self) -> (Option<AgentEvent>, Option<Value>) {
-        let written = split_answer(&self.written);
-        let (shown, picture) = (written.text.len(), written.picture);
-        let rest = self.up_to(shown);
+        let rest = self.rest_of(&shown_when_finished(&self.written));
+        let picture = split_answer(&self.written).picture;
         *self = Self::default();
         (rest, picture)
     }
 
-    fn up_to(&mut self, shown: usize) -> Option<AgentEvent> {
-        let text = self.written.get(self.sent..shown)?;
-        if text.is_empty() {
-            return None;
-        }
+    fn rest_of(&mut self, shown: &str) -> Option<AgentEvent> {
+        let text = shown.get(self.sent..).filter(|text| !text.is_empty())?;
         let text = text.to_owned();
-        self.sent = shown;
+        self.sent = shown.len();
         Some(AgentEvent::Text {
             item: self.item.clone(),
             text,

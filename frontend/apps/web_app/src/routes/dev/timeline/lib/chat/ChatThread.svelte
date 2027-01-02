@@ -12,6 +12,7 @@
   are left out of the words, and so is whatever is the picture above them: a page, a mail, a table, code.
   Question and answer are bubbles with a tail (design version 13, additions 1.5 and 1.6); the picture,
   the steps, the words, the source and the actions of an answer all stand inside its bubble.
+  figma-visual-proof: not-required (built from the design approved by the owner; compared with the pictures of the browser test)
 -->
 <script lang="ts">
 	import { tick, untrack } from 'svelte';
@@ -28,6 +29,10 @@
 	import { activityLine, appName, helperChats, type HelperChat } from './activity';
 	import { loadOlder, retryThread, thread, type ThreadMessage } from './thread.svelte';
 	import MessageActions from './MessageActions.svelte';
+	import { localAgentLinkChanges, localAgentOf, localAgentState, type LocalAgentChat } from '@openmates/ui/src/services/localAgentChat';
+	import AgentLimit from './AgentLimit.svelte';
+	import AgentPlace from './AgentPlace.svelte';
+	import { agentLine } from './steps';
 	import Permissions from './Permissions.svelte';
 	import { openResultMenu } from './resultMenu.svelte';
 	import { sendAgain, wasRefused } from './refused.svelte';
@@ -37,6 +42,7 @@
 	import { fitTables } from './fitTables';
 	import { hasSteps, stepsOf, type StepRow } from './stepRows';
 	import AnswerPlace from './AnswerPlace.svelte';
+	import { isAgentAnswer } from '../data/agentAnswer';
 	import type { MadePicture } from './answerPicture';
 	import { onlyWords, wordsShow } from './onlyWords';
 	import ChatPicture from './ChatPicture.svelte';
@@ -145,6 +151,8 @@
 	/** Answers whose words were written while the chat is open, answers known to have nothing to show, and what others' words show. */
 	const live = new Set<string>();
 	let bare = $state.raw<Record<string, true>>({});
+	/** Answers of an agent on the person's own computer whose picture stood here; it stays when the chat goes on. */
+	const ownPictures = new Set<string>();
 	const drawnOf = new Map<string, { content: string; shows: boolean }>();
 	/**
 	 * An answer of plain sentences has no picture: it would only say them twice. A place never opens
@@ -152,6 +160,11 @@
 	 */
 	function hasPlace(m: ThreadMessage): boolean {
 		if (m.id === beside || bare[m.id]) return false;
+		if (isAgentAnswer(m.id)) {
+			// Its steps never make a picture: the place is there once the card has the one the agent wrote.
+			if (m.id === newestDone && !live.has(m.id) && cardPicture?.drawn?.info) ownPictures.add(m.id);
+			return ownPictures.has(m.id);
+		}
 		if (namesEmbed(m.content)) return true;
 		if (m.streaming || live.has(m.id)) return false;
 		const known = drawnOf.get(m.id);
@@ -388,6 +401,25 @@
 	const busy = $derived(thread.typing || thread.messages.some((m) => m.streaming));
 	/** A question was sent and nothing has come back yet: what belongs to the answer before it is over. */
 	const asking = $derived(thread.messages.at(-1)?.role === 'user');
+	/** The program on the person's own computer that answers this chat. */
+	let agent = $state.raw<LocalAgentChat | null>(null);
+	$effect(() => {
+		const id = thread.chatId;
+		void thread.messages.length; // The chat may still have been on its way.
+		void $localAgentLinkChanges;
+		if (!id) {
+			agent = null;
+			return;
+		}
+		let current = true;
+		localAgentOf(id).then(
+			(found) => current && (agent = found),
+			(error: unknown) => console.error('[timeline/chat] reading what answers the chat failed', error)
+		);
+		return () => (current = false);
+	});
+	const agentWaits = $derived(agent ? localAgentState(thread.chatId ?? '') : null);
+	const spoken = $derived(thread.messages.findLast((m) => m.role !== 'system'));
 	/** The pressed suggestion stands here only until its own question does. */
 	const checking = $derived(!!pressed && !busy && !asking);
 
@@ -414,7 +446,7 @@
 			stepsOf(m, (app) => appName(app, t)).then(
 				({ rows, known }) => {
 					if (!current) return;
-					const line = activityLine([...new Set(rows.map((r) => r.app))], m.thinking && !m.streaming, t);
+					const line = agentLine(rows) ?? activityLine([...new Set(rows.map((r) => r.app))], m.thinking && !m.streaming, t);
 					if (line || known) lines[m.id] = line ?? '';
 					if (rows.length > 0 || known) steps = { ...steps, [m.id]: rows };
 				},
@@ -724,7 +756,7 @@
 		</div>
 	{:else if thread.fetching && !newestPlace}
 		<p class="sk ld" role="status" data-testid="tl-chat-loading">{S.loading}</p>
-	{:else if thread.loaded && thread.messages.length === 0}
+	{:else if thread.loaded && thread.messages.length === 0 && !($agentWaits && $agentWaits.waiting.length > 0)}
 		<p class="sk" data-testid="tl-chat-empty">{S.empty}</p>
 	{/if}
 
@@ -796,6 +828,7 @@
 								<Glyph name="gl" size={16} width={2} />{source.name}
 							</a>
 						{/if}
+						{#if agent && thread.chatId && m.id === spoken?.id && !m.streaming}<AgentLimit chatId={thread.chatId} chat={agent} />{/if}
 						{#if m.model && !m.streaming}<p class="sk by" data-testid="tl-msg-model">{getModelDisplayName(m.model)}</p>{/if}
 						{#if m.id === newestAnswer?.id && !busy && !asking}<MessageActions message={m} />{/if}
 					</div>
@@ -821,6 +854,16 @@
 
 	{#if endBuilt}
 		<Permissions />
+		{#if thread.chatId && agent}
+			<AgentPlace chatId={thread.chatId} chat={agent} answered={spoken?.role === 'assistant'}>
+				{#snippet mine(words)}
+					<div class="bubble-me" data-testid="tl-msg-waiting"><ReadOnlyMessage content={words} role="user" chatId="" /></div>
+				{/snippet}
+				{#snippet answer(content)}
+					<div class="bubble-answer" data-testid="tl-agent-bubble">{@render content()}</div>
+				{/snippet}
+			</AgentPlace>
+		{/if}
 		{#if busy && !(newestQuestion && wasRefused(newestQuestion.id))}
 			<p class="sk wk" data-testid="tl-chat-working">{S.working}<span class="dots" aria-hidden="true"><i></i><i></i><i></i></span></p>
 		{:else if checking}

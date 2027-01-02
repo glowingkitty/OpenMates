@@ -12,11 +12,14 @@ use crate::client::{
     SourceHostSession,
 };
 use crate::error::Result;
+use crate::local_agents::AgentOffer;
 use crate::source_host::reads::{HostRoot, serialize_success};
+use crate::source_host::runner::local_machine_name;
 use crate::source_host::{FilesystemSourceAdapter, HostError, HostResult};
 use crate::work::ProjectSourceCapability;
 use serde_json::{Value, json};
 use std::collections::VecDeque;
+use std::path::Path;
 use std::time::Instant;
 use tokio_util::sync::CancellationToken;
 
@@ -85,11 +88,13 @@ pub(crate) struct AgentHost {
 }
 
 impl AgentHost {
-    /// `enabled` is the machine owner's `--enable-agents`.
-    pub(crate) fn new(enabled: bool) -> Self {
+    /// `enabled` is the machine owner's `--enable-agents`; runs are remembered
+    /// in the private `state_dir`.
+    pub(crate) fn new(enabled: bool, state_dir: &Path) -> Self {
         Self {
             enabled,
-            ..Self::default()
+            runtime: AgentRuntime::new(state_dir),
+            open: VecDeque::new(),
         }
     }
 
@@ -108,7 +113,8 @@ impl AgentHost {
         }
     }
 
-    /// Run one `agent_command` in `root`.
+    /// Run one `agent_command` in `root`. `offer` only tells the computer's name
+    /// and the installed programs, so that a client can offer them.
     ///
     /// # Errors
     /// `agents_not_enabled` and the codes of [`AgentRuntime::command`].
@@ -120,6 +126,12 @@ impl AgentHost {
         arguments: &Value,
     ) -> HostResult<Value> {
         self.check(team)?;
+        if arguments["action"] == "offer" {
+            return Ok(json!(AgentOffer {
+                computer: local_machine_name(),
+                agents: self.runtime.installed(),
+            }));
+        }
         self.runtime.command(scope, root, arguments)
     }
 
