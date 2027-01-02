@@ -811,6 +811,7 @@ async function conversations({ page: first }: { page: Page }, testInfo: TestInfo
   if (!browser) throw new Error('The conversations need their own browser contexts');
   wantPictures(ROOT);
   await runConversations({ browser, testInfo, app, api, commit, state: callState, saveModel: page => saveModel(page, api),
+    marks: (page, id) => readServerMarks(page, api, id),
     record: limitedMarks((name, value) => phase.question(name, value)) });
   phase('timing_written');
   phase('mux_finished');

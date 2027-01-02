@@ -11,7 +11,9 @@ import path from 'node:path';
 import type { Browser, BrowserContext, Page, TestInfo } from '@playwright/test';
 import { installRealVoicePlayback, qualifiedVoiceTiming, type RealVoicePlayback } from './real-voice-playback';
 import { installProofAudio } from './proof-audio';
-import { acceptVoiceNotice, answerCharges, hangUp, openStartPage, startSpokenCall, storedState } from './spoken-questions';
+import {
+  acceptVoiceNotice, answerCharges, HANDOVER_STEPS, hangUp, mainAnswerMs, openStartPage, startSpokenCall, STEPPED_ASIDE, storedState,
+} from './spoken-questions';
 
 const { expect } = require('./cookie-audit');
 const { createIsolatedBrowserContext, loginToTestAccount } = require('./chat-test-helpers');
@@ -30,6 +32,14 @@ export type TurnRow = {
   stored: number;
   /** answerCharges for the turn; -1 not checked. */
   charges: number;
+  /** Who answered: the voice engine, the engine with a larger model after it, or the ordinary path. */
+  path?: 'engine' | 'handed over' | 'ordinary';
+  /** Why the engine left the turn to the ordinary path. */
+  left?: string | null;
+  /** Ms from the last voiced sample to the first word of the real answer, without a sentence that repeats the question. */
+  answerMs?: number | null;
+  /** What the server noted about the turn, in ms after the last voiced sample. */
+  marks?: Record<string, number>;
   /** 1: heard right. 2: answer on topic. 4: stored once. 8: charged once. */
   ok: number;
 };
@@ -37,6 +47,8 @@ export type TurnRow = {
 export type ConversationEnv = {
   browser: Browser; testInfo: TestInfo; app: string; api: string; commit: string; state: unknown;
   saveModel: (page: Page) => Promise<void>;
+  /** The server's timeline of one turn. */
+  marks: (page: Page, userMessageId: string) => Promise<Record<string, number> | null>;
   record: (name: string, value: number | null) => void;
 };
 
@@ -122,12 +134,33 @@ class Call {
     }, { timeout, intervals: [500] }).toBe(true);
   }
 
+  /** Notes which path answered a turn and when its real answer began. Returns the answer without a repeated question. */
+  async explain(row: TurnRow, owner: Call['owners'][number], marks: Record<string, number>): Promise<string> {
+    const snap = await snapshot(this.page);
+    const end = snap.inputEndEpochMs ?? 0;
+    const after = (mark: string) => marks[mark] === undefined ? null : Math.round(marks[mark] - end);
+    const engine = marks.voice_direct_answer_enqueued !== undefined;
+    const opening = !engine && marks.voice_call_opening_enqueued !== undefined;
+    row.path = !engine ? 'ordinary' : Object.values(HANDOVER_STEPS).some(mark => marks[mark] !== undefined) ? 'handed over' : 'engine';
+    row.left = engine ? null : Object.keys(marks).find(mark => STEPPED_ASIDE.test(mark)) ?? null;
+    row.marks = Object.fromEntries(Object.entries(marks).map(([mark, at]) => [mark, Math.round(at - end)]));
+    row.answerMs = row.firstSoundMs === null ? null
+      : await mainAnswerMs(this.page, snap, owner, row.firstSoundMs, after('voice_tts_second_text'), opening);
+    return realAnswer(row.answer, opening);
+  }
+
   async stored(owner: Call['owners'][number], timeout = 25_000): Promise<number> {
     let state = 1;
     await expect.poll(async () => (state = await storedState(this.page, this.api, owner.chatId, [owner.userMessageId, owner.messageId])),
       { timeout }).toBe(0).catch(() => {});
     return state;
   }
+}
+
+/** An answer without its button, and without the sentence that only repeats the question. */
+function realAnswer(text: string, opening: boolean): string {
+  const lines = text.split('\n').map(line => line.trim()).filter(line => line && !/^Say it again$/i.test(line));
+  return lines.slice(opening ? 1 : 0).join('\n');
 }
 
 /** First sound after `after` (an audio frame) in ms after `from`, or null. */
@@ -138,7 +171,8 @@ function soundAfter(snap: Snap, from: number, after = from): number | null {
 
 /** A follow-up (or first) question spoken to the call and everything checked about its turn. Returns what went wrong. */
 async function askTurn(call: Call, n: number, clip: Clip, want: { heard: RegExp; answer: RegExp[] },
-  record: ConversationEnv['record']): Promise<string[]> {
+  env: Pick<ConversationEnv, 'record' | 'marks'>): Promise<string[]> {
+  const { record } = env;
   const problems: string[] = [];
   const row: TurnRow = { scene: call.scene, turn: n, question: clip.text, heard: '', answer: '', firstSoundMs: null, substantiveMs: null, stored: -1, charges: -1, ok: 0 };
   call.rows.push(row);
@@ -157,12 +191,18 @@ async function askTurn(call: Call, n: number, clip: Clip, want: { heard: RegExp;
   if (row.firstSoundMs === null) problems.push(`${call.scene} turn ${n}: no answer sound was heard`);
   call.step = n * 10 + 3;
   row.heard = await call.stableText('tl-conversation-user', n - 1, 30_000).catch(() => '');
-  row.answer = await call.stableText('tl-conversation-answer', n - 1);
+  let real = '';
+  await expect.poll(async () => {
+    row.answer = await call.stableText('tl-conversation-answer', n - 1);
+    real = await call.explain(row, owner, await env.marks(call.page, owner.userMessageId) ?? {});
+    return real.length;
+  }, { timeout: 90_000, intervals: [2_000] }).toBeGreaterThan(0).catch(() => {});
+  record(`voice_c${call.scene.slice(0, 1)}t${n}_answer`, row.answerMs ?? null);
   call.step = n * 10 + 4;
   await call.answerFinished();
   call.step = n * 10 + 5;
   if (want.heard.test(row.heard)) row.ok |= 1; else problems.push(`${call.scene} turn ${n}: the words heard do not fit the question`);
-  if (want.answer.every(words => words.test(row.answer))) row.ok |= 2; else problems.push(`${call.scene} turn ${n}: the answer is not on topic`);
+  if (want.answer.every(words => words.test(real))) row.ok |= 2; else problems.push(`${call.scene} turn ${n}: the answer is not on topic`);
   row.stored = await call.stored(owner);
   if (row.stored === 0) row.ok |= 4; else problems.push(`${call.scene} turn ${n}: not stored encrypted once (state ${row.stored})`);
   call.pending.push({ row, chatId: owner.chatId, ids: [owner.userMessageId, owner.messageId] });
@@ -313,9 +353,9 @@ async function scene(name: string, call: Call, env: ConversationEnv, problems: s
   if (name === 'english' || name === 'german') {
     const en = name === 'english';
     const c = (id: string) => turnClip(`${en ? 'en' : 'de'}_${id}`);
-    problems.push(...await askTurn(call, 1, c('capital'), { heard: /portugal/i, answer: [LISBON] }, record));
-    problems.push(...await askTurn(call, 2, c('people'), { heard: en ? /people|live/i : /menschen|leben|wohnen/i, answer: [PEOPLE] }, record));
-    problems.push(...await askTurn(call, 3, c('porto'), { heard: /porto/i, answer: [/lisbon|lissabon|porto/i, BIGGER] }, record));
+    problems.push(...await askTurn(call, 1, c('capital'), { heard: /portugal/i, answer: [LISBON] }, env));
+    problems.push(...await askTurn(call, 2, c('people'), { heard: en ? /people|live/i : /menschen|leben|wohnen/i, answer: [PEOPLE] }, env));
+    problems.push(...await askTurn(call, 3, c('porto'), { heard: /porto/i, answer: [/lisbon|lissabon|porto/i, BIGGER] }, env));
   } else if (name === 'over') {
     // A long answer is playing; a second question starts while it is audibly playing.
     const longJob = qualityClip('en_longer_job');
@@ -361,9 +401,14 @@ async function scene(name: string, call: Call, env: ConversationEnv, problems: s
     one.ok = /pack|hik|wander/i.test(one.heard) && one.answer.length > 0 ? 3 : 0;
     row.heard = await call.stableText('tl-conversation-user', 1, 30_000).catch(() => '');
     row.answer = await call.stableText('tl-conversation-answer', 1);
+    const real = await call.explain(row, owner, await env.marks(page, owner.userMessageId) ?? {});
+    await call.explain(one, first, await env.marks(page, first.userMessageId) ?? {});
+    // Its times would count from the second question.
+    one.answerMs = null;
+    delete one.marks;
     await call.answerFinished();
     if (/einstein/i.test(row.heard)) row.ok |= 1; else problems.push(`${call.scene}: the second question was not heard`);
-    if (/1955/.test(row.answer)) row.ok |= 2; else problems.push(`${call.scene}: the second answer is not about Einstein's death`);
+    if (/1955/.test(real)) row.ok |= 2; else problems.push(`${call.scene}: the second answer is not about Einstein's death`);
     row.stored = await call.stored(owner);
     if (row.stored === 0) row.ok |= 4; else problems.push(`${call.scene}: the second turn is not stored encrypted once (state ${row.stored})`);
     call.pending.push({ row, chatId: owner.chatId, ids: [owner.userMessageId, owner.messageId] });
@@ -382,9 +427,9 @@ async function scene(name: string, call: Call, env: ConversationEnv, problems: s
     if (await page.getByTestId('tl-call-said').count()) problems.push(`${call.scene}: words were shown while muted`);
     await mute.click();
     await expect(mute).toHaveAttribute('aria-pressed', 'false');
-    problems.push(...await askTurn(call, 1, qualityClip('en_explain'), { heard: /sky/i, answer: [/scatter|blue|wavelength|light/i] }, record));
+    problems.push(...await askTurn(call, 1, qualityClip('en_explain'), { heard: /sky/i, answer: [/scatter|blue|wavelength|light/i] }, env));
   } else if (name === 'cut') {
-    problems.push(...await askTurn(call, 1, turnClip('en_capital'), { heard: /portugal/i, answer: [LISBON] }, record));
+    problems.push(...await askTurn(call, 1, turnClip('en_capital'), { heard: /portugal/i, answer: [LISBON] }, env));
     const bar = page.getByTestId('tl-call-bar');
     call.step = 17;
     await call.page.context().setOffline(true);
@@ -400,8 +445,8 @@ async function scene(name: string, call: Call, env: ConversationEnv, problems: s
     // The server answers the new connection with `ready`, in the same chat and without a tap.
     await expect.poll(async () => (await snapshot(page)).stt.length, { timeout: 45_000, intervals: [500] }).toBeGreaterThan(connections);
     await expect(bar).toHaveAttribute('data-status', 'live');
-    problems.push(...await askTurn(call, 2, turnClip('en_people'), { heard: /people|live/i, answer: [PEOPLE] }, record));
+    problems.push(...await askTurn(call, 2, turnClip('en_people'), { heard: /people|live/i, answer: [PEOPLE] }, env));
   } else {
-    problems.push(...await askTurn(call, 1, qualityClip('en_fact'), { heard: /einstein/i, answer: [/1955/] }, record));
+    problems.push(...await askTurn(call, 1, qualityClip('en_fact'), { heard: /einstein/i, answer: [/1955/] }, env));
   }
 }
