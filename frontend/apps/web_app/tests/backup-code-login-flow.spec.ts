@@ -25,6 +25,8 @@ const {
 	getIsolatedTestAccount
 } = require('./signup-flow-helpers');
 const { loginToTestAccount, openSignupInterface } = require('./helpers/chat-test-helpers');
+const { expectSignedInTimeline, expectSignedOutTimeline } = require('./helpers/timeline-signup');
+const { openTimelineSettings, openSettingsBySearch, closeTimelineSettings } = require('./helpers/timeline-settings');
 const { skipWithoutCredentials } = require('./helpers/env-guard');
 
 /**
@@ -125,21 +127,7 @@ test('sets up backup codes in settings and logs in with a backup code', async ({
 	// PHASE 2: Navigate to Settings > Security > 2FA to regenerate backup codes
 	// ========================================================================
 
-	// Open settings
-	const settingsMenuButton = page.locator('#settings-menu-toggle');
-	await settingsMenuButton.click();
-	await expect(page.locator('[data-testid="settings-menu"].visible')).toBeVisible();
-	await takeStepScreenshot(page, 'settings-open');
-	logCheckpoint('Opened settings menu.');
-
-	// Navigate: Account -> Security -> Two-Factor Authentication
-	await page.getByRole('menuitem', { name: /account/i }).click();
-	logCheckpoint('Navigated to Account settings.');
-
-	await page.getByRole('menuitem', { name: /security/i }).click();
-	logCheckpoint('Navigated to Security settings.');
-
-	await page.getByRole('menuitem', { name: /two-factor|2fa/i }).click();
+	await openSettingsBySearch(page, 'two-factor', /two-factor/i, 'account/security/2fa');
 	await takeStepScreenshot(page, 'tfa-overview');
 	logCheckpoint('Navigated to 2FA settings.');
 
@@ -228,7 +216,6 @@ test('sets up backup codes in settings and logs in with a backup code', async ({
 		const artifactsDir = nodepath.resolve(process.cwd(), 'artifacts');
 		nodefs.mkdirSync(artifactsDir, { recursive: true });
 		nodefs.writeFileSync(nodepath.join(artifactsDir, 'new_otp_key.txt'), newTfaSecret, 'utf8');
-		console.log(`NEW OPENMATES_TEST_ACCOUNT_OTP_KEY: ${newTfaSecret}`);
 		logCheckpoint('New 2FA secret saved to artifacts/new_otp_key.txt');
 	} catch (artifactErr) {
 		logCheckpoint(`Warning: Could not save artifact: ${artifactErr}`);
@@ -313,54 +300,13 @@ test('sets up backup codes in settings and logs in with a backup code', async ({
 	// PHASE 4: Logout
 	// ========================================================================
 
-	// After clicking "Done" on 2FA success, the settings panel is still open on the
-	// account/security/2fa sub-page. We need to navigate back to the main settings
-	// menu where the logout item lives. The back button in the settings header uses
-	// the class `.nav-button` with a visible `.icon_back` child.
-
-	// Ensure the settings menu is open
-	const settingsVisible = await page
-		.locator('[data-testid="settings-menu"].visible')
-		.isVisible()
-		.catch(() => false);
-	if (!settingsVisible) {
-		await settingsMenuButton.click();
-		await expect(page.locator('[data-testid="settings-menu"].visible')).toBeVisible();
-	}
-
-	// Navigate back to main settings by clicking the header back button repeatedly.
-	// The actual back button is `.nav-button` inside `.settings-header`, with a
-	// `.icon_back.visible` child indicating it's active (not on the main menu).
-	const logoutItem = page.getByRole('menuitem', { name: /logout|abmelden/i });
-	const bannerBackButton = page.getByTestId('banner-back-button').first();
-	const settingsBackButton = (await bannerBackButton
-		.isVisible({ timeout: 1000 })
-		.catch(() => false))
-		? bannerBackButton
-		: page.locator('#settings-back-button');
-	for (let i = 0; i < 5; i++) {
-		const logoutNowVisible = await logoutItem.isVisible().catch(() => false);
-		if (logoutNowVisible) break;
-		const backVisible = await settingsBackButton.isVisible().catch(() => false);
-		if (!backVisible) break;
-		const backDisabled =
-			(await settingsBackButton.getAttribute('aria-disabled').catch(() => 'true')) === 'true';
-		if (backDisabled) break;
-		// Use force:true — after 2FA "Change App" flow the settings header may have
-		// overlapping decorative elements that block Playwright's actionability check.
-		await settingsBackButton.click({ force: true });
-		await page.waitForTimeout(500);
-	}
-
-	await expect(logoutItem).toBeVisible({ timeout: 10000 });
-	await logoutItem.click();
+	// The log out button stands on the start page of Settings.
+	await closeTimelineSettings(page);
+	await openTimelineSettings(page);
+	await page.getByTestId('tl-set-logout').click();
+	await expectSignedOutTimeline(page);
 	await takeStepScreenshot(page, 'logged-out');
 	logCheckpoint('Logged out.');
-
-	// Logout now returns to the guest new-chat welcome screen and clears the active chat.
-	await expect(page.getByTestId('message-editor')).toBeVisible({ timeout: 15000 });
-	expect(await page.evaluate(() => window.location.hash)).not.toContain('demo-for-everyone');
-	logCheckpoint('Returned to logged-out welcome screen after logout.');
 
 	// ========================================================================
 	// PHASE 5: Login with backup code
@@ -423,10 +369,7 @@ test('sets up backup codes in settings and logs in with a backup code', async ({
 	await backupCodeSubmitButton.click();
 	logCheckpoint('Submitted login with backup code.');
 
-	// Wait for successful login. The app now lands on the authenticated new-chat
-	// welcome state, which does not require a chat/demo URL hash.
-	await expect(page.locator('[data-authenticated="true"]').first()).toBeVisible({ timeout: 60000 });
-	await expect(page.getByTestId('message-editor')).toBeVisible({ timeout: 30000 });
+	await expectSignedInTimeline(page);
 	await takeStepScreenshot(page, 'login-success-backup-code');
 	logCheckpoint('Login successful with backup code.');
 
@@ -434,16 +377,7 @@ test('sets up backup codes in settings and logs in with a backup code', async ({
 	// PHASE 6: Disable OTP 2FA after explicit security-risk confirmation
 	// ========================================================================
 
-	await settingsMenuButton.click();
-	await expect(page.locator('[data-testid="settings-menu"].visible')).toBeVisible({
-		timeout: 10000
-	});
-	await takeStepScreenshot(page, 'settings-open-before-disable');
-	logCheckpoint('Opened settings menu before disabling OTP.');
-
-	await page.getByRole('menuitem', { name: /account/i }).click();
-	await page.getByRole('menuitem', { name: /security/i }).click();
-	await page.getByRole('menuitem', { name: /two-factor|2fa/i }).click();
+	await openSettingsBySearch(page, 'two-factor', /two-factor/i, 'account/security/2fa');
 	await takeStepScreenshot(page, 'tfa-overview-before-disable');
 	logCheckpoint('Navigated to 2FA settings before disabling OTP.');
 
@@ -485,21 +419,11 @@ test('sets up backup codes in settings and logs in with a backup code', async ({
 	// PHASE 7: Logout and verify password-only login after disabling OTP
 	// ========================================================================
 
-	for (let i = 0; i < 5; i++) {
-		const logoutNowVisible = await logoutItem.isVisible().catch(() => false);
-		if (logoutNowVisible) break;
-		const backVisible = await settingsBackButton.isVisible().catch(() => false);
-		if (!backVisible) break;
-		const backDisabled =
-			(await settingsBackButton.getAttribute('aria-disabled').catch(() => 'true')) === 'true';
-		if (backDisabled) break;
-		await settingsBackButton.click({ force: true });
-		await page.waitForTimeout(500);
-	}
-
-	await expect(logoutItem).toBeVisible({ timeout: 10000 });
-	await logoutItem.click();
-	await expect(page.getByTestId('message-editor')).toBeVisible({ timeout: 15000 });
+	// The log out button stands on the start page of Settings.
+	await closeTimelineSettings(page);
+	await openTimelineSettings(page);
+	await page.getByTestId('tl-set-logout').click();
+	await expectSignedOutTimeline(page);
 	await takeStepScreenshot(page, 'logged-out-after-disable');
 	logCheckpoint('Logged out after disabling OTP.');
 
@@ -518,9 +442,8 @@ test('sets up backup codes in settings and logs in with a backup code', async ({
 	await passwordInputAfterDisable.fill(OPENMATES_TEST_ACCOUNT_PASSWORD);
 	await page.getByTestId('login-submit-button').click();
 
-	await expect(page.locator('[data-authenticated="true"]').first()).toBeVisible({ timeout: 60000 });
+	await expectSignedInTimeline(page);
 	await expect(page.getByTestId('login-otp-input')).not.toBeVisible();
-	await expect(page.getByTestId('message-editor')).toBeVisible({ timeout: 30000 });
 	await takeStepScreenshot(page, 'login-success-password-only-after-disable');
 	logCheckpoint('Password-only login succeeded after disabling OTP. Test complete.');
 

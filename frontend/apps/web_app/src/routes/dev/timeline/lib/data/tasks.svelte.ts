@@ -5,6 +5,7 @@
  */
 import { timelineCard } from '../projects/chatCards';
 import { wf } from './workflows.svelte';
+import { droppedBySignOut, readSettled } from './readSettled';
 import {
 	listTaskBoardItems,
 	peekTaskBoardItems,
@@ -56,6 +57,7 @@ export function taskById(id: string | null): TasksBoardItem | undefined {
 }
 
 function fail(what: string, err: unknown): void {
+	if (droppedBySignOut(err)) return;
 	console.error(`[timeline/tasks] ${what}`, err);
 	tasksData.error = `${what.replace(/ could not be loaded$/, '')} can't be loaded right now.`;
 }
@@ -73,7 +75,7 @@ function takePeek(): void {
 /** Reloads the board from the service (used at start and after a failed save). */
 export async function reloadTasks(): Promise<void> {
 	try {
-		tasksData.items = await listTaskBoardItems({}, { force: true });
+		tasksData.items = await readSettled(() => listTaskBoardItems({}, { force: true }));
 		tasksData.ready = true;
 		tasksData.error = null;
 	} catch (err) {
@@ -87,7 +89,7 @@ export function startTasks(): () => void {
 	const stopTasks = subscribeUserTasks(takePeek);
 	const stopProjects = subscribeProjects(takePeek);
 	void reloadTasks();
-	listProjects()
+	readSettled(() => listProjects())
 		.then((p) => (tasksData.projects = p))
 		.catch((err: unknown) => fail('Projects could not be loaded', err));
 	return () => {

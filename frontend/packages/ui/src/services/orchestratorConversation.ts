@@ -16,7 +16,7 @@ import type { Chat } from '../types/chat';
 import { chatDB } from './db';
 import { chatMetadataCache } from './chatMetadataCache';
 import { consentMark, removeConsentMark, setConsentMark } from './orchestratorConsentMark';
-import { webSocketService } from './websocketService';
+import { isWebSocketConnectionChanged, webSocketService } from './websocketService';
 import {
   orchestratorRankChats, type OrchestratorChatCandidate, type OrchestratorChatRecord,
 } from './rustCore/crypto/orchestrationOps';
@@ -109,6 +109,11 @@ export function onOrchestratorConsent(listener: (consent: OrchestratorConsent | 
   };
   const onOpen = () => {
     webSocketService.sendMessage('orchestrator_consent_get', {}).catch((error) => {
+      if (isWebSocketConnectionChanged(error)) {
+        // The connection was replaced meanwhile; its own 'open' asks again.
+        console.warn('[orchestrator] reading the consent was overtaken by a new connection');
+        return;
+      }
       console.error('[orchestrator] reading the consent after connecting failed', error);
     });
   };

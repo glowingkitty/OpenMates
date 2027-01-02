@@ -27,6 +27,7 @@ import { nextAfter, stepFace } from '../workflows/words';
 import { nextCards, type PendingReminder } from './nextCards';
 import { S } from './nextStrings';
 import { projectIndex, projectList, projectOfChat } from './projectList.svelte';
+import { droppedBySignOut, readSettled } from './readSettled';
 
 /** The sources are read again this often while the page is visible. */
 const REFRESH_MS = 5 * 60_000;
@@ -131,13 +132,13 @@ async function load(): Promise<void> {
 	clearTimeout(timer);
 	const read = async <T>(source: Source, from: () => Promise<T>, take: (value: T) => void) => {
 		try {
-			const value = await from();
+			const value = await readSettled(from);
 			if (mine !== round) return;
 			take(value);
 			const { [source]: _done, ...rest } = nextUp.failed;
 			nextUp.failed = rest;
 		} catch (error) {
-			if (mine !== round) return;
+			if (mine !== round || droppedBySignOut(error)) return;
 			console.error(`[timeline next] ${source} could not be loaded`, error);
 			nextUp.failed = { ...nextUp.failed, [source]: error instanceof Error ? error.message : String(error) };
 		}

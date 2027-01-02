@@ -10,8 +10,8 @@ summary:
   status_by_surface:
     web:
       live: 4
-      partial: 25
-      failing: 54
+      partial: 24
+      failing: 55
       not_run: 20
       implemented: 18
       not_planned: 19
@@ -1385,20 +1385,23 @@ features:
   assertions: 28
   surfaces:
     web:
-      status: partial
+      status: failing
       source: tests
       intent: implemented
       assertions:
-        passing: 16
-        failing: 0
+        passing: 14
+        failing: 2
         not_run: 7
         missing: 5
         counted: 28
+      failing_tests:
+      - frontend/apps/web_app/tests/backup-codes-settings.spec.ts › resets backup codes via Settings > Security > 2FA
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/account-recovery-flow.spec.ts
       - frontend/apps/web_app/tests/auth-session-rotation.spec.ts
       - frontend/apps/web_app/tests/backup-code-login-flow.spec.ts
+      - frontend/apps/web_app/tests/backup-codes-settings.spec.ts
       - frontend/apps/web_app/tests/chat-reload-followup-send.spec.ts
       - frontend/apps/web_app/tests/components/device-verification-fallback.spec.ts
       - frontend/apps/web_app/tests/components/pairing-components.spec.ts

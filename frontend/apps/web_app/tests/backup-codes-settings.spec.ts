@@ -39,7 +39,9 @@ const {
 	getIsolatedTestAccount
 } = require('./signup-flow-helpers');
 
-const { loginToTestAccount } = require('./helpers/chat-test-helpers');
+const { loginToTestAccount, openSignupInterface } = require('./helpers/chat-test-helpers');
+const { expectSignedInTimeline, expectSignedOutTimeline } = require('./helpers/timeline-signup');
+const { openTimelineSettings, openSettingsBySearch, closeTimelineSettings } = require('./helpers/timeline-settings');
 
 /**
  * Backup codes SETTINGS test — validates the standalone "Reset Backup Codes"
@@ -67,6 +69,7 @@ const {
 
 test.describe.configure({ mode: 'serial' });
 
+// contract-test: direct surface=gui.web assertions=auth.sensitive-actions.recent-verification,auth.login.method-convergence
 test('resets backup codes via Settings > Security > 2FA', async ({
 	page,
 	context
@@ -93,7 +96,7 @@ test('resets backup codes via Settings > Security > 2FA', async ({
 	});
 
 	test.slow();
-	test.setTimeout(120000);
+	test.setTimeout(240000);
 
 	const logCheckpoint = createSignupLogger('BACKUP_CODES_SETTINGS');
 	const takeStepScreenshot = createStepScreenshotter(logCheckpoint, {
@@ -124,21 +127,7 @@ test('resets backup codes via Settings > Security > 2FA', async ({
 	// PHASE 2: Navigate to Settings > Security > 2FA
 	// ========================================================================
 
-	// Open settings
-	const settingsMenuButton = page.locator('#settings-menu-toggle');
-	await settingsMenuButton.click();
-	await expect(page.locator('[data-testid="settings-menu"].visible')).toBeVisible();
-	await takeStepScreenshot(page, 'settings-open');
-	logCheckpoint('Opened settings menu.');
-
-	// Navigate: Account -> Security -> Two-Factor Authentication
-	await page.getByRole('menuitem', { name: /account/i }).click();
-	logCheckpoint('Navigated to Account settings.');
-
-	await page.getByRole('menuitem', { name: /security/i }).click();
-	logCheckpoint('Navigated to Security settings.');
-
-	await page.getByRole('menuitem', { name: /two-factor|2fa/i }).click();
+	await openSettingsBySearch(page, 'two-factor', /two-factor/i, 'account/security/2fa');
 	await takeStepScreenshot(page, 'tfa-overview');
 	logCheckpoint('Navigated to 2FA settings.');
 
@@ -155,29 +144,23 @@ test('resets backup codes via Settings > Security > 2FA', async ({
 	await takeStepScreenshot(page, 'reset-codes-clicked');
 	logCheckpoint('Clicked Reset Backup Codes button.');
 
-	// SecurityAuth modal: enter password
+	// With two-factor switched on, a current code proves this action by itself.
 	const authModal = page.locator('[role="dialog"]');
 	await expect(authModal).toBeVisible({ timeout: 10000 });
-	const authPasswordInput = authModal.locator('[data-testid="password-input"], input[type="password"]');
-	await expect(authPasswordInput).toBeVisible();
-	await authPasswordInput.fill(OPENMATES_TEST_ACCOUNT_PASSWORD);
-	await authModal.getByTestId('auth-btn').click();
-	await takeStepScreenshot(page, 'auth-password');
-	logCheckpoint('Submitted password in SecurityAuth.');
-
-	// If 2FA required in SecurityAuth, enter OTP
 	const authTfaInput = authModal.getByTestId('tfa-input');
-	const authTfaVisible = await Promise.race([
-		authTfaInput.waitFor({ state: 'visible', timeout: 15000 }).then(() => true),
-		authModal.waitFor({ state: 'hidden', timeout: 15000 }).then(() => false)
-	]).catch(() => false);
-	if (authTfaVisible) {
-		const authOtp = generateTotp(OPENMATES_TEST_ACCOUNT_OTP_KEY);
-		await authTfaInput.fill(authOtp);
-		// Auto-submits on 6 digits
-		logCheckpoint('Entered OTP in SecurityAuth.');
-		await authModal.waitFor({ state: 'hidden', timeout: 15000 }).catch(() => {});
-	}
+	await expect(authTfaInput).toBeVisible({ timeout: 15000 });
+	// The login used up the code of its time step; a code counts only once.
+	const secondsIntoStep = Math.floor(Date.now() / 1000) % 30;
+	// playwright-determinism: allow (the next code begins with the clock; nothing on the page announces that)
+	await page.waitForTimeout((30 - secondsIntoStep) * 1000 + 1000);
+	const proofRequest = page.waitForRequest(
+		(request: any) =>
+			request.method() === 'POST' && request.url().includes('/v1/auth/sensitive/totp/verify')
+	);
+	await authTfaInput.fill(generateTotp(OPENMATES_TEST_ACCOUNT_OTP_KEY));
+	expect((await proofRequest).postDataJSON().purpose).toBe('backup_codes');
+	await expect(authModal).toBeHidden({ timeout: 15000 });
+	logCheckpoint('Proved the action with a fresh code.');
 
 	// ========================================================================
 	// PHASE 4: Verify backup codes are displayed
@@ -240,43 +223,19 @@ test('resets backup codes via Settings > Security > 2FA', async ({
 	// PHASE 6: Logout
 	// ========================================================================
 
-	// Navigate back to main settings where the logout item lives.
-	// Click the settings header back button repeatedly until logout is visible.
-	const logoutItem = page.getByRole('menuitem', { name: /logout|abmelden/i });
-	const bannerBackButton = page.getByTestId('banner-back-button').first();
-	const settingsBackButton = (await bannerBackButton.isVisible({ timeout: 1000 }).catch(() => false))
-		? bannerBackButton
-		: page.locator('#settings-back-button');
-	for (let i = 0; i < 5; i++) {
-		const logoutNowVisible = await logoutItem.isVisible().catch(() => false);
-		if (logoutNowVisible) break;
-		const backVisible = await settingsBackButton.isVisible().catch(() => false);
-		if (!backVisible) break;
-		const backDisabled =
-			(await settingsBackButton.getAttribute('aria-disabled').catch(() => 'true')) === 'true';
-		if (backDisabled) break;
-		await settingsBackButton.click();
-		await page.waitForTimeout(500);
-	}
-
-	await expect(logoutItem).toBeVisible({ timeout: 10000 });
-	await logoutItem.click();
+	// The log out button stands on the start page of Settings.
+	await closeTimelineSettings(page);
+	await openTimelineSettings(page);
+	await page.getByTestId('tl-set-logout').click();
+	await expectSignedOutTimeline(page);
 	await takeStepScreenshot(page, 'logged-out');
 	logCheckpoint('Logged out.');
-
-	// Logout now returns to the guest new-chat welcome screen and clears the active chat.
-	await expect(page.getByTestId('header-login-signup-btn')).toBeVisible({ timeout: 15000 });
-	expect(await page.evaluate(() => window.location.hash)).not.toContain('demo-for-everyone');
-	logCheckpoint('Returned to logged-out welcome screen after logout.');
 
 	// ========================================================================
 	// PHASE 7: Login with one of the new backup codes
 	// ========================================================================
 
-	// Open login dialog again
-	const loginButtonAfterLogout = page.getByTestId('header-login-signup-btn');
-	await expect(loginButtonAfterLogout).toBeVisible({ timeout: 15000 });
-	await loginButtonAfterLogout.click();
+	await openSignupInterface(page, 30000);
 
 	// Click Login tab to switch from signup to login view
 	const loginTabRelogin = page.getByTestId('tab-login');
@@ -308,7 +267,7 @@ test('resets backup codes via Settings > Security > 2FA', async ({
 	logCheckpoint('TFA input visible after password submission.');
 
 	// Switch to backup code mode using the toggle button
-	const backupModeButton = page.locator('#login-with-backup-code button');
+	const backupModeButton = page.getByTestId('login-with-backup-code');
 	await expect(backupModeButton).toBeVisible();
 	await backupModeButton.click();
 	await takeStepScreenshot(page, 'backup-mode-active');
@@ -320,20 +279,20 @@ test('resets backup codes via Settings > Security > 2FA', async ({
 		code: `${backupCodeToUse.slice(0, 5)}*****`
 	});
 
-	const backupCodeInput = page.locator('#login-otp-input');
+	const backupCodeInput = page.getByTestId('login-backup-code-input');
 	await expect(backupCodeInput).toBeVisible();
 	await backupCodeInput.fill(backupCodeToUse);
 	await takeStepScreenshot(page, 'backup-code-entered');
 	logCheckpoint('Entered backup code.');
 
 	// Submit login with password + backup code
-	await expect(loginSubmitButton).toBeVisible();
-	await loginSubmitButton.click();
+	const backupCodeSubmitButton = page.getByTestId('login-backup-code-submit-button');
+	await expect(backupCodeSubmitButton).toBeVisible();
+	await backupCodeSubmitButton.click();
 	logCheckpoint('Submitted login with backup code.');
 
 	// Wait for successful login - verify authenticated state
-	const authIndicatorRelogin = page.locator('[data-authenticated="true"]');
-	await expect(authIndicatorRelogin).toBeVisible({ timeout: 60000 });
+	await expectSignedInTimeline(page);
 	await takeStepScreenshot(page, 'login-success-backup-code');
 	logCheckpoint('Login successful with new backup code! Test complete.');
 

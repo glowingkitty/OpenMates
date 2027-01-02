@@ -5,6 +5,7 @@ import { writable } from 'svelte/store';
 const mocks = vi.hoisted(() => ({
   handlers: new Map<string, Set<(payload: unknown) => void>>(),
   sent: [] as Array<{ type: string; payload: unknown }>,
+  failSend: null as Error | null,
   answer: null as unknown,
   connected: true,
   onOpen: new Set<() => void>(),
@@ -14,6 +15,7 @@ const mocks = vi.hoisted(() => ({
 }));
 
 vi.mock('../websocketService', () => ({
+  isWebSocketConnectionChanged: (error: { code?: string }) => error?.code === 'websocket_connection_changed',
   webSocketService: {
     isConnected: () => mocks.connected,
     addEventListener: (type: string, handler: () => void) => { if (type === 'open') mocks.onOpen.add(handler); },
@@ -23,6 +25,7 @@ vi.mock('../websocketService', () => ({
     },
     off: (type: string, handler: (payload: unknown) => void) => mocks.handlers.get(type)?.delete(handler),
     sendMessage: async (type: string, payload: unknown) => {
+      if (mocks.failSend) throw mocks.failSend;
       mocks.sent.push({ type, payload });
       for (const handler of [...(mocks.handlers.get('orchestrator_consent') ?? [])]) handler(mocks.answer);
     },
@@ -50,6 +53,7 @@ describe('orchestrator conversation', () => {
     mocks.connected = true;
     mocks.onOpen.clear();
     mocks.sent = [];
+    mocks.failSend = null;
     mocks.answer = granted();
     mocks.rank.mockImplementation(async (_message: string, candidates: unknown[]) => candidates);
     mocks.getAllChats.mockResolvedValue([]);
@@ -80,6 +84,28 @@ describe('orchestrator conversation', () => {
     stop();
     expect(mocks.onOpen.size).toBe(0);
     expect(mocks.handlers.get('orchestrator_consent')?.size).toBe(0);
+  });
+
+  // contract-test: supporting surface=gui.web assertions=chat-awareness.consent.no-implicit-discovery
+  it('reports only real failures when a read after connecting does not go out', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const seen: unknown[] = [];
+    const stop = onOrchestratorConsent((consent) => seen.push(consent));
+    const open = async () => { for (const ask of mocks.onOpen) ask(); await Promise.resolve(); await Promise.resolve(); };
+
+    mocks.failSend = Object.assign(new Error('replaced'), { code: 'websocket_connection_changed' });
+    await open();
+    expect(error).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+
+    mocks.failSend = new Error('broken');
+    await open();
+    expect(error).toHaveBeenCalledTimes(1);
+    expect(seen).toEqual([]);
+    stop();
+    error.mockRestore();
+    warn.mockRestore();
   });
 
   // contract-test: supporting surface=gui.web assertions=chat-awareness.consent.no-implicit-discovery
