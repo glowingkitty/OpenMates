@@ -35,6 +35,16 @@ fn permits_only_simple_questions_with_every_answer_present() {
 }
 
 #[test]
+fn names_the_questions_that_refused() {
+    assert!(decision(|_| {}).refusals().is_empty());
+    let refused = decision(|value| {
+        value["extra"]["direct_needs_tools"] = json!(0.9);
+        value["extra"]["complexity"] = json!("high");
+    });
+    assert_eq!(refused.refusals(), ["direct_needs_tools", "complexity"]);
+}
+
+#[test]
 fn asks_every_question_it_reads() {
     let asked = questions();
     let asked = asked.as_object().expect("an object");

@@ -3002,7 +3002,7 @@ CONVERSATION_TURN_FIELDS = {"scene": 80, "turn": 2, "question": 300, "heard": 60
                             "path": 11, "left": 60, "answerMs": None}
 TURN_MARK = re.compile(r"[a-z][a-z0-9_]{0,79}")
 # The server keeps at most this many of one turn (MAX_MARKS in turn_timeline.py, and the one that exceeds it).
-TURN_MARKS = 193
+TURN_MARKS = 225
 
 
 def verify_voice_conversations(path: Path) -> None:

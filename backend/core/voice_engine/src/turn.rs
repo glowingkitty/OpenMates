@@ -465,6 +465,13 @@ impl Turn {
             .voice
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = self.voice.clone();
+        // Only the names of the questions, never what was asked.
+        for name in decision.refusals() {
+            self.mark(&format!("voice_direct_refused_by_{name}"));
+        }
+        if self.admission.as_ref().is_some_and(|turn| turn.special) {
+            self.mark("voice_direct_refused_by_special");
+        }
         self.decision = Some(decision);
         self.beside(async {
             sleep(FIRST_WORDS).await;

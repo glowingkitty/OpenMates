@@ -45,18 +45,26 @@ impl Decision {
 
     /// True when the call itself may answer. Otherwise it hands the question over.
     pub(crate) fn permits(&self) -> bool {
+        !self.supportive && self.refusals().is_empty()
+    }
+
+    /// The questions whose answers keep the call from answering itself.
+    pub(crate) fn refusals(&self) -> Vec<&'static str> {
         let below = |name: &str, limit: f64| {
             self.extra
                 .get(name)
                 .and_then(Value::as_f64)
                 .is_some_and(|value| (0.0..limit).contains(&value))
         };
-        !self.supportive
-            && below(NEEDS_TOOLS, NEEDS_TOOLS_LIMIT)
-            && LIMITS.iter().all(|(name, limit)| below(name, *limit))
-            && CHOICES.iter().all(|(name, choice)| {
-                self.extra.get(*name).and_then(Value::as_str) == Some(*choice)
-            })
+        let tools = [(NEEDS_TOOLS, NEEDS_TOOLS_LIMIT)];
+        let limits = tools.iter().chain(&LIMITS);
+        let high = limits.filter(|(name, limit)| !below(name, *limit));
+        let other = CHOICES.iter().filter(|(name, choice)| {
+            self.extra.get(*name).and_then(Value::as_str) != Some(*choice)
+        });
+        high.map(|(name, _)| *name)
+            .chain(other.map(|(name, _)| *name))
+            .collect()
     }
 }
 

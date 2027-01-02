@@ -36,7 +36,7 @@ export type TurnRow = {
   path?: 'engine' | 'handed over' | 'ordinary';
   /** Why the engine left the turn to the ordinary path. */
   left?: string | null;
-  /** Ms from the last voiced sample to the first word of the real answer, without a sentence that repeats the question. */
+  /** Ms from the last voiced sample to the first word of the real answer, without a sentence that repeats the question or hands it over. */
   answerMs?: number | null;
   /** What the server noted about the turn, in ms after the last voiced sample. */
   marks?: Record<string, number>;
@@ -153,8 +153,10 @@ class Call {
     const end = snap.inputEndEpochMs ?? 0;
     const after = (mark: string) => marks[mark] === undefined ? null : Math.round(marks[mark] - end);
     const engine = marks.voice_direct_answer_enqueued !== undefined;
-    const opening = !engine && marks.voice_call_opening_enqueued !== undefined;
-    row.path = !engine ? 'ordinary' : Object.values(HANDOVER_STEPS).some(mark => marks[mark] !== undefined) ? 'handed over' : 'engine';
+    const handed = Object.values(HANDOVER_STEPS).some(mark => marks[mark] !== undefined);
+    // Either sentence comes before the real answer, often with seconds of silence in between.
+    const opening = engine ? handed : marks.voice_call_opening_enqueued !== undefined;
+    row.path = !engine ? 'ordinary' : handed ? 'handed over' : 'engine';
     row.left = engine ? null : Object.keys(marks).find(mark => STEPPED_ASIDE.test(mark)) ?? null;
     row.marks = Object.fromEntries(Object.entries(marks).map(([mark, at]) => [mark, Math.round(at - end)]));
     row.answerMs = row.firstSoundMs === null ? null
@@ -170,7 +172,7 @@ class Call {
   }
 }
 
-/** An answer without its button, and without the sentence that only repeats the question. */
+/** An answer without its button, and without the sentence before it that only repeats the question or hands it over. */
 function realAnswer(text: string, opening: boolean): string {
   const lines = text.split('\n').map(line => line.trim()).filter(line => line && !/^Say it again$/i.test(line));
   return lines.slice(opening ? 1 : 0).join('\n');
