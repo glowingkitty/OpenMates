@@ -374,6 +374,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
     };
 
     type MessageInputFieldRef = {
+        insertUploadedFileReference: (file: UploadedFileSearchResult) => void;
         beginQueuedEdit: (message: ChatMessageModel) => Promise<void>;
         sendPublicQuestion: (question: string, article: WikipediaArticleIdentity, targetChatId: string | null) => Promise<boolean>;
         setDraftContent: (chatId: string | null, content: Content | null, version: number, isRemote: boolean) => void;
@@ -2819,7 +2820,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
     function handleSetRetryMessage(event: Event) {
         const detail = (event as CustomEvent<{ text: string }>).detail;
         if (detail?.text && messageInputFieldRef) {
-            console.debug('[ActiveChat] Setting retry message from dislike button:', detail.text);
+            console.debug('[ActiveChat] Setting retry message from dislike button, characters:', detail.text?.length);
             messageInputFieldRef.setSuggestionText(detail.text);
             messageInputFieldRef.focus();
         }
@@ -5554,7 +5555,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
 
      // Start-screen suggestions above the composer: only while the start row itself is shown
      // (not in the guest "all examples" view, nor while keyboard or call hide the welcome).
-     let startScreenSuggestionsVisible = $derived(
+     let startScreenSuggestionsVisible = $derived.by(() =>
         showWelcome && startRowEntries.length > 0 && !hideWelcomeContent &&
         !(guestAllExamplesVisible && !$authStore.isAuthenticated)
      );
@@ -5623,7 +5624,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
             console.error('[ActiveChat] Could not park dismissed unsent draft:', error);
         }
      }
-     let firstTurnSourceReason = $derived(classifyFirstTurnComposerContext({
+     let firstTurnSourceReason = $derived.by(() => classifyFirstTurnComposerContext({
          chat: currentChat,
          temporaryChatId,
          draftChatId: $draftEditorUIState.currentChatId,
@@ -5856,7 +5857,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
     );
     // While a call transcript fills the composer, it is the only visible content:
     // no New chat button beside it and no Cancel pill below it.
-    let callTranscriptComposerActive = $derived(
+    let callTranscriptComposerActive = $derived.by(() =>
         !!callState.liveTranscript &&
         (callState.status === 'live' || callState.status === 'connecting')
     );
@@ -6173,9 +6174,9 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
     );
     let ActiveGuestInputIcon = $derived.by(() => getLucideIcon(guestInputLinkIndex === 0 ? 'lock-keyhole' : 'blocks'));
     let activeGuestAllExamplesLinkKey = $derived(
-        activeGuestSurface === 'projects'
+        (activeGuestSurface as string) === 'projects'
             ? 'chat.welcome.show_all_projects'
-            : activeGuestSurface === 'workflows'
+            : (activeGuestSurface as string) === 'workflows'
                 ? 'chat.welcome.show_all_workflows'
                 : 'chat.welcome.show_all_chats'
     );
@@ -7450,7 +7451,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         }
 
         if (isNewChat && !isDraftForUnsentNewChat) {
-            console.debug("[ActiveChat] New chat created from draft, dispatching chatSelected:", chat);
+            console.debug("[ActiveChat] New chat created from draft, dispatching chatSelected:", chat?.chat_id);
             dispatch('chatSelected', { chat }); // Dispatch to parent (e.g. a component that embeds ActiveChat and Chats)
                                                 // This might need to be a window event if Chats.svelte is not a direct parent
                                                 // For now, let's assume a parent might handle this or we adjust Chats.svelte to listen to window.
@@ -7536,7 +7537,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         // Edit mode: truncate currentMessages to remove messages from the edit point
         if (isEditSend && editCreatedAt !== undefined && currentChat?.chat_id) {
             currentMessages = currentMessages.filter(
-                m => (m.original_message?.created_at ?? m.created_at ?? 0) < editCreatedAt
+                m => ((m as { original_message?: { created_at?: number } }).original_message?.created_at ?? m.created_at ?? 0) < editCreatedAt
             );
             console.debug('[ActiveChat] Edit mode: truncated messages before edit point, remaining:', currentMessages.length);
         }
@@ -7569,7 +7570,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         // This must also run when we're currently in welcome/new-chat state (currentChat is null),
         // even if sendHandlers didn't include `newChat` (e.g., when a draft chat shell existed in DB).
         if (newChat || !currentChat?.chat_id) {
-            console.info("[ActiveChat] handleSendMessage: New chat detected, setting currentChat and initializing messages.", newChat);
+            console.info("[ActiveChat] handleSendMessage: New chat detected, setting currentChat and initializing messages.", newChat?.chat_id);
             
             // CRITICAL: Close any open fullscreen views when creating a new chat
             // This ensures fullscreen views don't persist when a new chat is created
@@ -9094,7 +9095,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
                             || metadataTurnKey !== getChatMetadataTurnKey(incomingChatId)) return;
                         if (decryptedSummary) {
                             activeChatDecryptedSummary = decryptedSummary;
-                            console.debug('[ActiveChat] Chat header summary updated:', decryptedSummary.substring(0, 60) + '...');
+                            console.debug('[ActiveChat] Chat header summary updated, characters:', decryptedSummary.length);
                         }
                     }
                     // OPE-265: Decrypt updated title if post-processing detected conversation drift
@@ -9360,7 +9361,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
             ? message.message_id
             : message?.user_message_id;
         if (
-            (status === 'failed' || status === 'cancelled' || status === 'waiting_for_user')
+            (status === 'failed' || (status as string) === 'cancelled' || status === 'waiting_for_user')
             && relatedUserMessageId === processingFeedbackTurn?.userMessageId
         ) {
             clearProcessingFeedback(chatId, relatedUserMessageId, true);
@@ -9857,7 +9858,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         const generation = ++loadChatGeneration;
         warmComposerChatId = chatId;
         // The previous chat's ownership result must not briefly enable B's editor.
-        chatOwnershipResolved = !!selected.chat.user_id && selected.chat.user_id === $userProfile.user_id;
+        chatOwnershipResolved = !!(selected.chat as Chat).user_id && (selected.chat as Chat).user_id === $userProfile.user_id;
         if (currentChat?.chat_id) clearProcessingFeedback(currentChat.chat_id);
         clearProcessingPhase();
         resetChatHeaderState();
@@ -13619,7 +13620,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
             if (currentChat?.chat_id !== readyChatId) return;
 
             // OPE-314: Re-decrypt pending messages
-            if (currentMessages.some((m: Record<string, unknown>) => m._decryptionPending)) {
+            if (currentMessages.some(m => (m as { _decryptionPending?: unknown })._decryptionPending)) {
                 console.info(`[ActiveChat] Key ready for chat ${readyChatId}, re-decrypting pending messages`);
                 try {
                     const messageWindow = await chatDB.getMessageWindowForChat(readyChatId, { direction: 'latest' });
@@ -14928,12 +14929,12 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
                     onTranscriptChange={handleRecordingTranscriptChange}
                     onAttrsChange={(embedId, changedAttrs) => {
                         handleRecordingAttrsChange(embedId, changedAttrs);
-                        if (changedAttrs.transcript !== undefined) recordingFullscreenData.transcript = changedAttrs.transcript;
-                        if (changedAttrs.title !== undefined) recordingFullscreenData.title = changedAttrs.title;
-                        if (changedAttrs.transcriptOriginal !== undefined) recordingFullscreenData.transcriptOriginal = changedAttrs.transcriptOriginal;
-                        if (changedAttrs.transcriptCorrected !== undefined) recordingFullscreenData.transcriptCorrected = changedAttrs.transcriptCorrected;
-                        if (changedAttrs.useCorrected !== undefined) recordingFullscreenData.useCorrected = changedAttrs.useCorrected;
-                        if (changedAttrs.correctionModel !== undefined) recordingFullscreenData.correctionModel = changedAttrs.correctionModel;
+                        if (changedAttrs.transcript !== undefined) recordingFullscreenData.transcript = changedAttrs.transcript as string;
+                        if (changedAttrs.title !== undefined) recordingFullscreenData.title = changedAttrs.title as string;
+                        if (changedAttrs.transcriptOriginal !== undefined) recordingFullscreenData.transcriptOriginal = changedAttrs.transcriptOriginal as string;
+                        if (changedAttrs.transcriptCorrected !== undefined) recordingFullscreenData.transcriptCorrected = changedAttrs.transcriptCorrected as string;
+                        if (changedAttrs.useCorrected !== undefined) recordingFullscreenData.useCorrected = changedAttrs.useCorrected as boolean;
+                        if (changedAttrs.correctionModel !== undefined) recordingFullscreenData.correctionModel = changedAttrs.correctionModel as string;
                     }}
                     onClose={handleCloseRecordingFullscreen}
                 />
@@ -15000,7 +15001,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
                         data={{
                             decodedContent: registryContent,
                             attrs: fullscreenData.attrs,
-                            embedData: fullscreenData.embedData,
+                            embedData: fullscreenData.embedData as unknown as Record<string, unknown>,
                             focusChildEmbedId: fullscreenData.focusChildEmbedId,
                             restoreFromPip: fullscreenData.restoreFromPip,
                             highlightQuoteText: fullscreenData.highlightQuoteText,
