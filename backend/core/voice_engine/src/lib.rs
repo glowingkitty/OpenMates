@@ -12,6 +12,7 @@ mod decision;
 mod history;
 mod host;
 mod marker;
+mod picture;
 mod prompt;
 mod protocol;
 mod provider;

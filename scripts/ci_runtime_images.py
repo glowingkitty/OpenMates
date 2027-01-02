@@ -41,6 +41,10 @@ RUNTIME_INPUTS = {
         "backend/core/voice_engine/Cargo.toml",
         "backend/core/voice_engine/Cargo.lock",
         "backend/core/voice_engine/src/**/*",
+        "packages/openmates-answer-picture/Cargo.toml",
+        "packages/openmates-answer-picture/src/**/*",
+        "shared/config/answer_picture.schema.json",
+        "shared/config/answer_picture_run.json",
     ),
     "cms": (
         "backend/core/directus/Dockerfile",

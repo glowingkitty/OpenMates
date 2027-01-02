@@ -124,6 +124,22 @@ async def answer_timeline_card(*, manager: Any, directus: Any, secrets_manager: 
         **answer, "request_id": request.get("request_id"), "chat_id": request.get("chat_id")}}, user_id, device)
 
 
+async def written_picture(user_id: str, **answer: Any) -> bool:
+    """Whether the account gets pictures. With `answer_id` and `picture`, the one a spoken answer's model wrote
+    waits in the service until the device asks for it. Without an answer the service makes the picture itself."""
+    address, token = (os.getenv(f"OPENMATES_TIMELINE_SERVICE_{name}") for name in ("URL", "TOKEN"))
+    if not address or not token:
+        return False
+    try:
+        async with httpx.AsyncClient(base_url=address, headers={"Authorization": f"Bearer {token}"},
+                                     timeout=1.0, trust_env=False) as service:
+            reply = await service.post("/internal/v1/cards/written", json={"account_id": user_id, **answer})
+            return reply.raise_for_status().json()["wanted"] is True
+    except (httpx.HTTPError, ValueError, KeyError) as error:
+        logger.warning("Timeline picture not handed over: %s", type(error).__name__)
+        return False
+
+
 async def _timeline_card(service: httpx.AsyncClient, directus: Any, secrets_manager: Any, user_id: str,
                          request: dict[str, Any], privacy_checked: bool, is_live: Callable[[], bool]) -> dict[str, Any]:
     chat_id, owner = str(request.get("chat_id")), hashlib.sha256(user_id.encode()).hexdigest()

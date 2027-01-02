@@ -39,6 +39,8 @@ pub(crate) struct Prompt {
     stable: String,
     identity: String,
     parts: PromptParts,
+    /// Estimated tokens of the picture's instruction; zero without one.
+    pub(crate) picture_tokens: u64,
 }
 
 fn joined(parts: &[&str]) -> String {
@@ -67,6 +69,11 @@ impl Prompt {
              Wikipedia titles unless the user's UI language is English.",
             parts.wikipedia
         );
+        let picture = if parts.pictures {
+            openmates_answer_picture::instruction_in_answer()
+        } else {
+            String::new()
+        };
         let stable = joined(&[
             required("base_ethics_instruction")?,
             required("base_privacy_instruction")?,
@@ -92,6 +99,7 @@ impl Prompt {
                 &parts.no_suggestions
             },
             &parts.questions,
+            &picture,
         ]);
         // The provider module fills in the model that really answers.
         let identity = required("creator_and_used_model_instruction")?
@@ -101,6 +109,7 @@ impl Prompt {
             stable,
             identity,
             parts,
+            picture_tokens: picture.len() as u64 / 4,
         })
     }
 

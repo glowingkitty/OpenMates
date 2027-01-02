@@ -23,6 +23,8 @@ const FINAL_ATTEMPTS: u32 = 3;
 #[derive(Clone, Default)]
 pub(crate) struct Progress {
     pub(crate) text: String,
+    /// `text` is whole. The model may still write the data of the picture.
+    pub(crate) complete: bool,
     pub(crate) end: Option<End>,
 }
 
@@ -33,11 +35,18 @@ pub(crate) enum End {
         model: String,
         usage: Value,
         suggestion: Option<String>,
+        /// Data of the picture, not checked yet.
+        picture: Option<Value>,
     },
     /// The text only says what is being started; the worker gives the answer.
     Handed,
     /// The worker continues with the ordinary answer.
     Broken,
+}
+
+/// Ends the paragraph, so the voice does not wait for more of the sentence.
+fn paragraph(text: &str) -> String {
+    format!("{text}\n\n")
 }
 
 /// One approved answer.
@@ -118,9 +127,14 @@ impl Speech {
         // Everything up to `approved` passed the check; `written` is in the worker's copy.
         let (mut approved, mut written) = (first.len(), first.len());
         let mut write_at = Instant::now() + SNAPSHOT;
+        let mut closed = false;
         let last = loop {
             let now = self.progress.borrow_and_update().clone();
-            let ended = matches!(now.end, Some(End::Done { .. } | End::Handed));
+            let ended = match now.end {
+                Some(End::Done { .. } | End::Handed) => true,
+                Some(End::Broken) => false,
+                None => now.complete,
+            };
             let next = if ended {
                 Some(now.text.len()).filter(|end| *end > approved)
             } else if now.end.is_some() {
@@ -135,6 +149,7 @@ impl Speech {
                     break Progress {
                         text: now.text[..approved].to_owned(),
                         end: Some(End::Broken),
+                        ..now
                     };
                 }
                 approved = next;
@@ -145,11 +160,21 @@ impl Speech {
             }
             match now.end {
                 Some(End::Done { .. }) if audible => {
-                    self.speak(&now.text, true).await;
+                    let text = if closed {
+                        paragraph(&now.text)
+                    } else {
+                        now.text.clone()
+                    };
+                    self.speak(&text, true).await;
+                }
+                // The voice says the last words now and never waits for the picture.
+                None if now.complete && !closed => {
+                    closed = true;
+                    audible = audible && self.speak(&paragraph(&now.text), false).await;
                 }
                 Some(End::Handed) if audible => {
                     // The worker's answer follows as a paragraph of its own.
-                    self.speak(&format!("{}\n\n", now.text), false).await;
+                    self.speak(&paragraph(&now.text), false).await;
                 }
                 _ => {}
             }
@@ -181,18 +206,43 @@ impl Speech {
             };
             if gone {
                 let text = now.text[..approved].to_owned();
-                break Progress { text, end: None };
+                break Progress {
+                    text,
+                    end: None,
+                    ..now
+                };
             }
         };
         self.complete(last).await;
     }
 
+    /// Hand the picture's data over before the final copy, which makes the device ask for it. What it shows
+    /// passes the same check as the answer. Without it the picture is made in a call of its own.
+    async fn hand_picture(&self, text: &str, data: &Value) {
+        if self.safe(&format!("{text}\n\n{data}")).await
+            && self
+                .host
+                .allows("picture", &self.turn, json!({"data": data}))
+                .await
+        {
+            self.host.mark(&self.turn, "voice_direct_picture_written");
+        }
+    }
+
     async fn complete(&self, last: Progress) {
+        if let Some(End::Done {
+            picture: Some(data),
+            ..
+        }) = &last.end
+        {
+            self.hand_picture(&last.text, data).await;
+        }
         let (state, model, usage, suggestion) = match &last.end {
             Some(End::Done {
                 model,
                 usage,
                 suggestion,
+                ..
             }) => ("done", model.as_str(), usage, suggestion.as_deref()),
             Some(End::Handed) => ("handed", self.model.as_str(), &Value::Null, None),
             Some(End::Broken) | None => ("aborted", self.model.as_str(), &Value::Null, None),

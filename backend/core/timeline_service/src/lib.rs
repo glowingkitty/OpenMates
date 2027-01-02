@@ -11,3 +11,4 @@ pub mod model;
 pub mod money;
 pub mod pace;
 pub mod request;
+pub mod written;

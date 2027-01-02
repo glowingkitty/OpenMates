@@ -17,6 +17,7 @@ use openmates_timeline_service::{
     model::Model,
     money::Money,
     pace::Pace,
+    written::WrittenPictures,
 };
 use serde_json::{Value, json};
 use zeroize::Zeroizing;
@@ -133,6 +134,7 @@ async fn start_for(booking: String, seen: Seen, accounts: &str, older: &str) -> 
         },
         max_output_tokens: 2_500,
         open: OpenCalls::default(),
+        written: WrittenPictures::default(),
         credit_ended: false.into(),
     };
     let app = cards::router(Arc::new(cards), &Zeroizing::new(TOKEN.into()));
@@ -247,7 +249,7 @@ async fn a_request_is_handed_out_only_after_both_bookings() {
 #[tokio::test]
 async fn only_the_holder_of_the_token_gets_in() {
     let running = start(World::default(), ACCOUNT).await;
-    for step in ["begin", "finish"] {
+    for step in ["begin", "finish", "written"] {
         let address = format!("{}/internal/v1/cards/{step}", running.address);
         let call = || {
             reqwest::Client::new()
@@ -599,4 +601,86 @@ async fn too_many_requests_stop_before_the_booking() {
         .begin(&changed("/account_id", json!(OTHER_ACCOUNT)))
         .await;
     assert!(other.get("request").is_some());
+}
+
+/// The wire file's question, asked about its answer.
+fn about_the_answer() -> Value {
+    let mut question = wire("question");
+    question["request"]["answer_id"] = json!(ANSWER);
+    question
+}
+
+// contract-test: direct surface=rest_api assertions=timeline-older-chats.answer.written-with-the-answer,timeline-older-chats.money.limits-first
+#[tokio::test]
+async fn a_picture_that_came_with_the_answer_costs_no_call() {
+    let running = start(World::default(), ACCOUNT).await;
+    let kept = running.post("written", &wire("written")).await;
+    assert_eq!(
+        kept.json::<Value>().await.expect("json"),
+        json!({"wanted": true})
+    );
+    // The same for another device of the person.
+    for _ in 0..2 {
+        let begun = running.begin(&about_the_answer()).await;
+        let answer = &begun["answer"];
+        assert_eq!(answer["status"], "ready");
+        assert_eq!(answer["title"], "Capital of Australia");
+        assert_eq!(answer["picture"]["answer"], "Canberra");
+        assert_eq!(answer["picture"]["lang"], "en");
+    }
+    assert!(running.paths().is_empty(), "nothing is booked");
+}
+
+// contract-test: direct surface=rest_api assertions=timeline-older-chats.answer.written-with-the-answer,timeline-older-chats.privacy.same-check,timeline-older-chats.access.own-session
+#[tokio::test]
+async fn a_written_picture_passes_every_check_or_the_call_is_made() {
+    for (field, value) in [
+        // A number that the chat does not state.
+        (
+            "picture",
+            json!({"template": "fact", "about": "Canberra", "answer": "Founded 1913"}),
+        ),
+        ("picture", json!("nonsense")),
+        ("answer_id", json!(CHAT)),
+    ] {
+        let running = start(World::default(), ACCOUNT).await;
+        let mut written = wire("written");
+        written[field] = value;
+        running.post("written", &written).await;
+        let begun = running.begin(&about_the_answer()).await;
+        assert!(begun.get("call_id").is_some(), "{field}: {begun}");
+    }
+
+    let running = start(World::default(), ACCOUNT).await;
+    running.post("written", &wire("written")).await;
+    let mut shared = about_the_answer();
+    shared["chat"]["is_shared"] = json!(true);
+    running.refuses(&shared, "skipped", "not_allowed").await;
+    let mut unchecked = about_the_answer();
+    unchecked["privacy_checked"] = json!(false);
+    running
+        .refuses(&unchecked, "skipped", "privacy_check")
+        .await;
+}
+
+// contract-test: direct surface=rest_api assertions=timeline-older-chats.answer.written-with-the-answer,timeline-older-chats.access.own-session
+#[tokio::test]
+async fn a_written_picture_belongs_to_its_account() {
+    let both = format!("{ACCOUNT},{OTHER_ACCOUNT}");
+    let running = start(World::default(), &both).await;
+    let mut foreign = wire("written");
+    foreign["account_id"] = json!(OTHER_ACCOUNT);
+    running.post("written", &foreign).await;
+    let begun = running.begin(&about_the_answer()).await;
+    assert!(begun.get("call_id").is_some());
+
+    // An account without pictures is told so, and nothing is kept for it.
+    let off = start(World::default(), OTHER_ACCOUNT).await;
+    for body in [wire("written"), json!({"account_id": ACCOUNT})] {
+        let reply = off.post("written", &body).await;
+        assert_eq!(
+            reply.json::<Value>().await.expect("json"),
+            json!({"wanted": false})
+        );
+    }
 }

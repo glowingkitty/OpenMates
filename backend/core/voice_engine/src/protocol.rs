@@ -105,6 +105,33 @@ pub(crate) struct Usage {
     pub(crate) request_id: Option<String>,
 }
 
+impl Usage {
+    /// What the person pays for: without the picture, which the service pays like every other one.
+    ///
+    /// The provider gives one count for everything, so both shares are estimated, and rather too high:
+    /// `instruction` tokens of the request, and of the answer everything but `spoken` of its `written` bytes.
+    pub(crate) fn without_picture(
+        mut self,
+        instruction: u64,
+        (spoken, written): (usize, usize),
+        cached_is_part_of_input: bool,
+    ) -> Self {
+        let cached = [&mut self.cache_write, &mut self.cache_read]
+            .into_iter()
+            .find(|tokens| **tokens >= instruction);
+        if cached.is_none() || cached_is_part_of_input {
+            self.input = self.input.saturating_sub(instruction);
+        }
+        if let Some(tokens) = cached {
+            *tokens -= instruction;
+        }
+        if spoken < written {
+            self.output = self.output * spoken as u64 / written as u64;
+        }
+        self
+    }
+}
+
 /// Event of the model session.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) enum Event {

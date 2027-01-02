@@ -76,6 +76,15 @@ async fn model_server() -> (String, Asked) {
                 } else if words.contains("news") {
                     let parts = ["[[HAND", "OFF]] I am looking", " it up now. And", " more"];
                     parts.map(str::to_owned).to_vec()
+                } else if words.contains("picture") {
+                    let parts = [
+                        "Keep it moist. ",
+                        "Enjoy.\n<<suggested_followup_message>>How often?",
+                        "<</suggested_followup_message>>\n```answer_",
+                        "picture\n{\"template\":\"fact\",",
+                        "\"answer\":\"Moist\"}\n```",
+                    ];
+                    parts.map(str::to_owned).to_vec()
                 } else if words.contains("slowly") {
                     sleep(Duration::from_secs(3)).await;
                     vec!["Too late.".to_owned()]
@@ -156,6 +165,7 @@ async fn start_with(models: &[&str]) -> Call {
             ("track", json!(true)),
             ("record", json!(true)),
             ("speak", json!(true)),
+            ("picture", json!(true)),
         ]),
         slow: None,
         calls: Vec::new(),
@@ -720,4 +730,41 @@ async fn a_history_slower_than_the_decision_is_awaited() {
     assert!(call.verdict().await);
     let order: Vec<&str> = call.calls.iter().map(|call| call.0.as_str()).collect();
     assert_eq!(order[..3], ["history", "decide", "message_ids"]);
+}
+
+/// The model writes the picture last: the voice has all words before, and the device can ask for the
+/// picture as soon as the final copy is there.
+#[tokio::test]
+async fn the_picture_follows_the_last_words_and_is_never_spoken_or_shown() {
+    let words = "How do I water mint in a picture";
+    let mut call = start().await;
+    call.say(TURN, words).await;
+    call.admit(TURN, admission(words)).await;
+    let last = call.serve(is_final).await.expect("a final copy");
+    assert_eq!(last["args"]["answer"]["state"], "done");
+    assert_eq!(last["args"]["answer"]["suggestion"], "How often?");
+    assert_eq!(last["args"]["text"], "Keep it moist. Enjoy.\n");
+    assert_eq!(
+        *call.called("picture")[0],
+        json!({"data": {"template": "fact", "answer": "Moist"}})
+    );
+    let place = |name: &str, words: &str| {
+        call.calls
+            .iter()
+            .position(|call| call.0 == name && call.2.to_string().contains(words))
+            .expect("it was called")
+    };
+    let all_spoken = place("speak", "Enjoy.");
+    assert!(
+        all_spoken < place("safe", "Moist\\\""),
+        "the voice does not wait"
+    );
+    assert!(place("safe", "Moist\\\"") < place("picture", "Moist"));
+    for name in ["speak", "record"] {
+        assert!(
+            call.called(name)
+                .iter()
+                .all(|args| !args.to_string().contains("template"))
+        );
+    }
 }

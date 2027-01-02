@@ -32,6 +32,7 @@ from backend.apps.audio.assistant_speech.realtime_turn import (
 )
 from backend.apps.audio.assistant_speech.voice_profiles import resolve_assistant_voice_profile
 from backend.core.api.app.services.ai_cached_history import load_cached_ai_history
+from backend.core.api.app.services.chat_timeline import written_picture
 from backend.core.api.app.services.sub_chat_orchestration_service import SubChatOrchestrationProtocolError
 from backend.shared.python_utils.chat_orchestration_spawns import OrchestrationError
 from backend.shared.python_utils.learning_mode import build_learning_mode_context, is_learning_mode_enabled
@@ -167,10 +168,11 @@ class WarmCallSpeech:
         if (is_learning_mode_enabled(build_learning_mode_context(user))
                 or is_payment_enabled() and (self._funding is None or await asyncio.shield(self._funding) is None)):
             return
-        setup = await call_engine_setup(
+        setup, pictures = await asyncio.gather(call_engine_setup(
             chat_id=self.identity.chat_id, category=self._initial_mate_category, language=self._language,
             preferences={**user, **restrictions}, cache=self._cache, secrets=self._secrets, config=config,
-        )
+        ), written_picture(self.identity.user_id))
+        setup["prompt"]["pictures"] = pictures
         await mark_engine_call(self._cache, self.identity.call_id)
         self._engine = await asyncio.create_subprocess_exec(
             program, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
@@ -381,6 +383,10 @@ class WarmCallSpeech:
                 return False
             self._settle(turn_id, True)
             return True
+
+    async def _engine_picture(self, turn_id: str, *, data: dict[str, Any]) -> bool:
+        """Keep the picture that the answer's own model wrote until the device asks for it."""
+        return await written_picture(self.identity.user_id, answer_id=call_speech_task_id(turn_id), picture=data)
 
     async def _engine_speak(self, turn_id: str, *, text: str, done: bool) -> bool:
         await self._engine_speech[turn_id][1].enqueue_call_opening(text, is_final=done)

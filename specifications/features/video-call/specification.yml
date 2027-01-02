@@ -528,6 +528,15 @@ assertions:
     each write checks the current call scope before it can send. Closing the writer rejects pending writes.
   depends_on:
   - examples.startup_audio
+- id: video-call.chat.answer-picture
+  type: behavior
+  must: When the account gets pictures, the call model writes the data of its answer's picture after the last spoken word.
+    The voice says the last words as soon as the answer's own text is complete and never waits for the picture. The data is
+    never spoken, shown or saved as text, also when it breaks off. What it shows passes the safety check together with the
+    answer before it is handed over, and it is handed over before the final copy of the answer. A sentence that only hands
+    the question over has no picture. Without the data, the picture is made as for any other answer.
+  depends_on:
+  - examples.audible_feedback
 - id: video-call.chat.activity-status
   type: behavior
   must: Call-strip audio bars reflect real microphone capture or currently playing assistant audio, rather than decorative

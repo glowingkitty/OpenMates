@@ -50,3 +50,16 @@ fn follows_the_account_settings_and_refuses_gaps() {
     let missing = parts(|value| value["base"]["base_ethics_instruction"] = json!(""));
     assert!(Prompt::new(missing).is_none());
 }
+
+#[test]
+fn asks_for_a_picture_only_where_one_is_shown() {
+    let plain = Prompt::new(parts(|_| {})).expect("complete instructions");
+    let drawn = Prompt::new(parts(|value| value["pictures"] = json!(true)));
+    let stable = |prompt: &Prompt| {
+        let context = prompt.context("cooking", "en", None);
+        context.expect("a known Mate").stable
+    };
+    assert!(!stable(&plain).contains("```answer_picture"));
+    let drawn = stable(&drawn.expect("complete instructions"));
+    assert!(drawn.contains("```answer_picture") && drawn.starts_with("Ethics"));
+}

@@ -10654,7 +10654,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 66
+  assertions: 67
   surfaces:
     web:
       status: failing
@@ -10664,8 +10664,8 @@ features:
         passing: 35
         failing: 7
         not_run: 21
-        missing: 10
-        counted: 73
+        missing: 11
+        counted: 74
       failing_tests:
       - frontend/apps/web_app/tests/components/voice-call-audio-gate.spec.ts › starts during a cold model load, gates actual
         silence, resumes short speech and releases native resources
@@ -10740,8 +10740,8 @@ features:
         passing: 33
         failing: 0
         not_run: 0
-        missing: 26
-        counted: 59
+        missing: 27
+        counted: 60
       key_tests:
       - apple/OpenMatesUITests/NativeVoiceCallControlsUITests.swift
       e2e_tests:
@@ -10815,9 +10815,9 @@ features:
       assertions:
         passing: 17
         failing: 0
-        not_run: 11
+        not_run: 12
         missing: 0
-        counted: 28
+        counted: 29
       key_tests:
       - backend/tests/test_voice_call_protocol.py
       - backend/tests/test_voice_call_admission.py
@@ -16641,7 +16641,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 12
+  assertions: 13
   surfaces:
     web:
       status: partial
@@ -16651,8 +16651,8 @@ features:
         passing: 1
         failing: 0
         not_run: 1
-        missing: 10
-        counted: 12
+        missing: 11
+        counted: 13
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/timeline-service-container.spec.ts
@@ -16712,9 +16712,9 @@ features:
       assertions:
         passing: 0
         failing: 0
-        not_run: 10
+        not_run: 11
         missing: 2
-        counted: 12
+        counted: 13
       key_tests: []
       e2e_tests:
       - frontend/apps/web_app/tests/timeline-service-container.spec.ts

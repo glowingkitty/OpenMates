@@ -9,6 +9,7 @@ publish = false
 resolver = "3"
 
 [dependencies]
+openmates-answer-picture = { path = "../../../packages/openmates-answer-picture" }
 reqwest = { version = "0.12", default-features = false, features = ["http2", "json", "rustls-tls-webpki-roots", "stream"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = "1.0"

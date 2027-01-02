@@ -31,7 +31,10 @@ def test_runtime_keys_change_only_for_declared_compatibility_inputs(tmp_path):
     assert second != first
     # The voice engine is compiled into the image, so its source decides which image fits.
     write(tmp_path, "backend/core/voice_engine/src/wire.rs", "pub struct Mark;")
-    assert runtime.runtime_key(tmp_path, "api") != second
+    third = runtime.runtime_key(tmp_path, "api")
+    assert third != second
+    write(tmp_path, "packages/openmates-answer-picture/src/lib.rs", "pub struct Card;")
+    assert runtime.runtime_key(tmp_path, "api") != third
 
 
 def test_cms_runtime_key_includes_every_extension(tmp_path):

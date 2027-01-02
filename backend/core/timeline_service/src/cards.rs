@@ -35,6 +35,7 @@ use crate::{
     money::{Admission, Entry, Money, Outcome, RESERVED_FOR_MINUTES},
     pace::Pace,
     request::{CardRequest, Chat, Question, is_uuid},
+    written::{Written, WrittenPictures},
 };
 
 const MAX_BODY_BYTES: usize = 256 * 1024;
@@ -51,6 +52,8 @@ pub struct Cards {
     pub model: Model,
     pub max_output_tokens: u32,
     pub open: OpenCalls,
+    /// Pictures that came with a spoken answer.
+    pub written: WrittenPictures,
     /// Set when the provider says that its credit is used up. Only a new start of the service clears it.
     pub credit_ended: AtomicBool,
 }
@@ -116,6 +119,7 @@ pub fn router(cards: Arc<Cards>, token: &Zeroizing<String>) -> Router {
     Router::new()
         .route("/internal/v1/cards/begin", post(begin))
         .route("/internal/v1/cards/finish", post(finish))
+        .route("/internal/v1/cards/written", post(written))
         .layer(DefaultBodyLimit::max(MAX_BODY_BYTES))
         .layer(middleware::from_fn(
             move |request: Request, next: Next| async move {
@@ -145,6 +149,13 @@ async fn finish(State(cards): State<Arc<Cards>>, body: Bytes) -> Response {
     match cards.finish(finished).await {
         Some(answer) => Json(json!({"answer": answer})).into_response(),
         None => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
+async fn written(State(cards): State<Arc<Cards>>, body: Bytes) -> Response {
+    match serde_json::from_slice(&body) {
+        Ok(written) => Json(json!({"wanted": cards.keep_written(written)})).into_response(),
+        Err(_) => StatusCode::BAD_REQUEST.into_response(),
     }
 }
 
@@ -212,6 +223,13 @@ impl Cards {
         if !without_text && !question.privacy_checked {
             return no("skipped", "privacy_check");
         }
+        // Nothing is booked for it: the answer's own model wrote it. Refused data falls through to the call.
+        if let Some(answer) = &request.answer_id
+            && let Some(data) = self.written.of(&question.account_id, answer)
+            && let Some((title, picture)) = usable(&data, &request)
+        {
+            return json!({"answer": {"status": "ready", "title": title, "picture": picture}});
+        }
         let (kind, id, chat_of_answer) = match request.answer_id {
             Some(answer) => ("new_answer", answer, Some(request.chat_id)),
             None => ("older_chat", request.chat_id, None),
@@ -270,6 +288,18 @@ impl Cards {
         not_sent
     }
 
+    /// Whether the account gets pictures; a picture that came along is kept for its device.
+    pub fn keep_written(&self, written: Written) -> bool {
+        let wanted = self.accounts.contains(&written.account_id);
+        if wanted
+            && let (Some(answer), Some(picture)) = (written.answer_id, written.picture)
+            && is_uuid(&answer)
+        {
+            self.written.keep(written.account_id, answer, picture);
+        }
+        wanted
+    }
+
     /// The answer for the device, or `None` when this request was never handed out or is over.
     pub async fn finish(&self, finished: Finished) -> Option<Value> {
         let call = self.open.take(finished.call_id)?;
@@ -325,6 +355,29 @@ impl Cards {
             eprintln!("timeline cards: a booking could not be settled");
         }
         settled
+    }
+}
+
+/// A picture that came with the answer, after the same check as one from the separate call. Its title is its
+/// topic, or its big words: the model of the answer gives no other one, and a device needs none here.
+fn usable(data: &Value, request: &CardRequest) -> Option<(String, Value)> {
+    let known: Vec<&str> = request
+        .messages
+        .iter()
+        .map(|m| m.content.as_str())
+        .collect();
+    match openmates_answer_picture::picture(data, &request.language, &known.join("\n")) {
+        Ok(picture) => {
+            let title = ["about", "title", "answer", "value"]
+                .iter()
+                .find_map(|name| picture[name].as_str())?
+                .to_owned();
+            Some((title, picture))
+        }
+        Err(reason) => {
+            eprintln!("timeline cards: written picture not usable: {reason:?}");
+            None
+        }
     }
 }
 

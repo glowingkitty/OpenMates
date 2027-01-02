@@ -14,6 +14,7 @@ import {
   acceptVoiceNotice, answerCharges, conversationShows, ENGINE_STEPS, HANDOVER_STEPS, hangUp, mainAnswerMs, openStartPage, ORDINARY_STEPS,
   SPOKEN_QUESTIONS, startSpokenCall, STEPPED_ASIDE, storedOnce,
 } from './helpers/spoken-questions';
+import { wantPictures } from './helpers/written-pictures';
 
 const { test, expect } = require('./helpers/cookie-audit');
 const {
@@ -639,6 +640,7 @@ async function tenSpokenQuestions({ page: first }: { page: Page }, testInfo: Tes
   phase('runtime_verified');
   const browser = first.context().browser();
   if (!browser) throw new Error('The ten questions need their own browser contexts');
+  if (ENGINE_CASES.has(CASE_TITLE)) wantPictures(ROOT);
   const videos: string[] = [];
   const quality = QUALITY_VOICE_CASES.has(CASE_TITLE) ? loadQualityQuestions() : null;
   const items = quality ?? SPOKEN_QUESTIONS.map((question, index) => ({ ...question, clip: path.join(ROOT,
@@ -648,6 +650,8 @@ async function tenSpokenQuestions({ page: first }: { page: Page }, testInfo: Tes
   let sample: ReturnType<typeof qualifiedVoiceTiming> = null;
   let measured = 0;
   let byEngine = 0;
+  let answeredByEngine = 0;
+  let pictures = 0;
   let saved = 0;
   let charged = 0;
   for (const [tag, viewport, mobile] of ([['l', { width: 1280, height: 800 }, false], ['p', { width: 390, height: 844 }, true]] as const).slice(0, quality ? 1 : 2)) {
@@ -713,6 +717,12 @@ async function tenSpokenQuestions({ page: first }: { page: Page }, testInfo: Tes
         if (engine) byEngine += 1;
         for (const [step, mark] of Object.entries(engine ? ENGINE_STEPS : ORDINARY_STEPS)) record(name + step, after(mark));
         const handed = Object.entries(HANDOVER_STEPS).filter(([, mark]) => marks[mark] !== undefined);
+        if (engine && !handed.length) {
+          answeredByEngine += 1;
+          if (marks.voice_direct_picture_written !== undefined) pictures += 1;
+          record(name + 'picture', after('voice_direct_picture_written'));
+          if (written?.answer.includes('answer_picture')) throw new Error('The data of a picture was shown');
+        }
         // Only the quality case has room in its receipt for the handover times.
         if (quality && engine) for (const [step, mark] of handed) record(name + step, after(mark));
         if (!engine) {
@@ -752,6 +762,7 @@ async function tenSpokenQuestions({ page: first }: { page: Page }, testInfo: Tes
   if (!sample || measured < (quality ? 1 : 10)) throw new Error('Fewer than ten spoken answers were measured');
   // Without this, a missing engine would pass as a measurement of the ordinary path.
   if (ENGINE_CASES.has(CASE_TITLE) && byEngine * 2 < measured) throw new Error('The voice engine spoke fewer than half of the answers');
+  if (ENGINE_CASES.has(CASE_TITLE) && pictures * 2 < answeredByEngine) throw new Error('Fewer than half of the answers came with a picture');
   // The receipt admits this identity only when every measured call was stored encrypted.
   if (saved !== measured) throw new Error('A measured spoken answer was not stored encrypted exactly once');
   if (charged !== measured) throw new Error('A measured spoken answer was not charged exactly once');

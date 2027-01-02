@@ -263,6 +263,18 @@ assertions:
   depends_on:
   - models.CardResult
   - examples.answer
+- id: timeline-older-chats.answer.written-with-the-answer
+  type: behavior
+  must: In a call the model that answers also writes the data of the picture, after everything that is spoken, and only for
+    an account that gets pictures. The server keeps this data in memory for ten minutes, by account and answer, and never
+    logs or stores it. When a device asks for the picture of that answer, all checks on access, privacy and pace apply as
+    always. Then the data passes the same check against the text the device sent, and the answer is ready without a booking
+    and without a model call, also for the person's other devices. Data that is missing, late or refused changes nothing.
+    The picture is then made in the separate call. The person never pays for the picture. Its instruction and its words
+    are taken out of the billed usage of the answer, estimated rather too high than too low.
+  depends_on:
+  - models.CardResult
+  - examples.answer
 applies_to:
   rest_api:
     required: true

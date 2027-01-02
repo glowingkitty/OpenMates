@@ -6,6 +6,7 @@ use openmates_timeline_service::{
     cards::{self, Cards, OpenCalls},
     money::Money,
     pace::Pace,
+    written::WrittenPictures,
 };
 use zeroize::Zeroizing;
 
@@ -75,6 +76,7 @@ fn cards() -> Result<Cards, StartupError> {
             .map_err(|_| StartupError::BuiltIn("model"))?,
         max_output_tokens: MAX_OUTPUT_TOKENS,
         open: OpenCalls::default(),
+        written: WrittenPictures::default(),
         credit_ended: false.into(),
     })
 }

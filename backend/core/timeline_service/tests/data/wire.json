@@ -30,5 +30,10 @@
     "title": "Capital of Australia",
     "picture": {"template": "fact", "answer": "Canberra", "emoji": "🏛️", "lang": "en"},
     "left": 18
+  },
+  "written": {
+    "account_id": "bbbbbbbb-0000-4000-8000-000000000001",
+    "answer_id": "dddddddd-0000-4000-8000-000000000001",
+    "picture": {"template": "fact", "about": "Capital of Australia", "answer": "Canberra", "emoji": "🏛️"}
   }
 }

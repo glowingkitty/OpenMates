@@ -142,6 +142,7 @@ def test_only_the_engine_case_switches_the_voice_engine_on(monkeypatch):
             environment = services[name]["environment"]
             assert environment["OPENMATES_DEV_WARM_PROJECT_TRANSPORT"] == "false"
             assert (environment.get("OPENMATES_FAST_VOICE_DIRECT_ANSWER") == "1") == (title in benchmark.VOICE_ENGINE_CASES)
+            assert ("OPENMATES_TIMELINE_SERVICE_URL" in environment) == (title in benchmark.VOICE_ENGINE_CASES)
         assert ci.verify_web_voice_services(services)
 
 

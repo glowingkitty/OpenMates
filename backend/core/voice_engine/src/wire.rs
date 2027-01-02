@@ -38,6 +38,9 @@ pub(crate) struct PromptParts {
     pub(crate) apps_enabled: bool,
     pub(crate) suggestions: bool,
     pub(crate) wikipedia: String,
+    /// The account gets pictures on its chats, so the model writes their data too.
+    #[serde(default)]
+    pub(crate) pictures: bool,
     /// Ready-made sentence by language for a hand-over without words of its own.
     pub(crate) starts: BTreeMap<String, String>,
 }

@@ -473,6 +473,13 @@ complete_turn:
   - video-call.chat.fast-voice-handoff
   - video-call.audio.complete-turn-admission
 audible_feedback:
+- id: the-voice-never-waits-for-the-picture
+  given: Maya asks in a call how often to water mint, and her account gets pictures.
+  when: The call model has written its last spoken word and goes on with the data of the picture.
+  then: She hears the last sentence without a pause. The conversation shows only the sentences, and the card gets its
+    picture shortly after.
+  assertion_ids:
+  - video-call.chat.answer-picture
 - id: quick-answer-in-a-connected-call
   given: Maya is already in a call with a fast model and asks what the capital of France is.
   when: Her final voiced sound ends.

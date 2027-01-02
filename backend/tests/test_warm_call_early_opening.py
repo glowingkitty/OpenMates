@@ -237,7 +237,7 @@ async def with_engine(harness, monkeypatch, tmp_path, *, safe=True):
     harness.speech._cache = SimpleNamespace(
         get_user_by_id=AsyncMock(return_value={}), set=AsyncMock(return_value=True))
     monkeypatch.setattr(warm_call, "is_payment_enabled", lambda: False)
-    monkeypatch.setattr(warm_call, "call_engine_setup", AsyncMock(return_value={"models": []}))
+    monkeypatch.setattr(warm_call, "call_engine_setup", AsyncMock(return_value={"models": [], "prompt": {}}))
     monkeypatch.setattr(warm_call, "evaluate_safety_decision", AsyncMock(return_value=safe))
     harness.record.side_effect = lambda **_: harness.events.append("recorded") or True
     await harness.speech.open_engine(str(path), config=None, restrictions={})
@@ -359,6 +359,21 @@ async def test_without_the_setting_no_engine_starts_and_the_worker_claims_nothin
     assert await voice_opening_handoff.read_call_prefix(store, None, request(), TASK) is None
     start.assert_not_awaited()
     assert store.values == {}
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.chat.answer-picture
+async def test_the_engine_writes_pictures_only_where_wanted_and_hands_them_over_for_the_answer(monkeypatch, early, tmp_path):
+    harness = Harness(monkeypatch)
+    handed = AsyncMock(return_value=True)
+    monkeypatch.setattr(warm_call, "written_picture", handed)
+    told = []
+    monkeypatch.setattr(harness.speech, "tell_engine", lambda operation, **fields: told.append((operation, fields)))
+    await with_engine(harness, monkeypatch, tmp_path)
+    assert told[0] == ("open", {"setup": {"models": [], "prompt": {"pictures": True}}})
+    assert await harness.speech._engine_picture(TURN, data={"template": "fact"})
+    assert [(call.args, call.kwargs) for call in handed.await_args_list] == [
+        ((harness.speech.identity.user_id,), {}),
+        ((harness.speech.identity.user_id,), {"answer_id": TASK, "picture": {"template": "fact"}})]
 
 
 # contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff

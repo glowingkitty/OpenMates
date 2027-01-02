@@ -13,7 +13,7 @@ from fastapi import HTTPException, Response
 
 from backend.core.api.app.routes.handlers.websocket_handlers.chat_model_preference_lane import ChatModelPreferenceLane
 from backend.core.api.app.services import chat_timeline
-from backend.core.api.app.services.chat_timeline import answer_timeline_card, timeline_page
+from backend.core.api.app.services.chat_timeline import answer_timeline_card, timeline_page, written_picture
 from backend.core.api.app.services.directus.chat_methods import ChatMethods
 from backend.core.api.app.routes import chats, share
 
@@ -163,7 +163,7 @@ class CardStage:
     """A stand-in for the timeline service and the model call that notes everything in order."""
 
     def __init__(self, monkeypatch, *begun, reachable=True, model=None):
-        self.seen, self.begun, self.reachable = [], list(begun), reachable
+        self.seen, self.begun, self.reachable, self.wanted = [], list(begun), reachable, True
         self.sent = AsyncMock(return_value=True)
         self.chat = {"id": CARD_REQUEST["chat_id"], "hashed_user_id": hashlib.sha256(CARD_USER.encode()).hexdigest(),
                      "is_shared": False, "shared_public": False}
@@ -187,6 +187,8 @@ class CardStage:
             raise httpx.ConnectError("private words of [NAME_1]")
         step = request.url.path.rsplit("/", 1)[1]
         self.seen.append((step, json.loads(request.content)))
+        if step == "written":
+            return httpx.Response(200, json={"wanted": self.wanted})
         return httpx.Response(200, json=self.begun.pop(0) if step == "begin" else {"answer": WIRE["answer"]})
 
     async def call(self, **options):
@@ -264,6 +266,24 @@ async def test_every_kind_of_error_is_answered_without_its_words(monkeypatch, ca
     stage.directus.chat.get_chat_metadata.side_effect = RuntimeError("private words of [NAME_1]")
     assert await stage.ask() == card_answer({"status": "failed", "reason": "unavailable", "retry": True})
     assert "RuntimeError" in caplog.text and "private words" not in caplog.text
+
+
+# contract-test: direct surface=rest_api assertions=timeline-older-chats.answer.written-with-the-answer,timeline-older-chats.privacy.nothing-kept
+@pytest.mark.anyio
+async def test_a_picture_that_came_with_the_answer_is_handed_to_the_service(monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG)
+    stage = CardStage(monkeypatch)
+    written = WIRE["written"]
+    answer = {name: written[name] for name in ("answer_id", "picture")}
+    assert await written_picture(CARD_USER, **answer) and await written_picture(CARD_USER)
+    assert stage.seen == [("written", written), ("written", {"account_id": CARD_USER})]
+    stage.wanted = False
+    assert not await written_picture(CARD_USER)
+    stage.reachable = False
+    assert not await written_picture(CARD_USER, **answer)
+    assert "ConnectError" in caplog.text and "private words" not in caplog.text and "Canberra" not in caplog.text
+    monkeypatch.delenv("OPENMATES_TIMELINE_SERVICE_URL")
+    assert not await written_picture(CARD_USER)
 
 
 # contract-test: direct surface=rest_api assertions=timeline-older-chats.access.service-stays-inside

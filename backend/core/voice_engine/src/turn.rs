@@ -24,8 +24,9 @@ use crate::clauses::{first_cut, private_shape, speakable};
 use crate::decision::{Decision, questions};
 use crate::history::History;
 use crate::host::Host;
+use crate::picture::Picture;
 use crate::prompt::Prompt;
-use crate::protocol::{Event, Request};
+use crate::protocol::{Event, Request, Usage};
 use crate::routes::report;
 use crate::speech::{End, Progress, Speech};
 use crate::suggestion::Suggestion;
@@ -119,6 +120,8 @@ pub(crate) struct Turn {
     answer_id: String,
     asked: bool,
     filter: Suggestion,
+    suggestion: Option<String>,
+    picture: Picture,
     progress: watch::Sender<Progress>,
     first: First,
     admission: Option<Box<Admission>>,
@@ -166,6 +169,8 @@ impl Turn {
             guessed_words: String::new(),
             asked: false,
             filter: Suggestion::default(),
+            suggestion: None,
+            picture: Picture::default(),
             progress: watch::Sender::default(),
             first: First::Waiting,
             admission: None,
@@ -411,6 +416,7 @@ impl Turn {
             self.asked = false;
             self.first = First::Waiting;
             self.filter = Suggestion::default();
+            (self.suggestion, self.picture) = (None, Picture::default());
             self.progress = watch::Sender::default();
             (self.wanted, self.handed) = (false, false);
             (self.ready_made, self.silent) = (false, false);
@@ -497,6 +503,7 @@ impl Turn {
         self.progress = watch::Sender::new(Progress {
             text: sentence,
             end: Some(End::Handed),
+            ..Progress::default()
         });
         self.check_first();
     }
@@ -576,10 +583,13 @@ impl Turn {
                 });
             }
             Event::Delta { turn, text } if turn == self.answer_id => {
-                let visible = self.filter.push(&text);
-                self.progress.send_modify(|now| now.text.push_str(&visible));
+                self.write(&text);
+                if self.picture.begun() {
+                    self.complete_text();
+                }
                 if self.stage == Stage::Preparing && self.wanted {
-                    return self.take_sentence(false);
+                    let complete = self.progress.borrow().complete;
+                    return self.take_sentence(complete);
                 }
                 if self.stage == Stage::Preparing
                     && self.decision.is_some()
@@ -592,13 +602,16 @@ impl Turn {
             }
             Event::Handoff { turn } if turn == self.answer_id => return self.model_hands_over(),
             Event::Done { turn, route, usage } if turn == self.answer_id => {
-                let (rest, suggestion) = self.filter.finish();
-                self.progress.send_modify(|now| now.text.push_str(&rest));
+                let (rest, picture) = self.picture.finish();
+                let visible = self.filter.push(&rest);
+                self.progress.send_modify(|now| now.text.push_str(&visible));
+                self.complete_text();
                 match self.shared.models.iter().find(|model| model.id == route) {
                     Some(model) => End::Done {
-                        usage: report(model, &usage),
+                        usage: report(model, &self.paid(model, usage)),
                         model: route,
-                        suggestion,
+                        suggestion: self.suggestion.take(),
+                        picture,
                     },
                     None => End::Broken,
                 }
@@ -622,6 +635,38 @@ impl Turn {
         }
     }
 
+    fn paid(&self, model: &Model, usage: Usage) -> Usage {
+        let instruction = self.shared.prompt.picture_tokens;
+        if instruction == 0 {
+            return usage;
+        }
+        usage.without_picture(
+            instruction,
+            self.picture.sizes(),
+            model.server != "anthropic",
+        )
+    }
+
+    /// Add model text to the answer, without the data of its picture.
+    fn write(&mut self, text: &str) {
+        let text = self.picture.push(text);
+        let visible = self.filter.push(&text);
+        self.progress.send_modify(|now| now.text.push_str(&visible));
+    }
+
+    /// Nothing that is spoken or shown follows any more; the voice need not wait for the rest.
+    fn complete_text(&mut self) {
+        if self.progress.borrow().complete {
+            return;
+        }
+        let (rest, suggestion) = self.filter.finish();
+        self.suggestion = suggestion;
+        self.progress.send_modify(|now| {
+            now.text.push_str(&rest);
+            now.complete = true;
+        });
+    }
+
     /// Have the first clause checked as soon as it exists.
     fn check_first(&mut self) {
         if self.stage != Stage::Preparing || !matches!(self.first, First::Waiting) {
@@ -631,7 +676,9 @@ impl Turn {
             let now = self.progress.borrow();
             match first_cut(&now.text) {
                 Some(end) => now.text[..end].to_owned(),
-                None if now.end.is_some() && speakable(&now.text) => now.text.clone(),
+                None if (now.complete || now.end.is_some()) && speakable(&now.text) => {
+                    now.text.clone()
+                }
                 None => return,
             }
         };

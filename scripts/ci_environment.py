@@ -2177,6 +2177,11 @@ def compose_profile(
                     service["environment"]["OPENMATES_DEV_WARM_PROJECT_TRANSPORT"] = "false"
                 if os.environ.get("CI_CASE_TITLE") in benchmark.VOICE_ENGINE_CASES:
                     service["environment"]["OPENMATES_FAST_VOICE_DIRECT_ANSWER"] = "1"
+                    # The case starts a stand-in there, so the call model also writes pictures.
+                    service["environment"].update(
+                        OPENMATES_TIMELINE_SERVICE_URL="http://127.0.0.1:8095",
+                        OPENMATES_TIMELINE_SERVICE_TOKEN=secrets.token_hex(32),
+                    )
         elif not codex_real_inference:
             # Image skills and Code Run jobs (a Project turn's test run) run on
             # a separate worker so the AI worker can wait for their same-turn
