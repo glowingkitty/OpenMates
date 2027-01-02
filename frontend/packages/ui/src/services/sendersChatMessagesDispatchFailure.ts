@@ -6,6 +6,7 @@
  */
 import type { Message } from "../types/chat";
 import { chatDB } from "./db";
+import { setMessageStatus } from "./incognitoPending";
 import { webSocketService } from "./websocketService";
 
 /** Retain the original encrypted row for reconnect after a lost dispatch. */
@@ -29,7 +30,7 @@ export async function recordMessageDispatchFailure(
   // Only a lost connection should enter the automatic reconnect queue.
   const disconnected = attemptedTransport && !webSocketService.isConnected();
   const status = disconnected ? "waiting_for_internet" : "failed";
-  await chatDB.updateMessageStatus(message.message_id, status);
+  await setMessageStatus(message, status);
   eventTarget.dispatchEvent(new CustomEvent("messageStatusChanged", {
     detail: { chatId: message.chat_id, messageId: message.message_id, status },
   }));

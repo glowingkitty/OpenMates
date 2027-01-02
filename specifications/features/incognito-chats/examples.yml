@@ -21,3 +21,16 @@ send:
   given: Another connection of the same page took the place of Alice's connection for a moment.
   when: She asks a second question in her Incognito chat and the server refuses it.
   then: The app opens a new connection and asks the same question again; the chat shows it once, with its answer.
+- id: asked-offline
+  assertion_ids:
+  - incognito-chats.send.waiting-connection
+  given: Alice's train enters a tunnel while an Incognito chat is open.
+  when: She asks a question and the connection comes back a minute later.
+  then: The question leaves by itself, once, and its answer appears in the same chat.
+answer:
+- id: tab-in-the-background
+  assertion_ids:
+  - incognito-chats.answer.no-notice
+  given: Alice asked an Incognito question and switched to another browser tab; push and email notices are on.
+  when: The answer is finished.
+  then: It stands in the chat when she returns. Neither her phone nor her inbox got a notice with its words.

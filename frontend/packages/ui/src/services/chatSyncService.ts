@@ -1,5 +1,6 @@
 import { withoutDesignReference } from "./designSourceForTurn";
 import { isMessageInPreparation } from "./messagesInPreparation";
+import { resendWaitingIncognito } from "./incognitoPending";
 import { clearApplicationPreviewSessions, handleApplicationPreviewStatusUpdate } from "./applicationPreviewService";
 import { OutboundMessageSends } from "./outboundMessageSends";
 // frontend/packages/ui/src/services/chatSyncService.ts
@@ -3892,6 +3893,12 @@ export class ChatSynchronizationService extends EventTarget {
         }
       }
       console.warn(`[ChatSyncService] Completed indexed pending retry for ${retried} message(s)`);
+      await resendWaitingIncognito({
+        connected: () => this.webSocketConnected,
+        send: (message) => this.sendNewMessage(message),
+        tell: ({ chat_id: chatId, message_id: messageId }, status) =>
+          this.dispatchEvent(new CustomEvent("messageStatusChanged", { detail: { chatId, messageId, status } })),
+      });
     } catch (error) {
       console.error("[ChatSyncService] Error in retryPendingMessages:", error);
     }

@@ -10,6 +10,7 @@
  */
 import { chatDB, chatSyncService, webSocketService } from '@repo/ui';
 import type { Message } from '@repo/ui';
+import { setMessageStatus } from '@openmates/ui/src/services/incognitoPending';
 import { applyMessageDeletion } from '@openmates/ui/src/services/messageDeletionApply';
 import { embedIdsOf, wordsOf } from '../card/result';
 import { nav, openChatOf } from '../core/nav.svelte';
@@ -157,7 +158,6 @@ async function askUnderNewId(messageId: string, chatId: string): Promise<void> {
 		status: 'sending',
 		created_at: Math.floor(Date.now() / 1000),
 		sender_name: old.sender_name,
-		encrypted_content: null,
 		pii_mappings: old.pii_mappings,
 		preserve_draft: true,
 		...(first ? { starts_chat_over: true } : {})
@@ -215,7 +215,7 @@ export async function sendAgain(messageId: string): Promise<void> {
 	};
 	trying.set(messageId, setTimeout(sayAgain, NO_ANSWER_MS));
 	try {
-		await chatDB.updateMessageStatus(messageId, 'waiting_for_internet');
+		await setMessageStatus({ chat_id: chatId, message_id: messageId }, 'waiting_for_internet');
 		webSocketService.forceReconnect('the server did not take a question');
 	} catch (error) {
 		console.error('[timeline/chat] sending the question again failed', error);

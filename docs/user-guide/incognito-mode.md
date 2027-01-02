@@ -33,6 +33,8 @@ Incognito mode lets you have conversations that are never stored on the server o
 - **New chats** you create are incognito chats. They appear in your chat list with a darker background and an "Incognito" label.
 - **Existing chats** are not affected. Sending a message in an existing regular chat does not make it incognito.
 - Incognito chats survive a page refresh (within the same tab) but are gone when you close the tab.
+- You get no push notification and no email about an answer in an incognito chat.
+- A question you ask without a connection is sent as soon as the connection is back, as long as the tab stays open.
 
 ### Turning It Off
 

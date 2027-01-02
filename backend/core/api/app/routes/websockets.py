@@ -1122,9 +1122,16 @@ def email_eligible_completion(payload: dict) -> bool:
         payload.get("is_final_chunk") and payload.get("full_content_so_far")
         and not any(payload.get(key) for key in (
             "external_request", "workflow_id", "workflow_run_id", "step_test",
-            "interrupted_by_revocation", "rejection_reason", "is_anonymous", "awaiting_focus_mode_continuation",
+            "interrupted_by_revocation", "rejection_reason", "is_anonymous", "is_incognito", "awaiting_focus_mode_continuation",
             "awaiting_async_skill_continuation", "awaiting_sub_chats_completion",
         ))
+    )
+
+
+def may_notify_when_unseen(payload: dict) -> bool:
+    """A finished answer may be kept for delivery and pushed. Never one of an Incognito chat: it is saved nowhere."""
+    return bool(payload.get("is_final_chunk")) and not any(
+        payload.get(key) for key in ("external_request", "interrupted_by_revocation", "is_incognito")
     )
 
 
@@ -2042,9 +2049,6 @@ async def listen_for_ai_chat_streams(app: FastAPI):
                     # Completed messages queue IDs only. The worker independently
                     # rechecks human presence, consent and viewed state after grace.
                     # =====================================================================
-                    is_final_marker = redis_payload.get("is_final_chunk", False)
-                    was_interrupted = redis_payload.get("interrupted_by_revocation", False)
-                    
                     if email_eligible_completion(redis_payload):
                         await _send_offline_email_notification(
                             app=app, user_id=user_id_uuid, chat_id=chat_id_from_payload,
@@ -2056,7 +2060,7 @@ async def listen_for_ai_chat_streams(app: FastAPI):
                             viewing_connection=bool(final_viewer_devices),
                             task_id=redis_payload.get("task_id"),
                         )
-                    if is_final_marker and not redis_payload.get("external_request") and not was_interrupted:
+                    if may_notify_when_unseen(redis_payload):
                         # Notify unless a foreground client is visibly viewing this chat.
                         # A hidden/background tab may keep its WebSocket open, but it
                         # should not suppress iOS/browser push for completed work.

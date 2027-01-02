@@ -132,6 +132,11 @@ class IncognitoChatService {
     return this.chats.get(chatId) || null;
   }
 
+  /** The same question for callers that cannot wait; known once the chats of this tab are loaded. */
+  has(chatId: string): boolean {
+    return this.chats.has(chatId);
+  }
+
   /**
    * Get all messages for a chat
    */

@@ -9,6 +9,7 @@ scope:
   includes:
   - Incognito chats in the web timeline, from the first question to deletion.
   - A question the server refuses because the connection lost its live session.
+  - A question asked without a connection.
   excludes:
   - Calls, which are saved as chats of their own.
   - The command line and developer API forms of Incognito.
@@ -56,9 +57,23 @@ assertions:
   depends_on:
   - models.IncognitoChat.resend
   - examples.send
+- id: incognito-chats.send.waiting-connection
+  type: behavior
+  must: A question asked without a connection waits in the tab and leaves once when the connection is back, after
+    earlier ones and without the words of later ones. If its chat was deleted or Incognito switched off meanwhile, it
+    never leaves, above all not as a question of a saved chat.
+  depends_on:
+  - models.IncognitoChat.place
+  - examples.send
+- id: incognito-chats.answer.no-notice
+  type: privacy
+  must: The server keeps no finished answer of an Incognito chat for a later delivery and sends no push and no email
+    about it.
+  depends_on:
+  - examples.answer
 applies_to:
   rest_api:
-    required: false
+    required: true
   cli:
     required: false
   sdks:
@@ -77,3 +92,4 @@ examples:
   - storage
   - actions
   - send
+  - answer

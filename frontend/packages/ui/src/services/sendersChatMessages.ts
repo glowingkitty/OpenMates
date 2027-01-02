@@ -24,6 +24,7 @@ import { takePrewarmedReceipt } from "./sendPrivacyPrewarm";
 import { getEarlyPersonalTaskPlanContext, reserveFreshProjectRoutingForSend, reservePreparedProjectInventory, takeEarlyProjectPrivacy } from "./earlyProjectRoutingForSend";
 import { getAssistantSpeechPreference, hasAssistantSpeechPreferenceIntent, setAssistantSpeechPreference } from "./assistantSpeechPreference";
 import { chatDB } from "./db";
+import { isIncognitoResend, setMessageStatus } from "./incognitoPending";
 import { webSocketService } from "./websocketService";
 import { recordMessageDispatchFailure } from "./sendersChatMessagesDispatchFailure";
 import { FastAdmissionJournalGate, isRetainedFastAdmissionSnapshot } from "./fastAdmissionJournal";
@@ -1026,7 +1027,7 @@ async function updateMessageStatusForSendRetry(
 	message: Message,
 	status: Message["status"]
 ): Promise<void> {
-	await chatDB.updateMessageStatus(message.message_id, status);
+	await setMessageStatus(message, status);
 	serviceInstance.dispatchEvent(
 		new CustomEvent("messageStatusChanged", {
 			detail: { chatId: message.chat_id, messageId: message.message_id, status }
@@ -1050,7 +1051,7 @@ async function blockSendWithoutConfiguredAiModels(
 		"Server setup incomplete. AI models not set up. To add a key, run this on the server: openmates server ai key openrouter"
 	);
 	if (message.status === "sending") {
-		await chatDB.updateMessageStatus(message.message_id, "failed");
+		await setMessageStatus(message, "failed");
 		serviceInstance.dispatchEvent(
 			new CustomEvent("messageStatusChanged", {
 				detail: { chatId: message.chat_id, messageId: message.message_id, status: "failed" }
@@ -1844,7 +1845,7 @@ export async function sendNewMessageImpl(
 		// message and causing "[Content decryption failed]" on the sender's device.
 		if (message.status === "sending") {
 			try {
-				await chatDB.updateMessageStatus(message.message_id, "waiting_for_internet");
+				await setMessageStatus(message, "waiting_for_internet");
 
 				// Dispatch event to update UI with new status
 				serviceInstance.dispatchEvent(
@@ -1900,6 +1901,13 @@ export async function sendNewMessageImpl(
 	} catch {
 		// Not an incognito chat, continue to check IndexedDB
 	}
+	if (!chat && isIncognitoResend(message.message_id)) {
+		// Incognito was switched off meanwhile: the question went with its chat and is never sent as a saved one.
+		failPersonalChatTurn(personalTurn, new Error("The Incognito chat is gone."));
+		return;
+	}
+	// Written while the connection was away and sent now: it no longer waits for the next one.
+	if (isIncognitoChat && message.status === "waiting_for_internet") await setMessageStatus(message, "sending");
 
 	// If not found in incognito service, check IndexedDB
 	if (!chat) {
@@ -2563,7 +2571,10 @@ export async function sendNewMessageImpl(
 	voiceDiagnostics.enter('saved_history');
 	if (isIncognitoChat) {
 		try {
-			messageHistory = await incognitoChatService.getMessagesForChat(message.chat_id);
+			const inTab = await incognitoChatService.getMessagesForChat(message.chat_id);
+			// Questions asked after this one wait for their own turn.
+			const own = inTab.findIndex((one) => one.message_id === message.message_id);
+			messageHistory = own < 0 ? inTab : inTab.slice(0, own + 1);
 			console.debug(
 				`[ChatSyncService:Senders] Loaded ${messageHistory.length} messages from incognito chat history`
 			);

@@ -14,10 +14,12 @@ const { skipWithoutCredentials } = require('../helpers/env-guard');
 const { loginToTestAccount } = require('../helpers/chat-test-helpers');
 const { createIsolatedBrowserContext, declareTestState } = require('../helpers/chat-test-helpers');
 const { attachShot } = require('./helpers/shoot-state');
+const { expectBrowserDraftTransportOffline, installOfflineWebSocketControl } = require('../helpers/cross-client-draft-sync');
 
 const { email, password, otpKey } = getTestAccount();
 const WORDS = 'Hello from incognito';
 const SECOND = 'Second quiet question';
+const THIRD = 'Third question in a tunnel';
 
 async function openTimeline(page: Page): Promise<void> {
 	await page.goto('/dev/timeline?day=day&theme=light');
@@ -63,7 +65,7 @@ async function watchConsole(page: Page): Promise<string[]> {
 				};
 			}
 		},
-		[WORDS, SECOND]
+		[WORDS, SECOND, THIRD]
 	);
 	return lines;
 }
@@ -98,13 +100,13 @@ async function savedTraces(page: Page, chatId: string): Promise<string[]> {
 			}
 			return [...new Set(found)];
 		},
-		{ id: chatId, words: [WORDS, SECOND] }
+		{ id: chatId, words: [WORDS, SECOND, THIRD] }
 	);
 }
 
 test.describe.configure({ retries: 0 });
 
-// contract-test: supporting surface=gui.web assertions=incognito-chats.storage.tab-only,incognito-chats.actions.nothing-kept,incognito-chats.send.refused-session
+// contract-test: supporting surface=gui.web assertions=incognito-chats.storage.tab-only,incognito-chats.actions.nothing-kept,incognito-chats.send.refused-session,incognito-chats.send.waiting-connection
 test('timeline: an Incognito chat stands, opens and answers, and is saved nowhere', async ({ page, browser }: { page: Page; browser: Browser }) => {
 	test.setTimeout(420_000);
 	skipWithoutCredentials(test, email, password, otpKey);
@@ -115,6 +117,9 @@ test('timeline: an Incognito chat stands, opens and answers, and is saved nowher
 	let chatId = '';
 	const frames: string[] = [];
 	let address = '';
+	let line: Awaited<ReturnType<typeof import('../helpers/cross-client-draft-sync').installOfflineWebSocketControl>>;
+	/** Kinds of the messages with this chat that went to the server over `line`. */
+	const toServer = (): string[] => line.frames.filter((one) => one.direction === 'sent' && (one.chatId === chatId || one.text.includes(chatId))).map((one) => one.type ?? '');
 	page.on('websocket', (socket) => {
 		if (socket.url().includes('/v1/ws')) address = socket.url();
 		socket.on('framesent', ({ payload }) => frames.push(payload.toString()));
@@ -161,10 +166,49 @@ test('timeline: an Incognito chat stands, opens and answers, and is saved nowher
 		await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('incognito_chats') ?? '[]').length)).toBe(1);
 	});
 
+	await test.step('a question asked without a connection leaves once the connection is back', async () => {
+		// The browser's own offline switch leaves an open connection standing, so this one is cut as well.
+		// From here on the messages to the server are noted by `line`, no longer by `frames`.
+		line = await installOfflineWebSocketControl(page);
+		await openTimeline(page);
+		if (!(await page.getByTestId('tl-chat-thread').isVisible())) await page.locator(`[data-testid="tl-card"][data-card-id="${chatId}"]`).first().click();
+		await expect(page.getByTestId('tl-chat-thread').getByTestId('tl-msg-assistant')).toHaveCount(2, { timeout: 60_000 });
+		// The app is connected first: the cut is meant to hit a running app, not one that is still starting.
+		await expect
+			.poll(
+				() =>
+					page.evaluate(async () => {
+						const state = (window as unknown as { __openmatesE2EChatConnectionState?: () => Promise<{ websocketConnected: boolean }> }).__openmatesE2EChatConnectionState;
+						return state ? (await state()).websocketConnected : false;
+					}),
+				{ timeout: 60_000 }
+			)
+			.toBe(true);
+		await line.setOffline(true);
+		await expectBrowserDraftTransportOffline(page);
+		const kept = (): Promise<string | undefined> =>
+			page.evaluate((words) => {
+				const chats = JSON.parse(sessionStorage.getItem('incognito_chat_messages') ?? '{}') as Record<string, { content?: string; status?: string }[]>;
+				return Object.values(chats).flat().find((row) => row.content?.startsWith(words))?.status;
+			}, THIRD);
+		try {
+			await say(page, withMockMarker(THIRD, 'incognito_mode'));
+			await expect.poll(kept, { timeout: 60_000 }).toBe('waiting_for_internet');
+			await attachShot(page, 'incognito-waiting');
+		} finally {
+			await line.setOffline(false);
+		}
+		await expect(page.getByTestId('tl-chat-thread').getByTestId('tl-msg-assistant')).toHaveCount(3, { timeout: 90_000 });
+		await expect(page.getByTestId('tl-chat-thread').getByTestId('tl-msg-user')).toHaveCount(3);
+		expect(toServer().filter((type) => type === 'chat_message_added').length, 'it left once').toBe(1);
+		await attachShot(page, 'incognito-answered-after-waiting');
+	});
+
 	await test.step('it is still there after a reload of the tab, and saved nowhere', async () => {
 		await openTimeline(page);
 		await expect.poll(async () => (await cardIds(page)).includes(chatId), { timeout: 60_000 }).toBe(true);
 		for (const frame of frames) if (frame.includes(chatId)) sent.add(String((JSON.parse(frame) as { type?: string }).type));
+		for (const type of toServer()) sent.add(type);
 		console.log(`[incognito] messages that carry the chat to the server: ${[...sent].join(', ')}`);
 		// The queue of console lines exists for admins and on development servers only. A line may name an id;
 		// whether one holds words is judged at the end for all lines, not only for those that wait here now.
@@ -203,7 +247,7 @@ test('timeline: an Incognito chat stands, opens and answers, and is saved nowher
 		await expect(page.getByTestId('tl-card-menu')).toBeVisible();
 		for (const entry of ['rename', 'share', 'move']) await expect(page.getByTestId(`tl-menu-${entry}`)).toHaveCount(0);
 		await attachShot(page, 'incognito-menu');
-		const already = frames.length;
+		const already = toServer().length;
 		page.once('dialog', (dialog) => void dialog.accept());
 		await page.getByTestId('tl-menu-delete').click();
 		await expect.poll(async () => (await cardIds(page)).includes(chatId), { timeout: 30_000 }).toBe(false);
@@ -211,7 +255,7 @@ test('timeline: an Incognito chat stands, opens and answers, and is saved nowher
 		await expect(page.getByTestId('tl-timeline')).toHaveAttribute('data-ready', 'true', { timeout: 60_000 });
 		expect(await cardIds(page)).not.toContain(chatId);
 		expect(await page.evaluate(() => JSON.stringify({ ...sessionStorage }))).not.toContain(chatId);
-		const told = frames.slice(already).filter((frame) => frame.includes(chatId)).map((frame) => String((JSON.parse(frame) as { type?: string }).type));
+		const told = toServer().slice(already);
 		expect(told.filter((type) => type.includes('delete')), 'the server is not asked to delete it').toEqual([]);
 	});
 

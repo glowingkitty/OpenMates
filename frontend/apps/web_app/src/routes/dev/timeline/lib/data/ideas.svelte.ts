@@ -11,6 +11,7 @@ import {
 	loadStoredStartScreenSuggestions,
 	type StartScreenSuggestion
 } from '@openmates/ui/src/services/startScreenSuggestions';
+import { incognitoMode } from '@openmates/ui/src/stores/incognitoModeStore';
 import { clearClickedSuggestion, setClickedSuggestion } from '@openmates/ui/src/stores/suggestionTracker';
 import { nav } from '../core/nav.svelte';
 import type { TimelineCard } from '../core/types';
@@ -117,13 +118,17 @@ export function startIdeas(): () => void {
 	return stop;
 }
 
-async function remember(idea: StartScreenSuggestion): Promise<void> {
+/** Ideas asked with Incognito on: gone from this page, and nothing of it is kept for the next one. */
+const quiet = new Set<string>();
+
+async function remember(idea: StartScreenSuggestion, incognito: boolean): Promise<void> {
 	ideas.asked = new Set([...ideas.asked, idea.id]);
+	if (incognito) quiet.add(idea.id);
 	// An own suggestion was deleted by the send.
-	if (idea.encrypted) return;
+	if (idea.encrypted || incognito) return;
 	const general = new Set(ideas.general.map((i) => i.id));
 	try {
-		await writeAsked(new Set([...ideas.asked].filter((id) => general.has(id))));
+		await writeAsked(new Set([...ideas.asked].filter((id) => general.has(id) && !quiet.has(id))));
 	} catch (error) {
 		// The question is sent; the idea can only come back after a reload.
 		console.warn('[timeline ideas] The list of asked ideas could not be kept', error);
@@ -134,6 +139,7 @@ async function remember(idea: StartScreenSuggestion): Promise<void> {
 let before: Promise<void> = Promise.resolve();
 
 async function send(idea: StartScreenSuggestion): Promise<void> {
+	const incognito = incognitoMode.get();
 	try {
 		const { startNewChat } = await import('../input/send');
 		// The send path deletes an own suggestion that was used, here and on the server.
@@ -144,7 +150,7 @@ async function send(idea: StartScreenSuggestion): Promise<void> {
 		clearClickedSuggestion();
 		throw error;
 	}
-	await remember(idea);
+	await remember(idea, incognito);
 }
 
 /**

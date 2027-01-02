@@ -3,13 +3,17 @@ import { beforeEach, expect, it, vi } from 'vitest';
 
 const messages = vi.hoisted(() => vi.fn());
 vi.mock('@repo/ui', () => ({ chatDB: { getMessagesForChat: messages } }));
+vi.mock('@openmates/ui/src/services/incognitoChatService', () => ({ incognitoChatService: { has: (id: string) => id === 'incognito' } }));
 
 const device = new Map<string, string>();
-vi.stubGlobal('localStorage', {
-	getItem: (key: string) => device.get(key) ?? null,
-	setItem: (key: string, value: string) => void device.set(key, value),
-	removeItem: (key: string) => void device.delete(key)
+const tab = new Map<string, string>();
+const storage = (place: Map<string, string>) => ({
+	getItem: (key: string) => place.get(key) ?? null,
+	setItem: (key: string, value: string) => void place.set(key, value),
+	removeItem: (key: string) => void place.delete(key)
 });
+vi.stubGlobal('localStorage', storage(device));
+vi.stubGlobal('sessionStorage', storage(tab));
 /** The page as it comes up on the next visit. */
 const visit = () => {
 	vi.resetModules();
@@ -17,6 +21,7 @@ const visit = () => {
 };
 beforeEach(() => {
 	device.clear();
+	tab.clear();
 	messages.mockReset();
 });
 
@@ -33,6 +38,17 @@ it('a question that was not sent is still known on the next visit, also while it
 	next.forgetUnsent('question');
 	expect((await visit()).hasUnsent('chat')).toBe(false);
 	expect(device.size).toBe(0);
+});
+
+// contract-test: supporting surface=gui.web assertions=incognito-chats.storage.tab-only
+it('a question of an Incognito chat is noted in its tab alone, also after a reload', async () => {
+	(await visit()).noteUnsent('secret', 'incognito');
+	const next = await visit();
+	expect(next.isUnsent('secret')).toBe(true);
+	next.noteUnsent('question', 'chat');
+	expect([...device.values()]).toEqual([JSON.stringify([['question', 'chat']])]);
+	next.forgetUnsent('secret');
+	expect(tab.size).toBe(0);
 });
 
 it('forgets a question that was answered elsewhere, and only that one', async () => {

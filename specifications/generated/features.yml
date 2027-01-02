@@ -51,8 +51,8 @@ summary:
       tested: 2
       partial: 37
       failing: 16
-      not_run: 35
-      implemented: 15
+      not_run: 36
+      implemented: 14
       unverified: 1
       not_planned: 29
     sdk_npm:
@@ -3482,7 +3482,7 @@ features:
       - frontend/packages/ui/src/services/__tests__/sendersChatMessagesAIResponse.test.ts
       - frontend/packages/ui/src/services/__tests__/websocketService.test.ts
       - frontend/packages/ui/src/services/__tests__/chatSyncServiceHandlersChatUpdates.test.ts
-      unit_test_files: 177
+      unit_test_files: 178
     apple:
       status: failing
       source: tests
@@ -5400,7 +5400,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 3
+  assertions: 5
   surfaces:
     web:
       status: partial
@@ -5409,9 +5409,9 @@ features:
       assertions:
         passing: 1
         failing: 0
-        not_run: 4
-        missing: 0
-        counted: 5
+        not_run: 5
+        missing: 1
+        counted: 7
       key_tests:
       - frontend/apps/web_app/tests/incognito-mode.spec.ts
       - frontend/apps/web_app/tests/timeline/timeline-incognito.spec.ts
@@ -5419,11 +5419,12 @@ features:
       e2e_tests:
       - frontend/apps/web_app/tests/timeline/timeline-incognito.spec.ts
       key_unit_tests:
+      - frontend/packages/ui/src/services/__tests__/incognitoPending.test.ts
       - frontend/apps/web_app/src/routes/dev/timeline/lib/card/incognitoActions.test.ts
       - frontend/apps/web_app/src/routes/dev/timeline/lib/data/routing.svelte.test.ts
+      - frontend/apps/web_app/src/routes/dev/timeline/lib/data/unsent.test.ts
       - frontend/packages/ui/src/services/__tests__/incognitoSessionRetry.test.ts
-      - frontend/packages/ui/src/services/__tests__/websocketService.test.ts
-      unit_test_files: 4
+      unit_test_files: 6
     apple:
       status: implemented
       source: intent
@@ -5473,20 +5474,21 @@ features:
       key_unit_tests: []
       unit_test_files: 0
     rest_api:
-      status: implemented
-      source: intent
+      status: not_run
+      source: tests
       intent: implemented
       assertions:
         passing: 0
         failing: 0
-        not_run: 0
-        missing: 0
-        counted: 0
+        not_run: 1
+        missing: 4
+        counted: 5
       key_tests: []
       evidence: routes/sdk.py POST /v1/sdk/chats (chat:create_incognito, save_to_account=false)
       e2e_tests: []
-      key_unit_tests: []
-      unit_test_files: 0
+      key_unit_tests:
+      - backend/tests/test_chat_email_notification_service.py
+      unit_test_files: 1
     sdk_npm:
       status: implemented
       source: intent

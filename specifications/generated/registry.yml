@@ -922,8 +922,9 @@ specifications:
     version: 1
     status: draft
     path: features/incognito-chats
-    fingerprint: 0dd9afedd4a16d1bd5504d65dd61c127dd739aa919f6449accab81591b0d1b47
+    fingerprint: 0f094f7fedbaa1cbe9a1e5c1dbab6b8a8d5fb13fd3deec07b0bfd3cf11677227
     required_applies_to:
+    - rest_api
     - gui.web
   feature.instance-app-packages:
     version: 1
@@ -12808,6 +12809,7 @@ assertions:
     type: privacy
     fingerprint: 5df566c50bc4cae2f468b35fd4dbebb2c05b578997ab7bddb870b86326dae7cd
     required_applies_to:
+    - rest_api
     - gui.web
   incognito-chats.actions.nothing-kept:
     specification: feature.incognito-chats@1
@@ -12815,13 +12817,31 @@ assertions:
     type: privacy
     fingerprint: e2144f37f86df65c6728db061160b8b3f1bdc3012ae8d0b63431705e42edf1cc
     required_applies_to:
+    - rest_api
     - gui.web
   incognito-chats.send.refused-session:
     specification: feature.incognito-chats@1
     specification_id: feature.incognito-chats
     type: behavior
-    fingerprint: c89a70c7e2145c92219eb32d91f79551149ba129832282ce58615aba794d2e72
+    fingerprint: f6ccf317026b7a66b44a35fec94eb1bb4fb963fd38b118f804aa40af71a703e4
     required_applies_to:
+    - rest_api
+    - gui.web
+  incognito-chats.send.waiting-connection:
+    specification: feature.incognito-chats@1
+    specification_id: feature.incognito-chats
+    type: behavior
+    fingerprint: 96d0496cc9abcefc080d156b901c7f05db7b6c8844b11d8afebb1779ed455854
+    required_applies_to:
+    - rest_api
+    - gui.web
+  incognito-chats.answer.no-notice:
+    specification: feature.incognito-chats@1
+    specification_id: feature.incognito-chats
+    type: privacy
+    fingerprint: 71294019617ea26384d1e741f4706adcacb6cfc233f27ef3ae23af6d312b6dd2
+    required_applies_to:
+    - rest_api
     - gui.web
   instance-app-packages.manifest-validation:
     specification: feature.instance-app-packages@1

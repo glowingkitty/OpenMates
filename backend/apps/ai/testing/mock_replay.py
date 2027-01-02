@@ -641,6 +641,8 @@ async def replay_fixture(
             "is_final_chunk": is_final,
             "external_request": request_data.is_external,
         }
+        if getattr(request_data, "is_incognito", False) is True:
+            payload["is_incognito"] = True
 
         # Add model info
         if model_name:

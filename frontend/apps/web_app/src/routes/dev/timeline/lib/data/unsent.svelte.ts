@@ -2,17 +2,19 @@
  * Questions of this person that the server did not take, so that they are never lost silently: the
  * card and the chat say so until an answer starts, also after a reload and after signing out and in
  * again. Only the random ids of the message and its chat are kept on the device, no words and no
- * account; for another account they match nothing. Who puts a question here: chat/refused.svelte.ts.
+ * account; for another account they match nothing. Of an Incognito chat even the ids stay in its browser
+ * tab, like the chat itself. Who puts a question here: chat/refused.svelte.ts.
  */
 import { SvelteMap, SvelteSet } from 'svelte/reactivity';
 import { chatDB } from '@repo/ui';
+import { incognitoChatService } from '@openmates/ui/src/services/incognitoChatService';
 
 const KEY = 'openmates_timeline_unsent';
 /** More than this is no longer a list somebody works through; the oldest leave. */
 const MOST = 50;
 
-function read(): [string, string][] {
-	const stored = globalThis.localStorage?.getItem(KEY);
+function read(place: Storage | undefined): [string, string][] {
+	const stored = place?.getItem(KEY);
 	if (!stored) return [];
 	try {
 		const list: unknown = JSON.parse(stored);
@@ -25,15 +27,26 @@ function read(): [string, string][] {
 }
 
 /** Message id -> chat id. */
-const marks = new SvelteMap<string, string>(read());
+const marks = new SvelteMap<string, string>(read(globalThis.localStorage));
+/** Those of Incognito chats: kept for this tab only. */
+const tabOnly = new Set<string>();
+for (const [messageId, chatId] of read(globalThis.sessionStorage)) {
+	marks.set(messageId, chatId);
+	tabOnly.add(messageId);
+}
 /** Sent again and waiting for what the server says: kept, but not shown meanwhile. */
 const trying = new SvelteSet<string>();
 const watchers = new Set<() => void>();
 
+function keep(place: Storage | undefined, list: [string, string][]): void {
+	if (list.length > 0) place?.setItem(KEY, JSON.stringify(list.slice(-MOST)));
+	else place?.removeItem(KEY);
+}
+
 function changed(): void {
 	try {
-		if (marks.size > 0) globalThis.localStorage?.setItem(KEY, JSON.stringify([...marks].slice(-MOST)));
-		else globalThis.localStorage?.removeItem(KEY);
+		keep(globalThis.localStorage, [...marks].filter(([id]) => !tabOnly.has(id)));
+		keep(globalThis.sessionStorage, [...marks].filter(([id]) => tabOnly.has(id)));
 	} catch (error) {
 		// Still shown on this page; only the next visit would not know it.
 		console.error('[timeline] a question that was not sent could not be noted for the next visit:', error);
@@ -47,6 +60,7 @@ export const chatOfUnsent = (messageId: string): string | undefined => marks.get
 
 export function noteUnsent(messageId: string, chatId: string): void {
 	trying.delete(messageId);
+	if (incognitoChatService.has(chatId)) tabOnly.add(messageId);
 	marks.set(messageId, chatId);
 	changed();
 }

@@ -4093,6 +4093,9 @@ def _create_redis_payload(
         "is_final_chunk": is_final,
         "external_request": request_data.is_external
     }
+    if getattr(request_data, "is_incognito", False) is True:
+        # The API neither keeps this answer for later nor sends a push or an email about it.
+        payload["is_incognito"] = True
 
     if model_name:
         payload["model_name"] = model_name

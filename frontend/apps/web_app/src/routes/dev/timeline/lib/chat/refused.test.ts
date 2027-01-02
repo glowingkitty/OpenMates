@@ -45,6 +45,8 @@ vi.mock('../input/quietNotices', () => ({
 		return { taken: () => h.told, end: () => {} };
 	}
 }));
+vi.mock('@openmates/ui/src/services/incognitoPending', () => ({ setMessageStatus: (row: { message_id: string }, status: string) => h.status(row.message_id, status) }));
+vi.mock('@openmates/ui/src/services/incognitoChatService', () => ({ incognitoChatService: { has: () => false } }));
 vi.mock('./thread.svelte', () => ({ thread: h.thread }));
 
 import { hideTechnical, NO_ANSWER_MS, sendAgain, wasRefused } from './refused.svelte';
