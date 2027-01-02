@@ -802,6 +802,7 @@ features:
       - frontend/apps/web_app/tests/embed-catalog-hyphen-roundtrip.spec.ts
       - frontend/apps/web_app/tests/embed-fullscreen-followup.spec.ts
       - frontend/apps/web_app/tests/settings-apps-navigation.spec.ts
+      - frontend/apps/web_app/tests/timeline/timeline-address-table.spec.ts
       - frontend/apps/web_app/tests/web-rust-core-apps.spec.ts
       - frontend/apps/web_app/tests/web-rust-core-embeds.spec.ts
       key_unit_tests:
