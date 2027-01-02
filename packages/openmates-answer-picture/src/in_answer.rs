@@ -28,14 +28,30 @@ pub struct Written {
 
 /// What a model is told so that it writes the data of its picture with its answer.
 pub fn instruction_in_answer() -> String {
+    instruction(
+        "write the data of one picture for the card of this chat into your last message. An app reads it; the \
+         person never sees it, so do not mention it. It stands right after the short answer, and longer details, \
+         if there are any, follow after it",
+    )
+}
+
+/// The same for an answer that is spoken as a whole: nothing may follow the data, because the voice ends with
+/// the answer's last word and never waits for the picture.
+pub fn instruction_after_answer() -> String {
+    instruction(
+        "end your last message with the data of one picture for the card of this chat. An app reads it; the \
+         person never sees it, so do not mention it. It is the very last thing you write",
+    )
+}
+
+/// `place` says where in the answer the block stands.
+fn instruction(place: &str) -> String {
     let rules = crate::instruction()
         .split_once("\n\nPicture: ")
         .map(|(_, rules)| rules.replace("leave out `picture`", "leave out the block"))
         .unwrap_or_default();
     let mut out = format!(
-        "When you have finished a request, write the data of one picture for the card of this chat into your last \
-         message. An app reads it; the person never sees it, so do not mention it. It stands right after the \
-         short answer, and longer details, if there are any, follow after it: one block that starts with a line {OPENING} and ends with a line ```, with one JSON object \
+        "When you have finished a request, {place}: one block that starts with a line {OPENING} and ends with a line ```, with one JSON object \
          on one line in it. No such block in a message that is followed by further work. It never changes what \
          you do or how you answer.\n\nThe picture: {rules}\n\nThe forms. Fields with * are needed, the number \
          is the most letters or entries.\n"

@@ -17,7 +17,7 @@ fn read(answer: &str) -> (String, bool, Option<Value>) {
 
 #[test]
 fn the_instruction_names_this_block() {
-    assert!(openmates_answer_picture::instruction_in_answer().contains(BLOCK));
+    assert!(openmates_answer_picture::instruction_after_answer().contains(BLOCK));
 }
 
 #[test]
@@ -25,6 +25,14 @@ fn the_data_never_reaches_the_answer() {
     let (text, begun, data) = read("Lisbon.\n```answer_picture\n{\"answer\":\"Lisbon\"}\n```\n");
     assert_eq!((text.trim_end(), begun), ("Lisbon.", true));
     assert_eq!(data, Some(json!({"answer": "Lisbon"})));
+}
+
+#[test]
+fn words_after_the_data_bring_nothing_of_it_into_the_answer() {
+    let (text, begun, _) = read(
+        "Lisbon.\n```answer_picture\n{\"answer\":\"Lisbon\"}\n```\nIt lies on the Tagus, and its old town has seven hills.\n",
+    );
+    assert_eq!((text.trim_end(), begun), ("Lisbon.", true));
 }
 
 #[test]

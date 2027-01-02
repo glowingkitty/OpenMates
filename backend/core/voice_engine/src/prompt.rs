@@ -77,7 +77,7 @@ impl Prompt {
             parts.wikipedia
         );
         let picture = if parts.pictures {
-            openmates_answer_picture::instruction_in_answer()
+            openmates_answer_picture::instruction_after_answer()
         } else {
             String::new()
         };

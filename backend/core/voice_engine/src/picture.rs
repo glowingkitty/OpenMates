@@ -20,6 +20,13 @@ pub(crate) struct Picture {
 }
 
 impl Picture {
+    /// Bytes of `written` that belong to the answer. It ends where the block begins, also when the
+    /// model goes on after the block: that was neither checked nor spoken.
+    fn answer_end(&self) -> usize {
+        let before_block = split_answer(&self.written).text.len();
+        shown_while_writing(&self.written).len().min(before_block)
+    }
+
     fn up_to(&mut self, shown: usize) -> String {
         // Blank lines before the block may have been passed on already.
         let text = self
@@ -34,14 +41,14 @@ impl Picture {
     /// Add model text and return the part that belongs to the answer.
     pub(crate) fn push(&mut self, text: &str) -> String {
         self.written.push_str(text);
-        let shown = shown_while_writing(&self.written).len();
-        self.up_to(shown)
+        self.up_to(self.answer_end())
     }
 
     /// The block has begun, so the answer itself is complete.
     pub(crate) fn begun(&self) -> bool {
-        let shown = shown_while_writing(&self.written).len();
-        self.written[shown..].trim_start().starts_with(BLOCK)
+        self.written[self.answer_end()..]
+            .trim_start()
+            .starts_with(BLOCK)
     }
 
     /// Bytes of the answer itself and of everything that the model wrote.

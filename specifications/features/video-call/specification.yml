@@ -535,7 +535,7 @@ assertions:
   type: behavior
   must: When the account gets pictures, the call model writes the data of its answer's picture after the last spoken word.
     The voice says the last words as soon as the answer's own text is complete and never waits for the picture. The data is
-    never spoken, shown or saved as text, also when it breaks off. What it shows passes the safety check together with the
+    never spoken, shown or saved as text, also when it breaks off or more words follow it. What it shows passes the safety check together with the
     answer before it is handed over, and it is handed over before the final copy of the answer. A sentence that only hands
     the question over has no picture. Without the data, the picture is made as for any other answer.
   depends_on:

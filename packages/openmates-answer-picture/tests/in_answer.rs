@@ -1,7 +1,8 @@
 //! The picture's data within an answer: taken out, held back while writing, never trusted.
 
 use openmates_answer_picture::{
-    instruction_in_answer, picture, shown_when_finished, shown_while_writing, split_answer,
+    instruction_after_answer, instruction_in_answer, picture, shown_when_finished,
+    shown_while_writing, split_answer,
 };
 
 const DATA: &str = r#"{"template":"fact","answer":"Canberra","emoji":"🦘"}"#;
@@ -99,6 +100,20 @@ fn details_after_the_data_are_shown_and_kept_apart_from_the_short_answer() {
         );
         before = shown;
     }
+}
+
+#[test]
+fn a_spoken_answer_ends_with_the_data_and_has_no_details_behind_it() {
+    let (within, after) = (instruction_in_answer(), instruction_after_answer());
+    assert!(after.contains("very last thing you write") && !after.contains("longer details"));
+    let rules = |text: &str| {
+        text.split_once(": one block")
+            .map(|(_, rules)| rules.to_owned())
+    };
+    assert_eq!(
+        rules(&after).expect("the rules"),
+        rules(&within).expect("the rules")
+    );
 }
 
 #[test]

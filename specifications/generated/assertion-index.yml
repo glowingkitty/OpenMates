@@ -219297,7 +219297,7 @@ assertions:
     current_direct_proof: false
   video-call.chat.answer-picture:
     specification: feature.video-call@35
-    fingerprint: baf0c08d4dc4cbb3c6c30622db264a3d13a0dcaba9ce9aef575668e8d3ee02fc
+    fingerprint: 2c1a47779caa8d8911fcd54555ed29a84b88a6c2079d6d56049a7829f1e8980d
     direct_tests: []
     supporting_tests:
     - &id27502
