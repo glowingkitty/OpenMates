@@ -10,6 +10,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 
 const NEEDS_TOOLS: &str = "direct_needs_tools";
+const NEEDS_REASONING: &str = "direct_needs_reasoning";
 /// Existing questions with the highest accepted probability.
 const LIMITS: [(&str, f64); 8] = [
     ("needs_detailed_context", 0.35),
@@ -22,8 +23,10 @@ const LIMITS: [(&str, f64); 8] = [
     ("model_audio", 0.5),
 ];
 const NEEDS_TOOLS_LIMIT: f64 = 0.35;
-/// Existing questions with the only accepted choice.
-const CHOICES: [(&str, &str); 2] = [("complexity", "low"), ("preview", "none")];
+const NEEDS_REASONING_LIMIT: f64 = 0.35;
+const COMPLEXITY: &str = "complexity";
+/// Existing question with the only accepted choice.
+const PREVIEW: (&str, &str) = ("preview", "none");
 
 /// The API's reading of one conversation. A refused turn has no decision.
 #[derive(Clone, Deserialize)]
@@ -59,11 +62,16 @@ impl Decision {
         let tools = [(NEEDS_TOOLS, NEEDS_TOOLS_LIMIT)];
         let limits = tools.iter().chain(&LIMITS);
         let high = limits.filter(|(name, limit)| !below(name, *limit));
-        let other = CHOICES.iter().filter(|(name, choice)| {
-            self.extra.get(*name).and_then(Value::as_str) != Some(*choice)
-        });
+        let choice = |name: &str| self.extra.get(name).and_then(Value::as_str);
+        // The ordinary routing calls each comparison "medium", also one of two well-known facts.
+        let simple = match choice(COMPLEXITY) {
+            Some("low") => true,
+            Some("medium") => below(NEEDS_REASONING, NEEDS_REASONING_LIMIT),
+            _ => false,
+        };
         high.map(|(name, _)| *name)
-            .chain(other.map(|(name, _)| *name))
+            .chain((!simple).then_some(COMPLEXITY))
+            .chain((choice(PREVIEW.0) != Some(PREVIEW.1)).then_some(PREVIEW.0))
             .collect()
     }
 }
@@ -73,7 +81,7 @@ pub(crate) fn questions() -> Value {
     let mut all: serde_json::Map<String, Value> = LIMITS
         .iter()
         .map(|(name, _)| *name)
-        .chain(CHOICES.iter().map(|(name, _)| *name))
+        .chain([COMPLEXITY, PREVIEW.0])
         .map(|name| (name.to_owned(), Value::Null))
         .collect();
     all.insert(
@@ -83,6 +91,15 @@ pub(crate) fn questions() -> Value {
             "and this conversation: a search, app or tool, current or changing information (news, weather, prices, ",
             "schedules, recent events, live status), files, the user's saved or personal data, or an action such as ",
             "creating, sending, saving, reminding or changing something? When unsure, answer yes."
+        )}),
+    );
+    all.insert(
+        NEEDS_REASONING.into(),
+        json!({"type": "noul", "instructions": concat!(
+            "Would a good spoken answer to the latest request need more than one to three sentences of well-known facts: ",
+            "several steps of reasoning, a calculation, weighing options for the user, advice on a decision, a plan, ",
+            "debugging, or a longer text? Saying which of two well-known things is bigger, older or farther away is no. ",
+            "When unsure, answer yes."
         )}),
     );
     Value::Object(all)

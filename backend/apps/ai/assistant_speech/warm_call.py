@@ -595,12 +595,21 @@ class WarmCallSpeech:
         offered_key = fields.get("chat_key")
         # Match the authorized call-start key and the static admission scope before
         # any output. Durable persistence still validates the same encrypted turn.
-        if (final is None or fields.get("utterance") != final[0]
-                or not isinstance(self._chat_key, str) or not isinstance(offered_key, str)
-                or not hmac.compare_digest(self._chat_key.encode(), offered_key.encode())
-                or type(fields.get("expected_version")) is not int
-                or not isinstance(fields.get("history"), list)):
+        problem = None
+        if final is None:
+            problem = "no_final"
+        elif fields.get("utterance") != final[0]:
+            problem = "other_words"
+        elif (not isinstance(self._chat_key, str) or not isinstance(offered_key, str)
+                or not hmac.compare_digest(self._chat_key.encode(), offered_key.encode())):
+            problem = "other_key"
+        elif type(fields.get("expected_version")) is not int:
+            problem = "no_version"
+        elif not isinstance(fields.get("history"), list):
+            problem = "no_history"
+        if problem is not None:
             turn_timeline.mark("voice_call_scope_unavailable")
+            turn_timeline.mark(f"voice_call_scope_{problem}")
             return
         expected_version = fields["expected_version"]
         if expected_version < 0:

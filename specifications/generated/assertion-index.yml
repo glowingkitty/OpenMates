@@ -218389,7 +218389,7 @@ assertions:
     current_direct_proof: false
   video-call.chat.fast-voice-handoff:
     specification: feature.video-call@35
-    fingerprint: b6f3b604ca93245a2511e83e3cea50d06c25bc2463f144cb59879a518fbde670
+    fingerprint: 4904b68770e2e691d07e9c7c2b21915dd7e367112c8eec32ba63f0e9884fe97a
     direct_tests: []
     supporting_tests:
     - &id27382

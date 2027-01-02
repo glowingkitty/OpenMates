@@ -206,6 +206,8 @@ async function askTurn(call: Call, n: number, clip: Clip, want: { heard: RegExp;
   if (row.firstSoundMs === null) problems.push(`${call.scene} turn ${n}: no answer sound was heard`);
   call.step = n * 10 + 3;
   row.heard = await call.stableText('tl-conversation-user', n - 1, 30_000).catch(() => '');
+  // One word of a longer question means that it was cut in two.
+  record(`voice_c${call.scene.slice(0, 1)}t${n}_words`, row.heard.split(/\s+/).filter(Boolean).length);
   let real = '';
   await expect.poll(async () => {
     row.answer = await call.stableText('tl-conversation-answer', n - 1);

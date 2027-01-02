@@ -17,11 +17,24 @@ fn decision(change: impl FnOnce(&mut Value)) -> Decision {
 #[test]
 fn permits_only_simple_questions_with_every_answer_present() {
     assert!(decision(|_| {}).permits());
-    let cases: [fn(&mut Value); 6] = [
+    let cases: [fn(&mut Value); 9] = [
         |value| value["supportive"] = json!(true),
         |value| value["extra"]["direct_needs_tools"] = json!(0.35),
         |value| value["extra"]["model_image"] = json!(0.6),
         |value| value["extra"]["complexity"] = json!("medium"),
+        |value| {
+            value["extra"]["complexity"] = json!("medium");
+            value["extra"]["direct_needs_reasoning"] = json!(0.35);
+        },
+        |value| {
+            value["extra"]["complexity"] = json!("high");
+            value["extra"]["direct_needs_reasoning"] = json!(0.0);
+        },
+        |value| {
+            value["extra"]
+                .as_object_mut()
+                .map(|extra| extra.remove("complexity"));
+        },
         |value| value["extra"]["preview"] = json!("website"),
         |value| {
             value["extra"]
@@ -32,6 +45,16 @@ fn permits_only_simple_questions_with_every_answer_present() {
     for (index, change) in cases.into_iter().enumerate() {
         assert!(!decision(change).permits(), "case {index}");
     }
+}
+
+/// "Is it bigger than Porto?" is a comparison, and still one fact.
+#[test]
+fn a_comparison_of_well_known_facts_is_simple() {
+    let comparison = decision(|value| {
+        value["extra"]["complexity"] = json!("medium");
+        value["extra"]["direct_needs_reasoning"] = json!(0.1);
+    });
+    assert!(comparison.permits());
 }
 
 #[test]
@@ -48,7 +71,7 @@ fn names_the_questions_that_refused() {
 fn asks_every_question_it_reads() {
     let asked = questions();
     let asked = asked.as_object().expect("an object");
-    assert_eq!(asked.len(), 11);
+    assert_eq!(asked.len(), 12);
     assert!(asked["direct_needs_tools"]["instructions"].is_string());
     assert!(asked["complexity"].is_null());
 }

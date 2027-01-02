@@ -417,7 +417,8 @@ assertions:
     for the new words immediately, within its one time limit; the outdated check decides nothing. Words shaped like an address, phone or account number are never sent
     to it early; such a turn takes the ordinary path, where the device replaces private details first.
     Jev decides on the exact final text whether the question is simple and needs no tools, current facts,
-    personal data, Focus, preview or stronger model. When it is not simple, or the call carries a Focus, a
+    personal data, Focus, preview or stronger model. A question of medium difficulty counts as simple only when a
+    second question finds that it needs no reasoning in steps, such as which of two well-known cities is bigger. When it is not simple, or the call carries a Focus, a
     Project, Memories, an explicit model choice or a partly heard answer, the call never answers it itself. It
     hands the question to the chat's worker and its normal model, and says so at once. The call model writes one
     short, honest sentence about what is being started, never a result. If the model has no such sentence, starts
