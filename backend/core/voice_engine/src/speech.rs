@@ -10,13 +10,15 @@ use std::time::Duration;
 
 use serde_json::{Value, json};
 use tokio::sync::watch;
-use tokio::time::{Instant, sleep, timeout_at};
+use tokio::time::{Instant, sleep, sleep_until, timeout_at};
 
 use crate::clauses::last_cut;
 use crate::host::Host;
 
 /// Longest age of the worker's copy while the answer grows.
 const SNAPSHOT: Duration = Duration::from_millis(400);
+/// Shortest time between two checks of an answer that is only read.
+const READING: Duration = Duration::from_millis(250);
 const FINAL_ATTEMPTS: u32 = 3;
 
 /// The answer so far. `text` only ever grows.
@@ -58,6 +60,8 @@ pub(crate) struct Speech {
     pub(crate) track: Value,
     /// Model named until the provider confirms the real one.
     pub(crate) model: String,
+    /// The answer is only read: it needs no playback and is never voiced.
+    pub(crate) typed: bool,
     pub(crate) progress: watch::Receiver<Progress>,
 }
 
@@ -106,7 +110,8 @@ impl Speech {
     pub(crate) async fn begin(&self, first: &str) -> bool {
         let mut track = self.track.clone();
         track["text"] = json!(first);
-        if !self.host.allows("track", &self.turn, track).await {
+        // The worker checks permission and credit of a typed question before it shows the copy below.
+        if !self.typed && !self.host.allows("track", &self.turn, track).await {
             self.host.mark(&self.turn, "voice_direct_track_unavailable");
             return false;
         }
@@ -122,13 +127,18 @@ impl Speech {
 
     /// Follow the answer until it ends and its final copy is recorded.
     pub(crate) async fn follow(mut self, first: String) {
-        let mut audible = self.speak(&first, false).await;
+        let mut audible = !self.typed && self.speak(&first, false).await;
         self.host.mark(&self.turn, "voice_direct_answer_enqueued");
         // Everything up to `approved` passed the check; `written` is in the worker's copy.
         let (mut approved, mut written) = (first.len(), first.len());
         let mut write_at = Instant::now() + SNAPSHOT;
         let mut closed = false;
+        let mut check_at = Instant::now();
         let last = loop {
+            if self.typed {
+                // Nobody waits for the sound of each clause: one check covers what came meanwhile.
+                sleep_until(check_at).await;
+            }
             let now = self.progress.borrow_and_update().clone();
             let ended = match now.end {
                 Some(End::Done { .. } | End::Handed) => true,
@@ -143,6 +153,7 @@ impl Speech {
                 last_cut(&now.text, approved)
             };
             if let Some(next) = next {
+                check_at = Instant::now() + READING;
                 let blank = now.text[approved..next].trim().is_empty();
                 if !blank && !self.safe(&now.text[..next]).await {
                     self.host.mark(&self.turn, "voice_direct_clause_withheld");

@@ -79,6 +79,8 @@ pub(crate) enum Request {
     Open {
         routes: Vec<Route>,
         context: Context,
+        /// Ask every model for a few words now, so that it is warm for the first question.
+        warm: bool,
     },
     /// Set the context for a turn before or while words arrive.
     Context { turn: String, context: Context },

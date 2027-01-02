@@ -11,6 +11,10 @@
 //! handed over aloud: the model's own short sentence, or a ready-made one when it
 //! has none, passes the same conditions, and the worker gives the answer. Every
 //! other outcome leaves the turn to the ordinary path.
+//!
+//! A typed question goes through the same gate. Its words come finished, so no
+//! model is asked before the API's decision about exactly these words permits an
+//! answer, and the approved text goes to the worker, which shows it.
 
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -37,6 +41,9 @@ use crate::words::spoken_words;
 const DECISION: Duration = Duration::from_secs(1);
 /// After the decision the short opening waits this long for checked words.
 const FIRST_WORDS: Duration = Duration::from_millis(900);
+/// The same for a typed question. Beginning again would take longer, and the
+/// worker stops waiting by itself.
+const FIRST_TYPED_WORDS: Duration = Duration::from_millis(2500);
 /// A sentence sorted into another chat is never admitted here; its prepared
 /// answer is thrown away after this time.
 const ADMISSION: Duration = Duration::from_secs(10);
@@ -51,6 +58,9 @@ pub(crate) struct Shared {
     pub(crate) host: Host,
     pub(crate) prompt: Prompt,
     pub(crate) chat: String,
+    /// One typed question: nothing is spoken, and a question that the engine may
+    /// not answer is left to the ordinary path without a word.
+    pub(crate) typed: bool,
     pub(crate) models: Vec<Model>,
     pub(crate) session: mpsc::UnboundedSender<Request>,
     /// Mate category and language of the latest answer.
@@ -114,6 +124,8 @@ pub(crate) struct Turn {
     context_sent: bool,
     guessing: bool,
     guesses: usize,
+    /// The decision about the finished words of a typed question.
+    permitted: Option<Decision>,
     /// Words of the latest guess, which need no second one.
     guessed_words: String,
     /// Name of the answer in the model session; a new Mate needs a new one.
@@ -166,6 +178,7 @@ impl Turn {
             context_sent: false,
             guessing: false,
             guesses: 0,
+            permitted: None,
             guessed_words: String::new(),
             asked: false,
             filter: Suggestion::default(),
@@ -329,6 +342,9 @@ impl Turn {
         if self.history.is_none() || self.text.is_empty() {
             return;
         }
+        if self.shared.typed && self.permitted.is_none() {
+            return;
+        }
         if !self.context_sent && !self.send_context() {
             return self.leave("voice_direct_unknown_mate");
         }
@@ -385,6 +401,9 @@ impl Turn {
 
     fn guessed(&mut self, guess: Option<Decision>) {
         self.guessing = false;
+        if self.shared.typed {
+            return self.typed_decision(guess);
+        }
         let Some(guess) = guess else { return };
         // The admitted turn has its own decision, which replaces this guess.
         if self.decision.is_none() && self.revoice(&guess) {
@@ -393,6 +412,22 @@ impl Turn {
         // Words that came meanwhile may be the last ones and need their own guess.
         if self.quiet && !self.finished && self.decision.is_none() {
             self.prepare();
+        }
+    }
+
+    /// Ask the model about a typed question only now that an answer is permitted.
+    fn typed_decision(&mut self, decision: Option<Decision>) {
+        if self.permitted.is_some() {
+            return;
+        }
+        let Some(decision) = decision.filter(Decision::permits) else {
+            return self.leave("voice_direct_not_permitted");
+        };
+        self.voice = (decision.category.clone(), decision.language.clone());
+        self.permitted = Some(decision.clone());
+        self.prepare();
+        if self.admission.is_some() {
+            self.decided(Some(decision));
         }
     }
 
@@ -434,6 +469,17 @@ impl Turn {
         if !self.finished || admission.utterance != self.text {
             return self.leave("voice_direct_not_eligible");
         }
+        if self.shared.typed {
+            if admission.special {
+                return self.leave("voice_direct_not_eligible");
+            }
+            self.admission = Some(admission);
+            // Made from the same words and messages; `compare_history` proves that they still hold.
+            if let Some(decision) = self.permitted.clone() {
+                self.decided(Some(decision));
+            }
+            return;
+        }
         let args = json!({
             "utterance": admission.utterance, "history": admission.history,
             "previous_category": admission.previous_category,
@@ -473,8 +519,13 @@ impl Turn {
             self.mark("voice_direct_refused_by_special");
         }
         self.decision = Some(decision);
-        self.beside(async {
-            sleep(FIRST_WORDS).await;
+        let wait = if self.shared.typed {
+            FIRST_TYPED_WORDS
+        } else {
+            FIRST_WORDS
+        };
+        self.beside(async move {
+            sleep(wait).await;
             Step::Late(true)
         });
         self.compare_history();
@@ -518,6 +569,9 @@ impl Turn {
 
     /// Never leave a silence: the app's own sentence starts the hand-over.
     fn say_ready_made(&mut self) {
+        if self.shared.typed {
+            return self.leave("voice_direct_handed_over");
+        }
         let sentence = self.shared.prompt.start(&self.voice.1).map(str::to_owned);
         let Some(sentence) = sentence.filter(|_| !self.ready_made) else {
             return self.leave("voice_direct_handed_over");
@@ -530,6 +584,9 @@ impl Turn {
     /// The model hands over. What it said before the marker is its sentence.
     fn model_hands_over(&mut self) {
         self.mark("voice_direct_model_hands_over");
+        if self.shared.typed && self.stage == Stage::Preparing {
+            return self.leave("voice_direct_handed_over");
+        }
         self.wanted = true;
         if self.stage == Stage::Preparing {
             return self.take_sentence(false);
@@ -712,7 +769,7 @@ impl Turn {
         else {
             return;
         };
-        if !(self.handed || self.may_answer()) {
+        if self.shared.typed || !(self.handed || self.may_answer()) {
             return;
         }
         let args =
@@ -770,6 +827,7 @@ impl Turn {
             track: json!({"mate_id": decision.mate_id, "language": decision.language,
                           "source_version": admission.source_version}),
             model,
+            typed: self.shared.typed,
             progress: self.progress.subscribe(),
         };
         let first = first.clone();

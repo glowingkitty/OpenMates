@@ -790,7 +790,7 @@ specifications:
     version: 7
     status: approved
     path: features/chats
-    fingerprint: f7673125980d14d5060822e8fe14ea0911f1ca0371964519d56946afaf25d103
+    fingerprint: 742fea8b133210a4a3833a6f6bb76aaa66b2a08baf48ded436fe815e25855415
     required_applies_to:
     - cli
     - gui.web
@@ -11088,7 +11088,16 @@ assertions:
     specification: feature.chats@7
     specification_id: feature.chats
     type: behavior
-    fingerprint: f76dbb0b37a7f5c4bb2e843d2df48a25b423fd70fa59f2a061f5e0ecadc7ba46
+    fingerprint: fdbb8328432c4be8da556cfbf60816b2242ec0af1ab515ede0475707283b32f5
+    required_applies_to:
+    - cli
+    - gui.web
+    - gui.apple
+  chats.send.early-typed-answer:
+    specification: feature.chats@7
+    specification_id: feature.chats
+    type: behavior
+    fingerprint: 469e778a2c2851664908485aa69ce64d8bb5d7ad55eddb0c30f9608635a76e81
     required_applies_to:
     - cli
     - gui.web
@@ -11097,7 +11106,7 @@ assertions:
     specification: feature.chats@7
     specification_id: feature.chats
     type: behavior
-    fingerprint: ad3a630d3a60df5a56aaa1070a46103569aab33032895d4e9cfbb3405d7e2a06
+    fingerprint: 4734a3876c7df1f55f5d3941b251c952c0af3973343d959e4bdb7a06aa2a0829
     required_applies_to:
     - cli
     - gui.web
@@ -11322,7 +11331,7 @@ assertions:
     specification: feature.chats@7
     specification_id: feature.chats
     type: behavior
-    fingerprint: 22c9208494e9b68e0d507a07339fbdc48ed62848ab470319561eb6987947a8d7
+    fingerprint: 5c2b2de787936acc77050da756c67aafb32c0e07080300edccc7cfd53cc99c09
     required_applies_to:
     - cli
     - gui.web
@@ -11385,7 +11394,7 @@ assertions:
     specification: feature.chats@7
     specification_id: feature.chats
     type: parity
-    fingerprint: 746a9b57639d37bda12d5d19fed37437787672837d9fdb47e4dd198f490a229d
+    fingerprint: 512d73d4c58ec7eaceb56a0b2ff891b578c2735045541b06ce2ec91a61e5dc95
     required_applies_to:
     - cli
     - gui.web

@@ -504,6 +504,16 @@ immediate_admission:
   given: Alice submits a personal web or TUI message while account discovery or private Project context is still loading.
   when: The network accepts her admission and later context arrives, or the device reconnects and retries the same turn.
   then: The user row appeared once and the composer cleared immediately; processing uses correlated authorized context without duplicate inference or billing and missing context cannot be mistaken for empty context.
+- id: ordinary-question-is-answered-while-it-is-checked
+  assertion_ids: [chats.send.early-typed-answer]
+  given: Alice has credit, and her server prepares answers to ordinary typed questions.
+  when: She asks how much water one cup of rice needs, and then what the weather is today.
+  then: The first answer appears as soon as the checks of the question have passed and is charged once. For the second the prepared writer leaves without a word, and the ordinary answer looks the weather up.
+- id: prepared-answer-does-not-fit
+  assertion_ids: [chats.send.early-typed-answer]
+  given: An answer is being prepared for Alice's question.
+  when: The question cannot be saved, a check refuses it, or the worker selects another model, Mate, language or a tool.
+  then: Alice sees and pays nothing of the prepared words. An accepted question gets its ordinary answer.
 - id: timeline-question-leaves-in-one-frame
   assertion_ids: [chats.send.immediate-admission]
   given: Alice types a question on the timeline, and the server offers the single admission that keeps a draft.

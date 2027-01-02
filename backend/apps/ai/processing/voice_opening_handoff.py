@@ -9,7 +9,7 @@ import json
 import logging
 import re
 from time import monotonic
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, AsyncIterator, Iterable
 from uuid import uuid4
 
 from fastapi import HTTPException
@@ -33,6 +33,12 @@ PENDING_HANDOFF_WAIT_SECONDS = 0.3
 PENDING_HANDOFF_POLL_SECONDS = 0.04
 CALL_ANSWER_STALLED_SECONDS = 12.0
 ENGINE_CALL_TTL_SECONDS = 24 * 3600
+TYPED_DRAFT_TTL_SECONDS = 60
+TYPED_ANSWER_TTL_SECONDS = 600
+# The draft's model began about a second before the worker could ask one itself.
+TYPED_CLAIM_WAIT_SECONDS = 1.5
+# Reasoning level that the engine asks for a typed answer; another wish needs the ordinary request.
+_TYPED_REASONING = "LOW"
 _LOCAL_FILE_RESTATEMENT_MODEL = "local/file-request-restatement"
 _FILE_CREATION = re.compile(r"\s*(?:please\s+)?(?:create|make|add)\s+(?:a\s+)?(?:new\s+)?file\b", re.IGNORECASE)
 _FINAL_DRAFT_HEAD_START_SECONDS = 0.2
@@ -118,7 +124,7 @@ def answer_report(opening: VoiceOpening, config: Any, *, cache_pricing_enabled: 
     pricing = config.get_model_pricing(provider, model, inference_host=server, region=region)
     event = _tag_main_usage(
         {"anthropic": AnthropicUsageMetadata, "google_ai_studio": GoogleUsageMetadata,
-         "openai": OpenAIUsageMetadata}[server](**usage["fields"]),
+         "openai": OpenAIUsageMetadata, "inception": OpenAIUsageMetadata}[server](**usage["fields"]),
         model_id=opening.model, server_id=server, attempt_id=uuid4().hex, region=region,
         tariff_snapshot=_snapshot_for_customer_scope(pricing, cache_pricing_enabled=cache_pricing_enabled) if pricing else None,
     )
@@ -171,6 +177,171 @@ async def _read_call_prefix(cache: Any, encryption: Any, request: Any, task_id: 
         return _parse_draft(f"{route}\n{body['text']}", body["model"])
     except (TypeError, ValueError, RuntimeError, OrchestrationError, RedisError) as error:
         logger.info("Call prefix unavailable category=%s", type(error).__name__)
+        return None
+
+
+def _typed_key(user_id: str, turn_id: str) -> str:
+    return "typed:answer:" + sha256(f"{user_id}:{turn_id}".encode()).hexdigest()
+
+
+def conversation_digest(rows: Iterable[tuple[str, Any]]) -> str:
+    """Name one exact conversation without keeping its words."""
+    return sha256(json.dumps([[role, content] for role, content in rows], ensure_ascii=False).encode()).hexdigest()
+
+
+async def announce_typed_answer(cache: Any, user_id: str, turn_id: str) -> bool:
+    """Tell the worker that an answer to this question is being prepared; true only once for each question."""
+    client = await redis_client(cache)
+    return bool(await client.set(f"{_typed_key(user_id, turn_id)}:draft", "1", ex=TYPED_DRAFT_TTL_SECONDS, nx=True))
+
+
+async def leave_typed_answer(cache: Any, user_id: str, turn_id: str) -> None:
+    """Tell the worker that no prepared answer comes, so that it does not wait for one."""
+    client = await redis_client(cache)
+    await client.set(_typed_key(user_id, turn_id), json.dumps("left"), ex=TYPED_ANSWER_TTL_SECONDS, nx=True)
+
+
+async def record_typed_answer(
+    *, cache: Any, encryption: Any, user_id: str, turn_id: str, scope: dict[str, str], utterance: str,
+    opening: VoiceOpening, first: bool,
+) -> bool:
+    """Keep the approved part of a prepared answer for the worker, sealed with the owner's key.
+
+    The first copy claims the question: it fails once the worker has begun an answer of its own.
+    """
+    data = await seal(cache, encryption, user_id, {
+        **scope, "digest": sha256(utterance.encode()).hexdigest(),
+        "text": opening.text, "alone": opening.alone, "model": opening.model, "answer": opening.answer,
+    })
+    client = await redis_client(cache)
+    return bool(await client.set(
+        _typed_key(user_id, turn_id), json.dumps(data), ex=TYPED_ANSWER_TTL_SECONDS, nx=first, xx=not first,
+    ))
+
+
+def _typed_difference(request: Any, preprocessing: Any, body: dict[str, Any]) -> str | None:
+    """Name the first thing in which the worker's own checks differ from what the answer was prepared for."""
+    model = preprocessing.selected_main_llm_model_id
+    history = [(row.role, row.content) for row in request.message_history or []]
+    content = request.current_user_content
+    if history and history[-1][0] == "user":
+        content = history.pop()[1]
+    checks = {
+        "scope": (body.get("chat"), body.get("message")) == (request.chat_id, request.message_id),
+        "words": isinstance(content, str) and body.get("digest") == sha256(content.encode()).hexdigest(),
+        "history": body.get("conversation") == conversation_digest(history),
+        "model": body.get("model") == model and not preprocessing.credit_direct_hosts,
+        "effort": preprocessing.requested_reasoning_level == _TYPED_REASONING,
+        "mate": body.get("category") == preprocessing.category,
+        "language": body.get("language") == preprocessing.output_language,
+        "tools": not (preprocessing.relevant_app_skills or preprocessing.user_requested_skills_only
+                      or preprocessing.enable_subchats or preprocessing.relevant_workflows),
+        "focus": not (preprocessing.relevant_focus_modes or preprocessing.user_requested_focus_only
+                      or preprocessing.pending_project_focus_id or preprocessing.pending_project_catalog_id
+                      or preprocessing.pending_project_create or preprocessing.pending_project_specialist),
+        "saved_data": not (preprocessing.load_app_settings_and_memories or preprocessing.relevant_rules
+                           or preprocessing.relevant_related_work),
+        "advice": not preprocessing.requires_advice_disclaimer,
+    }
+    return next((name for name, same in checks.items() if not same), None)
+
+
+def _typed_request(request: Any) -> bool:
+    """Only a first answer to an ordinary question of a signed-in person in their own chat."""
+    return bool(
+        request.user_id and request.recovery_turn_id and isinstance(request.message_id, str)
+        and not (request.voice_mode or request.is_incognito or request.is_external or request.team_id
+                 or request.active_focus_id or request.active_project_focus or request.current_project
+                 or request.mate_id or request.same_turn_checkpoint or request.active_input_reply
+                 or request.active_input_steer_task_id or request.accepted_plan_context
+                 or request.mentioned_settings_memories_cleartext or (request.learning_mode or {}).get("enabled")
+                 or request.is_app_settings_memories_continuation or request.is_focus_mode_continuation
+                 or request.is_async_skill_continuation or request.is_connected_account_permission_continuation
+                 or request.is_sub_chat_continuation
+                 or request.parent_id or request.is_sub_chat or request.custom_rule_documents))
+
+
+class TypedAnswerFollower:
+    """Shows the answer that was prepared while the checks of its question still ran.
+
+    The worker asks for it only after its own safety, permission, credit and model decisions. It uses the
+    answer only when these agree with what the answer was prepared for.
+    """
+
+    def __init__(self, cache: Any, encryption: Any, request: Any) -> None:
+        self._cache, self._encryption, self._request = cache, encryption, request
+        self._key = _typed_key(request.user_id, request.recovery_turn_id)
+        self._raw: Any = None
+        self.opening: VoiceOpening | None = None
+
+    async def _read(self) -> dict[str, Any] | None:
+        """Open the newest copy; ``None`` while it is the one that is already known."""
+        raw = await (await redis_client(self._cache)).get(self._key)
+        if raw is None or raw == self._raw:
+            return None
+        self._raw = raw
+        data = json.loads(raw)
+        if not isinstance(data, dict):
+            return None
+        body = await unseal(self._cache, self._encryption, self._request.user_id, data)
+        self.opening = VoiceOpening(body["text"], body["alone"], body["model"], body["answer"])
+        return body
+
+    async def claim(self, preprocessing: Any) -> bool:
+        """Take the prepared answer, or keep the question; whichever claims it first answers it."""
+        client = await redis_client(self._cache)
+        if not await client.exists(f"{self._key}:draft"):
+            return False
+        until = monotonic() + TYPED_CLAIM_WAIT_SECONDS
+        while (body := await self._read()) is None and self._raw is None:
+            if monotonic() > until and await client.set(
+                    self._key, json.dumps("worker"), ex=TYPED_ANSWER_TTL_SECONDS, nx=True):
+                turn_timeline.mark("typed_answer_not_waited_for")
+                return False
+            await asyncio.sleep(PENDING_HANDOFF_POLL_SECONDS)
+        if body is None:
+            turn_timeline.mark("typed_answer_left")
+            return False
+        difference = _typed_difference(self._request, preprocessing, body)
+        turn_timeline.mark(f"typed_answer_differs_{difference}" if difference else "typed_answer_used")
+        return difference is None
+
+    async def follow(self, ordinary: AsyncIterator[Any], report: Any) -> AsyncIterator[Any]:
+        """Show the answer while it grows. One that breaks off is completed by the ordinary answer."""
+        shown, moved = "", monotonic()
+        while True:
+            opening = self.opening
+            if len(opening.text) > len(shown) and opening.text.startswith(shown):
+                yield opening.text[len(shown):]
+                shown, moved = opening.text, monotonic()
+            if opening.answer["state"] != "pending" or monotonic() - moved > CALL_ANSWER_STALLED_SECONDS:
+                break
+            await asyncio.sleep(PENDING_HANDOFF_POLL_SECONDS)
+            try:
+                await self._read()
+            except (TypeError, ValueError, KeyError, RuntimeError, OSError, OrchestrationError, RedisError) as error:
+                logger.info("Prepared answer copy unavailable category=%s", type(error).__name__)
+        if opening.answer["state"] == "done":
+            usage = opening.answer["usage"] or {}
+            logger.info("Prepared typed answer used host=%s model=%s", usage.get("server"), usage.get("server_model"))
+            for item in report(opening):
+                yield item
+            return
+        turn_timeline.mark("typed_answer_broke_off")
+        yield "\n\n"
+        async for item in ordinary:
+            yield item
+
+
+async def take_typed_answer(cache: Any, encryption: Any, request: Any, preprocessing: Any) -> TypedAnswerFollower | None:
+    """The prepared answer of an admitted and checked typed question, or ``None`` for the ordinary way."""
+    if not _typed_request(request):
+        return None
+    follower = TypedAnswerFollower(cache, encryption, request)
+    try:
+        return follower if await follower.claim(preprocessing) else None
+    except (TypeError, ValueError, KeyError, RuntimeError, OSError, OrchestrationError, RedisError) as error:
+        logger.info("Prepared answer unavailable category=%s", type(error).__name__)
         return None
 
 

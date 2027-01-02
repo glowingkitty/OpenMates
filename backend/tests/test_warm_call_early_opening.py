@@ -647,3 +647,225 @@ async def test_the_present_way_gets_a_fresh_voice_when_the_engine_gives_the_turn
     track = await speech.start_turn(TURN, assistant_id=warm_call.call_speech_task_id(TURN), mate_id="mate",
                                     language="en", source_version=5)
     assert voice.cancelled and not track.uses(voice) and not track.cancelled
+
+
+TYPED_TURN = "22222222-2222-4222-8222-222222222222"
+HAIKU = "anthropic/claude-haiku-5-5"
+
+
+class TypedStore(Store):
+    """The same cache, with the raw strings and the conditions that a prepared typed answer uses."""
+
+    async def set(self, key, value, ttl=None, ex=None, nx=False, xx=False):
+        if xx and key not in self.values:
+            return None
+        return await super().set(key, value, ex=ex, nx=nx)
+
+    async def get(self, key):
+        return self.values.get(key)
+
+    async def exists(self, key):
+        return int(key in self.values)
+
+
+def typed_request(**changed):
+    from backend.apps.ai.skills.ask_skill import AskSkillRequest
+
+    defaults = dict.fromkeys((
+        "voice_mode", "is_incognito", "is_external", "team_id", "active_focus_id", "active_project_focus",
+        "current_project", "mate_id", "same_turn_checkpoint", "active_input_reply", "active_input_steer_task_id",
+        "accepted_plan_context", "mentioned_settings_memories_cleartext", "learning_mode",
+        "is_app_settings_memories_continuation", "is_focus_mode_continuation", "is_async_skill_continuation",
+        "is_connected_account_permission_continuation", "is_sub_chat_continuation", "parent_id", "is_sub_chat",
+        "custom_rule_documents"))
+    assert set(defaults) <= set(AskSkillRequest.model_fields)
+    return SimpleNamespace(**{
+        **defaults, "user_id": "owner", "chat_id": "chat", "message_id": TURN, "recovery_turn_id": TYPED_TURN,
+        "current_user_content": UTTERANCE, "message_history": [
+            SimpleNamespace(role="assistant", content="Hello."), SimpleNamespace(role="user", content=UTTERANCE)],
+        **changed})
+
+
+def typed_checks(**changed):
+    defaults = dict.fromkeys((
+        "credit_direct_hosts", "relevant_app_skills",
+        "user_requested_skills_only", "enable_subchats", "relevant_workflows", "relevant_focus_modes",
+        "user_requested_focus_only", "pending_project_focus_id", "pending_project_catalog_id",
+        "pending_project_create", "pending_project_specialist", "load_app_settings_and_memories", "relevant_rules",
+        "relevant_related_work", "requires_advice_disclaimer"))
+    return SimpleNamespace(**{**defaults, "requested_reasoning_level": "LOW", "selected_main_llm_model_id": HAIKU, "category": "general_knowledge",
+                              "output_language": "en", **changed})
+
+
+@pytest.fixture
+def typed_store(store):
+    return TypedStore()
+
+
+async def keep(store, state="done", first=True, text="Blue it is. Done."):
+    return await voice_opening_handoff.record_typed_answer(
+        cache=store, encryption=None, user_id="owner", turn_id=TYPED_TURN, utterance=UTTERANCE, first=first,
+        scope={"chat": "chat", "message": TURN, "category": "general_knowledge", "language": "en",
+               "conversation": voice_opening_handoff.conversation_digest([("assistant", "Hello.")])},
+        opening=VoiceOpening(text, state == "done", HAIKU, {**ANSWER, "state": state}))
+
+
+async def ordinary():
+    yield "the ordinary answer"
+
+
+# contract-test: supporting surface=rest_api assertions=chats.send.early-typed-answer
+async def test_the_worker_shows_a_prepared_answer_while_it_grows_and_reports_it_once(typed_store):
+    assert await voice_opening_handoff.announce_typed_answer(typed_store, "owner", TYPED_TURN)
+    assert not await voice_opening_handoff.announce_typed_answer(typed_store, "owner", TYPED_TURN)
+    assert await keep(typed_store, "pending", text="Blue it is.")
+    follower = await voice_opening_handoff.take_typed_answer(typed_store, None, typed_request(), typed_checks())
+    shown, reported = [], []
+    stream = follower.follow(ordinary(), lambda opening: reported.append(opening.text) or ("usage",))
+    shown.append(await anext(stream))
+    assert await keep(typed_store, first=False)
+    shown += [item async for item in stream]
+    assert shown == ["Blue it is.", " Done.", "usage"]
+    assert reported == ["Blue it is. Done."]
+
+
+@pytest.mark.parametrize("request_change,checks_change", [
+    ({}, {"selected_main_llm_model_id": "openai/gpt-6-luna"}), ({}, {"category": "software_development"}),
+    ({}, {"output_language": "de"}), ({}, {"relevant_app_skills": ["web.search"]}),
+    ({}, {"load_app_settings_and_memories": ["app.entry"]}), ({}, {"requires_advice_disclaimer": "medical"}),
+    ({}, {"credit_direct_hosts": ["host"]}), ({}, {"requested_reasoning_level": "HIGH"}), ({}, {"requested_reasoning_level": None}),
+    ({"message_history": [SimpleNamespace(role="user", content="Another question")]}, {}),
+    ({"message_history": [SimpleNamespace(role="user", content=UTTERANCE)]}, {}),
+    ({"chat_id": "another"}, {}), ({"user_id": "somebody else"}, {}), ({"recovery_turn_id": "another"}, {}),
+    ({"team_id": "team"}, {}), ({"active_project_focus": {"id": "x"}}, {}), ({"voice_mode": True}, {}),
+])
+# contract-test: supporting surface=rest_api assertions=chats.send.early-typed-answer
+async def test_a_prepared_answer_is_dropped_when_anything_differs(typed_store, request_change, checks_change):
+    await voice_opening_handoff.announce_typed_answer(typed_store, "owner", TYPED_TURN)
+    await keep(typed_store)
+    assert await voice_opening_handoff.take_typed_answer(
+        typed_store, None, typed_request(**request_change), typed_checks(**checks_change)) is None
+
+
+# contract-test: supporting surface=rest_api assertions=chats.send.early-typed-answer
+async def test_the_worker_answers_itself_when_no_prepared_answer_comes(typed_store, monkeypatch):
+    monkeypatch.setattr(voice_opening_handoff, "TYPED_CLAIM_WAIT_SECONDS", 0.05)
+
+    async def take():
+        return await voice_opening_handoff.take_typed_answer(typed_store, None, typed_request(), typed_checks())
+
+    # Nothing was announced: no waiting and no claim.
+    assert await take() is None and typed_store.values == {}
+    await voice_opening_handoff.announce_typed_answer(typed_store, "owner", TYPED_TURN)
+    assert await take() is None
+    # The worker has the question now, and a late copy changes nothing.
+    assert not await keep(typed_store)
+    typed_store.values.clear()
+    await voice_opening_handoff.announce_typed_answer(typed_store, "owner", TYPED_TURN)
+    await voice_opening_handoff.leave_typed_answer(typed_store, "owner", TYPED_TURN)
+    assert await take() is None and not await keep(typed_store)
+
+
+# contract-test: supporting surface=rest_api assertions=chats.send.early-typed-answer
+@pytest.mark.parametrize("state", ["aborted", "handed", "pending"])
+async def test_a_prepared_answer_that_breaks_off_is_completed_without_a_report(typed_store, monkeypatch, state):
+    monkeypatch.setattr(voice_opening_handoff, "CALL_ANSWER_STALLED_SECONDS", 0.05)
+    await voice_opening_handoff.announce_typed_answer(typed_store, "owner", TYPED_TURN)
+    await keep(typed_store, state, text="Blue it is.")
+    follower = await voice_opening_handoff.take_typed_answer(typed_store, None, typed_request(), typed_checks())
+    assert [item async for item in follower.follow(ordinary(), lambda _: pytest.fail("billed"))] == [
+        "Blue it is.", "\n\n", "the ordinary answer"]
+
+
+def typed_frame(**changed):
+    message = {"message_id": TURN, "role": "user", "content": UTTERANCE, "sender_name": "user"}
+    message.update(changed.pop("message", {}))
+    return {"chat_id": "chat", "turn_id": TYPED_TURN, "is_incognito": False, "message_history": [], "message": message,
+            **changed}
+
+
+# contract-test: supporting surface=rest_api assertions=chats.send.early-typed-answer
+def test_only_an_ordinary_question_is_prepared():
+    assert warm_call._typed_question(typed_frame())
+    for changed in ({"is_incognito": True}, {"active_focus_id": "focus"}, {"explicit_project_activation": {"a": 1}},
+                    {"something_new": "x"}, {"message": {"voice_call_id": CALL}}, {"message": {"role": "assistant"}},
+                    {"message": {"content": "Read https://example.org"}}, {"message": {"content": "```py\n1\n```"}},
+                    {"message": {"content": ""}}, {"message": {"content": [{"type": "text"}]}}):
+        assert not warm_call._typed_question(typed_frame(**changed)), changed
+
+
+# contract-test: supporting surface=rest_api assertions=chats.send.early-typed-answer
+def test_the_prepared_model_is_the_one_the_person_chose(monkeypatch):
+    from backend.apps.ai.processing import preprocessor
+
+    haiku = {"id": "claude-haiku-5-5", "for_app_skill": "ai.ask", "default_server": "anthropic",
+             "servers": [{"id": "anthropic", "model_id": "claude-haiku-5-5"}]}
+    config_manager = SimpleNamespace(
+        find_provider_for_model=lambda name: "anthropic" if name == haiku["id"] else None,
+        get_model_pricing=lambda provider, name: haiku if f"{provider}/{name}" == HAIKU else None)
+    monkeypatch.setattr(preprocessor, "is_model_available", lambda _model: True)
+    assert warm_call._typed_words_and_model(f"@ai-model:claude-haiku-5-5 {UTTERANCE}", {}, config_manager) == (
+        UTTERANCE, HAIKU)
+    assert warm_call._typed_words_and_model(UTTERANCE, {"default_ai_model_simple": HAIKU}, config_manager) == (
+        UTTERANCE, HAIKU)
+    assert warm_call._typed_words_and_model(f"@skill:web:search {UTTERANCE}", {}, config_manager) is None
+
+
+# contract-test: supporting surface=rest_api assertions=chats.send.early-typed-answer
+@pytest.mark.parametrize("case", ["saved", "not saved", "unsafe", "no credit", "project"])
+async def test_a_typed_answer_is_kept_only_for_a_saved_harmless_question_with_credit(
+    monkeypatch, typed_store, tmp_path, case,
+):
+    from backend.core.api.app.routes.handlers.websocket_handlers import message_received_handler
+    from backend.core.api.app.services import billing_service
+
+    script, path = tmp_path / "engine.py", tmp_path / "engine"
+    script.write_text(FAKE_ENGINE)
+    path.write_text(f'#!/bin/sh\nLD_LIBRARY_PATH="{sys.base_prefix}/lib" exec "{sys.executable}" -I "{script}"\n')
+    path.chmod(path.stat().st_mode | stat.S_IXUSR)
+    monkeypatch.setenv("OPENMATES_VOICE_ENGINE_PATH", str(path))
+    monkeypatch.setattr(message_received_handler, "_read_ai_preference_fields", AsyncMock(return_value=({}, {}, {})))
+    monkeypatch.setattr(warm_call, "_typed_words_and_model", lambda *_: (UTTERANCE, HAIKU))
+    monkeypatch.setattr(warm_call, "load_mates_config", lambda: [])
+    monkeypatch.setattr(warm_call, "is_payment_enabled", lambda: True)
+    monkeypatch.setattr(billing_service, "BillingService", lambda *_: SimpleNamespace(
+        get_authoritative_personal_balance=AsyncMock(return_value=0 if case == "no credit" else 5)))
+    monkeypatch.setattr(warm_call, "ProjectWriteAuthorizationService", lambda *_: SimpleNamespace(
+        get_active_focus=AsyncMock(return_value={"id": "x"} if case == "project" else None)))
+    setup = AsyncMock(return_value={"models": [{"id": HAIKU, "key": "k"}], "prompt": {}})
+    monkeypatch.setattr(warm_call, "call_engine_setup", setup)
+    monkeypatch.setattr(warm_call, "evaluate_safety_decision", AsyncMock(return_value=case != "unsafe"))
+    monkeypatch.setattr(warm_call.TypedAnswer, "_engine_track", AsyncMock(return_value=True))
+    flags = {"typed_answer_early_start": False}
+    state = SimpleNamespace(secrets_manager=object(), config_manager=SimpleNamespace(
+        get_backend_config=lambda: {"feature_flags": flags}))
+
+    def offer():
+        return warm_call.offer_typed_answer(
+            app=SimpleNamespace(state=state), user_id="owner", user_id_hash="hash", cache=typed_store, encryption=None, directus=None,
+            payload={"turn_id": TYPED_TURN, "inference_request": typed_frame()})
+
+    assert offer() is None
+    flags["typed_answer_early_start"] = True
+    # The fake engine has no history request; the scope of the real one is filled by its two hooks.
+    answer = offer()
+    assert answer is not None and offer() is None
+    answer.admitted(case != "not saved")
+    key = voice_opening_handoff._typed_key("owner", TYPED_TURN)
+    async with asyncio.timeout(20):
+        while key not in typed_store.values and "owner" in warm_call._typed_users:
+            await asyncio.sleep(0.01)
+    answer._complete.set()
+    async with asyncio.timeout(20):
+        while "owner" in warm_call._typed_users:
+            await asyncio.sleep(0.01)
+    assert setup.await_args.kwargs["typed_model"] == HAIKU
+    if case in ("not saved", "no credit", "project"):
+        # Known before the model was asked: nothing is announced, so the worker does not wait either.
+        assert typed_store.values == {}
+        return
+    async with asyncio.timeout(5):
+        while key not in typed_store.values:
+            await asyncio.sleep(0.01)
+    kept = json.loads(typed_store.values[key])
+    assert isinstance(kept, dict) if case == "saved" else kept == "left"

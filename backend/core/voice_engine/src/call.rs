@@ -106,8 +106,9 @@ impl Call {
         host: Host,
         events: mpsc::UnboundedSender<Event>,
     ) -> std::io::Result<Self> {
-        let routes = connect(&setup.models);
-        let prompt = Prompt::new(setup.prompt).ok_or_else(|| broken("missing instructions"))?;
+        let routes = connect(&setup.models, setup.typed);
+        let prompt =
+            Prompt::new(setup.prompt, setup.typed).ok_or_else(|| broken("missing instructions"))?;
         let context = prompt
             .context(&setup.category, &setup.language, None)
             .filter(|_| !routes.is_empty())
@@ -115,13 +116,19 @@ impl Call {
         let client = session::client().map_err(|_| broken("no secure connection"))?;
         let (requests, session) = mpsc::unbounded_channel();
         // The receiver lives in the session task started below.
-        let _ = requests.send(Request::Open { routes, context });
+        // A typed question is asked at once; warming up would only come in its way.
+        let _ = requests.send(Request::Open {
+            routes,
+            context,
+            warm: !setup.typed,
+        });
         tokio::spawn(session::serve(client, session, events));
         Ok(Self {
             shared: Arc::new(Shared {
                 host: host.clone(),
                 prompt,
                 chat: setup.chat,
+                typed: setup.typed,
                 models: setup.models,
                 session: requests,
                 voice: Mutex::new((setup.category, setup.language)),

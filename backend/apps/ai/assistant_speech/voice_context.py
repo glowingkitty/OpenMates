@@ -57,8 +57,12 @@ def build_voice_heard_context(boundary: VoiceHeardBoundary | None, history: Sequ
 
 async def call_engine_setup(
     *, chat_id: str, category: str | None, language: str, preferences: dict[str, Any], cache: Any, secrets: Any, config: Any,
+    typed_model: str | None = None,
 ) -> dict[str, Any]:
-    """Collect the existing instructions and permitted models for the voice engine, which puts them in order."""
+    """Collect the existing instructions and permitted models for the voice engine, which puts them in order.
+
+    With ``typed_model`` the engine answers one typed question with exactly this model and nothing is spoken.
+    """
     from backend.apps.ai.assistant_speech.voice_waiting import WAITING_PHRASES
     from backend.apps.ai.processing import main_processor as main
     from backend.apps.ai.processing.model_routing import automatic_model_allowed_servers
@@ -68,12 +72,16 @@ async def call_engine_setup(
     from backend.shared.python_utils.fast_voice_settings import call_model_candidates
     from backend.shared.python_utils.server_policy import effective_default_server_id
 
-    keys = {server: await secrets.get_secret(f"kv/data/providers/{server}", "api_key")
-            for server in ("openai", "anthropic")}
+    vaults = ({"openai": "openai", "anthropic": "anthropic"} if typed_model is None else
+              {"openai": "openai", "anthropic": "anthropic", "google_ai_studio": "google_ai_studio",
+               "inception": "inception_labs"})
+    keys = {server: await secrets.get_secret(f"kv/data/providers/{vault}", "api_key")
+            for server, vault in vaults.items()}
     # An operator's own OpenAI address, such as the one for the EU, also holds for calls.
     bases = {"openai": await secrets.get_secret("kv/data/providers/openai", "base_url")}
     models = []
-    for model_id in call_model_candidates(preferences.get("default_ai_model_voice_call")):
+    wanted = [typed_model] if typed_model else call_model_candidates(preferences.get("default_ai_model_voice_call"))
+    for model_id in wanted:
         provider, name = model_id.split("/", 1)
         settings = config.get_provider_config(provider) or {}
         model = next((entry for entry in settings.get("models", []) if entry.get("id") == name), {})
@@ -86,13 +94,14 @@ async def call_engine_setup(
                 "server_model": next(entry["model_id"] for entry in model["servers"] if entry["id"] == server),
             })
     base, apps = await asyncio.to_thread(load_base_instructions), await cache.get_discovered_apps_metadata() or {}
-    mates = {mate.category: select_mate_system_prompt(mate, voice_mode=True, learning_mode=False)
+    mates = {mate.category: select_mate_system_prompt(mate, voice_mode=typed_model is None, learning_mode=False)
              for mate in load_mates_config()}
     return {
-        "chat": chat_id, "category": category if category in mates else "general_knowledge",
+        "chat": chat_id, "typed": typed_model is not None, "category": category if category in mates else "general_knowledge",
         "language": language[:2].lower(), "models": models, "prompt": {
-            "base": base, "mates": mates, "voice": build_voice_main_instruction(base, voice_mode=True),
-            "delivery": main.FAST_VOICE_DELIVERY_INSTRUCTION, "questions": main.INTERACTIVE_QUESTIONS_INSTRUCTION,
+            "base": base, "mates": mates, "voice": build_voice_main_instruction(base, voice_mode=typed_model is None),
+            "delivery": main.FAST_VOICE_DELIVERY_INSTRUCTION if typed_model is None else "",
+            "questions": main.INTERACTIVE_QUESTIONS_INSTRUCTION,
             "no_suggestions": main.FOLLOW_UP_SUGGESTIONS_DISABLED_INSTRUCTION,
             "suggestion_reminder": main.COMPOSER_FOLLOWUP_OUTPUT_REMINDER, "apps": sorted(apps),
             "apps_enabled": preferences.get("apps_enabled") is not False,

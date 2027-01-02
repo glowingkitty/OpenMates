@@ -15,6 +15,9 @@ use crate::protocol::Key;
 pub(crate) struct Setup {
     /// The call's own chat. Prepared answers belong to no other one.
     pub(crate) chat: String,
+    /// One typed question instead of a call: its words come finished, and nothing is spoken.
+    #[serde(default)]
+    pub(crate) typed: bool,
     /// Mate category and language expected for the first answer.
     pub(crate) category: String,
     pub(crate) language: String,

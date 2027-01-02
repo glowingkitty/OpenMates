@@ -7912,7 +7912,7 @@ async def _consume_main_processing_stream(
     voice_opening, answer_events = None, ()
     if not live_answer_gate.enabled and not wellbeing_card_due(wellbeing_assessment):
         from backend.apps.ai.processing.fast_voice_opening import VoiceOpening, approved_voice_opening
-        from backend.apps.ai.processing.voice_opening_handoff import answer_report, read_call_prefix
+        from backend.apps.ai.processing.voice_opening_handoff import answer_report, read_call_prefix, take_typed_answer
         from backend.shared.python_utils.fast_voice_settings import fast_voice_model
 
         recorded = None
@@ -7948,6 +7948,13 @@ async def _consume_main_processing_stream(
             voice_model_name = settings.get_model_display_name(model_id, provider_id) if settings else None
             stream_model_name = voice_model_name or model_id
             successful_model_id = voice_opening.model
+        if voice_opening is None and cache_service is not None and encryption_service is not None:
+            prepared = await take_typed_answer(cache_service, encryption_service, request_data, preprocessing_result)
+            if prepared is not None:
+                main_processing_stream = prepared.follow(main_processing_stream, lambda opening: answer_report(
+                    opening, celery_config.config_manager,
+                    cache_pricing_enabled=_customer_cache_pricing_scope(request_data),
+                ))
     elif cache_service is not None and realtime_speech_turn is not None:
         from backend.apps.ai.processing.voice_opening_handoff import call_answers
 

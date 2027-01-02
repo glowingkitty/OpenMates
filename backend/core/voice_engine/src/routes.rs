@@ -10,6 +10,7 @@ use crate::protocol::{Kind, Route, Usage};
 use crate::wire::Model;
 
 const MAX_OUTPUT_TOKENS: u32 = 4096;
+const MAX_TYPED_OUTPUT_TOKENS: u32 = 16_384;
 
 fn shape(model: &Model) -> Option<(Kind, String, Value)> {
     let name = model.server_model.as_str();
@@ -57,16 +58,42 @@ fn shape(model: &Model) -> Option<(Kind, String, Value)> {
     }
 }
 
+/// A typed answer is asked for with the ordinary path's low effort instead of a call's lowest one,
+/// and its output limit also holds the thinking.
+fn with_typed_effort(server: &str, options: &mut Map<String, Value>) {
+    match server {
+        "anthropic" => {
+            options.insert("thinking".into(), json!({"type": "adaptive"}));
+            options.insert("output_config".into(), json!({"effort": "low"}));
+            options.insert("max_tokens".into(), json!(MAX_TYPED_OUTPUT_TOKENS));
+        }
+        "google_ai_studio" => {
+            options["generationConfig"]["maxOutputTokens"] = json!(MAX_TYPED_OUTPUT_TOKENS);
+        }
+        "openai" | "inception" => {
+            options.insert("reasoning_effort".into(), json!("low"));
+            options.insert(
+                "max_completion_tokens".into(),
+                json!(MAX_TYPED_OUTPUT_TOKENS),
+            );
+        }
+        _ => {}
+    }
+}
+
 /// Keep the models with a known direct connection, in the given order.
-pub(crate) fn connect(models: &[Model]) -> Vec<Route> {
+pub(crate) fn connect(models: &[Model], typed: bool) -> Vec<Route> {
     models
         .iter()
         .filter_map(|model| {
             let key = model.key.clone()?;
             let (kind, url, options) = shape(model)?;
-            let Value::Object(options) = options else {
+            let Value::Object(mut options) = options else {
                 return None;
             };
+            if typed {
+                with_typed_effort(&model.server, &mut options);
+            }
             Some(Route {
                 id: model.id.clone(),
                 name: model.name.clone(),

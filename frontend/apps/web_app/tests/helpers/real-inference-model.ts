@@ -58,10 +58,13 @@ const CONFIG = path.join(ROOT, 'backend/shared/testing/real_inference_models.jso
 
 const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
-/** Log line of one direct call, per host. A new host needs its log line here. */
+/**
+ * Log line of one direct call, per host. A new host needs its log line here. An answer that the server
+ * prepared while it still checked the question has its own line, with the host that really wrote it.
+ */
 const HOST_CALL_LOG: Record<string, (model: string) => RegExp> = {
-	anthropic: (model) => new RegExp(`Anthropic Direct API \\((?:[\\w-]+/)?${escape(model)}\\): Attempting chat completion`, 'g'),
-	google_ai_studio: (model) => new RegExp(`Google stream response policy host=google_ai_studio model=${escape(model)}\\b`, 'g'),
+	anthropic: (model) => new RegExp(`Anthropic Direct API \\((?:[\\w-]+/)?${escape(model)}\\): Attempting chat completion|Prepared typed answer used host=anthropic model=${escape(model)}\\b`, 'g'),
+	google_ai_studio: (model) => new RegExp(`(?:Google stream response policy|Prepared typed answer used) host=google_ai_studio model=${escape(model)}\\b`, 'g'),
 };
 
 function tierEntry(tier: RealInferenceTier): TierEntry {

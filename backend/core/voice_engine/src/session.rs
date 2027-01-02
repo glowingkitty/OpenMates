@@ -173,12 +173,18 @@ impl Session {
 
     fn request(&mut self, request: Request) {
         match request {
-            Request::Open { routes, context } => {
+            Request::Open {
+                routes,
+                context,
+                warm,
+            } => {
                 self.refused = vec![false; routes.len()];
                 self.routes = routes;
                 self.context = Some(context);
-                for index in 0..self.routes.len() {
-                    self.warm(index);
+                if warm {
+                    for index in 0..self.routes.len() {
+                        self.warm(index);
+                    }
                 }
             }
             Request::Context { turn, context } => {

@@ -6,13 +6,15 @@ from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
 import hmac
+import importlib
 import json
 import os
 import logging
 import re
+import shutil
 from time import monotonic
 from typing import Any
-from uuid import UUID
+from uuid import UUID, uuid4
 from fastapi import HTTPException
 from redis.exceptions import RedisError
 
@@ -24,7 +26,10 @@ from backend.apps.ai.assistant_speech.streaming import ImmutableSpeechBoundaryTr
 from backend.apps.ai.assistant_speech.voice_context import call_engine_setup
 from backend.apps.ai.processing import answer_safety
 from backend.apps.ai.processing.fast_voice_opening import VoiceOpening
-from backend.apps.ai.processing.voice_opening_handoff import mark_engine_call, record_call_prefix
+from backend.apps.ai.processing.voice_opening_handoff import (
+    announce_typed_answer, conversation_digest, leave_typed_answer, mark_engine_call, record_call_prefix,
+    record_typed_answer,
+)
 from backend.apps.ai.utils.mate_utils import load_mates_config
 from backend.apps.audio.assistant_speech.call_credit import CallSpeechCredit
 from backend.apps.audio.assistant_speech.realtime_turn import (
@@ -64,6 +69,12 @@ _VOICE_AHEAD_WAIT = 0.3
 _ENGINE_EXIT_WAIT = 15.0
 _PREFIX_RECORD_ATTEMPTS = 3
 _PREFIX_RECORD_BACKOFF = 0.1
+# Prepared answers to typed questions: one for each person and a few for this process at the same time.
+_MAX_TYPED_ANSWERS = 16
+_TYPED_ADMISSION_WAIT = 12.0
+_TYPED_ANSWER_LIMIT = 120.0
+_MAX_TYPED_CHARACTERS = 4000
+_typed_users: set[str] = set()
 active_warm_speech: dict[str, WarmCallSpeech] = {}
 _engine_tasks: set[asyncio.Task[None]] = set()
 logger = logging.getLogger(__name__)
@@ -174,6 +185,9 @@ class WarmCallSpeech:
         ), written_picture(self.identity.user_id))
         setup["prompt"]["pictures"] = pictures
         await mark_engine_call(self._cache, self.identity.call_id)
+        await self._start_engine(program, setup)
+
+    async def _start_engine(self, program: str, setup: dict[str, Any]) -> None:
         self._engine = await asyncio.create_subprocess_exec(
             program, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.DEVNULL, limit=1 << 20,
@@ -203,8 +217,8 @@ class WarmCallSpeech:
                 if event["ev"] == "call":
                     self._engine_task(self._serve_engine(event))
                 elif event["ev"] == "mark":
-                    turn_timeline.mark(event["name"], at_ms=turn_timeline.now_ms() - event["ago"], turn_id=event["turn"],
-                                       user_id=self.identity.user_id)
+                    turn_timeline.mark(event["name"], at_ms=turn_timeline.now_ms() - event["ago"],
+                                       turn_id=self._timeline_turn(event["turn"]), user_id=self.identity.user_id)
                 elif event["turn"] in self._verdicts:
                     self._settle(event["turn"], event["spoken"])
         except (ValueError, KeyError, OSError) as error:
@@ -237,7 +251,7 @@ class WarmCallSpeech:
     async def _serve_engine(self, event: dict[str, Any]) -> None:
         """Run one existing function for the engine; a failure is answered with null, which means no."""
         # The time marks of the speech this starts belong to the engine's turn.
-        turn_timeline.bind_turn(event["turn"], self.identity.user_id)
+        turn_timeline.bind_turn(self._timeline_turn(event["turn"]), self.identity.user_id)
         value = None
         try:
             value = await getattr(self, f"_engine_{event['name']}")(event["turn"], **event["args"] or {})
@@ -245,6 +259,10 @@ class WarmCallSpeech:
                 TimeoutError, OSError, RuntimeError, ValueError, KeyError, TypeError) as error:
             logger.info("Voice engine request failed name=%s category=%s", event["name"], type(error).__name__)
         self.tell_engine("reply", id=event["id"], value=value)
+
+    def _timeline_turn(self, turn_id: str) -> str:
+        """The turn whose time marks belong to this question; a call uses one identity for both."""
+        return turn_id
 
     async def _engine_history(self, turn_id: str) -> dict[str, Any]:
         from backend.apps.ai.processing.main_processor import build_clock_instruction, validated_user_timezone
@@ -388,22 +406,22 @@ class WarmCallSpeech:
 
     async def _engine_record(self, turn_id: str, *, utterance: str, text: str, model: str, first: bool,
                              answer: dict[str, Any]) -> bool:
-        async def record() -> bool:
-            return await record_call_prefix(
-                cache=self._cache, encryption=self._encryption, user_id=self.identity.user_id,
-                chat_id=self.identity.chat_id, message_id=turn_id, task_id=call_speech_task_id(turn_id),
-                utterance=utterance, first=first,
-                opening=VoiceOpening(text, answer["state"] == "done", model, answer),
-            )
-
+        opening = VoiceOpening(text, answer["state"] == "done", model, answer)
         if not first:
-            return await record()
+            return await self._keep_answer(turn_id, utterance, opening, first=False)
         # The claim and the time limit exclude each other: whichever is first owns the turn.
         async with self._claim_lock:
-            if self._verdicts[turn_id].done() or not await record():
+            if self._verdicts[turn_id].done() or not await self._keep_answer(turn_id, utterance, opening, first=True):
                 return False
             self._settle(turn_id, True)
             return True
+
+    async def _keep_answer(self, turn_id: str, utterance: str, opening: VoiceOpening, *, first: bool) -> bool:
+        return await record_call_prefix(
+            cache=self._cache, encryption=self._encryption, user_id=self.identity.user_id,
+            chat_id=self.identity.chat_id, message_id=turn_id, task_id=call_speech_task_id(turn_id),
+            utterance=utterance, first=first, opening=opening,
+        )
 
     async def _engine_picture(self, turn_id: str, *, data: dict[str, Any]) -> bool:
         """Keep the picture that the answer's own model wrote until the device asks for it."""
@@ -908,3 +926,234 @@ class WarmCallSpeech:
         if self._retired_providers:
             await asyncio.gather(*self._retired_providers, return_exceptions=True)
         await self._socket.close()
+
+
+# What an ordinary question carries. Anything else, now or later, needs the ordinary way.
+_TYPED_REQUEST_FIELDS = frozenset({
+    "model_routing_restrictions", "chat_id", "turn_id", "recovery_public_key", "chat_key_version",
+    "client_context_pending", "client_context_request_id", "broadcast", "encrypted_chat_key", "preserve_draft",
+    "message", "message_history", "ui_language", "app_settings_memories_metadata", "traceparent", "tracestate",
+    "_traceparent", "_tracestate",
+})
+_TYPED_MESSAGE_FIELDS = frozenset({
+    "message_id", "role", "content", "created_at", "sender_name", "chat_has_title", "current_chat_title",
+    "current_chat_title_v", "current_chat_metadata_v", "current_chat_summary", "current_chat_summary_v",
+})
+_NOT_PLAIN = ("```", "://", "embed:", "embed_id", "<<<")
+
+
+def _typed_question(request: dict[str, Any]) -> bool:
+    message = request["message"]
+    unusual = [name for name, value in request.items() if value and name not in _TYPED_REQUEST_FIELDS]
+    unusual += [name for name, value in message.items() if value and name not in _TYPED_MESSAGE_FIELDS]
+    content = message.get("content")
+    if unusual:
+        logger.info("Typed question is not prepared fields=%s", ",".join(sorted(unusual))[:200])
+    return (not unusual and message.get("role") == "user" and isinstance(content, str)
+            and 0 < len(content) <= _MAX_TYPED_CHARACTERS and not any(sign in content for sign in _NOT_PLAIN))
+
+
+def _typed_words_and_model(content: str, preferences: dict[str, Any], config: Any) -> tuple[str, str] | None:
+    """The question without its chosen model, and the model that the worker is going to choose for a simple one."""
+    from backend.apps.ai.processing.model_routing import (
+        LOW_TIER, automatic_model_allowed_servers, automatic_model_candidates,
+    )
+    from backend.apps.ai.processing.preprocessor import (
+        _resolve_override_model_provider, _usable_chat_model_reference,
+    )
+    from backend.core.api.app.utils.override_parser import UserOverrides, parse_overrides
+
+    chosen = parse_overrides(content)
+    if chosen.has_overrides:
+        if chosen.model_id is None or chosen != UserOverrides(
+                model_id=chosen.model_id, model_provider=chosen.model_provider,
+                cleaned_message=chosen.cleaned_message, has_overrides=True):
+            return None
+        provider = (_resolve_override_model_provider(chosen.model_id, chosen.model_provider, config)
+                    or chosen.model_provider if chosen.model_provider else config.find_provider_for_model(chosen.model_id))
+        usable = _usable_chat_model_reference(f"{provider}/{chosen.model_id}", config)
+        return (chosen.cleaned_message, usable[0]) if usable else None
+    if usable := _usable_chat_model_reference(preferences.get("default_ai_model_simple"), config):
+        return content, usable[0]
+    for model_id in automatic_model_candidates(LOW_TIER):
+        if (_usable_chat_model_reference(model_id, config) and automatic_model_allowed_servers(
+                model_id, preferences, config.get_provider_config(model_id.split("/", 1)[0]))):
+            return content, model_id
+    return None
+
+
+class TypedAnswer(WarmCallSpeech):
+    """Prepare the answer to one typed question while the server still checks the question.
+
+    The model starts after the decision that this question is simple, needs no tools and is harmless, and only
+    with credit. Nothing is shown, saved or billed here: the worker takes the sealed answer after its own safety,
+    permission, credit and model checks, or drops it. This stays in Python as a small addition because the
+    decision, the safety check and the encryption that the Rust engine asks for are still Python functions.
+    """
+
+    def __init__(self, *, turn_id: str, request: dict[str, Any], user_id_hash: str, config: Any, **services: Any) -> None:
+        message = request["message"]
+        super().__init__(
+            # No call exists; the parent only needs an identity of the usual form.
+            CallSpeechIdentity(services.pop("user_id"), "", request["chat_id"], uuid4().hex),
+            chat_key=None, account_language=str(request.get("ui_language") or "en"), selected_context={},
+            send=self._nothing_to_send, **services,
+        )
+        self._turn_id, self._request, self._config = turn_id, request, config
+        self._message_id = message["message_id"]
+        self._user_id_hash = user_id_hash
+        self._words = ""
+        self._announced = False
+        self._scope: dict[str, str] = {}
+        self._complete = asyncio.Event()
+        self._admission: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
+
+    @staticmethod
+    async def _nothing_to_send(_envelope: dict[str, Any]) -> None:
+        raise RuntimeError("A typed answer has no sound")
+
+    def admitted(self, new: bool) -> None:
+        """Whether the question is saved as a new one. Until then the engine holds back every word."""
+        if not self._admission.done():
+            self._admission.set_result(new)
+
+    async def _funded(self) -> bool:
+        from backend.core.api.app.services.billing_service import BillingService
+
+        return not is_payment_enabled() or await BillingService(
+            self._cache, self._directus, self._encryption,
+        ).get_authoritative_personal_balance(user_id=self.identity.user_id, user_id_hash=self._user_id_hash) > 0
+
+    async def _prepare(self, program: str) -> bool:
+        """Start the engine with the question, or return false when an ordinary answer is needed."""
+        from backend.core.api.app.routes.handlers.websocket_handlers.message_received_handler import (
+            _read_ai_preference_fields,
+        )
+        from backend.core.api.app.schemas.ai_skill_schemas import ModelRoutingRestrictions
+
+        # The first question after a start of the server must not hold up the others while these load.
+        for name in ("preprocessor", "main_processor"):
+            await asyncio.to_thread(importlib.import_module, f"backend.apps.ai.processing.{name}")
+        user_id, chat_id = self.identity.user_id, self.identity.chat_id
+        cached, _, stored = await _read_ai_preference_fields(self._cache, self._directus, user_id)
+        user = self._engine_user = {**(cached or {}), **(stored or {})}
+        restrictions = ModelRoutingRestrictions.model_validate(
+            self._request.get("model_routing_restrictions") or {}).model_dump()
+        preferences = {**user, **restrictions}
+        found = _typed_words_and_model(self._request["message"]["content"], preferences, self._config)
+        if found is None or is_learning_mode_enabled(build_learning_mode_context(user)):
+            return False
+        self._words, model = found
+        self._language = str(self._request.get("ui_language") or user.get("language") or "en")
+        mates, focus, funded, setup = await asyncio.gather(
+            asyncio.to_thread(load_mates_config),
+            ProjectWriteAuthorizationService(self._directus, self._cache).get_active_focus(
+                user_id=user_id, chat_id=chat_id),
+            self._funded(),
+            call_engine_setup(chat_id=chat_id, category=None, language=self._language, preferences=preferences,
+                              cache=self._cache, secrets=self._secrets, config=self._config, typed_model=model),
+        )
+        self._mates = {mate.category: mate.id for mate in mates}
+        # Without a key of the provider itself only the ordinary way can reach the model.
+        if (focus or not funded or not any(model["key"] for model in setup["models"])
+                or self._admission.done() and not self._admission.result()
+                or not await announce_typed_answer(self._cache, user_id, self._turn_id)):
+            return False
+        self._announced = True
+        self._verdicts[self._message_id] = asyncio.get_running_loop().create_future()
+        await self._start_engine(program, setup)
+        self.tell_engine("finished", turn=self._message_id, text=self._words)
+        turn_timeline.mark("typed_answer_started")
+        return True
+
+    async def run(self, program: str) -> None:
+        """Follow the one question until its answer is written or left to the ordinary way."""
+        message_id, engine = self._message_id, None
+        turn_timeline.bind_turn(self._turn_id, self.identity.user_id)
+        try:
+            if not await self._prepare(program):
+                return
+            engine = self._engine
+            async with asyncio.timeout(_TYPED_ADMISSION_WAIT):
+                new = await self._admission
+            self.tell_engine("admitted", turn=message_id, admission={
+                "chat": self.identity.chat_id, "utterance": self._words, "history": [], "source_version": 1,
+                "previous_category": None, "wellbeing_scores": None, "special": not new,
+            })
+            if await self._verdicts[message_id]:
+                async with asyncio.timeout(_TYPED_ANSWER_LIMIT):
+                    await self._complete.wait()
+            else:
+                logger.info("Typed answer is left to the ordinary way")
+        except (TimeoutError, HTTPException, OrchestrationError, RedisError, OSError, RuntimeError, ValueError,
+                KeyError, TypeError) as error:
+            logger.info("Typed answer is not prepared category=%s", type(error).__name__)
+        finally:
+            if engine is not None:
+                if engine.stdin is not None:
+                    engine.stdin.close()
+                self._engine_task(self._end_engine(engine))
+            if self._announced:
+                self._engine_task(leave_typed_answer(self._cache, self.identity.user_id, self._turn_id))
+
+    def _timeline_turn(self, turn_id: str) -> str:
+        return self._turn_id
+
+    async def _engine_history(self, turn_id: str) -> dict[str, Any]:
+        # The question may already be stored when its conversation is read. It is counted first: when it is
+        # stored in between, the conversation looks incomplete and is read again.
+        mine = await self._directus.get_items("messages", params={
+            "filter[chat_id][_eq]": self.identity.chat_id, "filter[client_message_id][_eq]": turn_id,
+            "aggregate[count]": "*",
+        }, admin_required=True, no_cache=True, raise_on_error=True)
+        history = await super()._engine_history(turn_id)
+        history["stored"] -= int(mine[0]["count"])
+        if history["rows"] and history["rows"][-1]["id"] == turn_id:
+            history["rows"].pop()
+            history["messages"].pop()
+            history["cached"] -= 1
+        self._scope["conversation"] = conversation_digest((row["role"], row["content"]) for row in history["rows"])
+        return history
+
+    async def _engine_decide(self, turn_id: str, **fields: Any) -> Any:
+        decision = await super()._engine_decide(turn_id, **fields)
+        if decision is not None:
+            self._scope.update(category=decision["category"], language=decision["language"])
+        return decision
+
+    async def _keep_answer(self, turn_id: str, utterance: str, opening: VoiceOpening, *, first: bool) -> bool:
+        kept = await record_typed_answer(
+            cache=self._cache, encryption=self._encryption, user_id=self.identity.user_id, turn_id=self._turn_id,
+            scope={**self._scope, "chat": self.identity.chat_id, "message": turn_id},
+            utterance=utterance, opening=opening, first=first,
+        )
+        if kept and opening.answer["state"] != "pending":
+            self._complete.set()
+        return kept
+
+
+def offer_typed_answer(*, app: Any, user_id: str, user_id_hash: str, payload: dict[str, Any], cache: Any,
+                       encryption: Any, directus: Any) -> TypedAnswer | None:
+    """Begin to answer an ordinary typed question beside its admission, where the server's switch allows it."""
+    state = getattr(app, "state", None)
+    config, secrets = getattr(state, "config_manager", None), getattr(state, "secrets_manager", None)
+    if config is None or secrets is None:
+        return None
+    flags = config.get_backend_config().get("feature_flags") or {}
+    program = shutil.which(os.environ.get("OPENMATES_VOICE_ENGINE_PATH", "openmates-voice-engine"))
+    request = payload["inference_request"]
+    if (flags.get("typed_answer_early_start") is not True or program is None or user_id in _typed_users
+            or len(_typed_users) >= _MAX_TYPED_ANSWERS or not _typed_question(request)):
+        return None
+    answer = TypedAnswer(turn_id=payload["turn_id"], request=request, user_id=user_id, user_id_hash=user_id_hash,
+                         config=config, cache=cache, encryption=encryption, directus=directus, secrets=secrets)
+    _typed_users.add(user_id)
+
+    async def follow() -> None:
+        try:
+            await answer.run(program)
+        finally:
+            _typed_users.discard(user_id)
+
+    answer._engine_task(follow())
+    return answer

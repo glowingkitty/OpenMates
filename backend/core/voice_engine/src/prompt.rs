@@ -39,6 +39,8 @@ pub(crate) struct Prompt {
     stable: String,
     identity: String,
     parts: PromptParts,
+    /// For a typed question: the answer is read, and a hand-over has no words.
+    typed: bool,
     /// Estimated tokens of the picture's instruction; zero without one.
     pub(crate) picture_tokens: u64,
 }
@@ -61,7 +63,7 @@ const SOURCES: &str = "You have searched nothing and opened no page in this turn
 
 impl Prompt {
     /// Prepare the shared part; `None` when a required instruction is missing.
-    pub(crate) fn new(parts: PromptParts) -> Option<Self> {
+    pub(crate) fn new(parts: PromptParts, typed: bool) -> Option<Self> {
         let base = |name: &str| parts.base.get(name).and_then(Value::as_str).unwrap_or("");
         let required = |name: &str| Some(base(name)).filter(|text| !text.is_empty());
         let when = |wanted: bool, name: &str| if wanted { base(name) } else { "" };
@@ -116,6 +118,7 @@ impl Prompt {
             stable,
             identity,
             parts,
+            typed,
             picture_tokens: picture.len() as u64 / 4,
         })
     }
@@ -145,7 +148,47 @@ impl Prompt {
                  Do not switch to any other language under any circumstances."
             )
         };
-        let handoff = format!(
+        let handoff = if self.typed {
+            format!(
+                "This turn has no tools and no access to other information. If a correct and complete answer needs \
+                 a tool or app, current or external information, files, the user's saved data or other chats, an \
+                 action, or careful long work, reply with exactly {HANDOFF} and nothing else: another step then \
+                 answers. Never say that you cannot look something up or do something. Otherwise answer in full, \
+                 as you would in any chat."
+            )
+        } else {
+            Self::spoken_handoff()
+        };
+        let reminder = if self.parts.suggestions {
+            self.parts.suggestion_reminder.as_str()
+        } else {
+            ""
+        };
+        // How to speak does not belong into an answer that is read.
+        let (voice, delivery) = if self.typed {
+            ("", "")
+        } else {
+            (self.parts.voice.as_str(), self.parts.delivery.as_str())
+        };
+        Some(Context {
+            stable: self.stable.clone(),
+            tail: joined(&[
+                mate,
+                &self.identity,
+                &reply_language,
+                voice,
+                delivery,
+                history.map_or("", |history| history.clock.as_str()),
+                &handoff,
+                reminder,
+            ]),
+            history: history.map_or_else(Vec::new, |history| history.messages.clone()),
+        })
+    }
+
+    /// How a call hands a question over, and how it begins an answer of its own.
+    fn spoken_handoff() -> String {
+        format!(
             "This turn has no tools and no access to other information. If a correct and complete answer needs a \
              tool or app, current or external information, files, the user's saved data or other chats, an action, \
              or careful long work, hand over: start your reply with exactly {HANDOFF}, then write one short, honest \
@@ -154,26 +197,7 @@ impl Prompt {
              repeat the question and does not claim that anything is done. Never say that you cannot look something \
              up or do something, and never announce a later step without {HANDOFF}. For a question you answer \
              yourself, make the first sentence short: at most ten words that already answer, then the rest."
-        );
-        let reminder = if self.parts.suggestions {
-            self.parts.suggestion_reminder.as_str()
-        } else {
-            ""
-        };
-        Some(Context {
-            stable: self.stable.clone(),
-            tail: joined(&[
-                mate,
-                &self.identity,
-                &reply_language,
-                &self.parts.voice,
-                &self.parts.delivery,
-                history.map_or("", |history| history.clock.as_str()),
-                &handoff,
-                reminder,
-            ]),
-            history: history.map_or_else(Vec::new, |history| history.messages.clone()),
-        })
+        )
     }
 }
 

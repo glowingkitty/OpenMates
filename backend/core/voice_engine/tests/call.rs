@@ -143,6 +143,10 @@ async fn start() -> Call {
 
 /// Models are named after the path that decides how the server treats them.
 async fn start_with(models: &[&str]) -> Call {
+    open(models, false).await
+}
+
+async fn open(models: &[&str], typed: bool) -> Call {
     let (url, asked) = model_server().await;
     let (near, far) = tokio::io::duplex(1 << 16);
     let (engine_in, engine_out) = tokio::io::split(far);
@@ -171,7 +175,7 @@ async fn start_with(models: &[&str]) -> Call {
         calls: Vec::new(),
     };
     call.send(json!({"op": "open", "setup": {
-        "chat": "chat", "category": "general", "language": "en",
+        "chat": "chat", "typed": typed, "category": "general", "language": "en",
         "prompt": {
             "base": {"base_ethics_instruction": "Ethics", "base_privacy_instruction": "Privacy",
                      "creator_and_used_model_instruction": "You are {MODEL_NAME}"},
@@ -766,5 +770,91 @@ async fn the_picture_follows_the_last_words_and_is_never_spoken_or_shown() {
                 .iter()
                 .all(|args| !args.to_string().contains("template"))
         );
+    }
+}
+
+/// A typed question: the words come once, finished.
+async fn typed(words: &str) -> Call {
+    let mut call = open(&["answers"], true).await;
+    call.answers.insert("decide", decision("plants"));
+    call.say(TURN, words).await;
+    call
+}
+
+#[tokio::test]
+async fn a_typed_answer_is_written_once_for_the_decided_mate_and_never_voiced() {
+    let mut call = typed(WORDS).await;
+    // Written ahead, but nothing leaves the engine before the question is admitted.
+    assert!(call.serve(|event| event["ev"] == "verdict").await.is_none());
+    assert!(call.heard_nothing());
+    call.admit(TURN, admission(WORDS)).await;
+    let last = call.serve(is_final).await.expect("a final copy");
+    assert_eq!(last["args"]["answer"]["state"], "done");
+    assert_eq!(
+        last["args"]["text"],
+        format!("Gardener on {WORDS}. Keep it moist. Enjoy.\n")
+    );
+    for spoken in ["track", "speak", "voice_ahead"] {
+        assert!(call.called(spoken).is_empty(), "{spoken}");
+    }
+    assert_eq!(call.called("decide").len(), 1);
+    let asked = call.asked.lock().expect("no test panicked").clone();
+    assert_eq!(asked, [("Gardener".to_owned(), WORDS.to_owned())]);
+}
+
+#[tokio::test]
+async fn a_typed_question_that_needs_more_never_reaches_the_model() {
+    for (name, value) in [
+        ("direct_needs_tools", json!(0.9)),
+        ("needs_related_work", json!(0.9)),
+        ("complexity", json!("high")),
+    ] {
+        let mut call = open(&["answers"], true).await;
+        let mut refused = decision("plants");
+        refused["extra"][name] = value;
+        call.answers.insert("decide", refused);
+        call.say(TURN, WORDS).await;
+        assert!(!call.verdict().await, "{name}");
+        assert!(call.asked.lock().expect("no test panicked").is_empty());
+        assert!(call.heard_nothing());
+    }
+}
+
+#[tokio::test]
+async fn a_typed_answer_is_dropped_without_a_word_when_a_check_fails() {
+    for (name, value) in [
+        ("safe", json!(false)),
+        ("message_ids", json!(["another", TURN])),
+        ("record", json!(false)),
+    ] {
+        let mut call = typed(WORDS).await;
+        call.answers.insert(name, value);
+        call.admit(TURN, admission(WORDS)).await;
+        assert!(!call.verdict().await, "{name}");
+        assert!(name == "record" || call.called("record").is_empty());
+    }
+    for change in [
+        json!({"special": true}),
+        json!({"chat": "other"}),
+        json!({"utterance": "Other words"}),
+    ] {
+        let mut call = typed(WORDS).await;
+        let mut admission = admission(WORDS);
+        for (name, value) in change.as_object().expect("one field") {
+            admission[name] = value.clone();
+        }
+        call.admit(TURN, admission).await;
+        assert!(!call.verdict().await, "{change}");
+        assert!(call.heard_nothing());
+    }
+}
+
+#[tokio::test]
+async fn a_typed_hand_over_by_the_model_stays_silent() {
+    for words in ["What is the weather", "What is the news today"] {
+        let mut call = typed(words).await;
+        call.admit(TURN, admission(words)).await;
+        assert!(!call.verdict().await, "{words}");
+        assert!(call.heard_nothing());
     }
 }

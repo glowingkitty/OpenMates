@@ -23,7 +23,7 @@ fn parts(change: impl FnOnce(&mut Value)) -> PromptParts {
 
 #[test]
 fn keeps_the_changing_part_behind_the_shared_one() {
-    let prompt = Prompt::new(parts(|_| {})).expect("complete instructions");
+    let prompt = Prompt::new(parts(|_| {}), false).expect("complete instructions");
     let english = prompt.context("cooking", "en", None).expect("a known Mate");
     let german = prompt.context("cooking", "de", None).expect("a known Mate");
     assert_eq!(english.stable, german.stable);
@@ -40,22 +40,25 @@ fn keeps_the_changing_part_behind_the_shared_one() {
 
 #[test]
 fn follows_the_account_settings_and_refuses_gaps() {
-    let prompt = Prompt::new(parts(|value| {
-        value["suggestions"] = json!(false);
-        value["apps_enabled"] = json!(false);
-    }))
+    let prompt = Prompt::new(
+        parts(|value| {
+            value["suggestions"] = json!(false);
+            value["apps_enabled"] = json!(false);
+        }),
+        false,
+    )
     .expect("complete instructions");
     let context = prompt.context("cooking", "en", None).expect("a known Mate");
     assert!(context.stable.contains("None") && !context.stable.contains("Follow"));
     assert!(!context.stable.contains("Deep") && !context.tail.contains("Remind"));
     assert!(prompt.context("unknown", "en", None).is_none());
     let missing = parts(|value| value["base"]["base_ethics_instruction"] = json!(""));
-    assert!(Prompt::new(missing).is_none());
+    assert!(Prompt::new(missing, false).is_none());
 }
 
 #[test]
 fn names_no_page_it_never_opened_as_a_source() {
-    let prompt = Prompt::new(parts(|_| {})).expect("complete instructions");
+    let prompt = Prompt::new(parts(|_| {}), false).expect("complete instructions");
     let stable = prompt
         .context("cooking", "en", None)
         .expect("a known Mate")
@@ -66,8 +69,8 @@ fn names_no_page_it_never_opened_as_a_source() {
 
 #[test]
 fn asks_for_a_picture_only_where_one_is_shown() {
-    let plain = Prompt::new(parts(|_| {})).expect("complete instructions");
-    let drawn = Prompt::new(parts(|value| value["pictures"] = json!(true)));
+    let plain = Prompt::new(parts(|_| {}), false).expect("complete instructions");
+    let drawn = Prompt::new(parts(|value| value["pictures"] = json!(true)), false);
     let stable = |prompt: &Prompt| {
         let context = prompt.context("cooking", "en", None);
         context.expect("a known Mate").stable
@@ -75,4 +78,14 @@ fn asks_for_a_picture_only_where_one_is_shown() {
     assert!(!stable(&plain).contains("```answer_picture"));
     let drawn = stable(&drawn.expect("complete instructions"));
     assert!(drawn.contains("```answer_picture") && drawn.starts_with("Ethics"));
+}
+
+#[test]
+fn a_typed_question_gets_no_instructions_for_speaking() {
+    let prompt = Prompt::new(parts(|_| {}), true).expect("complete instructions");
+    let context = prompt.context("cooking", "en", None).expect("a known Mate");
+    for spoken in ["Voice", "Short", "hears", "ten words"] {
+        assert!(!context.tail.contains(spoken), "{spoken}");
+    }
+    assert!(context.tail.contains("[[HANDOFF]] and nothing else"));
 }

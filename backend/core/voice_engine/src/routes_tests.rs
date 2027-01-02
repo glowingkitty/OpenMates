@@ -22,7 +22,9 @@ fn reaches_openai_only_at_its_own_hosts() {
     let luna = |base: Option<&str>| {
         let mut luna = model("openai", "gpt-6-luna", Some("k"));
         luna.base = base.map(str::to_owned);
-        connect(&[luna]).first().map(|route| route.url.clone())
+        connect(&[luna], false)
+            .first()
+            .map(|route| route.url.clone())
     };
     let general = Some("https://api.openai.com/v1/chat/completions".to_owned());
     assert_eq!(luna(None), general);
@@ -36,15 +38,46 @@ fn reaches_openai_only_at_its_own_hosts() {
 
 #[test]
 fn connects_only_known_shapes_with_a_key_in_order() {
-    let routes = connect(&[
-        model("inception", "mercury-3", None),
-        model("bedrock", "claude-haiku-5-5", Some("k")),
-        model("anthropic", "claude-haiku-5-5", Some("k")),
-        model("anthropic", "claude-other", Some("k")),
-        model("google_ai_studio", "gemini-3.8-flash", Some("k")),
-    ]);
+    let routes = connect(
+        &[
+            model("inception", "mercury-3", None),
+            model("bedrock", "claude-haiku-5-5", Some("k")),
+            model("anthropic", "claude-haiku-5-5", Some("k")),
+            model("anthropic", "claude-other", Some("k")),
+            model("google_ai_studio", "gemini-3.8-flash", Some("k")),
+        ],
+        false,
+    );
     let ids: Vec<&str> = routes.iter().map(|route| route.id.as_str()).collect();
     assert_eq!(ids, ["maker/claude-haiku-5-5", "maker/gemini-3.8-flash"]);
+}
+
+#[test]
+fn asks_for_a_typed_answer_with_the_ordinary_low_effort() {
+    let options = |server: &str, name: &str, typed: bool| {
+        connect(&[model(server, name, Some("k"))], typed)[0]
+            .options
+            .clone()
+    };
+    let spoken = options("anthropic", "claude-haiku-5-5", false);
+    assert_eq!(spoken["thinking"], json!({"type": "disabled"}));
+    assert_eq!(spoken.get("output_config"), None);
+    let claude = options("anthropic", "claude-haiku-5-5", true);
+    assert_eq!(claude["thinking"], json!({"type": "adaptive"}));
+    assert_eq!(claude["output_config"], json!({"effort": "low"}));
+    let gemini = options("google_ai_studio", "gemini-3.8-flash", true);
+    assert_eq!(
+        gemini["generationConfig"]["thinkingConfig"]["thinkingLevel"],
+        "LOW"
+    );
+    assert_eq!(gemini["generationConfig"]["maxOutputTokens"], 16_384);
+    for (server, name, effort) in [
+        ("inception", "mercury-3", "medium"),
+        ("openai", "gpt-6-luna", "none"),
+    ] {
+        assert_eq!(options(server, name, false)["reasoning_effort"], effort);
+        assert_eq!(options(server, name, true)["reasoning_effort"], "low");
+    }
 }
 
 #[test]
