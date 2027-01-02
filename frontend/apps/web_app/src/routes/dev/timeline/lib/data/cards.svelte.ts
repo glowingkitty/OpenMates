@@ -54,6 +54,8 @@ const LOAD_MORE_TIMEOUT_MS = 10_000;
 const OLDER_RETRY_MS = 15_000;
 /** An empty device shows "Loading" until the first sync is through, at most this long. */
 const FIRST_SYNC_MAX_MS = 12_000;
+/** An account without cards is asked how many chats it has; the page waits no longer than this for the answer. */
+const TOTAL_MAX_MS = 3_000;
 /** Chats whose key does not open yet, or whose name does not, are tried again after these waits (then on every sync event). */
 const KEY_RETRY_MS = [800, 2_000, 5_000, 12_000, 30_000];
 
@@ -119,6 +121,8 @@ let serverHasMore = true;
 let scopeTotal: number | null = null;
 let olderBlockedUntil = 0;
 let firstSyncDone = false;
+/** The number of chats was asked for, or did not come in time. */
+let totalAsked = false;
 let started = false;
 /** Counts starts and stops: what was read for a visitor is never shown to the account that signs in. */
 let run = 0;
@@ -362,7 +366,8 @@ function rebuild(): void {
 		timeline.total = rows.size;
 		timeline.complete = true;
 	}
-	timeline.ready ||= cards.length > 0 || firstSyncDone;
+	// No cards yet may mean a new account or chats that are still to come: the page waits until it is known which.
+	timeline.ready ||= cards.length > 0 || (firstSyncDone && (timeline.total !== null || totalAsked));
 
 	if (waitTimer) clearTimeout(waitTimer);
 	const waits = [...rows.values()].map(waitsFor).filter((wait) => wait > 0);
@@ -627,6 +632,7 @@ export function forgetTimeline(): void {
 	serverHasMore = true;
 	scopeTotal = null;
 	firstSyncDone = false;
+	totalAsked = false;
 	if (debounce) clearTimeout(debounce);
 	debounce = null;
 	forgetProjects();
@@ -672,7 +678,14 @@ export function startTimeline(): () => void {
 	const firstSync = () => {
 		if (firstSyncDone) return;
 		firstSyncDone = true;
-		void readDb();
+		void readDb().then(askTotal);
+	};
+	const askTotal = async () => {
+		if (mine !== run || timeline.ready) return;
+		await Promise.race([loadOlder({ auto: true }), new Promise((resolve) => setTimeout(resolve, TOTAL_MAX_MS))]);
+		if (mine !== run) return;
+		totalAsked = true;
+		rebuild();
 	};
 	const guest = visitor.here;
 	/** Nothing is on its way from a server: what is on this device is everything. */
@@ -727,6 +740,7 @@ export function startTimeline(): () => void {
 		// Whoever signs in now starts with their own chats.
 		fromDb.clear();
 		firstSyncDone = false;
+		totalAsked = false;
 		Object.assign(timeline, { ready: false, all: [], sections: { past: [], running: [], next: [], forYou: [] }, total: null, complete: false, fresh: null });
 	};
 }

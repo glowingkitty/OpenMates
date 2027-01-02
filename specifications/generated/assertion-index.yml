@@ -85346,7 +85346,7 @@ assertions:
       surface: gui.web
     - &id10575
       path: frontend/apps/web_app/tests/signup-skip-2fa-flow.spec.ts
-      line: 229
+      line: 245
       name: completes password signup, login with password, and delete account via
         email OTP
       surface: gui.web
@@ -85651,7 +85651,7 @@ assertions:
       surface: gui.web
     - &id10609
       path: frontend/apps/web_app/tests/signup-skip-2fa-flow.spec.ts
-      line: 229
+      line: 245
       name: completes password signup, login with password, and delete account via
         email OTP
       surface: gui.web
@@ -86041,7 +86041,7 @@ assertions:
       surface: gui.web
     - &id10700
       path: frontend/apps/web_app/tests/signup-skip-2fa-flow.spec.ts
-      line: 229
+      line: 245
       name: completes password signup, login with password, and delete account via
         email OTP
       surface: gui.web
@@ -88760,7 +88760,7 @@ assertions:
       surface: gui.web
     - &id11081
       path: frontend/apps/web_app/tests/signup-skip-2fa-flow.spec.ts
-      line: 229
+      line: 245
       name: completes password signup, login with password, and delete account via
         email OTP
       surface: gui.web
@@ -182103,7 +182103,7 @@ assertions:
       surface: gui.web
     - &id22865
       path: frontend/apps/web_app/tests/signup-skip-2fa-flow.spec.ts
-      line: 435
+      line: 454
       name: the addresses for a first file lead a visitor to the start page
       surface: gui.web
     supporting_tests:

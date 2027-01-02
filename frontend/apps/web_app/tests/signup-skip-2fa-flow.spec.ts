@@ -225,6 +225,22 @@ test('lookup response does not reveal whether an account exists', async ({ reque
 	expect(missingFirst.user_email_salt).toEqual(missingSecond.user_email_salt);
 });
 
+/** Counts the drawn frames that show the timeline's suggestions while the start picture is not there. */
+async function watchForEarlyIdeas(page: any): Promise<void> {
+	await page.evaluate(() => {
+		const seen = window as unknown as { earlyIdeas: number };
+		seen.earlyIdeas = 0;
+		const look = (): void => {
+			const signedIn = document.querySelector('[data-phase="signedIn"]') !== null;
+			const started = document.querySelector('[data-testid="tl-first-line"]') !== null;
+			if (signedIn && !started && document.querySelector('[data-testid="tl-idea"]')) seen.earlyIdeas++;
+			if (!signedIn || !started) requestAnimationFrame(look);
+		};
+		requestAnimationFrame(look);
+	});
+}
+const earlyIdeas = (page: any): Promise<number | undefined> => page.evaluate(() => (window as unknown as { earlyIdeas?: number }).earlyIdeas);
+
 // contract-test: direct surface=gui.web assertions=auth.signup.current-flow,auth.signup.access-gates,auth.login.method-convergence,auth.session.lifecycle
 test('completes password signup, login with password, and delete account via email OTP', async ({
 	page,
@@ -266,9 +282,12 @@ test('completes password signup, login with password, and delete account via ema
 	await assertNoMissingTranslations(page);
 	await takeStepScreenshot(page, 'basics-step');
 
+	await watchForEarlyIdeas(page);
 	await signUpWithPassword(page, identity, logSignupCheckpoint);
 	// The finished sign-up leads to the signed-in timeline.
 	await expectSignedInTimeline(page);
+	await expect(page.getByTestId('tl-first-question').first()).toBeVisible({ timeout: 30000 });
+	expect(await earlyIdeas(page), 'the suggestions are not shown before the start picture').toBe(0);
 	await takeStepScreenshot(page, 'chat-after-signup');
 
 	if (adminApiKey) {
