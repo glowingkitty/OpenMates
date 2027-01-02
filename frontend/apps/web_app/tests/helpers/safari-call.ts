@@ -52,6 +52,8 @@ export async function openPhone(engine: Engine, echo: Echo | null, videoDir?: st
 	const phone = devices['iPhone 14'];
 	const context: BrowserContext = await createIsolatedBrowserContext(browser, signedIn, {
 		userAgent: phone.userAgent,
+		// A spec's own default (microphone) would reach this context too, and Safari's engine refuses to know it.
+		permissions: [],
 		viewport: { width: 390, height: 844 },
 		deviceScaleFactor: phone.deviceScaleFactor,
 		hasTouch: true,
