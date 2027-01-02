@@ -88,6 +88,13 @@ LIVE_GUEST_SEND_SPEC = (
 IPAD_TYPED_SEND_SPEC = (
     "OpenMatesUITests/MessageInputAudioRecordingUITests/testTypedTextEnablesSendAndAppearsOnceOnIPad"
 )
+# The opened notification shows its reply field only with a target in the shared Keychain group.
+NOTIFICATION_PICTURE_SPEC = "OpenMatesUITests/NotificationPictureUITests"
+# Everything in the opened notification has to fit above the keyboard of the smallest supported
+# iPhone. XCUITest cannot switch the system's own screens to dark, so this device starts dark.
+SMALL_DARK_IPHONE_SPEC = f"{NOTIFICATION_PICTURE_SPEC}/testOnTheSmallestIPhoneInDarkAppearance"
+SMALL_IPHONE_NAME = "OpenMates smallest iPhone"
+SMALL_IPHONE_TYPE = "com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation"
 # UI tests that run on the iPad simulator: their own lane, never mixed with
 # iPhone specs. The web card parity fixture lays cards out at web's 600 pt
 # reference width, which only fits the iPad screen.
@@ -95,6 +102,7 @@ IPAD_UI_SPECS = (
     IPAD_TYPED_SEND_SPEC,
     "OpenMatesUITests/WebCardRendererParityUITests",
     "OpenMatesUITests/ChatFlowRealAccountUITests/testSplitViewLaunchLeavesRecentChatClosedUntilTapped",
+    f"{NOTIFICATION_PICTURE_SPEC}/testOnIPad",
 )
 
 
@@ -427,7 +435,7 @@ def xcode_plan(
     signed_ui = {LIVE_GUEST_SEND_SPEC, LIVE_DEV_VOICE_SPEC, ISOLATED_VOICE_SPEC,
                  LIVE_DEV_WATCH_SPEC, LIVE_DEV_WATCH_PHONE_SPEC}
     keychain_test = not signed_ui.isdisjoint(only) or any(
-        spec in {UNIT_TARGET, KEYCHAIN_SHARING_SPEC} or spec.startswith(f"{KEYCHAIN_SHARING_SPEC}/")
+        spec == UNIT_TARGET or spec.split("/")[:2] in (KEYCHAIN_SHARING_SPEC.split("/"), NOTIFICATION_PICTURE_SPEC.split("/"))
         for spec in only
     )
     signing = (
@@ -1274,9 +1282,39 @@ def run_batch(
                 skips = [*SERVER_TALKING_SPECS, LIVE_DEV_VOICE_SPEC, ISOLATED_VOICE_SPEC, LIVE_DEV_WATCH_SPEC,
                          LIVE_DEV_WATCH_PHONE_SPEC, *STARTUP_BENCHMARK_SPECS, *MAC_STARTUP_BENCHMARK_SPECS]
                 if name == "iphone":
-                    skips.extend(IPAD_UI_SPECS)
+                    skips.extend((*IPAD_UI_SPECS, SMALL_DARK_IPHONE_SPEC))
                 test.extend(f"-skip-testing:{spec}" for spec in sorted(skips) if spec.startswith(target + "/"))
             execute(root, out, results, mode, specs, tests, False, {})
+            if mode == "apple-ui" and name == "iphone" and runs_on_small_iphone(specs):
+                small = output / "iphone-small"
+                (small / "rows").mkdir(parents=True, exist_ok=True)
+                os.environ["RUST_CI_RESULTS"] = str(small / "rows")
+                execute(root, small, results, mode, [SMALL_DARK_IPHONE_SPEC],
+                        small_iphone_plan(tests[-1][1], small), False, {})
+
+
+def runs_on_small_iphone(specs: list[str]) -> bool:
+    """True when the requested tests contain the one for the smallest iPhone."""
+    return any(spec == ALL or SMALL_DARK_IPHONE_SPEC == spec or SMALL_DARK_IPHONE_SPEC.startswith(spec + "/")
+               for spec in specs)
+
+
+def small_iphone_plan(test: list[str], out: Path) -> list[Step]:
+    """The products already built, tested once more on a small iPhone in dark appearance."""
+    command, skip = [], False
+    for part in test:
+        if skip or part.startswith("-skip-testing:") or part.startswith("-only-testing:"):
+            skip = False
+        elif part == "-only-testing":
+            skip = True
+        else:
+            command.append(part)
+    command[command.index("-destination") + 1] = f"platform=iOS Simulator,name={SMALL_IPHONE_NAME}"
+    command[command.index("-resultBundlePath") + 1] = str(out / RESULT_BUNDLES["apple-ui"])
+    prepare = (f"id=$(xcrun simctl create '{SMALL_IPHONE_NAME}' {SMALL_IPHONE_TYPE}) && "
+               'xcrun simctl bootstatus "$id" -b && xcrun simctl ui "$id" appearance dark')
+    return [("start the smallest iPhone", ["bash", "-c", prepare], {}, ""),
+            (f"xcodebuild test {SMALL_DARK_IPHONE_SPEC}", [*command, f"-only-testing:{SMALL_DARK_IPHONE_SPEC}"], {}, "")]
 
 
 def execute(

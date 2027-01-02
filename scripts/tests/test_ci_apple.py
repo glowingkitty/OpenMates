@@ -26,6 +26,22 @@ def test_apple_batch_selects_only_requested_tests_on_their_destination():
     ) == [watch_ui]
 
 
+def test_the_smallest_iphone_reuses_the_products_for_its_one_test(tmp_path):
+    spec = ci_apple.SMALL_DARK_IPHONE_SPEC
+    assert ci_apple.runs_on_small_iphone([spec])
+    assert ci_apple.runs_on_small_iphone([ci_apple.NOTIFICATION_PICTURE_SPEC])
+    assert not ci_apple.runs_on_small_iphone(["OpenMatesUITests/NotificationPicture", "OpenMatesTests"])
+    test = ["xcodebuild", "test-without-building", "-destination", "platform=iOS Simulator,name=iPhone 17",
+            "-resultBundlePath", "old", "-only-testing", "OpenMatesUITests/A", "-only-testing:OpenMatesUITests/B",
+            "CODE_SIGN_IDENTITY=-", "-skip-testing:" + spec]
+    prepare, run = ci_apple.small_iphone_plan(test, tmp_path)
+    assert "appearance dark" in prepare[1][-1]
+    assert run[1] == ["xcodebuild", "test-without-building", "-destination",
+                      f"platform=iOS Simulator,name={ci_apple.SMALL_IPHONE_NAME}", "-resultBundlePath",
+                      str(tmp_path / "OpenMatesUITests.xcresult"), "CODE_SIGN_IDENTITY=-", "-only-testing:" + spec]
+    assert ci_apple.is_ipad_ui([f"{ci_apple.NOTIFICATION_PICTURE_SPEC}/testOnIPad"])
+
+
 def test_apple_batch_rejects_unconfigured_destinations_and_private_evidence(tmp_path):
     devices = [{"name": "iphone", "ui": "OpenMatesUITests"}]
     with pytest.raises(ValueError, match="without a configured destination"):
@@ -114,6 +130,8 @@ def test_keychain_cases_share_signed_simulator_products_only_with_each_other():
     keychain = [f"{ci_apple.KEYCHAIN_SHARING_SPEC}/testSyntheticItemIsReadableThroughExplicitSharedGroupAndHelper"]
     for mode, specs in (
         ("apple-ui", guest), ("apple-ui", voice), ("apple-unit", keychain),
+        ("apple-ui", [ci_apple.NOTIFICATION_PICTURE_SPEC]),
+        ("apple-ui", [f"{ci_apple.NOTIFICATION_PICTURE_SPEC}/testAPictureWithANumber"]),
         ("apple-unit", ["all"]), ("apple-unit", [ci_apple.UNIT_TARGET]),
         ("apple-ui", ["OpenMatesUITests", ci_apple.UNIT_TARGET]),
     ):
