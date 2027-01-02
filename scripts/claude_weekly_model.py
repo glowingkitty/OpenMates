@@ -138,6 +138,18 @@ def allow_finisher(chat_id: str) -> None:
     tmp.replace(path)
 
 
+SAVING = Path("/home/superdev/projects/openmates-dev-mcp/saving.json")
+
+
+def codex_enabled() -> bool:
+    """False while `codex` is false in saving.json: the owner has no Codex subscription (2 Jan 2027, TASK-3364).
+    One switch turns it back; absent or unreadable means on, as before. Running Codex chats are not touched."""
+    try:
+        return json.loads(SAVING.read_text(encoding="utf-8")).get("codex", True) is not False
+    except (OSError, ValueError):
+        return True
+
+
 def route(default: str, explicit_model: bool = False, text: str = "", now: datetime | None = None,
           *, live_voice: bool = False, notify=None, usage_override: bool = False,
           reading: dict | None = None, codex_reading: dict | None = None) -> tuple[str, str]:
@@ -146,6 +158,9 @@ def route(default: str, explicit_model: bool = False, text: str = "", now: datet
 
     default = current_model(default)
     codex_default = default.lower().startswith(("gpt-", "codex"))
+    if not codex_enabled():
+        named = explicit_model and not codex_default  # a Claude model the owner named stays; otherwise Sonnet
+        return "claude", default if named else SONNET_MODEL
     if live_voice:
         return "claude", SONNET_MODEL if codex_default else default
     if explicit_model:

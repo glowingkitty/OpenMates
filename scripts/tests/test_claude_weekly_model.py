@@ -16,6 +16,7 @@ def state(tmp_path, monkeypatch):
     monkeypatch.setattr(weekly, "current", lambda **_: weekly.load())
     monkeypatch.setattr(weekly, "codex_used_up", lambda now=None: "")  # never the host's own Codex reading
     monkeypatch.setattr(weekly, "_codex_usage", lambda: {"known": False})
+    monkeypatch.setattr(weekly, "SAVING", tmp_path / "saving.json")  # never the host's own file; absent = Codex on
     return tmp_path
 
 
@@ -146,3 +147,17 @@ def test_an_older_opus_id_runs_on_the_current_opus():
     assert weekly.route("claude-opus-4-1", explicit_model=True) == ("claude", weekly.OPUS_MODEL)
     for other in ("claude-sonnet-5-5", "claude-fable-5-2", "claude-haiku-5-5", "gpt-6.2-sol"):
         assert weekly.current_model(other) == other
+
+
+# contract-test: tooling
+def test_without_a_codex_subscription_new_work_goes_to_claude_on_sonnet(state):
+    saving = state / "saving.json"
+    saving.write_text('{"codex": false}')
+    assert weekly.route(weekly.CODEX_MODEL) == ("claude", weekly.SONNET_MODEL)
+    assert weekly.route(weekly.OPUS_MODEL) == ("claude", weekly.SONNET_MODEL)
+    assert weekly.route(weekly.OPUS_MODEL, explicit_model=True) == ("claude", weekly.OPUS_MODEL)
+    assert weekly.route(weekly.CODEX_MODEL, explicit_model=True) == ("claude", weekly.SONNET_MODEL)
+    saving.write_text('{"codex": true}')
+    assert weekly.route(weekly.CODEX_MODEL)[0] == "codex"
+    saving.unlink()
+    assert weekly.codex_enabled() is True
