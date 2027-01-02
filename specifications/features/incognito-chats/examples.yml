@@ -27,6 +27,12 @@ send:
   given: Alice's train enters a tunnel while an Incognito chat is open.
   when: She asks a question and the connection comes back a minute later.
   then: The question leaves by itself, once, and its answer appears in the same chat.
+- id: dead-line
+  assertion_ids:
+  - incognito-chats.send.no-sign
+  given: Alice's connection has died, and neither she nor the app has noticed.
+  when: She asks an Incognito question, and a moment later the app connects anew.
+  then: The question says that it was not sent. She taps it, and it is answered once.
 answer:
 - id: tab-in-the-background
   assertion_ids:

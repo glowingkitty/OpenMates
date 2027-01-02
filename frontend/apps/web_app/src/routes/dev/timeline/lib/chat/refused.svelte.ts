@@ -76,7 +76,7 @@ export function hideTechnical(): () => void {
 }
 
 /** Notes it and tells the person once: the app sends it again by itself after every new connection. */
-function refusedNow(messageId: string, chatId: string): void {
+export function refusedNow(messageId: string, chatId: string): void {
 	const known = isUnsent(messageId);
 	decided(messageId);
 	noteUnsent(messageId, chatId);
@@ -89,7 +89,7 @@ const checksTold = (): number => technical?.taken().filter((words) => CHECK_REFU
 let checksSeen = 0;
 let checkRefusedAt = 0;
 
-webSocketService.on('error', (payload: unknown) => {
+function onError(payload: unknown): void {
 	const { code, message, chat_id: chatId, message_id: messageId, turn_ended_without_answer: over } = (payload ?? {}) as Record<string, unknown>;
 	const told = checksTold();
 	if (told > checksSeen && CHECK_REFUSED.some((words) => words === message)) checkRefusedAt = Date.now();
@@ -103,7 +103,12 @@ webSocketService.on('error', (payload: unknown) => {
 	if (gone) homeless.add(messageId);
 	if (unanswered) ended.add(messageId);
 	refusedNow(messageId, chatId);
-});
+}
+
+const listen = (): void => webSocketService.on('error', onError);
+listen();
+// Signing out takes every listener off the shared connection.
+webSocketService.addEventListener('handlers_cleared', listen);
 
 chatSyncService.addEventListener('messageStatusChanged', (e: Event) => {
 	const { chatId, messageId, status } = (e as CustomEvent<{ chatId?: string; messageId?: string; status?: string }>).detail ?? {};

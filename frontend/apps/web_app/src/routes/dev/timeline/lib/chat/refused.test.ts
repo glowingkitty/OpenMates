@@ -4,6 +4,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 const h = vi.hoisted(() => ({
 	error: (_payload: unknown): void => {},
 	on: {} as Record<string, (e: Event) => void>,
+	socket: {} as Record<string, () => void>,
 	told: [] as string[],
 	status: vi.fn(),
 	reconnect: vi.fn(),
@@ -22,7 +23,7 @@ const h = vi.hoisted(() => ({
 	thread: { chatId: 'chat' as string | null }
 }));
 vi.mock('@repo/ui', () => ({
-	webSocketService: { on: (_type: string, fn: typeof h.error) => (h.error = fn), forceReconnect: h.reconnect },
+	webSocketService: { on: (_type: string, fn: typeof h.error) => (h.error = fn), addEventListener: (type: string, fn: () => void) => (h.socket[type] = fn), forceReconnect: h.reconnect },
 	chatSyncService: {
 		addEventListener: (type: string, fn: (e: Event) => void) => (h.on[type] = fn),
 		dispatchEvent: () => true,
@@ -257,4 +258,11 @@ it('a check the app repeats by itself says nothing; refused again, the question 
 	expect(wasRefused('question')).toBe(true);
 	await sendAgain('question');
 	expect(h.status).toHaveBeenCalledExactlyOnceWith('question', 'waiting_for_internet');
+});
+
+it('a refusal is still heard after signing out and in again', () => {
+	h.error = () => {};
+	h.socket.handlers_cleared();
+	refuse();
+	expect(wasRefused('question')).toBe(true);
 });

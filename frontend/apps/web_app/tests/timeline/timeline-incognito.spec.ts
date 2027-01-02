@@ -6,7 +6,7 @@
  * it is found in the saved data of the browser, and the same account sees no such chat on another device.
  */
 export {};
-import type { Browser, Page } from '@playwright/test';
+import type { Browser, Page, WebSocketRoute } from '@playwright/test';
 
 const { test, expect } = require('../helpers/cookie-audit');
 const { getTestAccount, withMockMarker } = require('../signup-flow-helpers');
@@ -20,6 +20,7 @@ const { email, password, otpKey } = getTestAccount();
 const WORDS = 'Hello from incognito';
 const SECOND = 'Second quiet question';
 const THIRD = 'Third question in a tunnel';
+const LOST = 'Question on a dead line';
 
 async function openTimeline(page: Page): Promise<void> {
 	await page.goto('/dev/timeline?day=day&theme=light');
@@ -28,6 +29,20 @@ async function openTimeline(page: Page): Promise<void> {
 
 const cardIds = (page: Page): Promise<string[]> =>
 	page.getByTestId('tl-card').evaluateAll((cards) => cards.map((card) => card.getAttribute('data-card-id') ?? ''));
+
+/** The app has started and is connected: a cut is meant to hit a running app. */
+async function appConnected(page: Page): Promise<void> {
+	await expect
+		.poll(
+			() =>
+				page.evaluate(async () => {
+					const state = (window as unknown as { __openmatesE2EChatConnectionState?: () => Promise<{ websocketConnected: boolean }> }).__openmatesE2EChatConnectionState;
+					return state ? (await state()).websocketConnected : false;
+				}),
+			{ timeout: 60_000 }
+		)
+		.toBe(true);
+}
 
 async function say(page: Page, words: string): Promise<void> {
 	const field = page.getByTestId('tl-field');
@@ -65,7 +80,7 @@ async function watchConsole(page: Page): Promise<string[]> {
 				};
 			}
 		},
-		[WORDS, SECOND, THIRD]
+		[WORDS, SECOND, THIRD, LOST]
 	);
 	return lines;
 }
@@ -100,15 +115,15 @@ async function savedTraces(page: Page, chatId: string): Promise<string[]> {
 			}
 			return [...new Set(found)];
 		},
-		{ id: chatId, words: [WORDS, SECOND, THIRD] }
+		{ id: chatId, words: [WORDS, SECOND, THIRD, LOST] }
 	);
 }
 
 test.describe.configure({ retries: 0 });
 
-// contract-test: supporting surface=gui.web assertions=incognito-chats.storage.tab-only,incognito-chats.actions.nothing-kept,incognito-chats.send.refused-session,incognito-chats.send.waiting-connection
+// contract-test: supporting surface=gui.web assertions=incognito-chats.storage.tab-only,incognito-chats.actions.nothing-kept,incognito-chats.send.refused-session,incognito-chats.send.waiting-connection,incognito-chats.send.no-sign
 test('timeline: an Incognito chat stands, opens and answers, and is saved nowhere', async ({ page, browser }: { page: Page; browser: Browser }) => {
-	test.setTimeout(420_000);
+	test.setTimeout(540_000);
 	skipWithoutCredentials(test, email, password, otpKey);
 	await page.setViewportSize({ width: 390, height: 844 });
 	await loginToTestAccount(page);
@@ -166,24 +181,47 @@ test('timeline: an Incognito chat stands, opens and answers, and is saved nowher
 		await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('incognito_chats') ?? '[]').length)).toBe(1);
 	});
 
+	await test.step('a question that left on a dead connection says so and is sent again only by a tap', async () => {
+		const lines = new Set<WebSocketRoute>();
+		const swallowed: string[] = [];
+		const arrived: string[] = [];
+		let dead = false;
+		await page.routeWebSocket(/\/v1\/ws(?:\?|$)/, (socket) => {
+			const server = socket.connectToServer();
+			lines.add(socket);
+			socket.onMessage((raw) => {
+				(dead ? swallowed : arrived).push(raw.toString());
+				if (!dead) server.send(raw);
+			});
+		});
+		const questions = (list: string[]): number => list.filter((one) => one.includes('"chat_message_added"') && one.includes(LOST)).length;
+		await openTimeline(page);
+		if (!(await page.getByTestId('tl-chat-thread').isVisible())) await page.locator(`[data-testid="tl-card"][data-card-id="${chatId}"]`).first().click();
+		await expect(page.getByTestId('tl-chat-thread').getByTestId('tl-msg-assistant')).toHaveCount(2, { timeout: 60_000 });
+		await appConnected(page);
+		dead = true;
+		await say(page, withMockMarker(LOST, 'incognito_mode'));
+		await expect.poll(() => questions(swallowed), { timeout: 30_000 }).toBe(1);
+		dead = false;
+		await Promise.all([...lines].map((socket) => socket.close({ code: 3001, reason: 'The line was dead' })));
+		await expect(page.getByTestId('tl-msg-refused')).toBeVisible({ timeout: 90_000 });
+		expect(questions(arrived), 'the app does not send it again by itself').toBe(0);
+		await attachShot(page, 'incognito-dead-line');
+		await page.getByTestId('tl-msg-refused').click();
+		await expect(page.getByTestId('tl-chat-thread').getByTestId('tl-msg-assistant')).toHaveCount(3, { timeout: 90_000 });
+		await expect(page.getByTestId('tl-chat-thread').getByTestId('tl-msg-user')).toHaveCount(3);
+		await expect(page.getByTestId('tl-msg-refused')).toHaveCount(0);
+		expect(questions(arrived), 'the tap sends it once').toBe(1);
+	});
+
 	await test.step('a question asked without a connection leaves once the connection is back', async () => {
 		// The browser's own offline switch leaves an open connection standing, so this one is cut as well.
 		// From here on the messages to the server are noted by `line`, no longer by `frames`.
 		line = await installOfflineWebSocketControl(page);
 		await openTimeline(page);
 		if (!(await page.getByTestId('tl-chat-thread').isVisible())) await page.locator(`[data-testid="tl-card"][data-card-id="${chatId}"]`).first().click();
-		await expect(page.getByTestId('tl-chat-thread').getByTestId('tl-msg-assistant')).toHaveCount(2, { timeout: 60_000 });
-		// The app is connected first: the cut is meant to hit a running app, not one that is still starting.
-		await expect
-			.poll(
-				() =>
-					page.evaluate(async () => {
-						const state = (window as unknown as { __openmatesE2EChatConnectionState?: () => Promise<{ websocketConnected: boolean }> }).__openmatesE2EChatConnectionState;
-						return state ? (await state()).websocketConnected : false;
-					}),
-				{ timeout: 60_000 }
-			)
-			.toBe(true);
+		await expect(page.getByTestId('tl-chat-thread').getByTestId('tl-msg-assistant')).toHaveCount(3, { timeout: 60_000 });
+		await appConnected(page);
 		await line.setOffline(true);
 		await expectBrowserDraftTransportOffline(page);
 		const kept = (): Promise<string | undefined> =>
@@ -198,8 +236,8 @@ test('timeline: an Incognito chat stands, opens and answers, and is saved nowher
 		} finally {
 			await line.setOffline(false);
 		}
-		await expect(page.getByTestId('tl-chat-thread').getByTestId('tl-msg-assistant')).toHaveCount(3, { timeout: 90_000 });
-		await expect(page.getByTestId('tl-chat-thread').getByTestId('tl-msg-user')).toHaveCount(3);
+		await expect(page.getByTestId('tl-chat-thread').getByTestId('tl-msg-assistant')).toHaveCount(4, { timeout: 90_000 });
+		await expect(page.getByTestId('tl-chat-thread').getByTestId('tl-msg-user')).toHaveCount(4);
 		expect(toServer().filter((type) => type === 'chat_message_added').length, 'it left once').toBe(1);
 		await attachShot(page, 'incognito-answered-after-waiting');
 	});

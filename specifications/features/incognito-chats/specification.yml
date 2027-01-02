@@ -65,6 +65,14 @@ assertions:
   depends_on:
   - models.IncognitoChat.place
   - examples.send
+- id: incognito-chats.send.no-sign
+  type: behavior
+  must: A question that left on a dead connection, so that the server never confirmed it, is not sent again by the app.
+    Once the new connection has stood for 15 seconds the question says that it was not sent, and a tap sends it once
+    with the same message id.
+  depends_on:
+  - models.IncognitoChat.place
+  - examples.send
 - id: incognito-chats.answer.no-notice
   type: privacy
   must: The server keeps no finished answer of an Incognito chat for a later delivery and sends no push and no email

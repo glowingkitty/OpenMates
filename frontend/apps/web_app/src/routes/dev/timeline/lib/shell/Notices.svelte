@@ -8,6 +8,7 @@
 	import { onMount } from 'svelte';
 	import { notificationStore } from '@repo/ui';
 	import { hideTechnical } from '../chat/refused.svelte';
+	import '../chat/unheard';
 	import { sheet } from '../card/sheets.svelte';
 	import { conversation } from '../conversation/api.svelte';
 	import { nav } from '../core/nav.svelte';
