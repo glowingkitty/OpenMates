@@ -3,9 +3,9 @@
 // Guard: OpenMates does not call itself "alpha" or "beta" anywhere users read it,
 // and no text claims the project is closed source. Version numbers, the npm
 // prerelease tag and internal identifiers are not user-facing text and are not
-// checked here. The Apple app's TestFlight newsletter category is the one
-// product decision that keeps the word "beta" (the Apple app really is in
-// TestFlight testing).
+// checked here. Only texts about the Apple app keep the word "beta", because that
+// app really is in TestFlight testing: its newsletter category and its card on
+// the start screen.
 
 import { describe, expect, it } from 'vitest';
 import { readdirSync, readFileSync, statSync } from 'node:fs';
@@ -20,6 +20,8 @@ const README = resolve(process.cwd(), '../../../README.md');
 const SKIPPED_SOURCE_DIRS = new Set(['example_chats']);
 // Keys that deliberately keep the word: the Apple TestFlight newsletter category.
 const ALLOWED_KEY = /(^|\.)(apple_beta|newsletter_public_apple_beta)|apple_beta_updates/;
+// Single texts that keep it: the line "Beta for Apple devices" on the card that offers the Apple app.
+const ALLOWED_TEXTS = new Set(['chats.yml:start_app_card.hint']);
 
 const STAGE_LABEL = new RegExp(
   [
@@ -72,7 +74,7 @@ describe('release stage labels', () => {
   // contract-test: supporting surface=gui.web assertions=auth.signup.current-flow
   it('keeps alpha and beta out of every user-facing translation, in every language', () => {
     const offenders = entries()
-      .filter(({ key }) => !ALLOWED_KEY.test(key))
+      .filter(({ file, key }) => !ALLOWED_KEY.test(key) && !ALLOWED_TEXTS.has(`${file}:${key}`))
       .filter(({ text }) => STAGE_LABEL.test(text))
       .map(({ file, key, lang }) => `${file}:${key}:${lang}`);
 
@@ -108,10 +110,11 @@ describe('release stage labels', () => {
   }, PARSE_TIMEOUT_MS);
 
   // contract-test: supporting surface=gui.web assertions=auth.signup.current-flow
-  it('shows the honest status line in the README instead of an alpha label', () => {
+  it('keeps every release stage label and closed-source claim out of the README', () => {
     const readme = readFileSync(README, 'utf8');
-    expect(readme).toContain('OpenMates is under active development, and new functions arrive regularly.');
-    expect(readme).not.toMatch(/alpha software/i);
-    expect(readme).toMatch(/\*\*v\d+\.\d+\*\*/);
+    expect(readme).toContain('OpenMates');
+    expect(readme).not.toMatch(STAGE_LABEL);
+    expect(readme).not.toMatch(CLOSED_SOURCE);
+    expect(readme).toMatch(/open source/i);
   });
 });

@@ -85498,24 +85498,24 @@ assertions:
       surface: gui.web
     - &id10590
       path: frontend/packages/ui/src/i18n/__tests__/releaseStageLabels.test.ts
-      line: 73
+      line: 75
       name: keeps alpha and beta out of every user-facing translation, in every language
       surface: gui.web
     - &id10591
       path: frontend/packages/ui/src/i18n/__tests__/releaseStageLabels.test.ts
-      line: 83
+      line: 85
       name: never says OpenMates is closed source, and the Terms about text is the
         open-source text in every language
       surface: gui.web
     - &id10592
       path: frontend/packages/ui/src/i18n/__tests__/releaseStageLabels.test.ts
-      line: 98
+      line: 100
       name: removed the signup disclaimer texts together with the step
       surface: gui.web
     - &id10593
       path: frontend/packages/ui/src/i18n/__tests__/releaseStageLabels.test.ts
-      line: 111
-      name: shows the honest status line in the README instead of an alpha label
+      line: 113
+      name: keeps every release stage label and closed-source claim out of the README
       surface: gui.web
     tests:
     - *id10556
