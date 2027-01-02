@@ -424,7 +424,8 @@ assertions:
     short, honest sentence about what is being started, never a result. If the model has no such sentence, starts
     an answer of its own, fails or has nothing ready 900 ms after the decision, the call says one ready-made
     sentence in the language of the turn. An unsupported language gets no ready-made sentence and takes the
-    ordinary opening. Either sentence passes the same admission, safety check, credit check and sealed copy as
+    ordinary opening. This also holds for a question spoken over an answer. The engine hears of it only when its
+    words are finished and they really interrupted the answer, never for an echo or a listener cue. Either sentence passes the same admission, safety check, credit check and sealed copy as
     an answer. It stays the first paragraph of the one assistant message, the worker's answer follows it, and it
     is not billed as an answer. A question that needs a support card, or has no decision, is never handed over
     this way. The call uses the account's call model, GPT-6 Luna by default, within the account's provider limits,

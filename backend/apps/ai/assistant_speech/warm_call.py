@@ -154,7 +154,7 @@ class WarmCallSpeech:
         self._selected_focus = selected_context.get("active_focus")
         self._memory_categories = tuple(selected_context.get("app_settings_memories_metadata", [])[:8])
         self._project_focus: dict[str, Any] | None = None
-        self._final: dict[str, tuple[str, asyncio.Task[VoiceOpening | None]]] = {}
+        self._final: dict[str, tuple[str, asyncio.Task[VoiceOpening | None] | None]] = {}
         self._pending_opening: dict[str, asyncio.Task[None]] = {}
         self._admission_receipts: dict[str, asyncio.Future[int | None]] = {}
         self._openings: set[asyncio.Task[None]] = set()
@@ -572,8 +572,8 @@ class WarmCallSpeech:
         task.add_done_callback(self._openings.discard)
         task.add_done_callback(lambda completed: completed.cancelled() or completed.exception())
 
-    def final_transcript(self, turn_id: str, utterance: str, draft: asyncio.Task[VoiceOpening | None]) -> None:
-        # Only the authenticated STT loop can add exact finished words here.
+    def final_transcript(self, turn_id: str, utterance: str, draft: asyncio.Task[VoiceOpening | None] | None) -> None:
+        """Take exact finished words; only the authenticated STT loop may call this. No draft: they interrupted an answer."""
         if len(self._final) >= 8:
             self._final.pop(next(iter(self._final)))
         self._final[turn_id] = (utterance, draft)
@@ -621,8 +621,14 @@ class WarmCallSpeech:
         turn_timeline.mark("voice_call_scope_admitted")
         early = early_call_opening_enabled()
         receipt = self._admission_receipt(turn_id)
+        if final[1] is None:
+            # The answer before this turn was only partly heard, also when the browser does not say so.
+            fields = {**fields, "has_heard_boundary": True}
         if (self._engine is not None and not self._engine_silent
                 and await self._engine_answers(turn_id, fields, expected_version)):
+            return
+        if final[1] is None:
+            turn_timeline.mark("voice_call_opening_draft_unavailable")
             return
         try:
             turn_timeline.mark("voice_call_opening_jev_start")

@@ -276,6 +276,24 @@ async def test_without_an_engine_answer_the_present_way_speaks(monkeypatch, earl
 
 
 # contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff
+async def test_words_over_an_answer_reach_the_engine_as_partly_heard(monkeypatch, early, tmp_path):
+    harness = Harness(monkeypatch)
+    await with_engine(harness, monkeypatch, tmp_path)
+    told = []
+    tell = harness.speech.tell_engine
+    monkeypatch.setattr(harness.speech, "tell_engine", lambda operation, **fields: (
+        told.append((operation, fields)), tell(operation, **fields)))
+    harness.commit(5)
+    harness.speech.final_transcript(TURN, UTTERANCE, None)
+    await asyncio.wait_for(harness.speech._speak_opening(TURN, {
+        "utterance": UTTERANCE, "chat_key": KEY, "expected_version": 4, "history": [], "source_version": 5,
+    }), 3)
+    assert [fields["admission"]["special"] for operation, fields in told if operation == "admitted"] == [True]
+    # The engine gave it back, and no opening exists: only the worker answers.
+    assert harness.events == []
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff
 async def test_an_unsaved_question_stops_the_engine_answer(monkeypatch, early, tmp_path):
     harness = Harness(monkeypatch)
     harness.start_turn.return_value.cancel = AsyncMock(side_effect=lambda: harness.events.append("cancelled"))

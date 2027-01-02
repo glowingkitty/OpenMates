@@ -858,8 +858,11 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
     def tell_engine(turn: _SpeechTurn, *, final: bool = False, drop: bool = False) -> None:
         """Let the voice engine prepare an ordinary question; every other turn stays with the present path."""
         if warm_speech is not None:
-            drop = (drop or turn.assistant_active or turn.interrupted or turn.continues_from is not None
-                    or is_prerecorded_clip_echo(turn.text, turn.clip_text))
+            drop = drop or turn.continues_from is not None or is_prerecorded_clip_echo(turn.text, turn.clip_text)
+            if turn.assistant_active and not drop:
+                if not final:
+                    return  # Speech over an answer may still be an echo or a listener cue.
+                drop = not turn.interrupted
             warm_speech.tell_engine("drop" if drop else "finished" if final else "heard", turn=turn.message_id,
                                     **({} if drop else {"text": turn.text}),
                                     **({"quiet": True} if verified_quiet_frame is not None and not drop and not final else {}))
@@ -921,6 +924,9 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                 call_id=call_id, chat_id=chat_id, message_id=turn.message_id,
                 cache=websocket.app.state.cache_service, encryption=websocket.app.state.encryption_service,
             )))
+        elif warm_speech is not None and turn.interrupted:
+            # No opening is drafted over an answer; the engine still says at once that it goes on.
+            warm_speech.final_transcript(turn.message_id, turn.text, None)
 
     async def transcript(
         turn: _SpeechTurn, *, final: bool, feedback: Awaitable[dict[str, object] | None] | None = None,
