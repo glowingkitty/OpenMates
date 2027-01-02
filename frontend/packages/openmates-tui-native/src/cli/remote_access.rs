@@ -25,6 +25,7 @@ const FLAGS: &[&str] = &[
     "write-policy",
     "task-cache",
     "enable-commands",
+    "enable-agents",
     "publish-landed",
     "creation-only",
     "personal",
@@ -99,6 +100,18 @@ fn check(i: &Invocation) -> Result<(), CliError> {
         return Err(contract(
             "invalid_enable_commands",
             "--enable-commands does not accept a value.",
+        ));
+    }
+    if i.has("enable-agents") && !i.boolean("enable-agents") {
+        return Err(contract(
+            "invalid_enable_agents",
+            "--enable-agents does not accept a value.",
+        ));
+    }
+    if i.boolean("enable-agents") && i.has("team") {
+        return Err(contract(
+            "agents_personal_only",
+            "--enable-agents works only for your personal Projects: a Team would use your own subscription.",
         ));
     }
     if i.has("task-cache") {
@@ -354,11 +367,16 @@ pub(super) async fn execute(
         let cwd = std::env::current_dir().map_err(|_| CliError::Client(Error::Io))?;
         resolve_roots(&paths, &cwd, &state_dir).map_err(|e| CliError::Invalid(e.message))?
     };
-    let discovery =
+    let mut discovery =
         hosting_candidates(&roots, !paths.is_empty()).map_err(|e| CliError::Invalid(e.message))?;
+    if i.boolean("enable-agents") && discovery.roots.is_empty() {
+        // An agent works in any folder: without a repository it is the one this was started in.
+        discovery.roots = roots;
+    }
     let context = AttachContext {
         team_id,
         state_dir: state_dir.clone(),
+        enable_agents: i.boolean("enable-agents"),
     };
     let (mut attachments, unresolved) = stored_attachments(client, &context, &discovery.roots)
         .await
@@ -444,6 +462,7 @@ pub(super) async fn execute(
             credential_sync: credential_sync.clone(),
             enable_commands: i.boolean("enable-commands"),
             publish_landed: i.boolean("publish-landed"),
+            enable_agents: i.boolean("enable-agents"),
         };
         let mut on_event = |event: SourceHostEvent| lifecycle(json_output, &event);
         match run_source_host(client, run, cancel.clone(), &mut on_event).await {

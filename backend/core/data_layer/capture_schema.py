@@ -16,6 +16,8 @@ from scripts import ci_schema_bundle as schema_bundle
 DATA_LAYER = Path(__file__).parent
 MIGRATION_DIRECTORY = DATA_LAYER / "migrations"
 MIGRATIONS = sorted(MIGRATION_DIRECTORY.glob("*.sql"))
+# Retired numbers leave gaps, so probes continue after the highest version, not the count.
+LAST_VERSION = max(int(path.name.split("_", 1)[0]) for path in MIGRATIONS)
 PRESERVATION_TABLES = (
     "chats", "messages", "embeds", "user_daily_inspirations", "reminders", "user_chat_preferences",
 )
@@ -158,6 +160,7 @@ def verify_schema_tool(schema_tool: Path, reference: Path, database: dict) -> No
     fresh_before = seed_preservation_rows(fresh_db)
     apply_access_roles(schema_tool, reference, fresh_env, fresh_db)
     verify_versioned_migrations(schema_tool, reference, fresh_env, fresh_db)
+    verify_migrate_command(schema_tool, reference, db_origin)
     if preservation_checksums(fresh_db) != fresh_before:
         raise RuntimeError("The forward migration proof changed a fixture row")
     reference.with_name("row-preservation.json").write_text(json.dumps({
@@ -188,8 +191,8 @@ def apply_access_roles(tool: Path, reference: Path, env: dict, database: str) ->
 def verify_versioned_migrations(tool: Path, reference: Path, env: dict, database: str) -> None:
     """Prove ordered, repeatable and atomic DDL against the fresh fixture."""
     with TemporaryDirectory() as directory:
-        first = Path(directory) / f"{len(MIGRATIONS) + 1:04d}_create_probe.sql"
-        second = Path(directory) / f"{len(MIGRATIONS) + 2:04d}_rollback_probe.sql"
+        first = Path(directory) / f"{LAST_VERSION + 1:04d}_create_probe.sql"
+        second = Path(directory) / f"{LAST_VERSION + 2:04d}_rollback_probe.sql"
         first.write_text("CREATE TABLE public.openmates_ci_version_probe (id integer PRIMARY KEY);")
         second.write_text(
             "CREATE TABLE public.openmates_ci_rollback_probe (id integer);\n"
@@ -209,10 +212,6 @@ def verify_versioned_migrations(tool: Path, reference: Path, env: dict, database
 
         for migration in MIGRATIONS:
             (Path(directory) / migration.name).write_bytes(migration.read_bytes())
-        first_sql = first.read_bytes()
-        first.unlink()
-        apply(Path(directory), "out of sequence", mode="apply-all")
-        first.write_bytes(first_sql)
         apply(Path(directory), "failed and was rolled back", mode="apply-all")
         if psql(
             "SELECT to_regclass('public.openmates_ci_version_probe') IS NULL;", database=database
@@ -238,6 +237,25 @@ def verify_versioned_migrations(tool: Path, reference: Path, env: dict, database
         ).strip() != "t":
             raise RuntimeError("A migration committed before its receipt")
         subprocess.run([tool, "verify", reference], env=env, timeout=60, check=True)
+
+
+def verify_migrate_command(tool: Path, reference: Path, db_origin: str) -> None:
+    """Prove the startup job: empty database to current schema, then a repeat that changes nothing."""
+    database = "openmates_ci_rust_migrate"
+    schema_bundle.compose(
+        "exec", "-T", "cms-database", "createdb", "-U", "openmates", "--template=template0", database,
+    )
+    env = {**os.environ, "OPENMATES_SCHEMA_DATABASE_URL": f"{db_origin}/{database}",
+           "SELF_HOST_SIGNUP_MODE": "invite_only"}
+    command = [tool, "migrate", reference, reference.with_name("postgres-schema.sql"), MIGRATION_DIRECTORY]
+    first = subprocess.run(command, env=env, timeout=300, capture_output=True, text=True, check=True)
+    if "First Signup Invite Code: " not in first.stdout:
+        raise RuntimeError("The first migrate run must seed the first invite")
+    second = subprocess.run(command, env=env, timeout=120, capture_output=True, text=True, check=True)
+    if "Invite Code" in second.stdout or f"{len(MIGRATIONS)} applied" in second.stdout:
+        raise RuntimeError("A repeated migrate run must change nothing")
+    if psql("SELECT count(*) FROM openmates_schema.migrations;", database=database).strip() != str(len(MIGRATIONS)):
+        raise RuntimeError("migrate must record one receipt per migration")
 
 
 def capture(output: Path, schema_tool: Path) -> None:

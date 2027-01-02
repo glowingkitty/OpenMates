@@ -136,3 +136,48 @@ voice_consent:
   given: Alice dictates "don't check my other chats, just answer" or "if I said search all chats, would that be slow?".
   when: Transcript correction finishes, even if the corrector emitted "@all-chats".
   then: No chat-awareness chip or grant is created and the token is shown as plain text.
+orchestrator_consent:
+- id: orchestrator-asks-once
+  assertion_ids:
+  - chat-awareness.consent.no-implicit-discovery
+  given: Alice opens the timeline for the first time and has never answered the orchestrator consent.
+  when: She says "What is still open in the kitchen project?" with no card open.
+  then: The conversation first asks "May I know which chats you have, and write in them when you ask me to?"; until
+    she agrees, the turn carries no chat records and the assistant sees no other chat.
+- id: orchestrator-records-bounded
+  assertion_ids:
+  - chat-awareness.consent.no-implicit-discovery
+  given: Alice granted the orchestrator consent and has 240 chats.
+  when: She says "How is the bakery logo going?" in the conversation.
+  then: Her device ranks titles and summaries locally and the turn carries at most eight records (id, title, line,
+    state, Project id) with no messages; the record for "Bakery logo" is among them as untrusted data.
+- id: consent-only-in-the-conversation
+  assertion_ids:
+  - chat-awareness.consent.no-implicit-discovery
+  given: Alice granted the orchestrator consent.
+  when: She asks the same question inside her ordinary chat "Tax return 2025" without a mention.
+  then: That chat receives no other chat's data; the consent applies only to the orchestrator conversation.
+- id: consent-leaves-with-the-account
+  assertion_ids:
+  - chat-awareness.consent.no-implicit-discovery
+  given: Alice and Bob each granted the orchestrator consent; Carol never answered.
+  when: Alice and Carol delete their accounts.
+  then: Both accounts are deleted, Alice's decision is gone with her account, and Bob's decision stays.
+- id: consent-in-the-export
+  assertion_ids:
+  - chat-awareness.consent.no-implicit-discovery
+  given: Alice declined the orchestrator consent, and the part was switched off for her account afterwards.
+  when: She exports her data, once while the stored decisions can be read and once while they cannot.
+  then: The first export carries her decision with its time; the second one fails and does not pass as complete.
+- id: consent-not-saved
+  assertion_ids:
+  - chat-awareness.consent.no-implicit-discovery
+  given: Alice agrees while the server cannot store decisions.
+  when: The server answers.
+  then: The answer says that nothing was stored, her other devices are told nothing, and she counts as not having agreed.
+- id: consent-revoked
+  assertion_ids:
+  - chat-awareness.consent.no-implicit-discovery
+  given: Alice granted the orchestrator consent and later switches it off in Settings.
+  when: She speaks to the conversation again.
+  then: The server drops any chat records from the turn and the assistant sees no other chat until she agrees again.

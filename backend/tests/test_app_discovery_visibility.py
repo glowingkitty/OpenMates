@@ -146,3 +146,17 @@ def test_app_metadata_rejects_removed_typed_memory_declarations(key):
     with pytest.raises(ValueError, match="typed memories were removed"):
         AppYAML(id="x", name_translation_key="apps.x", description_translation_key="apps.x.description",
                 category="work", **{key: [dict(id="saved", type="list")]})
+
+
+# contract-test: supporting surface=rest_api assertions=ai-model-routing.preferences.voice-call-model,projects.local-agents.settings
+@pytest.mark.asyncio
+async def test_the_call_model_choice_is_told_only_to_an_account_whose_calls_use_it(discovery, monkeypatch):
+    request, _, _ = discovery
+    monkeypatch.setattr(apps, "call_engine_program", lambda user_id: "/engine" if user_id == "owner" else None)
+
+    async def choice(user):
+        return (await apps.get_apps_metadata(request, current_user=user, encryption_service=None)).call_model_choice
+
+    assert await choice(SimpleNamespace(id="owner")) is True
+    assert await choice(SimpleNamespace(id="other")) is False
+    assert await choice(None) is False

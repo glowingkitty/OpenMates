@@ -4082,3 +4082,78 @@ context_menu.previous_options:
   sv: Visa föregående alternativ
   he: הצג אפשרויות קודמות
   verified_by_human: []
+
+start_app_card.title:
+  context: Title of the start screen app card (one short line, must not wrap on a 320px phone) linking to the public TestFlight beta of the native app
+  en: "Get the app"
+  de: "App holen"
+  zh: "获取应用"
+  es: "Obtén la app"
+  fr: "Obtenir l’app"
+  pt: "Baixe o app"
+  ru: "Скачать"
+  ja: "アプリを入手"
+  ko: "앱 받기"
+  it: "Scarica l’app"
+  tr: "Uygulama"
+  vi: "Tải app"
+  id: "Unduh app"
+  pl: "Pobierz apkę"
+  nl: "Haal de app"
+  ar: "حمّل التطبيق"
+  hi: "ऐप पाएँ"
+  th: "รับแอป"
+  cs: "Aplikace"
+  sv: "Få appen"
+  he: "האפליקציה"
+  verified_by_human: []
+
+start_app_card.hint:
+  context: "Second line of the start screen app card (one short line, must not wrap on a 320px phone): the native app is a beta for Apple devices (iPhone, iPad, Mac)"
+  en: "Beta for Apple devices"
+  de: "Beta für Apple-Geräte"
+  zh: "Apple 设备测试版"
+  es: "Beta para Apple"
+  fr: "Bêta pour Apple"
+  pt: "Beta para Apple"
+  ru: "Бета для Apple"
+  ja: "Apple 端末向けベータ"
+  ko: "Apple 기기용 베타"
+  it: "Beta per Apple"
+  tr: "Apple için beta"
+  vi: "Beta cho thiết bị Apple"
+  id: "Beta untuk Apple"
+  pl: "Beta dla Apple"
+  nl: "Bèta voor Apple"
+  ar: "تجريبي لـ Apple"
+  hi: "Apple डिवाइस के लिए बीटा"
+  th: "เบต้าสำหรับ Apple"
+  cs: "Beta pro Apple"
+  sv: "Beta för Apple"
+  he: "בטא ל-Apple"
+  verified_by_human: []
+
+start_app_card.dismiss:
+  context: Accessible label of the button that hides the start screen app card
+  en: "Hide app hint"
+  de: "App-Hinweis ausblenden"
+  zh: "隐藏应用提示"
+  es: "Ocultar aviso de la app"
+  fr: "Masquer l’annonce de l’app"
+  pt: "Ocultar aviso do app"
+  ru: "Скрыть подсказку о приложении"
+  ja: "アプリの案内を非表示"
+  ko: "앱 안내 숨기기"
+  it: "Nascondi l’avviso dell’app"
+  tr: "Uygulama ipucunu gizle"
+  vi: "Ẩn gợi ý ứng dụng"
+  id: "Sembunyikan info aplikasi"
+  pl: "Ukryj wskazówkę o aplikacji"
+  nl: "App-tip verbergen"
+  ar: "إخفاء تلميح التطبيق"
+  hi: "ऐप संकेत छिपाएँ"
+  th: "ซ่อนคำแนะนำแอป"
+  cs: "Skrýt tip na aplikaci"
+  sv: "Dölj apptipset"
+  he: "הסתר את הודעת האפליקציה"
+  verified_by_human: []

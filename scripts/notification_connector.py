@@ -27,7 +27,8 @@ def _sender(entry: dict) -> str:
 
 
 def _heading(entry: dict, status: str | None) -> str:
-    return f"{_stamp(entry['ts'])} · {entry['kind']} · {_sender(entry)}" + (f" · {status}" if status else "")
+    held = " · HELD in quiet hours, not sent to Discord (told in the briefing)" if entry.get("held") else ""
+    return f"{_stamp(entry['ts'])} · {entry['kind']} · {_sender(entry)}" + (f" · {status}" if status else "") + held
 
 
 def detail(entry_id: str, owner_replied_at: Callable[[str], float | None]) -> str:

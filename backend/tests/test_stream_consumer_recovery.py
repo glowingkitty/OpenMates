@@ -99,12 +99,18 @@ for module_name, attributes in _PROVIDER_STUBS.items():
 try:
     from backend.apps.ai.processing.preprocessor import PreprocessingResult
     from backend.apps.ai.skills.ask_skill import AskSkillRequest
+    from backend.apps.ai import sub_chat_orchestration
     from backend.apps.ai.tasks import stream_consumer
     from backend.apps.ai.tasks import ask_skill_task
     from backend.apps.ai.utils.main_processing_failure import main_processing_failure
     from backend.core.api.app.schemas.chat import AIHistoryMessage
 except ImportError as _exc:
     pytestmark = pytest.mark.skip(reason=f"Backend dependencies not installed: {_exc}")
+
+
+@pytest.fixture(autouse=True)
+def _waits_are_sealed(sealed_sub_chat_waits):
+    """Waiting chats in these tests are sealed with synthetic ciphertext."""
 
 
 class _StubCacheService:
@@ -1067,10 +1073,11 @@ def test_capacity_parent_continuation_preserves_signed_replay(monkeypatch) -> No
         source_authority = None
 
         async def set(self, key, payload, *, ttl):
-            assert ttl == stream_consumer.SUB_CHAT_PENDING_TTL_SECONDS
             if key.startswith(stream_consumer.SUB_CHAT_SOURCE_AUTHORITY_PREFIX):
+                assert ttl == stream_consumer.SUB_CHAT_PENDING_TTL_SECONDS
                 self.source_authority = payload
             else:
+                assert ttl == sub_chat_orchestration.SUB_CHAT_WAIT_TTL_SECONDS
                 self.payload = payload
             return True
 
@@ -1084,7 +1091,9 @@ def test_capacity_parent_continuation_preserves_signed_replay(monkeypatch) -> No
         ))
     finally:
         deactivate_mock_mode()
-    assert detect_live_marker(cache.payload["capacity_replay_marker"], request.user_id)
+    assert "STORAGE_CAPACITY_SCENARIO" not in json.dumps(cache.payload)
+    waiting = asyncio.run(sub_chat_orchestration.open_sub_chat_wait(cache, cache.payload))
+    assert detect_live_marker(waiting["capacity_replay_marker"], request.user_id)
 
     sent = {}
 
@@ -1093,18 +1102,18 @@ def test_capacity_parent_continuation_preserves_signed_replay(monkeypatch) -> No
         return SimpleNamespace(id="continuation-task")
 
     monkeypatch.setattr(stream_consumer.celery_config.app, "send_task", fake_send_task)
-    cache.payload["completed"] = {"child-1": {"summary": "Synthetic child result"}}
+    waiting["completed"] = {"child-1": {"summary": "Synthetic child result"}}
     asyncio.run(stream_consumer._dispatch_sub_chat_parent_continuation(
-        cache_service=cache, pending_context=cache.payload,
+        cache_service=cache, pending_context=waiting,
         parent_chat_id=request.chat_id, log_prefix="test",
     ))
     content = sent["kwargs"]["request_data_dict"]["message_history"][-1]["content"]
     assert detect_live_marker(content, request.user_id).group_id == "storage_capacity_v1"
 
-    cache.payload.pop("capacity_replay_marker")
+    waiting.pop("capacity_replay_marker")
     with pytest.raises(RuntimeError, match="no isolated replay context"):
         asyncio.run(stream_consumer._dispatch_sub_chat_parent_continuation(
-            cache_service=cache, pending_context=cache.payload,
+            cache_service=cache, pending_context=waiting,
             parent_chat_id=request.chat_id, log_prefix="test",
         ))
 
@@ -1669,7 +1678,9 @@ def test_deep_research_verifier_dispatch_stages_context_before_paid_work(monkeyp
     asyncio.run(stream_consumer._dispatch_research_verifier(cache_service=cache, directus_service=object(),
         original_request=request, pending_context=context, claim=claim, log_prefix="[test]"))
     pending = stored[stream_consumer._sub_chat_pending_key(request.chat_id)]
-    assert pending["research_context"] is context
+    assert "research_context" not in pending
+    opened = asyncio.run(stream_consumer.open_sub_chat_wait(cache, pending))
+    assert opened["research_context"] == context
     assert pending["expected_sub_chat_ids"] == ["verifier-child"]
     # A retry after the child already started must reuse paid work.
     claim["research_stage"] = "verification_running"
@@ -1810,19 +1821,19 @@ class _AtomicPendingCache:
 def test_research_verifier_pending_cas_merges_siblings_and_fences_stale_delete():
     async def run():
         key = "pending"
-        cache = _AtomicPendingCache({key: {"pending_batch_id": "research", "completed": {}}})
+        cache = _AtomicPendingCache({key: {"pending_batch_id": "research", "completed": {}, "parent_request_data": {"user_id": "owner"}}})
         a, b = await cache.get(key), await cache.get(key)
         a["completed"], b["completed"] = {"a": {"summary": "A"}}, {"b": {"summary": "B"}}
         assert await stream_consumer._mutate_sub_chat_pending_context(cache, key, a)
         assert await stream_consumer._mutate_sub_chat_pending_context(cache, key, b)
         assert set(b["completed"]) == {"a", "b"}
-        verifier = {"pending_batch_id": "verifier", "completed": {}}
+        verifier = {"pending_batch_id": "verifier", "completed": {}, "parent_request_data": {"user_id": "owner"}}
         assert await stream_consumer._mutate_sub_chat_pending_context(cache, key, b, action="replace", replacement=verifier)
         assert not await stream_consumer._mutate_sub_chat_pending_context(cache, key, a)
         assert not await stream_consumer._mutate_sub_chat_pending_context(cache, key, a, action="delete")
         verifier["completed"]["verifier-child"] = {"summary": "Verified"}
         assert await stream_consumer._mutate_sub_chat_pending_context(cache, key, verifier)
-        replay = {"pending_batch_id": "verifier", "completed": {}}
+        replay = {"pending_batch_id": "verifier", "completed": {}, "parent_request_data": {"user_id": "owner"}}
         assert await stream_consumer._mutate_sub_chat_pending_context(cache, key, b, action="replace", replacement=replay)
         assert replay["completed"]["verifier-child"]["summary"] == "Verified"
     asyncio.run(run())
@@ -1905,7 +1916,7 @@ def test_research_verifier_delayed_initial_callback_cannot_clobber_verifier_or_d
 def test_research_verifier_pending_cas_retries_conflict_without_losing_reports(monkeypatch):
     async def run():
         key = "pending"
-        cache = _AtomicPendingCache({key: {"pending_batch_id": "research", "completed": {}, "user_preferences": {}}})
+        cache = _AtomicPendingCache({key: {"pending_batch_id": "research", "completed": {}, "user_preferences": {}, "parent_request_data": {"user_id": "owner"}}})
         a, b = await cache.get(key), await cache.get(key)
         a["completed"], b["completed"] = {"a": {"summary": "A"}}, {"b": {"summary": "B"}}
         read, resume = asyncio.Event(), asyncio.Event()
@@ -1930,7 +1941,7 @@ def test_research_verifier_pending_cas_retries_conflict_without_losing_reports(m
         assert await stream_consumer._mutate_sub_chat_pending_context(cache, key, b)
         resume.set()
         assert await asyncio.wait_for(task, timeout=3)
-        state = await cache.get(key)
+        state = await sub_chat_orchestration.load_sub_chat_wait(cache, key)
         assert set(state["completed"]) == {"a", "b"}
         assert state["user_preferences"] == {}
         assert eval_calls == 3  # B succeeds, A conflicts, A merges and succeeds.

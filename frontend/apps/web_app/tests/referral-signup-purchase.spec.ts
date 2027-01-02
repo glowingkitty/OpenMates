@@ -19,12 +19,13 @@ const {
 	getSignupTestDomain,
 	getTestAccount,
 	setToggleChecked,
-	expectVisibleSettingsMenu,
 	cleanupFailedSignupAccount,
 	validateSignupInviteIfRequired,
 	configureCloudSignupUiForCi,
 } = require('./signup-flow-helpers');
-const { loginToTestAccount, openSignupInterface } = require('./helpers/chat-test-helpers');
+const { loginToTestAccount } = require('./helpers/chat-test-helpers');
+const { closeTimelineSettings, expectSettingsPage, openBilling } = require('./helpers/timeline-settings');
+const { expectSignedInTimeline, openFirstCreditsOffer, openTimelineLogin } = require('./helpers/timeline-signup');
 const { skipWithoutCredentials } = require('./helpers/env-guard');
 
 const STRIPE_TEST_CARD_NUMBER = '4242424242424242';
@@ -62,36 +63,21 @@ async function mockManagedPaymentsConfig(page: any): Promise<void> {
 	});
 }
 
-/**
- * Clicks "Billing" in the open settings menu. Right after sign-in the menu
- * re-renders while account data loads, so a click can lose its element; each
- * try is bounded and re-resolves the item instead of waiting out the test.
- */
-async function clickBillingMenuItem(page: any): Promise<void> {
-	let lastError: unknown;
-	for (let attempt = 0; attempt < 5; attempt++) {
-		try {
-			await page.getByRole('menuitem', { name: /billing/i }).click({ timeout: 10000 });
-			return;
-		} catch (error) {
-			if (!/Timeout/i.test(String(error))) throw error;
-			lastError = error;
-		}
-	}
-	throw lastError;
-}
-
+/** Settings, Billing, then the referral row when it is offered. */
 async function openReferralItem(page: any, timeout: number): Promise<boolean> {
-	await page.getByTestId('profile-container').click();
-	await expectVisibleSettingsMenu(page);
-	await clickBillingMenuItem(page);
-	const referralItem = page.getByRole('menuitem', { name: /referral code/i });
+	const billing = await openBilling(page);
+	const referralItem = billing.getByTestId('tl-set-invite');
 	// isVisible() ignores its timeout and answers at once; waitFor honours it.
 	const visible = await referralItem
 		.waitFor({ state: 'visible', timeout })
 		.then(() => true)
 		.catch(() => false);
-	if (visible) await referralItem.click();
+	if (visible) {
+		await referralItem.click();
+		await expectSettingsPage(page, 'billing/referral-code');
+	} else {
+		await closeTimelineSettings(page);
+	}
 	return visible;
 }
 
@@ -105,10 +91,9 @@ async function getReferralCodeFromSettings(page: any, screenshot: any): Promise<
 		// so the menu item can need a reload or two before it is offered.
 		let offered = false;
 		for (let attempt = 0; attempt < 5 && !offered; attempt++) {
-			// A plain reload keeps the open "Purchase Successful" settings route in
-			// the URL hash, so the settings menu would never show; reopen the app
-			// without the hash instead.
-			await page.goto(page.url().split('#')[0]);
+			// A plain reload keeps the open "Purchase Successful" page of Settings in
+			// the address; open the timeline itself instead.
+			await page.goto(new URL('/', page.url()).toString());
 			await page.waitForLoadState('load');
 			offered = await openReferralItem(page, 15000);
 		}
@@ -121,10 +106,9 @@ async function getReferralCodeFromSettings(page: any, screenshot: any): Promise<
 	return code as string;
 }
 
-/** Buys credits with the Stripe test card from the open Billing menu. */
+/** Buys credits with the Stripe test card: Settings, Billing, Buy credits, first amount. */
 async function purchaseCreditsFromBilling(page: any, screenshot: any): Promise<string> {
-	await page.getByRole('menuitem', { name: /buy credits/i }).click();
-	await page.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]').first().click();
+	await openFirstCreditsOffer(page);
 	const consentToggle = page.locator('#limited-refund-consent-toggle');
 	await expect(page.getByText(/Limited refund/i)).toBeVisible({ timeout: 10000 });
 	await setToggleChecked(consentToggle, true);
@@ -189,7 +173,7 @@ async function completeSignupAndPurchase(page: any, context: any, emailClient: a
 	const storedReferralCode = await page.evaluate(() => sessionStorage.getItem('openmates_pending_referral_code'));
 	expect(storedReferralCode).toBe(referralCode);
 	log('Captured referral code in referred-user session.', { referralCode });
-	await openSignupInterface(page);
+	await openTimelineLogin(page);
 	await page.getByTestId('login-tabs').getByRole('button', { name: /sign up/i }).click();
 
 	await screenshot(page, 'referral-signup-basics');
@@ -231,12 +215,12 @@ async function completeSignupAndPurchase(page: any, context: any, emailClient: a
 	await passwordInputs.nth(1).fill(signupPassword);
 	await page.locator('#signup-password-continue').click();
 
-	const settingsMenuButton = page.locator('#settings-menu-toggle');
-	await expect(settingsMenuButton).toBeVisible({ timeout: 10000 });
-	await settingsMenuButton.click();
-	await expectVisibleSettingsMenu(page);
-	await clickBillingMenuItem(page);
-	return purchaseCreditsFromBilling(page, screenshot);
+	await expectSignedInTimeline(page);
+	const paymentSubmittedAt = await purchaseCreditsFromBilling(page, screenshot);
+	// Only a note: the reward needs the code to have reached the server, which removes it here.
+	const stillPending = await page.evaluate(() => sessionStorage.getItem('openmates_pending_referral_code') !== null);
+	log('Referred user purchased credits.', { referralCodeStillPending: stillPending });
+	return paymentSubmittedAt;
 }
 
 // contract-test: direct surface=gui.web assertions=auth.signup.current-flow,auth.signup.access-gates,billing.purchase.provider-routing,billing.access.authenticated-first-party
@@ -258,6 +242,7 @@ test('referral signup purchase awards credits and notifies both users', async ({
 
 	await configureCloudSignupUiForCi(page);
 	await loginToTestAccount(page, log, screenshot, { waitForEditor: false });
+	await expectSignedInTimeline(page);
 	const referralCode = await getReferralCodeFromSettings(page, screenshot);
 	log('Loaded referrer code from settings.', { referralCode });
 

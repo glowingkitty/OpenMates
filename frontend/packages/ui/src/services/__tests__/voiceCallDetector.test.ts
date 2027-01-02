@@ -56,8 +56,11 @@ describe('voice call worker lifecycle', () => {
   it('bounds queued PCM and reports worker crashes once', async () => {
     const h = start(); h.worker.reply({ type: 'ready' });
     const detector = await h.promise;
-    for (let i = 0; i < 10; i++) detector.push(new Float32Array(512));
-    expect(h.onFailure).toHaveBeenCalledOnce();
+    // About two seconds of queued capture: far past any stall the gate resyncs.
+    for (let i = 0; i < 63; i++) detector.push(new Float32Array(512)); // one dispatched, 62 queued
+    expect(h.onFailure).not.toHaveBeenCalled();
+    detector.push(new Float32Array(512));
+    expect(h.onFailure).toHaveBeenCalledExactlyOnceWith('queue_overflow');
     expect(h.worker.terminate).toHaveBeenCalledOnce();
     detector.stop(); h.worker.reply({ type: 'result', epoch: 0, probabilities: [1] });
     expect(h.onResult).not.toHaveBeenCalled();

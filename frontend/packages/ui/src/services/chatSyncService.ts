@@ -1,10 +1,13 @@
 import { withoutDesignReference } from "./designSourceForTurn";
+import { isMessageInPreparation } from "./messagesInPreparation";
+import { resendWaitingIncognito } from "./incognitoPending";
 import { clearApplicationPreviewSessions, handleApplicationPreviewStatusUpdate } from "./applicationPreviewService";
 import { OutboundMessageSends } from "./outboundMessageSends";
 // frontend/packages/ui/src/services/chatSyncService.ts
 // Handles chat data synchronization between client and server via WebSockets.
 // figma-visual-proof: not-required. The focus offer only adds transport fields.
 import { chatDB } from "./db";
+import { applyMessageDeletion } from "./messageDeletionApply";
 import { clearPersonalChatTurnBarriers, failPersonalChatMessage, failPersonalChatTurn, markPersonalChatReplyEnded, markPersonalChatReplyRunning, reservePersonalChatTurn } from "./personalChatTurnBarrier";
 import { getApiEndpoint } from '../config/api';
 import { getWorkspaceCacheIdentity } from './workspaceQueryCache';
@@ -1581,6 +1584,10 @@ export class ChatSynchronizationService extends EventTarget {
           void this.sendOfflineChanges().catch((error) => {
             console.warn("[ChatSyncService] Offline replay after chat sync failed:", error);
           });
+          // Broadcasts only reach open devices: read what was deleted meanwhile.
+          if (RUST_SYNC_BUILD && !typedPayload.team_id) {
+            void import("./rustCore/sync/rustMessageDeletions").then((unit) => unit.catchUpMessageDeletions(this));
+          }
         }
       });
     });
@@ -1672,6 +1679,10 @@ export class ChatSynchronizationService extends EventTarget {
         payload as { chat_id: string; pinned: boolean },
       ),
     );
+    // A deletion this account may not make is taken back instead of hiding the chat here for good.
+    webSocketService.on("error", (payload) => {
+      void import("./pendingChatDeletions").then((m) => m.takeBackRefusedDeletion(payload));
+    });
     // Handle single message deletion (broadcast from server to all devices)
     webSocketService.on("message_deleted", (payload) => {
       const { chat_id, message_id, embed_ids_to_delete } =
@@ -1682,67 +1693,12 @@ export class ChatSynchronizationService extends EventTarget {
             ? ` (${embed_ids_to_delete.length} embeds to delete)`
             : ""),
       );
-      // Delete from IndexedDB (idempotent - no error if already deleted)
-      chatDB
-        .deleteMessage(message_id)
-        .then(async () => {
-          // Delete associated embeds from IndexedDB (if any)
-          if (embed_ids_to_delete && embed_ids_to_delete.length > 0) {
-            try {
-              const { embedStore } = await import("./embedStore");
-              for (const embedId of embed_ids_to_delete) {
-                try {
-                  await embedStore.deleteEmbed(embedId);
-                } catch (embedErr) {
-                  console.warn(
-                    `[ChatSyncService] Failed to delete embed ${embedId} from IndexedDB on broadcast:`,
-                    embedErr,
-                  );
-                }
-              }
-              console.warn(
-                `[ChatSyncService] Deleted ${embed_ids_to_delete.length} embeds from IndexedDB on broadcast`,
-              );
-            } catch (importErr) {
-              console.error(
-                "[ChatSyncService] Failed to import embedStore for embed cleanup:",
-                importErr,
-              );
-            }
-          }
-
-          // Cascade cleanup: remove any highlights tied to this message so
-          // the ChatHeader pill count doesn't stay stuck and the in-memory
-          // store matches IDB.
-          try {
-            const [{ deleteHighlightsForMessage }, { clearHighlightsForMessage }] =
-              await Promise.all([
-                import("./db/messageHighlights"),
-                import("../stores/messageHighlightsStore"),
-              ]);
-            await deleteHighlightsForMessage(chatDB, chat_id, message_id);
-            clearHighlightsForMessage(chat_id, message_id);
-          } catch (highlightErr) {
-            console.warn(
-              "[ChatSyncService] Failed to cascade-delete highlights for message",
-              message_id,
-              highlightErr,
-            );
-          }
-
-          // Dispatch event so UI components (ChatHistory, ActiveChat) can react
-          this.dispatchEvent(
-            new CustomEvent("messageDeleted", {
-              detail: { chatId: chat_id, messageId: message_id },
-            }),
-          );
-        })
-        .catch((err) => {
-          console.error(
-            `[ChatSyncService] Error deleting message ${message_id} from IndexedDB on broadcast:`,
-            err,
-          );
-        });
+      void applyMessageDeletion(this, chat_id, message_id, embed_ids_to_delete).catch((err) => {
+        console.error(
+          `[ChatSyncService] Error deleting message ${message_id} from IndexedDB on broadcast:`,
+          err,
+        );
+      });
     });
     // Handle message_highlight_{added,updated,removed} broadcasts. These sync
     // the annotation layer across the author's own devices and (via the next
@@ -2148,7 +2104,7 @@ export class ChatSynchronizationService extends EventTarget {
                 true, // force — caller verified user is on welcome screen
               );
               console.warn(
-                `[ChatSyncService] Updated resume card from cross-device last_opened_updated: "${displayTitle}" (${chat_id})`,
+                `[ChatSyncService] Updated resume card from cross-device last_opened_updated: ${chat_id}`,
               );
             }
             // If the chat isn't in IndexedDB yet, the userProfile.last_opened update above
@@ -3161,6 +3117,10 @@ export class ChatSynchronizationService extends EventTarget {
     return this.serverCapabilityGate.supportsProjectActivation();
   }
 
+  public supportsDraftKeepingAdmission(): boolean {
+    return this.serverCapabilityGate.supportsDraftKeepingAdmission();
+  }
+
   public supportsInlineAdmitContext(): boolean {
     return this.serverCapabilityGate.supportsInlineAdmitContext();
   }
@@ -3423,30 +3383,23 @@ export class ChatSynchronizationService extends EventTarget {
    * Called automatically on WebSocket reconnect.
    */
   public async flushPendingChatDeletions(): Promise<void> {
-    const { getPendingChatDeletions, removePendingChatDeletion } =
+    const { getPendingChatDeletions, getPendingMessageDeletions, restorePendingDeletions } =
       await import("./pendingChatDeletions");
+    await restorePendingDeletions();
 
-    const pendingIds = getPendingChatDeletions();
-    if (pendingIds.length === 0) return;
-
-    console.warn(
-      `[ChatSyncService] Flushing ${pendingIds.length} pending chat deletion(s) to server...`,
-    );
-
-    for (const chatId of pendingIds) {
+    // Sending alone proves nothing: chat_deleted and message_deleted take an entry off the note.
+    for (const chatId of getPendingChatDeletions()) {
       try {
         await this.sendDeleteChat(chatId);
-        removePendingChatDeletion(chatId);
-        console.warn(
-          `[ChatSyncService] Successfully flushed pending deletion for chat ${chatId}`,
-        );
       } catch (error) {
-        // If sending still fails (e.g., connection dropped again), leave it in the queue.
-        // It will be retried on the next reconnect.
-        console.warn(
-          `[ChatSyncService] Failed to flush pending deletion for chat ${chatId}, will retry later:`,
-          error,
-        );
+        console.warn(`[ChatSyncService] Deletion of chat ${chatId} waits for the next connection:`, error);
+      }
+    }
+    for (const { chat_id, message_id, embed_ids } of getPendingMessageDeletions()) {
+      try {
+        await this.sendDeleteMessage(chat_id, message_id, embed_ids);
+      } catch (error) {
+        console.warn(`[ChatSyncService] Deletion of message ${message_id} waits for the next connection:`, error);
       }
     }
   }
@@ -3899,6 +3852,8 @@ export class ChatSynchronizationService extends EventTarget {
           }
           for (const raw of page.rows) {
             if (raw.role !== "user" || seen.has(raw.message_id)) continue;
+            // The composer is still checking this one and sends it itself.
+            if (isMessageInPreparation(raw.message_id)) continue;
             // Voice-call rows have a dedicated ciphertext-only outbox. Sending
             // one through sendNewMessage would start an unrelated AI turn.
             if ((raw as Message & { call_persistence_v1?: unknown }).call_persistence_v1) continue;
@@ -3938,6 +3893,12 @@ export class ChatSynchronizationService extends EventTarget {
         }
       }
       console.warn(`[ChatSyncService] Completed indexed pending retry for ${retried} message(s)`);
+      await resendWaitingIncognito({
+        connected: () => this.webSocketConnected,
+        send: (message) => this.sendNewMessage(message),
+        tell: ({ chat_id: chatId, message_id: messageId }, status) =>
+          this.dispatchEvent(new CustomEvent("messageStatusChanged", { detail: { chatId, messageId, status } })),
+      });
     } catch (error) {
       console.error("[ChatSyncService] Error in retryPendingMessages:", error);
     }

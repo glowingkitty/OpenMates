@@ -40,6 +40,7 @@ const CLIENT_DEFAULT_DISABLED_FEATURE_IDS = [
     'platform:plans',
     'platform:tasks',
     'platform:workflows',
+    'platform:local-agents',
     'app:projects',
     'app:plans',
     'app:tasks',

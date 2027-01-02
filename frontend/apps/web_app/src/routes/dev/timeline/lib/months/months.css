@@ -1,0 +1,65 @@
+/* Months: a heading with its number and one wall of pictures per month (prototype `.mo`, `.hr`). */
+.tl-root .mhr {
+	display: flex;
+	justify-content: space-between;
+	align-items: baseline;
+	padding: 26px 2px 12px;
+}
+.tl-root .mhr h2 {
+	font-size: 20px;
+	font-weight: 700;
+	color: var(--ink);
+}
+.tl-root .mhr span {
+	color: var(--mut);
+	font-size: 14px;
+}
+.tl-root .in:has(> .mhr) {
+	container-type: inline-size;
+}
+.tl-root .mo {
+	width: 100%;
+	display: grid;
+	grid-template-columns: repeat(6, 1fr);
+	/* a single tile is 1.25 times as wide as high */
+	grid-auto-rows: calc((100cqw - 20px) / 7.5);
+	gap: 4px;
+	/* the app centres what is in a button; the tiles fill the wall */
+	align-items: stretch;
+	border-radius: 20px;
+	overflow: hidden;
+}
+.tl-root .mo .mt {
+	display: block;
+}
+.tl-root .mo .mt .pic {
+	width: 100%;
+	height: 100%;
+	aspect-ratio: auto;
+	border-radius: 0;
+	padding: 0;
+}
+.tl-root .mo .mt:not(.wide) .pic.none .ic {
+	width: 24px;
+	height: 24px;
+	border-radius: 7px;
+}
+.tl-root .mend {
+	display: flex;
+	justify-content: center;
+	padding: 26px 0 4px;
+	color: var(--mut);
+	font-size: 14px;
+}
+.tl-root .mend button {
+	height: 44px;
+	border-radius: 22px;
+	padding: 0 18px;
+	background: var(--btn);
+	color: var(--bi);
+	font-weight: 600;
+	font-size: 15px;
+}
+.tl-root .mtail {
+	height: 30px;
+}

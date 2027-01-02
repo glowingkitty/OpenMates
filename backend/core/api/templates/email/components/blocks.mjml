@@ -1,0 +1,115 @@
+{#- Shared building blocks of every OpenMates email (approved design, version 13, 24 Dec 2026).
+    Include this file as the first line of a template, then build the body inside
+    <mj-raw> from these macros. Plain tables and inline styles, so every mail
+    program shows them; text is never part of a picture. Colours follow the
+    person's dark setting (`darkmode`), and otherwise the mail program
+    (components/look.mjml). Callers escape user-controlled values with `| e`. -#}
+{%- set FONT = "font-family:'Lexend Deca',Arial,Helvetica,sans-serif;" -%}
+{%- set RTL = lang in ('ar', 'he') -%}
+{%- set START = 'right' if RTL else 'left' -%}
+{%- set END = 'left' if RTL else 'right' -%}
+{%- set INK = '#f3f4f7' if darkmode else '#17191e' -%}
+{%- set MUTED = '#a9b0c0' if darkmode else '#5a6070' -%}
+{%- set LINK = '#aebdff' if darkmode else '#3b59bd' -%}
+{%- set SURFACE = '#232a3d' if darkmode else '#e5eafa' -%}
+{%- set PAGE = '#101114' if darkmode else '#ffffff' -%}
+{%- set CARD_INK = '#17191e' -%}
+{%- set TABLE = 'role="presentation" cellpadding="0" cellspacing="0" border="0"' -%}
+{%- set SEP = 'border-collapse:separate;' -%}
+
+{#- Page frame and small header with logo and name. -#}
+{%- macro mail_open(brand=true) -%}
+<table {{ TABLE }} class="bg om-mail" width="100%" bgcolor="{{ PAGE }}" dir="{{ 'rtl' if RTL else 'ltr' }}" style="{{ SEP }}"><tr><td align="center" class="gut" style="padding:22px 20px 34px"><table {{ TABLE }} class="w" width="560" style="{{ SEP }}width:560px;max-width:560px">
+{% if brand %}<tr><td style="padding:0 2px 18px;text-align:{{ START }}"><img src="{{ email_assets_url }}/logo.png" width="30" height="30" alt="" style="display:inline-block;width:30px;height:30px;vertical-align:middle;border-radius:9px;border:0" /><span class="ink" style="{{ FONT }}font-size:17px;line-height:normal;font-weight:600;color:{{ INK }};padding-{{ START }}:10px;vertical-align:middle">OpenMates</span></td></tr>{% endif %}
+{%- endmacro -%}
+
+{#- Everything above the title sits in mail_top(); everything below in mail_body(). -#}
+{%- macro mail_top() -%}<tr><td style="text-align:{{ START }}">{{ caller() }}</td></tr>{%- endmacro -%}
+{%- macro mail_body(heading, sub='') -%}
+<tr><td style="padding:24px 2px 0;text-align:{{ START }}"><h1 class="h1 ink" style="{{ FONT }}margin:0 0 {{ 8 if sub else 14 }}px;font-size:32px;line-height:1.18;font-weight:700;letter-spacing:-.01em;word-break:break-word;hyphens:auto;color:{{ INK }}">{{ heading }}</h1>
+{%- if sub %}<p class="mut" style="{{ FONT }}margin:0 0 18px;font-size:16.5px;line-height:1.45;color:{{ MUTED }}">{{ sub }}</p>{% endif -%}
+{{ caller() }}</td></tr>
+{%- endmacro -%}
+
+{#- Texts. -#}
+{%- macro para(text) -%}<p class="ink" style="{{ FONT }}margin:0 0 14px;font-size:17px;line-height:1.5;color:{{ INK }}">{{ text }}</p>{%- endmacro -%}
+{%- macro small(text) -%}<p class="mut" style="{{ FONT }}margin:0 0 14px;font-size:14.5px;line-height:1.5;color:{{ MUTED }}">{{ text }}</p>{%- endmacro -%}
+{%- macro subheading(text) -%}<h2 class="ink" style="{{ FONT }}font-size:21px;line-height:normal;font-weight:700;margin:8px 0 6px;color:{{ INK }}">{{ text }}</h2>{%- endmacro -%}
+{%- macro link(href, text) -%}<a class="a" href="{{ href }}" style="color:{{ LINK }};text-decoration:underline">{{ text }}</a>{%- endmacro -%}
+
+{#- Cards above the title. -#}
+{%- macro hero(name, alt='', href='') -%}{{ picture(email_assets_url ~ '/' ~ name ~ '.png', alt, href) }}{%- endmacro -%}
+{%- macro picture(src, alt='', href='') -%}
+{%- if href %}<a class="pic" href="{{ href }}" target="_blank" style="text-decoration:none">{% endif -%}
+<img src="{{ src }}" width="560" alt="{{ alt }}" style="{{ FONT }}display:block;width:100%;height:auto;border-radius:26px;border:0;font-size:15px;color:{{ MUTED }}" />
+{%- if href %}</a>{% endif -%}
+{%- endmacro -%}
+{%- macro code_card(code, caption, size=54) -%}
+<table {{ TABLE }} width="100%" style="{{ SEP }}"><tr><td align="center" bgcolor="#dfe7fd" style="border-radius:26px;padding:44px 10px 40px"><div class="cod dk" style="{{ FONT }}font-size:{{ size }}px;line-height:1;font-weight:700;letter-spacing:5px;color:{{ CARD_INK }}" dir="ltr">{{ code }}</div><div style="{{ FONT }}font-size:15px;line-height:normal;color:#4a5268;padding-top:14px">{{ caption }}</div></td></tr></table>
+{%- endmacro -%}
+{%- macro say_card(text, caption) -%}
+<table {{ TABLE }} width="100%" style="{{ SEP }}"><tr><td bgcolor="#dfe7fd" style="border-radius:26px;padding:34px 32px"><div class="dk" style="{{ FONT }}{{ 'font-size:17px;line-height:1.5;font-weight:400' if (text | length) > 160 else 'font-size:25px;line-height:1.3;font-weight:700' }};color:{{ CARD_INK }}">{{ text }}</div>{% if caption %}<div style="{{ FONT }}font-size:15px;line-height:normal;color:#4a5268;padding-top:12px">{{ caption }}</div>{% endif %}</td></tr></table>
+{%- endmacro -%}
+{%- macro gift_card(code, caption) -%}
+<table {{ TABLE }} width="100%" style="{{ SEP }}"><tr><td align="center" bgcolor="#f7dfe6" style="border-radius:26px;padding:34px 10px"><img src="{{ email_assets_url }}/gift_s.png" width="92" height="92" alt="" style="display:block;width:92px;margin:0 auto 14px;border:0" /><div class="dk" style="{{ FONT }}font-size:25px;line-height:normal;font-weight:700;letter-spacing:1px;white-space:nowrap;color:{{ CARD_INK }}" dir="ltr">{{ code }}</div>{% if caption %}<div style="{{ FONT }}font-size:15px;line-height:normal;color:#5f4650;padding-top:10px">{{ caption }}</div>{% endif %}</td></tr></table>
+{%- endmacro -%}
+
+{#- Fact boxes, at most three in a row: a list of (value, label); entries without a value are left out. -#}
+{%- macro fact_boxes(items) -%}
+{%- for shown in items | selectattr(0) | list | batch(3) -%}
+<table {{ TABLE }} width="100%" style="{{ SEP }}margin:{{ '2px 0 18px' if loop.last else '2px 0 10px' }}"><tr>
+{%- for value, label in shown -%}
+{%- if not loop.first %}<td class="fx" style="width:10px;font-size:0">&nbsp;</td>{% endif -%}
+<td class="fx sf" bgcolor="{{ SURFACE }}" width="{{ 49 if shown | length == 2 else 100 // (shown | length) }}%" style="border-radius:18px;padding:13px 16px;{{ FONT }}line-height:normal;font-size:16px" valign="top"><b class="ink" style="font-size:17px;font-weight:600;color:{{ INK }};display:block">{{ value }}</b><span class="mut" style="font-size:14px;color:{{ MUTED }}">{{ label }}</span></td>
+{%- endfor -%}
+</tr></table>
+{%- endfor -%}
+{%- endmacro -%}
+
+{#- Plain list of (label, value) under each other; entries without a value are left out. -#}
+{%- macro pairs(items) -%}
+{%- for label, value in items if value is defined and value is not none and value != '' -%}
+<p class="ink" style="{{ FONT }}margin:0 0 12px;font-size:16px;line-height:1.45;color:{{ INK }};word-break:break-word"><span class="mut" style="font-size:14px;color:{{ MUTED }}">{{ label }}</span><br />{{ value }}</p>
+{%- endfor -%}
+{%- endmacro -%}
+
+{#- Technical text and tables, for the emails to the team. -#}
+{%- macro pre(text) -%}<table {{ TABLE }} width="100%" style="{{ SEP }}margin:2px 0 16px"><tr><td class="sf ink" bgcolor="{{ SURFACE }}" dir="ltr" style="border-radius:18px;padding:14px 16px;font-family:Menlo,Consolas,monospace;font-size:12.5px;line-height:1.5;color:{{ INK }};white-space:pre-wrap;word-break:break-word">{{ text }}</td></tr></table>{%- endmacro -%}
+{%- macro data_table(headers, lines) -%}
+<table cellpadding="0" cellspacing="0" border="0" width="100%" style="border-collapse:collapse;margin:2px 0 18px"><tr>
+{%- for header in headers %}<th class="mut" align="{{ START }}" style="{{ FONT }}padding:7px 8px 7px 0;font-size:13.5px;font-weight:400;color:{{ MUTED }};border-bottom:1px solid #dde2ee">{{ header }}</th>{% endfor -%}
+</tr>
+{%- for line in lines %}<tr>{% for cell in line %}<td class="ink" valign="top" style="{{ FONT }}padding:8px 8px 8px 0;font-size:14.5px;line-height:1.4;color:{{ INK }};border-bottom:1px solid #dde2ee;word-break:{{ 'normal' if (cell | string | length) <= 14 else 'break-word' }}">{{ cell }}</td>{% endfor %}</tr>{% endfor -%}
+</table>
+{%- endmacro -%}
+
+{#- Personal letters end with the sender's name. -#}
+{%- macro signature(greeting, role) -%}{{ para(greeting ~ '<br /><b>Marco</b><br /><span class="mut" style="font-size:14.5px;color:' ~ MUTED ~ '">' ~ role ~ '</span>') }}{%- endmacro -%}
+
+{%- macro row_link(href, text) -%}<a class="ink" href="{{ href }}" style="color:{{ INK }};text-decoration:none">{{ text }}</a>{%- endmacro -%}
+
+{#- Row list: a list of (picture name, title, text); a title may be made with row_link(). -#}
+{%- macro row_list(items) -%}
+<table {{ TABLE }} width="100%" style="{{ SEP }}margin:4px 0 14px">
+{%- for name, title, text in items -%}
+<tr><td width="92" valign="top" style="padding:7px 0"><img src="{{ email_assets_url }}/{{ name }}.png" width="78" alt="" style="display:block;width:78px;border-radius:15px;border:0" /></td><td style="{{ FONT }}padding:7px 0;line-height:normal;font-size:16px"><b class="ink" style="font-size:16.5px;font-weight:600;color:{{ INK }};display:block;line-height:1.3">{{ title }}</b><span class="mut" style="font-size:14.5px;color:{{ MUTED }};line-height:1.35">{{ text }}</span></td></tr>
+{%- endfor -%}
+</table>
+{%- endmacro -%}
+
+{#- Warning box: always the complete warning. -#}
+{%- macro warn(text) -%}
+<table {{ TABLE }} width="100%" style="{{ SEP }}margin:2px 0 16px"><tr><td class="wn" bgcolor="#fde9dc" style="border-radius:18px;padding:15px 18px;{{ FONT }}font-size:16px;line-height:1.45;color:#5f260a">{{ text }}</td></tr></table>
+{%- endmacro -%}
+
+{#- The one orange button. The icon has an empty alt text, so the button is
+    complete when a mail program blocks pictures. -#}
+{%- macro button(href, text, icon='open') -%}
+<table {{ TABLE }} align="center" style="{{ SEP }}margin:22px auto 24px"><tr><td bgcolor="#d2490c" style="border-radius:27px;mso-padding-alt:15px 28px 15px 24px"><a class="btn" href="{{ href }}" style="{{ FONT }}display:inline-block;padding:{{ '15px 24px 15px 28px' if RTL else '15px 28px 15px 24px' }};font-size:17px;line-height:24px;font-weight:600;color:#ffffff;text-align:center;text-decoration:none"><img src="{{ email_assets_url }}/b_{{ icon }}.png" width="22" height="22" alt="" style="display:inline-block;width:22px;height:22px;vertical-align:-5px;border:0;margin-{{ END }}:10px" />{{ text }}</a></td></tr></table>
+{%- endmacro -%}
+
+{#- Small footer. `why` says why the person gets this email. -#}
+{%- macro mail_close(why='') -%}
+<tr><td style="padding:16px 2px 0;border-top:1px solid #dde2ee;text-align:{{ START }}"><p class="mut" style="{{ FONT }}margin:0;font-size:13.5px;line-height:1.6;color:{{ MUTED }}">{% if why %}{{ why }} {% endif %}{{ t.email.look.sent_by.text }} {{ t.email.look.made_in_eu.text }}<br />{{ link(imprint_url, t.email.look.legal_notice.text) }} &nbsp; {{ link(privacy_url, t.email.privacy.text) }} &nbsp; {{ link(terms_url, t.email.look.terms.text) }} &nbsp; {{ link('mailto:' ~ contact_email, t.email.contact.text) }}</p></td></tr>
+</table></td></tr></table>
+{%- endmacro -%}

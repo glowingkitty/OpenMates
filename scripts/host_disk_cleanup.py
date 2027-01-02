@@ -19,6 +19,10 @@ Also applies the approved retention rule (age by mtime, never while in use):
   * per-session agent scratch in ~/.cache (entries named after a 4-hex session
     id, e.g. ``3e82-pkgs``) untouched for CACHE_SCRATCH_MAX_AGE_DAYS and not in
     use. Shared tool caches (pip, uv, ms-playwright, ...) are never touched.
+  * packed checkout copies that e2b-run keeps in ~/.cache/openmates-e2b-run,
+    untouched for E2B_UPLOAD_MAX_AGE_HOURS; the next run packs them again.
+  * videos and pictures of AI test user runs in ~/.openmates/ai-test-users older than
+    AI_TEST_USER_MEDIA_MAX_AGE_DAYS; reports, run records and secrets stay.
   * generated product-runtime translations older than one day, preserving the
     runtime checkout's commit and every container bind mount.
 
@@ -57,6 +61,10 @@ PROOF_MEDIA_MAX_AGE_DAYS = disk_policy.rule(_POLICY, "proof-media")["max_age_day
 PROOF_MEDIA_SUFFIXES = {".webm", ".mp4", ".mov", ".mkv", ".png", ".jpg", ".jpeg"}
 RUST_IDLE_HOURS = disk_policy.rule(_POLICY, "rust-idle")["max_age_hours"]
 CACHE_SCRATCH_MAX_AGE_DAYS = disk_policy.rule(_POLICY, "session-cache-scratch")["max_age_days"]
+E2B_UPLOAD_MAX_AGE_HOURS = disk_policy.rule(_POLICY, "e2b-run-uploads")["max_age_hours"]
+E2B_UPLOAD_CACHE = "openmates-e2b-run"
+AI_TEST_USER_MEDIA_MAX_AGE_DAYS = disk_policy.rule(_POLICY, "ai-test-user-media")["max_age_days"]
+AI_TEST_USER_RUN_RE = re.compile(r"^[0-9]{8}-[0-9]{6}(?:-[A-Za-z0-9._-]+)?$")
 TRANSLATION_MAX_AGE_DAYS = disk_policy.rule(_POLICY, "runtime-translations")["max_age_days"]
 TRANSLATION_ARTIFACT_RE = re.compile(r"([0-9a-f]{40})-v[0-9]+")
 SESSION_SCRATCH_RE = re.compile(r"^[0-9a-f]{4}-[A-Za-z0-9._-]+$")
@@ -233,7 +241,25 @@ def _retention_candidates(repository: Path, cache_root: Path, now: float,
                 found.append((entry, "rust_cache", rust_cutoff, None))
             elif SESSION_SCRATCH_RE.match(entry.name):
                 found.append((entry, "cache_scratch", scratch_cutoff, None))
+        uploads = cache_root / E2B_UPLOAD_CACHE
+        if uploads.is_dir() and not uploads.is_symlink():
+            upload_cutoff = now - E2B_UPLOAD_MAX_AGE_HOURS * 3600
+            for entry in sorted(uploads.iterdir()):
+                if entry.is_file() and not entry.is_symlink():
+                    found.append((entry, "e2b_upload", upload_cutoff, None))
     return found
+
+
+def _ai_test_user_media(runs: Path, now: float) -> list[tuple[Path, str, float, None]]:
+    """Recordings inside dated run folders only; every other file there is left alone."""
+    if not runs.is_dir() or runs.is_symlink():
+        return []
+    cutoff = now - AI_TEST_USER_MEDIA_MAX_AGE_DAYS * 86400
+    return [(path, "ai_test_user_media", cutoff, None)
+            for run_dir in sorted(runs.iterdir())
+            if AI_TEST_USER_RUN_RE.match(run_dir.name) and run_dir.is_dir() and not run_dir.is_symlink()
+            for path in sorted(run_dir.rglob("*"))
+            if path.suffix.lower() in PROOF_MEDIA_SUFFIXES and path.is_file() and not path.is_symlink()]
 
 
 def _scan(path: Path, cutoff: float) -> tuple[bool, int]:
@@ -287,7 +313,7 @@ def run(tmp_root: Path, recovery_root: Path, *, apply: bool, now: float | None =
         uid: int | None = None, in_use: list[str] | None = None,
         repository: Path | None = None, cache_root: Path | None = None,
         cargo_paths: list[str] | None = None, budgets: bool = False,
-        free_bytes: int | None = None) -> dict:
+        free_bytes: int | None = None, dev_db: bool = False) -> dict:
     now = time.time() if now is None else now
     uid = os.getuid() if uid is None else uid
     in_use = _in_use_paths(uid) if in_use is None else in_use
@@ -299,11 +325,13 @@ def run(tmp_root: Path, recovery_root: Path, *, apply: bool, now: float | None =
         if references is None:
             report["skipped"]["queue_unreadable"] = 1
         cargo = _cargo_paths(uid) if cargo_paths is None else cargo_paths
-        jobs = _retention_candidates(repository, cache_root or Path.home() / ".cache",
-                                     now, references)
+        cache = cache_root or Path.home() / ".cache"
+        jobs = _retention_candidates(repository, cache, now, references)
+        jobs += _ai_test_user_media(cache.parent / ".openmates/ai-test-users", now)
     work = [(p, c, cut, None) for p, c, cut in _candidates(tmp_root, recovery_root, now, uid)]
     if repository is not None:
         jobs = _translation_candidates(repository, now) + jobs
+    root_owned: list[tuple[Path, str, int]] = []
     for path, category, cutoff, owner in work + jobs:
         report["inspected"] += 1
         prefix = str(path)
@@ -326,15 +354,17 @@ def run(tmp_root: Path, recovery_root: Path, *, apply: bool, now: float | None =
                 else:
                     path.unlink()
             except PermissionError:
-                # Root-owned leftovers (e.g. written by containers) cannot be removed
-                # by this user; retrying would never succeed, so do not fail the run.
-                report["skipped"]["permission"] += 1
+                # Root-owned leftovers written by containers: removed below through a
+                # throwaway container (scripts/host_disk_root_leftovers.py).
+                root_owned.append((path, category, size))
                 continue
             except OSError as error:
                 report["failures"].append({"path": prefix, "error": type(error).__name__})
                 continue
         report["deleted"].append({"path": prefix, "category": category, "bytes": size})
         report["reclaimed_bytes"] += size
+    if root_owned:
+        _remove_root_owned(report, root_owned, [r for r in (repository, recovery_root) if r is not None])
     if budgets and repository is not None:
         # Size budgets after the age rules: whatever is still over its cap goes, oldest first.
         import host_disk_budgets  # noqa: E402 - repo-local module; main() puts scripts/ on sys.path
@@ -347,6 +377,16 @@ def run(tmp_root: Path, recovery_root: Path, *, apply: bool, now: float | None =
         # Sibling projects' worktrees (rebuildable dirs, idle checkouts, stray dev servers).
         report["projects"] = host_disk_projects.run(apply=apply, now=now, free_bytes=free_bytes)
         report["reclaimed_bytes"] += report["projects"]["reclaimed_bytes"]
+        if dev_db:
+            import host_disk_dev_db  # noqa: E402 - repo-local module, same path as above
+
+            # Old dev database history (rule dev-db-history; owner, 22 Dec 2026).
+            try:
+                report["dev_db"] = host_disk_dev_db.run(apply=apply)
+            except (RuntimeError, OSError, subprocess.SubprocessError) as error:
+                report["failures"].append({"path": "dev-db-history", "error": f"{type(error).__name__}: {error}"[:300]})
+            else:
+                report["reclaimed_bytes"] += report["dev_db"]["reclaimed_bytes"]
     if repository is not None:
         # The floor check (TASK-5181): a pass that leaves less than the 10 GiB floor
         # fails, so the coordinator records it, retries after its backoff and shows it.
@@ -363,6 +403,26 @@ def run(tmp_root: Path, recovery_root: Path, *, apply: bool, now: float | None =
         report["floor_breached"] = free < resource_budget.MIN_FREE
         report["below_cleanup_target"] = free < resource_budget.CLEANUP_TARGET_FREE
     return report
+
+
+def _remove_root_owned(report: dict, found: list[tuple[Path, str, int]], roots: list[Path]) -> None:
+    """Chosen candidates this user could not remove: hand them to the root-owned leftover helper."""
+    try:
+        from scripts import host_disk_root_leftovers
+    except ModuleNotFoundError:
+        import host_disk_root_leftovers  # main() puts scripts/ on sys.path
+
+    result = host_disk_root_leftovers.remove([path for path, _, _ in found],
+                                             [Path(root) for root in roots], apply=True)
+    removed = set(result["removed"])
+    for path, category, size in found:
+        if str(path) in removed:
+            report["deleted"].append({"path": str(path), "category": category, "bytes": size, "as": "root"})
+            report["reclaimed_bytes"] += size
+        else:
+            report["skipped"]["permission"] += 1
+    report["root_leftovers"] = {"removed": len(removed), "refused": len(result["refused"]),
+                                "failed": result["failed"][:5], "image": result["image"]}
 
 
 def _coordinated(repository: Path) -> bool:
@@ -396,7 +456,7 @@ def main(argv: list[str] | None = None) -> int:
     if args.apply and not _coordinated(repository):
         return 0
     free_before = shutil.disk_usage(repository).free
-    report = run(args.tmp_root, recovery, apply=args.apply, repository=repository, budgets=True)
+    report = run(args.tmp_root, recovery, apply=args.apply, repository=repository, budgets=True, dev_db=True)
     # One line per run in logs/disk-policy/dev-host.jsonl: every path, its rule and why.
     disk_policy.record_run("dev-host", _POLICY, mode="apply" if args.apply else "dry-run",
                            reason=os.environ.get("OPENMATES_DISK_CLEANUP_REASON", "coordinator host cleanup"),

@@ -1,5 +1,7 @@
 /// <reference lib="webworker" />
 /** Silero v5 runs entirely on this worker. No audio, probabilities or state are persisted. */
+// Must stay first: imports run in order, and this caps the memory before onnxruntime can create it.
+import './voiceCallDetectorMemory';
 import * as ort from 'onnxruntime-web/wasm';
 import modelUrl from '@ricky0123/vad-web/dist/silero_vad_v5.onnx?url';
 import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
@@ -69,7 +71,8 @@ async function process(message: DetectorMessage): Promise<void> {
     reset();
     return;
   }
-  if (message.epoch !== epoch || !message.samples || message.samples.length > 4096) {
+  if (message.epoch !== epoch) return; // queued before a resync; dropped
+  if (!message.samples || message.samples.length > 4096) {
     throw new Error('Invalid detector input');
   }
   // At most 511 previous samples plus one bounded capture chunk, never an utterance.
@@ -93,10 +96,13 @@ self.onmessage = ({ data }: MessageEvent<DetectorMessage>) => {
   chain = chain.then(() => process(data));
   void chain.catch(fail);
 };
-function fail(): void {
+function fail(error: unknown): void {
   if (failed) return;
   failed = true;
-  self.postMessage({ type: 'error' });
+  const reason = error instanceof Error
+    ? `${error.name}: ${error.message.replace(/\s+/g, ' ').slice(0, 140)}`
+    : typeof error;
+  self.postMessage({ type: 'error', reason });
   state.dispose();
   sampleRate.dispose();
   if (session) void session.release();

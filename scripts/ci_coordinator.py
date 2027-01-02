@@ -96,8 +96,16 @@ E2B_TIMEOUT_MINUTES = 60  # isolated-tests.yml timeout for component/pytest/e2e.
 E2B_RUST_CORE_TIMEOUT_MINUTES = 90  # the workflow's timeout when the web Rust core is built.
 
 
+# Modes whose isolated-tests.yml job timeout is 120 minutes; the update rehearsal alone
+# (seed, old-release install, update, rollback, update again) runs well past 60.
+E2B_LONG_TIMEOUT_MINUTES = 120
+E2B_LONG_MODES = frozenset({"selfhost", "sdk-conformance", "rust-wasm", "rust-native-dev", "rust-check"})
+
+
 def e2b_timeout_minutes(job: dict) -> int:
     """The E2B runner must outlive the job's own workflow timeout."""
+    if job.get("mode") in E2B_LONG_MODES:
+        return E2B_LONG_TIMEOUT_MINUTES
     return E2B_RUST_CORE_TIMEOUT_MINUTES if job.get("web_rust_core") else E2B_TIMEOUT_MINUTES
 
 
@@ -114,6 +122,18 @@ def e2b_registration(job: dict) -> dict | None:
     """Return the stored E2B runner registration of a queue row, if any."""
     raw = job.get("e2b_runner")
     return json.loads(raw) if raw else None
+
+
+# Named exception to the E2B-only rule: prepare produces the sanitized schema bundle, which
+# ci_schema_bundle.require_runner() allows only on GitHub-hosted runners (a deliberate trust check).
+GITHUB_HOSTED_MODES = frozenset({"prepare"})
+E2B_WAIT_PHASE = "waiting for an E2B runner (GitHub-hosted Linux is off: owner rule, 23 Dec 2026)"
+
+
+def hosted_linux_allowed() -> bool:
+    """GitHub-hosted Linux runners are off (owner, 23 Dec 2026: everything that needs no Mac runs on
+    E2B). Only the coordinator's own legacy tests switch them back on."""
+    return os.environ.get("OPENMATES_CI_ALLOW_HOSTED_LINUX") == "1"
 
 
 def runner_class(job: dict) -> str:
@@ -287,6 +307,7 @@ def partition_source_specs(specs: list[str], source: str, source_root: Path):
     return partition(specs, manifest=source_coverage_manifest(source, source_root))
 
 
+DATA_LAYER_RUST = "data-layer-rust"  # e2e stack option carried in the ci_speedups input
 PREPARED_RUST_CORE = "prepared-rust-core"
 
 
@@ -342,6 +363,11 @@ def _speedups_input(job: dict) -> dict:
     names.discard(APPLE_SHARED_BUILD)
     if job.get("apple_producer") == "self":
         names.add(APPLE_PRODUCTS)
+    # Not a speedup: the e2e stack option rides in this input because GitHub caps
+    # workflow_dispatch at 25 inputs. It comes only from the stored job.
+    names.discard(DATA_LAYER_RUST)
+    if job.get("data_layer_rust"):
+        names.add(DATA_LAYER_RUST)
     value = ",".join(sorted(names))
     return {"ci_speedups": value} if value else {}
 
@@ -353,6 +379,31 @@ def _apple_shared_build_enabled(owner: str) -> bool:
     except ModuleNotFoundError:
         import ci_speedups
     return APPLE_SHARED_BUILD in ci_speedups.enabled(str(owner or ""))
+
+
+MAX_MAC_DROPS = 6
+
+
+def dropped_before_start(github, job, run) -> bool:
+    """True when GitHub cancelled every macOS job of a finished Apple run before any step ran.
+
+    Stopgap in the existing Python coordinator until its Rust replacement (owner, 23 Dec 2026:
+    dropped Mac jobs are resubmitted automatically, priority kept).
+    """
+    if (job["mode"] not in APPLE_MODES or run.get("status") != "completed"
+            or run.get("conclusion") == "success" or (job.get("mac_drops") or 0) >= MAX_MAC_DROPS
+            or not hasattr(github, "request")):
+        return False
+    try:
+        jobs = github.request(f"repos/{github.repo}/actions/runs/{run['id']}/jobs?per_page=100").get("jobs", [])
+    except Exception:  # noqa: BLE001 - unknown: let the normal result stand
+        return False
+    mac = [j for j in jobs if any(str(label).startswith("macos") for label in j.get("labels", []))
+           and j.get("conclusion") != "skipped"]
+    return bool(mac) and all(
+        j.get("conclusion") == "cancelled" and not j.get("runner_name")
+        and not any(step.get("conclusion") not in (None, "skipped") for step in j.get("steps", []))
+        for j in mac)
 
 
 class GitHubError(RuntimeError):
@@ -495,6 +546,9 @@ class GitHub:
                     if "openmates-capacity" in labels:
                         occupancy["selfhosted"] += 1
                     elif "self-hosted" not in labels:
+                        # Every macOS job is counted here; admission subtracts the
+                        # ones beyond GitHub's macOS limit, which wait and hold no
+                        # Linux slot (waiting_macos in tick).
                         occupancy["hosted"] += 1
                         if any(str(label).startswith("macos") for label in labels):
                             occupancy["macos"] = occupancy.get("macos", 0) + 1
@@ -655,7 +709,9 @@ class GitHub:
             },
         }
         connector = Path.home() / "projects/openmates-dev-mcp/apple_ci_queue.py"
-        if job["mode"] in APPLE_MODES and not job.get("e2b_runner") and connector.is_file():
+        if job["mode"] in APPLE_MODES:
+            if not connector.is_file() or job.get("e2b_runner"):
+                raise GitHubError("Apple CI requires the shared macOS queue", time.time() + POLL_SECONDS)
             result = subprocess.run(
                 [sys.executable, str(connector), "dispatch-exact", "openmates"],
                 input=json.dumps(payload), text=True, capture_output=True, timeout=180, check=False,
@@ -808,8 +864,10 @@ class Queue:
                 "web_rust_core": "INTEGER NOT NULL DEFAULT 0",
                 "e2b_runner": "TEXT NOT NULL DEFAULT ''",
                 "force_e2b": "INTEGER NOT NULL DEFAULT 0",
+                "data_layer_rust": "INTEGER NOT NULL DEFAULT 0",
                 # '' undecided, 'self' producer, 'solo' builds itself, else the producer's id.
                 "apple_producer": "TEXT NOT NULL DEFAULT ''",
+                "mac_drops": "INTEGER NOT NULL DEFAULT 0",
             }
             for name, definition in candidate_columns.items():
                 if name not in columns:
@@ -845,7 +903,10 @@ class Queue:
         runtime_seed_job: str = "",
         web_rust_core: bool = False,
         force_e2b: bool = False,
+        data_layer_rust: bool = False,
     ) -> dict:
+        if data_layer_rust and mode != "e2e":
+            raise ValueError("--data-layer rust requires --mode e2e")
         if web_rust_core and mode not in WEB_RUST_CORE_MODES + ("prepare",):
             raise ValueError("Web Rust core option requires --mode e2e or component")
         if force_e2b and (
@@ -1162,6 +1223,8 @@ class Queue:
             identity.append({"web_rust_core": True})
         if force_e2b:
             identity.append({"force_e2b": True})
+        if data_layer_rust:
+            identity.append({"data_layer": "rust"})
         key = hashlib.sha256(json.dumps(identity).encode()).hexdigest()
         now = time.time()
         with self.connect() as db:
@@ -1283,6 +1346,11 @@ class Queue:
             if force_e2b:
                 db.execute(
                     "UPDATE jobs SET force_e2b=1 WHERE id=? AND state='queued'",
+                    (key,),
+                )
+            if data_layer_rust:
+                db.execute(
+                    "UPDATE jobs SET data_layer_rust=1 WHERE id=? AND state='queued'",
                     (key,),
                 )
             if runtime_seed:
@@ -1461,9 +1529,9 @@ class Queue:
         return self.daily_max_active
 
     def overflow_to_e2b(
-        self, db, github, pending, now, owners, priority, last_owner
-    ) -> None:
-        """Start single-use E2B runners for jobs GitHub-hosted capacity left queued.
+        self, db, github, pending, now, owners, priority, last_owner, every_mode=False
+    ) -> set[str]:
+        """Start single-use E2B runners and return the admitted jobs.
 
         Forced jobs (--runner e2b) always try E2B. Automatic overflow covers only
         component/pytest/e2e jobs (ci_e2b_runner.OVERFLOW_MODES) of non-daily owners
@@ -1477,7 +1545,8 @@ class Queue:
             for job in pending
             if runner_class(job) == "hosted"
             and (
-                job.get("force_e2b")
+                (every_mode and job["mode"] not in APPLE_MODES | GITHUB_HOSTED_MODES)
+                or job.get("force_e2b")
                 or (
                     automatic
                     and job["mode"] in e2b_module().OVERFLOW_MODES
@@ -1496,13 +1565,14 @@ class Queue:
             )
         )
         if not candidates or not hasattr(github, "supports_runner_label"):
-            return
+            return set()
         if not github.supports_runner_label():
-            return
+            return set()
         e2b = e2b_module()
+        admitted = set()
         for job in candidates:
             if not e2b.available():
-                return
+                break
             registration = e2b.start(
                 github.repo,
                 job["token"],
@@ -1514,10 +1584,10 @@ class Queue:
                 source=str(job["source"]),
             )
             if registration is None:
-                return
+                break
             dispatch_job = {**job, "e2b_runner": json.dumps(registration)}
             db.execute(
-                "UPDATE jobs SET e2b_runner=?,state='dispatching',phase='E2B runner (GitHub overflow)',sent=?,updated=? WHERE id=?",
+                "UPDATE jobs SET e2b_runner=?,state='dispatching',phase='E2B runner',sent=?,updated=? WHERE id=?",
                 (dispatch_job["e2b_runner"], now, now, job["id"]),
             )
             db.commit()
@@ -1540,8 +1610,10 @@ class Queue:
                 (now, job["id"]),
             )
             db.commit()
+            admitted.add(job["id"])
             owners[job["owner"]] = owners.get(job["owner"], 0) + 1
             time.sleep(1)
+        return admitted
 
     def hold_for_shared_apple_build(self, db, github, job, now, seen) -> bool:
         """True while this queued Apple test job waits for its round's shared build products.
@@ -1670,6 +1742,17 @@ class Queue:
                                 sum(
                                     run.get("status") != "completed" for run in matches
                                 ),
+                            )
+                            continue
+                        if matches and dropped_before_start(github, job, matches[0]):
+                            # GitHub cancelled every macOS job before a runner took it: no test
+                            # ran, so queue it again with a fresh token and its original place
+                            # (created time and any prerequisite priority are kept).
+                            db.execute(
+                                "UPDATE jobs SET state='queued',token=?,run_id=NULL,url=NULL,sent=NULL,"
+                                "mac_drops=mac_drops+1,phase='GitHub dropped the Mac job before it started; queued again',"
+                                "updated=?,error=NULL WHERE id=?",
+                                ("ci-" + uuid.uuid4().hex, now, job["id"]),
                             )
                             continue
                         if matches:
@@ -1825,9 +1908,42 @@ class Queue:
                     priority = self.metadata(db, "prerequisite_request", "")
                     last_owner = self.metadata(db, "last_admitted_owner", "")
                     forced = [job for job in pending if job.get("force_e2b")]
-                    if forced:
-                        self.overflow_to_e2b(db, github, forced, now, owners, priority, last_owner)
-                        pending = [job for job in pending if not job.get("force_e2b")]
+                    prefer_e2b = os.environ.get("OPENMATES_CI_PREFER_E2B") == "1" and not any(
+                        job["id"] == priority and job["mode"] in APPLE_MODES for job in pending
+                    )
+                    e2b_only = not hosted_linux_allowed()
+                    linux = [job for job in pending if job["mode"] not in APPLE_MODES | GITHUB_HOSTED_MODES
+                             and runner_class(job) == "hosted"]
+                    e2b_first = linux if e2b_only else (pending if prefer_e2b else forced)
+                    if e2b_first:
+                        admitted = self.overflow_to_e2b(db, github, e2b_first, now, owners, priority, last_owner,
+                                                        every_mode=e2b_only)
+                        pending = [job for job in pending if not job.get("force_e2b") and job["id"] not in admitted]
+                    if (e2b_only and hasattr(e2b_module(), "reap_orphans")
+                            and now - float(self.metadata(db, "e2b_reaped_at", "0") or 0) >= 300):
+                        self.set_meta(db, "e2b_reaped_at", str(now))
+                        finished = {
+                            e2b_module().job_label(row["token"])
+                            for row in db.execute(
+                                "SELECT token FROM jobs WHERE e2b_runner<>'' AND state IN ('success','failure','cancelled') AND updated>?",
+                                (now - 86400,),
+                            )
+                        }
+                        if finished:
+                            try:
+                                e2b_module().reap_orphans(finished)
+                            except Exception:  # noqa: BLE001 - housekeeping never blocks admission
+                                pass
+                    if e2b_only:
+                        # Owner rule, 23 Dec 2026: GitHub runs only Apple jobs. A Linux job without an E2B
+                        # runner waits and says so; it never falls back to a GitHub-hosted Linux runner.
+                        for job in pending:
+                            if (job["mode"] not in APPLE_MODES | GITHUB_HOSTED_MODES and runner_class(job) == "hosted"
+                                    and job.get("phase") != E2B_WAIT_PHASE):
+                                db.execute("UPDATE jobs SET phase=?,phase_updated=? WHERE id=?",
+                                           (E2B_WAIT_PHASE, now, job["id"]))
+                        pending = [job for job in pending
+                                   if job["mode"] in APPLE_MODES | GITHUB_HOSTED_MODES or runner_class(job) != "hosted"]
                     # The shared snapshot avoids polling once per caller.
                     # A failed or stale discovery never grants new slots.
                     snapshot = json.loads(self.metadata(db, "account_occupancy", "{}"))
@@ -1853,7 +1969,14 @@ class Queue:
                     # With nothing ready to admit, only reconcile existing jobs.
                     # The next admission always refreshes absent/stale occupancy.
                     external = {kind: snapshot.get(kind, 0) for kind in local}
-                    macos += int(snapshot.get("macos", 0) or 0)
+                    external_macos = int(snapshot.get("macos", 0) or 0)
+                    # GitHub runs at most max_macos macOS jobs; the rest wait in
+                    # GitHub's queue and hold no Linux slot. Charging them to hosted
+                    # capacity starved every Linux job while a macOS backlog waited
+                    # (22 Dec: 39 queued macOS jobs held all Linux CI for 80 min).
+                    waiting_macos = min(external_macos, max(0, macos + external_macos - self.max_macos))
+                    external["hosted"] = max(0, external["hosted"] - waiting_macos)
+                    macos += external_macos
                     daily_hosted = sum(
                         reservations[job["id"]]
                         for job in active_jobs
@@ -1974,9 +2097,8 @@ class Queue:
                         self.set_meta(db, "last_admitted_owner", last_owner)
                         # Respect GitHub's guidance to space mutating requests.
                         time.sleep(1)
-                    self.overflow_to_e2b(
-                        db, github, pending, now, owners, priority, last_owner
-                    )
+                    if not prefer_e2b:
+                        self.overflow_to_e2b(db, github, pending, now, owners, priority, last_owner)
                     self.set_meta(db, "last_error", "")
                     self.set_meta(
                         db,
@@ -2052,6 +2174,7 @@ def enqueue_submission(
     runtime_seed_job: str = "",
     web_rust_core: bool = False,
     force_e2b: bool = False,
+    data_layer_rust: bool = False,
 ) -> list[dict]:
     """Split E2Es and optionally attach exact private shared preparation."""
     if case_title and (
@@ -2190,6 +2313,7 @@ def enqueue_submission(
             runtime_seed_job,
             web_rust_core,
             force_e2b,
+            data_layer_rust,
         )
         for batch in batches
     ]
@@ -2503,6 +2627,12 @@ def main():
         help="e2e or component only: build the web app with the Rust client core off (legacy configuration)",
     )
     submit.add_argument(
+        "--data-layer",
+        choices=["directus", "rust"],
+        default="directus",
+        help="e2e only: run the isolated backend on the private Rust data layer instead of Directus for data access",
+    )
+    submit.add_argument(
         "--runner",
         choices=["auto", "e2b"],
         default="auto",
@@ -2671,6 +2801,7 @@ def main():
             web_rust_core=args.mode in WEB_RUST_CORE_MODES
             and not args.no_web_rust_core,
             force_e2b=args.runner == "e2b",
+            data_layer_rust=args.data_layer == "rust",
         )
         print_receipt(
             receipts[0] if len(receipts) == 1 else receipts, as_json=args.json

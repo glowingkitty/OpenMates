@@ -18,8 +18,8 @@ SwiftUI, native parity screens, native embed renderers).
    the web app (`frontend/`), and reaches the Apple app with the next web deploy.
 3. No new native UI screens and no new native embed renderers. Change native-mode
    UI only to fix a critical bug while native is still the fallback.
-4. Testing: E2E on GitHub CI (simulator suites `apple-unit`/`apple-ui`, plus
-   `apple-web-interface*` web specs, which CI runs in WebKit at iPhone size),
+4. Testing: submit affected Apple tests through the shared queue in `apple/AGENTS.md`.
+   Run `apple-web-interface*` web tests in WebKit at iPhone size through E2B,
    TestFlight through the build Mac, and the real iPhone only for device-only
    features (push, passkeys, camera, microphone, Share extension, Watch).
 

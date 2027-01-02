@@ -14,6 +14,8 @@ import re
 from uuid import uuid4
 from typing import Any
 
+from backend.core.api.app.services.embed_version_transaction_service import embed_version_rust_client
+
 logger = logging.getLogger(__name__)
 
 TEAM_ROLES = {"owner", "admin", "member", "viewer"}
@@ -786,17 +788,21 @@ class TeamMethods:
         token = os.getenv("INTERNAL_API_SHARED_TOKEN")
         if not token:
             raise RuntimeError("INTERNAL_API_SHARED_TOKEN is required for Team member removal")
-        response = await self.directus_service._make_api_request(
-            "POST",
-            f"{self.directus_service.base_url.rstrip('/')}/embed-version-transaction/team-member-removal",
-            headers={"X-Internal-Service-Token": token},
-            json={
-                "team_hash": hash_id(team_id),
-                "actor_user_hash": hash_id(actor_user_id),
-                "target_user_hash": hash_id(target_user_id),
-                "removed_at": int(removed_at or time.time()),
-            },
-        )
+        payload = {
+            "team_hash": hash_id(team_id),
+            "actor_user_hash": hash_id(actor_user_id),
+            "target_user_hash": hash_id(target_user_id),
+            "removed_at": int(removed_at or time.time()),
+        }
+        if (rust := embed_version_rust_client()) is not None:
+            response = await rust.post("/internal/v1/embed-version/team-member-removal", json=payload)
+        else:
+            response = await self.directus_service._make_api_request(
+                "POST",
+                f"{self.directus_service.base_url.rstrip('/')}/embed-version-transaction/team-member-removal",
+                headers={"X-Internal-Service-Token": token},
+                json=payload,
+            )
         if response.status_code == 404 and response.json() == {"error": {"code": "team_member_not_found"}}:
             return False
         if response.status_code == 403:

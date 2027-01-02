@@ -27,7 +27,7 @@ def _context(monkeypatch, **kwargs):
 
 
 # contract-test: supporting surface=rest_api assertions=notifications.reminder-email.identifiable-default,notifications.reminder-email.readable-without-images,notifications.content.privacy-boundary
-@pytest.mark.parametrize("kind,label", [("chat", "Open Chat"), ("event", "Open event"), ("appointment", "Open appointment"), ("travel_connection", "Open item"), ("travel_stay", "Open item"), ("home_listing", "Open item"), ("embed", "Open item")])
+@pytest.mark.parametrize("kind,label", [("chat", "Open the chat"), ("event", "Open event"), ("appointment", "Open appointment"), ("travel_connection", "Open item"), ("travel_stay", "Open item"), ("home_listing", "Open item"), ("embed", "Open item")])
 def test_reminder_html_includes_escaped_metadata_and_exact_linked_preview(monkeypatch, kind, label):
     context = _context(monkeypatch, notification_context={
         "version": 1, "kind": kind, "title": 'Community Hour <test> "title"',
@@ -41,20 +41,23 @@ def test_reminder_html_includes_escaped_metadata_and_exact_linked_preview(monkey
         assert context["heading_key"] == "header"
     rendered = _render(context)
     document = html.fromstring(rendered)
-    assert document.xpath('//img[@src="https://app.dev.openmates.org/images/email/reminder-notification.png"]')
+    bell = document.xpath('//img[@src="https://app.dev.openmates.org/images/email/bell.png"]')
+    assert bool(bell) == (kind == "chat")
     target_title = 'Community Hour <test> "title"'
     images = document.xpath('//img[@alt=$title]', title=target_title)
-    assert len(images) == 1
-    assert images[0].get("src") == "https://api.dev.openmates.org/v1/reminders/email-preview/opaque-token"
+    # An email never shows a picture of a chat; every other target keeps its preview.
+    assert len(images) == (0 if kind == "chat" else 1)
+    assert ("email-preview/opaque-token" in rendered) == (kind != "chat")
     expected_url = "https://app.dev.openmates.org/#chat-id=chat-123" + ("&embed-id=embed-456" if kind != "chat" else "")
-    assert images[0].getparent().get("href") == expected_url
+    for image in images:
+        assert image.get("src") == "https://api.dev.openmates.org/v1/reminders/email-preview/opaque-token"
+        assert image.getparent().get("href") == expected_url
     button = document.xpath('//a[normalize-space()=$label]', label=label)
     assert len(button) == 1 and button[0].get("href") == expected_url
     assert not document.xpath("//script")
     plain = html_to_plain_text(rendered)
     for text in (target_title, 'A useful description.', 'Online & in Berlin', 'Organizer:', 'OpenMates <team>', 'Bring your questions & ideas.', '18:00', '19:00'):
         assert text in plain
-    assert "data:image" not in images[0].get("src")
     assert "icons/mail.png" not in rendered
     assert context["reminder_excerpt"] == target_title
 

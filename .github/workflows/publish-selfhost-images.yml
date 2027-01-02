@@ -79,7 +79,9 @@ on:
 
 concurrency:
   group: publish-selfhost-images-${{ github.ref }}-${{ inputs.dev_image_request || 'release' }}
-  cancel-in-progress: true
+  # A dev build finishes even when the next push arrives; only the waiting one is
+  # replaced. Frequent pushes otherwise keep a changed API image from ever being published.
+  cancel-in-progress: ${{ github.ref != 'refs/heads/dev' }}
 
 permissions:
   contents: read
@@ -339,6 +341,10 @@ jobs:
           - image: openmates-preview
             file: backend/preview/Dockerfile
             context: .
+            runtime_kind: ''
+          - image: openmates-data-layer
+            file: backend/core/data_layer/Dockerfile
+            context: backend/core/data_layer
             runtime_kind: ''
           - image: openmates-webapp
             file: frontend/apps/web_app/Dockerfile

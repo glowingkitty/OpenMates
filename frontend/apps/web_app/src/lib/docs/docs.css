@@ -1,0 +1,155 @@
+/* Colours and shared shapes of the documentation, light and dark. */
+.docs {
+	--bg: #fbfbfd;
+	--card: #fff;
+	--ink: #17191e;
+	--mut: #5a5f6a;
+	--line: #dfe3ec;
+	--btn: #e6ebfb;
+	--bi: #3753b4;
+	--code: #f1f3f8;
+	--field: #f1f3f8;
+	--me: #dce5ff;
+	--p1: #dfe9ff;
+	--p2: #e9e2ff;
+	--p3: #d9f2e8;
+	--p4: #fff0cc;
+	--p5: #ffe5dd;
+	--ok: #13734a;
+	--warm: #8a5a00;
+	--sh: 0 10px 28px rgba(38, 52, 110, 0.13), 0 1px 3px rgba(38, 52, 110, 0.08);
+	--bub-sh: var(--sh);
+	--grad: linear-gradient(150deg, #4867cd, #6f95f5);
+	--mono: ui-monospace, 'SFMono-Regular', Menlo, Consolas, monospace;
+	color-scheme: light;
+	background: var(--bg);
+	color: var(--ink);
+	font: 400 17px/1.62 var(--font-primary, 'Lexend Deca Variable'), 'Lexend Deca', system-ui, sans-serif;
+}
+[data-theme='dark'] .docs {
+	--bg: #111318;
+	--card: #1f232c;
+	--ink: #f3f4f7;
+	--mut: #a9afbc;
+	--line: #2e3440;
+	--btn: #272f47;
+	--bi: #b1c3ff;
+	--code: #1a1e26;
+	--field: #1a1e26;
+	--me: #33408a;
+	--p1: #22305c;
+	--p2: #33285e;
+	--p3: #173c33;
+	--p4: #4a3a14;
+	--p5: #4d2a22;
+	--ok: #7adba9;
+	--warm: #ffd77a;
+	--sh: 0 10px 28px rgba(0, 0, 0, 0.4);
+	color-scheme: dark;
+}
+.docs *,
+.docs *::before,
+.docs *::after {
+	box-sizing: border-box;
+	min-width: 0;
+}
+.docs :where(h1, h2, p, ul, ol) {
+	margin: 0;
+	padding: 0;
+	color: inherit;
+}
+.docs :where(ul, ol) {
+	list-style: none;
+}
+.docs h1 {
+	font-weight: 700;
+	font-size: 30px;
+	line-height: 1.18;
+	letter-spacing: -0.3px;
+}
+.docs h2 {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+	margin-top: 10px;
+	font-weight: 700;
+	font-size: 20px;
+	line-height: 1.25;
+	scroll-margin-top: 24px;
+}
+.docs h2 > i {
+	color: var(--bi);
+}
+.docs a {
+	color: var(--bi);
+	text-decoration: none;
+}
+.docs p a:hover,
+.docs p a:focus-visible {
+	text-decoration: underline;
+}
+.docs b {
+	font-weight: 600;
+}
+.docs code {
+	padding: 1px 6px;
+	border-radius: 6px;
+	background: var(--code);
+	font: 500 0.88em var(--mono);
+	overflow-wrap: anywhere;
+}
+/* The app styles every bare button; this outweighs it and still loses to a component class. */
+html .docs button {
+	height: auto;
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	filter: none;
+	cursor: pointer;
+}
+.docs :focus-visible {
+	outline: 3px solid #4867cd;
+	outline-offset: 2px;
+}
+.docs .column {
+	display: flex;
+	flex-direction: column;
+	gap: 17px;
+}
+.docs .two {
+	display: grid;
+	grid-template-columns: repeat(2, minmax(0, 1fr));
+	gap: 18px 14px;
+}
+.docs .chip {
+	padding: 10px 17px;
+	border-radius: 99px;
+	background: var(--btn);
+	color: var(--bi);
+	font-weight: 600;
+	font-size: 15.5px;
+	line-height: 1.3;
+	white-space: nowrap;
+}
+.docs .chip[aria-pressed='true'] {
+	background: var(--ink);
+	color: var(--bg);
+}
+.docs .big {
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 11px;
+	min-height: 56px;
+	padding: 0 24px;
+	border-radius: 99px;
+	background: var(--grad);
+	color: #fff;
+	font-weight: 600;
+	font-size: 17.5px;
+}

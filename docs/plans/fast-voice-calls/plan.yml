@@ -19,6 +19,7 @@ scope:
     - Preserve one assistant message and its cards, sequence audio in the same Mate voice, and let admitted chat work finish after hangup.
     - Measure the 320 ms verified quiet window and the 240 ms Voxtral streaming target with the conservative endpoint available.
     - Enable the fast path on official cloud web and Apple. Verify first audio, interruption and hangup in the signed-in dev web app. Continue isolated iPhone verification independently.
+    - Answer simple questions inside the call through one Rust engine process per call. Prepare prompt, history and connections once, start the ordinary answer model on unfinished words, speak the first checked clause and let the turn's worker adopt the same answer. Keep it behind its own switch with automatic fallback to the ordinary path.
   out:
     - Direct agent publication to production, guest calls, and visual changes.
 required_checks:
@@ -28,4 +29,5 @@ required_checks:
   - Verify that a missing or negative Jev decision withholds the draft and that routing disagreement yields one coherent reply.
   - Record synchronized audio and compare the baseline and fast path on the same revision, with several samples per case.
   - Trace one signed-in turn from the end of microphone speech through Voxtral, admission, Jev preprocessing, Mercury or Haiku, AssemblyAI synthesis and client playback. Record stage timestamps with no audio, transcript or provider credentials in the trace.
+  - Measure at least ten real spoken calls with the direct answer against the same number without it. Report first sound and main answer separately with median and slowest, and cover fallback when the engine fails.
   - Continue measuring the 1–1.5 second target and 2-second maximum from the end of speech to the first audible reply as an ongoing performance objective. Measure at least three samples each for greetings, search, a saved Sonnet Project edit and an authorized chat overview.

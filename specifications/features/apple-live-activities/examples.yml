@@ -71,3 +71,36 @@ memories_review:
   then: Systems supporting scheduled Live Activities schedule locally for four hours before the start; older systems
     update only while active. The Watch presentation fits compact generic labels, start time, countdown and truthful
     total without private titles or notes. Actual OS presentation is verified separately from detached layout coverage.
+
+running_chats:
+- id: parent-census-overflow-and-completion
+  given: Five parent chats and two child chats are active; two parents need an answer or approval.
+  when: The iPhone receives its running-chats activity and all parent runs eventually finish.
+  then: One activity ranks both waiting parents first, shows three rows and two more on the Lock Screen,
+    shows five with a waiting indicator on the compact Island, and ends with a terminal state.
+- id: long-running-renewal
+  given: A parent chat is still waiting for a choice as the system's eight-hour limit approaches.
+  when: The old activity ends and the newer activity begins.
+  then: It shows the same running parent count and original chat start time, with fresh routing tokens.
+
+running_privacy:
+- id: server-status-and-local-title
+  given: A chat named Kitchen renovation starts on another device while the iPhone app is closed.
+  when: The phone receives ActivityKit start and update payloads, then opens the authenticated chat list.
+  then: The pushes contain generic status and timing within the byte limit. The phone adds the real title
+    and icon only from local authorized metadata and only when title previews allow it.
+- id: revoked-device
+  given: An iPhone's registered session has been revoked.
+  when: An earlier ActivityKit token update or an action arrives.
+  then: The server refuses device data and actions for that revoked session.
+
+running_actions:
+- id: eye-open-and-stop-confirmation
+  given: Two parent chats are active and visible.
+  when: The user taps Stop once, lets it expire, and then taps Stop twice on the same row.
+  then: The first tap and expiry leave both chats running. The authenticated pair stops only that row.
+    The adjacent eye and overflow open the intended destinations.
+- id: replaced-or-unresolved-run
+  given: A run is replaced after the user arms Stop or the phone has not resolved a pushed row.
+  when: The user taps in the affected row.
+  then: The unavailable run cannot be stopped. An unresolved row opens the running list.

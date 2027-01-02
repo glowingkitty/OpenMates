@@ -2,6 +2,7 @@
 """Private selector and isolated profile guards for the real PG/S3 billing probe."""
 
 import json
+import re
 import hashlib
 import os
 import sys
@@ -141,7 +142,16 @@ def test_fixture_main_emits_only_static_failure_marker(monkeypatch, capsys, fail
         assert exited.value.code == 1
         output = capsys.readouterr()
         assert output.out == ""
-        assert output.err == "storage_billing_fixture_failed:" + expected + "\n"
+        lines = output.err.splitlines()
+        assert lines[0] == "storage_billing_fixture_failed:" + expected
+        assert USER not in output.err and "secret" not in output.err
+        if expected == "prepare_failed":
+            assert len(lines) == 2
+            assert re.fullmatch(
+                r"storage_billing_fixture_origin:runtimeerror:test_storage_billing_integration:[0-9]+", lines[1],
+            )
+        else:
+            assert len(lines) == 1
 
 
 def test_probe_requires_exact_isolated_stack_and_source() -> None:

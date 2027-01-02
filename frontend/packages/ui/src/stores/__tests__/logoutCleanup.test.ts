@@ -274,6 +274,7 @@ vi.mock("../../demo_chats/loadDefaultInspirations", () => ({
 
 vi.mock("../../services/pendingChatDeletions", () => ({
   clearAllPendingChatDeletions: vi.fn(),
+  hasPendingDeletions: () => false,
 }));
 
 vi.mock("svelte-i18n", async () => {
@@ -343,6 +344,13 @@ describe("logout cleanup completeness", () => {
     expect(cleanupCalls).toContain("clearAllEmailData");
     expect(cleanupCalls).toContain("deleteSessionId");
     expect(cleanupCalls).toContain("disconnectAndClearHandlers");
+  });
+
+  // contract-test: supporting surface=gui.web assertions=auth.secrets.lifecycle
+  it("removes the yes to the timeline conversation from this device", async () => {
+    localStorage.setItem("openmates_orchestrator_consent_chat", "conversation");
+    await logout();
+    expect(localStorage.getItem("openmates_orchestrator_consent_chat")).toBeNull();
   });
 
   // contract-test: supporting surface=gui.web assertions=auth.secrets.lifecycle

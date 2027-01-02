@@ -24,6 +24,8 @@ REAL_BUILD_DATA_STATUS = q.build_data_status
 def isolated(tmp_path, monkeypatch):
     monkeypatch.setenv("MAC_TESTFLIGHT_QUEUE_DIR", str(tmp_path))
     monkeypatch.setattr(q, "register_waiter", lambda *a, **k: None)
+    # The real-app-start check of the orchestration service says yes unless a test says otherwise.
+    monkeypatch.setattr(q, "DEVHOST", "/bin/true")
     apps = tmp_path / "apps.json"
     apps.write_text('{"other-app": {"repo": "/srv/other", "release": "scripts/release.sh"}}')
     monkeypatch.setenv("MAC_TESTFLIGHT_APPS", str(apps))
@@ -58,11 +60,13 @@ def test_one_at_a_time_across_apps():
 
 
 def test_external_upload_intent_survives_requeue_and_is_not_superseded_by_internal():
-    external = q.enqueue("openmates", "a" * 40, "dev", "external", NOTES, external_capable=True)
     internal = add("openmates", "b" * 40, "internal")
+    external = q.enqueue("openmates", "a" * 40, "dev", "external", NOTES, external_capable=True)
+    assert external["position"] == 1
     assert q.pick_next()["id"] == external["id"]
     entries = q._load()
-    retry = q._requeue(entries, entries[0], lambda *a: None, "SSD reconnected")
+    release = next(entry for entry in entries if entry["id"] == external["id"])
+    retry = q._requeue(entries, release, lambda *a: None, "SSD reconnected")
     q._save(entries)
 
     calls = []
@@ -73,8 +77,8 @@ def test_external_upload_intent_survives_requeue_and_is_not_superseded_by_intern
 
     assert q.work(runner, lambda *a: None) == 2
     assert [entry["id"] for entry in q._load() if entry["status"] == "done"] == [internal["id"], retry["id"]]
-    assert "--external-capable" not in calls[0]
-    assert "--external-capable" in calls[1]
+    assert "--external-capable" in calls[0]
+    assert "--external-capable" not in calls[1]
 
 
 def test_work_runs_clean_step_before_build_and_stops_on_failure():
@@ -532,6 +536,9 @@ def test_ssd_check_hands_moves_the_mac_guard_could_not_make_to_one_maintenance(m
     entries[0].update(status="done", finished_at=time.time() - 3600)
     q._save(entries)
     assert "maintenance" not in q.ssd_check(reader=lambda *a: settling, alert=lambda text: True)
+    building = {**blocked, "guard": {"checked_at": time.time(), "errors": [],
+                                     "skipped": {"all": "a build holds the Xcode lock"}}}
+    assert "maintenance" not in q.ssd_check(reader=lambda *a: building, alert=lambda text: True)
 
 
 def test_simulated_unmount_checks_an_unknown_uuid_and_never_alerts(monkeypatch):
@@ -564,3 +571,28 @@ def test_timer_status_check_uses_its_own_identity_without_a_chat(monkeypatch):
     assert REAL_BUILD_DATA_STATUS("UUID-X") == {"ssd_mounted": True}
     assert seen["env"]["CLAUDE_SESSION_ID"] == q.SSD_WATCH_IDENTITY
     assert seen["argv"][-3:] == ["build-data-status", "--volume-uuid", "UUID-X"]
+
+
+def test_no_testflight_build_without_the_real_app_start_on_that_commit(monkeypatch, tmp_path):
+    monkeypatch.setattr(q, "DEVHOST", "/bin/false")
+    with pytest.raises(q.QueueError, match="real app start"):
+        q.enqueue("openmates", "a" * 40, "dev", "c", NOTES)
+    assert q._load() == []
+    monkeypatch.setattr(q, "DEVHOST", str(tmp_path / "missing"))
+    with pytest.raises(q.QueueError, match="could not run"):
+        q.enqueue("openmates", "a" * 40, "dev", "c", NOTES)
+    assert q.enqueue("other-app", "a" * 40, "dev", "c")["status"] == "waiting"  # the rule is for the OpenMates app
+
+
+def test_the_worker_asks_again_and_builds_nothing_when_the_app_start_check_refuses(monkeypatch):
+    """An entry queued before the rule, or written into the queue file, must not build either."""
+    steps = []
+
+    def refuse(app, commit):
+        raise q.QueueError("the real app was never started on this commit")
+
+    monkeypatch.setattr(q, "require_real_app_start", refuse)
+    entry = {"id": "ab12cd34", "app": "openmates", "commit": "a" * 40, "chat": "chat", "branch": "dev"}
+    code = q.run_entry(entry, runner=lambda *args, **kwargs: steps.append(args) or 0)
+    assert code == q.REFUSED_BY_APP_START and steps == []
+    assert "not built" in (q.state_dir() / "ab12cd34.log").read_text()

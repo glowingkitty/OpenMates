@@ -97,3 +97,22 @@ def test_unstaged_edit_beside_a_pushed_patch_is_kept(tmp_path):
     stage_change(repo, "two\n")
     (repo / "app.py").write_text("two\nplus an edit nobody pushed\n")
     assert expiry.integration_checkout_landed(repo, "origin/dev") is False
+
+
+def test_only_what_the_deploy_itself_added_counts_as_scaffolding(tmp_path):
+    env_file = tmp_path / ".env"
+    env_file.write_text("A=1\n")
+    repo = tmp_path / "integration-ab12-0123456789ab"
+    (repo / "logs").mkdir(parents=True)
+    (repo / ".env").symlink_to(env_file)
+    (repo / "logs/nightly-reports").symlink_to(tmp_path)
+    (repo / expiry.GENERATED_TOKENS).mkdir(parents=True)
+    added = [".env", "logs", expiry.GENERATED_TOKENS]
+    assert expiry.deploy_scaffolding_only(repo, added, env_file) is True
+    assert expiry.deploy_scaffolding_only(repo, [*added, "notes.local"], env_file) is False
+    (repo / "logs/result.log").write_text("only here\n")
+    assert expiry.deploy_scaffolding_only(repo, added, env_file) is False
+    (repo / "logs/result.log").unlink()
+    (repo / ".env").unlink()
+    (repo / ".env").write_text("A=2\n")
+    assert expiry.deploy_scaffolding_only(repo, added, env_file) is False

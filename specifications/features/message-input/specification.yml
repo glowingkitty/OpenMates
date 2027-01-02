@@ -296,6 +296,16 @@ assertions:
   depends_on:
   - models.EmbedInputState
   - examples.quick_attachments
+- id: message-input.drafts.from-link
+  type: security
+  must: In the timeline interface a link `#new-message=<text>` opens the empty field of a new message with this
+    beginning, the caret behind it and a hint above it. Only a plain sentence of at most 200 characters is taken
+    (letters, digits, spaces and ordinary punctuation); a link with any other sign is refused as a whole, so that
+    nothing in it is markup, a mention, a command, an address or a file. It is never sent by itself, never replaces
+    words or files that are already in the field, and leaves the address once it was read. The microphone starts a
+    normal call and the untouched beginning goes away; a signed-out visitor, who has no calls, dictates after it.
+  depends_on:
+  - examples.drafts
 - id: message-input.drafts.preview-persistence
   type: behavior
   must: Meaningful text or embed content updates draft state against the current or temporary chat id; after blur,
@@ -350,7 +360,9 @@ assertions:
     message persistence, and AI task lifecycle. On an eligible web Send, the submitted snapshot immediately becomes
     one sending row and is removed from the composer before asynchronous preparation, persistence or server acceptance.
     Existing privacy, signup and attachment gates remain authoritative. Pending offline submissions use the existing
-    reconnect path, and completion or rejection never overwrites text entered after submission.
+    reconnect path, and completion or rejection never overwrites text entered after submission. Sending an edited
+    earlier message removes that message and everything after it, and never the edited message being sent. An edited first
+    message starts the chat over and is sent without earlier messages.
   depends_on:
   - models.ComposerState
   - models.DraftState.persistence_target
@@ -460,7 +472,7 @@ assertions:
 
 - id: message-input.audio.live-editor-transcript
   type: behavior
-  must: During web chat-composer microphone recording, recognized words stream directly into the message editor as editable text at the current caret, starting at the selection where recording began, and the editor expands to show the full draft above the compact recording controls. If the user moves the caret or selects text while recording, the following words are inserted there (replacing a text selection, never an embed). Enter finishes and Escape cancels the recording while the editor is focused. After finishing, dictated text shows an animated gradient until correction completes while the colored recording controls remain visible. Correction replaces dictated text only when it was dictated in one place and left unedited; otherwise the user's arrangement is kept. Cancel removes unedited dictated text. Errors keep already dictated text as an editable draft, except guest allowance failures, which leave no transcript. Personal-data detection runs on dictated text during recording with the usual highlights and exclusions; while any active detection is present the recording Send control fades out and only Cancel and Finish remain.
+  must: During web chat-composer microphone recording, recognized words stream directly into the message editor as editable text at the current caret, starting at the selection where recording began, and the editor expands to show the full draft above the compact recording controls. If the user moves the caret or selects text while recording, the following words are inserted there (replacing a text selection, never an embed). Enter finishes and Escape cancels the recording while the editor is focused. After finishing, dictated text shows an animated gradient until correction completes while the colored recording controls remain visible. Correction replaces dictated text only when it was dictated in one place and left unedited; otherwise the user's arrangement is kept. Cancel removes unedited dictated text and keeps the existing draft open in the editor, also while correction is pending. Errors keep already dictated text as an editable draft, except guest allowance failures, which leave no transcript. Personal-data detection runs on dictated text during recording with the usual highlights and exclusions; while any active detection is present the recording Send control fades out and only Cancel and Finish remain.
   depends_on: [examples.live_editor_recording]
 - id: message-input.audio.workspace-dictation
   type: behavior

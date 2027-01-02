@@ -21,6 +21,7 @@ from PIL import Image
 import pytest
 
 from backend.core.api.app.routes import voice_call as route
+from backend.shared.python_utils.voice_call_pasted import continues
 from backend.shared.python_utils.voice_call_admission import admit_voice_call_turn
 from backend.shared.python_utils import voice_call_registry
 from backend.shared.python_utils.voice_pause_decision import PauseDecision
@@ -59,6 +60,7 @@ class _SetRedis:
     async def sadd(self, key, value): self.sets.setdefault(key, set()).add(value)
     async def expire(self, key, ttl): return True
     async def sismember(self, key, value): return value in self.sets.get(key, ())
+    async def srem(self, key, value): self.sets.get(key, set()).discard(value)
 
 
 class Cache:
@@ -223,13 +225,14 @@ async def runtime(monkeypatch):
     monkeypatch.setattr(route, "issue_message_id", issue)
     monkeypatch.setattr(route, "finalize_active_call", finalize)
     monkeypatch.setattr(route, "_complete", complete)
+    monkeypatch.setattr(route, "_continues", AsyncMock(return_value=False))
     # Spawned-chat interpretation needs Redis and is covered by
     # test_voice_call_orchestration_gate.py; these tests stub it to stay in memory.
     monkeypatch.setattr(route, "CallInterpretationGate", QuietInterpretationGate)
 
     async def start(*, context=None, startup_ms=0, auth=None, wait_ready=True, transport=route.SPEECH_OUTPUT_TRANSPORT,
                     likely_end_hints=None, chat_id=None, instant_feedback=False, playback_only=False,
-                    playback_on_call_socket=False):
+                    playback_on_call_socket=False, resumable=False):
         socket, provider = Socket(), Provider()
         sockets.append(socket)
         providers.append(provider)
@@ -252,6 +255,8 @@ async def runtime(monkeypatch):
             start_event["likely_end_hints"] = likely_end_hints
         if playback_only:
             start_event["playback_only_barge_in"] = True
+        if resumable:
+            start_event["resumable_interruption"] = True
         if playback_on_call_socket:
             start_event["playback_on_call_socket"] = True
         if instant_feedback:
@@ -515,6 +520,38 @@ async def test_local_endpoint_admits_streamed_words_without_provider_final(runti
     assert [event["text"] for event in socket.finals()] == ["Book for two tomorrow.", "Thanks."]
 
 
+# contract-test: supporting surface=gui.web assertions=video-call.audio.complete-turn-admission,video-call.audio.automatic-idle
+async def test_server_ends_a_turn_whose_client_never_ends_its_stream(runtime, monkeypatch):
+    """A real microphone without a local speech model never sends audio_stream_end."""
+    assert route.TRANSCRIPT_STALL_ENDPOINT_SECONDS <= 1.2
+    monkeypatch.setattr(route, "TRANSCRIPT_STALL_ENDPOINT_SECONDS", 0.3)
+    socket, provider, _ = await runtime.start()
+    noise = {"type": "mic_audio", "data": base64.b64encode(bytes([3, 0]) * 1600).decode()}
+    socket.push(noise)
+    provider.push("turn.start")
+    provider.push("transcription.text.delta", text="What is the capital of France?")
+    await socket.event("transcript")
+
+    async def keep_streaming():
+        while True:
+            socket.push(noise)
+            await asyncio.sleep(0.05)
+
+    streaming = asyncio.create_task(keep_streaming())
+    try:
+        # No words while the room keeps streaming: still no endpoint before the stall.
+        with pytest.raises(TimeoutError):
+            await socket.until(lambda _: socket.finals(), timeout=0.15)
+        final = await socket.until(lambda _: socket.finals(), timeout=2)
+        assert [event["text"] for event in final] == ["What is the capital of France?"]
+        assert len(runtime.issued) == 1
+        # The stall endpoint fires once per text revision, never again on its own.
+        await asyncio.sleep(0.6)
+        assert len(socket.finals()) == 1
+    finally:
+        streaming.cancel()
+
+
 # contract-test: supporting surface=gui.web assertions=video-call.audio.complete-turn-admission
 @pytest.mark.parametrize("drain", ["current", "older", "unverified"])
 async def test_only_the_drained_verified_window_skips_trailing_text_grace(runtime, monkeypatch, drain):
@@ -539,6 +576,37 @@ async def test_only_the_drained_verified_window_skips_trailing_text_grace(runtim
         with pytest.raises(TimeoutError):
             await socket.until(lambda _: socket.finals(), timeout=0.12)
         assert not runtime.issued
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.audio.complete-turn-admission,video-call.chat.fast-voice-handoff
+@pytest.mark.parametrize("verdict", ["complete", "incomplete"])
+async def test_last_words_are_checked_at_once_instead_of_after_the_outdated_check(runtime, monkeypatch, verdict):
+    monkeypatch.setattr(route, "fast_voice_model", lambda: "inception/mercury-3")
+    monkeypatch.setattr(route, "STILL_THINKING_SILENCE_SECONDS", 10)
+    checked, outdated = [], asyncio.Event()
+
+    async def complete(text, _socket, *_args, **_options):
+        checked.append(text)
+        if text == "How far is":
+            outdated.set()
+            await asyncio.Event().wait()
+        return verdict
+
+    monkeypatch.setattr(route, "_complete", complete)
+    socket, provider, _ = await runtime.start()
+    provider.push("turn.start")
+    provider.push("transcription.text.delta", text="How far is")
+    provider.push("turn.end")
+    await asyncio.wait_for(outdated.wait(), 1)
+    provider.push("transcription.text.delta", text=" the moon?")
+    if verdict == "complete":
+        await socket.until(lambda _: socket.finals())
+        assert [event["text"] for event in socket.finals()] == ["How far is the moon?"]
+    else:
+        # The new words still decide whether the person is done.
+        await socket.event("transcript.pending")
+        assert not socket.finals() and not runtime.issued
+    assert checked == ["How far is", "How far is the moon?"]
 
 
 # contract-test: supporting surface=gui.web assertions=video-call.audio.complete-turn-admission
@@ -743,6 +811,78 @@ async def test_uncertain_decision_submits_once_after_continued_silence(runtime, 
     assert [event["text"] for event in final] == ["What is the weather in Berlin"]
     assert final[0]["message_id"] == pending["message_id"]
     assert checks == ["What is the weather in Berlin"] and len(runtime.issued) == 1
+
+
+def _allow_continued_speech(monkeypatch):
+    monkeypatch.setattr(route, "timeline_switch_on", lambda _config, user, switch: (
+        user == "owner" and switch == "timeline_continued_speech"))
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.audio.continued-sentence
+async def test_a_correction_neither_waits_nor_is_checked_while_switched_off(runtime, monkeypatch):
+    check = AsyncMock(return_value=True)
+    monkeypatch.setattr(route, "_continues", check)
+    monkeypatch.setattr(route, "CONTINUED_SPEECH_SILENCE_SECONDS", 30)
+    socket, provider, _ = await runtime.start()
+    await _say(provider, "How often should I water the parsley?")
+    await socket.until(lambda _: socket.finals())
+    await _say(provider, "No. Wait. I mean the mint.")
+    await socket.until(lambda _: len(socket.finals()) == 2)
+    assert [event["text"] for event in socket.finals()] == [
+        "How often should I water the parsley?", "No. Wait. I mean the mint."]
+    assert all("continues_message_id" not in event for event in socket.finals())
+    assert len(runtime.issued) == 2 and not check.called
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.audio.continued-sentence
+async def test_correction_in_parts_names_the_sentence_it_belongs_to(runtime, monkeypatch):
+    _allow_continued_speech(monkeypatch)
+    judged = []
+
+    async def continues(text, previous, _socket):
+        judged.append((previous, text))
+        return True
+
+    monkeypatch.setattr(route, "_continues", continues)
+    monkeypatch.setattr(route, "CONTINUED_SPEECH_SILENCE_SECONDS", 0.4)
+    socket, provider, _ = await runtime.start()
+    await _say(provider, "How often should I water the parsley?")
+    first = (await socket.until(lambda _: socket.finals()))[0]
+    assert "continues_message_id" not in first and not judged
+    # The parts of the correction arrive with a pause between them and stay one message.
+    await _say(provider, "No. Wait. I mean the mint.")
+    await asyncio.sleep(0.2)
+    assert len(socket.finals()) == 1
+    await _say(provider, "Not the parsley.")
+    await socket.until(lambda _: len(socket.finals()) == 2)
+    second = socket.finals()[1]
+    assert second["text"] == "No. Wait. I mean the mint. Not the parsley."
+    assert second["continues_message_id"] == first["message_id"] and len(runtime.issued) == 2
+    assert judged[-1] == ("How often should I water the parsley?", second["text"])
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.audio.continued-sentence
+async def test_new_question_after_a_finished_one_neither_waits_nor_is_linked(runtime, monkeypatch):
+    _allow_continued_speech(monkeypatch)
+    monkeypatch.setattr(route, "CONTINUED_SPEECH_SILENCE_SECONDS", 30)
+    socket, provider, _ = await runtime.start()
+    await _say(provider, "How often should I water the parsley?")
+    await socket.until(lambda _: socket.finals())
+    await _say(provider, "What is the capital of Peru?")
+    await socket.until(lambda _: len(socket.finals()) == 2)
+    assert all("continues_message_id" not in event for event in socket.finals())
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.audio.continued-sentence
+async def test_failed_relation_check_leaves_an_ordinary_turn(runtime, monkeypatch):
+    _allow_continued_speech(monkeypatch)
+    monkeypatch.setattr(route, "_continues", AsyncMock(side_effect=KeyError("answer")))
+    socket, provider, _ = await runtime.start()
+    await _say(provider, "How often should I water the parsley?")
+    await socket.until(lambda _: socket.finals())
+    await _say(provider, "I mean the mint.")
+    await socket.until(lambda _: len(socket.finals()) == 2)
+    assert "continues_message_id" not in socket.finals()[1]
 
 
 # contract-test: supporting surface=gui.web assertions=video-call.audio.complete-turn-admission
@@ -1086,6 +1226,25 @@ async def test_short_recapture_of_current_playback_is_discarded_without_an_echo_
 
 
 # contract-test: supporting surface=gui.web assertions=video-call.audio.intentional-interruption
+@pytest.mark.parametrize("echo", ["what you would like to watch", "Start the chat.", "the chat"])
+async def test_own_words_stay_an_echo_when_a_model_takes_them_for_a_request(runtime, monkeypatch, echo):
+    # Phone calls of 2 January 2027: the call answered its own voice, sentence after sentence.
+    async def interrupt(*args):
+        return "interrupt"
+
+    monkeypatch.setattr(route, "_classify", interrupt)
+    socket, provider, _ = await runtime.start()
+    assistant(socket, text="Tell me what you would like to watch, and I will start the chat for you.")
+    await socket.until(lambda events: any(event.get("processing") for event in events))
+    provider.push("turn.start")
+    provider.push("transcription.text.delta", text=echo)
+    provider.push("turn.end")
+    assert (await socket.event("transcript.discarded"))["reason"] == "echo"
+    assert not socket.finals() and not runtime.issued
+    assert not any(event["type"] == "audio.interrupted" for event in socket.sent)
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.audio.intentional-interruption
 async def test_echo_of_a_playing_prerecorded_clip_is_discarded(runtime, monkeypatch):
     # EYHC5 as reported: the "Starting your chat…" clip played before the answer
     # had any text, and its echo was saved as the caller's message.
@@ -1181,10 +1340,13 @@ async def test_first_reply_echo_after_generation_started_does_not_create_turn(ru
 
 
 # contract-test: supporting surface=gui.web assertions=video-call.audio.intentional-interruption
-@pytest.mark.parametrize("case", ["deliberate", "after_playback"])
-async def test_repeated_assistant_words_stay_a_turn_when_deliberate_or_after_playback(runtime, monkeypatch, case):
+@pytest.mark.parametrize("case", ["with_an_own_word", "after_playback"])
+async def test_repeated_assistant_words_stay_a_turn_with_an_own_word_or_after_playback(runtime, monkeypatch, case):
+    # Exactly the assistant's words during its speech cannot be told from an echo, whatever a model says.
+    words = "Yes, start the chat." if case == "with_an_own_word" else "Start the chat."
+
     async def verdict(*args):
-        return "interrupt" if case == "deliberate" else "uncertain"
+        return "interrupt" if case == "with_an_own_word" else "uncertain"
 
     monkeypatch.setattr(route, "_classify", verdict)
     socket, provider, _ = await runtime.start()
@@ -1198,10 +1360,10 @@ async def test_repeated_assistant_words_stay_a_turn_when_deliberate_or_after_pla
         await socket.until(lambda events: [event["processing"] for event in events
                                              if event["type"] == "billing_activity"][-1] is False)
     provider.push("turn.start")
-    provider.push("transcription.text.delta", text="Start the chat.")
+    provider.push("transcription.text.delta", text=words)
     provider.push("turn.end")
     await socket.until(lambda _: socket.finals())
-    assert socket.finals()[0]["text"] == "Start the chat."
+    assert socket.finals()[0]["text"] == words
     assert not any(event.get("reason") == "echo" for event in socket.sent)
 
 
@@ -1473,6 +1635,45 @@ async def test_consecutive_turns_deliver_every_word_while_a_charge_is_slow(runti
     assert len(set(charges)) == 1
 
 
+# contract-test: supporting surface=gui.web assertions=video-call.audio.complete-turn-admission,video-call.audio.automatic-idle,video-call.lifecycle.recovery-and-billing
+async def test_twenty_consecutive_turns_each_end_once_without_a_hang(runtime, monkeypatch):
+    """20 turns in one call, rotating every end-of-turn path: the provider's turn end,
+    the client's verified silence, the server's transcript-stall end and a replaced
+    transcription window. Each turn must produce exactly one final, promptly."""
+    monkeypatch.setattr(route, "TRANSCRIPT_STALL_ENDPOINT_SECONDS", 0.3)
+    socket, provider, task = await runtime.start()
+    audio = {"type": "mic_audio", "data": base64.b64encode(bytes([3, 0]) * 1600).decode()}
+    questions = [f"Question number {word} about the weather?" for word in (
+        "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve",
+        "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen", "twenty")]
+    paths = ["provider", "client_silence", "stall", "recovered"]
+    for number, text in enumerate(questions, start=1):
+        path = paths[(number - 1) % len(paths)]
+        socket.push(audio)
+        provider.push("turn.start")
+        provider.push("transcription.text.delta", text=text)
+        await socket.until(lambda events, text=text: any(
+            event["type"] == "transcript" and event["text"] == text for event in events), timeout=2)
+        if path == "provider":
+            provider.push("turn.end")
+        elif path == "client_silence":
+            socket.push({"type": "audio_stream_end", "verified_silence": True})
+            provider.push("turn.end")
+        elif path == "recovered":
+            provider.push("turn.end", drained_input_frame=0, recovered=True)
+        # "stall": no end signal at all; the server ends the turn after the stall.
+        await socket.until(lambda _, number=number: len(socket.finals()) == number, timeout=3)
+        assert not task.done()
+    finals = socket.finals()
+    assert [event["text"] for event in finals] == questions
+    assert len({event["message_id"] for event in finals}) == 20
+    assert len(runtime.issued) == 20
+    await asyncio.sleep(0.6)
+    assert len(socket.finals()) == 20
+    socket.push({"type": "hangup"})
+    await asyncio.wait_for(task, 5)
+
+
 # contract-test: supporting surface=gui.web assertions=video-call.usage.provider-metering,video-call.lifecycle.recovery-and-billing
 async def test_fast_capture_requires_fresh_funding_before_next_rounded_credit(runtime, monkeypatch):
     charge_started, release = asyncio.Event(), asyncio.Event()
@@ -1731,6 +1932,99 @@ async def test_first_words_interrupt_assistant_before_endpoint_and_resumed_speec
     assert len([event for event in socket.sent if event["type"] == "audio.interrupted"]) == 1
 
 
+def _kinds(socket):
+    return [event["type"] for event in socket.sent if event["type"].startswith("audio.")]
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.audio.intentional-interruption
+async def test_words_without_a_request_over_an_answer_let_it_go_on(runtime, monkeypatch):
+    """A call on a phone stayed silent: its own sound, heard wrongly, ended the answer for good."""
+    monkeypatch.setattr(route, "_classify", AsyncMock(return_value="uncertain"))
+    monkeypatch.setattr(route, "_complete", AsyncMock(return_value=PauseDecision("unsure", "none", 6)))
+    socket, provider, _ = await runtime.start(playback_only=True, resumable=True)
+    assistant(socket, text="One moment, I am looking up the best places for you.")
+    await socket.until(lambda events: any(event.get("processing") for event in events))
+    await _say(provider, "moment I looking the best plates")
+    await socket.event("audio.released")
+    assert _kinds(socket) == ["audio.held", "audio.released"]
+    assert not socket.finals() and not runtime.issued
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.audio.intentional-interruption
+async def test_a_misheard_echo_never_becomes_a_message(runtime, monkeypatch):
+    monkeypatch.setattr(route, "UNCERTAIN_SILENCE_FALLBACK_SECONDS", 0.1)
+    monkeypatch.setattr(route, "_classify", AsyncMock(return_value="uncertain"))
+    monkeypatch.setattr(route, "_complete", AsyncMock(return_value=PauseDecision("unsure", "none", 6)))
+    socket, provider, _ = await runtime.start(playback_only=True, resumable=True)
+    assistant(socket, text="One moment, I am looking up the best places for you.")
+    await socket.until(lambda events: any(event.get("processing") for event in events))
+    await _say(provider, "moment I am looking up the best plates")
+    assert (await socket.event("transcript.discarded"))["reason"] == "echo"
+    assert "audio.interrupted" not in _kinds(socket) and not runtime.issued
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.audio.intentional-interruption
+async def test_unclear_words_wait_for_the_end_of_the_answer_and_are_kept(runtime, monkeypatch):
+    monkeypatch.setattr(route, "UNCERTAIN_SILENCE_FALLBACK_SECONDS", 0.1)
+    monkeypatch.setattr(route, "STILL_THINKING_SILENCE_SECONDS", 0.1)
+    monkeypatch.setattr(route, "_classify", AsyncMock(return_value="uncertain"))
+    monkeypatch.setattr(route, "_complete", AsyncMock(return_value=PauseDecision("unsure", "none", 6)))
+    socket, provider, _ = await runtime.start(playback_only=True, resumable=True)
+    assistant(socket, text="One moment, I am looking up the best places for you.")
+    await socket.until(lambda events: any(event.get("processing") for event in events))
+    await _say(provider, "something else entirely maybe")
+    await socket.event("audio.released")
+    await asyncio.sleep(0.5)
+    assert not socket.finals()
+    socket.push({"type": "assistant_state", "speaking": False, "text": "", "assistant_message_id": "canonical-assistant"})
+    await socket.until(lambda _: socket.finals())
+    assert [event["text"] for event in socket.finals()] == ["something else entirely maybe"]
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.audio.intentional-interruption
+async def test_a_request_over_an_answer_silences_it_at_once_and_ends_it(runtime, monkeypatch):
+    decided = asyncio.Event()
+
+    async def interrupt(*args):
+        await decided.wait()
+        return "interrupt"
+    monkeypatch.setattr(route, "_classify", interrupt)
+    monkeypatch.setattr(route, "_complete", AsyncMock(return_value="complete"))
+    socket, provider, _ = await runtime.start(playback_only=True, resumable=True)
+    assistant(socket, text="Here is a long explanation of the answer.")
+    await socket.until(lambda events: any(event.get("processing") for event in events))
+    provider.push("turn.start")
+    provider.push("transcription.text.delta", text="Show me Paris")
+    await socket.event("audio.held")
+    assert "audio.interrupted" not in _kinds(socket)
+    provider.push("transcription.text.delta", text=" instead")
+    await socket.until(lambda events: any(event.get("text") == "Show me Paris instead" for event in events))
+    decided.set()
+    provider.push("turn.end")
+    interrupted = await socket.event("audio.interrupted")
+    assert interrupted["assistant_message_id"] == "canonical-assistant"
+    await socket.until(lambda _: socket.finals())
+    assert [event["text"] for event in socket.finals()] == ["Show me Paris instead"]
+    assert "audio.released" not in _kinds(socket)
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.audio.intentional-interruption
+async def test_silence_after_the_first_words_lets_the_answer_go_on_and_repeated_alarms_stop(runtime, monkeypatch):
+    monkeypatch.setattr(route, "HELD_SPEECH_SECONDS", 0.1)
+    monkeypatch.setattr(route, "TRANSCRIPT_STALL_ENDPOINT_SECONDS", 60)
+    monkeypatch.setattr(route, "_classify", AsyncMock(return_value="uncertain"))
+    socket, provider, _ = await runtime.start(playback_only=True, resumable=True)
+    assistant(socket, text="Here is a long explanation of the answer.")
+    await socket.until(lambda events: any(event.get("processing") for event in events))
+    provider.push("turn.start")
+    for count, word in enumerate(("mumble", " grumble"), 1):
+        provider.push("transcription.text.delta", text=word)
+        await socket.until(lambda _: _kinds(socket).count("audio.released") == count)
+    provider.push("transcription.text.delta", text=" rumble")
+    await asyncio.sleep(0.3)
+    assert _kinds(socket) == ["audio.held", "audio.released"] * 2
+
+
 # contract-test: supporting surface=gui.web assertions=video-call.audio.intentional-interruption
 async def test_early_reasoning_stop_targets_known_task_before_assistant_message_exists(runtime):
     socket, provider, _ = await runtime.start()
@@ -1878,7 +2172,7 @@ async def test_spoken_wait_intent_enters_waiting_and_starts_no_turn(runtime, mon
     from backend.shared.python_utils.voice_pause_decision import PauseDecision
 
     async def complete(text, _socket):
-        return PauseDecision("wait", "wait", None)
+        return PauseDecision("wait", "wait", None, content="nothing")
 
     monkeypatch.setattr(route, "_complete", complete)
     monkeypatch.setattr(route, "UNCERTAIN_SILENCE_FALLBACK_SECONDS", 0.1)
@@ -1898,7 +2192,7 @@ async def test_spoken_wait_intent_enters_waiting_and_starts_no_turn(runtime, mon
 async def test_web_hold_on_interrupts_a_playing_answer_and_admits_no_chat_turn(runtime, monkeypatch):
     async def complete(text, _socket, _timeout, *, with_feedback):
         assert text == "Hold on." and with_feedback
-        return route.PauseDecision("wait", "wait", None)
+        return route.PauseDecision("wait", "wait", None, content="nothing")
 
     monkeypatch.setattr(route, "_complete", complete)
     socket, provider, _ = await runtime.start(instant_feedback=True)
@@ -1954,7 +2248,7 @@ async def test_still_thinking_submits_after_its_short_silence_and_intent_none_se
 
 
 def _intent_check(intents):
-    async def complete(text, _socket):
+    async def complete(text, _socket, *_args, **_options):
         return PauseDecision("finished", intents.get(text, "none"), 0)
     return complete
 
@@ -1985,6 +2279,48 @@ async def test_spoken_wait_holds_speech_resume_merges_one_turn_without_inference
     final = await socket.until(lambda _: next(iter(socket.finals()), None))
     assert final["text"] == "Wait a second. With two stops. By train please."
     assert len(runtime.issued) <= 1
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.waiting.spoken-intent-and-merge
+async def test_only_checks_during_a_wait_know_about_the_hold(runtime, monkeypatch):
+    holds = {}
+
+    async def complete(text, _socket, *_args, **options):
+        holds[text] = options.get("on_hold", False)
+        intent, content = {"Wait please.": ("wait", "nothing"),
+                           "I'm back, how long do eggs take?": ("resume", "request")}.get(text, ("none", "request"))
+        return PauseDecision("finished", intent, 0, content=content)
+
+    monkeypatch.setattr(route, "_complete", complete)
+    socket, provider, _ = await runtime.start()
+    await _say(provider, "Wait please.")
+    await socket.event("waiting")
+    await _say(provider, "I'm back, how long do eggs take?")
+    await socket.until(lambda _: socket.finals())
+    await _say(provider, "And how do I peel them?")
+    await socket.until(lambda _: len(socket.finals()) == 2)
+    assert socket.finals()[0]["text"] == "I'm back, how long do eggs take?"
+    assert holds == {"Wait please.": False, "I'm back, how long do eggs take?": True, "And how do I peel them?": False}
+
+
+def _content_check(decisions):
+    async def complete(text, _socket, *_args, **_options):
+        intent, content = decisions[text]
+        return PauseDecision("finished", intent, 0, content=content)
+    return complete
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.waiting.spoken-intent-and-merge
+async def test_a_question_to_somebody_else_does_not_end_a_spoken_wait(runtime, monkeypatch):
+    monkeypatch.setattr(route, "_complete", _content_check({
+        "Wait please.": ("wait", "nothing"), "Did you lock the door?": ("none", "request")}))
+    socket, provider, _ = await runtime.start()
+    await _say(provider, "Wait please.")
+    await socket.event("waiting")
+    await _say(provider, "Did you lock the door?")
+    await socket.until(lambda events: sum(event["type"] == "transcript.discarded" for event in events) == 2)
+    assert not socket.finals()
+    assert [event["active"] for event in socket.sent if event["type"] == "waiting"] == [True]
 
 
 # contract-test: supporting surface=rest_api assertions=video-call.waiting.spoken-intent-and-merge
@@ -2035,3 +2371,78 @@ async def test_playback_only_pause_discards_control_and_accepts_next_question(ru
     await socket.until(lambda _: socket.finals())
     assert [event["text"] for event in socket.finals()] == ["Which tests have finished?"]
     assert len(runtime.issued) == 1
+
+
+def _allow_long_turns(monkeypatch):
+    monkeypatch.setattr(route, "timeline_switch_on", lambda _config, user, switch: (
+        user == "owner" and switch == "timeline_long_voice_turns"))
+
+
+async def _speak(provider, text, size=400):
+    provider.push("turn.start", time_s=0)
+    for start in range(0, len(text), size):
+        provider.push("transcription.text.delta", text=text[start:start + size])
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.audio.complete-turn-admission,video-call.chat.transcripts
+@pytest.mark.parametrize("sentences", [True, False])
+async def test_a_turn_above_the_limit_arrives_complete_in_order(runtime, monkeypatch, sentences):
+    _allow_long_turns(monkeypatch)
+    words = [f"word{number}" + ("." if sentences and number % 9 == 8 else "") for number in range(3_000)]
+    said = " ".join(words)
+    assert len(said) > 3 * route.MAX_TEXT_CHARS
+    socket, provider, task = await runtime.start()
+    await _speak(provider, said)
+    provider.push("turn.end", time_s=1, end_reason="threshold")
+    await socket.until(lambda _: socket.finals() and socket.finals()[-1]["text"].endswith(words[-1]), timeout=10)
+    finals = socket.finals()
+    assert " ".join(turn["text"] for turn in finals).split() == words
+    assert all(len(turn["text"]) <= route.MAX_TEXT_CHARS for turn in finals)
+    identities = [turn["message_id"] for turn in finals]
+    assert len(set(identities)) == len(identities) and [turn["message_id"] for turn in runtime.issued] == identities
+    # Only the last one is the end of the speech; the mark is never part of what is sent.
+    cache, call_id = socket.app.state.cache_service, finals[0]["call_id"]
+    assert [await continues(cache, call_id, identity) for identity in identities] == [True] * (len(finals) - 1) + [False]
+    assert not any("continues" in json.dumps(event) for event in socket.sent)
+    assert not task.done()
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.audio.complete-turn-admission
+async def test_nothing_after_the_limit_leaves_no_turn_open(runtime, monkeypatch):
+    _allow_long_turns(monkeypatch)
+    socket, provider, task = await runtime.start()
+    await _speak(provider, "word " * (route.MAX_TEXT_CHARS // 5) + " ")
+    await socket.until(lambda _: socket.finals(), timeout=5)
+    closed = socket.finals()[0]
+    cache = socket.app.state.cache_service
+    assert await continues(cache, closed["call_id"], closed["message_id"])
+    socket.push({"type": "hangup"})
+    await asyncio.wait_for(task, 2)
+    assert not await continues(cache, closed["call_id"], closed["message_id"])
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.audio.complete-turn-admission
+async def test_a_turn_above_the_limit_ends_the_call_without_the_switch(runtime):
+    socket, provider, task = await runtime.start()
+    await _speak(provider, "word " * (route.MAX_TEXT_CHARS // 5 + 100))
+    assert (await socket.event("error"))["code"] == "transcript_limit"
+    await asyncio.wait_for(task, 2)
+    assert not socket.finals() and not runtime.issued
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.lifecycle.recovery-and-billing,video-call.usage.provider-metering
+async def test_splitting_a_turn_costs_what_the_same_speech_costs_unsplit(runtime, monkeypatch):
+    _allow_long_turns(monkeypatch)
+    usages = []
+    for words, turns in ((20, 1), (route.MAX_TEXT_CHARS // 5 + 100, 2)):
+        socket, provider, _ = await runtime.start(startup_ms=3_000)
+        for _ in range(3):
+            socket.push({"type": "mic_audio", "data": base64.b64encode(bytes([3, 0]) * 16_000).decode()})
+        await _speak(provider, "word " * words)
+        provider.push("turn.end", time_s=1, end_reason="threshold")
+        await socket.until(lambda _: len(socket.finals()) == turns, timeout=5)
+        await socket.until(lambda events: [event for event in events if event["type"] == "usage"
+                                           and event["stt_duration_seconds"] == 3], timeout=5)
+        usage = [event for event in socket.sent if event["type"] == "usage"][-1]
+        usages.append((usage["stt_duration_seconds"], usage["credits_accrued"]))
+    assert usages[0] == usages[1] and usages[0][1] > 0

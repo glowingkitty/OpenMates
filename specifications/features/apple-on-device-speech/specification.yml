@@ -40,7 +40,10 @@ assertions:
       Cloud transcription off, dictation and the caller's call speech are
       transcribed on the phone: the web app hands its microphone PCM to the app
       over the native bridge and opens no transcription socket. Dictation ends
-      without a server correction pass and works offline.
+      without a server correction pass and works offline. Once the model is
+      loaded, and before the first recording, the app runs one second of quiet
+      noise through it and drops the result, so the person's first words do not
+      meet a cold model.
     depends_on: [models.SpeechModelState, examples.routing]
   - id: apple-on-device-speech.cloud-fallback
     type: behavior

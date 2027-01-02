@@ -201,3 +201,25 @@ def test_emergency_lifts_project_activity_protection_of_idle_sibling_targets(tmp
     assert enforce(cargo=[str(target / "debug")])["emergency"] is True and target.is_dir()  # cargo still protects
     report = enforce()
     assert [item["path"] for item in report["deleted"] if item["category"] == "rust"] == [str(target)]
+
+
+# contract-test: tooling
+def test_root_owned_budget_units_go_through_the_helper_only_inside_its_roots(tmp_path, monkeypatch):
+    from scripts import host_disk_budgets as budgets_module
+
+    inside, outside = tmp_path / "repo" / "ci-run", tmp_path / "other-project" / "cache"
+    for path in (inside, outside):
+        path.mkdir(parents=True)
+    asked = []
+
+    def fake_remove(paths, roots, *, apply):
+        asked.append((paths, roots))
+        return {"removed": [str(p) for p in paths if any(r in p.parents for r in roots)]}
+
+    from scripts import host_disk_root_leftovers
+    monkeypatch.setattr(host_disk_root_leftovers, "remove", fake_remove)
+    monkeypatch.setattr(budgets_module, "ROOT_OWNED_ROOTS", [tmp_path / "repo"])
+    assert budgets_module._remove_as_root(inside) is True
+    assert budgets_module._remove_as_root(outside) is False
+    monkeypatch.setattr(budgets_module, "ROOT_OWNED_ROOTS", [])
+    assert budgets_module._remove_as_root(inside) is False

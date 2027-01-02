@@ -321,6 +321,15 @@ def _prepare_messages_with_caching(
             append_native_events(original_index)
             continue
         
+        # A stored chat event (E2B upload consent, app settings answer) is a
+        # system row in the canonical history. Anthropic accepts a mid-history
+        # role "system" only right after a user turn and right before an
+        # assistant turn (or at the end), which stored events cannot promise,
+        # so each goes as a user turn that names it; the API merges
+        # consecutive user turns.
+        if role == "system" and isinstance(content, str):
+            role, content = "user", f"<system_event>\n{content}\n</system_event>"
+
         # Apply selective caching based on content length
         if _should_cache_content(content):
             logger.debug(f"Message from {role} ({len(content)} chars) will be cached.")

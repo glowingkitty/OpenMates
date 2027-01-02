@@ -50,7 +50,7 @@ final class WebShellSpeechBridge {
     private static func preload() {
         guard let folder = VozModelStore.shared.folder else { return }
         Task.detached(priority: .utility) {
-            do { _ = try await VozEngine.shared.load(folder) }
+            do { try await VozEngine.shared.warmUp(folder) }
             catch {
                 NativeDiagnostics.event("on_device_speech_preload_failed", category: "on_device_speech", level: .warning)
             }

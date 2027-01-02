@@ -763,12 +763,12 @@ test.describe('Anonymous free chat', () => {
 			.catch(() => false);
 		const terminalAssistant = page
 			.getByTestId('message-assistant')
-			.filter({ hasText: /Madrid|Spain|Create an account to keep using OpenMates/i });
+			.filter({ hasText: /Madrid|Spain|Create an account to keep using OpenMates|Create a free account to keep chatting/i });
 		await expect(terminalAssistant).toBeVisible({
 			timeout: 90000
 		});
 		const terminalText = await terminalAssistant.first().innerText();
-		if (!/Create an account to keep using OpenMates/i.test(terminalText)) {
+		if (!/Create an account to keep using OpenMates|Create a free account to keep chatting/i.test(terminalText)) {
 			expect(await activitySeen).toBe(true);
 			await expect(page.getByTestId('pending-assistant-response')).toHaveCount(0, { timeout: 10000 });
 			await expect(page.getByTestId('chat-header-summary')).toBeVisible({ timeout: 30000 });

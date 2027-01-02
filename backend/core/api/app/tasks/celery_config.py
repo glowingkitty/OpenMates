@@ -18,6 +18,7 @@ from backend.core.api.app.tasks.assistant_speech_routing import SPEECH_SEGMENT_Q
 from backend.core.api.app.tasks import celery_pool_startup as _pool_startup
 
 from backend.core.api.app.utils.log_filters import SensitiveDataFilter
+from backend.core.api.app.utils.logging_handlers import attach_stdout_handler
 from pythonjsonlogger import jsonlogger  # Import the JSON formatter
 from backend.core.api.app.utils.config_manager import ConfigManager
 from backend.core.api.app.utils.request_context import set_request_id
@@ -320,9 +321,9 @@ def setup_celery_logging():
 
     for logger_name in loggers_to_configure:
         module_logger = logging.getLogger(logger_name)
-        # Ensure handler is attached
-        if handler not in module_logger.handlers: # Avoid adding multiple times
-            module_logger.addHandler(handler)
+        # Attach only where nothing writes to stdout yet: in the API process
+        # dictConfig already gave loggers like httpx a console handler.
+        attach_stdout_handler(module_logger, handler)
         # Ensure filter is attached
         if sensitive_filter not in module_logger.filters:
             module_logger.addFilter(sensitive_filter)
@@ -1370,6 +1371,8 @@ _EXPLICIT_TASK_ROUTES = {
     # User cache tasks
     "app.tasks.user_cache_tasks.warm_user_cache": "user_init",
     "delete_user_account": "user_init",
+    "account_keys.retry_deletions": "user_init",
+    "account_keys.lock_record": "user_init",
 
     # Demo tasks
     "demo.translate_chat": "demo",
@@ -1524,6 +1527,16 @@ def send_task_validated(
 
 
 app.conf.beat_schedule = {
+    'chat-live-activity-updates': {
+        'task': 'app.tasks.push_notification_task.deliver_chat_live_activities',
+        'schedule': timedelta(seconds=12),
+        'options': {'queue': 'push', 'expires': 12},
+    },
+    'account-key-deletion-retry': {
+        'task': 'account_keys.retry_deletions',
+        'schedule': timedelta(minutes=15),
+        'options': {'queue': 'user_init', 'expires': 14 * 60},
+    },
     'safety-review-reminder-hourly': {
         'task': 'safety.remind_stale_reviews',
         'schedule': crontab(minute=20),
@@ -1560,6 +1573,11 @@ app.conf.beat_schedule = {
         'task': 'apps.audio.tasks.assistant_speech_billing_sweep',
         'schedule': timedelta(minutes=10),
         'options': {'queue': 'app_music', 'expires': 540},
+    },
+    'sweep-assistant-speech-deletions': {
+        'task': 'apps.audio.tasks.assistant_speech_delete_sweep',
+        'schedule': timedelta(hours=1),
+        'options': {'queue': 'app_music', 'expires': 3300},
     },
     'sweep-due-storage-jobs': {
         'task': 'storage.sweep_due_jobs',

@@ -1,6 +1,6 @@
 schema_version: 1
 id: feature.notifications
-version: 3
+version: 4
 status: draft
 title: Notifications
 summary: >
@@ -133,12 +133,15 @@ assertions:
     must: >
       Reminder identity, essential facts, note, and target-specific action remain readable
       and usable as email text when images or external resources cannot load. The HTML
-      layout follows the existing newsletter design language, reuses the shared email
-      header and footer, fits narrow mobile inboxes, and maintains readable contrast; a plain-text
+      layout uses the one shared email look: white page (dark in dark mode), small
+      brand row, picture card, title, text, fact boxes, one orange main button with
+      a white decorative icon and real button text, and a small legal footer. It fits narrow mobile inboxes, and maintains readable contrast; a plain-text
       alternative carries the same essential facts and destination. An optional image
-      thumbnail is included inside the rendered workspace-style chat or embed preview
-      image when available. Eligible non-redacted reminders show that rendered card
-      and a notification bell, with the target title as image alt text. Image and
+      thumbnail is included inside the rendered workspace-style embed preview
+      image when available. Eligible non-redacted reminders for an event or another
+      saved item show that rendered card with the target title as image alt text. An
+      email never shows a picture of a chat: chat and redacted reminders show the
+      notification bell instead. Image and
       separate Open chat, Open event, Open appointment, or Open item action select
       the same destination. The image supplements essential email text rather than
       becoming the only way to understand or open the reminder.
@@ -201,6 +204,20 @@ assertions:
     type: behavior
     must: Web and Apple push delivery is attempted only for granted, registered, non-revoked subscriptions whose user preferences allow the notification kind; unsupported or denied platforms degrade to retained history and any other enabled channels without fabricating push success.
     depends_on: [models.PushSubscription, models.NotificationEvent, examples.push_delivery]
+  - id: notifications.quiet-hours.push-held
+    type: behavior
+    must: >
+      A user can save quiet hours with the account: on or off, from and until as local
+      times, the days they apply to and what may still come. While they run, server-sent
+      chat, direct chat and Workflow pushes to that user are not sent and are not sent
+      later either. The user's saved time zone decides, and quiet hours across midnight
+      belong to the day they start on. The answer to a reminder with a time still comes
+      through when the user allows it. Email, history and in-app notifications stay as
+      they are. Without saved quiet hours, or with them switched off, every push is sent
+      as before, and an unknown time zone never holds a push back. The saved quiet hours
+      reach every signed-in first-party client with the session, and a save that the
+      server did not acknowledge leaves the old ones in place.
+    depends_on: [models.NotificationSettings.preferences, examples.quiet_hours]
   - id: notifications.body.embed-labels
     type: behavior
     must: >
@@ -272,8 +289,8 @@ assertions:
   - id: notifications.workflow-digest.readable-identity
     type: behavior
     must: >
-      The daily summary reuses the approved newsletter/reminder shell, notification
-      bell, rounded Workflow cards and explicit orange actions. Basic Workflow names
+      The daily summary uses the shared email look with a weather picture, one row
+      per Workflow with its links, and one orange main button. Basic Workflow names
       and statuses identify the activity by default, while an explicit hide-content
       choice is honored and private prompts, node inputs and output excerpts remain
       excluded unless separately authorized by the existing content consent. HTML and
@@ -378,7 +395,8 @@ assertions:
       The first time an event sound actually plays on a device, the client shows
       a one-time in-app notice that explains the sounds and offers one action
       that turns them off immediately. The notice itself makes no sound and is
-      not shown again on that device.
+      not shown again on that device. An error sound does not show it: the
+      notice waits for the next other event sound, so it never covers an error.
     depends_on: [applies_to.gui]
   - id: notifications.sounds.silent-mode
     type: behavior
@@ -432,4 +450,5 @@ examples:
   - web_duplicate_lifecycle
   - focus_authoring_route
   - event_sounds
+  - quiet_hours
   - notification_body_labels

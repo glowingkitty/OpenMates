@@ -530,6 +530,9 @@
           "3": {
             "text": "Hjälp mig skriva ett professionellt mejl till min chef om löneförhöjning"
           }
+        },
+        "start": {
+          "text": "Förklara för mig"
         }
       },
       "decide": {
@@ -544,6 +547,9 @@
           "2": {
             "text": "Välj en supportkategori för den här förfrågan: fakturering, teknik eller konto."
           }
+        },
+        "start": {
+          "text": "Hjälp mig att välja mellan"
         }
       }
     },
@@ -625,6 +631,9 @@
           "3": {
             "text": "Generate a warm two-second transition whoosh for the app"
           }
+        },
+        "start": {
+          "text": "Gör ett kort ljud av"
         }
       },
       "speak": {
@@ -642,6 +651,9 @@
           "3": {
             "text": "Make this product tip a brief friendly voice clip"
           }
+        },
+        "start": {
+          "text": "Läs upp det här:"
         }
       }
     },
@@ -669,6 +681,9 @@
         "text": "Get company financials",
         "description": {
           "text": "Look up revenue, profit, balance-sheet data, and filing sources from SEC EDGAR."
+        },
+        "start": {
+          "text": "Hur mycket tjänade det här företaget förra året:"
         }
       },
       "search_trademarks": {
@@ -687,6 +702,9 @@
         "text": "Företagsägande",
         "description": {
           "text": "Slå upp vem som äger eller leder ett företag, eller vilka företag en person äger, i de officiella registren i Tyskland, Storbritannien och Frankrike."
+        },
+        "start": {
+          "text": "Vem leder det franska företaget"
         }
       }
     },
@@ -695,30 +713,45 @@
         "text": "Lista kalendrar",
         "description": {
           "text": "Lista kalendrar, tidszoner och åtkomstroller för ett anslutet konto."
+        },
+        "start": {
+          "text": "Vilken av mina kalendrar"
         }
       },
       "get_events": {
         "text": "Sök",
         "description": {
           "text": "Läs händelser, agendor, tillgänglighet och händelsedetaljer från en ansluten kalender."
+        },
+        "start": {
+          "text": "Vad står i min kalender den"
         }
       },
       "create_event": {
         "text": "Skapa händelse",
         "description": {
           "text": "Skapa en kalenderhändelse efter att du har godkänt de föreslagna detaljerna."
+        },
+        "start": {
+          "text": "Lägg in det här i min kalender:"
         }
       },
       "update_event": {
         "text": "Uppdatera händelse",
         "description": {
           "text": "Uppdatera en befintlig kalenderhändelse efter behörighetskontroller."
+        },
+        "start": {
+          "text": "Flytta den här händelsen i min kalender:"
         }
       },
       "delete_event": {
         "text": "Ta bort händelse",
         "description": {
           "text": "Ta endast bort kalenderhändelser efter uttrycklig tillåtelse eller en tillåten automatiseringsregel."
+        },
+        "start": {
+          "text": "Ta bort den här händelsen ur min kalender:"
         }
       }
     },
@@ -738,6 +771,9 @@
           "3": {
             "text": "Vilka är bästa praxis för felhantering i FastAPI?"
           }
+        },
+        "start": {
+          "text": "Titta i den aktuella dokumentationen hur man"
         }
       },
       "run": {
@@ -861,6 +897,9 @@
         },
         "cancelling": {
           "text": "Stoppar kodkörning..."
+        },
+        "start": {
+          "text": "Skriv och kör ett litet program som"
         }
       },
       "run_code": {
@@ -881,6 +920,9 @@
           "3": {
             "text": "Turn this website mockup into clean **HTML and CSS** I can inspect fullscreen."
           }
+        },
+        "start": {
+          "text": "Gör om min bild till en webbsida med"
         }
       },
       "preview_show": {
@@ -916,6 +958,9 @@
           "3": {
             "text": "Hitta populära Rust web server-repon."
           }
+        },
+        "start": {
+          "text": "Hitta ett projekt med öppen källkod för"
         }
       },
       "clean_repo": {
@@ -954,24 +999,36 @@
         "text": "Sök ikoner",
         "description": {
           "text": "Hitta SVG-ikoner med öppen källkod från Iconify-samlingar."
+        },
+        "start": {
+          "text": "Hitta ikoner för"
         }
       },
       "embroidery": {
         "text": "Broderi",
         "description": {
           "text": "Gör om en vektorgrafik till filer för broderimaskiner med förhandsvisning av stygnen."
+        },
+        "start": {
+          "text": "Gör en broderifil av min grafik för"
         }
       },
       "get_design": {
         "text": "Hämta design",
         "description": {
           "text": "Läser en Figma-design och ger struktur, stilar och kodöverlämning."
+        },
+        "start": {
+          "text": "Läs den här Figma-designen:"
         }
       },
       "author": {
         "text": "Skapa design",
         "description": {
           "text": "Skapa ett redigerbart flygblad, inlägg eller utkast."
+        },
+        "start": {
+          "text": "Designa ett flygblad för"
         }
       }
     },
@@ -1013,6 +1070,9 @@
         },
         "pricing_note": {
           "text": "En vanlig evenemangssökning kostar omkring 15–25 krediter: 10 krediter för webbsökningen plus de tokens som Mercury 3 använder för att läsa upp till fem offentliga sidor. En sökning som bara besvaras av ett officiellt konferensschema kostar 1 kredit. Sökningar som misslyckas eller inte hittar något är gratis."
+        },
+        "start": {
+          "text": "Hitta ett föredrag om"
         }
       }
     },
@@ -1021,6 +1081,9 @@
         "text": "Check accounts",
         "description": {
           "text": "Read connected accounts and CSV statements to summarize balances, spending, and projections."
+        },
+        "start": {
+          "text": "Hur mycket har jag i månaden lagt på"
         }
       }
     },
@@ -1192,6 +1255,9 @@
           "3": {
             "text": "Generera en mysig läshörna med varm belysning och bokhyllor"
           }
+        },
+        "start": {
+          "text": "Gör en bild av"
         }
       },
       "generate_draft": {
@@ -1209,6 +1275,9 @@
           "3": {
             "text": "Gör ett utkast av en enkel illustration av ett träd i fyra årstider"
           }
+        },
+        "start": {
+          "text": "Skissa snabbt en bild av"
         }
       },
       "vectorize": {
@@ -1226,6 +1295,9 @@
           "3": {
             "text": "Konvertera den här PNG-ikonen till SVG så att den ser skarp ut i alla storlekar"
           }
+        },
+        "start": {
+          "text": "Gör om min bild till en vektorfil för"
         }
       },
       "modify": {
@@ -1243,12 +1315,18 @@
           "3": {
             "text": "Beskär det här fotot till en kvadrat runt fyren och gör färgerna lite varmare"
           }
+        },
+        "start": {
+          "text": "Ändra min bild så här:"
         }
       },
       "search": {
         "text": "Sök",
         "description": {
           "text": "Sök efter bilder med text eller hitta liknande bilder."
+        },
+        "start": {
+          "text": "Hitta bilder på"
         }
       }
     },
@@ -1260,11 +1338,14 @@
         },
         "how_to_use": {
           "1": {
-            "text": "Find climate policy jobs in Berlin posted this month."
+            "text": "Hitta jobb inom klimatpolitik i Stockholm som publicerats den här månaden."
           },
           "2": {
             "text": "Find software engineering jobs in Stockholm that work on clean energy."
           }
+        },
+        "start": {
+          "text": "Hitta lediga jobb i Sverige som"
         }
       }
     },
@@ -1285,6 +1366,16 @@
             "text": "Visa olästa e-postmeddelanden från idag"
           }
         }
+      },
+      "read_thread": {
+        "start": {
+          "text": "Hitta mejlet om"
+        }
+      },
+      "create_draft": {
+        "start": {
+          "text": "Skriv ett mejlutkast till"
+        }
       }
     },
     "maps": {
@@ -1303,6 +1394,9 @@
           "3": {
             "text": "Hitta apotek som har öppet nu nära mig"
           }
+        },
+        "start": {
+          "text": "Hitta ställen nära mig för"
         }
       }
     },
@@ -1322,6 +1416,9 @@
           "3": {
             "text": "Vad är integralen av 1/(1 + x²)?"
           }
+        },
+        "start": {
+          "text": "Räkna ut"
         }
       }
     },
@@ -1344,6 +1441,9 @@
         "text": "Generate",
         "description": {
           "text": "Create songs, instrumentals, loops, and background music."
+        },
+        "start": {
+          "text": "Gör en låt om"
         }
       }
     },
@@ -1363,6 +1463,9 @@
           "3": {
             "text": "Vad hände idag i teknikbranschen?"
           }
+        },
+        "start": {
+          "text": "Vad är senaste nytt om"
         }
       }
     },
@@ -1382,6 +1485,9 @@
           "3": {
             "text": "Visa mig glutenfria dessertidéer"
           }
+        },
+        "start": {
+          "text": "Vad kan jag laga med"
         }
       }
     },
@@ -1403,7 +1509,10 @@
       "view": {
         "text": "PDF",
         "skill_name": {
-          "text": "Visa"
+          "text": "Visa",
+          "start": {
+            "text": "Titta på min PDF och förklara bilden på sidan"
+          }
         },
         "description": {
           "text": "Uppladdad PDF"
@@ -1451,6 +1560,9 @@
           "3": {
             "text": "Läs introduktionskapitlet i PDF:en"
           }
+        },
+        "start": {
+          "text": "Läs min PDF och berätta"
         }
       },
       "search": {
@@ -1471,6 +1583,9 @@
           "3": {
             "text": "Sök efter alla referenser till \"budget\" i denna rapport"
           }
+        },
+        "start": {
+          "text": "Hitta i min PDF stället om"
         }
       }
     },
@@ -1674,12 +1789,18 @@
         "text": "Hämta inlägg",
         "description": {
           "text": "Hämta nya inlägg och kommentarer från en social mediesida."
+        },
+        "start": {
+          "text": "Visa mig de senaste inläggen från"
         }
       },
       "search": {
         "text": "Sök",
         "description": {
           "text": "Sök efter nya inlägg i sociala medier om ett ämne."
+        },
+        "start": {
+          "text": "Vad skriver folk på nätet om"
         }
       }
     },
@@ -1760,6 +1881,9 @@
         },
         "pricing_note": {
           "text": "Genererade klipp: 35 (360p), 105 (720p), 160 (1080p) eller 315 (4K) krediter per sekund. Komponerade videor: de tokens som skrivmodellen använder plus 10 krediter per påbörjad renderingsminut. Ändringar debiteras bara för det de lägger till. Ingen debitering sker om ingen video levereras. Ljud i komponerade videor: 2 krediter per sekund berättarröst, 15 krediter per sekund ljudeffekt och 120 krediter per musikspår; bara klipp som nyskapats för en version debiteras."
+        },
+        "start": {
+          "text": "Gör en kort video av"
         }
       },
       "create": {
@@ -1822,14 +1946,17 @@
         },
         "how_to_use": {
           "1": {
-            "text": "Hämta transkriptionen av denna YouTube-video: https://youtube.com/watch?v=..."
+            "text": "**Hämta transkriptionen** av det här föredraget på media.ccc.de"
           },
           "2": {
-            "text": "Transkribera denna föreläsning och markera nyckelpunkterna"
+            "text": "**Sammanfatta** det här föredraget på media.ccc.de i fem punkter"
           },
           "3": {
-            "text": "Hämta transkriptionen och sammanfatta vad de sa om klimatförändringarna"
+            "text": "Hämta transkriptionen av det här föredraget på media.ccc.de och **hitta** vad som sades om klimatförändringar"
           }
+        },
+        "start": {
+          "text": "Sammanfatta det här föredraget från media.ccc.de:"
         }
       },
       "search": {
@@ -1847,6 +1974,29 @@
           "3": {
             "text": "Hitta matlagningsvideor för hemgjord pasta"
           }
+        },
+        "start": {
+          "text": "Hitta en video som visar hur man"
+        }
+      }
+    },
+    "weather": {
+      "forecast": {
+        "text": "Prognos",
+        "description": {
+          "text": "Få dagliga och timvisa väderprognoser."
+        },
+        "start": {
+          "text": "Hur är vädret i"
+        }
+      },
+      "rain_radar": {
+        "text": "Rain radar",
+        "description": {
+          "text": "Show nearby rain radar with an interactive timeline."
+        },
+        "start": {
+          "text": "När regnar det i"
         }
       }
     },
@@ -1866,12 +2016,15 @@
           "3": {
             "text": "Sök efter hälsosamma måltidsidéer för nybörjare"
           }
+        },
+        "start": {
+          "text": "Sök på nätet efter"
         }
       },
       "read": {
         "text": "Läsa",
         "description": {
-          "text": "Bläddra på webbplatser, forska ämnen."
+          "text": "Läs en webbsida och svara utifrån den."
         },
         "how_to_use": {
           "1": {
@@ -1883,6 +2036,9 @@
           "3": {
             "text": "Läs Wikipedia-sidan om Romarriket och ge mig de viktigaste fakta"
           }
+        },
+        "start": {
+          "text": "Läs den här webbsidan och berätta vad som står:"
         }
       },
       "browse": {
@@ -1952,13 +2108,13 @@
     "business": {
       "text": "Business",
       "description": {
-        "text": "Research companies and public business data."
+        "text": "Slå upp företag och deras siffror."
       }
     },
     "calendar": {
       "text": "Kalender",
       "description": {
-        "text": "Anslut din kalender så att mates kan läsa, skapa, uppdatera och ta bort händelser med din tillåtelse."
+        "text": "Läs och planera dina händelser."
       }
     },
     "social_media": {
@@ -1984,7 +2140,7 @@
     "web": {
       "text": "Internet",
       "description": {
-        "text": "Bläddra på webbplatser, forska ämnen."
+        "text": "Sök på webben och läs sidor."
       },
       "skills": {
         "search": {
@@ -2010,7 +2166,7 @@
     "audio": {
       "text": "Ljud",
       "description": {
-        "text": "Spela in röstanteckningar och få transkriberingar."
+        "text": "Skapa tal och ljud från text."
       }
     },
     "videos": {
@@ -2064,7 +2220,7 @@
     "images": {
       "text": "Bilder",
       "description": {
-        "text": "Generera bilder från textbeskrivningar."
+        "text": "Hitta, skapa och ändra bilder."
       },
       "skills": {
         "generate": {
@@ -2180,7 +2336,7 @@
     "events": {
       "text": "Evenemang",
       "description": {
-        "text": "Behåll sparad evenemangsinformation."
+        "text": "Hitta meetups, föredrag och konserter."
       },
       "search": {
         "text": "Sök",
@@ -2300,7 +2456,7 @@
     "jobs": {
       "text": "Jobb",
       "description": {
-        "text": "Få karriärinsikter och jobbråd."
+        "text": "Hitta lediga jobb."
       }
     },
     "pdf": {
@@ -3947,6 +4103,17 @@
       "review_chat": {
         "text": "Granska chatten"
       }
+    },
+    "start_app_card": {
+      "title": {
+        "text": "Få appen"
+      },
+      "hint": {
+        "text": "Beta för Apple"
+      },
+      "dismiss": {
+        "text": "Dölj apptipset"
+      }
     }
   },
   "checks": {},
@@ -4650,6 +4817,212 @@
     }
   },
   "email": {
+    "look": {
+      "legal_notice": {
+        "text": "Impressum"
+      },
+      "terms": {
+        "text": "Användarvillkor"
+      },
+      "confirm_email": {
+        "text": "Bekräfta din e-post"
+      },
+      "confirm_email_enter_code": {
+        "text": "Ange koden i OpenMates så kan du börja."
+      },
+      "one_time_code": {
+        "text": "Engångskod"
+      },
+      "did_not_request": {
+        "text": "Har du inte begärt det här mejlet? <a href='{block_list_url}'>Blockera framtida mejl</a>."
+      },
+      "sent_by": {
+        "text": "Skickat av OpenMates."
+      },
+      "made_in_eu": {
+        "text": "Utvecklat i EU."
+      },
+      "new_login": {
+        "text": "Ny inloggning"
+      },
+      "device": {
+        "text": "Enhet"
+      },
+      "about_here": {
+        "text": "Ungefär här"
+      },
+      "time": {
+        "text": "Tid"
+      },
+      "was_this_you": {
+        "text": "Var det du? Då kan du bortse från det här mejlet."
+      },
+      "not_you_warning": {
+        "text": "<b>Var det inte du?</b> Agera direkt så att ingen annan kan använda ditt konto."
+      },
+      "this_was_not_me": {
+        "text": "Det var inte jag"
+      },
+      "place_is_estimate": {
+        "text": "Platsen är en uppskattning utifrån internetadressen. Med en VPN kan den vara någon annanstans."
+      },
+      "thank_you": {
+        "text": "Tack"
+      },
+      "purchase_of": {
+        "text": "Ditt köp den {date}, faktura {invoice_id}"
+      },
+      "purchase_of_confirmation": {
+        "text": "Ditt köp den {date}, bekräftelse {invoice_id}"
+      },
+      "credits": {
+        "text": "Krediter"
+      },
+      "paid": {
+        "text": "Betalt"
+      },
+      "paid_with": {
+        "text": "Med"
+      },
+      "invoice_attached": {
+        "text": "Fakturan är bifogad. Du hittar den också i OpenMates under Fakturering."
+      },
+      "want_refund": {
+        "text": "Vill du ha pengarna tillbaka? <a href='{refund_link}'>Begär återbetalning</a> för oanvända krediter inom 14 dagar efter köpet."
+      },
+      "welcome_title": {
+        "text": "Välkommen till OpenMates"
+      },
+      "welcome_intro": {
+        "text": "Ditt konto är klart. Tre saker håller det säkert:"
+      },
+      "save_recovery_key": {
+        "text": "Spara din återställningsnyckel"
+      },
+      "save_recovery_key_why": {
+        "text": "Så att du aldrig förlorar dina chattar."
+      },
+      "second_login": {
+        "text": "Lägg till ett andra sätt att logga in"
+      },
+      "second_login_how": {
+        "text": "<a href='{passkeys_settings_url}'>En passkey</a>, eller <a href='{twofa_settings_url}'>ett lösenord med en andra faktor</a>."
+      },
+      "export_once": {
+        "text": "Exportera dina data en gång"
+      },
+      "export_once_why": {
+        "text": "En kopia hemma är alltid en bra idé."
+      },
+      "backup_code_used": {
+        "text": "Reservkod använd"
+      },
+      "backup_code_intro": {
+        "text": "Någon loggade in med din e-postadress, ditt lösenord och en reservkod. Koden fungerar inte längre:"
+      },
+      "used_on": {
+        "text": "Använd {date}, {time}"
+      },
+      "reset_2fa": {
+        "text": "Kommer du inte åt din 2FA-app? <a href='{twofa_settings_url}'>Återställ den i inställningarna</a>."
+      },
+      "answer_ready": {
+        "text": "Ditt svar är klart"
+      },
+      "from_your_chat": {
+        "text": "Från din chatt ”{chat_title}”"
+      },
+      "open_chat": {
+        "text": "Öppna chatten"
+      },
+      "why_notifications": {
+        "text": "Du får det här för att aviseringar via mejl är på. <a href='{settings_url}'>Ändra</a>."
+      },
+      "reminder_for": {
+        "text": "Din påminnelse för {trigger_time}"
+      },
+      "workflows_today": {
+        "text": "Dina arbetsflöden i dag"
+      },
+      "workflows_all_worked": {
+        "text": "{run_count} körningar, alla lyckades"
+      },
+      "open_workflows": {
+        "text": "Öppna arbetsflöden"
+      },
+      "change_emails": {
+        "text": "<a href='{settings_url}'>Ändra de här mejlen</a>."
+      },
+      "gift_title": {
+        "text": "Ditt presentkort"
+      },
+      "gift_credits": {
+        "text": "{gift_card_credits} krediter"
+      },
+      "redeem_yourself": {
+        "text": "Lös in själv"
+      },
+      "refund_title": {
+        "text": "Din återbetalning är på väg"
+      },
+      "refund": {
+        "text": "Återbetalning"
+      },
+      "refund_days": {
+        "text": "5 till 10 arbetsdagar"
+      },
+      "until_it_arrives": {
+        "text": "Tills de kommer fram"
+      },
+      "transfer_title": {
+        "text": "Din banköverföring"
+      },
+      "reference_once": {
+        "text": "Referens, bara för den här överföringen"
+      },
+      "transfer_exact": {
+        "text": "Använd exakt det här beloppet och den här referensen. Till nästa köp får du en ny."
+      },
+      "storage_title": {
+        "text": "Din lagring är inte betald"
+      },
+      "storage_notice": {
+        "text": "Meddelande {number} av 4"
+      },
+      "credits_open": {
+        "text": "Obetalda krediter"
+      },
+      "earliest_removal": {
+        "text": "Tidigaste borttagningsdatum"
+      },
+      "deleted_in_14d": {
+        "text": "Ditt konto raderas om 14 dagar"
+      },
+      "deleted_in_7d": {
+        "text": "Ditt konto raderas om 7 dagar"
+      },
+      "deleted_in_1d": {
+        "text": "Ditt konto raderas i morgon"
+      },
+      "backup_title": {
+        "text": "Dags för en säkerhetskopia"
+      },
+      "last_export": {
+        "text": "Senaste export"
+      },
+      "never": {
+        "text": "Aldrig"
+      },
+      "backup_text": {
+        "text": "Dina chattar, inställningar och filer är krypterade och säkert lagrade. En kopia hemma är ändå en bra idé."
+      },
+      "stop_reminders": {
+        "text": "<a href='{notifications_settings_url}'>Stäng av de här påminnelserna</a>."
+      },
+      "newsletter_why": {
+        "text": "Du prenumererar på det här nyhetsbrevet."
+      }
+    },
     "workflow_completion": {
       "subject": {
         "text": "Ditt schemalagda arbetsflöde är klart"
@@ -5714,6 +6087,33 @@
         "text": "Öppna chatt"
       }
     },
+    "team_role_changed_notification": {
+      "subject": {
+        "text": "Din roll i teamet har ändrats"
+      },
+      "header": {
+        "text": "Din roll i teamet har ändrats"
+      },
+      "description": {
+        "text": "En administratör har ändrat din roll i ett team. Öppna OpenMates för att se din nuvarande åtkomst."
+      }
+    },
+    "team_removed_notification": {
+      "subject": {
+        "text": "Din åtkomst till teamet har upphört"
+      },
+      "header": {
+        "text": "Din åtkomst till teamet har upphört"
+      },
+      "description": {
+        "text": "En administratör har tagit bort dig från ett team. Din åtkomst till det delade innehållet har upphört."
+      }
+    },
+    "team_membership_notification": {
+      "open_button": {
+        "text": "Öppna OpenMates"
+      }
+    },
     "team_member_mention_notification": {
       "subject": {
         "text": "Du nämndes i en teamchatt"
@@ -5916,6 +6316,92 @@
     },
     "bank_transfer_reminder_footer": {
       "text": "Frågor? Svara på detta e-postmeddelande eller besök vår supportsida."
+    },
+    "workflow_digest": {
+      "subject": {
+        "text": "Dina dagliga Workflow-körningar"
+      },
+      "period": {
+        "text": "Period"
+      },
+      "runs": {
+        "text": "Körningar"
+      },
+      "completed": {
+        "text": "Slutförda"
+      },
+      "failed": {
+        "text": "Misslyckade"
+      },
+      "queued": {
+        "text": "I kö"
+      },
+      "running": {
+        "text": "Pågår"
+      },
+      "waiting": {
+        "text": "Väntar"
+      },
+      "cancellation_requested": {
+        "text": "Avbrott begärt"
+      },
+      "cancelled": {
+        "text": "Avbrutna"
+      },
+      "skipped": {
+        "text": "Överhoppade"
+      },
+      "planned": {
+        "text": "Planerade"
+      },
+      "unknown": {
+        "text": "Okänd"
+      },
+      "accepted": {
+        "text": "Accepterade"
+      },
+      "pending": {
+        "text": "Väntar på leverans till enhet"
+      },
+      "acknowledged": {
+        "text": "Levererade till en enhet"
+      },
+      "delivery_heading": {
+        "text": "Leverans av chattmeddelanden"
+      },
+      "expired": {
+        "text": "Utgångna"
+      },
+      "delivery_note": {
+        "text": "Körstatus och leverans av chattmeddelanden följs separat."
+      },
+      "settings": {
+        "text": "Hantera e-postaviseringar"
+      },
+      "message_preview": {
+        "text": "Förhandsvisning av meddelande"
+      },
+      "workflows": {
+        "text": "Workflows"
+      },
+      "workflow": {
+        "text": "Workflow"
+      },
+      "view_workflow": {
+        "text": "Visa Workflow"
+      },
+      "view_latest_run": {
+        "text": "Visa senaste körningen"
+      },
+      "last_activity": {
+        "text": "Senaste aktivitet"
+      },
+      "more_workflows": {
+        "text": "andra Workflows under denna period"
+      },
+      "attention": {
+        "text": "Kräver uppmärksamhet"
+      }
     },
     "storage_billing_notice_date_policy": {
       "text": "This is the earliest removal date, not a scheduled deletion. Later notices may move it later. We will not remove affected storage before the latest date we notified."
@@ -9278,6 +9764,11 @@
       "microphone_blocked": {
         "text": "Mikrofon blockerad - aktivera den i webbläsarinställningarna"
       }
+    },
+    "starter": {
+      "finish_sentence": {
+        "text": "Skriv klart meningen, eller tryck på mikrofonen och säg den."
+      }
     }
   },
   "example_chats": {
@@ -9494,25 +9985,28 @@
         "text": "Jag är i Berlin Mitte ikväll och behöver en restaurang där jag kan jobba i en timme. Kan du hitta ställen i närheten som faktiskt har luftkonditionering och gratis Wi-Fi, och vara tydlig med vad som är verifierat respektive okänt?"
       },
       "message_2": {
-        "text": "[!](embed:3f0be98b-77d2-4616-9523-89d1a0277ceb)\n\n[!](embed:e92237bd-e2e8-445a-9adb-cb1a0d595e6a)\n\nAtt hitta ett ställe i Berlin Mitte som garanterar **både** luftkonditionering och gratis Wi-Fi kan vara knepigt, eftersom offentliga dataset (som OpenStreetMap) och vanliga kartplattformar ofta listar Wi-Fi och inomhusklimat som **okänt** snarare än officiellt verifierat. \n\nHär är några populära ställen i Mitte där folk ofta arbetar eller studerar. Låt oss titta närmare på vad som är verifierat kontra vad som är okänt för dessa platser:\n\n### 1. [St. Oberholz](embed:st-oberholz-gBh)\n* **Plats:** Rosenthaler Str. 72A\n* **Verifierat:** Öppetstatus, centralt läge känt som ett landmärke för distansarbete/caféer i Berlin, och öppet sent (till kl. 21:00).\n* **Okänt / Overifierat:** Status för luftkonditionering är inte officiellt bekräftad i kartmetadata, och även om gratis Wi-Fi traditionellt förväntas här, kan enskilda nätverkspolicyer eller stabilitet variera.\n\n### 2. [19grams Alex – Coffee Roastery](embed:19grams-alex-coffee-DAf)\n* **Plats:** Karl-Liebknecht-Str. 13\n* **Verifierat:** Specialkafferosteri av hög kvalitet precis vid Alexanderplatz, öppet till kl. 17:00 / 18:00.\n* **Okänt / Overifierat:** Tillgång till luftkonditionering och Wi-Fi är obekräftat i officiella taggar för platsen.\n\n### 3. [Coffee Fellows (Rosa-Luxemburg-Straße)](embed:coffee-fellows-06g)\n* **Plats:** Rosa-Luxemburg-Straße 2\n* **Verifierat:** Kedjekafé som ofta erbjuder Wi-Fi till kunder och sittplatser inomhus; öppet till kl. 20:30.\n* **Okänt / Overifierat:** Förekomst av luftkonditionering är obekräftad, och kedjans policyer för Wi-Fi-åtkomst kan ibland begränsa användning av bärbara datorer eller ha tidsbegränsningar.\n\n***\n\n### Vad du bör överväga härnäst:\nEftersom realtidsstatus för luftkonditionering sällan garanteras på kaféer i Berlin (många äldre byggnader förlitar sig på fläktar eller öppna fönster snarare än central luftkonditionering), vill du titta på dedikerade coworking-ställen i närheten som garanterar luftkonditionering och pålitligt höghastighetsinternet?\n\n```embeds_map_view\ntitle: Kartlagda resultat\nembeds: st-oberholz-gBh, 19grams-alex-coffee-DAf, coffee-fellows-06g\n```"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"52f201e5-4b65-4881-84a7-70f29b329284\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"d40e77ef-6041-4dde-ac30-f9df5c8b5343\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"650161e3-5abd-4b55-bf5a-6659ce6300c9\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"fc559720-1c9a-4fe5-a803-3bce13bef550\",\"app_id\":\"web\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"f7637ca5-9a1f-46f2-a4bd-9b5bfd897cea\",\"app_id\":\"web\",\"skill_id\":\"search\"}\n```\n\nFinding an independent restaurant in [Berlin](wiki:Berlin) [Mitte](wiki:Mitte_(locality)) that combines late evening hours, confirmed air conditioning, and verified free Wi-Fi is challenging, as most local laptop-friendly spots close early and rarely specify AC.\n\nMitte cafes and work spots\n\n### What is verified vs. unknown\n\n* **Opening hours tonight:** Most independent cafés known for remote work—such as [St. Oberholz](embed:st-oberholz-lH4) (closes 8:00 PM), [Cappuccino Grand Café](embed:cappuccino-grand-caf-C1g), and [LAP COFFEE](embed:lap-coffee-PVg)—close between 5:00 PM and 8:00 PM. They are **not open late night**.\n* **Air conditioning:** **Unknown / unverified** across standard independent restaurants in the area. Air conditioning is generally rare in pre-war Mitte buildings.\n* **Wi-Fi:** [St. Oberholz](embed:st-oberholz-lH4) is established as a hybrid coworking café with reliable Wi-Fi, but standard dinner restaurants in Mitte generally do not guarantee public Wi-Fi or laptop-friendly policies during evening dining service.\n\n### Recommended alternative for tonight\n\nIf you need a workspace later in the evening with both climate control and internet access, head to a **hotel lobby lounge or hotel restaurant** around [Alexanderplatz](wiki:Alexanderplatz) or Friedrichstraße (such as a major international hotel bar). These venues consistently provide confirmed Wi-Fi, modern air conditioning/heating, and late seating suitable for working with a laptop.\n\n```embeds_results_view\ntitle: Mapped results\nsources: maps-search-650161\nhighlight: st-oberholz-lH4, cappuccino-grand-caf-C1g, lap-coffee-PVg\n```"
+      },
+      "message_2_thinking": {
+        "text": "**Locating Berlin Mitte workspaces**\n\nI am narrowing down suitable dining spots in Mitte that offer reliable climate control and connectivity for your brief work session. I am carefully distinguishing between verified amenities and unconfirmed details so you can make an informed choice for tonight.\n\n**Filtering Berlin restaurant amenities**\n\nI am now executing a targeted geospatial query to identify Mitte eateries, applying strict filters for free Wi-Fi and air conditioning. I must evaluate how effectively OpenStreetMap tags these features in Germany, weighing whether to relax certain constraints if initial verified results prove too sparse.\n\n**Investigating missing German amenity data**\n\nI am realizing that the lack of air conditioning and internet access data across Berlin locations stems from regional OSM tagging practices. Since contributors rarely map these specific amenities in Germany, the enrichment pipeline consistently returns unavailable statuses, pointing to a geographical data gap I need to account for.\n\n**Locating Berlin Mitte cafés**\n\nI am mapping out suitable café options in Berlin Mitte for tonight's workspace needs, filtering specifically for reliable Wi-Fi and climate control. I will cross-reference verified amenities against uncertain details to ensure a productive hour-long session in the city center.\n\n**Filtering late evening operating hours**\n\nI realize most mapped options close by late afternoon, rendering them useless for tonight. St. Oberholz remains the sole viable contender despite unknown air conditioning and Wi-Fi metadata, prompting me to weigh its historical laptop-friendly reputation against these persistent data gaps.\n\n**Evaluating hotel lobby alternatives**\n\nRealizing standard cafés close early, I am pivoting toward hotel lobbies and modern chains around Alexanderplatz and Friedrichstraße. These venues offer the crucial late-night access, reliable Wi-Fi, and modern climate control that traditional Berlin establishments simply lack.\n\n**Embedding valid location results**\n\nI am now structuring the final recommendations by integrating verified hotel venues like Motel One into a compact results view, ensuring the user gets precise, late-night workspace options with confirmed amenities despite lingering metadata gaps."
       },
       "follow_up_1": {
-        "text": "Sök efter coworking-ställen i närheten med verifierad luftkonditionering"
+        "text": "Search for hotel lobbies in Berlin Mitte with Wi-Fi"
       },
       "follow_up_2": {
-        "text": "Vilka är några bra coworking-ställen i Berlin Mitte?"
+        "text": "Explain why air conditioning is rare in Berlin restaurants"
       },
       "follow_up_3": {
-        "text": "Hitta verifierade coworking-ställen i Berlin Mitte"
+        "text": "Find quiet hotel bars in Friedrichstrasse for working"
       },
       "follow_up_4": {
-        "text": "Känner du till några coworking-ställen i Berlin Mitte?"
+        "text": "List laptop friendly hotel lounges in Mitte"
       },
       "follow_up_5": {
-        "text": "Visa mig verifierade coworking-ställen i Berlin Mitte"
+        "text": "Search for late night cafes near Alexanderplatz"
       },
       "follow_up_6": {
-        "text": "Kan du rekommendera coworking-ställen i Berlin Mitte?"
+        "text": "Compare working in cafes versus hotel lobbies"
       }
     },
     "berlin_morning_bike_forecast": {
@@ -9526,25 +10020,25 @@
         "text": "@skill:weather:forecast Hur ser väderprognosen ut för Berlin i morgon bitti, och bör jag cykla till Tempelhofer Feld? Håll svaret kortfattat."
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"app_skill_use\", \"embed_id\": \"324eba33-3622-409c-b401-183f95d6183e\", \"app_id\": \"weather\", \"skill_id\": \"forecast\", \"query\": \"Berlin weather forecast\", \"provider\": \"Deutscher Wetterdienst (DWD) + Open-Meteo\", \"location\": \"Berlin\"}\n```\n\nI morgon bitti i [Berlin](wiki:Berlin) (fredag 19 juni 2026) kommer vädret att vara torrt och växlande molnighet, med temperaturer som börjar runt 18–20 °C och stiger snabbt mot en toppnotering på 32 °C.\n\n**Bör du cykla till [Tempelhofer Feld](wiki:Tempelhofer_Feld)?**\nJa, det är en utmärkt idé! Förhållandena är idealiska för cykling:\n*   **Torrt:** Inget regn väntas (4 % sannolikhet).\n*   **Lugnt:** Vindhastigheterna är svaga (ca 11 km/h).\n*   **Morgonfönster:** Att cykla på morgonen rekommenderas starkt för att undvika eftermiddagens värmetopp på 32 °C, särskilt eftersom flygfältet erbjuder väldigt lite skugga.\n\n**Vad är din plan för resten av dagen?**\n*   Vill du hitta en [ölträdgård](wiki:Beer_garden) eller ett kafé nära Tempelhof för att svalka dig efteråt?\n*   Behöver du en mer detaljerad [timprognos](/#settings/apps/weather) för att tajma din tur perfekt?"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5856ea76-d41f-4f6a-b07e-b15e96906ccd\",\"app_id\":\"weather\",\"skill_id\":\"forecast\"}\n```\n\nTomorrow (Sunday, December 27) in [Berlin](wiki:Berlin), the weather will be mostly dry but overcast, with morning temperatures hovering around **5°C to 7°C** and maximum daytime highs reaching **8.4°C**. Rain risk is low (around 15% probability and 0 mm expected precipitation).\n\n**Biking to [Tempelhofer Feld](wiki:Tempelhofer_Feld):**\nYou can definitely go, but keep wind and temperature in mind:\n- **Wind & exposure:** Sustained winds will reach around 18–19 km/h with gusts up to **41 km/h**. Because the former airfield is completely open and flat, headwinds and crosswinds will feel noticeable and chillier than on sheltered city streets.\n- **Gear:** Dress in warm, wind-resistant layers, gloves, and ear protection. If you don't mind cold breezes, it will be a crisp, dry morning ride."
       },
       "follow_up_1": {
-        "text": "Sök efter cykelvänliga kaféer nära Tempelhofer Feld"
+        "text": "Search for rainy day activities in Berlin"
       },
       "follow_up_2": {
-        "text": "Vilka är några platser man inte får missa på Tempelhofer Feld?"
+        "text": "Compare cycling through parks versus city streets"
       },
       "follow_up_3": {
-        "text": "Hitta timprognosen för vädret i Berlin i morgon"
+        "text": "Check the hourly weather forecast for Berlin"
       },
       "follow_up_4": {
-        "text": "Hur bör jag förbereda mig för att cykla i Berlins sommarvärme?"
+        "text": "List essential winter cycling gear for cold winds"
       },
       "follow_up_5": {
-        "text": "Visa mig de bästa cykelvägarna till Tempelhofer Feld"
+        "text": "Find indoor fitness studios near Tempelhofer Feld"
       },
       "follow_up_6": {
-        "text": "Händer det några evenemang på Tempelhofer Feld i morgon?"
+        "text": "Explain how open flat areas amplify wind gusts"
       }
     },
     "berlin_weather_bike_commute": {
@@ -10040,25 +10534,28 @@
         "text": "Hitta SVG-ikoner med öppen källkod för hem och inställningar från stilrena UI-ikonuppsättningar för ett dashboard-sidofält. Inkludera ikonnamn, samlingar och licenser."
       },
       "message_2": {
-        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"d89f7daf-2f5e-4ca9-aa05-3871914d93b8\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"e95be2ea-c388-4bab-adeb-b06a8db98153\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"754b1718-0b62-4236-a605-1d1e1dc6883b\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"c7102976-dc67-48f3-9406-824fb9959068\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\nHär är rena SVG-ikonalternativ med öppen källkod som passar för en sidopanel i en instrumentpanel, organiserade efter samling med deras licenser och förhandsvisningar:\n\n---\n\n### 1. Tabler Icons (Ren kontur / linjeestetik)\n\n**Licens:** MIT  \n**Skapare:** Paweł Kuna  \n**Samling:** Tabler Icons  \n\n* **Konturstil (Rekommenderas för standardnavigering i sidopanelen):**\n  * **Hem:** `tabler:home`  \n    [!](embed:home-qsF)\n  * **Inställningar:** `tabler:settings`  \n    [!](embed:settings-cwz)\n\n* **Fylld stil (Idealisk för aktivt eller markerat läge):**\n  * **Hem:** `tabler:home-filled`  \n    [!](embed:home-filled-DZ8)\n  * **Inställningar:** `tabler:settings-filled`  \n    [!](embed:settings-filled-ZtD)\n\n---\n\n### 2. Material Symbols Light (Förfinad, modern geometrisk)\n\n**Licens:** Apache 2.0  \n**Skapare:** Google  \n**Samling:** Material Symbols Light  \n\n* **Konturstil:**\n  * **Hem:** `material-symbols-light:home-outline`  \n    [!](embed:home-outline-yJt)\n  * **Inställningar:** `material-symbols-light:settings-outline`  \n    [!](embed:settings-outline-nOD)\n\n* **Rundad konturstil (Mjukare hörn):**\n  * **Hem:** `material-symbols-light:home-outline-rounded`  \n    [!](embed:home-outline-rounded-joT)\n  * **Inställningar:** `material-symbols-light:settings-outline-rounded`  \n    [!](embed:settings-outline-rounded-fX5)\n\n---\n\n### 3. Material Symbols (Standardvikt)\n\n**Licens:** Apache 2.0  \n**Skapare:** Google  \n**Samling:** Material Symbols  \n\n* **Konturstil:**\n  * **Hem:** `material-symbols:home-outline`  \n    [!](embed:home-outline-IoS)\n  * **Inställningar:** `material-symbols:settings-outline`  \n    [!](embed:settings-outline-t5y)\n\n* **Fylld stil:**\n  * **Hem:** `material-symbols:home`  \n    [!](embed:home-99u)\n  * **Inställningar:** `material-symbols:settings`  \n    [!](embed:settings-2Pu)\n\n---\n\n### Sammanfattningstabell\n\n```json\n{\"type\": \"sheet\", \"embed_id\": \"a332ffe9-78e3-437b-926d-8c432bb8df51\"}\n```\n\nBåde MIT och Apache 2.0 är tillåtande licenser för öppen källkod som tillåter kommersiell och personlig användning i instrumentpaneler och webbapplikationer.\n\n[!](embed:home-JeT)\n[!](embed:settings-DM2)"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"9b5b7641-1d24-47b5-970a-499c3c178896\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"1189fd5d-4f73-480b-bd26-da8ae2e0ceab\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"57b2edea-c16d-4684-8149-99b10d43602a\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5df51bad-c100-466e-a127-45db5a32e959\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\nHere are matching pairs of open-source SVG icons from two clean icon collections suitable for a dashboard sidebar:\n\n### 1. Tabler Icons\nA stroke-based, 24×24 grid design that provides uniform line weight across sidebar items.\n\n* **Collection**: Tabler Icons (by Paweł Kuna)\n* **License**: [MIT License](wiki:MIT_License) (`MIT`)\n* **Home**: `tabler:home`\n* **Settings**: `tabler:settings`\n\n[!](embed:home-hwE)\n[!](embed:settings-0z0)\n\n### 2. Material Symbols (Rounded Outline)\nA geometric style with soft rounded corners that fits modern dashboard interfaces.\n\n* **Collection**: Material Symbols (by Google)\n* **License**: [Apache License](wiki:Apache_License) 2.0 (`Apache-2.0`)\n* **Home**: `material-symbols:home-outline-rounded`\n* **Settings**: `material-symbols:settings-outline-rounded`\n\n[!](embed:home-outline-rounded-vqL)\n[!](embed:settings-outline-rounded-BzT)\n\n```json\n{\"type\": \"sheet\", \"embed_id\": \"082b469d-6923-44a2-9f39-baaee0dea179\"}\n```\n\n[!](embed:home-7Ve)\n[!](embed:home-4a8)\n[!](embed:settings-Lwb)"
+      },
+      "message_2_thinking": {
+        "text": "**Searching available icon search tools**\n\nI am now examining the `design-search_icons` tool schema to figure out how to query for open-source home and settings icons. I need to identify the correct parameters to retrieve names, collections, and licenses from clean UI icon sets for your dashboard sidebar.\n\n**Querying permissive icon options**\n\nI have parsed the tool schema and prepared a single batched request targeting permissive home and settings icons. By combining these queries into one payload, I will efficiently retrieve clean UI options to populate your dashboard sidebar with properly licensed visual assets.\n\n**Expanding Icon Library Selection**\n\nI am now broadening my search beyond Google's Material sets to incorporate popular alternatives like Lucide, Heroicons, Tabler, and Feather. This ensures I can curate a diverse and robust selection of UI icons tailored to your specific design preferences.\n\n**Cataloging available icon assets**\n\nI am compiling the primary icon set, focusing on Tabler Icons under the MIT license. I've mapped out specific outline and filled variants for home and settings, recording their exact identifiers and corresponding embed codes to streamline the upcoming UI asset integration process.\n\n**Expanding icon inventory options**\n\nI am now integrating Material Symbols into the asset catalog, capturing various rounded and sharp outline styles for home and settings alongside their specific embed codes. This broadens our stylistic range, ensuring we have flexible alternatives that adhere to the Apache 2.0 license standards for the upcoming interface design phase.\n\n**Formulating final icon presentation**\n\nI am aligning the exact embed references and canonical metadata while ensuring large preview cards render as carousels. I am now structuring the response to cleanly compare the two selected open-source icon styles for the dashboard sidebar, maintaining strict accuracy without exposing raw IDs.\n\n**Formatting final icon recommendations**\n\nI am structuring the final response to present the selected Tabler and Material Symbols icon pairs clearly. I am incorporating the requested markdown formatting rules, inline links, and specific embed references to ensure the dashboard sidebar icons render as functional interactive cards.\n\n**Refining markdown layout compliance**\n\nI am verifying that every large card embed sits strictly on its own line without adjacent text. I am reviewing the license details for Tabler and Material Symbols to guarantee all formatting adheres to our strict structural requirements before final output."
       },
       "follow_up_1": {
-        "text": "Sök efter SVG-ikoner för användarprofil och aviseringar"
+        "text": "Search for user and profile SVG icons in Lucide"
       },
       "follow_up_2": {
-        "text": "Jämför linjetjocklek mellan Tabler och Material Symbols"
+        "text": "Compare the stroke weight and visual style of both icon sets"
       },
       "follow_up_3": {
-        "text": "Sök efter ikonuppsättningar för analys och diagram"
+        "text": "Search for notification bell SVG icons in Bootstrap Icons"
       },
       "follow_up_4": {
-        "text": "Lista bästa praxis för att organisera SVG-ikoner i React-projekt"
+        "text": "Explain how to integrate these SVG icons into a React project"
       },
       "follow_up_5": {
-        "text": "Sök efter navigeringsikoner för pilar och vinklar"
+        "text": "Search for analytics and chart SVG icons in Heroicons"
       },
       "follow_up_6": {
-        "text": "Förklara hur man optimerar SVG-filer för webbprestanda"
+        "text": "List best practices for organizing SVG icon components in a frontend app"
       }
     },
     "email_verification_sequence_diagram": {
@@ -10626,25 +11123,28 @@
         "text": "Min kökskran har droppat i tre dagar. Kan du skriva ett vänligt mejl till en rörmokare och fråga om tillgänglighet och en uppskattad reparationskostnad? Inkludera min e-post, [EMAIL_1_com], och mitt telefonnummer, [PHONE_1_123], så att de kan kontakta mig."
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"mail\", \"embed_id\": \"f5b9420e-f3cb-4457-9385-27edeacc96fb\"}\n```\n\n***\n\n**Förslag på nästa steg:**\n1. Vill du skapa en [påminnelse](/#settings/apps/reminder) om att kolla efter svar, eller stänga av huvudkranen tillfälligt om droppandet förvärras?\n2. Om du planerar att titta på det själv medan du väntar kan jag guida dig genom att inspektera insatsen eller packningen."
+        "text": "Here is a draft you can send to your plumber:\n\n```json\n{\"type\": \"mail\", \"embed_id\": \"d5e39434-c161-45d2-964b-bbf75ea3f5fc\"}\n```\n\nBefore sending, be sure to fill in the plumber's name or business name, their email address, and your name. If you know the brand or type of faucet (such as single-handle mixer or traditional dual taps), mentioning it or attaching a clear photo can help them give a more accurate quote up front."
+      },
+      "message_2_thinking": {
+        "text": "**Drafting the plumber inquiry**\n\nI am shaping the outreach by addressing the three-day kitchen tap leak directly. I am focusing on securing their schedule and an upfront cost estimate while keeping the tone warm and approachable for a professional.\n\n**Evaluating the drafting tool protocols**\n\nI am weighing whether the user's request requires the specific Gmail creation tool or simply a standard text-based draft formatted for output. Reviewing the tool constraints carefully, I must ensure I adhere strictly to the directives regarding plain text formatting and explicit authorization before invoking external actions.\n\n**Applying specific output protocols**\n\nI am deciding to present the plumbing email directly within a standard text block rather than an external draft, noting the strict constraints regarding user data privacy and the conditional rules for utilizing external integrations.\n\n**Integrating exact placeholder constraints**\n\nI am finalizing the email draft by ensuring the placeholders are preserved precisely as specified. I am aligning the contact details with the required formatting while maintaining a natural, polite tone for the plumbing service request."
       },
       "follow_up_1": {
-        "text": "Ställ in en påminnelse om att följa upp med rörmokaren om jag inte har hört något inom två dagar"
+        "text": "Search for local plumbers in my area"
       },
       "follow_up_2": {
-        "text": "Fråga rörmokaren om en ungefärlig tidsuppskattning för reparationen"
+        "text": "Explain what common causes lead to a dripping tap"
       },
       "follow_up_3": {
-        "text": "Kolla recensioner av lokala rörmokare innan jag väljer vem jag ska ringa"
+        "text": "Schedule a reminder to follow up with the plumber"
       },
       "follow_up_4": {
-        "text": "Bekräfta om droppandet kan orsaka vattenskador om det ignoreras"
+        "text": "List questions I should ask the plumber before they arrive"
       },
       "follow_up_5": {
-        "text": "Jämför priser för jourhavande rörmokare i mitt område"
+        "text": "Search for videos on fixing a dripping tap"
       },
       "follow_up_6": {
-        "text": "Skriv ner rörmokarens svar för framtida referens"
+        "text": "Compare the cost of repairing versus replacing a kitchen faucet"
       }
     },
     "product_launch_synth_loop": {
@@ -10725,28 +11225,31 @@
         "text": "Se hur OpenMates gör om en skärmbild av ett priskort till en fristående inline HTML-kodembed med visuell QA-metadata."
       },
       "message_1": {
-        "text": "Gör om den här skärmbilden till en fristående inline HTML-kodembed. Matcha skärmbilden noggrant och håll allt self-contained.\n[!](embed:simple-card-input-png-fcfe81c4-5baa-4580-afa07b)"
+        "text": "Please turn this screenshot into a standalone inline HTML code embed. Match the screenshot closely and keep it self-contained.\n[!](embed:simple-card-input-png-1226a9a7-b812-42b4-fc725c)"
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"app_skill_use\", \"embed_id\": \"9e8e6efb-61e2-4eec-bf44-42f5db72ac09\", \"app_id\": \"code\", \"skill_id\": \"image_to_html\"}\n```\n\nJag genererar nu den fristående HTML-kodembedden baserat på din skärmbild.\n\n```json\n{\"type\": \"code\", \"embed_id\": \"395f8816-7e0b-4753-8058-f1f5c49d0482\", \"app_id\": \"code\", \"skill_id\": \"image_to_html\", \"language\": \"html\"}\n```\n\nJag lade till den färdiga HTML:en som en kodförhandsvisning nedan, så att du kan öppna den i helskärm och granska det självständiga kortet."
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"ac0e1863-5a85-414c-8913-4c002d1a63f9\",\"app_id\":\"code\",\"skill_id\":\"image_to_html\"}\n```\n\nHere is the standalone HTML converted from your screenshot:\n\n[!](embed:code-image-to-html-ac0e18)\n\nThis embed contains the self-contained HTML and CSS matching the card layout, input fields, and styling from the provided image."
+      },
+      "message_2_thinking": {
+        "text": "**Integrating generated code output**\n\nI am now processing the returned embed reference to seamlessly integrate the generated HTML code directly into the response, ensuring the visual asset is accurately rendered and properly aligned with the overarching user requirements."
       },
       "follow_up_1": {
-        "text": "Kör den här HTML-koden för att se hur den fungerar"
+        "text": "Run this code in an interactive sandbox to test it"
       },
       "follow_up_2": {
-        "text": "Förklara hur jag anpassar färgerna i det här kortet"
+        "text": "Explain how the CSS layout and flexbox were structured"
       },
       "follow_up_3": {
-        "text": "Hitta liknande HTML-kortdesigner som inspiration"
+        "text": "Search GitHub repositories for similar card layout templates"
       },
       "follow_up_4": {
-        "text": "Visa hur jag lägger till interaktiva element"
+        "text": "List suggestions for making the HTML code responsive on mobile screens"
       },
       "follow_up_5": {
-        "text": "Generera en matchande mobilversion av det här kortet"
+        "text": "Get documentation for modern CSS styling and flexbox properties"
       },
       "follow_up_6": {
-        "text": "Lär mig principerna för responsiv design"
+        "text": "Help me customize the color scheme and fonts of this component"
       }
     },
     "svelte_runes_docs": {
@@ -10838,25 +11341,28 @@
         "text": "Rekommendationer på vegetariska recept? Jag har fortfarande spenat, morötter, paprika och kikärtor i kylen."
       },
       "message_2": {
-        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"fc9bde68-0bdb-4f14-bda2-2335c21e792b\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\nMed **spenat, morötter, paprika och kikärtor** har du en bra grund för goda, fiberrika vegetariska måltider. \n\nHär är tre olika kulinariska inriktningar beroende på vilken typ av rätt du är sugen på:\n\n---\n\n### 1. Fräscht & krispigt: Hackad sallad i thailändsk stil\nOm du vill ha något snabbt, lätt och krispigt kan du blanda finhackad rå paprika, morötter och spenat med kikärtor i en syrlig [jordnöts-](wiki:Peanut) och limedressing.\n\n[!](embed:thai-chopped-spinach-Gfw)\n\n---\n\n### 2. Matiga biffar: Krispiga kikärts- och grönsaksfritters\nOm du vill ha något varmt i lagom stora bitar (perfekt i wraps, pitabröd eller tillsammans med en yoghurtdipp), mosa kikärtorna och vänd ner finhackade morötter, paprika och förvälld spenat.\n\n[!](embed:chickpea-fritters-with-qY9)\n\n---\n\n### 3. Snabbt vardagsalternativ: Varm kikärts- och grönsakscurry i panna\nOm du vill ha en allt-i-ett-rätt med basvaror från skafferiet (som kokosmjölk på burk eller krossade tomater):\n1. **Fräs smakgivarna:** Hetta upp olivolja i en panna och stek tärnad lök, finhackad vitlök och ingefära tills det doftar gott.\n2. **Tillsätt de fasta grönsakerna:** Skär morötterna och paprikan i munsbitsstora bitar. Blanda ner dem tillsammans med mald spiskummin, [gurkmeja](wiki:Turmeric) och en nypa chilipulver eller curry.\n3. **Sjud:** Tillsätt dina sköljda kikärtor tillsammans med ett par deciliter grönsaksbuljong eller kokosmjölk. Lägg på ett lock och sjud i 10–12 minuter tills morötterna är mjuka.\n4. **Låt spenaten mjukna:** Rör ner den färska spenaten precis på slutet i 1–2 minuter tills den är klarstark grön och har mjuknat. Avsluta med en skvätt citronsaft.\n\n---\n\n```interactive_question\n{\n  \"type\": \"choice\",\n  \"id\": \"recipe_preference\",\n  \"multiple\": false,\n  \"question\": \"Vilken matlagningsstil föredrar du idag?\",\n  \"options\": [\n    { \"id\": \"salad\", \"text\": \"Fräsch och krispig hackad sallad\", \"embed_ids\": [\"thai-chopped-spinach-Gfw\"] },\n    { \"id\": \"fritters\", \"text\": \"Krispiga stekta fritters eller biffar\", \"embed_ids\": [\"chickpea-fritters-with-qY9\"] },\n    { \"id\": \"curry\", \"text\": \"Varm curry eller gryta i panna\" }\n  ]\n}\n```"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"3bd4bb9b-bfdf-4400-b04d-a1a79c9ae70d\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5712d2e1-55a5-4996-a06f-6d360df8d3d9\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\nWith chickpeas, spinach, carrots, and bell peppers, you have the ideal foundation for either a vibrant cold salad or a quick, comforting warm skillet meal. \n\n[!](embed:thai-chopped-spinach-3OA)\n[!](embed:chickpea-salad-recipe-4B1)\n\n### Warm One-Pan Skillet Idea\nIf you prefer a hot dinner rather than a salad, sauté them together into a 15-minute Mediterranean or spiced curry hash:\n\n1. **Stagger the vegetables**: Dice carrots finely and cook them first in olive oil for 3–4 minutes, as dense root vegetables take longest to soften.\n2. **Add the peppers & aromatics**: Toss in chopped bell peppers along with garlic and spices—[cumin](wiki:Cumin), smoked paprika, or curry powder work beautifully.\n3. **Warm the chickpeas**: Add rinsed chickpeas so they absorb the toasted spices and develop slightly crisp edges.\n4. **Wilt the spinach last**: Turn off the heat and fold in fresh spinach, letting the residual skillet steam gently wilt the leaves in under 60 seconds without turning them mushy. Finish with fresh lemon juice or a dollop of yogurt."
+      },
+      "message_2_thinking": {
+        "text": "**Identifying matching vegetarian recipes**\n\nI am currently searching my recipe database, leveraging specific ingredient criteria to curate optimal vegetarian dishes featuring spinach, carrots, bell peppers, and chickpeas, ensuring the suggestions align with the user's culinary preferences.\n\n**Curating optimal chickpea salad recipes**\n\nI am now reviewing our selected chickpea recipe cards, analyzing the pasta salad, classic salad, and Thai chopped spinach variations to ensure we highlight the best culinary options for your request.\n\n**Synthesizing warm vegetarian dish options**\n\nRecognizing the user's fridge staples of spinach, carrots, bell peppers, and chickpeas, I am expanding beyond cold salads to evaluate warm skillet meals and curries, ensuring I properly format the recipe preview cards using the exact embedded references provided.\n\n**Structuring final recipe recommendations**\n\nI am organizing the top matching salad cards into a carousel and drafting a concise warm skillet alternative. By keeping the response focused and adhering to length guidelines, I will present these tailored culinary options clearly for your review.\n\n**Formatting tailored culinary recommendations**\n\nI am finalizing the response by leading with versatile options for the user's ingredients, embedding the precise recipe cards, and outlining a quick warm skillet method with professional cooking tips to ensure tender carrots and perfectly wilted spinach."
       },
       "follow_up_1": {
-        "text": "Sök efter mer detaljerade instruktioner och fullständiga mått för ingredienserna till curryn i stekpanna"
+        "text": "Search for more chickpea curry recipes"
       },
       "follow_up_2": {
-        "text": "Förklara hur man förbereder och förvarar överblivna kikärtsbiffar för matlådor"
+        "text": "Explain how to season roasted chickpeas"
       },
       "follow_up_3": {
-        "text": "Sök efter recept på vegansk yoghurtdipp som passar bra till kikärtsbiffar"
+        "text": "Search for Mediterranean salad dressings"
       },
       "follow_up_4": {
-        "text": "Lista enkla kryddersättningar om jag saknar currypulver till stekpannerätten"
+        "text": "List alternative spices for this skillet"
       },
       "follow_up_5": {
-        "text": "Sök efter alternativa dressingrecept med tahini till den thailändska hackade salladen"
+        "text": "Find instructions to roast bell peppers"
       },
       "follow_up_6": {
-        "text": "Jämför protein- och fiberinnehållet i dessa tre vegetariska receptalternativ"
+        "text": "Describe healthy dressing options for salads"
       }
     },
     "vital_farms_sec_financials": {
@@ -11513,10 +12019,10 @@
   },
   "guest_onboarding": {
     "landing_intro_headline_line1": {
-      "text": "Ditt AI-team"
+      "text": "AI som visar dig"
     },
     "landing_intro_headline_line2": {
-      "text": "för att få saker gjorda"
+      "text": "sitt arbete"
     },
     "landing_intro_request_document": {
       "text": "Skriv ett dokument"
@@ -12268,6 +12774,14 @@
             "description": {
               "text": "Stripe hanterar engångsköp av krediter och prenumerationer för månatlig automatisk påfyllning. Vi skickar din e-postadress, en tokeniserad betalningsmetod (vi ser aldrig ditt kortnummer), faktureringsadress och moms-information när det krävs för fakturering, samt transaktionsmetadata till Stripe."
             }
+          },
+          "apple": {
+            "heading": {
+              "text": "Apple (köp i appen)"
+            },
+            "description": {
+              "text": "Om du köper krediter i Apple-appen behandlar Apple betalningen enligt sina egna villkor och sin integritetspolicy. OpenMates skickar transaktionsidentifieraren till Apple för att verifiera köpet och tar emot produkten, beloppet och statusen."
+            }
           }
         },
         "heading": {
@@ -12330,6 +12844,14 @@
             "description": {
               "text": "Vi använder api.video (EU-företag, Frankrike) för att vara värd för och strömma produktdemo- och funktionsgenomgångsvideor som visas på vår webbplats och webbapp. När du tittar på ett videoklipp behandlas din IP-adress och grundläggande visningsdata av api.video. Inga användarkonto-identifierare delas."
             }
+          },
+          "hetzner_v2": {
+            "heading": {
+              "text": "Hetzner"
+            },
+            "description": {
+              "text": "Vi kör backendtjänster, databaser, cacheminnen, S3-kompatibel objektlagring, säkerhetskopior och vår egenhostade OpenObserve-plattform på Hetzners infrastruktur i EU. Hetzner behandlar TLS-krypterad tjänstetrafik och lagrar chiffertext. Uppladdningar och inspelningar passerar också dess infrastruktur innan vår uppladdningstjänst krypterar dem för varaktig lagring. Kryptering minskar vad Hetzner kan läsa i vila men tar inte bort Hetzners roll som infrastrukturbiträde."
+            }
           }
         },
         "status_page": {
@@ -12365,18 +12887,18 @@
           },
           "aws_bedrock": {
             "heading": {
-              "text": "AWS Bedrock (EU-region, primär väg för Claude)"
+              "text": "AWS Bedrock (EU-region)"
             },
             "description": {
-              "text": "AWS Bedrock är värd för Anthropic Claude-modeller i sin EU-region i Frankfurt. Detta är den primära vägen för Claude-förfrågningar. AWS tar emot dina chattmeddelanden med PII-platshållare redan utbytta på klientsidan."
+              "text": "AWS Bedrock är värd för vissa äldre Claude-modeller och vissa öppna modeller (som GPT-OSS och GLM) i sin EU-region i Frankfurt. AWS tar emot dina chattmeddelanden där igenkända personuppgifter redan har ersatts med platshållare på din enhet."
             }
           },
           "anthropic": {
             "heading": {
-              "text": "Anthropic (USA, reservväg för Claude)"
+              "text": "Anthropic (US)"
             },
             "description": {
-              "text": "Anthropics direkta API används som en reservväg för Claude-modeller när AWS Bedrock inte är tillgängligt. Anthropic är baserat i USA och tar emot dina chattmeddelanden med PII-platshållare redan utbytta på klientsidan."
+              "text": "Anthropics direkta API hanterar förfrågningar för de aktuella Claude-modellerna, som inte erbjuds via AWS Bedrock, och är reservvägen för äldre Claude-modeller när AWS Bedrock inte är tillgängligt. Anthropic är baserat i USA och tar emot dina chattmeddelanden där igenkända personuppgifter redan har ersatts med platshållare på din enhet."
             }
           },
           "openai": {
@@ -12390,14 +12912,28 @@
           "openrouter": {
             "heading": {
               "text": "OpenRouter (USA, routing-aggregator)"
+            },
+            "description": {
+              "text": "OpenRouter är värd för vissa modeller (till exempel DeepSeek V4 och GLM 5.2) och är sista reservvägen för många andra modeller, bland annat Claude, Gemini, Mistral och Kimi, när den direkta leverantören misslyckas. Den tar emot dina chattmeddelanden där igenkända personuppgifter redan har ersatts med platshållare på din enhet och vidarebefordrar dem till en värd som OpenRouter väljer, så behandlingsplatsen är inte fast. Om direkta TypeSafe-inloggningsuppgifter saknas, eller om direkt autentisering, överföring eller tillfälliga tjänstefel uppstår, kan OpenRouter även dirigera textbaserade TypeSafe Jev-beslut med samma minimerade beslutsunderlag som beskrivs nedan. För ai.decide-textbeslut som anroparen begär ingår det angivna tillståndet, instruktionerna och kriterierna. Bildbeslut faller inte tillbaka på OpenRouter."
+            }
+          },
+          "typesafe": {
+            "heading": {
+              "text": "TypeSafe Jev (USA)"
+            },
+            "description": {
+              "text": "OpenMates skickar i första hand begränsade beslutsförfrågningar direkt till TypeSafe Jev på tjänster som drivs i USA. Jev får begränsad senaste chattkontext och metadata om kandidater för att fatta interna beslut om routning, modellnivå, färdigheter, fokusläge, språk och säkerhet. Jev kontrollerar också extern text och utvalda importerade chattmeddelanden med avseende på prompt injection. Vid säkerhetskontroller kan Jev få begärd uppläsningstext och standardröstinställningar, prompter för granskning av media med namngivna personer, förberedda referensbilder eller genererade bilder och deras prompter, eller exakta källbelagda länkar och relevant svarstext. Vid diktering i ett textfält enbart för text kontrollerar TypeSafe korta delar av transkriptet för nödvändiga korrigeringar. Det tar emot det råa transkriptet, som kan innehålla personuppgifter, och det upptäckta språket om det finns, utan ljudet och utan OpenMates användaridentifierare. Dikteringskontrollen använder TypeSafe direkt. För valfri relevansrankning av sökresultat tar det emot de angivna relevanskriterierna, sökparametrarna och minimerade kandidatdata från sökningar i öppna källor som stöds. För valfri visuell matchning vid shopping, endast när referensbilder anges, tar TypeSafe emot upp till tre behöriga referensbilder som användaren laddat upp eller assistenten genererat samt ett begränsat antal offentliga produktfoton. Dessa bilder skalas ned till en maximal dimension på 336 pixlar och konverteras till JPEG utan metadata; synligt bildinnehåll kan fortfarande innehålla personuppgifter. Dessa interna beslutsförfrågningar innehåller inga OpenMates användaridentifierare. Jev returnerar typade beslut i stället för genererad chattext. När du anropar ai.decide tar TypeSafe emot tillstånd, instruktioner, kriterier och eventuellt inbäddat PNG/JPEG-bildinnehåll som du skickar; ta bara med det beslutet behöver. Råa API-indata och bildbytes skyddas inte av ersättning med platshållare som för skrivna meddelanden. OpenMates skapar ingen sparad chatt, embed eller lagrad uppladdning för dessa inbäddade beslut, men OpenMates tillfälliga behandling garanterar inte noll lagring hos TypeSafe. OpenRouter används endast som reserv för förfrågningar med enbart text när direkta autentiseringsuppgifter saknas, eller när direkt autentisering, överföring eller tillfälliga tjänstefel uppstår; det tar emot samma minimerade beslutsindata och vidarebefordrar dem till TypeSafe Jev. Bildförfrågningar faller aldrig tillbaka på OpenRouter. Under röstsamtal tar TypeSafe Jev också emot de ord du hittills har sagt, och meningen före dem när en korrigering bedöms, som rå transkripttext utan ersättning med platshållare, vilken kan innehålla personuppgifter. Jev använder dem för att avgöra om du har pratat klart, vill att assistenten väntar eller ber den upprepa. Samma text kan också skickas parallellt via OpenRouter, som vidarebefordrar den till TypeSafe Jev."
+            },
+            "data_handling": {
+              "text": "TypeSafe uppger att de inte tränar eller finjusterar modeller på inskickad indata. Deras [behandlingsvillkor]({data_processing_url}) beskriver lagring enligt behandlingsändamål och tillämplig lag, utan en fast maximal lagringstid. [Zero data retention]({legal_url}) erbjuds separat till företagskunder; OpenMates garanterar inte zero data retention på den vanliga TypeSafe-vägen. Ett åtagande att inte träna innebär inte omedelbar radering."
             }
           },
           "cerebras": {
             "heading": {
-              "text": "Cerebras (USA, via OpenRouter)"
+              "text": "Cerebras (US)"
             },
             "description": {
-              "text": "Cerebras är värd för några av de höghastighetsmodeller som styrs via OpenRouter. Används endast när du väljer en modell som hostas av Cerebras."
+              "text": "Cerebras är värd för vissa snabba modeller (som Qwen och Gemma) och tar emot dina chattmeddelanden där igenkända personuppgifter redan har ersatts med platshållare på din enhet när du väljer en av dem. Den tar också emot text, språk och titel för den valda offentliga Wikipedia-artikeln för att skapa inlärningsfrågor, utan OpenMates-användaridentifierare."
             }
           },
           "google_gemini": {
@@ -12421,39 +12957,98 @@
               "text": "Together AI (USA)"
             },
             "description": {
-              "text": "Together AI är värd för tredjepartsmodeller som Kimi K2.6 på en OpenAI-kompatibel slutpunkt. Används endast när du väljer en modell hostad av Together. Together tar emot dina chattmeddelanden med PII-platshållare redan utbytta på klientsidan."
+              "text": "Together AI är värd för tredjepartsmodeller som Kimi K2.6, K2.7 och K3 på en OpenAI-kompatibel slutpunkt och är reservvärd för DeepSeek. Together tar emot dina chattmeddelanden där igenkända personuppgifter redan har ersatts med platshållare på din enhet när en av dessa modeller används."
+            }
+          },
+          "groq": {
+            "heading": {
+              "text": "Groq (US)"
+            },
+            "description": {
+              "text": "Groq kan skapa inlärningsfrågor och relaterade ämnen för Wikipedia-panelen när den primära generatorn (Cerebras) inte är tillgänglig. Den tar emot text, språk och titel för den valda offentliga artikeln utan OpenMates-användaridentifierare."
             }
           },
           "alibaba": {
             "heading": {
-              "text": "Alibaba Cloud (Qwen-modeller)"
+              "text": "Qwen-modeller (Alibaba)"
             },
             "description": {
-              "text": "Alibaba Cloud är värd för modeller i Qwen-familjen. Alibaba tar emot dina chattmeddelanden med PII-platshållare som redan ersatts på klientsidan endast när du väljer en Alibaba-värdmodell."
+              "text": "Alibaba utvecklar Qwen-modellerna. OpenMates skickar inga data till Alibaba: modellerna körs av Cerebras, som anges i denna policy, och bara den värden tar emot dina chattmeddelanden."
             }
           },
           "deepseek": {
             "heading": {
-              "text": "DeepSeek (resonemangsmodeller)"
+              "text": "DeepSeek-modeller"
             },
             "description": {
-              "text": "DeepSeek tillhandahåller resonemangsmodeller i DeepSeek-familjen. DeepSeek tar emot dina chattmeddelanden med PII-platshållare som redan ersatts på klientsidan endast när du väljer en DeepSeek-modell."
+              "text": "DeepSeek utvecklar DeepSeek-modellerna. OpenMates skickar inga data till DeepSeek: modellerna körs av Mistral, Together AI eller OpenRouter, som anges i denna policy, och bara den värden tar emot dina chattmeddelanden."
             }
           },
           "moonshot": {
             "heading": {
-              "text": "Moonshot AI / Kimi (språkmodeller)"
+              "text": "Kimi-modeller (Moonshot AI)"
             },
             "description": {
-              "text": "Moonshot AI tillhandahåller modeller i Kimi-familjen. Moonshot tar emot dina chattmeddelanden med PII-platshållare som redan ersatts på klientsidan endast när du väljer en Moonshot-värd Kimi-modell."
+              "text": "Moonshot AI utvecklar Kimi-modellerna. OpenMates skickar inga data till Moonshot AI: modellerna körs av Together AI (med OpenRouter som reserv), som anges i denna policy, och bara den värden tar emot dina chattmeddelanden."
             }
           },
           "zai": {
             "heading": {
-              "text": "Z.ai (GLM-modeller)"
+              "text": "GLM-modeller (Z.ai)"
             },
             "description": {
-              "text": "Z.ai tillhandahåller modeller i GLM-familjen. Z.ai tar emot dina chattmeddelanden med PII-platshållare som redan ersatts på klientsidan endast när du väljer en Z.ai-modell."
+              "text": "Z.ai utvecklar GLM-modellerna. OpenMates skickar inga data till Z.ai: dessa modeller körs av Mistral, Hetzner, AWS Bedrock eller OpenRouter, som anges i denna policy, och endast den driftleverantören tar emot dina chattmeddelanden."
+            }
+          },
+          "description_v2": {
+            "text": "OpenMates dirigerar begäranden till dessa leverantörer beroende på vilken modell eller leverantörsdriven funktion du använder. Kvalificerade skrivna chattmeddelanden använder platshållarersättning på klientsidan. Inspelningar, råa transkript, uppladdade filer, referensbilder, innehåll från anslutna konton och strukturerad skill-indata omfattas inte, om inte en funktion uttryckligen anger något annat. Valbara modeller visar sin leverantör i AI-inställningarna."
+          },
+          "mistral_v2": {
+            "heading": {
+              "text": "Mistral AI"
+            },
+            "description": {
+              "text": "Mistral tar emot det aktuella uppläsningsbara segmentet av assistentens meddelande och utvalda röstinställningar när du väljer Läs upp, eller aktiverar talade svar utanför röstsamtal. Mistral behandlar lämpliga chattmeddelanden när den vanliga routningen väljer en Mistral-modell och behandlar röstljud i realtid eller uppladdat för transkribering, inklusive mikrofonljud under röstsamtal. Röstljud kan innehålla personlig eller känslig information och får ingen ersättning med platshållare som skrivna meddelanden. Färdiga samtalstranskript går in i det vanliga krypterade chattflödet med tillämpligt integritetsskydd för text; svar under samtal använder den vanliga AI-routningen och färdigheterna. Mistral uppger att vanliga API-indata och -utdata kan lagras i 30 rullande dagar för missbruksövervakning om inte noll datalagring är aktiverad; OpenMates lovar inte noll datalagring för den här vägen. Mistral är också värd för vissa öppna modeller från andra företag (som DeepSeek och GLM) och tar, när en av dem används, emot dina chattmeddelanden med igenkända personuppgifter som redan ersatts med platshållare på din enhet."
+            }
+          },
+          "openai_v2": {
+            "heading": {
+              "text": "OpenAI"
+            },
+            "description": {
+              "text": "OpenAI behandlar kvalificerade chattmeddelanden när du väljer en modell i GPT-familjen. Det tar också emot bildprompter, genereringsinställningar och eventuella referensbilder när du väljer GPT Image för generering eller redigering. Referensbilder omfattas inte av platshållarersättningen för skrivna meddelanden. OpenAI har sitt säte i USA. När direkta svar i samtal är aktiverade för ett konto får OpenAI GPT-6 Luna, standardmodellen för samtal, de samtalsdata som beskrivs under röstsamtal. OpenAI uppger att API-indata och -utdata som standard inte används för att träna dess modeller och att loggar för missbruksövervakning kan spara dem i upp till 30 dagar. OpenMates ber OpenAI att inte lagra svaret (store satt till false)."
+            }
+          },
+          "google_gemini_v2": {
+            "heading": {
+              "text": "Google Gemini"
+            },
+            "description": {
+              "text": "Googles Gemini API behandlar kvalificerade chattmeddelanden när den normala dirigeringen väljer en Gemini-modell, inklusive vanliga textomgångar som skickas från röstsamtal. På Gemini-korrigeringsvägen för ljudinspelningar rättar Gemini råa rösttranskript från Mistral och skapar titlar, och kan behandla prompter, referensbilder, skärmbilder eller genererad kod för bildgenerering eller bildredigering, videogenerering med Gemini Omni och konvertering av skärmbilder till HTML. Råa inspelningstranskript får inte platshållarersättningen för skrivna meddelanden. Googles villkor för det betalda Gemini API anger att prompter och utdata inte används för att förbättra dess produkter, medan dess nuvarande dokumentation om missbruksövervakning anger att loggade prompter, kontext och utdata kan lagras i 55 dagar. För säkerhet vid bildgenerering kan Googles Decisions API ta emot den förberedda bilden och dess prompt när det primära beslutet inte är tillgängligt. För PDF-innehåll eller glossarieextrahering kan Gemini ta emot text från valda sidor."
+            }
+          },
+          "hetzner": {
+            "heading": {
+              "text": "Hetzner Inference (EU)"
+            },
+            "description": {
+              "text": "Endast när du väljer en Hetzner EU-modell tar Hetzner Online GmbH (Tyskland) emot den chattkontext, de verktygsdefinitioner och de verktygsresultat som behövs för att generera svaret. Hetzner uppger att modellerna körs på dess egen infrastruktur, att behandlingen sker uteslutande i EU och att innehållet i begäranden och svar varken lagras eller används för träning. Det behåller tekniska metadata som IP-adress, modell och antal tokens. Andra behandlingssteg, till exempel dirigering av begäranden och säkerhetskontroller, använder fortfarande de leverantörer som anges i denna policy."
+            }
+          },
+          "inception": {
+            "heading": {
+              "text": "Inception Mercury (US)"
+            },
+            "description": {
+              "text": "Inception tar emot text och kontext för valda Mercury-modellbegäranden samt råa rösttranskript och en språkledtråd när dess korrigerings- och titelgenereringsväg är aktiverad. Ljud skickas inte till Inception. Råa transkript får inte platshållarersättningen för skrivna meddelanden och kan innehålla känsliga data. Dess villkor tillåter träning på inskickat material om inte API Platform-kontot väljer bort det; kontoägaren bekräftade 2026-10-20 att detta är AV för OpenMates API-konto. Träning kan gälla om det aktiveras igen. Lagringen har inget fast offentligt maximum; zero retention garanteras inte."
+            }
+          },
+          "baseten": {
+            "heading": {
+              "text": "Baseten"
+            },
+            "description": {
+              "text": "Baseten tar emot modellindata, auktoriserad chattkontext, verktygsdefinitioner och -resultat samt stödda bilder när en begäran använder dess inferenstjänst. Relaterade underchattar delar en ogenomskinlig (opaque) cache-affinity-identifierare. Dess villkor förbjuder träning på kundinnehåll. Synkrona Model API:er dokumenterar zero retention av indata/utdata med tillfällig prefixcachelagring. Regioner för delade endpoints kan ändras; detta är inte en fast garanti för regional behandling."
             }
           }
         },
@@ -12615,6 +13210,22 @@
             "description": {
               "text": "För att hämta offentliga metadata för videor och kanaler skickar OpenMates deras identifierare till det officiella YouTube Data API. YouTube får dessa identifierare och vår servers nätverksinformation, utan någon OpenMates-användaridentifierare."
             }
+          },
+          "media_ccc": {
+            "heading": {
+              "text": "media.ccc.de (videotexter)"
+            },
+            "description": {
+              "text": "När du begär ett transkript från media.ccc.de hämtar OpenMates publicerade undertexter från media.ccc.de och dess CDN-speglar för undertexter. Dessa tjänster tar emot föredragets publika slug, URL:en till den valda undertextfilen och vår servers nätverksinformation, utan din OpenMates-identifierare, chatttext, cookies eller klientens IP-adress."
+            }
+          },
+          "nominatim": {
+            "heading": {
+              "text": "OpenStreetMap (platssökning och kartrutor)"
+            },
+            "description": {
+              "text": "När du söker efter en plats eller använder en kartposition skickar vår server platsnamnet eller koordinaterna till OpenStreetMap Foundations geokodningstjänst Nominatim, utan OpenMates-användaridentifierare. När du tittar på en karta hämtar din webbläsare kartrutorna direkt från OpenStreetMaps servrar, som ser din IP-adress och det kartområde du tittar på."
+            }
           }
         },
         "travel": {
@@ -12716,6 +13327,118 @@
             }
           }
         },
+        "model_generation_v2": {
+          "heading": {
+            "text": "Sökning och generering av 3D-modeller"
+          },
+          "description": {
+            "text": "Dessa leverantörer används bara när du söker i den offentliga katalogen över 3D-modeller eller anropar en skill för generering av 3D-modeller."
+          }
+        },
+        "connected_services": {
+          "heading": {
+            "text": "Anslutna tjänster"
+          },
+          "description": {
+            "text": "Dessa leverantörer används bara efter att du har anslutit ett externt konto och auktoriserat åtkomst. OpenMates begär de scope som behövs för åtgärden och lagrar varaktigt autentiseringsmaterial krypterat."
+          },
+          "google_calendar": {
+            "heading": {
+              "text": "Google Calendar"
+            },
+            "description": {
+              "text": "När du har anslutit Google Calendar växlar OpenMates in OAuth-auktoriseringskoden och lagrar uppdaterings- eller åtkomsttokens krypterade. Auktoriserade åtgärder kan komma åt kalender-ID:n, namn, tidszoner, händelse-ID:n, titlar, beskrivningar, platser, datum och deltagarnas e-postadresser. OpenMates läser, skapar, uppdaterar eller raderar bara inom de scope och den åtgärd du auktoriserar."
+            }
+          },
+          "figma": {
+            "heading": {
+              "text": "Figma"
+            },
+            "description": {
+              "text": "När du har anslutit Figma växlar OpenMates in OAuth-auktoriseringskoden och lagrar uppdateringstoken krypterad på dina enheter. Ditt Figma-konto-ID, ditt användarnamn och din e-postadress används som kontoetikett. Auktoriserade åtgärder läser bara det Figma-filinnehåll du ber om, inom de läs-scope du auktoriserar. OpenMates redigerar aldrig dina Figma-filer."
+            }
+          },
+          "gmail": {
+            "heading": {
+              "text": "Gmail (Google)"
+            },
+            "description": {
+              "text": "Efter att du har anslutit Gmail använder OpenMates skrivskyddad åtkomst för att söka i och läsa de e-posttrådar du frågar efter, och skapa-åtkomst för att skapa utkast. Google tar emot dina söktermer, identifierarna för de trådar du frågar efter och texten i utkast som du skapar. OpenMates har ingen funktion för att skicka e-post. E-postinnehåll som en färdighet returnerar blir en del av din chatt och går till den AI-leverantör som hanterar chatten, utan att ersättas med platshållare."
+            }
+          },
+          "revolut_business": {
+            "heading": {
+              "text": "Revolut Business (läsning av konto)"
+            },
+            "description": {
+              "text": "Efter att du har anslutit ett Revolut Business-konto läser OpenMates dina kontosaldon och transaktioner via Revoluts API med skrivskyddad åtkomst och en kortlivad åtkomsttoken som du har godkänt. Revolut tar emot dessa läsförfrågningar. De kontodata som returneras blir en del av din chatt och går till den AI-leverantör som hanterar chatten, utan att ersättas med platshållare."
+            }
+          }
+        },
+        "business_data": {
+          "heading": {
+            "text": "Offentliga företagsdata"
+          },
+          "description": {
+            "text": "Dessa leverantörer används när du begär ekonomisk företagsinformation, uppslag om företagsägande eller varumärkessökningar."
+          },
+          "sec_edgar": {
+            "heading": {
+              "text": "SEC EDGAR"
+            },
+            "description": {
+              "text": "SEC tar emot det uttryckliga företagsnamnet, tickern eller CIK samt de inlämnings- eller periodfält som behövs för ett uppslag av ett börsnoterat företag. Begäranden skickas på serversidan utan OpenMates användaridentifierare."
+            }
+          },
+          "openregister": {
+            "heading": {
+              "text": "OpenRegister"
+            },
+            "description": {
+              "text": "OpenRegister tar emot det företagsnamn, registernummer eller personnamn som du ber om att få slå upp i det tyska handelsregistret. Begäranden skickas på serversidan utan OpenMates användaridentifierare; födelsedatum och privata adresser i svaret kasseras."
+            }
+          },
+          "companies_house": {
+            "heading": {
+              "text": "Companies House"
+            },
+            "description": {
+              "text": "Companies House tar emot det företagsnamn, företagsnummer eller befattningshavarnamn som du ber om att få slå upp i det brittiska företagsregistret. Begäranden skickas på serversidan utan OpenMates användaridentifierare; födelsedatum och adresser i svaret kasseras."
+            }
+          },
+          "recherche_entreprises": {
+            "heading": {
+              "text": "Annuaire des Entreprises"
+            },
+            "description": {
+              "text": "Den franska statens företagskatalog (Annuaire des Entreprises) tar emot det företagsnamn, SIREN eller personnamn som du ber om att få slå upp. Begäranden skickas på serversidan utan OpenMates användaridentifierare; födelseår och nationalitet i svaret kasseras."
+            }
+          }
+        },
+        "weather": {
+          "heading": {
+            "text": "Vädertjänster"
+          },
+          "description": {
+            "text": "En namngiven plats geokodas först av Open-Meteo. Prognoser för Tyskland använder därefter Bright Skys DWD-härledda data; prognoser på andra platser använder Open-Meteo. Dessa tjänster tar emot plats och prognosparametrar utan OpenMates användaridentifierare."
+          },
+          "open_meteo": {
+            "heading": {
+              "text": "Open-Meteo"
+            },
+            "description": {
+              "text": "Open-Meteo tar emot ett platsnamn och språk för geokodning samt koordinater, datumintervall, tidszon och begärda väderfält för globala prognoser utanför den Tysklandsspecifika vägen. Begäranden innehåller inga OpenMates användaridentifierare. Open-Meteo uppger att API-loggar kan innehålla koordinater och raderas efter 90 dagar."
+            }
+          },
+          "bright_sky": {
+            "heading": {
+              "text": "Bright Sky"
+            },
+            "description": {
+              "text": "Bright Sky tar emot koordinater, datumintervall, tidszon, radarradie och begärda väderfält för prognoser i Tyskland och regnradar med offentliga DWD-härledda data. Begäranden innehåller inga OpenMates användaridentifierare. Bright Sky publicerar ingen fristående integritetsinformation, så länken pekar på den officiella tjänstedokumentationen."
+            }
+          }
+        },
         "jobs": {
           "heading": {
             "text": "Tjänster för jobbsökning"
@@ -12729,6 +13452,51 @@
             },
             "description": {
               "text": "JobTech får valda jobbsökord, angiven plats, önskemål om distansarbete, publiceringsperiod och antal resultat för sökning bland svenska annonser."
+            }
+          }
+        },
+        "local_privacy": {
+          "desert_ant_labs": {
+            "heading": {
+              "text": "Lokalt textskydd — Redact från Desert Ant Labs (Nederländerna)"
+            },
+            "description": {
+              "text": "Förbättrad textdetektering använder Redact från Desert Ant Labs och är aktiverad som standard. Textinferensen körs lokalt i din webbläsare. OpenMates hostar den godkända modellen och körtidstillgångarna; webbanvändare behöver inte ladda ned dem från Hugging Face. Att stänga av förbättrad detektering i integritetsinställningarna stoppar användningen av Redact och dess licensbegäranden, medan den kompletta grundläggande textdetektorn fortfarande är tillgänglig.\n\nRedact kräver licens- och aktiveringsbegäranden för SDK direkt från din webbläsare till Desert Ant Labs. Dessa begäranden innehåller ett UUID för webbläsarinstallationen som används för licens-/enhetsräkning, modell- och SDK-versioner, plattform, applikationens värdnamn och en signerad licenstoken. OpenMates styr den lokala lagringen av installationsidentifieraren och använder den enbart som licensmetadata. Leverantören ser också din IP-adress, webbläsarens begärandehuvuden (inklusive Origin) och tidpunkten för begäran. Texten som skannas, detekteringsresultat, platshållarmappningar och ditt OpenMates-konto-ID ingår inte i dessa begäranden.\n\nDesert Ant Labs agerar som oberoende personuppgiftsansvarig för denna licenstelemetri enligt sin licens. Funktionen är inte anonym eller helt offline, och OpenMates lovar ingen särskild lagringstid hos leverantören. Lokal detektering kan missa personuppgifter. Skyddet för skrivna meddelanden gäller inte röstljud, råa transkript, uppladdade filer, referensbilder, kalenderinnehåll eller leverantörsspecifik indata, om inte en funktion uttryckligen anger något annat.\n\nI Apple-appen omvandlar Voz från Desert Ant Labs (baserat på NVIDIA Parakeet, CC BY 4.0) tal till text på din enhet och är aktiverat som standard där; ljud och transkript går aldrig till Desert Ant Labs. Dess modellfiler (cirka 340 MB) laddas ned en gång från Hugging Face, som ser din IP-adress och de begärda filerna; nedladdningen väntar på Wi-Fi om du inte tillåter mobildata. Ungefär en gång i månaden skickar Voz en licenskontroll till Desert Ant Labs med ett hashat installations-ID för enheten, modellens namn och version, SDK-versionen, plattformen och appens bundle-identifierare; den blockerar aldrig transkribering offline. Att slå på molntranskribering i integritetsinställningarna stoppar användningen av Voz."
+            }
+          },
+          "license_link": {
+            "text": "Desert Ant Labs licens (inklusive licenstelemetri)"
+          }
+        },
+        "notifications": {
+          "heading": {
+            "text": "Pushnotiser (bara om du aktiverar dem)"
+          },
+          "description": {
+            "text": "De här tjänsterna används bara när du slår på pushnotiser. Om du aldrig aktiverar dem delas inga av dina data med dem."
+          },
+          "push": {
+            "heading": {
+              "text": "Pushtjänster i din webbläsare eller enhet"
+            },
+            "description": {
+              "text": "Om du aktiverar pushnotiser skickar OpenMates varje notis, med innehållet krypterat för din enhet, via pushtjänsten hos din webbläsare eller enhetstillverkare (till exempel Google, Mozilla, Microsoft eller Apple Push Notification service). Tjänsten ser din enhets pushadress, din IP-adress samt storleken och tidpunkten för varje notis, men inte dess text."
+            }
+          }
+        },
+        "wellbeing": {
+          "heading": {
+            "text": "Stöd för välbefinnande (bara vid en krissituation)"
+          },
+          "description": {
+            "text": "Den här leverantören används bara när vår säkerhetskontroll finner att ett meddelande kan tyda på en kris. Om det aldrig händer delas inga av dina data med den."
+          },
+          "throughline": {
+            "heading": {
+              "text": "Throughline (sökning efter hjälplinjer)"
+            },
+            "description": {
+              "text": "I ett sådant fall kan OpenMates fråga Throughline efter lokala hjälplinjer. Throughline tar emot ditt land (härlett från ditt gränssnittsspråk), språket och ämnet \"kris\", utan ditt meddelande och utan OpenMates-användaridentifierare."
             }
           }
         }
@@ -12891,6 +13659,12 @@
         }
       },
       "groq": {
+        "heading": {
+          "text": "3.12 Groq"
+        },
+        "description": {
+          "text": "Groq kan generera inlärningsfrågor och relaterade ämnen för Wikipedia-panelen när den primära generatorn inte är tillgänglig. Groq tar emot den valda texten från den offentliga artikeln, språket och titeln utan OpenMates användaridentifierare."
+        },
         "privacy_policy_link": {
           "text": "Groqs integritetspolicy"
         }
@@ -12952,6 +13726,12 @@
         },
         "stability_logs": {
           "text": "Stabilitetsloggar: För att diagnostisera tekniska fel samlas anonymiserade webbläsarkonsolloggar (felmeddelanden, komponentstatus, anslutningshändelser) in från autentiserade användare och lagras i upp till 48 timmar. Om ett fel inträffar behålls omgivande kontext i upp till 14 dagar. Inget meddelandeinnehåll, chatttitlar, namn, e-postadresser eller annan personligt identifierbar information inkluderas. En slumpmässig sessionsidentifierare (genererad per webbläsarflik, inte kopplad till ditt konto) används för loggkorrelation. Du kan inaktivera detta när som helst under Inställningar > Integritet > Stabilitetsloggar."
+        },
+        "content_v2": {
+          "text": "Innehåll: chattmeddelanden, prompter, bilagor, påminnelser, röstinspelningar och transkript, kalenderinnehåll samt uppladdade bilder eller videor som behövs för att tillhandahålla tjänsten. Strukturerade chattfält krypteras i allmänhet i webbläsaren före synkronisering. Uppladdningar och inspelningar färdas till vår backend över TLS och krypteras före varaktig objektlagring; de är inte nödvändigtvis krypterade på klientsidan före överföringen. Anonyma chattar med gratisanvändning stannar på användarens enhet till registrering och laddas bara upp om de flyttas över till kontosynkronisering."
+        },
+        "connected_accounts": {
+          "text": "Anslutna konton: Om du ansluter ett externt konto behandlar vi leverantören, beviljade scope, krypterat autentiseringsmaterial och de data som behövs för varje auktoriserad åtgärd. För Google Calendar kan det omfatta kalendernamn, tidszoner, händelsetitlar, beskrivningar, platser, datum, deltagarnas e-postadresser och leverantörens händelse-ID:n."
         }
       },
       "data_retention": {
@@ -12981,6 +13761,12 @@
         },
         "user_data_backups": {
           "text": "**Säkerhetskopior av användardata:** 60 dagar via S3-livscykel; säkerhetskopior innehåller endast chiffertext krypterad med din egen nyckel"
+        },
+        "content_v2": {
+          "text": "Personligt innehåll: Lagras tills du raderar det eller stänger ditt konto, förutom att berörda debiterbara uppladdade eller genererade filer kan raderas efter upprepade aviseringar om obetald lagring. Ett väntande assistentsvar som är förseglat med en klients publika nyckel för återställning offline förblir tillgängligt tills en auktoriserad klient verifierar och bekräftar dess vanliga klientkrypterade lagring, eller tills den relaterade chatten eller kontot raderas. Enbart att ett återförsöks-lease eller AI-arbetscacheminnet löper ut tar inte bort den väntande förseglade kopian. Innehåll som behålls av en annan auktoriserad ägare eller ett annat Team förblir tillgängligt för den ägaren."
+        },
+        "deletion_markers_v1": {
+          "text": "Raderingsmarkörer: För att förhindra att fördröjd synkronisering återställer raderade data behåller OpenMates innehållsfria markörer som innehåller identifierare, ägar- eller Team-referenser och raderingstider. Dessa markörer innehåller inget raderat innehåll och löper för närvarande inte ut automatiskt, så de kan finnas kvar efter att chattinnehåll eller ett konto har raderats. Raderingar som vår server ännu inte har bekräftat när du loggar ut finns kvar på den här enheten, endast för ditt konto: bara de slumpmässiga ID:na för de raderade chattarna, meddelandena och embedsen, sparade under en hash av ditt konto, utan titel, text eller nyckel. De sparas i högst 30 dagar, så att raderingen fortfarande kan skickas när du loggar in på den här enheten igen; innan dess skickas ingenting. De tas bort när du raderar ditt konto eller rensar webbplatsens data."
         },
         "payments_and_invoices_v2": {
           "text": "Payments, invoices and financial audit records: The current storage configuration retains these for up to 10 years. German retention duties depend on the record type: generally eight years for invoices and accounting vouchers, and ten years for accounting books and annual accounts, with the statutory period starting at the end of the relevant calendar year. Legal holds or ongoing tax proceedings can extend required retention."
@@ -13267,6 +14053,40 @@
             "text": "Om du har mycket höga integritetskrav kan du överväga att självhosta OpenMates och använda lokala eller offline AI-modeller i stället för tredjepartsleverantörer. Det ger mer kontroll över infrastruktur, modellval, loggar, backuper och leverantörsexponering. Det kräver teknisk erfarenhet, löpande underhåll, säker serveradministration och tillräcklig hårdvara för användbar lokal AI-inferens. Självhostning gör inte automatiskt allt privat: du måste fortfarande säkra servern, backuper, hemligheter, nätverksåtkomst, loggar och alla externa leverantörer du aktiverar."
           }
         },
+        "third_party_providers_v2": {
+          "question": {
+            "text": "Får tredjepartsleverantörer mitt innehåll?"
+          },
+          "answer": {
+            "text": "Ja. När du väljer en modell eller använder en funktion som drivs av en leverantör kan det innehåll som behövs för begäran skickas till leverantören. Kvalificerade skrivna chattmeddelanden använder platshållarersättning på klientsidan för igenkända personuppgifter och hemligheter. Allt som inte upptäcks kan skickas som det skrevs, och skyddet gäller inte röstinspelningar, råa transkript, uppladdade filer, referensbilder, kalenderinnehåll eller strukturerad skill-indata, om inte en funktion uttryckligen anger något annat. Förbättrad textdetektering använder Redact från Desert Ant Labs lokalt, med begränsade licensmetadata som skickas direkt till leverantören enligt beskrivningen nedan."
+          }
+        },
+        "voice_recordings": {
+          "question": {
+            "text": "Vad händer när jag spelar in ljud?"
+          },
+          "answer": {
+            "text": "Ljudet färdas över TLS genom OpenMates backend som körs hos Hetzner och skickas till Mistral för transkribering. Realtidsljud strömmas; uppladdade inspelningar krypteras av vår uppladdningstjänst före varaktig lagring och dekrypteras bara i serverns minne för transkribering. Det råa transkriptet skickas sedan till Google Gemini, eller Inception Mercury när den korrigeringsvägen är aktiverad, för att rätta uppenbara transkriberingsfel och skapa en titel. Ljud och råa transkript får inte den platshållarersättning som används för kvalificerade skrivna chattmeddelanden. OpenMates lagrar inspelningar och transkript som krypterat kontoinnehåll, men Mistral, Google eller Inception kan behålla API-begärandedata enligt sina egna policyer. I Apple-appen transkriberas dikteringen som standard på din enhet med Voz från Desert Ant Labs; ljud och transkript skickas inte för transkribering eller korrigering och inga krediter debiteras. Serverflödet ovan används tills talmodellen har laddats ned, för språk som den inte täcker, eller när du slår på molntranskribering i integritetsinställningarna."
+          }
+        },
+        "voice_calls": {
+          "question": {
+            "text": "Vad händer under ett röstsamtal?"
+          },
+          "answer": {
+            "text": "Under ett röstsamtal skickas mikrofonljud via TLS genom OpenMates till Mistral Voxtral för transkribering i realtid. Rått mikrofonljud får ingen ersättning av personuppgifter med platshållare. Färdiga användartranskript och inskickad text går in i OpenMates vanliga krypterade chattflöde, inklusive tillämpligt integritetsskydd för text, automatisk AI-routning, färdigheter och behörigheter. När snabb röst är aktiverad kan Inception Mercury eller dess reserv Anthropic Claude Haiku ta emot ett preliminärt transkript och instruktioner för att skriva en kort inledning. Ett utkast som bygger på ord som ändras kasseras. Talleverantören som läser upp svaren, AssemblyAI eller ElevenLabs v4 Turbo (en väljs, den andra är reserv), tar emot uppläsbar svarstext från assistenten och utvalda röstinställningar för att skapa talade svar; den tar inte emot mikrofonljud på den här vägen. Användarmeddelanden och rika assistentmeddelanden krypteras före varaktig synkronisering eller lagring. Skapat samtalsljud strömmas tillfälligt och sparas inte som en OpenMates-ljudtillgång; röstsamtal sparar ingen mikrofoninspelning. OpenMates sparar inte samtalsljud eller transkript varaktigt i klartext. Mistral, AssemblyAI, ElevenLabs, Inception och de AI-leverantörer som väljs genom den vanliga routningen kan behålla API-förfrågningsdata enligt sina egna policyer. I Apple-appen transkriberas din sida av samtalet som standard på din enhet med Voz från Desert Ant Labs; mikrofonljud skickas inte till OpenMates eller Mistral, bara den resulterande texten går in i samtalet och inga transkriberingskrediter debiteras. Servervägen används tills talmodellen har laddats ned, för språk som den inte täcker, eller när du slår på transkribering i molnet i integritetsinställningarna. Medan du talar skickas orden du har sagt hittills (och meningen före, när en rättelse bedöms) som råtext, utan ersättning med platshållare, till TypeSafe Jev för att avgöra om du är klar, vill att assistenten ska vänta eller ber den upprepa; samma text kan också skickas parallellt via OpenRouter, som vidarebefordrar den till TypeSafe Jev. När direkta svar i samtal är aktiverade för ett konto får den valda samtalsmodellen (som standard OpenAI GPT-6 Luna, eller Anthropic Claude Haiku) preliminära och slutliga transkriptioner av det som sägs, chattens historik och instruktioner, för att själv svara på enkla frågor eller säga i en kort mening att en begäran startas. Svar som förberetts utifrån ord som ändras kasseras. Ord som liknar adresser, telefon- eller kontonummer skickas inte i förväg på det här sättet; i övrigt skickas en preliminär transkription på webben innan ersättningen med platshållare har körts på enheten."
+          }
+        },
+        "storage_protection_v2": {
+          "answer": {
+            "text": "Sparade chattar, artefakthistorik, inställningar och minnen lagras som chiffertext. PostgreSQL håller deras poster; dessa poster är krypterade för auktoriserade klienter. Uppladdade filer och inspelningar lagras separat som krypterade objekt i S3. Ett separat, kortlivat AI-kontextcacheminne krypteras med Vault-nycklar på serversidan och kan läsas av OpenMates servrar medan de behandlar din begäran. Ett väntande assistentsvar som är förseglat med en klients publika nyckel för återställning offline förblir tillgängligt tills en auktoriserad klient verifierar och bekräftar dess vanliga klientkrypterade lagring, eller tills den relaterade chatten eller kontot raderas. Stora förseglade svar kan lagras i regional S3-objektlagring. Enbart att ett återförsöks-lease eller AI-arbetscacheminnet löper ut tar inte bort den väntande förseglade kopian. Servern kan inte återskapa saknat läsbart AI-kontext från klientkrypterad historik utan en auktoriserad klient."
+          }
+        },
+        "deletion_v2": {
+          "answer": {
+            "text": "När du raderar en chatt eller ditt konto tar OpenMates bort poster under den raderingens behörighet och schemalägger borttagning av ej delade S3-objekt i de konfigurerade regionerna. Krypterade regionala kopior kan finnas kvar medan verifierad fysisk radering slutförs. Förstörelse av kontonyckeln gör också återstående innehåll som är krypterat med den kontonyckeln oläsligt. Innehåll som behålls av en annan auktoriserad ägare eller ett annat Team raderas inte av en enskild medlems kontoradering. Fakturor, betalningsposter, granskningsloggar och data som lagras av leverantörer kan finnas kvar under de perioder som beskrivs nedan. Innehållsfria raderingsmarkörer kan också finnas kvar enligt beskrivningen i avsnittet om lagring."
+          }
+        },
         "deletion_v3": {
           "answer": {
             "text": "Deletion of a chat or account removes its current records under that deletion’s authority and schedules removal of unshared regional S3 objects. Encrypted regional copies can remain while verified physical deletion completes. Earlier database revision and activity records can still retain account-profile details or encrypted chat and artifact snapshots after the current records are deleted. Those historical records are separate from content-free deletion markers and currently have no automatic expiry. Account-key destruction makes only content protected solely by that key unreadable. Content retained by another authorized owner or Team, financial records, and provider-held data can also remain as described below."
@@ -13447,6 +14267,22 @@
           "description": {
             "text": "OpenMates är open source. Varje löfte ovan stöds av kod du kan läsa, tester du kan köra och arkitekturdokument du kan granska i vårt offentliga arkiv. Vårt register över integritetslöften länkar varje påstående till de exakta filerna som upprätthåller det."
           }
+        },
+        "client_side_chat_encryption_v2": {
+          "heading": {
+            "text": "Strukturerad chattdata krypteras före synkronisering"
+          },
+          "description": {
+            "text": "Strukturerad chattdata, inställningar och minnen krypteras i din webbläsare med AES-256-GCM före synkronisering, och servern lagrar chiffertext på disk, i cacheminnen och i säkerhetskopior. Uppladdade filer och inspelningar färdas i stället till vår backend över TLS och krypteras av uppladdningstjänsten före varaktig lagring. Detta är inte totalsträckskryptering; uppgifter på serversidan dekrypterar relevant innehåll tillfälligt i minnet när det behövs för att tillhandahålla en begärd funktion."
+          }
+        },
+        "pii_placeholder_substitution_v2": {
+          "heading": {
+            "text": "Igenkända personuppgifter ersätts i kvalificerade skrivna chattar"
+          },
+          "description": {
+            "text": "Innan ett kvalificerat skrivet chattmeddelande skickas till en AI-leverantör upptäcker din webbläsare stödda kategorier av personuppgifter och hemligheter och ersätter igenkända värden med platshållare. Ersättningskartan krypteras med din chattnyckel. Detekteringen kan missa data, och detta skydd gäller inte röstljud, råa transkript, uppladdade filer, referensbilder, innehåll från anslutna konton eller strukturerad skill-indata, om inte en funktion uttryckligen anger något annat."
+          }
         }
       },
       "limitations_of_erasure": {
@@ -13505,6 +14341,14 @@
             "text": "Krypterade säkerhetskopior av dina egna dataexporter sparas i S3 i 60 dagar via en livscykelregel, så att du kan återställa en export om din enhet försvinner. Eftersom vi förstörde din krypteringsnyckel när du raderade ditt konto kan vi inte heller dekryptera dessa säkerhetskopior – de är i praktiken obrukbar chiffertext tills de löper ut."
           }
         },
+        "third_party_ai_logs_v2": {
+          "heading": {
+            "text": "Loggar som lagras av tredjeparts AI-leverantörer"
+          },
+          "description": {
+            "text": "AI-leverantörer lagrar begärandeloggar enligt sina egna policyer, oberoende av OpenMates, och vi kan inte radera data från deras system. Lagringstiden är leverantörsspecifik; till exempel anger Mistral 30 rullande dagar för vanlig API-indata och -utdata om inte zero-data retention är aktivt, medan Googles nuvarande dokumentation om missbruksövervakning för Gemini anger 55 dagar för loggade prompter, kontext och utdata. Kvalificerade skrivna chattar använder platshållarersättning på klientsidan, vilket minskar exponeringen men kan missa data och inte gäller röstljud, råa transkript, uppladdade filer eller referensfiler, innehåll från anslutna konton eller strukturerad skill-indata, om inte en funktion uttryckligen anger något annat."
+          }
+        },
         "intro_v2": {
           "text": "When you delete your account, we destroy its account-controlled encryption keys and remove records under that deletion's authority. Shared content retained by another authorized owner or Team can remain. Some records held under separate legal authority or outside our immediate control may also remain:"
         },
@@ -13548,6 +14392,9 @@
         "status_limited_use": {
           "text": "Anonymiserade derivat kan användas"
         }
+      },
+      "provider_link_label_v2": {
+        "text": "Leverantörens integritets- eller juridiska information"
       }
     },
     "terms": {
@@ -14190,10 +15037,10 @@
         "text": "OpenMates"
       },
       "description": {
-        "text": "AI-lagkamrater för vardagliga uppgifter och lärande. Planera resor, diskutera nyheter, bygg projekt - och mer. Med användarintressen och integritet framför allt annat."
+        "text": "AI som visar dig sitt arbete. För vardag, lärande och arbete. Integritet först."
       },
       "keywords": {
-        "text": "AI,artificiell intelligens,lagkamrater,digital,virtuell assistent,automatisering,produktivitet,integritet,säkerhet"
+        "text": "AI,artificiell intelligens,digital,virtuell assistent,automatisering,produktivitet,integritet,säkerhet"
       },
       "author": {
         "text": "OpenMates Team"
@@ -14252,7 +15099,7 @@
     },
     "for_all_of_us": {
       "title": {
-        "text": "OpenMates | Digitala lagkamrater för oss alla"
+        "text": "OpenMates | AI som visar dig sitt arbete"
       }
     },
     "for_developers": {
@@ -15851,6 +16698,9 @@
             "text": "Default prompt and processing times for IdeaBucket buckets."
           }
         }
+      },
+      "nothing_remembered_yet": {
+        "text": "Inget ihågkommet än"
       }
     },
     "app_store": {
@@ -18181,6 +19031,9 @@
       "untitled_chat": {
         "text": "Chatt utan titel"
       },
+      "stop_sharing_failed": {
+        "text": "Det gick inte att sluta dela. Länken kan fortfarande fungera. Försök igen."
+      },
       "unshare": {
         "text": "Sluta dela"
       },
@@ -19103,9 +19956,6 @@
       },
       "companies_and_organisations": {
         "text": "Företag och organisationer"
-      },
-      "api_keys_and_secrets": {
-        "text": "API-nycklar och andra hemligheter"
       },
       "never_flagged": {
         "text": "Markeras aldrig"
@@ -21391,7 +22241,7 @@
       "text": "Testa gratis"
     },
     "version_title": {
-      "text": "v0.36"
+      "text": "v0.37"
     },
     "domain_not_allowed": {
       "text": "E-postdomän är inte tillåten."
@@ -22167,6 +23017,55 @@
       "text": "Lagkamrater"
     }
   },
+  "timeline_cards": {
+    "more_rows": {
+      "text": "+ {count} {count, plural, one {rad} other {rader}}"
+    },
+    "more_steps": {
+      "text": "+ {count} {count, plural, one {steg} other {steg}}"
+    }
+  },
+  "timeline_first_screen": {
+    "title": {
+      "text": "Fråga mig vad som helst"
+    },
+    "line": {
+      "text": "Tryck på knappen och prata, eller skriv."
+    },
+    "line_visitor": {
+      "text": "Skriv din fråga, eller tryck på en här nedanför."
+    },
+    "question_moon": {
+      "text": "Hur stor är månen?"
+    },
+    "question_cook": {
+      "text": "Vad kan jag laga ikväll?"
+    },
+    "ask": {
+      "text": "Fråga:"
+    },
+    "question_train": {
+      "text": "Tåg till Hamburg i morgon?"
+    },
+    "question_present": {
+      "text": "En present till min pappa?"
+    },
+    "question_umbrella": {
+      "text": "Behöver jag ett paraply?"
+    },
+    "terms": {
+      "text": "Genom att fråga godkänner du [villkoren]"
+    },
+    "privacy": {
+      "text": "och [integritetspolicyn]."
+    },
+    "look_around": {
+      "text": "Titta runt först"
+    },
+    "welcome": {
+      "text": "Välkommen till OpenMates"
+    }
+  },
   "video": {
     "playback_progress": {
       "text": "Videouppspelningsförlopp"
@@ -22185,14 +23084,17 @@
     }
   },
   "voicecall": {
+    "provider": {
+      "text": "Mistral-transkribering · AssemblyAI- eller ElevenLabs-röst · vanlig AI-routning"
+    },
     "privacy_description": {
-      "text": "Mistral transkriberar mikrofonljudet; ElevenLabs v4 Turbo skapar assistentens röst från svarstext och röstinställningar. Samtalet använder OpenMates vanliga AI-routning och färdigheter. Leverantörer kan spara förfrågningsdata enligt sina egna policyer."
+      "text": "Mistral transkriberar mikrofonljudet; AssemblyAI eller ElevenLabs v4 Turbo skapar assistentens röst från svarstext och röstinställningar. Med snabb röst aktiverad kan Inception (eller Anthropic som reserv) ta emot ett preliminärt transkript av dina ord för att skriva en kort inledning. Samtalet använder OpenMates vanliga AI-routning och färdigheter. Leverantörer kan spara förfrågningsdata enligt sina egna policyer."
     },
     "privacy_terms": {
       "text": "OpenMates integritetspolicy"
     },
     "privacy_description_on_device": {
-      "text": "Den här enheten transkriberar ditt mikrofonljud; bara texten går till OpenMates (Mistral bara om du slår på transkribering i molnet). ElevenLabs v4 Turbo skapar assistentens röst från svarstext och röstinställningar. Samtalet använder OpenMates vanliga AI-routning och färdigheter. Leverantörer kan spara förfrågningsdata enligt sina policyer."
+      "text": "Den här enheten transkriberar ditt mikrofonljud; bara texten går till OpenMates (Mistral bara om du slår på transkribering i molnet). AssemblyAI eller ElevenLabs v4 Turbo skapar assistentens röst från svarstext och röstinställningar. Med snabb röst aktiverad kan Inception (eller Anthropic som reserv) ta emot ett preliminärt transkript av dina ord för att skriva en kort inledning. Samtalet använder OpenMates vanliga AI-routning och färdigheter. Leverantörer kan spara förfrågningsdata enligt sina policyer."
     }
   },
   "waiting_list": {

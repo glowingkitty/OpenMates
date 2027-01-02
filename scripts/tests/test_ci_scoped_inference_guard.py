@@ -34,6 +34,26 @@ def test_current_protected_dev_commit_is_eligible_without_candidate_registration
 
 
 # contract-test: supporting surface=cli assertions=daily-ai-tests.real.semantic-signal
+def test_source_already_on_dev_is_eligible_without_list_entry():
+    source, head = "a" * 40, "b" * 40
+    calls = []
+
+    def on_dev(candidate, workflow):
+        calls.append((candidate, workflow))
+        return "ahead", candidate
+
+    guard.authorize(source, "[]", "refs/heads/dev", head, ancestry=on_dev)
+    assert calls == [(source, head)]
+    for status, base in [("diverged", "c" * 40), ("behind", head), ("ahead", "c" * 40), ("", "")]:
+        with pytest.raises(ValueError):
+            guard.authorize(source, "[]", "refs/heads/dev", head, ancestry=lambda *_: (status, base))
+    with pytest.raises(ValueError):
+        guard.authorize(source, "[]", "refs/heads/feature", head, ancestry=on_dev)
+    with pytest.raises(ValueError):
+        guard.compare_status("owner/repo", source, head, "")
+
+
+# contract-test: supporting surface=cli assertions=daily-ai-tests.real.semantic-signal
 def test_tooling_reads_only_committed_bytes_and_excludes_python_shadows(tmp_path):
     repo = tmp_path / "repo"
     scripts = repo / "scripts"

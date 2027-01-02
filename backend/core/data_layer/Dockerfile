@@ -11,6 +11,10 @@ RUN apt-get update \
 COPY --from=build /data-layer/target/release/openmates-data-layer /usr/local/bin/
 COPY --from=build /data-layer/target/release/openmates-schema /usr/local/bin/
 COPY migrations /usr/local/share/openmates/migrations/
+# Fixed path the CLI reads to apply migrations on a server without source.
+COPY migrations /migrations/
+# Committed baseline (catalog.json + postgres-schema.sql) read by `openmates-schema migrate`.
+COPY schema /schema/
 USER 65532:65532
 ENV OPENMATES_DATA_BIND=0.0.0.0:8073
 EXPOSE 8073

@@ -13,20 +13,7 @@
 name: "Pytest: Unit Tests"
 
 on:
-  push:
-    branches: [dev]
-    paths:
-      - "backend/**"
-      - "packages/openmates-python/**"
-      - ".github/workflows/pytest-unit.yml"
-      - "scripts/ci_pytest_isolated.py"
-  pull_request:
-    branches: [dev]
-    paths:
-      - "backend/**"
-      - "packages/openmates-python/**"
-      - ".github/workflows/pytest-unit.yml"
-      - "scripts/ci_pytest_isolated.py"
+  # Owner rule, 23 Dec 2026: Linux tests run on E2B (ci_coordinator / ci_dispatch --daily); no push or PR runs here.
   workflow_dispatch:
     inputs:
       checkout_ref:

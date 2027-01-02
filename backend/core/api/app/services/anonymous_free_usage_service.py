@@ -16,9 +16,11 @@ import secrets
 from contextlib import suppress
 from dataclasses import dataclass
 from datetime import date, datetime, timezone, timedelta
+from functools import lru_cache
 from typing import Any, Callable, Optional
 from uuid import uuid4
 
+from backend.core.api.app.services.data_layer_client import LoopBoundClient, create_client
 from backend.shared.python_utils.monitor_traffic import is_monitor_request_id
 
 
@@ -37,6 +39,12 @@ ANONYMOUS_BUDGET_LOCK_WAIT_SECONDS = 5.0
 ANONYMOUS_USAGE_TRANSACTION_PATH = "anonymous-usage-transaction"
 ANONYMOUS_RATE_LIMIT_WINDOW_SECONDS = 60
 ANONYMOUS_RATE_LIMIT_TTL_SECONDS = 90
+
+
+@lru_cache(maxsize=1)
+def _rust_usage_client() -> LoopBoundClient | None:
+    """The Rust anonymous usage workload, or None while Directus keeps the transaction."""
+    return create_client("OPENMATES_ANONYMOUS_USAGE_BACKEND", "OPENMATES_DATA_ANONYMOUS_USAGE_TOKEN")
 
 
 class AnonymousUsageTransactionError(RuntimeError):
@@ -67,6 +75,12 @@ class AnonymousBudgetStatus:
     updated_at: Optional[str]
 
 MONITOR_REQUEST_BUDGET_CREDITS = 1000
+# Credits one ordinary signed-out text turn needs before dispatch. The public
+# status uses it so the composer shows the sign-up hint instead of Send once the
+# shared allowance can no longer fund a real turn. 10 was below the cost of a
+# single turn (a short guest chat quotes 34-47 credits on the fallback model in
+# Dec 2026), so visitors could type, send and only then be refused (TASK-2070).
+ANONYMOUS_PUBLIC_STATUS_ESTIMATE_CREDITS = 50
 
 
 @dataclass(frozen=True)
@@ -141,7 +155,7 @@ class AnonymousFreeUsageService:
         *,
         anonymous_id: str | None = None,
         ip_address: str | None = None,
-        estimated_credits: int = 10,
+        estimated_credits: int = ANONYMOUS_PUBLIC_STATUS_ESTIMATE_CREDITS,
     ) -> dict[str, Any]:
         if self.require_distributed_lock:
             status = self._status_from_row(await self._execute_transaction("get_status", {}))
@@ -172,6 +186,10 @@ class AnonymousFreeUsageService:
     ) -> dict[str, Any]:
         active = status.active
         reason = status.reason
+        if status.per_identity_daily_cap_credits > 0:
+            # A configured per-visitor cap below the typical turn cost must not
+            # hide Send for everyone; the admission path still decides per turn.
+            estimated_credits = min(estimated_credits, status.per_identity_daily_cap_credits)
         daily_remaining_percent: int | None = None
         identity_remaining: int | None = None
         if ip_address:
@@ -1036,15 +1054,21 @@ class AnonymousFreeUsageService:
         )
 
     async def _execute_transaction(self, operation: str, data: dict[str, Any]) -> dict[str, Any]:
-        internal_token = os.getenv("INTERNAL_API_SHARED_TOKEN")
-        if not internal_token:
-            raise RuntimeError("INTERNAL_API_SHARED_TOKEN is required for anonymous usage transactions")
-        response = await self.directus._make_api_request(
-            "POST",
-            f"{self.directus.base_url.rstrip('/')}/{ANONYMOUS_USAGE_TRANSACTION_PATH}",
-            headers={"X-Internal-Service-Token": internal_token},
-            json={"operation": operation, "data": {"protocol_version": 1, **data}},
-        )
+        rust_client = _rust_usage_client()
+        if rust_client is not None:
+            response = await rust_client.post(
+                f"/internal/v1/anonymous-usage/{operation}", json={"protocol_version": 1, **data},
+            )
+        else:
+            internal_token = os.getenv("INTERNAL_API_SHARED_TOKEN")
+            if not internal_token:
+                raise RuntimeError("INTERNAL_API_SHARED_TOKEN is required for anonymous usage transactions")
+            response = await self.directus._make_api_request(
+                "POST",
+                f"{self.directus.base_url.rstrip('/')}/{ANONYMOUS_USAGE_TRANSACTION_PATH}",
+                headers={"X-Internal-Service-Token": internal_token},
+                json={"operation": operation, "data": {"protocol_version": 1, **data}},
+            )
         if response is None:
             raise RuntimeError("Anonymous usage transaction returned no response")
         try:

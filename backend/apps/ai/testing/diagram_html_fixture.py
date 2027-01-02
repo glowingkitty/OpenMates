@@ -36,6 +36,11 @@ PROSE_PROMPT = (
     "Answer in prose only, without a visual. DIAGRAM_HTML_E2E:architecture_prose"
 )
 PROSE_RESPONSE = "The planner defines scope, the researcher reports findings, and the implementation worker owns a bounded task."
+# Reported like a provider does, so that this one turn is charged like a real one.
+_PROSE_USAGE = {
+    "kind": "pydantic", "module": "backend.apps.ai.llm_providers.openai_shared", "class": "OpenAIUsageMetadata",
+    "value": {"input_tokens": 240, "output_tokens": 28, "total_tokens": 268, "usage_source": "provider_reported"},
+}
 SOURCE_PROMPT = (
     "Give me Mermaid source code for a planner-to-worker architecture flow. "
     "DIAGRAM_HTML_E2E:explicit_mermaid_source"
@@ -284,7 +289,7 @@ def llm_fixture(category: str, kwargs: dict[str, Any]) -> dict[str, Any] | None:
             raise AssertionError("Discussion replay did not receive complete native visualization guidance")
         if PROSE_PROMPT in latest_user_text:
             return {"response": {"type": "mixed_stream", "body": "", "chunk_format_version": 1,
-                                  "chunks": [{"kind": "text", "value": PROSE_RESPONSE}]}}
+                                  "chunks": [{"kind": "text", "value": PROSE_RESPONSE}, _PROSE_USAGE]}}
         if SOURCE_PROMPT in latest_user_text:
             return {"response": {"type": "mixed_stream", "body": "", "chunk_format_version": 1,
                                   "chunks": [{"kind": "text", "value": SOURCE_RESPONSE}]}}

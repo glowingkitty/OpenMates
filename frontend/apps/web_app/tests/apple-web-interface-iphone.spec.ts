@@ -9,6 +9,7 @@
  * reply, an image embed opened full screen, the chat list, and reopening a chat.
  */
 import type { Page, TestInfo } from '@playwright/test';
+import { expectIconsAndFontsLoaded } from './helpers/screen-ready';
 
 const { expect, test } = require('./helpers/cookie-audit');
 const {
@@ -101,6 +102,7 @@ async function expectRootStaysPut(page: any, testInfo: any, label: string): Prom
 }
 
 async function attachScreen(page: any, testInfo: any, name: string): Promise<void> {
+	await expectIconsAndFontsLoaded(page);
 	await testInfo.attach(name, { body: await page.screenshot(), contentType: 'image/png' });
 }
 

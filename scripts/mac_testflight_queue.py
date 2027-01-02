@@ -67,6 +67,7 @@ def _deployed_scripts() -> Path:
 
 
 SCRIPTS = _deployed_scripts()
+DEVHOST = os.environ.get("DEVHOST_BINARY", "/home/superdev/.local/bin/devhost")
 WORKER_ENV = "MAC_TESTFLIGHT_QUEUE_WORKER"
 TEST_VERBS = {"test-ios", "test-macos", "test-watch", "verify-ios-startup", "verify-macos-startup",
               "verify-watch-startup", "simctl", "build-ios", "build-watch", "build-macos", "doctor"}
@@ -234,10 +235,30 @@ def register_waiter(chat: str, key: str, request_id: str, app: str, commit: str)
                        check=False, capture_output=True)
 
 
+REFUSED_BY_APP_START = 78  # run_entry: the real app start check refused the commit; nothing was built
+
+
+def require_real_app_start(app: str, commit: str) -> None:
+    """Owner rule (22 Dec): no TestFlight build without the real app started in the simulator on that commit.
+
+    The orchestration service decides (``devhost done apple``); this queue only asks and refuses on its no.
+    """
+    if app != "openmates":
+        return
+    try:
+        answer = subprocess.run([DEVHOST, "done", "apple", "--commit", commit, "--for", "testflight",
+                                 "--repo", str(SCRIPTS.parent)], capture_output=True, text=True, timeout=60, check=False)
+    except (OSError, subprocess.TimeoutExpired) as error:
+        raise QueueError(f"the real app start check could not run ({error}); nothing was queued") from error
+    if answer.returncode != 0:
+        raise QueueError((answer.stdout or answer.stderr).strip() or "the real app start check refused this commit")
+
+
 def enqueue(app: str, commit: str, branch: str, chat: str, whats_new: str = "",
             *, external_capable: bool = False) -> dict:
     if not re.fullmatch(r"[0-9a-fA-F]{7,40}", commit):
         raise QueueError("commit must be a hex sha")
+    require_real_app_start(app, commit)
     entry = {"id": uuid.uuid4().hex[:8], "app": app, "commit": commit, "branch": branch, "chat": chat,
              "status": "waiting", "enqueued_at": time.time(), "external_capable": external_capable}
     entry["key"] = f"mac-testflight-{entry['id']}"
@@ -470,7 +491,8 @@ def _alert_once(kind: str, text: str, alert) -> bool:
 def _guard_needs_handoff(guard: dict, entries: list[dict], now: float) -> bool:
     """True when the Mac guard left build data on the internal disk for a reason other than an
     active build, and no maintenance is queued, running or finished within the handoff interval."""
-    stuck = [path for path, why in (guard.get("skipped") or {}).items() if SETTLING not in str(why)]
+    # "all": the guard skipped its whole pass because a build was active.
+    stuck = [path for path, why in (guard.get("skipped") or {}).items() if path != "all" and SETTLING not in str(why)]
     if not stuck and not guard.get("errors"):
         return False
     return not any(e["app"] == MAINTENANCE_APP and (
@@ -539,14 +561,21 @@ def enqueue_device(commit: str, chat: str, action: str, device: str, selector: s
     return entry
 
 
+def waiting_priority(entry: dict) -> int:
+    """Keep disk maintenance first, then external TestFlight before routine work."""
+    if entry["app"] == MAINTENANCE_APP:
+        return 0
+    return 1 if entry.get("external_capable") else 2
+
+
 def position(entries: list[dict], request_id: str) -> int:
-    live = [e for e in entries if e["status"] in ("running", "waiting")]
-    return next((i + 1 for i, e in enumerate(live) if e["id"] == request_id), 0)
+    running = [entry for entry in entries if entry["status"] == "running"]
+    waiting = sorted((entry for entry in entries if entry["status"] == "waiting"), key=waiting_priority)
+    return next((index + 1 for index, entry in enumerate(running + waiting) if entry["id"] == request_id), 0)
 
 
 def pick_next(notify: Notify = notify_chat) -> dict | None:
-    """Dedupe: of the waiting requests, the app of the oldest waiter builds its newest commit;
-    older requests of that app are superseded. Returns the entry marked running, else None."""
+    """Pick the oldest request in the highest priority and deduplicate matching uploads."""
     with _locked("queue.lock"):
         entries = _load()
         if any(e["status"] == "running" for e in entries):
@@ -554,8 +583,7 @@ def pick_next(notify: Notify = notify_chat) -> dict | None:
         waiting = [e for e in entries if e["status"] == "waiting"]
         if not waiting:
             return None
-        # Disk maintenance goes first: the builds waiting behind it need its space.
-        waiting.sort(key=lambda e: e["app"] != MAINTENANCE_APP)
+        waiting.sort(key=waiting_priority)
         oldest = waiting[0]
         app = oldest["app"]
         same = waiting[:1] if app in (PHYSICAL_APP, MAINTENANCE_APP) else [
@@ -619,6 +647,14 @@ def run_entry(entry: dict, runner: Callable[..., int] | None = None) -> int:
     identity = entry["chat"] or (MAINTENANCE_IDENTITY if entry["app"] == MAINTENANCE_APP else "")
     env.update({WORKER_ENV: "1", "CLAUDE_SESSION_ID": identity, "CLAUDE_CODE_SESSION_ID": identity})
     log = state_dir() / f"{entry['id']}.log"
+    if entry["app"] == "openmates":
+        # Asked again here: an entry queued before the rule, or written into the queue file, builds nothing either.
+        try:
+            require_real_app_start(entry["app"], entry["commit"])
+        except QueueError as refusal:
+            with os.fdopen(os.open(log, os.O_CREAT | os.O_APPEND | os.O_WRONLY, 0o600), "a", encoding="utf-8") as out:
+                out.write(f"not built: {refusal}\n")
+            return REFUSED_BY_APP_START
     operation = {
         "openmates": "release", PHYSICAL_APP: "device", MAINTENANCE_APP: "maintenance",
     }.get(entry["app"])

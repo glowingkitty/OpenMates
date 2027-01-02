@@ -66,7 +66,25 @@ for (const profile of profiles) {
 			await inject(page, { type: 'error', title: 'Failed to save changes', message: 'Please try again.' });
 			await expect.poll(async () => (await cues(page)).at(-1)).toEqual({ cue: 'error', outcome: 'played' });
 
+			// The first sound belongs to an error: the one-time notice must not cover it.
 			const notice = page.getByTestId('notification').filter({ hasText: 'Sounds are on' });
+			await expect(page.getByTestId('notification').filter({ hasText: 'Failed to save changes' })).toBeVisible();
+			await expect(notice).toHaveCount(0);
+
+			// A second event right after the sound is dropped, not queued.
+			await inject(page, { type: 'chat_message', title: 'New message', message: 'Hello there', chatId: 'preview-chat', chatTitle: 'Preview' });
+			await expect.poll(async () => (await cues(page)).at(-1)).toEqual({ cue: 'notification', outcome: 'quiet_window' });
+			// playwright-determinism: allow, a dropped sound must stay silent; only passing time shows it.
+			await page.waitForTimeout(1500);
+			expect((await cues(page)).filter((entry) => entry.outcome === 'played')).toHaveLength(1);
+			await page.getByTestId('chat-notification').getByTestId('notification-dismiss').click();
+			await expect(page.getByTestId('chat-notification')).toHaveCount(0);
+
+			// The next event that sounds shows the notice.
+			// playwright-determinism: allow, the quiet window itself has to pass.
+			await page.waitForTimeout(3500);
+			await inject(page, { type: 'chat_message', title: 'New message', message: 'Are you there?', chatId: 'preview-chat', chatTitle: 'Preview' });
+			await expect.poll(async () => (await cues(page)).at(-1)).toEqual({ cue: 'notification', outcome: 'played' });
 			await expect(notice).toBeVisible();
 			const turnOff = notice.getByTestId('notification-action');
 			await expect(turnOff).toHaveText('Turn off sounds');
@@ -78,16 +96,6 @@ for (const profile of profiles) {
 				body: await page.screenshot(),
 				contentType: 'image/png'
 			});
-
-			// A second event right after the sound is dropped, not queued.
-			await inject(page, { type: 'chat_message', title: 'New message', message: 'Hello there', chatId: 'preview-chat', chatTitle: 'Preview' });
-			await expect.poll(async () => (await cues(page)).at(-1)).toEqual({ cue: 'notification', outcome: 'quiet_window' });
-			await page.waitForTimeout(1500);
-			expect((await cues(page)).filter((entry) => entry.outcome === 'played')).toHaveLength(1);
-
-			// The newer chat card sits in front of the notice; dismiss it to reach the notice again.
-			await page.getByTestId('chat-notification').getByTestId('notification-dismiss').click();
-			await expect(page.getByTestId('chat-notification')).toHaveCount(0);
 			await turnOff.click();
 			await expect(notice).toBeHidden();
 			expect(await page.evaluate(() => localStorage.getItem('openmates_silent_mode'))).toBe('true');
@@ -102,8 +110,8 @@ for (const profile of profiles) {
 				() => sessionStorage.getItem('openmates_e2e_notification_stack_ready') === 'true'
 			);
 			await page.mouse.click(5, 5);
-			await inject(page, { type: 'error', title: 'Failed again', message: 'Please retry.' });
-			await expect.poll(async () => (await cues(page)).at(-1)).toEqual({ cue: 'error', outcome: 'played' });
+			await inject(page, { type: 'chat_message', title: 'New message', message: 'Hello again', chatId: 'preview-chat', chatTitle: 'Preview' });
+			await expect.poll(async () => (await cues(page)).at(-1)).toEqual({ cue: 'notification', outcome: 'played' });
 			await expect(page.getByTestId('notification').filter({ hasText: 'Sounds are on' })).toHaveCount(0);
 		});
 

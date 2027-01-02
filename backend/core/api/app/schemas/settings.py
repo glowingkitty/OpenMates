@@ -176,6 +176,10 @@ class AiModelDefaultsRequest(BaseModel):
         default=None,
         description="Default model for most-demanding requests. Null = auto-select. Format: 'provider/model_id'."
     )
+    default_ai_model_voice_call: Optional[str] = Field(
+        default=None,
+        description="Preferred model for voice calls. Null = automatic. Omit to leave unchanged. Only ids in the call model list are accepted."
+    )
     follow_up_suggestions_enabled: Optional[bool] = Field(
         default=None,
         description="Whether AI chat follow-up suggestion chips and proactive next-step prompts are enabled. Omit to leave unchanged."

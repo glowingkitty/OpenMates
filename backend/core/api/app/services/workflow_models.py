@@ -973,6 +973,11 @@ def _validate_builder_execution_inputs(
         elif node.type == WorkflowNodeType.FOR_EACH:
             value_schema(node.config["items"], f"{label}.items")
         elif node.type == WorkflowNodeType.SEND_CHAT_MESSAGE:
+            destination_mode = node.config.get("chat_destination")
+            if destination_mode not in (None, CHAT_DESTINATION_WORKFLOW_CHAT):
+                raise WorkflowValidationError(f"{label}: unknown chat destination")
+            if destination_mode and node.config.get("chat_id"):
+                raise WorkflowValidationError(f"{label}: choose either an existing chat or the workflow chat")
             if not node.config.get("chat_id") and not str(node.config.get("title") or "").strip():
                 raise WorkflowValidationError(f"{label}: enter a title for the new chat")
             for field in ("title", "chat_id"):
@@ -1101,6 +1106,19 @@ def _template_node_config(node: WorkflowNode) -> dict[str, Any]:
     if node.type == WorkflowNodeType.WAIT:
         return {key: config[key] for key in ("seconds", "until") if key in config}
     return {}
+
+
+CHAT_DESTINATION_WORKFLOW_CHAT = "workflow_chat"
+
+
+def workflow_chat_id(workflow_id: str, node_id: str) -> str:
+    """Stable chat id of a workflow's own chat: created by the first delivery, reused by every later run."""
+    import uuid
+    return str(uuid.uuid5(uuid.NAMESPACE_URL, f"openmates:workflow:{workflow_id}:{node_id}:workflow-chat"))
+
+
+def uses_workflow_chat(config: dict[str, Any]) -> bool:
+    return config.get("chat_destination") == CHAT_DESTINATION_WORKFLOW_CHAT and not config.get("chat_id")
 
 
 def _template_variables_schema(variables: dict[str, Any]) -> dict[str, Any]:
@@ -1233,9 +1251,14 @@ def _validate_node_config(node: WorkflowNode) -> None:
                 raise WorkflowValidationError("Decision nodes require a structured predicate")
             _validate_predicate(predicate)
     elif node.type == WorkflowNodeType.SEND_CHAT_MESSAGE:
-        for field in ("title", "message", "chat_id"):
+        for field in ("title", "message", "chat_id", "chat_destination"):
             if field in node.config and not isinstance(node.config[field], str):
                 raise WorkflowValidationError(f"Send message {field} must be text")
+        destination_mode = node.config.get("chat_destination")
+        if destination_mode not in (None, CHAT_DESTINATION_WORKFLOW_CHAT):
+            raise WorkflowValidationError("Send message chat destination is unknown")
+        if destination_mode and node.config.get("chat_id"):
+            raise WorkflowValidationError("Send message targets either an existing chat or the workflow chat")
         blocks = node.config.get("blocks", [])
         if not isinstance(blocks, list):
             raise WorkflowValidationError("Send message blocks must be a list")

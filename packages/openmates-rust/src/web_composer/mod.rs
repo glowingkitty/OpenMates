@@ -11,6 +11,7 @@
 
 pub mod code_language;
 pub(crate) mod embed_refs;
+pub(crate) mod known_people;
 pub mod mentions;
 pub mod paste;
 pub mod pii_detect;
@@ -24,6 +25,8 @@ pub mod web_pii;
 
 #[cfg(test)]
 mod embed_refs_tests;
+#[cfg(test)]
+mod known_people_tests;
 #[cfg(test)]
 mod language_url_tests;
 #[cfg(test)]

@@ -6,7 +6,8 @@ import pytest
 
 from backend.apps.audio.assistant_speech import speech_failover, speech_providers
 from backend.apps.audio.assistant_speech.voice_profiles import ASSISTANT_VOICE_PROVIDER_IDS
-from backend.shared.providers.assemblyai.realtime import AssemblyAIRealtimeEvent, AssemblyAIRealtimeSession
+from backend.shared.providers.assemblyai.realtime import (
+    AssemblyAIRealtimeEvent, AssemblyAIRealtimeSession, LeadingQuiet)
 
 
 class ProviderError(RuntimeError):
@@ -129,3 +130,86 @@ def test_assemblyai_word_times_include_padding_between_flushes():
         {"word": "It", "start": 2000, "end": 2100}, {"word": "-", "start": 2100, "end": 2100}]})
     assert (timings.chars, timings.char_start_times_ms, timings.timebase) == (("It",), (2250,), "turn")
     assert session._word_timings({"flush_id": 7, "words": []}) is None
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff
+async def test_only_a_provider_that_can_be_held_open_stays_prepared():
+    held, plain = FakeSession("held"), FakeSession("plain")
+    signals = []
+
+    async def keep_alive():
+        signals.append("kept")
+
+    held.keep_alive = keep_alive
+    for session in (held, plain):
+        call = speech_failover.FailoverSpeechSession([(session.name, lambda session=session: session)])
+        with pytest.raises(speech_failover.SpeechFailoverError):
+            await call.keep_alive()
+        await call.open()
+        if session is held:
+            await call.keep_alive()
+        else:
+            with pytest.raises(speech_failover.SpeechFailoverError):
+                await call.keep_alive()
+    assert signals == ["kept"]
+
+
+# contract-test: supporting surface=rest_api assertions=assistant-speech.voice.call-provider-failover
+async def test_an_opening_voiced_ahead_is_sent_and_counted_once():
+    provider = FakeSession("first")
+    turn = speech_failover.FailoverSpeechSession([("assemblyai", lambda: provider)])
+    await turn.begin_ahead("Hello there. ")
+    await turn.append_text("Hello there. ")
+    await turn.flush()
+    await turn.append_text("Goodbye. ")
+    await turn.flush()
+    await turn.finish_input()
+    async with asyncio.timeout(5):
+        audio = [event.audio_bytes async for event in turn.audio_events()]
+    assert provider.texts == ["Hello there. ", "Goodbye. "]
+    assert audio == [b"first", b"first", b""]
+    assert turn.submitted_characters == len("Hello there. Goodbye. ")
+
+
+# contract-test: supporting surface=rest_api assertions=assistant-speech.voice.call-provider-failover
+async def test_other_words_never_use_an_opening_voiced_ahead():
+    turn = speech_failover.FailoverSpeechSession([("assemblyai", lambda: FakeSession("first"))])
+    await turn.begin_ahead("Hello there. ")
+    with pytest.raises(speech_failover.SpeechFailoverError):
+        await turn.append_text("Something else. ")
+
+
+def pcm(*parts):
+    """Samples as (level, milliseconds) at 24 kHz."""
+    return b"".join(level.to_bytes(2, "little", signed=True) * (24 * ms) for level, ms in parts)
+
+
+# contract-test: supporting surface=rest_api assertions=assistant-speech.voice.call-provider-failover
+def test_near_silence_before_the_first_word_is_not_played():
+    quiet = LeadingQuiet()
+    assert quiet.pass_on(pcm((20, 80))) == b""
+    assert quiet.pass_on(pcm((20, 10), (5000, 70))) == pcm((20, 10), (5000, 70))
+    assert quiet.dropped_ms == 80
+    # Pauses inside and after the sentence stay as spoken.
+    assert quiet.pass_on(pcm((0, 300))) == pcm((0, 300))
+
+
+# contract-test: supporting surface=rest_api assertions=assistant-speech.voice.call-provider-failover
+def test_a_soft_start_and_long_silence_keep_their_sound():
+    soft = LeadingQuiet()
+    assert soft.pass_on(pcm((150, 80))) == pcm((150, 80)) and soft.dropped_ms == 0
+    long = LeadingQuiet()
+    assert long.pass_on(pcm((0, 300))) == pcm((0, 110)) and long.dropped_ms == 190
+    ended = LeadingQuiet()
+    assert ended.pass_on(pcm((0, 80))) == b"" and ended.rest() == pcm((0, 80))
+
+
+# contract-test: supporting surface=rest_api assertions=assistant-speech.voice.call-provider-failover
+def test_word_times_follow_the_sound_that_is_played():
+    session = AssemblyAIRealtimeSession(voice_id="aai-selena", language="english", raw_pcm=True)
+    session._padding_before = {0: 0}
+    session._queue_native(session._leading_quiet.pass_on(pcm((0, 90), (5000, 10))))
+    timings = session._word_timings({"flush_id": 0, "words": [
+        {"word": "Lisbon", "start": 90, "end": 400}, {"word": "is", "start": 20, "end": 60}]})
+    assert timings.char_start_times_ms == (10, 0)
+    assert session._events.get_nowait().audio_bytes == pcm((0, 10), (5000, 10))

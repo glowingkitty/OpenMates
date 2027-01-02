@@ -16,6 +16,9 @@ const output = (id: string): AvailableRecoveryOutputFrame => ({
 type Failure = "stale404" | "denied" | "unavailable-wrapper";
 function fixture(failure: Failure = "stale404", relatedParent = false) {
   const client = Object.create(OpenMatesClient.prototype) as Record<string, unknown>;
+  // Object.create skips the constructor, so its per-connection fields are made here.
+  client.metadataRecoveryCaches = new WeakMap();
+  client.metadataRecoveryBySocket = new WeakMap();
   let passes = 0, ready = false, version = 1, owner = "owner", team: string | null = null;
   let metadataReady: "head" | "key" | null = null;
   let wrappers: Record<string, unknown>[] = [];

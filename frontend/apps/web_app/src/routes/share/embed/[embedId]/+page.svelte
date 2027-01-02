@@ -19,10 +19,12 @@ import { storageArchiveFetch } from "@repo/ui";
 
     import { authoredSharedChildMatches, selectedSharedChildren, selectedSharedKeyWrappers, sharedEmbedType } from '../sharedEmbedGraph';
     import { onMount } from 'svelte';
+    import { get } from 'svelte/store';
     import { page } from '$app/stores';
     import { browser } from '$app/environment';
     import { goto } from '$app/navigation';
-    import { decodeToonContent, dispatchEmbedFullscreen, getApiEndpoint, setCanonicalFullscreenRoute } from '@repo/ui';
+    import { decodeToonContent, getApiEndpoint } from '@repo/ui';
+    import { openSharedResult } from '../../../dev/timeline/lib/shell/sharedLink.svelte';
     import type { EmbedKeyEntry, EmbedType, SyncCodeRunOutput, SyncEmbed } from '@repo/ui';
 
     type SharedEmbedKeyEntry = Omit<EmbedKeyEntry, 'key_type'> & {
@@ -302,6 +304,15 @@ import { storageArchiveFetch } from "@repo/ui";
             const selectedChildren = selectedSharedChildren(fetchedEmbed, decodedRoot, fetchedChildEmbeds);
             const childKeys = new Map<string, Uint8Array>();
 
+            // Somebody who is signed in: saving needs the account and the loader that binds the core to it.
+            // Only the start page brings both; without them every result waits 15 seconds in vain.
+            const { loadUserProfileFromDB, userProfile } = await import('@repo/ui');
+            if (!get(userProfile).user_id) await loadUserProfileFromDB();
+            // Same build condition as the start page; importing the loader registers its binder, nothing more.
+            if (import.meta.env.VITE_OPENMATES_RUST_CORE === '1' && get(userProfile).user_id) {
+                await import('$lib/rustCore/rustCoreLoader');
+            }
+
             // Store embed in IndexedDB
             // Since we've already decrypted the content, we can store it as plaintext content
             // The embedStore will handle re-encryption if needed, or we store it with the decrypted content
@@ -517,29 +528,9 @@ import { storageArchiveFetch } from "@repo/ui";
             // Small delay to ensure all IndexedDB writes are flushed
             await new Promise(resolve => setTimeout(resolve, 100));
 
-            // Navigate to main app first
+            // The main address shows it in its full view, without a chat around it and also without an account.
+            openSharedResult(embedId, rootType);
             await goto('/');
-
-            // Wait a bit longer for the main app to fully initialize and ActiveChat to be ready
-            // This ensures the embedfullscreen event listener is registered
-            await new Promise(resolve => setTimeout(resolve, 300));
-
-            // Route the authenticated decrypted record through the same generated
-            // registry as chat; encrypted_type presence does not mean execution.
-            setCanonicalFullscreenRoute(embedId, { origin: 'shared' });
-
-            // Dispatch through the shared fullscreen controller so shared embeds
-            // use the same route state as chat and example-chat embeds.
-            dispatchEmbedFullscreen({
-                embedId: embedId,
-                // Let handleEmbedFullscreen load and decode the embed content
-                embedData: null,
-                decodedContent: null,
-                embedType: rootType,
-                attrs: null
-            });
-
-            console.debug('[ShareEmbed] Dispatching embedfullscreen event for shared embed:', embedId);
 
             isLoading = false;
         } catch (err) {
@@ -622,7 +613,8 @@ import { storageArchiveFetch } from "@repo/ui";
     .loading-container,
     .error-container,
     .password-container {
-        max-width: 500px;
+        box-sizing: border-box;
+        max-width: 580px;
         width: 100%;
         text-align: center;
         padding: 40px;
@@ -665,7 +657,8 @@ import { storageArchiveFetch } from "@repo/ui";
 
     button {
         padding: 12px 24px;
-        background-color: var(--color-primary, #6b46c1);
+        /* --color-primary is a gradient, which background-color would drop */
+        background: var(--color-primary, #6b46c1);
         color: white;
         border: none;
         border-radius: 8px;
@@ -687,6 +680,7 @@ import { storageArchiveFetch } from "@repo/ui";
     }
 
     input[type="password"] {
+        box-sizing: border-box;
         padding: 12px;
         border: 2px solid var(--color-grey-30, #d0d0d0);
         border-radius: 8px;

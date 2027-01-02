@@ -29,6 +29,7 @@ pub(crate) const VERSION_RECEIPT_FRAMES: &[&str] = &[
     "call_message_confirmed",
     "call_message_changed",
     "system_message_confirmed",
+    "local_agent_message_confirmed",
     "message_deleted",
     "message_queued",
     "queued_message_status",
@@ -267,7 +268,10 @@ impl Client {
             k if VERSION_RECEIPT_FRAMES.contains(&k) => {
                 let direct = matches!(
                     k,
-                    "call_message_confirmed" | "call_message_changed" | "system_message_confirmed"
+                    "call_message_confirmed"
+                        | "call_message_changed"
+                        | "system_message_confirmed"
+                        | "local_agent_message_confirmed"
                 );
                 // A reply the page persisted through browser recovery: the
                 // receipt carries the committed version and the sender's row.

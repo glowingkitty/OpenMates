@@ -348,6 +348,15 @@ async def test_ordinary_team_lost_ack_retry_ignores_live_inference_metadata(monk
     payload = _payload()
     payload["team_id"] = "team-1"
     ciphertext = base64.b64encode(b"x" * 29).decode("ascii")
+
+    async def stored_rows(collection: str, **_kwargs) -> list[dict]:
+        # The first question's turn is running, stored with its own ciphertext.
+        return {
+            "chat_turn_preflights": [{"id": "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa", "state": "RUNNING"}],
+            "messages": [{"encrypted_content": ciphertext, "queue_dispatch_status": "dispatched"}],
+        }[collection]
+
+    directus.get_items = stored_rows
     payload["encrypted_user_message"]["encrypted_content"] = ciphertext
     payload["inference_request"] = {
         "team_id": "team-1", "chat_id": payload["chat_id"],

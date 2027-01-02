@@ -62,3 +62,19 @@ def test_prepare_producer_needs_no_waiter_of_its_own(tmp_path):
                                 ("job1", "aa11", '["a.spec.ts"]', "e2e", "queued", 2)])
     waiter = ["python3 scripts/ci_coordinator.py wait job1 job2"]
     assert gate.evaluate({"session_id": "chat-1"}, root, commands=waiter) == ""
+
+
+def test_a_chat_the_service_waits_for_may_stop_without_its_own_waiter(tmp_path, monkeypatch):
+    root = make_root(tmp_path, [("job1", "aa11", '["a.spec.ts"]', "e2e", "running", 1),
+                                ("job3", "bb22", '["b.spec.ts"]', "e2e", "running", 2)])
+    monkeypatch.setattr(gate, "service_waits", lambda chat_id: chat_id == "chat-1")
+    assert gate.evaluate({"session_id": "chat-1"}, root, commands=[]) == ""
+    assert "1 CI job(s)" in gate.evaluate({"session_id": "chat-2"}, root, commands=[])
+
+
+def test_the_switch_being_unreachable_keeps_the_old_rule(monkeypatch):
+    def refuse(*args, **kwargs):
+        raise OSError("no devhost")
+
+    monkeypatch.setattr(gate.subprocess, "run", refuse)
+    assert gate.service_waits("488dad03-f93f-48f5-8388-b0ab8cc3dc2c") is False

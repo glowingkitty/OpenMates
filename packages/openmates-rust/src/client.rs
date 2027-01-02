@@ -108,10 +108,18 @@ pub mod embed_version;
 pub mod embed_write;
 /// User-made embed versions (`POST /v1/embeds/{id}/user-revisions`).
 pub mod embed_user_revision;
+mod fresh_proof;
 /// The `embed_updated` chat system event: codec, writer, reconcile, grouping.
 pub mod embed_updated_event;
 /// Chat orchestration jobs, events and read bounds (`feature.chat-orchestration`).
 pub mod chat_orchestration;
+/// Which card a sentence of the orchestrator conversation belongs to.
+pub mod orchestrator_route;
+/// What the device asks about a sentence and what it makes of the answer.
+mod orchestrator_hidden;
+pub mod orchestrator_moment;
+/// Ranks the chats an orchestrator turn may name (`feature.conversation-routing`).
+pub mod orchestrator_rank;
 /// Image Enhance: start, wait and save the result as the next embed version.
 pub mod image_enhance;
 /// Version history with provenance and the edit head of a native shell's edit.
@@ -785,6 +793,8 @@ pub struct Client {
     /// (for example `project_create_requests`); cleared after connecting.
     extra_socket_capabilities: Vec<&'static str>,
     parallel_chat_turns: bool,
+    /// Where the agent this client is following runs; short-lived, never stored.
+    pub(crate) agent_place: Option<crate::work::AgentPlace>,
     /// Last successful native session validation (see auth.rs reuse rules).
     recent_validation: Option<auth::RecentValidation>,
     /// Verification the last native session check asked for (session_verification.rs).
@@ -953,6 +963,7 @@ impl Client {
             metadata_recovery_jobs: BTreeMap::new(),
             extra_socket_capabilities: Vec::new(),
             parallel_chat_turns: false,
+            agent_place: None,
         })
     }
     pub fn reset(&mut self, api: &str, session: Option<Session>) -> Result<()> {
@@ -1435,6 +1446,7 @@ impl Client {
         self.consent = Some(receiver)
     }
     pub(super) fn clear_account_cache(&mut self) {
+        self.agent_place = None;
         self.owned_operations.invalidate();
         self.fresh_auth.advance_operation();
         self.chat_list_freshness.invalidate();

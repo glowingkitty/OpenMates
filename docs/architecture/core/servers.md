@@ -105,6 +105,19 @@ Celery queue has a worker.
 | `vault` | `hashicorp/vault:1.19` | Secret management, transit encryption |
 | `vault-setup` | Custom | Vault initialization (runs once) |
 | `core-admin-sidecar` | Custom | Admin utilities (health checks, scripts) |
+| `data-layer` | `openmates-data-layer` (Rust) | Optional (`rust-data-layer` profile): Rust data service that replaces Directus one area at a time on the same Postgres |
+
+**Rust data layer.** Each area (a group of reads or writers) has its own
+Postgres login, access group and token, and is switched separately. The area
+list is [config/data-layer-areas.json](../../../config/data-layer-areas.json),
+built into the CLI. `openmates server data-layer provision --area <name> --yes`
+applies the area's migrations from the image (recorded with a SHA-256 in
+`data-layer-migrations.json`), creates its login and token in the 0600
+`.data-layer.env`, and starts the service. `switch --area <name> --to rust|directus
+--yes` sets the area's routing settings, recreates the API and workers, then runs
+a live check and prints the one-command rollback. Dev uses
+`scripts/data_layer_dev.py` with the same catalog and ledger format. Production
+procedure and the proven list: [production switch runbook](../../plans/replace-directus/production-switch-runbook.md).
 
 ### App Containers (Workers Only — In-Process Skills since OPE-342)
 

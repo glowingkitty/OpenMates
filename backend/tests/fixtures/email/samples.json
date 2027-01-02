@@ -1,0 +1,1340 @@
+{
+ "designs": [
+  {
+   "name": "confirm",
+   "template": "confirm-email",
+   "context": {
+    "code": "483920"
+   }
+  },
+  {
+   "name": "welcome",
+   "template": "account-created",
+   "context": {
+    "account_id": "ABC123",
+    "delete_account_link": "https://app.openmates.org/#settings/account/delete/ABC123",
+    "recovery_key_settings_url": "https://app.openmates.org/#settings/account/security/recovery-key",
+    "passkeys_settings_url": "https://app.openmates.org/#settings/account/security/passkeys",
+    "twofa_settings_url": "https://app.openmates.org/#settings/account/security/2fa",
+    "export_account_settings_url": "https://app.openmates.org/#settings/account/export"
+   }
+  },
+  {
+   "name": "login",
+   "template": "new-device-login",
+   "context": {
+    "device_type_translated": "Mac",
+    "os_name_translated": "Safari",
+    "location_known": true,
+    "location_name": "Berlin",
+    "final_latitude": 52.52,
+    "final_longitude": 13.4,
+    "map_alt_text": "Area around Berlin, Germany",
+    "logout_link": "mailto:support@openmates.org?subject=Report",
+    "year": "2026",
+    "month": "12",
+    "day": "24",
+    "time": "14:02",
+    "timezone_name": "CET",
+    "unknown_location_text": null,
+    "combined_map_preview_uri": null
+   }
+  },
+  {
+   "name": "backup",
+   "template": "backup-code-was-used",
+   "context": {
+    "code": "8F2K ···· ····",
+    "used_at": "2026-12-24T14:02:00+00:00",
+    "twofa_settings_url": "https://app.openmates.org/#settings/account/security/2fa",
+    "logout_link": "mailto:support@openmates.org?subject=Report"
+   }
+  },
+  {
+   "name": "answer",
+   "template": "chat-message-notification",
+   "context": {
+    "notification_text": "New answer from your mate",
+    "chat_title": "Hotel search",
+    "chat_title_in_body": true,
+    "response_preview": "Three quiet hotels, each a short walk from the harbour.",
+    "chat_url": "https://app.openmates.org/#chat-id=1",
+    "settings_url": "https://app.openmates.org/#settings/notifications/chat"
+   }
+  },
+  {
+   "name": "reminder",
+   "template": "reminder-notification",
+   "context": {
+    "is_new_chat": false,
+    "notification_icon_url": "https://openmates.org/images/email/bell.png",
+    "reminder_prompt": "Pack the present",
+    "reminder_excerpt": "",
+    "trigger_time": "Friday, 25 December, 19:00",
+    "chat_title": "Christmas",
+    "target_title": "",
+    "target_kind": "",
+    "chat_url": "https://app.openmates.org/#chat-id=1",
+    "preview_url": "",
+    "description": "",
+    "event_time": "",
+    "location": "",
+    "facts": [],
+    "show_prompt": true,
+    "has_rich_context": false,
+    "heading_key": "header",
+    "button_key": "open_chat_button"
+   }
+  },
+  {
+   "name": "workflow",
+   "template": "workflow-run-digest",
+   "context": {
+    "window_start": "23 Dec, 18:00",
+    "window_end": "24 Dec, 18:00",
+    "run_count": 3,
+    "workflow_count": 3,
+    "notification_icon_url": "https://openmates.org/images/email/sun.png",
+    "workflows_url": "https://app.openmates.org/#workflows",
+    "status_counts": {
+     "completed": 3
+    },
+    "rows": [
+     {
+      "title": "Morning weather",
+      "run_count": 1,
+      "status_counts": {
+       "completed": 1
+      },
+      "activity_time": "7:00",
+      "attention": false,
+      "workflow_url": "https://app.openmates.org/#workflows/1",
+      "url": "https://app.openmates.org/#workflows/1/runs/2",
+      "output_preview": "Take an umbrella",
+      "accepted_time": null,
+      "delivery_pending_count": 0,
+      "delivery_acknowledged_count": 0,
+      "delivery_cancelled_count": 0,
+      "delivery_expired_count": 0,
+      "delivery_failed_count": 0
+     },
+     {
+      "title": "Train check",
+      "run_count": 1,
+      "status_counts": {
+       "completed": 1
+      },
+      "activity_time": "7:30",
+      "attention": false,
+      "workflow_url": "https://app.openmates.org/#workflows/1",
+      "url": "https://app.openmates.org/#workflows/1/runs/2",
+      "output_preview": "Your train is on time",
+      "accepted_time": null,
+      "delivery_pending_count": 0,
+      "delivery_acknowledged_count": 0,
+      "delivery_cancelled_count": 0,
+      "delivery_expired_count": 0,
+      "delivery_failed_count": 0
+     },
+     {
+      "title": "Spanish words",
+      "run_count": 1,
+      "status_counts": {
+       "completed": 1
+      },
+      "activity_time": "8:15",
+      "attention": false,
+      "workflow_url": "https://app.openmates.org/#workflows/1",
+      "url": "https://app.openmates.org/#workflows/1/runs/2",
+      "output_preview": "five new words",
+      "accepted_time": null,
+      "delivery_pending_count": 0,
+      "delivery_acknowledged_count": 0,
+      "delivery_cancelled_count": 0,
+      "delivery_expired_count": 0,
+      "delivery_failed_count": 0
+     }
+    ],
+    "omitted_count": 0,
+    "settings_url": "https://app.openmates.org/#settings/notifications",
+    "delivery_pending_count": 0,
+    "delivery_acknowledged_count": 0,
+    "delivery_cancelled_count": 0,
+    "delivery_expired_count": 0,
+    "delivery_failed_count": 0
+   }
+  },
+  {
+   "name": "receipt",
+   "template": "purchase-confirmation",
+   "context": {
+    "purchase_date": "2026-12-24",
+    "credits_purchased": 21000,
+    "amount_paid": 2000,
+    "currency": "eur",
+    "paid_with": "Card ·· 4242",
+    "invoice_id": "2026-1204",
+    "document_type": "invoice",
+    "refund_link": "https://app.openmates.org/#settings/billing/refund",
+    "customer_portal_url": null
+   }
+  },
+  {
+   "name": "gift",
+   "template": "purchase-confirmation",
+   "context": {
+    "purchase_date": "2026-12-24",
+    "credits_purchased": 10000,
+    "amount_paid": 1000,
+    "currency": "eur",
+    "paid_with": "Card ·· 4242",
+    "invoice_id": "2026-1205",
+    "document_type": "invoice",
+    "refund_link": "https://app.openmates.org/#settings/billing/refund",
+    "customer_portal_url": null,
+    "gift_card_code": "OM7K-2F9Q-XT41",
+    "gift_card_credits": 10000
+   }
+  },
+  {
+   "name": "refund",
+   "template": "refund-confirmation",
+   "context": {
+    "credit_note_id": "CN-2026-88",
+    "refund_amount": 12.4,
+    "currency": "EUR"
+   }
+  },
+  {
+   "name": "transfer",
+   "template": "bank-transfer-reminder",
+   "context": {
+    "iban": "DE00 0000 0000 0000 0000 00",
+    "bic": "EXAMPLEBIC1",
+    "account_holder_name": "OpenMates",
+    "account_holder_address_line1": "Example Street 1",
+    "account_holder_address_line2": "",
+    "account_holder_postal_code": "10115",
+    "account_holder_city": "Berlin",
+    "account_holder_country": "Germany",
+    "bank_name": "Example Bank",
+    "amount_eur": "20.00",
+    "credits_amount": "21,000",
+    "credits": "21,000",
+    "amount": "20.00",
+    "reference": "OM-48-2071",
+    "expires_at_formatted": "7 January 2027"
+   }
+  },
+  {
+   "name": "storage",
+   "template": "storage-billing-failed-1",
+   "context": {
+    "storage_gb": "2.5",
+    "credits_needed": 30,
+    "outstanding_credits": 120,
+    "deadline_date": "2027-01-14",
+    "credits_url": "https://app.openmates.org/#settings/billing",
+    "export_url": "https://app.openmates.org/#settings/account/export",
+    "storage_url": "https://app.openmates.org/#settings/account/storage",
+    "affected_units": [
+     {
+      "unit_id": "a1",
+      "kind": "upload",
+      "resource_id": "file-2f81",
+      "oldest_date": "2026-11-02",
+      "size_mib": "412.0"
+     },
+     {
+      "unit_id": "b2",
+      "kind": "cold_chat",
+      "resource_id": "chat-77c0",
+      "oldest_date": "2026-11-09",
+      "size_mib": "12.4"
+     },
+     {
+      "unit_id": "c3",
+      "kind": "artifact_history",
+      "resource_id": "doc-19aa",
+      "oldest_date": "2026-11-12",
+      "size_mib": "3.1"
+     }
+    ]
+   }
+  },
+  {
+   "name": "inactive",
+   "template": "inactive-account-deletion-reminder",
+   "context": {
+    "deletion_stage": "14d",
+    "deletion_time_text": "in 14 days",
+    "wait_time_text": "the next 14 days",
+    "subject": "Your OpenMates account will be deleted",
+    "headline": "Your account will be deleted",
+    "reminder_info": "You get another reminder before.",
+    "greeting_name": " Sam",
+    "username": "Sam",
+    "finish_setup_link": "https://app.openmates.org",
+    "direct_delete_account_link": "https://app.openmates.org/#settings/account/delete/ABC123",
+    "newsletter_settings_link": "https://app.openmates.org/#settings/newsletter"
+   }
+  },
+  {
+   "name": "export",
+   "template": "backup-reminder",
+   "context": {
+    "last_export_at": null,
+    "export_url": "https://app.openmates.org/#settings/account/export",
+    "notifications_settings_url": "https://app.openmates.org/#settings/notifications"
+   }
+  },
+  {
+   "name": "newsletter",
+   "template": "newsletter",
+   "context": {
+    "newsletter_title": "Your day as a timeline",
+    "newsletter_subtitle": "Example text, the real one is written when it is time",
+    "newsletter_content": "<p>OpenMates looks completely different now. You no longer search through chats. You see what is happening, what is next and what is done.</p>",
+    "cta_url": "https://openmates.org",
+    "cta_text": "See it",
+    "unsubscribe_url": "https://app.openmates.org/#settings/newsletter/unsubscribe/TOKEN",
+    "show_social_media": false,
+    "newsletter_header_image_src": "https://openmates.org/images/email/sun.png",
+    "newsletter_header_image_alt": "The new timeline"
+   }
+  },
+  {
+   "name": "report",
+   "template": "test_run_summary",
+   "context": {
+    "environment": "Development",
+    "run_id": "r1",
+    "git_sha": "abc1234",
+    "git_branch": "dev",
+    "duration_minutes": 38,
+    "duration_remainder_seconds": 0,
+    "total": 214,
+    "passed": 213,
+    "failed": 1,
+    "skipped": 0,
+    "not_started": 0,
+    "has_problems": true,
+    "failed_tests": [
+     {
+      "suite": "playwright",
+      "name": "Core chat",
+      "file": "chat.spec.ts",
+      "error": "Sending as a guest: the free allowance is used up."
+     }
+    ],
+    "failed_test_groups": [
+     {
+      "label": "Playwright",
+      "count": 1,
+      "tests": [
+       {
+        "suite": "playwright",
+        "name": "Core chat",
+        "error": "Sending as a guest:\nthe free allowance is used up."
+       }
+      ]
+     }
+    ],
+    "failure_groups": [],
+    "suites": [
+     {
+      "name": "playwright",
+      "total": 120,
+      "passed": 119,
+      "failed": 1,
+      "status": "failed"
+     },
+     {
+      "name": "pytest",
+      "total": 94,
+      "passed": 94,
+      "failed": 0,
+      "status": "passed"
+     }
+    ],
+    "all_tests_by_suite": {},
+    "has_all_tests": false,
+    "all_tests_omitted_count": 214,
+    "all_tests_limit": 200,
+    "summary_copy": {
+     "header_success": "All Tests Passed",
+     "header_failure": "{failed} of {total} Tests Failed",
+     "intro_note": "",
+     "status_success": "PASSED",
+     "status_failure": "{failed} FAILED",
+     "item_label_plural": "tests",
+     "passed_label": "passed",
+     "failed_label": "failed",
+     "skipped_label": "skipped",
+     "not_started_label": "not started",
+     "suites_label": "Test Suites",
+     "suite_name_header": "Suite",
+     "passed_header": "Passed",
+     "failed_header": "Failed",
+     "status_passed": "PASSED",
+     "status_failed": "FAILED",
+     "status_skipped": "SKIPPED",
+     "failed_tests_label": "Failed Tests",
+     "all_tests_label": "All Tests",
+     "footer_note": "This report was generated by the automated daily test monitoring system."
+    },
+    "daily_digest": null
+   }
+  }
+ ],
+ "others": [
+  {
+   "name": "account-recovery",
+   "template": "account-recovery",
+   "context": {
+    "code": "483920"
+   }
+  },
+  {
+   "name": "account-recovery-pending",
+   "template": "account-recovery-pending",
+   "context": {}
+  },
+  {
+   "name": "action-verification",
+   "template": "action-verification",
+   "context": {
+    "code": "483920",
+    "sensitive_action_fallback": true,
+    "twofa_settings_url": "https://app.openmates.org/#2fa",
+    "passkeys_settings_url": "https://app.openmates.org/#passkeys"
+   }
+  },
+  {
+   "name": "recovery-key-was-used",
+   "template": "recovery-key-was-used",
+   "context": {
+    "used_at": "2026-12-24T14:02:00+00:00",
+    "logout_link": "mailto:support@openmates.org?subject=Report"
+   }
+  },
+  {
+   "name": "new-api-key-device",
+   "template": "new-api-key-device",
+   "context": {
+    "anonymized_ip": "203.0.113.xxx",
+    "region": "Berlin, Germany",
+    "year": "2026",
+    "month": "12",
+    "day": "24",
+    "time": "14:02",
+    "timezone_name": "CET",
+    "YYYY": "2026",
+    "MM": "12",
+    "DD": "24",
+    "developer_settings_url": "https://app.openmates.org/#settings/developers"
+   }
+  },
+  {
+   "name": "existing-account",
+   "template": "existing-account",
+   "context": {
+    "login_url": "https://app.openmates.org",
+    "account_recovery_url": "https://app.openmates.org/#recovery"
+   }
+  },
+  {
+   "name": "password-security-reminder",
+   "template": "password-security-reminder",
+   "context": {
+    "twofa_settings_url": "https://app.openmates.org/#2fa",
+    "passkeys_settings_url": "https://app.openmates.org/#passkeys"
+   }
+  },
+  {
+   "name": "post-purchase-security-setup",
+   "template": "post-purchase-security-setup",
+   "context": {
+    "needs_2fa": true,
+    "needs_recovery_key": true,
+    "recovery_key_settings_url": "https://app.openmates.org/#rk",
+    "twofa_settings_url": "https://app.openmates.org/#2fa"
+   }
+  },
+  {
+   "name": "ai-response-notification",
+   "template": "ai-response-notification",
+   "context": {
+    "chat_title": null,
+    "response_preview": null,
+    "chat_url": "https://app.openmates.org/#chat-id=1"
+   }
+  },
+  {
+   "name": "plain-chat-message-notification",
+   "template": "chat-message-notification",
+   "context": {
+    "notification_text": "New answer in a chat",
+    "chat_title": "",
+    "chat_title_in_body": false,
+    "response_preview": "",
+    "chat_url": "https://app.openmates.org/#chat-id=1",
+    "settings_url": "https://app.openmates.org/#settings/notifications/chat"
+   }
+  },
+  {
+   "name": "plain-reminder-notification",
+   "template": "reminder-notification",
+   "context": {
+    "is_new_chat": false,
+    "notification_icon_url": "https://openmates.org/images/email/bell.png",
+    "reminder_prompt": "Pack the present",
+    "reminder_excerpt": "",
+    "trigger_time": "Friday, 25 December, 19:00",
+    "chat_title": "Christmas",
+    "target_title": "Concert at the harbour",
+    "target_kind": "event",
+    "chat_url": "https://app.openmates.org/#chat-id=1",
+    "preview_url": "https://openmates.org/images/email/map.png",
+    "description": "Doors open at 18:00.",
+    "event_time": "25 December, 18:00",
+    "location": "Harbour Hall",
+    "facts": [
+     {
+      "label": "Organizer",
+      "value": "Example Hall"
+     }
+    ],
+    "show_prompt": true,
+    "has_rich_context": true,
+    "heading_key": "header",
+    "button_key": "open_chat_button"
+   }
+  },
+  {
+   "name": "workflow-run-completed",
+   "template": "workflow-run-completed",
+   "context": {
+    "completed_time": "24 Dec, 7:00",
+    "run_id": "run-2",
+    "workflow_title": "Morning weather",
+    "url": "https://app.openmates.org/#workflows/1/runs/2"
+   }
+  },
+  {
+   "name": "team-role-changed-notification",
+   "template": "team-role-changed-notification",
+   "context": {
+    "open_url": "https://app.openmates.org"
+   }
+  },
+  {
+   "name": "team-removed-notification",
+   "template": "team-removed-notification",
+   "context": {
+    "open_url": "https://app.openmates.org"
+   }
+  },
+  {
+   "name": "team-member-mention-notification",
+   "template": "team-member-mention-notification",
+   "context": {
+    "chat_url": "https://app.openmates.org/#chat-id=1"
+   }
+  },
+  {
+   "name": "referral-reward",
+   "template": "referral-reward",
+   "context": {
+    "credits_awarded": 500
+   }
+  },
+  {
+   "name": "safety-account-restored",
+   "template": "safety-account-restored",
+   "context": {}
+  },
+  {
+   "name": "safety-account-suspended",
+   "template": "safety-account-suspended",
+   "context": {
+    "detail": "Example reason.",
+    "appeal_url": "https://app.openmates.org/appeal"
+   }
+  },
+  {
+   "name": "safety-more-information",
+   "template": "safety-more-information",
+   "context": {
+    "question": "What was the file for?",
+    "appeal_url": "https://app.openmates.org/appeal"
+   }
+  },
+  {
+   "name": "issue-report-confirmation",
+   "template": "issue_report_confirmation",
+   "context": {
+    "issue_title": "Example issue",
+    "issue_description": "",
+    "issue_id": "ISSUE-1",
+    "timestamp": "24 Dec 2026, 14:02"
+   }
+  },
+  {
+   "name": "support-contribution-confirmation",
+   "template": "support-contribution-confirmation",
+   "context": {
+    "support_amount": "10.00 €",
+    "receipt_id": "2026-1300",
+    "customer_portal_url": "https://example.org/portal"
+   }
+  },
+  {
+   "name": "bank-transfer-amount-notice",
+   "template": "bank-transfer-amount-notice",
+   "context": {
+    "notice_type": "underpaid",
+    "reference": "OM-48-2071",
+    "received_amount_eur": "15.00",
+    "expected_amount_eur": "20.00",
+    "remaining_amount_eur": "5.00",
+    "overpaid_amount_eur": "0.00",
+    "credits_amount": "21,000",
+    "expires_at_formatted": "7 January 2027",
+    "support_mailto": "mailto:support@openmates.org?subject=Report"
+   }
+  },
+  {
+   "name": "bank-transfer-amount-notice-2",
+   "template": "bank-transfer-amount-notice",
+   "context": {
+    "notice_type": "overpaid",
+    "reference": "OM-48-2071",
+    "received_amount_eur": "25.00",
+    "expected_amount_eur": "20.00",
+    "remaining_amount_eur": "0.00",
+    "overpaid_amount_eur": "5.00",
+    "credits_amount": "21,000",
+    "expires_at_formatted": "7 January 2027",
+    "support_mailto": "mailto:support@openmates.org?subject=Report"
+   }
+  },
+  {
+   "name": "bank-transfer-duplicate-reference",
+   "template": "bank-transfer-duplicate-reference",
+   "context": {
+    "reference": "OM-48-2071",
+    "received_amount_eur": "20.00",
+    "expected_amount_eur": "20.00",
+    "credits_amount": "21,000",
+    "support_mailto": "mailto:support@openmates.org?subject=Report"
+   }
+  },
+  {
+   "name": "storage-billing-failed-2",
+   "template": "storage-billing-failed-2",
+   "context": {
+    "storage_gb": "2.5",
+    "credits_needed": 30,
+    "outstanding_credits": 120,
+    "deadline_date": "2027-01-14",
+    "credits_url": "https://app.openmates.org/#settings/billing",
+    "export_url": "https://app.openmates.org/#settings/account/export",
+    "storage_url": "https://app.openmates.org/#settings/account/storage",
+    "affected_units": [
+     {
+      "unit_id": "a1",
+      "kind": "upload",
+      "resource_id": "file-2f81",
+      "oldest_date": "2026-11-02",
+      "size_mib": "412.0"
+     },
+     {
+      "unit_id": "b2",
+      "kind": "cold_chat",
+      "resource_id": "chat-77c0",
+      "oldest_date": "2026-11-09",
+      "size_mib": "12.4"
+     },
+     {
+      "unit_id": "c3",
+      "kind": "artifact_history",
+      "resource_id": "doc-19aa",
+      "oldest_date": "2026-11-12",
+      "size_mib": "3.1"
+     }
+    ]
+   }
+  },
+  {
+   "name": "storage-billing-failed-3",
+   "template": "storage-billing-failed-3",
+   "context": {
+    "storage_gb": "2.5",
+    "credits_needed": 30,
+    "outstanding_credits": 120,
+    "deadline_date": "2027-01-14",
+    "credits_url": "https://app.openmates.org/#settings/billing",
+    "export_url": "https://app.openmates.org/#settings/account/export",
+    "storage_url": "https://app.openmates.org/#settings/account/storage",
+    "affected_units": [
+     {
+      "unit_id": "a1",
+      "kind": "upload",
+      "resource_id": "file-2f81",
+      "oldest_date": "2026-11-02",
+      "size_mib": "412.0"
+     },
+     {
+      "unit_id": "b2",
+      "kind": "cold_chat",
+      "resource_id": "chat-77c0",
+      "oldest_date": "2026-11-09",
+      "size_mib": "12.4"
+     },
+     {
+      "unit_id": "c3",
+      "kind": "artifact_history",
+      "resource_id": "doc-19aa",
+      "oldest_date": "2026-11-12",
+      "size_mib": "3.1"
+     }
+    ]
+   }
+  },
+  {
+   "name": "storage-billing-failed-4",
+   "template": "storage-billing-failed-4",
+   "context": {
+    "storage_gb": "2.5",
+    "credits_needed": 30,
+    "outstanding_credits": 120,
+    "deadline_date": "2027-01-14",
+    "credits_url": "https://app.openmates.org/#settings/billing",
+    "export_url": "https://app.openmates.org/#settings/account/export",
+    "storage_url": "https://app.openmates.org/#settings/account/storage",
+    "affected_units": [
+     {
+      "unit_id": "a1",
+      "kind": "upload",
+      "resource_id": "file-2f81",
+      "oldest_date": "2026-11-02",
+      "size_mib": "412.0"
+     },
+     {
+      "unit_id": "b2",
+      "kind": "cold_chat",
+      "resource_id": "chat-77c0",
+      "oldest_date": "2026-11-09",
+      "size_mib": "12.4"
+     },
+     {
+      "unit_id": "c3",
+      "kind": "artifact_history",
+      "resource_id": "doc-19aa",
+      "oldest_date": "2026-11-12",
+      "size_mib": "3.1"
+     }
+    ]
+   }
+  },
+  {
+   "name": "team-storage-billing-failed",
+   "template": "team-storage-billing-failed",
+   "context": {
+    "warning_stage": 4,
+    "warning_total": 4,
+    "team_slug": "example-team",
+    "outstanding_credits": 24,
+    "credits_needed": 24,
+    "storage_gb": "2.5",
+    "deadline_date": "2026-11-01",
+    "affected_units": [
+     {
+      "unit_id": "a1",
+      "kind": "upload",
+      "resource_id": "file-2f81",
+      "oldest_date": "2026-11-02",
+      "size_mib": "412.0"
+     },
+     {
+      "unit_id": "b2",
+      "kind": "cold_chat",
+      "resource_id": "chat-77c0",
+      "oldest_date": "2026-11-09",
+      "size_mib": "12.4"
+     },
+     {
+      "unit_id": "c3",
+      "kind": "artifact_history",
+      "resource_id": "doc-19aa",
+      "oldest_date": "2026-11-12",
+      "size_mib": "3.1"
+     }
+    ],
+    "team_url": "https://app.openmates.org/#teams/example-team"
+   }
+  },
+  {
+   "name": "storage-files-deleted",
+   "template": "storage-files-deleted",
+   "context": {
+    "storage_gb": "2.5",
+    "credits_url": "https://app.openmates.org/#settings/billing"
+   }
+  },
+  {
+   "name": "account-deletion-warning-correction",
+   "template": "account-deletion-warning-correction",
+   "context": {
+    "subject": "Your account is safe",
+    "redeem_link": "https://app.openmates.org/#settings/billing",
+    "gift_card_code": "OM7K-2F9Q-XT41",
+    "credits": 1000,
+    "greeting_name": " Sam"
+   }
+  },
+  {
+   "name": "plain-inactive-account-deletion-reminder",
+   "template": "inactive-account-deletion-reminder",
+   "context": {
+    "deletion_stage": "7d",
+    "deletion_time_text": "in 7 days",
+    "wait_time_text": "the next 7 days",
+    "subject": "Your OpenMates account will be deleted",
+    "headline": "Your account will be deleted",
+    "reminder_info": "You get another reminder before.",
+    "greeting_name": " Sam",
+    "username": "Sam",
+    "finish_setup_link": "https://app.openmates.org",
+    "direct_delete_account_link": "https://app.openmates.org/#settings/account/delete/ABC123",
+    "newsletter_settings_link": "https://app.openmates.org/#settings/newsletter"
+   }
+  },
+  {
+   "name": "plain-inactive-account-deletion-reminder-2",
+   "template": "inactive-account-deletion-reminder",
+   "context": {
+    "deletion_stage": "1d",
+    "deletion_time_text": "tomorrow",
+    "wait_time_text": "the next day",
+    "subject": "Your OpenMates account will be deleted",
+    "headline": "Your account will be deleted",
+    "reminder_info": "",
+    "greeting_name": " Sam",
+    "username": "Sam",
+    "finish_setup_link": "https://app.openmates.org",
+    "direct_delete_account_link": "https://app.openmates.org/#settings/account/delete/ABC123",
+    "newsletter_settings_link": "https://app.openmates.org/#settings/newsletter"
+   }
+  },
+  {
+   "name": "inactive-account-deleted",
+   "template": "inactive-account-deleted",
+   "context": {
+    "subject": "Your account was deleted",
+    "username": "Sam",
+    "greeting_name": " Sam",
+    "signup_link": "https://app.openmates.org",
+    "newsletter_settings_link": "https://app.openmates.org/#settings/newsletter"
+   }
+  },
+  {
+   "name": "newsletter-confirmation-request",
+   "template": "newsletter-confirmation-request",
+   "context": {
+    "confirm_url": "https://app.openmates.org/#confirm/TOKEN",
+    "unsubscribe_url": "https://app.openmates.org/#block"
+   }
+  },
+  {
+   "name": "newsletter-confirmed",
+   "template": "newsletter-confirmed",
+   "context": {
+    "instagram_url": "https://example.org/i",
+    "mastodon_url": "https://example.org/m",
+    "unsubscribe_url": "https://app.openmates.org/#unsubscribe"
+   }
+  },
+  {
+   "name": "signup-milestone",
+   "template": "signup_milestone",
+   "context": {
+    "user_count": 1000,
+    "milestone_date": "2026-12-24"
+   }
+  },
+  {
+   "name": "newsletter-milestone",
+   "template": "newsletter_milestone",
+   "context": {
+    "subscriber_count": 500,
+    "milestone_date": "2026-12-24"
+   }
+  },
+  {
+   "name": "prometheus-alert",
+   "template": "prometheus_alert",
+   "context": {
+    "status": "firing",
+    "severity": "critical",
+    "alertname": "ExampleAlert",
+    "summary": "Example summary",
+    "description": "Example description",
+    "starts_at": "14:02",
+    "ends_at": "",
+    "labels": "job=api\ninstance=one"
+   }
+  },
+  {
+   "name": "provider-spend-alert",
+   "template": "provider_spend_alert",
+   "context": {
+    "title": "Spend above the limit",
+    "body": "Example spend text",
+    "environment_label": "Development"
+   }
+  },
+  {
+   "name": "billing-processing-error",
+   "template": "billing-processing-error",
+   "context": {
+    "alert_title": "Invoice step failed",
+    "alert_summary": "Example summary",
+    "environment": "development",
+    "stage": "invoice",
+    "order_id": "o1",
+    "provider": "example",
+    "provider_order_id": "p1",
+    "failure_provider": "example",
+    "failure_classification": "timeout",
+    "retryable": "yes",
+    "retry_attempt": 1,
+    "max_attempts": 3,
+    "max_retries": 2,
+    "retry_delay_seconds": 60,
+    "retries_exhausted": "no",
+    "user_id_hash": "ab12",
+    "credits_purchased": 1000,
+    "send_email": "yes",
+    "error_type": "TimeoutError",
+    "error_message": "Example error",
+    "timestamp": "24 Dec 2026, 14:02"
+   }
+  },
+  {
+   "name": "chat-failure-alert",
+   "template": "chat-failure-alert",
+   "context": {
+    "environment": "development",
+    "stage": "inference",
+    "category": "timeout",
+    "failures": 2,
+    "revision": "abc1234"
+   }
+  },
+  {
+   "name": "chat-failure-daily-summary",
+   "template": "chat-failure-daily-summary",
+   "context": {
+    "total": 3,
+    "environment": "development",
+    "groups": [
+     {
+      "stage": "inference",
+      "category": "timeout",
+      "count": 3,
+      "newest_at": "14:02",
+      "newest_ref": "c1"
+     }
+    ]
+   }
+  },
+  {
+   "name": "community-share-notification",
+   "template": "community_share_notification",
+   "context": {
+    "chat_title": "Example chat",
+    "chat_summary": "Example summary",
+    "share_link": "https://openmates.org/share/1",
+    "demo_chat_url": "https://app.openmates.org/demo"
+   }
+  },
+  {
+   "name": "cron-session-notification",
+   "template": "cron_session_notification",
+   "context": {
+    "status": "completed",
+    "job_display": "Nightly check",
+    "duration": "4m",
+    "job_name": "nightly",
+    "exit_code": 1,
+    "session_id": "s1",
+    "session_url": "",
+    "context_summary": "Example\nsummary"
+   }
+  },
+  {
+   "name": "daily-ci-digest",
+   "template": "daily_ci_digest",
+   "context": {
+    "daily_digest": {
+     "date": "24 Dec 2026",
+     "status": "1 failed",
+     "signup": "passed",
+     "highlights": [
+      "Core chat failed"
+     ],
+     "report_url": "https://example.org/report",
+     "source": "abc1234",
+     "rows": [
+      {
+       "name": "Web",
+       "executed": 10,
+       "passed": 9,
+       "failed": 1,
+       "skipped": 0,
+       "detail": "Core chat"
+      }
+     ]
+    }
+   }
+  },
+  {
+   "name": "daily-issue-digest",
+   "template": "daily_issue_digest",
+   "context": {
+    "generated_at": "06:00",
+    "prod_top_errors": [
+     {
+      "count": 12,
+      "service": "api",
+      "message": "Example timeout while reading a synthetic record"
+     },
+     {
+      "count": 3,
+      "service": "worker",
+      "message": "Example retry"
+     }
+    ],
+    "dev_top_errors": [],
+    "client_top_errors": [
+     {
+      "count": 12,
+      "service": "api",
+      "message": "Example timeout while reading a synthetic record"
+     },
+     {
+      "count": 3,
+      "service": "worker",
+      "message": "Example retry"
+     }
+    ],
+    "failed_tests": [
+     {
+      "suite": "pytest",
+      "name": "test_a",
+      "error": "Example"
+     }
+    ]
+   }
+  },
+  {
+   "name": "error-digest-weekly",
+   "template": "error_digest_weekly",
+   "context": {
+    "week_label": "Week 52",
+    "generated_at": "06:00",
+    "prod_errors": 12,
+    "dev_errors": 3,
+    "key_fallback_events": 1,
+    "prod_top_errors": [
+     {
+      "count": 12,
+      "service": "api",
+      "message": "Example timeout while reading a synthetic record"
+     },
+     {
+      "count": 3,
+      "service": "worker",
+      "message": "Example retry"
+     }
+    ],
+    "dev_top_errors": [
+     {
+      "count": 12,
+      "service": "api",
+      "message": "Example timeout while reading a synthetic record"
+     },
+     {
+      "count": 3,
+      "service": "worker",
+      "message": "Example retry"
+     }
+    ]
+   }
+  },
+  {
+   "name": "free-testing-budget-exhausted",
+   "template": "free-testing-budget-exhausted",
+   "context": {
+    "total_budget_credits": 1000,
+    "used_budget_credits": 990,
+    "remaining_budget_credits": 10,
+    "per_user_grant_credits": 100
+   }
+  },
+  {
+   "name": "health-status-alert",
+   "template": "health-status-alert",
+   "context": {
+    "previous_status": "healthy",
+    "new_status": "unhealthy",
+    "environment": "development",
+    "response_time_ms": 900,
+    "service_type": "provider",
+    "service_id": "example",
+    "error_message": "Example",
+    "duration_seconds": 60,
+    "occurred_at": "14:02"
+   }
+  },
+  {
+   "name": "issue-report",
+   "template": "issue_report",
+   "context": {
+    "issue_id": "ISSUE-1",
+    "issue_title": "Example issue",
+    "issue_description": "One\nTwo",
+    "chat_or_embed_url": "https://openmates.org/share/1",
+    "contact_email": "sam@example.com",
+    "user_stats": "3 chats",
+    "timestamp": "14:02",
+    "estimated_location": "Berlin",
+    "device_info": "Browser",
+    "screenshot_presigned_urls": [
+     "https://openmates.org/images/email/map.png"
+    ]
+   }
+  },
+  {
+   "name": "openrouter-model-watch",
+   "template": "openrouter_model_watch",
+   "context": {
+    "model_count": 1,
+    "generated_at": "06:00",
+    "lookback_minutes": 60,
+    "test_mode": false,
+    "artifact_path": "a.json",
+    "models": [
+     {
+      "id": "m1",
+      "name": "Example model",
+      "description": "Example",
+      "created_at": "2026-12-24",
+      "context_length": 1000,
+      "max_completion_tokens": 100,
+      "input_modalities": [
+       "text"
+      ],
+      "output_modalities": [
+       "text"
+      ],
+      "prompt_price": "1",
+      "completion_price": "2",
+      "cache_read_price": "0",
+      "cache_write_price": "0",
+      "supported_parameters": "tools",
+      "details_url": "https://example.org/m1"
+     }
+    ]
+   }
+  },
+  {
+   "name": "operational-monitoring-digest",
+   "template": "operational_monitoring_digest",
+   "context": {
+    "test_label": "",
+    "environment_label": "Development",
+    "window_start": "06:00",
+    "window_end": "06:00",
+    "activity": {
+     "chats": 1,
+     "messages": 2,
+     "embeds": 3,
+     "usage_entries": 4
+    },
+    "processing": {
+     "created": 1,
+     "completed": 1,
+     "invalidated": 0,
+     "non_terminal_over_15m": 0
+    },
+    "provider_health": {
+     "healthy_count": 5,
+     "status": "ok"
+    },
+    "billing_readiness": {
+     "eu_card": "ok",
+     "managed": "ok",
+     "status": "ok"
+    },
+    "cloud": {
+     "purchase_window_label": "24h",
+     "purchase_count": 1,
+     "credits_sold": 1000,
+     "status": "ok",
+     "usage_committed": 3,
+     "usage_failed": 0,
+     "bank_review": 0,
+     "refund_failed": 0,
+     "chargebacks": 0,
+     "incomplete_settlements": 0
+    },
+    "freshness": {
+     "resource_metrics": "ok",
+     "application_metrics": "ok",
+     "report_scheduler": "ok"
+    },
+    "issues": [
+     {
+      "severity": "high",
+      "fingerprint": "f1",
+      "count": 2
+     }
+    ]
+   }
+  },
+  {
+   "name": "test-failure-notification",
+   "template": "test_failure_notification",
+   "context": {
+    "status": "failed",
+    "duration_seconds": 12,
+    "environment": "development",
+    "test_file": "a.spec.ts",
+    "test_name": "Core chat",
+    "timestamp": "14:02",
+    "error_message": "Example\nerror",
+    "console_logs": "log",
+    "network_activities": "GET /"
+   }
+  },
+  {
+   "name": "test-run-started",
+   "template": "test_run_started",
+   "context": {
+    "environment": "development",
+    "trigger_type": "nightly",
+    "git_sha": "abc1234",
+    "git_branch": "dev",
+    "started_at": "06:00"
+   }
+  },
+  {
+   "name": "plain-test-run-summary",
+   "template": "test_run_summary",
+   "context": {
+    "environment": "Development",
+    "run_id": "r1",
+    "git_sha": "abc1234",
+    "git_branch": "dev",
+    "duration_minutes": 38,
+    "duration_remainder_seconds": 0,
+    "total": 3,
+    "passed": 3,
+    "failed": 0,
+    "skipped": 0,
+    "not_started": 0,
+    "has_problems": false,
+    "failed_tests": [],
+    "failed_test_groups": [],
+    "failure_groups": [],
+    "suites": [
+     {
+      "name": "playwright",
+      "total": 120,
+      "passed": 119,
+      "failed": 1,
+      "status": "failed"
+     },
+     {
+      "name": "pytest",
+      "total": 94,
+      "passed": 94,
+      "failed": 0,
+      "status": "passed"
+     }
+    ],
+    "all_tests_by_suite": {
+     "pytest": [
+      {
+       "name": "test_a",
+       "status": "passed",
+       "icon": "✅",
+       "duration_seconds": 1
+      }
+     ]
+    },
+    "has_all_tests": true,
+    "all_tests_omitted_count": 0,
+    "all_tests_limit": 200,
+    "summary_copy": {
+     "header_success": "All Tests Passed",
+     "header_failure": "{failed} of {total} Tests Failed",
+     "intro_note": "",
+     "status_success": "PASSED",
+     "status_failure": "{failed} FAILED",
+     "item_label_plural": "tests",
+     "passed_label": "passed",
+     "failed_label": "failed",
+     "skipped_label": "skipped",
+     "not_started_label": "not started",
+     "suites_label": "Test Suites",
+     "suite_name_header": "Suite",
+     "passed_header": "Passed",
+     "failed_header": "Failed",
+     "status_passed": "PASSED",
+     "status_failed": "FAILED",
+     "status_skipped": "SKIPPED",
+     "failed_tests_label": "Failed Tests",
+     "all_tests_label": "All Tests",
+     "footer_note": "This report was generated by the automated daily test monitoring system."
+    },
+    "daily_digest": null
+   }
+  },
+  {
+   "name": "usecase-submitted",
+   "template": "usecase_submitted",
+   "context": {
+    "summary": "Plan a trip",
+    "language": "en"
+   }
+  },
+  {
+   "name": "webhook-rate-limit-digest",
+   "template": "webhook-rate-limit-digest",
+   "context": {
+    "total_hits": 9,
+    "settings_url": "https://app.openmates.org/#settings/developers/webhooks",
+    "webhook_rows": [
+     {
+      "webhook_id": "0123456789",
+      "hit_count": 9,
+      "rate_limit_count": 10,
+      "rate_limit_period": "hour"
+     }
+    ]
+   }
+  },
+  {
+   "name": "plain-newsletter",
+   "template": "newsletter",
+   "context": {
+    "unsubscribe_url": "https://app.openmates.org/#unsubscribe",
+    "show_social_media": true
+   }
+  }
+ ]
+}

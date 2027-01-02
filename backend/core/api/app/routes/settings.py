@@ -15,6 +15,8 @@ from datetime import datetime, timezone, timedelta
 from pydantic import BaseModel, Field, SecretStr, StringConstraints, model_validator # Import BaseModel and Field for response models
 
 from backend.core.api.app.services.directus import DirectusService
+from backend.shared.python_utils.fast_voice_settings import CALL_MODELS
+from backend.core.api.app.services.directus.items_gateway_routing import legacy_read_headers
 from backend.core.api.app.services.direct_chat_access import is_personal_retention_chat
 from backend.core.api.app.services.issue_report_screenshots import (
     MAX_ISSUE_SCREENSHOTS,
@@ -5579,6 +5581,13 @@ async def update_ai_model_defaults(
         if value is not None:
             _validate_app_skill_model_defaults({"ai.ask": value})
 
+    voice_call_model = request_data.default_ai_model_voice_call
+    if voice_call_model is not None and voice_call_model not in CALL_MODELS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"Model '{voice_call_model}' cannot be used for 'default_ai_model_voice_call'."
+        )
+
     provided_fields = request_data.model_fields_set
 
     cleaned_app_skill_models: Optional[Dict[str, str]] = None
@@ -5594,6 +5603,8 @@ async def update_ai_model_defaults(
         update_data['default_ai_model_complex'] = request_data.default_ai_model_complex
     if "default_ai_model_most_demanding" in provided_fields:
         update_data['default_ai_model_most_demanding'] = request_data.default_ai_model_most_demanding
+    if "default_ai_model_voice_call" in provided_fields:
+        update_data['default_ai_model_voice_call'] = request_data.default_ai_model_voice_call
     if "default_app_skill_models" in provided_fields:
         update_data['default_app_skill_models'] = cleaned_app_skill_models
     if "follow_up_suggestions_enabled" in provided_fields and request_data.follow_up_suggestions_enabled is not None:
@@ -5606,6 +5617,7 @@ async def update_ai_model_defaults(
         f"simple={request_data.default_ai_model_simple!r}, "
         f"complex={request_data.default_ai_model_complex!r}, "
         f"most_demanding={request_data.default_ai_model_most_demanding!r}, "
+        f"voice_call={request_data.default_ai_model_voice_call!r}, "
         f"app_skill_models={cleaned_app_skill_models!r}, "
         f"follow_up_suggestions_enabled={request_data.follow_up_suggestions_enabled!r}, "
         f"recommendations_enabled={request_data.recommendations_enabled!r}"
@@ -6423,9 +6435,8 @@ async def get_chat_stats(
     logger.info(f"[ChatStats] Fetching total count for user {user_id}")
 
     try:
-        token = await directus_service.ensure_auth_token(admin_required=False)
-        headers = {"Authorization": f"Bearer {token}"}
         url = f"{directus_service.base_url}/items/chats"
+        headers = await legacy_read_headers(directus_service, url, admin_required=False)
         # Use aggregate[count]=* — meta=total_count ignores filters and always
         # returns the collection total, making it useless for per-user counts.
         params = {
@@ -6479,9 +6490,8 @@ async def preview_old_chats(
     )
 
     try:
-        token = await directus_service.ensure_auth_token(admin_required=False)
-        headers = {"Authorization": f"Bearer {token}"}
         url = f"{directus_service.base_url}/items/chats"
+        headers = await legacy_read_headers(directus_service, url, admin_required=False)
         # Use aggregate[count]=* — meta=total_count ignores filters and always
         # returns the collection total, not the filtered count.
         # older_than_days=0 means "all chats" — omit the date filter.

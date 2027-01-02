@@ -32,6 +32,7 @@ import { installSettingsUnit } from '@openmates/ui/src/services/rustCore/setting
 import { installComposerUnit } from '@openmates/ui/src/services/rustCore/composer/composerUnit';
 import { installDeckDocumentUnit } from '@openmates/ui/src/services/rustCore/deckDocument/deckDocumentUnit';
 import { installLiveItemUnit } from '@openmates/ui/src/services/rustCore/live/liveItemUnit';
+import { installLocalAgentUnit } from '@openmates/ui/src/services/rustCore/projects/localAgentUnit';
 import { installProjectTimelineUnit } from '@openmates/ui/src/services/rustCore/projects/projectTimelineUnit';
 import { installProjectFileJobsUnit } from '@openmates/ui/src/services/rustCore/projects/projectFileJobsUnit';
 import { installPresentRemoteUnit } from '@openmates/ui/src/services/rustCore/presentRemote/presentRemoteUnit';
@@ -61,6 +62,7 @@ export const SHARED_UNIT_INSTALLERS: UnitInstallers = Object.freeze({
 	deckDocument: installDeckDocumentUnit,
 	live: installLiveItemUnit,
 	embedEdit: (context) => installEmbedEditUnit(context),
+	localAgents: (context) => installLocalAgentUnit(context),
 	projectTimeline: (context) => installProjectTimelineUnit(context),
 	taskJobs: (context) => installTaskJobsUnit(context),
 	projectFileJobs: (context) => installProjectFileJobsUnit(context),

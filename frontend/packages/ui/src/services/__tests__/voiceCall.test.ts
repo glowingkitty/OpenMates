@@ -91,6 +91,7 @@ vi.mock('../../components/videocall/callAudio', () => ({ CallAudio: class {
   stop = capture.stop;
   setMicEnabled = capture.mic;
   setInterruptionListener = capture.interruption;
+  hearsOnlyItself = false;
   recover = capture.recover;
   captureInterrupted = false;
   private nextStart = 0;
@@ -118,7 +119,7 @@ vi.mock('../nativeSpeech', () => ({
 }));
 vi.mock('../voiceCallDeviceTranscription', () => ({ VoiceCallDeviceTranscriber: class {
   audio = vi.fn(); end = vi.fn(); cancel = vi.fn();
-  constructor(_send: unknown, _terms: unknown, readonly onError: (error: Error) => void) { device.transcribers.push(this); }
+  constructor(readonly recognizer: { id: string }, _send: unknown, _terms: unknown, readonly onError: (error: Error) => void) { device.transcribers.push(this); }
 } }));
 vi.mock('../voiceCallLifecycle', () => ({ recordCallLifecycle:persistence.lifecycle }));
 vi.mock('../voiceCallMessages', () => ({
@@ -145,8 +146,8 @@ vi.mock('../../utils/cookies', () => ({ getWebSocketToken: () => 'test-token' })
 vi.mock('../../utils/sessionId', () => ({ getSessionId: () => 'test-session' }));
 vi.mock('../assistantSpeechController', async () => { const { writable } = await import('svelte/store'); return { assistantSpeechController: {
   get playbackBoundary() { return heard.value; },
-  setCallerSpeaking: vi.fn(), interruptCallReply: vi.fn(), stop: vi.fn(async () => {}), setCallOwner: vi.fn(), setCallPcmOutput: vi.fn(), primeForAutoplay: vi.fn(), registerCallSource: vi.fn(),
-  activity: writable({ chatId:null as string|null, messageId:null as string|null,text:'',speaking:false,language:'en' }),
+  setCallerSpeaking: vi.fn(), interruptCallReply: vi.fn(), holdCallSpeech: vi.fn(), releaseCallSpeech: vi.fn(), stop: vi.fn(async () => {}), setCallOwner: vi.fn(), setCallPcmOutput: vi.fn(), primeForAutoplay: vi.fn(), registerCallSource: vi.fn(),
+  activity: writable({ chatId:null as string|null, messageId:null as string|null,text:'',speaking:false,language:'en', clipAudioUrl:null as string|null }),
 } }; });
 import { assistantSpeechController } from '../assistantSpeechController';
 
@@ -196,7 +197,7 @@ describe('integrated voice call typed turns', () => {
     vi.stubGlobal('crypto', { getRandomValues: (bytes: Uint8Array) => bytes.fill(0x2a) });
     heard.value=null;
     canonical.send.mockReset().mockResolvedValue(true); canonical.cancel.mockClear(); canonical.tasks.clear();
-    assistantSpeechController.activity.set({chatId:null,messageId:null,text:'',speaking:false,language:'en'});
+    assistantSpeechController.activity.set({chatId:null,messageId:null,text:'',speaking:false,language:'en',clipAudioUrl:null});
     Object.values(persistence).forEach((mock) => mock.mockClear());
     Object.values(cues).forEach(mock => mock.mockClear());
     capture.unlock.mockClear();
@@ -414,6 +415,55 @@ describe('integrated voice call typed turns', () => {
     const interrupt = capture.interruption.mock.calls[0][0] as (interrupted: boolean) => void;
     return { ...started, socket, background, audio, interrupt };
   }
+
+  type CallSocket = { onopen: (() => void) | null; onmessage: ((event: { data: string }) => void) | null;
+    onerror: (() => void) | null; onclose: ((event: { code: number }) => void) | null };
+  const resumedReady = JSON.stringify({ type: 'ready', call_id: 'call-2', speech_output_transport: 'mp3_turn_stream_v2' });
+
+  // contract-test: direct surface=gui.web assertions=video-call.audio.background-resume
+  it('resumes a call in front whose connection broke without a goodbye, and ends it when it breaks again at once', async () => {
+    vi.useFakeTimers();
+    try {
+      const { controller, sockets, socket } = await liveBackgroundCall();
+      const first = socket as unknown as CallSocket;
+      // The browser reports the error first; only the close says what happened.
+      first.onerror!();
+      expect(get(controller)).toMatchObject({ status: 'live', error: null });
+      first.onclose!({ code: 1006 });
+      expect(get(controller)).toMatchObject({ status: 'live', connection: 'reconnecting', chatId: 'chat-1' });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sockets).toHaveLength(2);
+      const second = sockets[1] as unknown as CallSocket;
+      second.onmessage!({ data: resumedReady });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(get(controller)).toMatchObject({ status: 'live', connection: null, callId: 'call-2', chatId: 'chat-1' });
+      second.onclose!({ code: 1006 });
+      expect(get(controller)).toMatchObject({ status: 'error', error: 'connection_lost' });
+      expect(sockets).toHaveLength(2);
+    } finally { vi.useRealTimers(); }
+  });
+
+  // contract-test: direct surface=gui.web assertions=video-call.audio.background-resume
+  it.each([1000, 1008, 1011, 1013])('does not reconnect a call the server closed with code %s', async (code) => {
+    const { controller, sockets, socket } = await liveBackgroundCall();
+    (socket as unknown as CallSocket).onclose!({ code });
+    expect(get(controller)).toMatchObject({ status: 'error', error: 'connection_lost' });
+    expect(sockets).toHaveLength(1);
+  });
+
+  // contract-test: direct surface=gui.web assertions=video-call.audio.background-resume
+  it('ends a resumed call when the server refuses it for missing credits', async () => {
+    vi.useFakeTimers();
+    try {
+      const { controller, sockets, socket } = await liveBackgroundCall();
+      (socket as unknown as CallSocket).onclose!({ code: 1006 });
+      await vi.advanceTimersByTimeAsync(0);
+      (sockets[1] as unknown as CallSocket).onmessage!({ data: JSON.stringify({ type: 'error', code: 'call_unavailable', stage: 'credits' }) });
+      await vi.advanceTimersByTimeAsync(60_000);
+      expect(get(controller)).toMatchObject({ status: 'error', error: 'insufficient_credits' });
+      expect(sockets).toHaveLength(2);
+    } finally { vi.useRealTimers(); }
+  });
 
   function setVisibility(state: 'visible' | 'hidden') {
     Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => state });
@@ -738,7 +788,7 @@ describe('integrated voice call typed turns', () => {
     const gate = gates.instances[0];
     expect(capture.mic).toHaveBeenCalledWith(true);
     capture.frames[0](btoa('\0\0'.repeat(682)));
-    expect(gate.push).toHaveBeenCalledWith(btoa('\0\0'.repeat(682)));
+    expect(gate.push).toHaveBeenCalledWith(btoa('\0\0'.repeat(682)), false);
     expect(sockets[0].send).not.toHaveBeenCalled();
     expect(gate.start).not.toHaveBeenCalled();
     sockets[0].onopen!();
@@ -1189,7 +1239,7 @@ describe('integrated voice call typed turns', () => {
     harness.callTurnIds.add('user-1');
     canonical.tasks.set('chat-1',{taskId:'task-1',userMessageId:'user-1'});
     for(const listener of visual.listeners)listener(new CustomEvent('aiTypingStarted',{detail:{chat_id:'chat-1',user_message_id:'user-1',task_id:'task-1',message_id:'assistant-1'}}));
-    assistantSpeechController.activity.set({chatId:'chat-1',messageId:'assistant-1',text:'Rich answer [source](https://example.org)',speaking:true,language:'en'});
+    assistantSpeechController.activity.set({chatId:'chat-1',messageId:'assistant-1',text:'Rich answer [source](https://example.org)',speaking:true,language:'en',clipAudioUrl:null});
     const baseline=vi.mocked(assistantSpeechController.stop).mock.calls.length;
     for(const text of ['hmm','okay']) harness.handleMessage({type:'transcript',role:'user',call_id:'call-1',message_id:'cue-'+text,text,final:false});
     harness.handleMessage({type:'transcript.discarded',call_id:'call-1',reason:'backchannel'});
@@ -1207,11 +1257,11 @@ describe('integrated voice call typed turns', () => {
     const {controller,harness,socket}=liveController(); harness.bindCanonicalChat(); await vi.waitFor(()=>expect(visual.listeners.size).toBeGreaterThan(0));
     harness.handleMessage({type:'transcript',call_id:'call-1',role:'assistant',message_id:'assistant-1',text:'spoken plain text',final:true});
     harness.handleMessage({type:'audio_chunk',data:btoa('\0\0')});
-    assistantSpeechController.activity.set({chatId:'chat-1',messageId:'assistant-1',text:'### Rich answer\n[Source](https://example.org)',speaking:true,language:'fr'});
+    assistantSpeechController.activity.set({chatId:'chat-1',messageId:'assistant-1',text:'### Rich answer\n[Source](https://example.org)',speaking:true,language:'fr',clipAudioUrl:null});
     expect(get(controller).assistantSpeaking).toBe(true);
     expect(socket.send.mock.calls.map(([frame])=>JSON.parse(frame as string))).toContainEqual(expect.objectContaining({type:'assistant_state',assistant_message_id:'assistant-1',speaking:true,language:'fr'}));
     expect(persistence.upsert).not.toHaveBeenCalled(); expect(persistence.artifact).not.toHaveBeenCalled(); expect(canonical.send).not.toHaveBeenCalled();
-    assistantSpeechController.activity.set({chatId:'other-chat',messageId:'other',text:'other',speaking:false,language:'en'});
+    assistantSpeechController.activity.set({chatId:'other-chat',messageId:'other',text:'other',speaking:false,language:'en',clipAudioUrl:null});
     expect(get(controller).assistantSpeaking).toBe(true); controller.hangup();
   });
 
@@ -1219,9 +1269,9 @@ describe('integrated voice call typed turns', () => {
   it('reports a spoken memory-request line as speech without a message identity, so the call stays live', async () => {
     const {controller,harness,socket}=liveController(); harness.bindCanonicalChat(); await vi.waitFor(()=>expect(visual.listeners.size).toBeGreaterThan(0));
     socket.send.mockClear();
-    assistantSpeechController.activity.set({chatId:'chat-1',messageId:'call-prompt:request-1:request',text:'',speaking:true,language:'en'});
+    assistantSpeechController.activity.set({chatId:'chat-1',messageId:'call-prompt:request-1:request',text:'',speaking:true,language:'en',clipAudioUrl:null});
     const states=socket.send.mock.calls.map(([frame])=>JSON.parse(frame as string)).filter(frame=>frame.type==='assistant_state');
-    expect(states.at(-1)).toMatchObject({speaking:true,assistant_message_id:null,text:''});
+    expect(states[states.length - 1]).toMatchObject({speaking:true,assistant_message_id:null,text:''});
     expect(states.every(frame=>frame.assistant_message_id===null||/^[A-Za-z0-9_-]{1,128}$/.test(frame.assistant_message_id))).toBe(true);
     expect(get(controller).status).toBe('live'); controller.hangup();
   });
@@ -1296,6 +1346,20 @@ describe('integrated voice call typed turns', () => {
     controller.hangup();
   });
 
+  // contract-test: direct surface=gui.web assertions=video-call.audio.intentional-interruption
+  it('holds the answer at the first words and lets it go on when they were no request', async () => {
+    const { controller, harness } = liveController();
+    vi.mocked(assistantSpeechController.releaseCallSpeech).mockClear();
+    harness.handleMessage({ type: 'audio.held', call_id: 'other', user_message_id: 'user-1' });
+    expect(assistantSpeechController.holdCallSpeech).not.toHaveBeenCalled();
+    harness.handleMessage({ type: 'audio.held', call_id: 'call-1', user_message_id: 'user-1' });
+    expect(assistantSpeechController.holdCallSpeech).toHaveBeenCalledOnce();
+    expect(assistantSpeechController.interruptCallReply).not.toHaveBeenCalled();
+    harness.handleMessage({ type: 'audio.released', call_id: 'call-1', user_message_id: 'user-1' });
+    expect(assistantSpeechController.releaseCallSpeech).toHaveBeenCalledOnce();
+    controller.hangup();
+  });
+
   // contract-test: direct surface=gui.web assertions=video-call.audio.intentional-interruption,video-call.audio.complete-turn-admission
   it('silences an interrupted call reply before its first chunk while its work keeps running', async () => {
     const { controller, harness } = liveController();
@@ -1326,7 +1390,7 @@ describe('integrated voice call typed turns', () => {
     await vi.waitFor(()=>expect(visual.listeners.size).toBeGreaterThan(0));
     harness.callTurnIds.add('user-prior');canonical.tasks.set('chat-1',{taskId:'task-prior',userMessageId:'user-prior'});
     for(const listener of visual.listeners)listener(new CustomEvent('aiTypingStarted',{detail:{chat_id:'chat-1',user_message_id:'user-prior',task_id:'task-prior',message_id:'assistant-prior'}}));
-    assistantSpeechController.activity.set({chatId:'chat-1',messageId:'assistant-prior',text:'Full rich answer remains intact.',speaking:true,language:'en'});
+    assistantSpeechController.activity.set({chatId:'chat-1',messageId:'assistant-prior',text:'Full rich answer remains intact.',speaking:true,language:'en',clipAudioUrl:null});
     const boundary={assistant_message_id:'assistant-prior',completed_sequences:[0],active_sequence:1,active_offset_ms:1234};
     heard.value=boundary;
     vi.mocked(assistantSpeechController.stop).mockImplementationOnce(async()=>{heard.value=null;});

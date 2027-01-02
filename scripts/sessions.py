@@ -26,6 +26,7 @@ import sys
 import tarfile
 import tempfile
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from functools import wraps
 import time
 import urllib.error
@@ -3085,6 +3086,14 @@ def _integration_checkout_landed(path: Path, target_ref: str) -> bool:
     return integration_checkout_landed(path, target_ref)
 
 
+def _deploy_scaffolding_only(path: Path, ignored: list[str]) -> bool:
+    try:
+        from scripts.integration_checkout_expiry import deploy_scaffolding_only
+    except ModuleNotFoundError:
+        from integration_checkout_expiry import deploy_scaffolding_only
+    return deploy_scaffolding_only(path, ignored, ENV_FILE)
+
+
 def _is_integration_worktree_path(path: Path) -> bool:
     """Return whether path is a direct managed disposable integration checkout."""
     if ".." in path.parts:
@@ -4803,8 +4812,30 @@ def _expiry_policy():
     return policy
 
 
+def _expiry_landed_integration_checkout(record: dict, data: dict) -> bool:
+    """True for an existing integration-* checkout whose patch is on its target branch."""
+    path = Path(str(record.get("path") or ""))
+    if not (_is_integration_worktree_path(path) and path.exists()):
+        return False
+    current = data.get("sessions", {}).get(str(record.get("session_id") or ""))
+    session = current if isinstance(current, dict) else (
+        record.get("session") if isinstance(record.get("session"), dict) else {}
+    )
+    target_ref = f"{_session_repo_remote(session)}/{_session_repo_branch(session)}"
+    try:
+        return _integration_checkout_landed(path, target_ref)
+    except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
+        return False
+
+
 def _expiry_record_is_live(record: dict, data: dict, *, now_timestamp: float, idle_hours: int) -> bool:
     """Existing liveness protections plus recent activity in the owning chat."""
+    if _expiry_landed_integration_checkout(record, data):
+        # A leftover deploy checkout whose patch already landed holds nothing the
+        # owning chat still needs; only a process still using it (a running
+        # deploy) keeps it. Before, every landed checkout of an active chat
+        # stayed on disk (~0.5 GiB each, TASK-790).
+        return _expiry_worktree_has_runtime_references(Path(str(record.get("path") or "")))
     if _expiry_policy().usage_handover_pending(str(record.get("path") or "")):
         return True
     if _hard_expiry_record_is_live(record, data, now_timestamp=now_timestamp, idle_hours=idle_hours):
@@ -4917,7 +4948,14 @@ def _expiry_worktree_has_runtime_references(path: Path) -> bool:
         if not candidate.is_absolute():
             return False
         candidate = candidate.resolve(strict=False)
-        return candidate.is_relative_to(path) or (ancestor and path.is_relative_to(candidate))
+        if candidate.is_relative_to(path):
+            return True
+        # A mount of the whole worktrees folder, the repository or / (cadvisor and
+        # node-exporter mount /, the admin sidecar mounts the repository) names no
+        # single worktree. Counting it marked every worktree as in use, so expiry
+        # inspected 127 and removed none while the dev disk filled (25 Dec 2026).
+        whole = AGENT_WORKTREES_DIR.resolve(strict=False).is_relative_to(candidate)
+        return ancestor and not whole and path.is_relative_to(candidate)
 
     try:
         for process in Path("/proc").iterdir():
@@ -5080,12 +5118,14 @@ def _hard_expiry_record_is_safely_disposable(record: dict) -> tuple[bool, str]:
             landed = _is_integration_worktree_path(path) and _integration_checkout_landed(path, target_ref)
             if not landed:
                 return False, "unique_changes"
-        if any(
-            Path(name).name not in WORKTREE_EXPIRY_REPRODUCIBLE_DIRS
+        unique = [
+            name for name in _expiry_ignored_roots(path)
+            if Path(name).name not in WORKTREE_EXPIRY_REPRODUCIBLE_DIRS
             or not (path / name).is_dir()
             or (path / name).is_symlink()
-            for name in _expiry_ignored_roots(path)
-        ):
+        ]
+        # The deploy's own links and generated files in a landed checkout are not work.
+        if unique and not (landed and _deploy_scaffolding_only(path, unique)):
             return False, "unique_ignored_files"
     except (OSError, RuntimeError, ValueError, subprocess.SubprocessError):
         return False, "inspection_failed"
@@ -5724,8 +5764,35 @@ def _lock_stale_minutes(lock_type: str) -> int:
     return STALE_LOCK_MINUTES
 
 
+def _process_start(pid: int) -> str:
+    """Start time of a process; empty for one that has ended and only waits to be collected."""
+    state, *fields = Path(f"/proc/{pid}/stat").read_text().rsplit(")", 1)[1].split()
+    return "" if state in ("Z", "X") else fields[18]
+
+
+def _lock_holder() -> dict:
+    """This process, so that others can tell a landing at work from one that was killed."""
+    pid = os.getpid()
+    return {"pid": pid, "start": _process_start(pid), "pid_space": os.readlink("/proc/self/ns/pid")}
+
+
+def _lock_holder_is_gone(lock: dict) -> bool:
+    """True only when the noted process certainly ended; a lock without one just ages."""
+    holder = lock.get("holder")
+    if not holder:
+        return False
+    try:
+        if os.readlink("/proc/self/ns/pid") != holder["pid_space"]:
+            return False
+        return _process_start(int(holder["pid"])) != holder["start"]
+    except (FileNotFoundError, ProcessLookupError):
+        return True
+    except PermissionError:
+        return False
+
+
 def _is_lock_active(lock: dict, lock_type: str) -> bool:
-    if lock.get("status") != "IN_PROGRESS":
+    if lock.get("status") != "IN_PROGRESS" or _lock_holder_is_gone(lock):
         return False
     last_updated = lock.get("last_updated", "")
     return bool(last_updated and _minutes_since(last_updated) < _lock_stale_minutes(lock_type))
@@ -5751,8 +5818,14 @@ def _lock_type_short_name(lock_type: str) -> str:
     return lock_type
 
 
-def _acquire_session_lock(lock_type: str, session_id: str, *, commit_sha: str = "", phase: str = "") -> bool:
-    """Atomically acquire a shared session lock, or raise RuntimeError if active."""
+def _acquire_session_lock(
+    lock_type: str, session_id: str, *, commit_sha: str = "", phase: str = "", holder: dict | None = None
+) -> bool:
+    """Atomically acquire a shared session lock, or raise RuntimeError if active.
+
+    ``holder`` is given by a landing, which keeps the lock only while its process runs. A lock taken
+    by hand outlives the command that took it and has none.
+    """
     now = _now_iso()
 
     def mutate(data: dict) -> bool:
@@ -5769,6 +5842,8 @@ def _acquire_session_lock(lock_type: str, session_id: str, *, commit_sha: str = 
                     lock.pop("commit_sha", None)
                 if phase:
                     lock["phase"] = phase
+                if holder:
+                    lock["holder"] = holder
                 locks[lock_type] = lock
                 return False
             raise RuntimeError(_format_lock_block_message(lock_type, lock))
@@ -5787,6 +5862,8 @@ def _acquire_session_lock(lock_type: str, session_id: str, *, commit_sha: str = 
             locks[lock_type]["commit_sha"] = commit_sha
         if phase:
             locks[lock_type]["phase"] = phase
+        if holder:
+            locks[lock_type]["holder"] = holder
         return True
 
     return _mutate_sessions(mutate)
@@ -11127,10 +11204,11 @@ def _wait_and_acquire_session_lock(
     deadline = time.time() + max(0, timeout)
     last_report = 0.0
     last_error = ""
+    holder = {"holder": _lock_holder()} if lock_type == "vercel_deploy" else {}
 
     while True:
         try:
-            return _acquire_session_lock(lock_type, session_id, commit_sha=commit_sha, phase=phase)
+            return _acquire_session_lock(lock_type, session_id, commit_sha=commit_sha, phase=phase, **holder)
         except RuntimeError as exc:
             last_error = str(exc)
             if heartbeat:
@@ -12013,29 +12091,34 @@ def _run_deploy_gates(
     session_id: str | None = None,
 ) -> None:
     """Run source-dependent deploy gates against one authoritative checkout."""
-    if session_id:
-        _run_specification_gate(files, session_id=session_id, checkout_root=checkout_root)
-
     _enforce_embed_registry_validation(files, checkout_root=checkout_root)
     _enforce_generated_sdk_app_skills(files, checkout_root=checkout_root)
     _enforce_rust_sdk_inventory(files, checkout_root=checkout_root)
 
-    lint_flags = _get_lint_flags(files)
-    if lint_flags and not no_verify:
-        print("Running linter...")
-        rc, stdout, stderr = _run_lint(files, checkout_root=checkout_root)
-        if rc != 0:
-            print("LINT FAILED — aborting deploy:", file=sys.stderr)
-            try:
-                from scripts.agent_output import diagnostic
-            except ModuleNotFoundError:
-                from agent_output import diagnostic
-            print(diagnostic("\n".join(part for part in (stdout, stderr) if part),
-                             CONTROL_PLANE_ROOT / ".git" / "agent-diagnostics"), file=sys.stderr)
-            raise RuntimeError("lint gate failed")
-        print("Lint: PASSED")
-    elif lint_flags:
-        print("Lint: SKIPPED (--no-verify)")
+    # Both only read the checkout: side by side they hold the landing queue 26 s shorter (25 Dec).
+    # Leaving the block waits for the Specification gate, so its refusal still stops the deploy.
+    with ThreadPoolExecutor(max_workers=1) as beside:
+        specification = beside.submit(
+            _run_specification_gate, files, session_id=session_id, checkout_root=checkout_root,
+        ) if session_id else None
+        lint_flags = _get_lint_flags(files)
+        if lint_flags and not no_verify:
+            print("Running linter...")
+            rc, stdout, stderr = _run_lint(files, checkout_root=checkout_root)
+            if rc != 0:
+                print("LINT FAILED — aborting deploy:", file=sys.stderr)
+                try:
+                    from scripts.agent_output import diagnostic
+                except ModuleNotFoundError:
+                    from agent_output import diagnostic
+                print(diagnostic("\n".join(part for part in (stdout, stderr) if part),
+                                 CONTROL_PLANE_ROOT / ".git" / "agent-diagnostics"), file=sys.stderr)
+                raise RuntimeError("lint gate failed")
+            print("Lint: PASSED")
+        elif lint_flags:
+            print("Lint: SKIPPED (--no-verify)")
+    if specification:
+        specification.result()
 
     if _has_frontend_files(files):
         print("Generating locale JSON (build:translations)...")
@@ -12832,6 +12915,92 @@ def _sync_deployed_files_to_source(
     return ""
 
 
+def _content_checks_before_the_queue(sid: str, worktree_metadata: dict, to_commit: list[str], patch_id: str,
+                                     *, skip_tests_reason: str | None) -> None:
+    """Run the checks that only read the files, on today's dev, before the landing takes its place.
+
+    On 25 Dec 2026 a landing waited an hour and was then refused for a missing header line in two
+    test files. These checks do not depend on who lands first, so a refusal comes at once and the
+    place in the queue is never taken. The landing runs every check again in its turn; a checkout
+    that cannot be prepared here is left to the landing as well.
+    """
+    rc, base, _stderr = _run_cmd(["git", "rev-parse", "--verify", "refs/remotes/origin/dev"],
+                                 cwd=str(CONTROL_PLANE_ROOT))
+    if rc != 0 or not base.strip():
+        return
+    try:
+        integration = _prepare_integration_worktree(sid, worktree_metadata, to_commit, patch_id, base.strip())
+    except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as error:
+        print(f"Content checks before the queue skipped: {str(error)[:200]}")
+        return
+    try:
+        checkout_root = Path(integration["path"])
+        try:
+            _bootstrap_integration_for_files(checkout_root, to_commit)
+            files = sorted(set(to_commit).union(
+                _regenerate_specification_artifacts_for_deploy(to_commit, checkout_root=checkout_root),
+                _regenerate_rust_migration_artifacts(checkout_root, to_commit),
+                _regenerate_agents_md(checkout_root),
+            ))
+        except (RuntimeError, ValueError, OSError, subprocess.SubprocessError) as error:
+            print(f"Content checks before the queue skipped: {str(error)[:200]}")
+            return
+        print("Others are landing: running the content checks before taking a place in the queue...")
+        _enforce_embed_registry_validation(files, checkout_root=checkout_root)
+        _enforce_generated_sdk_app_skills(files, checkout_root=checkout_root)
+        _enforce_rust_sdk_inventory(files, checkout_root=checkout_root)
+        _run_specification_gate(files, session_id=sid, checkout_root=checkout_root)
+        _run_test_enforcement_gate(files, skip_tests_reason, checkout_root=checkout_root)
+        _enforce_sdk_cleartext_gate(files, checkout_root=checkout_root)
+        _check_public_tree(checkout_root)
+        print("Content checks before the queue: PASSED")
+    finally:
+        try:
+            _remove_integration_worktree(integration)
+        except RuntimeError as cleanup_error:
+            print(f"Integration cleanup warning: {cleanup_error}", file=sys.stderr)
+
+
+def _landing_precheck(sid: str, worktree_metadata: dict, to_commit: list[str], patch_id: str,
+                      admission_path: Path, landing, checkpoint_commit: str):
+    """Start the type checks of a waiting landing on the code it expects to land, or None.
+
+    The checkout is prepared with the same steps as the landing's own, so the same code gives the
+    same content and the landing finds the result (scripts/deploy_admission.py, lint_changed.sh).
+    """
+    flags = [flag for flag in _get_lint_flags(to_commit) if flag in ("--ts", "--svelte")]
+    if not flags or not landing.precheck_on(CONTROL_PLANE_ROOT):
+        return None
+
+    def build(base: str) -> dict:
+        integration = _prepare_integration_worktree(
+            sid, worktree_metadata, to_commit, patch_id, base, checkpoint_commit=checkpoint_commit,
+        )
+        try:
+            checkout_root = Path(integration["path"])
+            _bootstrap_integration_for_files(checkout_root, to_commit)
+            _regenerate_specification_artifacts_for_deploy(to_commit, checkout_root=checkout_root)
+            _regenerate_rust_migration_artifacts(checkout_root, to_commit)
+            _regenerate_agents_md(checkout_root)
+        except BaseException:
+            _remove_integration_worktree(integration)
+            raise
+        return integration
+
+    def check(integration: dict) -> subprocess.Popen:
+        paths = [argument for path in to_commit for argument in ("--path", path)]
+        return subprocess.Popen(
+            ["./scripts/lint_changed.sh", "--types-only", *flags, *paths], cwd=str(integration["path"]),
+            env={**os.environ, "OPENMATES_TYPE_CHECK_CACHE": "1"},
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, start_new_session=True,
+        )
+
+    precheck = landing.Precheck(CONTROL_PLANE_ROOT, admission_path, sid, build, check,
+                                _remove_integration_worktree)
+    precheck.start()
+    return precheck
+
+
 def _deploy_native_worktree(
     args: argparse.Namespace,
     session: dict,
@@ -12847,6 +13016,8 @@ def _deploy_native_worktree(
     integration: dict | None = None
     deploy_lock_held = False
     admission = None
+    precheck = None
+    running_published = False
     commit_hash_full = ""
     source_sync_warning = ""
 
@@ -12858,12 +13029,24 @@ def _deploy_native_worktree(
             import reviewed_deploy
     try:
         try:
-            from scripts.deploy_admission import admission_lock
+            from scripts import deploy_admission as landing
         except ModuleNotFoundError:
-            from deploy_admission import admission_lock
-        admission = admission_lock(CONTROL_PLANE_ROOT / ".git" / "openmates-deploy-admission.lock",
-                                   timeout=getattr(args, "lock_timeout", None) or 900)
+            import deploy_admission as landing
+        admission_path = CONTROL_PLANE_ROOT / ".git" / "openmates-deploy-admission.lock"
+        admission = landing.admission_lock(admission_path, timeout=getattr(args, "lock_timeout", None) or 900,
+                                           session=sid)
+        if landing.others_wait(admission_path) and landing.precheck_on(CONTROL_PLANE_ROOT):
+            _content_checks_before_the_queue(sid, worktree_metadata, to_commit, patch_id,
+                                             skip_tests_reason=skip_tests_reason)
+        precheck = _landing_precheck(sid, worktree_metadata, to_commit, patch_id, admission_path, landing,
+                                     review["candidate"] if review else _usable_supplied_checkpoint(
+                                         str(getattr(args, "expected_checkpoint_commit", "") or ""),
+                                         worktree_metadata))
         admission.__enter__()
+        if precheck is not None:
+            precheck.has_turn.set()
+        # The landing's own type checks look for a result of exactly this code (scripts/lint_changed.sh).
+        os.environ["OPENMATES_TYPE_CHECK_CACHE"] = "1"
         prepared_base = _fetch_origin_dev_commit()
         if review:
             reviewed_deploy.verify_current_base(CONTROL_PLANE_ROOT, review, prepared_base)
@@ -12903,6 +13086,10 @@ def _deploy_native_worktree(
                 set(to_commit).union(generated_specification_files, generated_rust_migration_files,
                                      generated_agents_files)
             )
+            # The next landings in line build on this code while its checks run.
+            running_published = landing.publish(
+                CONTROL_PLANE_ROOT, landing.RUNNING_REF + sid, checkout_root, integration["prepared_base"],
+            ) or running_published
             _run_deploy_gates(
                 commit_files,
                 checkout_root=checkout_root,
@@ -13018,6 +13205,10 @@ def _deploy_native_worktree(
     finally:
         if admission is not None:
             admission.__exit__(None, None, None)
+        if running_published:
+            landing.unpublish(CONTROL_PLANE_ROOT, landing.RUNNING_REF + sid)
+        if precheck is not None:
+            precheck.finish()
         if deploy_lock_held:
             _release_session_lock("vercel_deploy", released_by=sid)
         if integration:
@@ -13424,7 +13615,8 @@ def _deploy_main_reconciliation(args: argparse.Namespace, session: dict, checkou
         from deploy_admission import admission_lock
 
     timeout = getattr(args, "lock_timeout", None)
-    with admission_lock(CONTROL_PLANE_ROOT / ".git" / "openmates-deploy-admission.lock", timeout=timeout or 900):
+    with admission_lock(CONTROL_PLANE_ROOT / ".git" / "openmates-deploy-admission.lock", timeout=timeout or 900,
+                        session=sid):
         _wait_and_acquire_session_lock(
             "vercel_deploy", sid, phase="reconciling_main_into_dev", timeout=timeout,
             poll=getattr(args, "lock_poll", 30),

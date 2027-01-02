@@ -7,8 +7,10 @@ import hashlib
 import logging
 import time
 import uuid
+from functools import lru_cache
 from typing import Annotated, Any, Dict, List, Literal, Optional
 
+import httpx
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 from starlette.concurrency import run_in_threadpool
@@ -18,6 +20,11 @@ from backend.apps.ai.processing.workspace_ask_planner import WorkspaceAskPlannin
 from backend.core.api.app.models.user import User
 from backend.core.api.app.routes.auth_routes.auth_dependencies import get_current_user, get_current_user_or_api_key
 from backend.core.api.app.services.feature_availability_guards import ensure_projects_enabled
+from backend.core.api.app.services.feature_availability_service import (
+    PLATFORM_FEATURES,
+    FeatureAvailabilityService,
+)
+from backend.core.api.app.services.data_layer_client import create_client
 from backend.core.api.app.services.directus import DirectusService
 from backend.core.api.app.services.directus.project_methods import ProjectMoveError
 from backend.core.api.app.services.directus.team_methods import TeamPermissionError
@@ -32,6 +39,8 @@ from backend.core.api.app.services.project_remote_access_service import (
     SINGLE_USE_OPERATIONS,
     WRITE_OPERATIONS,
     USER_FILE_OPERATIONS,
+    AGENT_CAPABILITY,
+    AGENT_OPERATIONS,
 )
 from backend.core.api.app.services.project_write_authorization_service import (
     ProjectWriteAuthorizationError,
@@ -47,6 +56,7 @@ from backend.core.api.app.services.personal_send_context_snapshot import (
 )
 from backend.core.api.app.services.workflow_service import DirectusWorkflowRepository, WorkflowNotFoundError, WorkflowService
 from backend.core.api.app.services.workspace_change_history_service import WorkspaceChangeHistoryService, build_history_commands, s3_workspace_history_archive_io
+from backend.shared.python_utils.chat_orchestration_safety import timeline_switch_on
 from backend.shared.python_utils.encrypted_slug_metadata import DuplicateObjectSlugError
 from backend.core.api.app.services.project_context_selection_service import ProjectContextSelectionRequest
 
@@ -57,6 +67,7 @@ router = APIRouter(prefix="/v1/projects", tags=["Projects"], dependencies=[Depen
 PROJECT_SOURCE_ID_MAX_LENGTH = 128
 PROJECT_SOURCE_CIPHERTEXT_MAX_LENGTH = 128_000
 PROJECT_SOURCE_CAPABILITIES_MAX_COUNT = 8
+LOCAL_AGENTS_FEATURE = "platform:local-agents"
 TEAM_READ_ROLES = {"owner", "admin", "member", "viewer"}
 TEAM_MUTATE_ROLES = {"owner", "admin", "member"}
 TEAM_ADMIN_ROLES = {"owner", "admin"}
@@ -394,7 +405,7 @@ class ProjectSourceCreateRequest(BaseModel):
     ]
     encrypted_display_name: str = Field(max_length=PROJECT_SOURCE_CIPHERTEXT_MAX_LENGTH)
     encrypted_metadata: str = Field(max_length=PROJECT_SOURCE_CIPHERTEXT_MAX_LENGTH)
-    capabilities: List[Literal["read", "search", "import", "write_request", "run_command"]] = Field(
+    capabilities: List[Literal["read", "search", "import", "write_request", "run_command", "agent"]] = Field(
         default_factory=list,
         max_length=PROJECT_SOURCE_CAPABILITIES_MAX_COUNT,
     )
@@ -435,7 +446,7 @@ class ProjectSourceCreationCompleteRequest(BaseModel):
 
 
 class ProjectSourceCapabilitiesUpdateRequest(BaseModel):
-    capabilities: List[Literal["read", "search", "import", "write_request", "run_command"]] = Field(
+    capabilities: List[Literal["read", "search", "import", "write_request", "run_command", "agent"]] = Field(
         min_length=1,
         max_length=PROJECT_SOURCE_CAPABILITIES_MAX_COUNT,
     )
@@ -453,7 +464,7 @@ class ProjectRemoteAccessRequestCreate(BaseModel):
 
     request_id: str = Field(min_length=1, max_length=128)
     requesting_client_id: str = Field(min_length=1, max_length=128)
-    operation: Literal["list", "search", "read_text", "read_image_chunk", "read_file_chunk", "create_file", "update_file", "run_command", "git_status", "git_commit", "git_land", "create_source", "copy_entries", "move_entries"]
+    operation: Literal["list", "search", "read_text", "read_image_chunk", "read_file_chunk", "create_file", "update_file", "run_command", "git_status", "git_commit", "git_land", "create_source", "copy_entries", "move_entries", "agent_command", "agent_events"]
     key_epoch: int = Field(ge=1)
     encrypted_envelope: str = Field(min_length=1, max_length=350_000)
     chat_id: str | None = Field(default=None, min_length=1, max_length=128)
@@ -467,6 +478,8 @@ class ProjectRemoteAccessRequestCreate(BaseModel):
             raise ValueError("Project writes require an originating chat and committed proposal")
         if self.operation in USER_FILE_OPERATIONS and (not self.user_initiated or self.chat_id or self.operation_id or self.proposal_digest):
             raise ValueError("File transfers require an explicit user action without chat-write context")
+        if self.operation in AGENT_OPERATIONS and (not self.user_initiated or self.operation_id or self.proposal_digest):
+            raise ValueError("Agent operations require an explicit user action without write context")
         return self
 
 
@@ -575,6 +588,49 @@ async def suggest_project_presentation_route(
 
 def _raise_project_authorization_error(exc: ProjectWriteAuthorizationError) -> None:
     raise HTTPException(status_code=exc.status_code, detail=exc.code) from exc
+
+
+@lru_cache(maxsize=1)
+def _chat_links_reader():
+    """One pooled client of the Rust data service, or None while its switch is off."""
+    return create_client("OPENMATES_PROJECT_CHAT_LINKS_BACKEND", "OPENMATES_DATA_PROJECT_CHAT_LINKS_TOKEN")
+
+
+@router.get("/chat-links")
+@limiter.limit("60/minute")
+async def list_project_chat_links(
+    request: Request,
+    team_id: str | None = None,
+    cursor: str | None = Query(default=None, max_length=129),
+    current_user: User = Depends(get_current_user),
+    directus_service: DirectusService = Depends(get_directus_service),
+) -> Dict[str, Any]:
+    """Which chat belongs to which Project, for one owner: blind hash pairs, paged.
+
+    First-party client surface only (session auth, no API keys), off unless the timeline
+    switch covers the account (404). Scoping and paging live in the Rust data service; this
+    adapter only checks login and Team role. 503 means the read failed, never "no links".
+    """
+    config_manager = getattr(request.app.state, "config_manager", None)
+    if not timeline_switch_on(config_manager, current_user.id, "timeline_project_chat_links"):
+        raise HTTPException(status_code=404, detail="FEATURE_DISABLED")
+    await _require_project_role(directus_service, team_id, current_user.id, TEAM_READ_ROLES)
+    reader = _chat_links_reader()
+    if reader is None:
+        raise HTTPException(status_code=503, detail="PROJECT_CHAT_LINKS_UNAVAILABLE")
+    scope = f"team:{hash_id(team_id)}" if team_id else f"personal:{hash_id(current_user.id)}"
+    try:
+        response = await reader.post("/internal/v1/project-chat-links", json={"scope": scope, "cursor": cursor})
+    except httpx.HTTPError as exc:
+        logger.error("Project chat links read failed (%s)", type(exc).__name__)
+        raise HTTPException(status_code=503, detail="PROJECT_CHAT_LINKS_UNAVAILABLE") from exc
+    if response.status_code == 400 and response.json().get("error") == "invalid_cursor":
+        raise HTTPException(status_code=400, detail="INVALID_CURSOR")
+    status = response.status_code
+    if status != 200:
+        logger.error("Project chat links read failed status=%s", status)
+        raise HTTPException(status_code=503, detail="PROJECT_CHAT_LINKS_UNAVAILABLE")
+    return response.json()
 
 
 @router.get("/routing-directory")
@@ -1077,6 +1133,17 @@ async def list_project_sources(
     return {"sources": live_sources}
 
 
+def _require_local_agents(request: Request, team_id: str | None) -> None:
+    """Agents on the user's own computer: behind a switch, personal Projects only."""
+
+    config_manager = getattr(request.app.state, "config_manager", None)
+    config = config_manager.get_backend_config() if config_manager else {}
+    if not FeatureAvailabilityService(PLATFORM_FEATURES, config).is_enabled(LOCAL_AGENTS_FEATURE):
+        raise HTTPException(status_code=403, detail="LOCAL_AGENTS_DISABLED")
+    if team_id:
+        raise HTTPException(status_code=403, detail="LOCAL_AGENTS_PERSONAL_ONLY")
+
+
 @router.post("/{project_id}/sources")
 @limiter.limit("30/minute")
 async def create_project_source(
@@ -1087,6 +1154,8 @@ async def create_project_source(
     current_user: User = Depends(get_current_user),
     directus_service: DirectusService = Depends(get_directus_service),
 ) -> Dict[str, Any]:
+    if AGENT_CAPABILITY in body.capabilities:
+        _require_local_agents(request, team_id)
     await _require_project_role(directus_service, team_id, current_user.id, TEAM_MUTATE_ROLES)
     project = await directus_service.project.get_project(project_id, current_user.id, team_id=team_id)
     if not project:
@@ -1175,7 +1244,8 @@ async def update_project_source_capabilities(
     current_user: User = Depends(get_current_user),
     directus_service: DirectusService = Depends(get_directus_service),
 ) -> Dict[str, Any]:
-    del request
+    if AGENT_CAPABILITY in body.capabilities:
+        _require_local_agents(request, team_id)
     membership = await _require_project_role(
         directus_service, team_id, current_user.id, TEAM_MUTATE_ROLES
     )
@@ -1224,6 +1294,8 @@ async def create_project_remote_access_request(
 ) -> Dict[str, Any]:
     """Create an opaque request on the first-party encrypted bridge."""
 
+    if body.operation in AGENT_OPERATIONS:
+        _require_local_agents(request, team_id)
     await _require_project_role(
         directus_service, team_id, current_user.id,
         TEAM_MUTATE_ROLES if body.operation in WRITE_OPERATIONS | USER_FILE_OPERATIONS else TEAM_READ_ROLES,

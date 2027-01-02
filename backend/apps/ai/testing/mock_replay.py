@@ -330,6 +330,30 @@ async def _dispatch_fixture_memory_writes(
         logger.info("[MOCK] Fixture memory write status=%s", result.get("status"))
 
 
+async def _dispatch_fixture_task_creates(
+    fixture_data: Dict[str, Any], request_data: AskSkillRequest, **services: Any,
+) -> None:
+    """Hand the fixture's `task_creates` (openmates_task blocks) to the real Task job protocol.
+
+    Mock replay streams finished text and never closes a task block, so without this no
+    client could receive a task_update_job. A refused block fails the test turn visibly.
+    """
+    from backend.apps.ai.processing.task_runtime_tools import TASK_TOOL_CREATE
+    from backend.apps.ai.tasks import task_fence_runtime as fences
+    for block in fixture_data.get("task_creates") or []:
+        checked = fences._checked(json.dumps(block), request_data, allow_done=False)
+        if checked.status != "valid" or not checked.model:
+            raise RuntimeError(f"[MOCK] Fixture task block is invalid: {checked.errors}")
+        staged, refused = await fences._stage(
+            TASK_TOOL_CREATE, {**fences._task_args(checked.model), "link_to_chat": True},
+            fences._task_context(request_data), request_data=request_data, **services,
+        )
+        if refused:
+            raise RuntimeError(f"[MOCK] Fixture task block was refused: {refused}")
+        await fences._publish_job(staged, cache_service=services["cache_service"], request_data=request_data)
+        logger.info("[MOCK] Fixture task create status=%s", staged.get("status"))
+
+
 def _fixture_memory_request_key(
     fixture_data: Dict[str, Any], request_data: AskSkillRequest,
 ) -> Optional[str]:
@@ -549,6 +573,11 @@ async def replay_fixture(
 
     # --- 2b. Assistant Memory writes (save_memory) the fixture declares ---
     await _dispatch_fixture_memory_writes(fixture_data, request_data, cache_service)
+    # --- 2c. Tasks the fixture declares, through the same steps as a live task block ---
+    await _dispatch_fixture_task_creates(
+        fixture_data, request_data, cache_service=cache_service, directus_service=directus_service,
+        encryption_service=encryption_service, user_vault_key_id=user_vault_key_id,
+    )
 
     # --- 3. Build skill event schedule ---
     skill_events_by_fraction = _build_skill_event_schedule(fixture_data)
@@ -612,6 +641,8 @@ async def replay_fixture(
             "is_final_chunk": is_final,
             "external_request": request_data.is_external,
         }
+        if getattr(request_data, "is_incognito", False) is True:
+            payload["is_incognito"] = True
 
         # Add model info
         if model_name:
@@ -846,6 +877,32 @@ _EMBED_REF_PATTERN = re.compile(
     r'```json\s*\n\s*(\{[^}]*"embed_id"\s*:\s*"[a-f0-9-]+"[^}]*\})\s*\n\s*```',
     re.DOTALL,
 )
+
+
+async def _publish_mock_focus_pending(
+    cache_service: CacheService,
+    request_data: AskSkillRequest,
+    *,
+    focus_id: str,
+    embed_id: str,
+    countdown: int,
+) -> None:
+    """Tell the client that the focus is about to start, as main_processor does.
+
+    Without this event the card shows no countdown, so nobody could reject it.
+    """
+    redis_client = await cache_service.client
+    if not redis_client:
+        return
+    await redis_client.publish(
+        f"user_cache_events:{request_data.user_id}",
+        json.dumps({"event_type": "focus_mode_pending", "payload": {
+            "chat_id": request_data.chat_id,
+            "focus_id": focus_id,
+            "embed_id": embed_id,
+            "expires_at": time.time() + countdown - 1,
+        }}),
+    )
 
 
 def _build_mock_pending_focus_activation_context(
@@ -1098,6 +1155,13 @@ async def _recreate_fixture_embeds(
                         "apps.ai.tasks.focus_mode_auto_confirm",
                         kwargs={"chat_id": request_data.chat_id},
                         queue="app_ai_routing",  # focus timers use the short stage-one lane
+                        countdown=FOCUS_MODE_AUTO_CONFIRM_COUNTDOWN,
+                    )
+                    await _publish_mock_focus_pending(
+                        cache_service,
+                        request_data,
+                        focus_id=focus_id,
+                        embed_id=fm_embed_data["embed_id"],
                         countdown=FOCUS_MODE_AUTO_CONFIRM_COUNTDOWN,
                     )
                     logger.info(

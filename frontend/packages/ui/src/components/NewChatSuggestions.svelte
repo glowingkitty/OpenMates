@@ -39,6 +39,7 @@
   import { userProfile } from '../stores/userProfile';
   import { activeTeamId } from '../stores/teamStore';
   import { chatMetadataCache } from '../services/chatMetadataCache';
+  import { htmlToPlainText } from '../utils/htmlToPlainText';
   import { getLucideIcon, getValidIconName, getFallbackIconForCategory, getCategoryGradientColors } from '../utils/categoryUtils';
   import { getAppGradientBackground } from './activeChatUtils';
   import { INTRO_CHATS, getAllExampleChats, translateDemoChats, convertDemoChatToChat } from '../demo_chats';
@@ -93,17 +94,6 @@
    */
   function getSuggestionGradient(): string {
     return 'var(--color-app-ai)';
-  }
-
-  /**
-   * Strip HTML tags from text to display as plain text.
-   * Converts HTML like "<strong><mark>Open</mark>Mates</strong>" to "OpenMates"
-   */
-  function stripHtmlTags(html: string): string {
-    if (!html) return '';
-    const tmp = document.createElement('div');
-    tmp.innerHTML = html;
-    return tmp.textContent || tmp.innerText || '';
   }
 
   function stripLegacySuggestionPrefix(text: string): string {
@@ -378,7 +368,7 @@
         .filter((key) => getInterestSurfaceIds(selectedInterestTagIds, 'suggestions').has(key))
       : DEFAULT_NEW_CHAT_SUGGESTION_KEYS;
     const suggestions = suggestionKeys.map(key => ({
-      text: stripLegacySuggestionPrefix(stripHtmlTags(t(key))),
+      text: stripLegacySuggestionPrefix(htmlToPlainText(t(key))),
       encrypted: '',
       id: key
     }));
@@ -977,6 +967,7 @@
     display: -webkit-box;
     -webkit-box-orient: vertical;
     -webkit-line-clamp: 2;
+    line-clamp: 2;
     overflow: hidden;
     /* Allow flex child to shrink below content width so line-clamp works */
     min-width: 0;

@@ -147,6 +147,8 @@ def check_runway() -> None:
 
 def budget_exhausted(config: Settings | None = None) -> str | None:
     config = config or settings()
+    if is_priority():
+        return None  # the owner's priority chats are never stopped by the daily budget (23 Dec 2026)
     spent = spent_today()["usd"]
     if spent >= config.daily_budget_usd:
         return (f"today's dev E2B spend ${spent:.2f} reached the daily budget "
@@ -178,10 +180,108 @@ class Slot:
         self.release()
 
 
+PRIORITY_SLOTS = 10  # above the dev share, only for the owner's priority chats
+PROJECT_SHARE = 0.5  # one project holds at most half of the dev slots while others wait
+
+
+def priority_file() -> Path:
+    """`{"chats": ["79d51c2f", ...]}`: the owner's priority chats (23 Dec 2026: live payments first)."""
+    return host_load_guard.state_dir() / "e2b-priority.json"
+
+
+def caller_chat() -> str:
+    return os.environ.get("OPENMATES_CHAT_ID") or os.environ.get("CLAUDE_CODE_SESSION_ID") or ""
+
+
+def is_priority(chat: str | None = None) -> bool:
+    chat = caller_chat() if chat is None else chat
+    try:
+        chats = json.loads(priority_file().read_text()).get("chats") or []
+    except (OSError, ValueError, AttributeError):
+        return False
+    return bool(chat) and any(chat.startswith(prefix) for prefix in chats if prefix)
+
+
+def caller_project(cwd: str | None = None) -> str:
+    """The project a run belongs to, from its working directory (projects/<name>[-worktree])."""
+    path = Path(cwd or os.getcwd()).resolve()
+    parts = path.parts
+    if "projects" in parts and parts.index("projects") + 1 < len(parts):
+        return parts[parts.index("projects") + 1].split("-")[0].lower()
+    return "other"
+
+
+DEVHOST = Path.home() / ".local/bin/devhost"
+ADMIT_WAIT = 75  # `devhost e2b admit`: the job waits
+
+
+def admission(label: str) -> list[tuple[str, int]] | None | bool:
+    """The places the Rust coordinator gives this job (owner, 23 Dec 2026: of E2B's 100,
+    20 stay for OpenMates users and 80 are development's, shared by project pools that
+    borrow from each other while free; urgent jobs first; numbers in openmates-dev-mcp/e2b.json).
+
+    [(pool, places), ...] to try in order, None to wait, False when devhost cannot answer
+    (then the local rule below applies and says so). Stopgap shell: the rule is in Rust.
+    """
+    if not DEVHOST.exists():
+        return False
+    import subprocess
+    try:
+        result = subprocess.run([str(DEVHOST), "e2b", "admit", "--project", os.getcwd(), "--pid", str(os.getpid()),
+                                 "--chat", caller_chat(), "--label", label[:200]],
+                                capture_output=True, text=True, timeout=20, check=False)
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    if result.returncode == ADMIT_WAIT:
+        return None
+    try:
+        rows = json.loads(result.stdout).get("pools") if result.returncode == 0 else None
+    except ValueError:
+        rows = None
+    if not isinstance(rows, list):
+        return False
+    return [(str(row["pool"]), int(row["places"])) for row in rows if row.get("places")]
+
+
+def _take(path: Path, label: str, project: str, extra: dict) -> int | None:
+    fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o644)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        os.close(fd)
+        return None
+    os.ftruncate(fd, 0)
+    os.write(fd, json.dumps({"label": label[:300], "pid": os.getpid(), "started": time.time(),
+                             "project": project, **extra}).encode())
+    return fd
+
+
 def try_acquire(label: str, config: Settings | None = None) -> Slot | None:
     config = config or settings()
     directory = capacity_dir()
-    for index in range(config.dev_slots):
+    pools = admission(label)
+    if pools is None:
+        return None
+    if pools is not False:
+        for pool, places in pools:
+            for index in range(places):
+                fd = _take(directory / f"slot-{pool}-{index}.lock", label, caller_project(), {"pool": pool})
+                if fd is not None:
+                    return Slot(fd, index)
+        return None
+    print("e2b_dev_capacity: the coordinator's admission is unavailable; the local share rule applies",
+          file=sys.stderr)
+    project, priority = caller_project(), is_priority()
+    if not priority:
+        # Fair share (owner, 23 Dec 2026): one project cannot hold every dev slot.
+        mine = sum(1 for held in held_slots() if held.get("project") == project)
+        share = math.floor(config.dev_slots * PROJECT_SHARE) if config.dev_slots >= 4 else config.dev_slots
+        if mine >= share:
+            return None
+    indices = range(config.dev_slots + (PRIORITY_SLOTS if priority else 0))
+    if priority:
+        indices = [*range(config.dev_slots, config.dev_slots + PRIORITY_SLOTS), *range(config.dev_slots)]
+    for index in indices:
         fd = os.open(directory / f"slot-{index}.lock", os.O_RDWR | os.O_CREAT, 0o644)
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -189,7 +289,8 @@ def try_acquire(label: str, config: Settings | None = None) -> Slot | None:
             os.close(fd)
             continue
         os.ftruncate(fd, 0)
-        os.write(fd, json.dumps({"label": label[:300], "pid": os.getpid(), "started": time.time()}).encode())
+        os.write(fd, json.dumps({"label": label[:300], "pid": os.getpid(), "started": time.time(),
+                                 "project": project, "priority": priority}).encode())
         return Slot(fd, index)
     return None
 

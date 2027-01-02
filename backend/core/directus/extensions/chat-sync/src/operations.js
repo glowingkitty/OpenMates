@@ -294,3 +294,48 @@ export async function pruneExpired(database, batch = 5000) {
     [batch],
   );
 }
+
+/** A deletion that commits late is read again: the cursor stays this far behind the newest entry. */
+export const DELETION_OVERLAP_US = 15n * 60n * 1000000n;
+const DELETION_TIME = "coalesce((extract(epoch from fenced_at) * 1000000)::bigint, 0)";
+
+/** Deletion cursor `microseconds:entry id`; null (read from the beginning) when malformed. */
+export function parseDeletionCursor(value) {
+  if (typeof value !== 'string' || value.length > 64) return null;
+  const [time, id, extra] = value.split(':');
+  if (extra !== undefined || !/^\d{1,18}$/.test(time) || !UUID.test(id ?? '')) return null;
+  return { time, id: id.toLowerCase() };
+}
+
+/**
+ * Messages this account deleted, oldest first: chat id and message id hash only.
+ * The entries are permanent and are written before a message row is removed, so a
+ * device that was offline learns exactly what was deleted and never infers it.
+ * Team chats keep no such entries.
+ */
+export async function readMessageDeletions(database, input) {
+  const owner = validateScopes(input);
+  if (owner.team) return { deletions: [], has_more: false, next_cursor: null };
+  const limit = Math.min(Math.max(Number.isInteger(input.limit) ? input.limit : DEFAULT_LIMIT, 1), MAX_LIMIT);
+  const after = parseDeletionCursor(input.cursor);
+  const query = database('chat_recovery_chat_deletion_fences')
+    .select('id', 'chat_id', 'hashed_message_id', database.raw(`${DELETION_TIME}::text as time`))
+    .where({ hashed_user_id: owner.ownerHash, scope: 'message' })
+    .whereNull('hashed_team_id').whereNotNull('chat_id').whereNotNull('hashed_message_id')
+    .orderByRaw(`${DELETION_TIME}, id`).limit(limit + 1);
+  if (after) query.whereRaw(`(${DELETION_TIME}, id) > (?::bigint, ?::uuid)`, [after.time, after.id]);
+  const rows = await query;
+  const page = rows.slice(0, limit);
+  const has_more = rows.length > limit;
+  const last = page.at(-1);
+  let next_cursor = after ? `${after.time}:${after.id}` : null;
+  if (last && has_more) next_cursor = `${last.time}:${last.id}`;
+  else if (last) {
+    const time = BigInt(last.time) - DELETION_OVERLAP_US;
+    next_cursor = `${time > 0n ? time : 0n}:00000000-0000-0000-0000-000000000000`;
+  }
+  return {
+    deletions: page.map(row => ({ chat_id: row.chat_id, hashed_message_id: row.hashed_message_id })),
+    has_more, next_cursor,
+  };
+}

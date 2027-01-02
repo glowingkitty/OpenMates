@@ -178,7 +178,7 @@
                     if (start < end) {
                         // Select the word
                         editor.commands.setTextSelection({ from: start, to: end });
-                        logger.debug(`Word selected at point: "${doc.textBetween(start, end)}"`);
+                        logger.debug(`Word selected at point, characters: ${end - start}`);
                     } else {
                         // Fallback to select all if no word found
                         selectAll();
@@ -569,7 +569,7 @@
         try {
             // Check if the content is a plain string (markdown text)
             if (typeof inputContent === 'string') {
-                logger.debug('Processing markdown text content:', inputContent.substring(0, 100) + '...');
+                logger.debug('Processing markdown text, characters:', inputContent.length);
                 
                 // Handle special translation keys
                 if (inputContent === 'chat.an_error_occured') {
@@ -846,7 +846,7 @@
      * Walks every text node in the document and searches for each PII original
      * value within that node's text content, yielding exact ProseMirror positions.
      */
-    function findPIIPositionsInDoc(doc: import('prosemirror-model').Node, mappings: PIIMapping[]): Array<{
+    function findPIIPositionsInDoc(doc: import('@tiptap/pm/model').Node, mappings: PIIMapping[]): Array<{
         from: number;
         to: number;
         type: string;
@@ -1710,21 +1710,6 @@
 
     :global(.read-only-message .generic-mention:hover) {
         opacity: 0.8;
-    }
-
-    /* Skill mentions */
-    :global(.read-only-message .generic-mention.mention-skill) {
-        /* Uses gradient from inline custom properties */
-    }
-
-    /* Focus mode mentions */
-    :global(.read-only-message .generic-mention.mention-focus-mode) {
-        /* Uses gradient from inline custom properties */
-    }
-
-    /* Settings/memory mentions */
-    :global(.read-only-message .generic-mention.mention-settings-memory) {
-        /* Uses gradient from inline custom properties */
     }
 
     /* Dark mode support for custom headings */

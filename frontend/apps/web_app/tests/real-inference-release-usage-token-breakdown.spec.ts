@@ -30,7 +30,7 @@ requireRealInference(
 // The code skill asks once for the user's permission to send code to its sandbox; the journey allows it.
 process.env.OPENMATES_USAGE_JOURNEY_E2B_CONSENT ??= '1';
 process.env.OPENMATES_USAGE_JOURNEY_PROMPT ??=
-	'Use the code runner to run this Python code and tell me its output: print(sum(range(1, 101)))';
+	'Write a Python file main.py with this code, run the file with the code runner and tell me its output: print(sum(range(1, 101)))';
 
 useRealInferenceDefaultModel(test);
 

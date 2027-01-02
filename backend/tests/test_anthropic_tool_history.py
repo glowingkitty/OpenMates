@@ -188,3 +188,32 @@ def test_anthropic_tool_history_rejects_malformed_arguments_instead_of_rewriting
                 ],
             }
         ])
+
+
+def test_stored_chat_events_go_as_user_turns_claude_accepts() -> None:
+    """Consent rows stored after the reply cannot be role system (Anthropic 400 in both places)."""
+    request = '{"type":"e2b_upload_consent_request","request_id":"req-1"}'
+    answer = '{"type":"e2b_upload_consent_response","request_id":"req-1","choice":"allow"}'
+    history = [
+        {"role": "system", "content": "Assistant instructions."},
+        {"role": "user", "content": "Run print(sum(range(1, 101)))."},
+        {"role": "assistant", "content": "The output is 5050."},
+        {"role": "system", "content": request},
+        {"role": "user", "content": "Allow."},
+        {"role": "system", "content": answer},
+        {"role": "user", "content": "Now run it for 1 to 1000."},
+    ]
+    original = copy.deepcopy(history)
+    system, converted = _prepare_messages_for_anthropic(history)
+
+    assert history == original
+    assert system == "Assistant instructions."
+    # After an assistant turn and between two user turns: no role system is left mid-history.
+    assert [message["role"] for message in converted] == ["user", "assistant", "user", "user", "user", "user"]
+
+    def text(message: dict) -> str:
+        content = message["content"]
+        return content if isinstance(content, str) else content[0]["text"]
+
+    assert text(converted[2]) == f"<system_event>\n{request}\n</system_event>"
+    assert text(converted[4]) == f"<system_event>\n{answer}\n</system_event>"

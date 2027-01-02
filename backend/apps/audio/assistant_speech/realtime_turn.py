@@ -113,6 +113,8 @@ class RealtimeSpeechTurn:
         self._prepare_task: asyncio.Task[int] | None = None
         self._credit_checks: list[asyncio.Task[None]] = []
         self._first_released = False
+        # Sound may have been made ahead; nothing is sent on before the first clause was handed over here.
+        self._first_text_passed = asyncio.Event()
         self._first_audio_task: asyncio.Task[None] | None = None
         self._task: asyncio.Task[None] | None = None
         self._provider: Any = None
@@ -164,6 +166,10 @@ class RealtimeSpeechTurn:
         return (not self._closed and task is not None
                 and (not task.done() or (not task.cancelled() and task.exception() is None)))
 
+    def uses(self, provider: Any) -> bool:
+        """True while this turn owns the given provider session."""
+        return self._provider is provider
+
     def has_queued_speech(self) -> bool:
         """The owner has accepted at least one authorised text span."""
         return bool(self._seen)
@@ -204,9 +210,12 @@ class RealtimeSpeechTurn:
             self._live_admission = asyncio.create_task(self._admit_live_playback())
 
         async def persist() -> int:
+            turn_timeline.mark("voice_tts_claim_start")
             if self._live_admission is not None:
                 await asyncio.shield(self._live_admission)
-            return await self._prepare()
+            version = await self._prepare()
+            turn_timeline.mark("voice_tts_claim_done")
+            return version
 
         self._prepare_task = asyncio.create_task(persist())
         self._prepare_task.add_done_callback(lambda task: task.cancelled() or task.exception())
@@ -253,6 +262,31 @@ class RealtimeSpeechTurn:
         """Start the durable claim early without waiting for it."""
         self._start_prepare()
 
+    def claim_early(self) -> None:
+        """Claim the track once it is the turn's final track, before any text.
+
+        The claim needs no text and sends nothing to the provider; paid input
+        still waits for each clause's registration and credit check. Starting it
+        while the model is still thinking keeps the claim's store round trips
+        off the path to first audio. An unused claim is released by ``wait``.
+        """
+        if self._closed or self._input_finished:
+            return
+        self._start_prepare()
+
+    async def _release_unused_claim(self) -> None:
+        """Finish a claim no provider work used, so the track is not left generating."""
+        if self._prepare_task is None or self._finalized:
+            return
+        outcome = (await asyncio.gather(asyncio.shield(self._prepare_task), return_exceptions=True))[0]
+        if isinstance(outcome, BaseException) or self._finalized:
+            return
+        self._finalized = True
+        try:
+            await self._finalize(False, 0)
+        except Exception:
+            logger.warning("Realtime speech unstarted claim cleanup unavailable")
+
     async def enqueue(
         self, segment: Mapping[str, object], *, register: Callable[[], Awaitable[None]] | None = None,
     ) -> None:
@@ -282,6 +316,8 @@ class RealtimeSpeechTurn:
                 or self._queue.qsize() >= MAX_PENDING_SPANS):
             await self.cancel()
             raise RealtimeTurnUnavailable("Speech input bound exceeded")
+        if not self._seen:
+            turn_timeline.mark("voice_tts_first_enqueued")
         self._seen.add(identity)
         if register is None and segment.get("kind") == "voice_prose_clause":
             self._unregistered_clauses.add(identity)
@@ -299,10 +335,13 @@ class RealtimeSpeechTurn:
             self._task = asyncio.create_task(self._run())
         if register is not None and registered is not None:
             succeeded = False
+            first = len(self._seen) == 1
             try:
                 await register()
                 succeeded = True
             finally:
+                if first:
+                    turn_timeline.mark("voice_tts_first_registration_done")
                 registered.set_result(succeeded)
 
     def finish_input(self) -> None:
@@ -349,6 +388,7 @@ class RealtimeSpeechTurn:
             item = await self._queue.get()
             if item is None:
                 await self._provider.finish_input()
+                self._first_text_passed.set()
                 return
             text, hidden, registered = item
             if registered is not None and self._live_admission is None:
@@ -358,13 +398,20 @@ class RealtimeSpeechTurn:
                 await asyncio.shield(self._prepare_task)
                 if not await asyncio.shield(registered):
                     raise RealtimeTurnUnavailable("Speech clause registration unavailable")
+            if index == 0:
+                turn_timeline.mark("voice_tts_first_registered")
             await self._ensure_recently_active()
+            if index == 0:
+                turn_timeline.mark("voice_tts_first_authority_checked")
             if index == 0 and self._live_admission is not None:
                 await self._await_first_release()
             elif index > 0:
                 await self._credit_checks[index]
             if index == 0:
                 turn_timeline.mark("voice_tts_first_text")
+            elif index == 1:
+                # After a call opening, the second clause is the main answer's first.
+                turn_timeline.mark("voice_tts_second_text")
             index += 1
             await self._provider.append_text(text)
             offset = len(self._spoken_source)
@@ -375,6 +422,7 @@ class RealtimeSpeechTurn:
                     (offset + match.start(), offset + match.end()) for match in _DELIVERY_CUE_TAG.finditer(text)
                 )
             self._spoken_source += text
+            self._first_text_passed.set()
             await self._provider.flush()
             if index == 1:
                 turn_timeline.mark("voice_tts_first_flush")
@@ -382,6 +430,7 @@ class RealtimeSpeechTurn:
     async def _read(self) -> None:
         completed = False
         async for event in self._provider.audio_events():
+            await self._first_text_passed.wait()
             if event.audio_bytes and not self._audio_started:
                 pcm_at = getattr(event, "first_pcm_at_ms", None)
                 if pcm_at is not None:
@@ -563,22 +612,20 @@ class RealtimeSpeechTurn:
             # Another stop or an expiring waiter must not cancel the durable
             # finalizer while it decides whether to settle the credit hold.
             await asyncio.gather(asyncio.shield(self._task), return_exceptions=True)
-        elif self._prepare_task is not None and self._prepare_task.done() and not self._finalized:
-            # Registration may succeed before a later semantic handoff fails.
-            # Release the durable claim even though no provider was opened.
-            try:
-                self._prepare_task.result()
-                self._finalized = True
-                await self._finalize(False, 0)
-            except Exception:
-                logger.warning("Realtime speech unstarted claim cleanup unavailable")
+        else:
+            # Registration may succeed before a later semantic handoff fails, and
+            # an early claim may land before any text. Release the durable claim
+            # even though no provider was opened.
+            await self._release_unused_claim()
         await self._close_unused_prewarm()
 
     async def wait(self) -> None:
         """Keep the request loop alive only after canonical final work finished."""
         if self._task is None:
-            # A response with no speakable prose never used its prewarmed transport.
+            # A response with no speakable prose never used its prewarmed transport
+            # or its early claim.
             await self._close_unused_prewarm()
+            await self._release_unused_claim()
         if self._task is not None:
             remaining = max(0.01, self._max_seconds - (monotonic() - self._started))
             try:

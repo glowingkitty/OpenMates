@@ -295,6 +295,31 @@ async def test_guest_keeps_trailing_words_through_the_endpoint(call_setup, monke
     assert not socket.app.state.cache_service.rows
 
 
+# contract-test: supporting surface=rest_api assertions=video-call.guest-calls,video-call.audio.pause-verdict
+async def test_guest_correction_after_a_short_pause_stays_one_question(call_setup, monkeypatch):
+    monkeypatch.setattr(voice_call_guest, "GUEST_TURN_SILENCE_SECONDS", 0.4)
+    socket = CallSocket()
+    task = asyncio.create_task(voice_call_guest.guest_voice_call(socket))
+    async with asyncio.timeout(5):
+        while "ready" not in kinds(socket):
+            await asyncio.sleep(0.01)
+        events = FakeProvider.instances[0].events
+        await events.put({"type": "turn.start"})
+        await events.put({"type": "transcription.text.delta", "text": "Eggs for four people"})
+        await events.put({"type": "turn.end"})
+        await asyncio.sleep(0.15)
+        assert not any(event.get("final") for event in socket.messages), "a pause is not the end yet"
+        await events.put({"type": "turn.start"})
+        await events.put({"type": "transcription.text.delta", "text": " no, wait, for six"})
+        await events.put({"type": "turn.end"})
+        while not any(event.get("final") for event in socket.messages):
+            await asyncio.sleep(0.01)
+        socket.inputs.append({"type": "hangup"})
+        await task
+    finals = [event["text"] for event in socket.messages if event.get("final")]
+    assert [" ".join(text.split()) for text in finals] == ["Eggs for four people no, wait, for six"]
+
+
 # contract-test: supporting surface=rest_api assertions=video-call.guest-calls,video-call.lifecycle.recovery-and-billing
 async def test_guest_quiet_remains_free_until_the_existing_hard_cap(call_setup, monkeypatch):
     monkeypatch.setattr(voice_call_guest, "MAX_CALL_SECONDS", 0.25)
@@ -316,10 +341,11 @@ async def test_guest_quiet_remains_free_until_the_existing_hard_cap(call_setup, 
 
 # contract-test: supporting surface=rest_api assertions=video-call.guest-calls,video-call.waiting.spoken-intent-and-merge
 async def test_guest_spoken_hold_does_not_admit_an_answer_turn(call_setup, monkeypatch):
-    heard = []
+    heard, holds = [], []
 
-    async def intent(words, _socket, _meter):
+    async def intent(words, _socket, _meter, *, on_hold=False):
         heard.append(words)
+        holds.append(on_hold)
         selected = "wait" if words == "Give me a second." else "resume" if words == "I'm back." else "none"
         return voice_call_guest.PauseDecision("finished", selected, 0.5)
 
@@ -346,6 +372,7 @@ async def test_guest_spoken_hold_does_not_admit_an_answer_turn(call_setup, monke
         socket.inputs.append({"type": "hangup"})
         await task
     assert heard == ["Give me a second.", "I'm back.", "Find a train."]
+    assert holds == [False, True, False], "only a check during the wait is told about it"
     assert [event["text"] for event in socket.messages if event.get("final")] == ["Give me a second. Find a train."]
 
 

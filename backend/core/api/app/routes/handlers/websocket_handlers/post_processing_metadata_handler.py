@@ -257,6 +257,9 @@ async def handle_post_processing_metadata(
             # OPE-265: Update encrypted title when post-processing detected conversation drift
             if encrypted_title:
                 chat_update_fields["encrypted_title"] = encrypted_title
+                if is_manual_update and title_changed is not False:
+                    # A rename: later answers leave this title alone.
+                    chat_update_fields["title_is_manual"] = True
                 logger.info(f"Including updated encrypted_title in post-processing metadata for chat {chat_id}")
 
             # OPE-314: Forward encrypted_chat_key so persistence task can validate

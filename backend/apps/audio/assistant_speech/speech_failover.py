@@ -61,6 +61,7 @@ class FailoverSpeechSession:
         self._lock = asyncio.Lock()
         self._text = ""
         self._flushed = 0
+        self._ahead = ""
         self._finished = False
         self._cancelled = False
         self._awaiting_since: float | None = None
@@ -155,7 +156,21 @@ class FailoverSpeechSession:
         except PROVIDER_ERRORS as error:
             await self._switch(generation, error)
 
+    async def begin_ahead(self, text: str) -> None:
+        """Voice an opening that is not approved yet; its sound waits here until someone reads it.
+
+        The owner later appends the same text, which is then not sent again, or cancels the session.
+        """
+        await self.append_text(text)
+        await self.flush()
+        self._ahead = text
+
     async def append_text(self, text: str) -> None:
+        if self._ahead:
+            if not self._ahead.startswith(text):
+                raise SpeechFailoverError("Speech differs from its prepared opening")
+            self._ahead = self._ahead[len(text):]
+            return
         # Record first: a switch during the send replays this text.
         await self.open()
         generation = self._generation
@@ -164,10 +179,23 @@ class FailoverSpeechSession:
             await self._forward(lambda session: session.append_text(text))
 
     async def flush(self) -> None:
+        if self._text and self._flushed == len(self._text):
+            return
         self._flushed = len(self._text)
         if self._awaiting_since is None:
             self._awaiting_since = monotonic()
         await self._forward(lambda session: session.flush())
+
+    async def keep_alive(self) -> None:
+        """Hold an opened, still unused session ready. A lost one raises, so its owner replaces it."""
+        session = self._active
+        if session is None:
+            raise SpeechFailoverError("Speech session is not open")
+        hold = getattr(session, "keep_alive", None)
+        if hold is None:
+            # ElevenLabs ends a quiet reply context by itself, so an old one must not count as ready.
+            raise SpeechFailoverError("Speech session cannot be held open")
+        await hold()
 
     async def finish_input(self) -> None:
         self._finished = True

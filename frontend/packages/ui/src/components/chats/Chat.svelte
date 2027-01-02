@@ -1905,6 +1905,12 @@
 
       let deletedCount = 0;
 
+      if ($authStore.isAuthenticated) {
+        // Noted first: a page that is closed before the request went out sends it next time.
+        const { addPendingChatDeletion } = await import('../../services/pendingChatDeletions');
+        for (const id of allIdsToDelete) addPendingChatDeletion(id);
+      }
+
       for (const idToDelete of allIdsToDelete) {
         // CRITICAL: Handle chats for non-authenticated users
         // There are two types:
@@ -1979,11 +1985,9 @@
           console.debug('[Chat] Delete request sent to server for chat:', idToDelete);
         } catch (sendError) {
           // Server delete failed (likely offline / WebSocket disconnected).
-          // Queue for retry on reconnect. The chat is already removed from IndexedDB
+          // It stays noted for the next reconnect. The chat is already removed from IndexedDB
           // and UI, so the user sees it as deleted immediately (optimistic delete).
-          console.warn('[Chat] Failed to send delete to server, queueing for reconnect:', idToDelete, sendError);
-          const { addPendingChatDeletion } = await import('../../services/pendingChatDeletions');
-          addPendingChatDeletion(idToDelete);
+          console.warn('[Chat] Failed to send delete to server, kept for reconnect:', idToDelete, sendError);
         }
         deletedCount++;
       }
@@ -2226,15 +2230,14 @@
           <div class="chat-content">
             <!-- Demo chats use plaintext title, regular chats use cached decrypted title -->
             <!-- CRITICAL: Never show "Untitled chat": generated title, else first message, else "Processing..." -->
-            <!-- Using {@html} to render HTML styling (e.g., OpenMates branding) -->
+            <!-- Shown as plain text -->
              <div class="chat-title-wrapper">
               {#if highlightedTitle}
                 <!-- Search result mode: use pre-highlighted HTML title (has <mark> tags for matched text) -->
                 <!-- eslint-disable-next-line svelte/no-at-html-tags -->
                 <span class="chat-title" data-testid="chat-title">{@html highlightedTitle}</span>
               {:else if displayChatTitle}
-                <!-- eslint-disable-next-line svelte/no-at-html-tags -->
-                <span class="chat-title" data-testid="chat-title">{@html displayChatTitle}</span>
+                <span class="chat-title" data-testid="chat-title">{displayChatTitle}</span>
               {:else if isWaitingForTitle}
                 <!-- Show "Processing..." as title when waiting for metadata -->
                 <span class="chat-title processing-title" data-testid="chat-title">{$text('common.processing')}</span>

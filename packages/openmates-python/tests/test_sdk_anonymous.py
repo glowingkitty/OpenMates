@@ -101,6 +101,14 @@ def test_authenticated_failures_never_fall_back_to_guest(monkeypatch, status, fr
     assert seen[0][1]["headers"]["Authorization"] == "Bearer key"
 
 
+# contract-test: direct surface=sdks.pip assertions=sdk.auth.approved-api-key-device
+def test_a_refused_device_says_where_to_approve_it(monkeypatch):
+    detail = "Device not approved. Please confirm this device in Settings > Developers > Devices before using the API key."
+    monkeypatch.setattr("openmates.sdk.requests.post", lambda *a, **kw: Response({"detail": detail}, 403))
+    with pytest.raises(OpenMatesApiError, match="Settings > Developers > Devices"):
+        OpenMates(api_key="key").apps.web.search({"requests": []})
+
+
 # contract-test: direct surface=sdks.pip assertions=sdk.anonymous.signup-required,billing.anonymous.hard-capped-provider-metering
 @pytest.mark.parametrize("detail,status", [({"signup_required": True, "reason": "some_limit"}, 429), ({"reason": "budget_exhausted"}, 429), ({"reason": "per_identity_exhausted"}, 429), ({"reason": "inactive"}, 429), ("signup_required", 403)])
 def test_free_allowance_exhaustion_is_actionable_typed_error(monkeypatch, detail, status):

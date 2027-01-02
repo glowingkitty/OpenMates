@@ -213,7 +213,12 @@ def _get_health_alert_email_recipient() -> Optional[str]:
 
 
 def _get_health_alert_discord_webhook(environment: str) -> Optional[str]:
-    """Return the Discord webhook for health transition alerts, if configured."""
+    """Return the Discord webhook for health transition alerts, if configured.
+
+    A provider blip on a development server is visible on its status page and is
+    not a message to the owner; production and self-hosted servers keep the alert."""
+    if environment.lower() in ("development", "dev"):
+        return None
     return select_degraded_report_webhook_url(environment)
 
 
@@ -968,7 +973,9 @@ async def _check_provider_via_test_request(provider_id: str, model_id: str, secr
 
 
 # Direct servers that need an operator-supplied key; absence is not a failure.
-KEY_GATED_SERVER_IDS = frozenset({"baseten"})
+# "openmates" is the OpenMates cloud server that self-hosted servers reach with
+# an OpenMates API key; the official cloud never routes through itself.
+KEY_GATED_SERVER_IDS = frozenset({"baseten", "hetzner", "openmates"})
 
 
 async def _missing_server_credentials(provider_id: str) -> Optional[str]:
@@ -982,6 +989,24 @@ async def _missing_server_credentials(provider_id: str) -> Optional[str]:
             await resolve_api_key(secrets_manager)
         except BasetenError:
             return "Baseten API key is not configured on this host"
+    elif provider_id == "hetzner":
+        from backend.apps.ai.llm_providers.hetzner_client import HetznerError, resolve_api_key as resolve_hetzner_key
+
+        secrets_manager = SecretsManager()
+        try:
+            await secrets_manager.initialize()
+            await resolve_hetzner_key(secrets_manager)
+        except HetznerError:
+            return "Hetzner API key is not configured on this host"
+    elif provider_id == "openmates":
+        from backend.shared.providers.openmates_cloud.client import cloud_enabled, load_cloud_settings
+
+        if not cloud_enabled():
+            return "The official cloud does not route through itself"
+        secrets_manager = SecretsManager()
+        await secrets_manager.initialize()
+        if await load_cloud_settings(secrets_manager) is None:
+            return "No OpenMates API key is configured on this host"
     return None
 
 

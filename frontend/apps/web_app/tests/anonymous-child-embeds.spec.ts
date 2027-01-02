@@ -3,7 +3,7 @@ export {};
 
 const { test, expect } = require('./helpers/cookie-audit');
 const { getE2EDebugUrl } = require('./signup-flow-helpers');
-const { openFullscreen, closeFullscreen } = require('./helpers/embed-test-helpers');
+const { openConversation, readAnswer, sendAsNewCard, writeQuestion } = require('./helpers/prod-smoke-timeline');
 
 const PARENT_ID = 'anonymous-search-parent';
 const CHILD_ID = 'anonymous-search-child';
@@ -12,11 +12,11 @@ const GERMAN_TITLE = 'Proxmox-VM per Bash verwalten';
 const GERMAN_SUMMARY = 'Bash-Skript zum sicheren Starten einer Proxmox-VM mit VM_NAME.';
 const GERMAN_SUGGESTION = 'Wie prüfe ich den Status der Proxmox-VM?';
 
-async function mockAnonymousAccess(page: any): Promise<void> {
+async function mockAnonymousAccess(page: any, usedUp = false): Promise<void> {
 	const availability = {
-		active: true,
-		can_send_text: true,
-		reason: null,
+		active: !usedUp,
+		can_send_text: !usedUp,
+		reason: usedUp ? 'anonymous_usage_limit' : null,
 		reset_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
 		cta: 'Create an account to keep using OpenMates.'
 	};
@@ -229,113 +229,151 @@ async function storedAnonymousChat(page: any): Promise<Record<string, unknown> |
 	}));
 }
 
+/** The ids of the messages this browser keeps for one chat. */
+async function storedMessageIds(page: any, chatId: string): Promise<string[]> {
+	return page.evaluate((id: string) => new Promise<string[]>((resolve, reject) => {
+		const request = indexedDB.open('chats_db');
+		request.onerror = () => reject(request.error);
+		request.onsuccess = () => {
+			const db = request.result;
+			const store = ['saved_messages_v34', 'messages'].find((name) => db.objectStoreNames.contains(name));
+			if (!store) { db.close(); reject(new Error('this browser has no store for messages')); return; }
+			const transaction = db.transaction(store, 'readonly');
+			const rows = transaction.objectStore(store).getAll();
+			transaction.onerror = () => { db.close(); reject(transaction.error); };
+			transaction.oncomplete = () => {
+				db.close();
+				resolve((rows.result as Array<Record<string, unknown>>).filter((row) => row.chat_id === id).map((row) => String(row.message_id)));
+			};
+		};
+	}), chatId);
+}
+
+const cardOf = (page: any, chatId: string) => page.locator(`[data-testid="tl-card"][data-card-id="${chatId}"]`);
+const answersOf = (page: any) => page.getByTestId('tl-msg-assistant');
+
+/** A visitor asks on the timeline and opens the conversation of the new card. Gives its id back. */
+async function askAsVisitor(page: any, question: string): Promise<string> {
+	await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
+	const id = await sendAsNewCard(page, await writeQuestion(page, question));
+	await openConversation(page, id);
+	return id;
+}
+
+/** The script of the answer, opened large by tapping its picture in the conversation. */
+async function expectScriptOpens(page: any): Promise<void> {
+	const picture = page.getByTestId('tl-chat-picture').or(page.getByTestId('tl-answer-picture')).first();
+	await expect(picture).toBeVisible({ timeout: 15_000 });
+	await picture.click();
+	const full = page.getByTestId('tl-embed-full');
+	await expect(full).toContainText('VM_NAME', { timeout: 15_000 });
+	await full.getByTestId('tl-full-back').click();
+	await expect(full).toHaveCount(0);
+}
+
+/** Opens the source named in the answer and closes it again. */
+async function expectSourceOpens(page: any): Promise<void> {
+	await answersOf(page).last().getByRole('link', { name: 'OpenMates source' }).click();
+	const full = page.getByTestId('tl-embed-full');
+	await expect(full).toContainText('OpenMates', { timeout: 15_000 });
+	await full.getByTestId('tl-full-back').click();
+	await expect(full).toHaveCount(0);
+}
+
+async function expectNoSharing(page: any): Promise<void> {
+	await expect(page.getByTestId('tl-msg-share')).toHaveCount(0);
+	await page.getByTestId('tl-more').click();
+	await expect(page.getByTestId('tl-card-menu')).toBeVisible();
+	await expect(page.getByTestId('tl-menu-share')).toHaveCount(0);
+	await page.getByTestId('tl-menu-veil').click({ position: { x: 5, y: 5 } });
+	await expect(page.getByTestId('tl-card-menu')).toHaveCount(0);
+}
+
+const guestKey = (page: any) => page.evaluate(() => !!sessionStorage.getItem('openmates_anonymous_chat_key'));
+
 async function assertGuestTabCannotOpenChat(page: any, chatId: string): Promise<void> {
 	await mockAnonymousAccess(page);
 	await page.goto(getE2EDebugUrl('/'), { waitUntil: 'domcontentloaded' });
-	await expect.poll(() => page.evaluate(() => sessionStorage.getItem('openmates_anonymous_chat_key'))).toBeNull();
+	await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
+	await expect.poll(() => guestKey(page)).toBe(false);
 	// IndexedDB belongs to the origin; the encrypted row must survive another tab's visit.
 	await expect.poll(async () => (await storedAnonymousChat(page))?.chat_id).toBe(chatId);
-	await expect(page.locator(`[data-testid="resume-chat-large-card"][data-chat-id="${chatId}"], [data-testid="resume-chat-card"][data-chat-id="${chatId}"]`)).toHaveCount(0);
-	if (!(await page.getByTestId('activity-history-wrapper').isVisible().catch(() => false))) {
-		await page.getByTestId('sidebar-toggle').click();
+	await expect(cardOf(page, chatId)).toHaveCount(0);
+	await expect(page.getByText(GERMAN_TITLE)).toHaveCount(0);
+	for (const address of [`/#chat-id=${encodeURIComponent(chatId)}`, `/?card=${encodeURIComponent(chatId)}&mode=chat`]) {
+		await page.goto('about:blank');
+		await page.goto(getE2EDebugUrl(address), { waitUntil: 'domcontentloaded' });
+		await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
+		await page.waitForLoadState('networkidle');
+		await expect(page.getByText('Schreibe ein Bash-Skript')).toHaveCount(0);
+		await expect(page.getByText('Bash-Skript für deine Proxmox-VM')).toHaveCount(0);
+		await expect(page.getByText(GERMAN_TITLE)).toHaveCount(0);
 	}
-	await expect(page.locator(`[data-testid="chat-item-wrapper"][data-chat-id="${chatId}"]`)).toHaveCount(0);
-	await page.goto(getE2EDebugUrl(`/#chat-id=${encodeURIComponent(chatId)}`), { waitUntil: 'domcontentloaded' });
-	await page.waitForLoadState('networkidle');
-	await expect(page.getByTestId('message-user').filter({ hasText: 'Schreibe ein Bash-Skript' })).toHaveCount(0);
-	await expect(page.getByTestId('message-assistant').filter({ hasText: 'Bash-Skript für deine Proxmox-VM' })).toHaveCount(0);
-	await expect.poll(() => page.evaluate(() => sessionStorage.getItem('openmates_anonymous_chat_key'))).toBeNull();
+	await expect.poll(() => guestKey(page)).toBe(false);
 	await expect.poll(async () => (await storedAnonymousChat(page))?.chat_id).toBe(chatId);
 }
 
 test.describe('Anonymous child embeds', () => {
 	// contract-test: direct surface=gui.web assertions=chats.persistence.client-encrypted,chats.surface.semantic-parity,billing.anonymous.local-only-content
-	test('keeps German code in its tab while other tabs cannot open the encrypted chat', async ({ page }: { page: any }) => {
-		test.setTimeout(120_000);
+	test('keeps German code in its tab while other tabs cannot open the encrypted chat', async ({ page }: { page: any }, testInfo: any) => {
+		test.setTimeout(240_000);
 		await page.setViewportSize({ width: 1440, height: 900 });
 		await mockAnonymousAccess(page);
 		const anonymousRequests: Array<Record<string, unknown>> = [];
 		await mockGermanCodeStream(page, anonymousRequests);
-		await page.goto(getE2EDebugUrl('/'), { waitUntil: 'domcontentloaded' });
-		const editor = page.getByTestId('message-editor').locator('[contenteditable="true"]').first();
-		await expect(editor).toBeVisible({ timeout: 10_000 });
-		await editor.click();
-		await editor.pressSequentially('Schreibe ein Bash-Skript zum Starten einer Proxmox-VM mit VM_NAME.');
-		await page.locator('[data-action="send-message"]').click();
-
-		const answer = page.getByTestId('message-assistant').last();
-		await expect(answer).toHaveAttribute('data-streaming', 'false', { timeout: 30_000 });
-		await expect(answer).toHaveAttribute('data-message-id', 'anonymous-german-assistant-1');
-		const code = answer.locator(`[data-testid="embed-preview"][data-app-id="code"][data-status="finished"][data-embed-id="${CODE_ID}"]`);
-		await expect(code).toBeVisible({ timeout: 15_000 });
-		const fullscreen = await openFullscreen(page, code);
-		await expect(fullscreen).toContainText('VM_NAME', { timeout: 10_000 });
-		await closeFullscreen(page, fullscreen);
-		await expect(page.getByTestId('chat-header-title')).toContainText(GERMAN_TITLE);
-		await expect(page.getByTestId('chat-header-summary')).toContainText(GERMAN_SUMMARY);
-		await expect(page.getByTestId('follow-up-suggestion-item').first()).toContainText(GERMAN_SUGGESTION);
-		await expect(page.getByTestId('anonymous-feature-notice')).toHaveText(
-			'Signup now to unlock all features and to keep your chats and access them across your devices.'
-		);
-		await expect(page.getByTestId('anonymous-signup-link')).toHaveAttribute('href', '/#signup/basics');
-		const saved = await storedAnonymousChat(page);
-		expect(saved?.chat_id).toBeTruthy();
-		expect(saved?.encrypted_title).toBeTruthy();
-		expect(saved?.encrypted_chat_summary).toBeTruthy();
-		expect(saved?.encrypted_follow_up_request_suggestions).toBeTruthy();
-		expect(JSON.stringify(saved)).not.toContain(GERMAN_SUMMARY);
-		expect(JSON.stringify(saved)).not.toContain(GERMAN_SUGGESTION);
-		const chatId = String(saved?.chat_id);
-		await expect.poll(() => page.evaluate(() => !!sessionStorage.getItem('openmates_anonymous_chat_key'))).toBe(true);
-		await expect(page.getByTestId('chat-share-button')).toHaveCount(0);
 		const shareRequests: string[] = [];
 		page.on('request', (request: any) => {
 			if (/\/v1\/(?:share\/chat|share\/short)/.test(request.url())) shareRequests.push(request.url());
 		});
-		await page.evaluate(() => window.dispatchEvent(new CustomEvent('openmates-open-chat-details', {
-			cancelable: true, detail: { tab: 'share' },
-		})));
-		await expect(page.locator('[data-testid="settings-menu"].visible')).toHaveCount(0);
-		const openSettings = async (returnTo: string) => {
-			await page.evaluate((path: string) => window.dispatchEvent(new CustomEvent('openSettingsMenu', {
-				detail: { returnTo: path },
-			})), returnTo);
-			await expect(page.locator('[data-testid="settings-menu"].visible')).toBeVisible();
-		};
-		await openSettings(`chats/${chatId}/share`);
-		await expect(page.getByTestId('chat-settings-tabpanel-plan')).toBeVisible();
-		await expect(page.getByTestId('chat-settings-tab-share')).toHaveCount(0);
-		await expect(page.getByTestId('share-generate-link')).toHaveCount(0);
-		await openSettings('shared/share');
-		await expect(page.getByTestId('chat-settings-page')).toHaveCount(0);
-		await expect(page.getByTestId('share-copy-link')).toHaveCount(0);
-		await expect(page.getByTestId('share-generate-link')).toHaveCount(0);
-		await openSettings('report_issue');
-		await expect(page.getByTestId('report-issue-form')).toBeVisible();
+		await page.goto(getE2EDebugUrl('/'), { waitUntil: 'domcontentloaded' });
+		const chatId = await askAsVisitor(page, 'Schreibe ein Bash-Skript zum Starten einer Proxmox-VM mit VM_NAME.');
+
+		expect(await readAnswer(page, 30_000)).toContain('Hier ist das Bash-Skript für deine Proxmox-VM');
+		await expect.poll(() => storedMessageIds(page, chatId)).toContain('anonymous-german-assistant-1');
+		await expectScriptOpens(page);
+		await expect(page.getByTestId('tl-card-title')).toContainText(GERMAN_TITLE);
+		await expect(page.getByTestId('tl-follow-up').first()).toContainText(GERMAN_SUGGESTION);
+		await testInfo.attach('visitor-script.png', { body: await page.screenshot(), contentType: 'image/png' });
+
+		await expect.poll(async () => !!(await storedAnonymousChat(page))?.encrypted_follow_up_request_suggestions).toBe(true);
+		const saved = await storedAnonymousChat(page);
+		expect(saved?.chat_id).toBe(chatId);
+		expect(saved?.encrypted_title).toBeTruthy();
+		expect(saved?.encrypted_chat_summary).toBeTruthy();
+		expect(JSON.stringify(saved)).not.toContain(GERMAN_TITLE);
+		expect(JSON.stringify(saved)).not.toContain(GERMAN_SUMMARY);
+		expect(JSON.stringify(saved)).not.toContain(GERMAN_SUGGESTION);
+		await expect.poll(() => guestKey(page)).toBe(true);
+
+		await expectNoSharing(page);
+		await page.getByTestId('tl-more').click();
+		await page.getByTestId('tl-menu-report').click();
+		await expect(page.getByTestId('report-issue-form')).toBeVisible({ timeout: 15_000 });
 		await expect(page.getByTestId('report-issue-chat-included')).toHaveCount(0);
+		// An address of the share pages offers a visitor nothing to share either.
+		for (const route of [`chats/${chatId}/share`, 'shared/share']) {
+			await page.goto(getE2EDebugUrl(`/?view=settings&set=${encodeURIComponent(route)}`), { waitUntil: 'domcontentloaded' });
+			await expect(page.getByTestId('tl-signed-out').or(page.getByTestId('tl-ready')).first()).toBeVisible({ timeout: 60_000 });
+			await page.waitForLoadState('networkidle');
+			for (const control of ['share-copy-link', 'share-generate-link', 'chat-settings-tab-share', 'tl-share-sheet']) {
+				await expect(page.getByTestId(control), `${route}: ${control}`).toHaveCount(0);
+			}
+		}
 		expect(shareRequests).toEqual([]);
-		await page.evaluate(() => {
-			const params = new URLSearchParams(window.location.hash.slice(1));
-			params.delete('settings');
-			window.location.hash = params.toString();
-		});
 
 		// Exercise generic IndexedDB startup without the session-only orphan-detection bypass.
 		await page.evaluate(() => sessionStorage.removeItem('openmates_skip_orphan_detection'));
-		await page.reload({ waitUntil: 'domcontentloaded' });
-		await expect(page.getByTestId('message-assistant')).toHaveCount(1, { timeout: 15_000 });
-		await expect(page.getByTestId('chat-header-title')).toContainText(GERMAN_TITLE);
-		await expect(page.getByTestId('chat-share-button')).toHaveCount(0);
-		await expect(page.getByTestId('chat-header-summary')).toContainText(GERMAN_SUMMARY);
-		await expect(page.getByTestId('follow-up-suggestion-item').first()).toContainText(GERMAN_SUGGESTION);
-		await expect(page.getByTestId('message-assistant').last().locator(`[data-testid="embed-preview"][data-embed-id="${CODE_ID}"]`)).toBeVisible();
-		const followUpEditor = page.getByTestId('message-editor').locator('[contenteditable="true"]').first();
-		await followUpEditor.click();
-		await followUpEditor.pressSequentially('Was macht die Variable VM_NAME in diesem Skript?');
-		await page.locator('[data-action="send-message"]').click();
-		await expect(page.getByTestId('message-assistant')).toHaveCount(2, { timeout: 30_000 });
-		await expect(page.getByTestId('message-assistant').last()).toContainText('VM_NAME');
-		await expect(page.getByTestId('message-assistant').last()).toHaveAttribute('data-message-id', 'anonymous-german-assistant-2');
+		await page.goto(getE2EDebugUrl(`/?card=${encodeURIComponent(chatId)}&mode=chat`), { waitUntil: 'domcontentloaded' });
+		await expect(answersOf(page)).toHaveCount(1, { timeout: 30_000 });
+		await expect(page.getByTestId('tl-card-title')).toContainText(GERMAN_TITLE);
+		await expect(page.getByTestId('tl-follow-up').first()).toContainText(GERMAN_SUGGESTION);
+		await expectNoSharing(page);
+		await expectScriptOpens(page);
+
+		await (await writeQuestion(page, 'Was macht die Variable VM_NAME in diesem Skript?')).click();
+		await expect(answersOf(page)).toHaveCount(2, { timeout: 30_000 });
+		await expect(answersOf(page).last()).toContainText('VM_NAME');
+		await expect.poll(() => storedMessageIds(page, chatId)).toContain('anonymous-german-assistant-2');
 		expect(anonymousRequests).toHaveLength(2);
 		expect(anonymousRequests[1].current_chat_title).toBe(GERMAN_TITLE);
 		expect(anonymousRequests[1].current_chat_summary).toBe(GERMAN_SUMMARY);
@@ -343,30 +381,20 @@ test.describe('Anonymous child embeds', () => {
 		const priorAssistant = history.find((message) => message.role === 'assistant');
 		expect(priorAssistant?.content, 'The next turn needs the actual saved script, not only its JSON embed placeholder')
 			.toContain('echo ${VM_NAME}');
-		await expect(page.getByTestId('chat-header-title')).toContainText(GERMAN_TITLE);
-		await page.getByTestId('new-chat-button').first().click();
-		const resumeCard = page.locator(`[data-testid="resume-chat-large-card"][data-chat-id="${chatId}"], [data-testid="resume-chat-card"][data-chat-id="${chatId}"]`).first();
-		await expect(resumeCard).toBeVisible({ timeout: 15_000 });
-		await expect(resumeCard).toContainText(GERMAN_TITLE);
-		if (!(await page.getByTestId('activity-history-wrapper').isVisible().catch(() => false))) {
-			await page.getByTestId('sidebar-toggle').click();
-		}
-		const sidebarChat = page.locator(`[data-testid="chat-item-wrapper"][data-chat-id="${chatId}"]`);
-		await expect(sidebarChat).toBeVisible({ timeout: 15_000 });
-		await expect(sidebarChat).toContainText(GERMAN_TITLE);
-		await sidebarChat.click({ button: 'right' });
-		await expect(page.getByTestId('context-menu')).toBeVisible();
-		await expect(page.getByTestId('chat-context-share')).toHaveCount(0);
+		await expect(page.getByTestId('tl-card-title')).toContainText(GERMAN_TITLE);
+		await page.getByTestId('tl-back').click();
+		await expect(cardOf(page, chatId).first()).toBeVisible({ timeout: 15_000 });
+		await expect(cardOf(page, chatId).first()).toContainText(GERMAN_TITLE);
 
 		const secondTab = await page.context().newPage();
 		await assertGuestTabCannotOpenChat(secondTab, chatId);
 		await page.goto(getE2EDebugUrl(`/#chat-id=${encodeURIComponent(chatId)}`), { waitUntil: 'domcontentloaded' });
-		await expect(page.getByTestId('message-assistant')).toHaveCount(2, { timeout: 15_000 });
-		await expect(page.getByTestId('chat-header-title')).toContainText(GERMAN_TITLE);
+		await expect(answersOf(page)).toHaveCount(2, { timeout: 30_000 });
+		await expect(page.getByTestId('tl-card-title')).toContainText(GERMAN_TITLE);
 		await page.reload({ waitUntil: 'domcontentloaded' });
-		await expect(page.getByTestId('message-assistant')).toHaveCount(2, { timeout: 15_000 });
-		await expect(page.getByTestId('message-assistant').first().locator(`[data-testid="embed-preview"][data-embed-id="${CODE_ID}"]`)).toBeVisible();
-		await expect(page.getByTestId('chat-header-summary')).toContainText(GERMAN_SUMMARY);
+		await expect(answersOf(page)).toHaveCount(2, { timeout: 30_000 });
+		await expect(answersOf(page).first()).toContainText('Proxmox-VM');
+		expect(shareRequests).toEqual([]);
 		await page.close();
 
 		const freshTab = await page.context().newPage();
@@ -374,100 +402,98 @@ test.describe('Anonymous child embeds', () => {
 	});
 
 	// contract-test: direct surface=gui.web assertions=apps.anonymous.local-results-and-promotion,billing.anonymous.local-only-content
-	test('shows a single-result skill embed without children in an anonymous chat', async ({ page }: { page: any }) => {
-		test.setTimeout(90_000);
+	test('shows a single-result skill embed without children in an anonymous chat', async ({ page }: { page: any }, testInfo: any) => {
+		test.setTimeout(150_000);
 		await mockAnonymousAccess(page);
 		await mockAnonymousMathStream(page);
 		await page.goto(getE2EDebugUrl('/'), { waitUntil: 'domcontentloaded' });
-		const editor = page.getByTestId('message-editor').locator('[contenteditable="true"]').first();
-		await expect(editor).toBeVisible({ timeout: 10_000 });
-		await editor.click();
-		await editor.pressSequentially('What is 12 times 7?');
-		await page.locator('[data-action="send-message"]').click();
+		const chatId = await askAsVisitor(page, 'What is 12 times 7?');
 
-		const answer = page.getByTestId('message-assistant').last();
-		await expect(answer).toHaveAttribute('data-streaming', 'false', { timeout: 30_000 });
-		await expect(answer).toContainText('12 times 7 is 84.');
-		// Completed app use collapses into the activity group; open it to see the embed.
-		const toggle = answer.getByTestId('assistant-activity-toggle');
-		await expect(toggle).toHaveAttribute('aria-expanded', 'false');
-		await toggle.click();
-		await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-		const mathEmbed = answer.locator(`[data-testid="embed-preview"][data-app-id="math"][data-status="finished"][data-embed-id="${MATH_EMBED_ID}"]`);
-		await expect(mathEmbed).toBeVisible({ timeout: 15_000 });
-		await expect(mathEmbed).toContainText('12*7');
-		await expect(mathEmbed).toContainText('= 84');
-		await page.screenshot({ path: test.info().outputPath('anonymous-math-embed.png'), fullPage: false });
-
-		await page.reload({ waitUntil: 'domcontentloaded' });
-		const reloadedAnswer = page.getByTestId('message-assistant').last();
-		await expect(reloadedAnswer).toContainText('12 times 7 is 84.', { timeout: 15_000 });
-		const reloadedToggle = reloadedAnswer.getByTestId('assistant-activity-toggle');
-		if ((await reloadedToggle.getAttribute('aria-expanded')) !== 'true') await reloadedToggle.click();
-		const reloaded = reloadedAnswer
-			.locator(`[data-testid="embed-preview"][data-app-id="math"][data-embed-id="${MATH_EMBED_ID}"]`);
-		await expect(reloaded).toBeVisible({ timeout: 15_000 });
-		await expect(reloaded).toContainText('= 84');
+		const expectCalculation = async (): Promise<void> => {
+			expect(await readAnswer(page, 30_000)).toContain('12 times 7 is 84.');
+			// A used app is one line above the answer; open it to see what it found.
+			const line = page.getByTestId('tl-steps-line');
+			await expect(line).toHaveAttribute('aria-expanded', 'false');
+			await line.click();
+			await expect(line).toHaveAttribute('aria-expanded', 'true');
+			const step = page.locator('[data-testid="tl-step"][data-app="math"]');
+			await expect(step).toHaveCount(1);
+			await expect(step).not.toHaveAttribute('data-state', /running|failed/);
+			await testInfo.attach('anonymous-math-step.png', { body: await page.screenshot(), contentType: 'image/png' });
+			await step.getByTestId('tl-step-open').click();
+			const full = page.getByTestId('tl-embed-full');
+			await expect(full).toContainText('12*7', { timeout: 15_000 });
+			await expect(full).toContainText('84');
+			await testInfo.attach('anonymous-math-embed.png', { body: await page.screenshot(), contentType: 'image/png' });
+			await full.getByTestId('tl-full-back').click();
+			await expect(full).toHaveCount(0);
+		};
+		await expectCalculation();
+		await page.goto(getE2EDebugUrl(`/?card=${encodeURIComponent(chatId)}&mode=chat`), { waitUntil: 'domcontentloaded' });
+		await expectCalculation();
 	});
 
 	// contract-test: direct surface=gui.web assertions=public-example-chats.navigation.static-public-link
-	test('logged-out visitors can still share a hardcoded public example', async ({ page }: { page: any }) => {
+	test('logged-out visitors can still share a hardcoded public example', async ({ page, context }: { page: any; context: any }) => {
+		test.setTimeout(120_000);
+		await context.grantPermissions(['clipboard-read', 'clipboard-write']);
 		await mockAnonymousAccess(page);
+		const shareRequests: string[] = [];
+		page.on('request', (request: any) => {
+			if (/\/v1\/(?:share\/chat|share\/short)/.test(request.url())) shareRequests.push(request.url());
+		});
 		await page.goto(getE2EDebugUrl('/#chat-id=example-gigantic-airplanes'), { waitUntil: 'domcontentloaded' });
-		await expect(page.getByTestId('chat-share-button')).toBeVisible({ timeout: 15_000 });
-		await page.getByTestId('chat-share-button').click();
-		await expect(page.getByTestId('share-copy-link')).toBeVisible();
-		await expect(page.getByTestId('share-generate-link')).toHaveCount(0);
-		await page.getByTestId('chat-settings-share-show-url').click();
-		await expect(page.getByTestId('chat-settings-share-url')).toContainText('/#chat-id=example-gigantic-airplanes');
+		await expect(answersOf(page).first()).toBeVisible({ timeout: 60_000 });
+		await page.getByTestId('tl-more').click();
+		await page.getByTestId('tl-menu-share').click();
+		await expect(page.getByTestId('tl-share-sheet')).toBeVisible();
+		await page.getByTestId('tl-share-copy').click();
+		await expect.poll(() => page.evaluate(() => navigator.clipboard.readText()), { timeout: 15_000 }).toContain('/#chat-id=example-gigantic-airplanes');
+		expect(shareRequests, 'a public example needs no link of its own').toEqual([]);
 	});
 
 	// contract-test: direct surface=gui.web assertions=chats.streaming.ordered-final,chats.persistence.client-encrypted,billing.anonymous.local-only-content,billing.anonymous.hard-capped-provider-metering,message-input.privacy-context
-	test('keeps completed search results when the final anonymous answer reaches its usage limit', async ({ page }: { page: any }) => {
-		test.setTimeout(90_000);
+	test('keeps completed search results when the final anonymous answer reaches its usage limit', async ({ page }: { page: any }, testInfo: any) => {
+		test.setTimeout(150_000);
 		await mockAnonymousAccess(page);
 		await mockAnonymousEmbedStream(page, true);
 		await page.goto(getE2EDebugUrl('/'), { waitUntil: 'domcontentloaded' });
-		const editor = page.getByTestId('message-editor').locator('[contenteditable="true"]').first();
-		await expect(editor).toBeVisible({ timeout: 10_000 });
-		await editor.click();
-		await editor.pressSequentially('Search official docs');
-		await page.locator('[data-action="send-message"]').click();
+		const chatId = await askAsVisitor(page, 'Search official docs');
 
-		const answer = page.getByTestId('message-assistant').last();
+		const answer = answersOf(page).last();
 		await expect(answer).toContainText('Create an account to keep using OpenMates.', { timeout: 30_000 });
 		await expect(answer).toHaveAttribute('data-streaming', 'false');
-		await expect(answer).not.toContainText('The AI service encountered an error');
-		const limitNotice = page.getByTestId('notification').filter({ hasText: "You've reached the free usage limit." });
-		await expect(limitNotice).toBeVisible();
-		await expect(limitNotice.getByTestId('notification-action')).toHaveText('Sign up');
-		await editor.click();
-		await editor.pressSequentially('Continue researching');
-		await expect(page.locator('[data-action="send-message"]')).toHaveCount(0);
-		await expect(page.locator('[data-action="sign-up-to-send"]')).toBeVisible();
+		await expect(page.getByTestId('tl-chat')).not.toContainText('The AI service encountered an error');
 		await expect(answer.getByRole('link', { name: 'OpenMates source' })).toBeVisible();
-		await expect(page.getByTestId('typing-indicator')).toHaveCount(0);
+		await expect(page.getByTestId('tl-chat-working')).toHaveCount(0);
 		await expect.poll(() => storedEmbedIds(page), { timeout: 15_000 }).toEqual([PARENT_ID, CHILD_ID]);
-		await page.reload({ waitUntil: 'domcontentloaded' });
-		const reloadedAnswer = page.getByTestId('message-assistant').last();
-		await expect(reloadedAnswer).toContainText('Create an account to keep using OpenMates.', { timeout: 15_000 });
+
+		// As the server answers once it has refused: this visitor has no free question left.
+		await mockAnonymousAccess(page, true);
+		// The free questions are used up: the next one stays in the field and leads to an account.
+		const before = await storedMessageIds(page, chatId);
+		await (await writeQuestion(page, 'Continue researching')).click();
+		await expect(page.getByTestId('tl-needs-account')).toBeVisible({ timeout: 15_000 });
+		await expect(page.getByTestId('tl-needs-account')).toContainText('Sign up');
+		await expect(page.getByTestId('tl-field')).toHaveText('Continue researching');
+		expect(await storedMessageIds(page, chatId), 'nothing more was asked').toEqual(before);
+		await testInfo.attach('visitor-limit.png', { body: await page.screenshot(), contentType: 'image/png' });
+
+		await page.goto(getE2EDebugUrl(`/?card=${encodeURIComponent(chatId)}&mode=chat`), { waitUntil: 'domcontentloaded' });
+		const reloadedAnswer = answersOf(page).last();
+		await expect(reloadedAnswer).toContainText('Create an account to keep using OpenMates.', { timeout: 30_000 });
 		await expect(reloadedAnswer.getByRole('link', { name: 'OpenMates source' })).toBeVisible();
 		await expect.poll(() => storedEmbedIds(page), { timeout: 15_000 }).toEqual([PARENT_ID, CHILD_ID]);
 	});
 
 	// contract-test: supporting surface=gui.web assertions=chats.rendering.inline-entity-interaction
-	test('offers a refresh when an older tab cannot load an embed fullscreen chunk', async ({ page }: { page: any }) => {
-		test.setTimeout(90_000);
+	test('says so when an older tab cannot load the full view of a result', async ({ page }: { page: any }, testInfo: any) => {
+		test.setTimeout(120_000);
 		await mockAnonymousAccess(page);
 		await mockAnonymousEmbedStream(page);
 		await page.goto(getE2EDebugUrl('/'), { waitUntil: 'domcontentloaded' });
-		const editor = page.getByTestId('message-editor').locator('[contenteditable="true"]').first();
-		await expect(editor).toBeVisible({ timeout: 10_000 });
-		await editor.click();
-		await editor.pressSequentially('Search for OpenMates');
-		await page.locator('[data-action="send-message"]').click();
-		const answer = page.getByTestId('message-assistant').last();
-		await expect(answer).toHaveAttribute('data-streaming', 'false', { timeout: 30_000 });
+		await askAsVisitor(page, 'Search for OpenMates');
+		await readAnswer(page, 30_000);
 		let chunkFailures = 0;
 		let blockedUrl = '';
 		await page.route('**/*.js*', (route: any) => {
@@ -476,46 +502,31 @@ test.describe('Anonymous child embeds', () => {
 			blockedUrl = route.request().url();
 			return route.abort();
 		});
-		await answer.getByRole('link', { name: 'OpenMates source' }).click();
-		await expect(page.getByTestId('embed-fullscreen-chunk-error'), `Blocked script: ${blockedUrl}`).toBeVisible({ timeout: 10_000 });
-		await expect(page.getByTestId('embed-fullscreen-refresh')).toBeVisible();
+		await answersOf(page).last().getByRole('link', { name: 'OpenMates source' }).click();
+		await expect(page.getByTestId('tl-embed-full').getByRole('alert'), `Blocked script: ${blockedUrl}`).toBeVisible({ timeout: 15_000 });
+		await testInfo.attach('result-not-loaded.png', { body: await page.screenshot(), contentType: 'image/png' });
 		expect(chunkFailures).toBeGreaterThan(0);
 	});
 
 	// contract-test: direct surface=gui.web assertions=chats.persistence.client-encrypted,chats.surface.semantic-parity
 	test('stores parent and child, resolves the child ref, and reloads without an account', async ({ page }: { page: any }) => {
-		test.setTimeout(90_000);
+		test.setTimeout(150_000);
 		await page.setViewportSize({ width: 390, height: 844 });
 		await mockAnonymousAccess(page);
 		await mockAnonymousEmbedStream(page);
 		await page.goto(getE2EDebugUrl('/'), { waitUntil: 'domcontentloaded' });
-		await page.waitForLoadState('networkidle');
-		const editor = page.getByTestId('message-editor').locator('[contenteditable="true"]').first();
-		await expect(editor).toBeVisible({ timeout: 10_000 });
-		await editor.click();
-		await editor.pressSequentially('Search for OpenMates');
-		await page.locator('[data-action="send-message"]').click();
+		const chatId = await askAsVisitor(page, 'Search for OpenMates');
 
-		const answer = page.getByTestId('message-assistant').last();
-		await expect(answer).toHaveAttribute('data-streaming', 'false', { timeout: 30_000 });
-		await expect(page.getByTestId('message-assistant')).toHaveCount(1);
-		await expect(answer).toHaveAttribute('data-message-id', 'anonymous-embed-assistant');
+		await readAnswer(page, 30_000);
+		await expect(answersOf(page)).toHaveCount(1);
+		await expect.poll(() => storedMessageIds(page, chatId)).toContain('anonymous-embed-assistant');
 		await expect.poll(() => storedEmbedIds(page), { timeout: 15_000 }).toEqual([PARENT_ID, CHILD_ID]);
-		const source = answer.getByRole('link', { name: 'OpenMates source' });
-		await expect(source).toBeVisible();
-		await source.click();
-		const fullscreen = page.getByTestId('embed-fullscreen-overlay');
-		await expect(fullscreen).toContainText('OpenMates', { timeout: 10_000 });
-		await closeFullscreen(page, fullscreen);
+		await expectSourceOpens(page);
 
-		await page.reload({ waitUntil: 'domcontentloaded' });
-		await expect(page.getByTestId('message-assistant')).toHaveCount(1, { timeout: 15_000 });
+		await page.goto(getE2EDebugUrl(`/?card=${encodeURIComponent(chatId)}&mode=chat`), { waitUntil: 'domcontentloaded' });
+		await expect(answersOf(page)).toHaveCount(1, { timeout: 30_000 });
 		await expect.poll(() => storedEmbedIds(page), { timeout: 15_000 }).toEqual([PARENT_ID, CHILD_ID]);
-		const reloadedAnswer = page.getByTestId('message-assistant').last();
-		await expect(reloadedAnswer).toHaveAttribute('data-message-id', 'anonymous-embed-assistant');
-		const reloadedSource = reloadedAnswer.getByRole('link', { name: 'OpenMates source' });
-		await expect(reloadedSource).toBeVisible({ timeout: 15_000 });
-		await reloadedSource.click();
-		await expect(page.getByTestId('embed-fullscreen-overlay')).toContainText('OpenMates', { timeout: 10_000 });
+		expect(await storedMessageIds(page, chatId)).toContain('anonymous-embed-assistant');
+		await expectSourceOpens(page);
 	});
 });

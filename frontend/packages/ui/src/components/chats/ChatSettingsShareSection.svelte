@@ -9,6 +9,7 @@
 -->
 <script lang="ts">
   import { tick } from 'svelte';
+  import { text } from '@repo/ui';
   import QRCodeSVG from 'qrcode-svg';
   import { authStore } from '../../stores/authStore';
   import { canShareChat } from '../../services/chatSharing';
@@ -16,6 +17,7 @@
   import { chatDB } from '../../services/db';
   import { generateShareKeyBlob, type ShareDuration } from '../../services/shareEncryption';
   import { shareMetadataQueue } from '../../services/shareMetadataQueue';
+  import { stopChatSharing } from '../../services/stopChatSharing';
   import { generateShortUrlParts, encryptShareUrl, buildShortUrlDecided } from '../../services/shortUrlEncryption';
   import { chatKeyManager } from '../../services/encryption/ChatKeyManager';
   import { encryptWithChatKey, uint8ArrayToBase64 } from '../../services/cryptoService';
@@ -62,6 +64,7 @@
   let generatedLink = $state('');
   let generatedLongLink = $state('');
   let isGenerating = $state(false);
+  let isStopping = $state(false);
   let isCopied = $state(false);
   let showQr = $state(false);
   let showUrl = $state(false);
@@ -329,22 +332,22 @@
 
   async function stopSharing(): Promise<void> {
     if (previewMode) return;
-    const existing = await chatDB.getChat(chat.chat_id);
-    if (!existing) return;
-    await chatDB.updateChat({
-      ...existing,
-      is_shared: false,
-      is_private: true,
-      share_pii: false,
-      share_highlights: false,
-      encrypted_shared_short_url: null,
-    });
+    if (isStopping) return;
+    isStopping = true;
+    try {
+      await stopChatSharing(chat.chat_id);
+    } catch (error) {
+      console.error('[ChatSettingsShareSection] Could not stop sharing:', error);
+      notificationStore.error($text('settings.share.stop_sharing_failed'));
+      return;
+    } finally {
+      isStopping = false;
+    }
     generatedLink = '';
     generatedLongLink = '';
     qrCodeImageUrl = '';
     showQr = false;
     showUrl = false;
-    window.dispatchEvent(new CustomEvent('chatSharingStopped', { detail: { chat_id: chat.chat_id } }));
   }
 
   async function downloadChat(): Promise<void> {

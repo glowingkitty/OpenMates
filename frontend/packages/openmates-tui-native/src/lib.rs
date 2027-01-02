@@ -2,7 +2,7 @@
 //! OpenMates in Rust: `cargo install openmates` installs the CLI/TUI;
 //! `cargo add openmates --no-default-features` gives the SDK only.
 
-/// The headless, end-to-end encrypted OpenMates SDK.
+/// The headless OpenMates SDK. Chats are encrypted on the device before they are stored.
 pub use openmates_sdk as sdk;
 
 #[cfg(feature = "cli")]

@@ -11,8 +11,13 @@ import hmac
 import os
 import secrets
 import threading
+from functools import lru_cache
 from typing import Any
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
+import httpx
+
+from backend.core.api.app.services.data_layer_client import create_sync_client
 
 def hash_owner_id(user_id: str) -> str:
     return "user_sha256:" + hashlib.sha256(user_id.encode("utf-8")).hexdigest()
@@ -44,7 +49,21 @@ def keyed_fingerprint(key: bytes, identity: str) -> str:
     return hmac.new(key, identity.encode("utf-8"), hashlib.sha256).hexdigest()
 
 
+@lru_cache(maxsize=1)
+def _runtime_writer() -> "httpx.Client | None":
+    return create_sync_client("OPENMATES_WORKFLOW_RUNTIME_BACKEND", "OPENMATES_DATA_WORKFLOW_RUNTIME_TOKEN")
+
 def runtime_transaction(repository: Any, **data: Any) -> dict[str, Any]:
+    if (writer := _runtime_writer()) is not None:
+        try:
+            response = writer.post("/internal/v1/workflow-runtime/delivery_history", json={"protocol_version": 1, **data})
+            response.raise_for_status()
+        except Exception as exc:
+            raise WorkflowDeliveryHistoryError("Workflow delivery transaction was rejected or unavailable") from exc
+        result = response.json().get("data")
+        if not isinstance(result, dict):
+            raise WorkflowDeliveryHistoryError("Invalid workflow delivery transaction response")
+        return result
     token = os.environ.get("INTERNAL_API_SHARED_TOKEN")
     if not token:
         raise WorkflowDeliveryHistoryError("Workflow delivery transaction is unavailable")

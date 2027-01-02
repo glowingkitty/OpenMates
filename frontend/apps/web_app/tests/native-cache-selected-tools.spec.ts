@@ -171,7 +171,7 @@ async function waitForCanonicalReply(
 // contract-test: direct surface=gui.web assertions=billing.usage.receipt-token-breakdown,ai-model-routing.composer.mention-to-exact-selection,chats.completion.lease-fenced
 test('native cache keeps selected math tools and settled billing across five chat turns', async ({ page }: { page: any }) => {
 	test.setTimeout(480_000);
-	test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted'
+	test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.OPENMATES_CI_ISOLATED !== '1'
 		|| process.env.CI_TEST_MODE !== 'e2e', 'Requires the disposable isolated product stack');
 	if (!API_URL || !getTestAccount().email || process.env.E2E_USE_LIVE_MOCKS !== '1') {
 		throw new Error('Fresh isolated account and signed zero-provider replay are required');

@@ -17,6 +17,7 @@ from types import SimpleNamespace
 from typing import Any
 
 import pytest
+from fastapi import HTTPException
 from pydantic import ValidationError
 
 from backend.core.api.app.services.project_remote_access_service import (
@@ -1173,6 +1174,78 @@ async def test_team_rest_request_route_uses_team_context_and_requester_identity(
         f"{context_hash}:{'b' * 64}"
     )
     assert cache.published[-1][1]["payload"]["requesting_client_id"] == "request-client"
+
+
+# contract-test: supporting surface=rest_api assertions=projects.local-agents.switch,projects.local-agents.personal-only
+@pytest.mark.anyio
+async def test_agent_requests_need_the_switch_a_user_action_and_a_personal_project() -> None:
+    def body(**changes: Any) -> ProjectRemoteAccessRequestCreate:
+        return ProjectRemoteAccessRequestCreate(**{
+            "request_id": "agent", "requesting_client_id": "browser", "operation": "agent_command",
+            "key_epoch": 1, "encrypted_envelope": "opaque", "user_initiated": True, **changes,
+        })
+
+    with pytest.raises(ValidationError):
+        body(user_initiated=False)
+    cache = MemoryCache()
+    service = ProjectRemoteAccessService(cache)
+    now = int(time.time())
+    await service.register_session(
+        user_id="user-1", device_fingerprint_hash="device-cli", source_session_id="session-1",
+        bindings=[{**binding(), "capabilities": ["read", "agent"]}], confirmed_takeover=False, now=now,
+    )
+    session = "signed-in requester"
+    cache.values["user_tokens:user-1"] = {
+        ProjectRemoteAccessService._hash_identity(session): {"device_hash": "b" * 64, "connection_hash": "a" * 64}
+    }
+
+    async def send(enabled: bool, team_id: str | None = None) -> dict[str, Any]:
+        overrides = {"feature_overrides": {"enabled": ["platform:local-agents"] if enabled else []}}
+        state = SimpleNamespace(
+            cache_service=cache, config_manager=SimpleNamespace(get_backend_config=lambda: overrides),
+        )
+        return await create_project_remote_access_request(
+            project_id="project-1", source_id="source-1", body=body(),
+            request=SimpleNamespace(app=SimpleNamespace(state=state), cookies={"auth_refresh_token": session}),
+            team_id=team_id, current_user=SimpleNamespace(id="user-1"), directus_service=DirectusAccessStub(),
+        )
+
+    for enabled, team_id, detail in (
+        (False, None, "LOCAL_AGENTS_DISABLED"), (True, "team-1", "LOCAL_AGENTS_PERSONAL_ONLY"),
+    ):
+        with pytest.raises(HTTPException) as refused:
+            await send(enabled, team_id)
+        assert (refused.value.status_code, refused.value.detail) == (403, detail)
+    assert not cache.published
+    assert (await send(True))["status"] == "delivered"
+    assert cache.published[-1][1]["payload"]["user_initiated"] is True
+
+    for changes, code in (
+        ({"user_initiated": False}, "user_action_required"),
+        ({"user_initiated": True, "team_id": "team-1"}, "agents_personal_only"),
+    ):
+        with pytest.raises(ProjectRemoteAccessError, match=code):
+            await service.create_request(**{
+                "user_id": "user-1", "project_id": "project-1", "source_id": "source-1",
+                "request_id": "x", "requesting_client_id": "browser", "operation": "agent_events",
+                "key_epoch": 1, "encrypted_envelope": "opaque", "now": now, **changes,
+            })
+
+
+@pytest.mark.anyio
+async def test_agent_requests_need_the_capability_of_the_host() -> None:
+    service = ProjectRemoteAccessService(MemoryCache())
+    await service.register_session(
+        user_id="user-1", device_fingerprint_hash="device-cli", source_session_id="session-1",
+        bindings=[{**binding(), "capabilities": ["read", "write_request", "run_command"]}],
+        confirmed_takeover=False, now=2_000,
+    )
+    with pytest.raises(ProjectRemoteAccessError, match="source_capability_denied"):
+        await service.create_request(
+            user_id="user-1", project_id="project-1", source_id="source-1", request_id="agent",
+            requesting_client_id="browser", operation="agent_command", key_epoch=1,
+            encrypted_envelope="opaque", now=2_001, user_initiated=True,
+        )
 
 
 def test_remote_request_rejects_client_supplied_device_fingerprint() -> None:

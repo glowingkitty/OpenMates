@@ -239,8 +239,8 @@ async def test_directory_and_creation_deny_nonmember_without_key_disclosure(monk
 
 # contract-test: supporting surface=rest_api assertions=teams.direct-chat.member-entry-and-notifications
 @pytest.mark.asyncio
-@pytest.mark.parametrize("push_enabled", [False, True])
-async def test_new_dm_notification_is_recipient_only_and_content_free(monkeypatch, push_enabled):
+@pytest.mark.parametrize("push_enabled,quiet", [(False, False), (True, False), (True, True)])
+async def test_new_dm_notification_is_recipient_only_and_content_free(monkeypatch, push_enabled, quiet):
     from backend.core.api.app.services import chat_email_notification_service, team_realtime_service
 
     calls = {"events": [], "websocket": [], "email": [], "push": []}
@@ -271,6 +271,10 @@ async def test_new_dm_notification_is_recipient_only_and_content_free(monkeypatc
         async def get_user_by_id(self, _user_id):
             return None
 
+    async def hold(_preferences, user_id, **_kwargs):
+        return quiet and user_id == "bob"
+
+    monkeypatch.setattr(direct_chat_notification_service, "quiet_hours_hold_push", hold)
     monkeypatch.setattr(direct_chat_notification_service, "NotificationEventService", Events)
     monkeypatch.setattr(team_realtime_service, "broadcast_team_event", broadcast)
     monkeypatch.setattr(chat_email_notification_service, "enqueue_chat_email", email)
@@ -302,8 +306,8 @@ async def test_new_dm_notification_is_recipient_only_and_content_free(monkeypatc
     assert "participant_key_envelopes" not in calls["websocket"][0]["payload"]["chat"]
     assert calls["email"][0]["user_id"] == "bob"
     assert "preview" not in calls["email"][0] and "title" not in calls["email"][0]
-    assert len(calls["push"]) == int(push_enabled)
-    if push_enabled:
+    assert len(calls["push"]) == int(push_enabled and not quiet)
+    if calls["push"]:
         payload = calls["push"][0]["kwargs"]
         assert payload["user_id"] == "bob"
         assert payload["url"] == f"/#chat-id={chat_id}&team-id={team_id}"

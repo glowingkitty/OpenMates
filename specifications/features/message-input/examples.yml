@@ -81,6 +81,15 @@ action_controls:
     record_button_mounted_until_pointer_end: true
     action_buttons_visible: true
 drafts:
+- id: documentation-link-begins-a-message
+  given: {surface: timeline, link: "#new-message=Make%20a%20picture%20of%20", field: empty}
+  expect: {field: "Make a picture of ", caret: at_end, hint_visible: true, messages_sent: 0}
+- id: link-does-not-replace-own-words
+  given: {surface: timeline, link: "#new-message=Plan%20a%20trip%20to%20", field: Make a picture of a red boat}
+  expect: {field: Make a picture of a red boat, hint_visible: false, messages_sent: 0}
+- id: link-with-markup-is-refused
+  given: {surface: timeline, link: "#new-message=%3Cimg%20src%3Dx%3E", field: empty}
+  expect: {field: "", hint_visible: false}
 - id: text-draft-preview-after-blur
   given:
     currentChatId: draft-chat-1

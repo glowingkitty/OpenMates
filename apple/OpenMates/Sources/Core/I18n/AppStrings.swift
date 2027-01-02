@@ -9,6 +9,11 @@ import Foundation
 
 @MainActor
 enum AppStrings {
+    static var webStartFailedTitle: String { L("apple.web_start_failed.title") }
+    static var webStartFailedBody: String { L("apple.web_start_failed.body") }
+    static var webStartFailedReload: String { L("apple.web_start_failed.reload") }
+    static var webStartFailedReset: String { L("apple.web_start_failed.reset") }
+    static var webStartFailedResetNote: String { L("apple.web_start_failed.reset_note") }
     static var signedOutInspirationDreams: String { L("apple.signed_out_inspiration.dreams") }
     static var signedOutInspirationHistory: String { L("apple.signed_out_inspiration.history") }
     static var signedOutInspirationActivism: String { L("apple.signed_out_inspiration.activism") }

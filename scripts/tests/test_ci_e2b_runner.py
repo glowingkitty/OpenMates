@@ -5,6 +5,8 @@ from __future__ import annotations
 
 import argparse
 from contextlib import nullcontext
+import json
+import subprocess
 import sys
 from pathlib import Path
 from types import SimpleNamespace
@@ -30,11 +32,13 @@ class FakeSandbox:
 
     def __init__(self, probes):
         self.probes = list(probes)
+        self.ran = []
         self.killed = False
         self.files = SimpleNamespace(write=lambda *_a, **_k: None)
         self.commands = SimpleNamespace(run=self._run)
 
     def _run(self, cmd, **_kw):
+        self.ran.append(cmd)
         if cmd == runner.PROBE:
             probe = self.probes.pop(0) if self.probes else "run noworker 100"
             if isinstance(probe, Exception):
@@ -65,6 +69,17 @@ def launch_args(tmp_path, **over):
                 config_file=str(cfg), no_job_seconds=30)
     base.update(over)
     return argparse.Namespace(**base)
+
+
+def test_a_machine_gets_swap_before_its_job_and_runs_without_it_when_refused(env, tmp_path, capsys):
+    """25 Dec 2026: browser runs at 7.7 of 8 GB lost their machine."""
+    sandbox = FakeSandbox(["exit worker 100"])  # answers nothing, so swap counts as refused
+    clock = Clock()
+    result = runner.run_launch(launch_args(tmp_path), create_sandbox=lambda *_a: sandbox,
+                           now=clock.now, sleep=clock.sleep)
+    assert result == 0
+    assert sandbox.ran.index(runner.SWAP_ON) < sandbox.ran.index(runner.runner_script())
+    assert "without swap" in capsys.readouterr().err
 
 
 class Clock:
@@ -145,6 +160,7 @@ def test_launch_cleans_up(tmp_path, env, probes, final):
 @pytest.mark.parametrize("probes,final,timeouts", [
     (["run worker 900", TimeoutError(), "exit worker 1200"], "done", 1),
     (["run worker 900", TimeoutError(), TimeoutError()], "timeout", 2),
+    (["run worker 7600", TimeoutError(), TimeoutError()], "timeout", 2),
 ])
 def test_monitoring_timeout_grace(tmp_path, env, probes, final, timeouts):
     box = FakeSandbox(probes)
@@ -155,7 +171,11 @@ def test_monitoring_timeout_grace(tmp_path, env, probes, final, timeouts):
     assert state["state"] == final and state["monitor_probe_timeouts"] == timeouts
     assert (code == 0) == (final == "done")
     if final == "timeout":
-        assert state["reason"] == "runner monitoring timed out repeatedly"
+        seen = int(probes[0].split()[-1])
+        cause = "probably out of memory" if seen == 7600 else "memory was not the cause"
+        assert state["reason"] == (f"machine lost: it stopped answering, memory last seen at {seen} of 8192 MB "
+                                   f"({cause}); a machine fault, not a test failure")
+        assert state["peak_memory_mb"] == seen
     assert box.killed and env["deleted"] == [7] and env["slot"].released
 
 
@@ -320,3 +340,49 @@ def test_prune_keeps_newest_three_and_only_deps_templates():
     gone = []
     removed = tpl.prune(rows, 3, gone.append)
     assert gone == ["t2", "t1"] and len(removed) == 2
+
+
+def test_a_leftover_registration_of_the_same_job_is_replaced(monkeypatch):
+    calls = []
+
+    def fake_run(argv, **kwargs):
+        calls.append(argv)
+        if "generate-jitconfig" in argv[4]:
+            taken = sum("generate-jitconfig" in c[4] for c in calls) == 1
+            if taken:
+                return subprocess.CompletedProcess(argv, 1, "", "gh: Already exists - A runner with the name x already exists. (HTTP 409)")
+            return subprocess.CompletedProcess(argv, 0, json.dumps(
+                {"runner": {"id": 7, "name": "openmates-e2b-ci-a"}, "encoded_jit_config": "cfg"}), "")
+        if argv[2] == "--paginate":
+            return subprocess.CompletedProcess(argv, 0, "1576\n", "")
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    monkeypatch.setattr(runner.subprocess, "run", fake_run)
+    assert runner.register_runner("o/r", "openmates-e2b-ci-a") == (7, "openmates-e2b-ci-a", "cfg")
+    assert ["gh", "api", "--method", "DELETE", "repos/o/r/actions/runners/1576"] in calls
+
+
+
+# contract-test: tooling
+def test_launch_keeps_the_runner_exit_record(tmp_path, monkeypatch, env):
+    class ExitSandbox(FakeSandbox):
+        def _run(self, cmd, **kw):
+            if cmd == runner.EXIT_PROBE:
+                return SimpleNamespace(stdout="exit=1\n/dev/root 20G 20G 0 100% /\n")
+            return super()._run(cmd, **kw)
+
+    runner.write_state("openmates-e2b-t", mode="selfhost", specs=["selfhost-rehearsal"])
+    sandbox = ExitSandbox(["run worker 4000", "exit noworker 3000"])
+    clock = Clock()
+    runner.run_launch(launch_args(tmp_path), create_sandbox=lambda *_a: sandbox, now=clock.now, sleep=clock.sleep)
+    record = runner.state_path("openmates-e2b-t").with_suffix(".exit.txt").read_text()
+    assert "exit=1" in record and "100%" in record
+
+
+def test_launchers_get_their_own_systemd_scope():
+    argv = ["python3", "ci_e2b_runner.py", "launch"]
+    scoped = runner.launcher_argv(argv, "openmates-e2b-ci-x", which=lambda name: "/usr/bin/" + name,
+                                  environ={"XDG_RUNTIME_DIR": "/run/user/1001"})
+    assert scoped[:4] == ["systemd-run", "--user", "--scope", "--quiet"]
+    assert "--unit=openmates-e2b-ci-x-launcher" in scoped and scoped[-3:] == argv
+    assert runner.launcher_argv(argv, "x", which=lambda name: None, environ={}) == argv

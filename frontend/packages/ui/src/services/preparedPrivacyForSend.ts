@@ -134,9 +134,9 @@ export async function compilePersonalPrivacy(snapshot: MemorySnapshot): Promise<
     enabled: preferences?.masterEnabled !== false,
     enhancedEnabled: true, // the on-device model is always on; old stored false is ignored
     options: {
-      disabledCategories: disabledPIICategories(categories),
+      disabledCategories: disabledPIICategories(categories, preferences?.masterEnabled !== false),
       neverFlag: activeNeverFlagWords(preferences?.neverFlag),
-      personalDataEntries: memories.filter(row => row.app_id === 'privacy' && row.item_type === 'personal_data_entry').flatMap(row => {
+      personalDataEntries: preferences?.masterEnabled === false ? [] : memories.filter(row => row.app_id === 'privacy' && row.item_type === 'personal_data_entry').flatMap(row => {
         const data = row.data;
         if (data.enabled === false || typeof data.textToHide !== 'string' || typeof data.replaceWith !== 'string') return [];
         return [{ id: row.id, textToHide: data.textToHide, replaceWith: data.replaceWith,
@@ -298,8 +298,8 @@ export async function freshPersonalPrivacyForSend(turnId: string): Promise<Priva
   // Never silently replace a displayed local policy with the old server policy.
   if (!writesSucceeded) {
     const local = get(personalDataStore.settings);
-    const disabled = Object.entries(local.categories).filter(([, enabled]) => !enabled).map(([key]) => key).sort();
-    const entries = get(personalDataStore.enabledEntries).map(entry => ({
+    const disabled = [...disabledPIICategories(local.categories, local.masterEnabled)].sort();
+    const entries = (local.masterEnabled ? get(personalDataStore.enabledEntries) : []).map(entry => ({
       id: entry.id, textToHide: entry.textToHide, replaceWith: entry.replaceWith,
       additionalTexts: Object.values(entry.addressLines ?? {}).filter(Boolean).sort(),
     })).sort((a, b) => a.id.localeCompare(b.id));
@@ -364,8 +364,8 @@ export function filterWithFreshPersonalPrivacy(text: string, receipt: PrivacySen
   });
   const protectedRanges = references.map(({ token }) => ({ start: safe.indexOf(token), end: safe.indexOf(token) + token.length }));
   const excluded = message ? exclusions.get(message) : undefined;
-  const matches = receipt.privacy.enabled ? detectPII(safe, receipt.privacy.options).filter(match => !excluded?.has(match.match)
-    && !protectedRanges.some(range => match.startIndex < range.end && match.endIndex > range.start)) : [];
+  const matches = detectPII(safe, receipt.privacy.options).filter(match => !excluded?.has(match.match)
+    && !protectedRanges.some(range => match.startIndex < range.end && match.endIndex > range.start));
   const existing = (message as { pii_mappings?: Array<{ placeholder: string; original: string }> } | undefined)?.pii_mappings ?? [];
   const occupied = new Map(existing.map(mapping => [mapping.placeholder, mapping.original]));
   for (const match of matches) {

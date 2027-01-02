@@ -10,6 +10,7 @@
 //! per-request dispatch and the reconnecting run loop.
 //! spec: specifications/features/projects (remote sources).
 
+pub(crate) mod agents;
 mod attach;
 pub(crate) mod command_process;
 pub(crate) mod command_sandbox;

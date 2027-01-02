@@ -37,6 +37,8 @@ MAX_IN_FLIGHT = 4
 MAX_QUEUED = 16
 MAX_REQUESTS_PER_MINUTE = 60
 MAX_FILE_CHUNKS_PER_MINUTE = 256
+# Streaming an agent answer reads events continuously; each read may wait.
+MAX_AGENT_EVENT_READS_PER_MINUTE = 150
 STATE_LOCK_TTL_SECONDS = 10
 STATE_LOCK_WAIT_SECONDS = 5
 RUN_COMMAND_OPERATION = "run_command"
@@ -48,13 +50,20 @@ GIT_WRITE_OPERATIONS = {"git_commit", "git_land"}
 # source that only carries the ``create_source`` capability.
 CREATE_SOURCE_OPERATION = "create_source"
 CREATE_SOURCE_CAPABILITY = "create_source"
-SOURCE_CAPABILITIES = {"read", "search", "import", "write_request", "run_command", CREATE_SOURCE_CAPABILITY}
+# Agent programs installed on the host computer, used with its owner's own
+# sign-in there. Personal Projects only, always an explicit user action; the
+# envelope hides messages, paths and answers from the server.
+AGENT_CAPABILITY = "agent"
+AGENT_COMMAND_OPERATION = "agent_command"
+AGENT_EVENTS_OPERATION = "agent_events"
+AGENT_OPERATIONS = {AGENT_COMMAND_OPERATION, AGENT_EVENTS_OPERATION}
+SOURCE_CAPABILITIES = {"read", "search", "import", "write_request", "run_command", CREATE_SOURCE_CAPABILITY, AGENT_CAPABILITY}
 WRITE_OPERATIONS = {
     "create_file", "update_file", RUN_COMMAND_OPERATION, CREATE_SOURCE_OPERATION, *GIT_WRITE_OPERATIONS,
 }
 SINGLE_USE_OPERATIONS = {RUN_COMMAND_OPERATION, CREATE_SOURCE_OPERATION, *GIT_WRITE_OPERATIONS}
 USER_FILE_OPERATIONS = {"copy_entries", "move_entries"}
-ALLOWED_OPERATIONS = {"list", "search", "read_text", "read_image_chunk", "read_file_chunk", GIT_STATUS_OPERATION, *WRITE_OPERATIONS, *USER_FILE_OPERATIONS}
+ALLOWED_OPERATIONS = {"list", "search", "read_text", "read_image_chunk", "read_file_chunk", GIT_STATUS_OPERATION, *WRITE_OPERATIONS, *USER_FILE_OPERATIONS, *AGENT_OPERATIONS}
 WORKSPACE_CHAT_ID_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,127}")
 MAX_CHAT_ANCESTRY_DEPTH = 16
 RELEASE_LOCK_SCRIPT = """
@@ -505,8 +514,11 @@ class ProjectRemoteAccessService:
             raise ProjectRemoteAccessError("unsupported_operation")
         if operation in WRITE_OPERATIONS and not (chat_id and operation_id and proposal_digest):
             raise ProjectRemoteAccessError("write_context_required", status_code=403)
-        if operation in USER_FILE_OPERATIONS and not user_initiated:
+        if operation in USER_FILE_OPERATIONS | AGENT_OPERATIONS and not user_initiated:
             raise ProjectRemoteAccessError("user_action_required", status_code=403)
+        if operation in AGENT_OPERATIONS and team_id:
+            # A Team member would use the computer owner's own subscription.
+            raise ProjectRemoteAccessError("agents_personal_only", status_code=403)
 
         context_type, context_id = _context(user_id, team_id)
         async with self._state_lock(context_type, context_id):
@@ -520,6 +532,7 @@ class ProjectRemoteAccessService:
             required_capability = (
                 RUN_COMMAND_OPERATION if operation == RUN_COMMAND_OPERATION
                 else CREATE_SOURCE_CAPABILITY if operation == CREATE_SOURCE_OPERATION
+                else AGENT_CAPABILITY if operation in AGENT_OPERATIONS
                 else "write_request" if operation in WRITE_OPERATIONS | USER_FILE_OPERATIONS
                 else "search" if operation == "search" else "read"
             )
@@ -575,7 +588,7 @@ class ProjectRemoteAccessService:
                 # The commitment is keyed by the Project key on the clients. No
                 # plaintext path, content hash, patch, or instruction is stored.
                 request.update(chat_id=chat_id, operation_id=operation_id, proposal_digest=proposal_digest)
-            if operation in USER_FILE_OPERATIONS:
+            if operation in USER_FILE_OPERATIONS | AGENT_OPERATIONS:
                 request["user_initiated"] = True
             if workspace_chat_id is not None:
                 request["workspace_chat_id"] = workspace_chat_id
@@ -812,10 +825,13 @@ class ProjectRemoteAccessService:
 
     async def _consume_rate_limit(self, user_id: str, now: int, operation: str) -> None:
         minute = now // 60
-        is_file_chunk = operation == "read_file_chunk"
-        key = f"project_remote:rate:{_hash(user_id)}:{minute}{':file_chunk' if is_file_chunk else ''}"
+        bucket, limit = {
+            "read_file_chunk": (":file_chunk", MAX_FILE_CHUNKS_PER_MINUTE),
+            AGENT_EVENTS_OPERATION: (":agent_events", MAX_AGENT_EVENT_READS_PER_MINUTE),
+        }.get(operation, ("", MAX_REQUESTS_PER_MINUTE))
+        key = f"project_remote:rate:{_hash(user_id)}:{minute}{bucket}"
         current = int(await self.cache.get(key) or 0)
-        if current >= (MAX_FILE_CHUNKS_PER_MINUTE if is_file_chunk else MAX_REQUESTS_PER_MINUTE):
+        if current >= limit:
             raise ProjectRemoteAccessError("request_rate_limited", status_code=429)
         await self.cache.set(key, current + 1, ttl=120)
 
@@ -931,7 +947,7 @@ class ProjectRemoteAccessService:
                 chat_id=request["chat_id"], operation_id=request["operation_id"],
                 proposal_digest=request["proposal_digest"],
             )
-        if request["operation"] in USER_FILE_OPERATIONS:
+        if request["operation"] in USER_FILE_OPERATIONS | AGENT_OPERATIONS:
             payload["user_initiated"] = True
         if request.get("workspace_chat_id") is not None:
             payload["workspace_chat_id"] = request["workspace_chat_id"]

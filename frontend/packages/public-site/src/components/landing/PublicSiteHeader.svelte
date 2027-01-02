@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { onMount } from 'svelte';
+  import { TESTFLIGHT_PUBLIC_URL, appleAppBetaEnabled, currentDeviceSignals, shouldOfferAppleBeta } from '../../appleBeta';
   import { socialLinks, supportedLanguages } from '../../data/siteMetadata';
   import { landingCopy } from './landingLocale';
 
@@ -22,6 +24,10 @@
   const siteUrl = (path: string) => localizedUrl(websiteBaseUrl, path);
   let copy = $derived(landingCopy[language === 'de' ? 'de' : 'en']);
   let languageOptions = $derived(supportedLanguages.filter((option) => !availableLanguages || availableLanguages.includes(option.code)));
+  // iPhone, iPad and Mac visitors outside the native app get "Get the app" once the
+  // Apple app beta is live (TASK-8596). Decided after mount: the server cannot know the device.
+  let offerApp = $state(false);
+  onMount(() => { offerApp = appleAppBetaEnabled(location.search) && shouldOfferAppleBeta(currentDeviceSignals()); });
   let languageOpen = $state(false);
   let languageControl: HTMLDivElement;
   let languageButton: HTMLButtonElement;
@@ -46,7 +52,7 @@
 </script>
 
 <svelte:document onpointerdown={onPointerDown} onkeydown={onKeyDown} />
-<header class="site-header" class:with-publication={!!publication} data-testid="public-site-header" data-language-mode={languageMode}>
+<header class="site-header" class:apple-touch={offerApp} class:with-publication={!!publication} data-testid="public-site-header" data-language-mode={languageMode}>
   <a class="wordmark" href={siteUrl('/')} aria-label="OpenMates home"><span>Open</span>Mates</a>
   {#if publication}
     <nav class="publication-links" aria-label={language === 'de' ? 'Veröffentlichungen' : 'Publications'}>
@@ -73,7 +79,12 @@
         </div>
       {/if}
     </div>
-    <a class="header-link" href={appUrl('/')} data-testid="landing-open-web-app">{copy.openWebApp}</a>
+    {#if offerApp}
+      <a class="header-text-link" href={appUrl('/')} data-testid="landing-open-web-app">{copy.openWebAppLink}</a>
+      <a class="header-link" href={TESTFLIGHT_PUBLIC_URL} target="_blank" rel="noopener noreferrer" data-testid="landing-get-the-app">{copy.getTheApp}</a>
+    {:else}
+      <a class="header-link" href={appUrl('/')} data-testid="landing-open-web-app">{copy.openWebApp}</a>
+    {/if}
   </nav>
 </header>
 
@@ -93,6 +104,15 @@
   .publication-links a[aria-current="page"] { opacity: 1; }
   .header-link { display: inline-flex; align-items: center; justify-content: center; box-sizing: border-box; height: 41px; min-width: 0; margin: 0; padding: var(--spacing-4) var(--spacing-6); border-radius: var(--radius-full); background: var(--color-button-primary); color: var(--color-font-button); font-family: var(--button-font-family); font-size: var(--button-font-size); font-weight: var(--button-font-weight); box-shadow: 0 2px 8px color-mix(in srgb, var(--color-grey-100) 15%, transparent); white-space: nowrap; transition: all var(--duration-normal) var(--easing-default); }
   .header-link:hover { background: var(--color-button-primary-hover); transform: scale(1.02); }.header-link:active { background: var(--color-button-primary-pressed); transform: scale(.98); box-shadow: none; }
+  .header-text-link { color: var(--color-font-secondary); font-size: var(--font-size-small); font-weight: 600; white-space: nowrap; padding-inline: var(--spacing-2); }
+  .header-text-link:hover { color: var(--color-font-primary); text-decoration: underline; }
+  @media (max-width: 480px) {
+    .apple-touch.site-header { padding-inline: var(--spacing-6); gap: var(--spacing-2); }
+    .apple-touch .header-actions { gap: var(--spacing-2); }
+    .apple-touch .header-icon { flex-basis: 36px; width: 36px; height: 36px; }
+    .apple-touch .header-text-link { max-width: 4.6em; white-space: normal; text-align: end; line-height: 1.15; font-size: var(--font-size-xxs, 0.75rem); }
+    .apple-touch .header-link { padding-inline: var(--spacing-4); font-size: var(--font-size-small); }
+  }
   .language-panel { position: absolute; z-index: 10; inset-inline-end: var(--spacing-4); top: calc(100% + var(--spacing-4)); width: min(320px, calc(100vw - 24px)); max-height: min(70dvh, 560px); overflow: auto; padding: var(--spacing-10); box-sizing: border-box; border: 1px solid var(--color-grey-25); border-radius: var(--radius-5); background: var(--color-grey-0); box-shadow: var(--shadow-lg); }
   .language-heading { display: flex; align-items: center; justify-content: space-between; }.language-heading button { border: 0; background: transparent; color: var(--color-font-primary); font: inherit; font-size: 1.5rem; cursor: pointer; }
   .language-panel p { margin: var(--spacing-4) 0 var(--spacing-8); color: var(--color-font-tertiary); font-size: var(--font-size-small); line-height: 1.4; }

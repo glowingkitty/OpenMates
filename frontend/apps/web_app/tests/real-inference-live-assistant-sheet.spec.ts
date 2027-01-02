@@ -64,7 +64,7 @@ test('the assistant fills a sheet column and a cell the user edited becomes a su
 
 const baseUrl = process.env.PLAYWRIGHT_TEST_BASE_URL || 'https://app.dev.openmates.org';
 const { realInferenceModel } = require('./helpers/real-inference-model');
-const MODEL = realInferenceModel();
+const MODEL = realInferenceModel('simple');
 const modelName = MODEL.generatedBy;
 const prompt = [
   'Create an editable spreadsheet called July budget with exactly two columns and two data rows.',

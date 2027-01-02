@@ -94,6 +94,42 @@ def is_microphone_recapture(text: str, assistant_text: str, *, minimum_words: in
     return any(spoken[index:index + size] == words for index in range(len(spoken) - size + 1))
 
 
+def is_own_speech(text: str, assistant_text: str) -> bool:
+    """Nothing but words the assistant says itself, heard while it says them: also one or two words.
+
+    Repeating the assistant word for word and adding nothing asks for nothing, so no verdict of a model
+    is needed. Excepted are words of the question it asks at the end: they may be the answer to it.
+    """
+    if is_explicit_voice_stop(text) or is_listener_acknowledgement(text):
+        return False
+    if not is_microphone_recapture(text, assistant_text, minimum_words=1):
+        return False
+    if not assistant_question_pending(assistant_text):
+        return True
+    question = re.split(r"(?<=[.!:;\n])\s+", assistant_text.strip())[-1]
+    return len(_words(text).split()) >= 5 or not is_microphone_recapture(text, question, minimum_words=1)
+
+
+def is_probable_recapture(text: str, assistant_text: str) -> bool:
+    """Most words, in their order, stand close together in the assistant's speech.
+
+    An echo over a phone's speaker is rarely heard word for word. Overlap like
+    this never decides alone: callers require that the same words were already
+    judged to ask nothing.
+    """
+    words = _words(text).split()
+    spoken = _words(assistant_text).split()
+    size = len(words)
+    if size < 3:
+        return False
+    for start in range(max(1, len(spoken) - size + 1)):
+        window = spoken[start:start + size + 1]
+        matched = sum(block.size for block in SequenceMatcher(None, window, words, autojunk=False).get_matching_blocks())
+        if matched >= 2 and matched / size >= 0.7:
+            return True
+    return False
+
+
 def is_prerecorded_clip_echo(text: str, clip_text: str) -> bool:
     """Recognize a clip-only transcription, including subword deltas and Mandarin."""
     speech = _words(text).replace(" ", "")

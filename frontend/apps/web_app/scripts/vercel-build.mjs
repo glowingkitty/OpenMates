@@ -37,6 +37,14 @@ export function rustCoreBranch(env) {
 	return env.VERCEL_ENV === 'production' || RUST_CORE_BRANCHES.includes(env.VERCEL_GIT_COMMIT_REF ?? '');
 }
 
+/**
+ * True when the app may ask the server for the picture of an answer: the dev site only. The server
+ * decides who gets one; for every other account it answers "switched off" before any text is sent.
+ */
+export function timelineCardsBranch(env) {
+	return env.VERCEL_ENV !== 'production' && env.VERCEL_GIT_COMMIT_REF === 'dev';
+}
+
 /** Repo-relative source files from a cargo dep-info file (`target: dep dep ...`, spaces escaped). */
 export function depInfoFiles(text, repoRoot) {
 	const dependencies = text.slice(text.indexOf(': ') + 2).split(/(?<!\\)\s+/).filter(Boolean);
@@ -171,6 +179,8 @@ function main() {
 		delete env.OPENMATES_RUST_CORE_PKG;
 		console.log(`RUST-CORE-OFF: branch "${env.VERCEL_GIT_COMMIT_REF ?? ''}" is not in RUST_CORE_BRANCHES and this is not a production build`);
 	}
+	if (timelineCardsBranch(env)) env.VITE_TIMELINE_CARDS = '1';
+	else delete env.VITE_TIMELINE_CARDS;
 	execFileSync('pnpm', ['--filter', 'web_app', 'build'], { cwd: root, env, stdio: 'inherit' });
 }
 

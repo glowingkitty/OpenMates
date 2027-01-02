@@ -1,0 +1,1632 @@
+legal_notice:
+  context: Link to the legal notice (imprint) in the small footer of every email
+  en: Legal notice
+  de: Impressum
+  zh: 版本说明
+  es: Aviso legal
+  fr: Mentions légales
+  pt: Impressum
+  ru: Выходные данные
+  ja: インプリント
+  ko: 임프린트
+  it: Impronta
+  tr: Künye
+  vi: Thông tin pháp lý
+  id: Imprint
+  pl: Stopka redakcyjna
+  nl: Impressum
+  ar: بيانات الناشر
+  hi: इंप्रिंट
+  th: ข้อมูลผู้จัดพิมพ์
+  cs: Impressum
+  sv: Impressum
+  he: פרטי העסק
+  verified_by_human: []
+terms:
+  context: Link to the terms and conditions in the small footer of every email
+  en: Terms
+  de: AGB
+  zh: 条款和条件
+  es: Términos y condiciones
+  fr: Conditions générales
+  pt: Termos e condições
+  ru: Условия использования
+  ja: 利用規約
+  ko: 이용 약관
+  it: Termini e condizioni
+  tr: Şartlar ve koşullar
+  vi: Điều khoản và điều kiện
+  id: Syarat dan ketentuan
+  pl: Regulamin
+  nl: Algemene voorwaarden
+  ar: الشروط والأحكام
+  hi: नियम और शर्तें
+  th: ข้อกำหนดและเงื่อนไข
+  cs: Obchodní podmínky
+  sv: Användarvillkor
+  he: תנאי שימוש
+  verified_by_human: []
+confirm_email:
+  context: Title of the email that carries the one-time code to confirm an address
+  en: Confirm your email
+  de: Bestätige deine E-Mail
+  zh: 确认你的邮箱
+  es: Confirma tu correo
+  fr: Confirmez votre e-mail
+  pt: Confirme seu e-mail
+  ru: Подтвердите свою почту
+  ja: メールアドレスの確認
+  ko: 이메일을 확인해 주세요
+  it: Conferma la tua e-mail
+  tr: E-postanızı doğrulayın
+  vi: Xác nhận email của bạn
+  id: Konfirmasi email Anda
+  pl: Potwierdź swój e-mail
+  nl: Bevestig je e-mailadres
+  ar: أكّد بريدك الإلكتروني
+  hi: अपना ईमेल पक्का करें
+  th: ยืนยันอีเมลของคุณ
+  cs: Potvrďte svůj e-mail
+  sv: Bekräfta din e-post
+  he: אישור כתובת האימייל שלך
+  verified_by_human: []
+confirm_email_enter_code:
+  context: Instruction under the one-time code in the confirm-email email
+  en: Enter this code in OpenMates, and you can start.
+  de: Gib diesen Code in OpenMates ein, dann kann es losgehen.
+  zh: 在 OpenMates 中输入此验证码，即可开始使用。
+  es: Introduce este código en OpenMates y podrás empezar.
+  fr: Saisissez ce code dans OpenMates et vous pourrez commencer.
+  pt: Digite este código no OpenMates e você já pode começar.
+  ru: Введите этот код в OpenMates, и можно начинать.
+  ja: このコードを OpenMates に入力すると、すぐに始められます。
+  ko: 이 코드를 OpenMates에 입력하면 바로 시작할 수 있습니다.
+  it: Inserisci questo codice in OpenMates e puoi iniziare.
+  tr: Bu kodu OpenMates'e girin ve başlayın.
+  vi: Nhập mã này vào OpenMates là bạn có thể bắt đầu.
+  id: Masukkan kode ini di OpenMates, lalu Anda bisa mulai.
+  pl: Wpisz ten kod w OpenMates i możesz zaczynać.
+  nl: Voer deze code in OpenMates in en je kunt beginnen.
+  ar: أدخل هذا الرمز في OpenMates ويمكنك البدء.
+  hi: यह कोड OpenMates में डालें और शुरू करें।
+  th: ป้อนรหัสนี้ใน OpenMates แล้วเริ่มใช้งานได้เลย
+  cs: Zadejte tento kód v OpenMates a můžete začít.
+  sv: Ange koden i OpenMates så kan du börja.
+  he: הזן את הקוד הזה ב-OpenMates ואפשר להתחיל.
+  verified_by_human: []
+one_time_code:
+  context: Caption under a large one-time code in an email
+  en: One-time code
+  de: Einmalcode
+  zh: 一次性验证码
+  es: Código de un solo uso
+  fr: Code à usage unique
+  pt: Código de uso único
+  ru: Одноразовый код
+  ja: ワンタイムコード
+  ko: 일회용 코드
+  it: Codice monouso
+  tr: Tek kullanımlık kod
+  vi: Mã dùng một lần
+  id: Kode sekali pakai
+  pl: Kod jednorazowy
+  nl: Eenmalige code
+  ar: رمز لمرة واحدة
+  hi: वन-टाइम कोड
+  th: รหัสใช้ครั้งเดียว
+  cs: Jednorázový kód
+  sv: Engångskod
+  he: קוד חד-פעמי
+  verified_by_human: []
+did_not_request:
+  context: 'Small line in emails with a code: link that blocks future emails to this address. Keep the link and its placeholder.'
+  en: You did not request this email? <a href='{block_list_url}'>Block future emails</a>.
+  de: Du hast diese E-Mail nicht angefordert? <a href='{block_list_url}'>Künftige E-Mails blockieren</a>.
+  zh: 这封邮件不是你请求的？<a href='{block_list_url}'>屏蔽今后的邮件</a>。
+  es: ¿No has solicitado este correo? <a href='{block_list_url}'>Bloquear futuros correos</a>.
+  fr: Vous n'avez pas demandé cet e-mail ? <a href='{block_list_url}'>Bloquer les prochains e-mails</a>.
+  pt: Você não solicitou este e-mail? <a href='{block_list_url}'>Bloquear e-mails futuros</a>.
+  ru: Вы не запрашивали это письмо? <a href='{block_list_url}'>Заблокировать будущие письма</a>.
+  ja: このメールに心当たりがありませんか？<a href='{block_list_url}'>今後のメールをブロックする</a>。
+  ko: 이 이메일을 요청하지 않으셨나요? <a href='{block_list_url}'>앞으로 오는 이메일 차단하기</a>.
+  it: Non hai richiesto questa e-mail? <a href='{block_list_url}'>Blocca le e-mail future</a>.
+  tr: Bu e-postayı siz istemediniz mi? <a href='{block_list_url}'>Gelecekteki e-postaları engelleyin</a>.
+  vi: Bạn không yêu cầu email này? <a href='{block_list_url}'>Chặn các email sau này</a>.
+  id: Anda tidak meminta email ini? <a href='{block_list_url}'>Blokir email berikutnya</a>.
+  pl: To nie Ty prosisz o tę wiadomość? <a href='{block_list_url}'>Zablokuj przyszłe e-maile</a>.
+  nl: Heb je deze e-mail niet aangevraagd? <a href='{block_list_url}'>Blokkeer toekomstige e-mails</a>.
+  ar: لم تطلب هذه الرسالة؟ <a href='{block_list_url}'>احظر الرسائل القادمة</a>.
+  hi: आपने यह ईमेल नहीं मांगा था? <a href='{block_list_url}'>आगे के ईमेल ब्लॉक करें</a>।
+  th: คุณไม่ได้ขออีเมลนี้ใช่ไหม <a href='{block_list_url}'>บล็อกอีเมลในอนาคต</a>
+  cs: Tento e-mail jste si nevyžádali? <a href='{block_list_url}'>Zablokovat další e-maily</a>.
+  sv: Har du inte begärt det här mejlet? <a href='{block_list_url}'>Blockera framtida mejl</a>.
+  he: לא ביקשת את האימייל הזה? <a href='{block_list_url}'>חסום אימיילים עתידיים</a>.
+  verified_by_human: []
+sent_by:
+  context: First sentence of the small footer of every email
+  en: Sent by OpenMates.
+  de: Gesendet von OpenMates.
+  zh: 由 OpenMates 发送。
+  es: Enviado por OpenMates.
+  fr: Envoyé par OpenMates.
+  pt: Enviado pelo OpenMates.
+  ru: Отправлено OpenMates.
+  ja: OpenMates より送信。
+  ko: OpenMates에서 보냄.
+  it: Inviato da OpenMates.
+  tr: OpenMates tarafından gönderildi.
+  vi: Được gửi bởi OpenMates.
+  id: Dikirim oleh OpenMates.
+  pl: Wysłane przez OpenMates.
+  nl: Verzonden door OpenMates.
+  ar: أُرسلت من OpenMates.
+  hi: OpenMates ने भेजा है।
+  th: ส่งโดย OpenMates
+  cs: Odesláno z OpenMates.
+  sv: Skickat av OpenMates.
+  he: נשלח על ידי OpenMates.
+  verified_by_human: []
+made_in_eu:
+  context: Second sentence of the small footer of every email
+  en: Made in the EU.
+  de: Entwickelt in der EU.
+  zh: 欧盟制造。
+  es: Hecho en la UE.
+  fr: Conçu dans l'UE.
+  pt: Feito na UE.
+  ru: Сделано в ЕС.
+  ja: EU で開発。
+  ko: EU에서 제작.
+  it: Realizzato nell'UE.
+  tr: AB'de geliştirildi.
+  vi: Phát triển tại EU.
+  id: Dibuat di Uni Eropa.
+  pl: Stworzone w UE.
+  nl: Gemaakt in de EU.
+  ar: صُنع في الاتحاد الأوروبي.
+  hi: EU में बनाया गया।
+  th: พัฒนาในสหภาพยุโรป
+  cs: Vytvořeno v EU.
+  sv: Utvecklat i EU.
+  he: פותח באיחוד האירופי.
+  verified_by_human: []
+new_login:
+  context: Title of the security email about a login from a new device
+  en: New login
+  de: Neue Anmeldung
+  zh: 新的登录
+  es: Nuevo inicio de sesión
+  fr: Nouvelle connexion
+  pt: Novo login
+  ru: Новый вход
+  ja: 新しいログイン
+  ko: 새로운 로그인
+  it: Nuovo accesso
+  tr: Yeni giriş
+  vi: Đăng nhập mới
+  id: Login baru
+  pl: Nowe logowanie
+  nl: Nieuwe login
+  ar: تسجيل دخول جديد
+  hi: नया लॉगिन
+  th: การเข้าสู่ระบบใหม่
+  cs: Nové přihlášení
+  sv: Ny inloggning
+  he: התחברות חדשה
+  verified_by_human: []
+device:
+  context: Label under the device in the new-login email, for example "Computer, macOS"
+  en: Device
+  de: Gerät
+  zh: 设备
+  es: Dispositivo
+  fr: Appareil
+  pt: Dispositivo
+  ru: Устройство
+  ja: デバイス
+  ko: 기기
+  it: Dispositivo
+  tr: Cihaz
+  vi: Thiết bị
+  id: Perangkat
+  pl: Urządzenie
+  nl: Apparaat
+  ar: الجهاز
+  hi: डिवाइस
+  th: อุปกรณ์
+  cs: Zařízení
+  sv: Enhet
+  he: מכשיר
+  verified_by_human: []
+about_here:
+  context: Label under the estimated place in the new-login email, for example "Berlin"
+  en: About here
+  de: Ungefähr hier
+  zh: 大致位置
+  es: Aproximadamente aquí
+  fr: Environ ici
+  pt: Aproximadamente aqui
+  ru: Примерно здесь
+  ja: およその場所
+  ko: 대략적인 위치
+  it: All'incirca qui
+  tr: Yaklaşık konum
+  vi: Khoảng khu vực này
+  id: Kira-kira di sini
+  pl: Mniej więcej tutaj
+  nl: Ongeveer hier
+  ar: هنا تقريبًا
+  hi: लगभग यहाँ
+  th: บริเวณนี้โดยประมาณ
+  cs: Přibližně zde
+  sv: Ungefär här
+  he: בערך כאן
+  verified_by_human: []
+time:
+  context: Label under a date and time in an email
+  en: Time
+  de: Zeitpunkt
+  zh: 时间
+  es: Hora
+  fr: Heure
+  pt: Horário
+  ru: Время
+  ja: 日時
+  ko: 시간
+  it: Ora
+  tr: Zaman
+  vi: Thời gian
+  id: Waktu
+  pl: Czas
+  nl: Tijdstip
+  ar: الوقت
+  hi: समय
+  th: เวลา
+  cs: Čas
+  sv: Tid
+  he: זמן
+  verified_by_human: []
+was_this_you:
+  context: Shown when the login was the person's own
+  en: Was this you? Then you can ignore this email.
+  de: Warst du das? Dann kannst du diese E-Mail ignorieren.
+  zh: 是你本人吗？那么可以忽略这封邮件。
+  es: ¿Has sido tú? Entonces puedes ignorar este correo.
+  fr: C'était vous ? Alors vous pouvez ignorer cet e-mail.
+  pt: Foi você? Então pode ignorar este e-mail.
+  ru: Это были вы? Тогда можете проигнорировать это письмо.
+  ja: ご本人の操作でしたか？その場合、このメールは無視してかまいません。
+  ko: 본인이 맞나요? 그렇다면 이 이메일은 무시하셔도 됩니다.
+  it: Eri tu? Allora puoi ignorare questa e-mail.
+  tr: Bu siz miydiniz? O zaman bu e-postayı yok sayabilirsiniz.
+  vi: Đó là bạn? Vậy bạn có thể bỏ qua email này.
+  id: Apakah ini Anda? Jika ya, abaikan saja email ini.
+  pl: To Ty? W takim razie możesz zignorować tę wiadomość.
+  nl: Was jij dit? Dan kun je deze e-mail negeren.
+  ar: هل كنت أنت؟ إذًا يمكنك تجاهل هذه الرسالة.
+  hi: क्या यह आप थे? तब आप इस ईमेल को अनदेखा कर सकते हैं।
+  th: เป็นคุณใช่ไหม ถ้าใช่ ไม่ต้องสนใจอีเมลนี้
+  cs: Byli jste to vy? Pak můžete tento e-mail ignorovat.
+  sv: Var det du? Då kan du bortse från det här mejlet.
+  he: זה היית אתה? אם כן, אפשר להתעלם מהאימייל הזה.
+  verified_by_human: []
+not_you_warning:
+  context: 'Security warning: the login was somebody else. Keep the bold part.'
+  en: <b>This was not you?</b> Act right away, so nobody else can use your account.
+  de: <b>Das warst nicht du?</b> Reagiere sofort, damit niemand anderes dein Konto nutzen kann.
+  zh: <b>不是你本人？</b>请立即采取行动，以免他人使用你的账户。
+  es: <b>¿No has sido tú?</b> Actúa de inmediato para que nadie más pueda usar tu cuenta.
+  fr: <b>Ce n'était pas vous ?</b> Réagissez immédiatement pour que personne d'autre ne puisse utiliser votre compte.
+  pt: <b>Não foi você?</b> Aja imediatamente para que ninguém mais possa usar sua conta.
+  ru: <b>Это были не вы?</b> Действуйте немедленно, чтобы никто другой не мог пользоваться вашим аккаунтом.
+  ja: <b>心当たりがありませんか？</b>他の人にアカウントを使われないよう、すぐに対処してください。
+  ko: <b>본인이 아닌가요?</b> 다른 사람이 계정을 사용하지 못하도록 즉시 조치하세요.
+  it: <b>Non eri tu?</b> Agisci subito, così nessun altro può usare il tuo account.
+  tr: <b>Bu siz değil miydiniz?</b> Hesabınızı başka kimsenin kullanamaması için hemen harekete geçin.
+  vi: <b>Không phải bạn?</b> Hãy hành động ngay để không ai khác có thể dùng tài khoản của bạn.
+  id: <b>Bukan Anda?</b> Segera bertindak agar orang lain tidak dapat memakai akun Anda.
+  pl: <b>To nie Ty?</b> Zareaguj natychmiast, aby nikt inny nie mógł korzystać z Twojego konta.
+  nl: <b>Was jij dit niet?</b> Reageer meteen, zodat niemand anders je account kan gebruiken.
+  ar: <b>لم تكن أنت؟</b> تصرّف فورًا حتى لا يتمكن أي شخص آخر من استخدام حسابك.
+  hi: <b>यह आप नहीं थे?</b> तुरंत कदम उठाएँ, ताकि कोई और आपका खाता इस्तेमाल न कर सके।
+  th: <b>ไม่ใช่คุณใช่ไหม</b> ดำเนินการทันที เพื่อไม่ให้ผู้อื่นใช้บัญชีของคุณได้
+  cs: <b>Nebyli jste to vy?</b> Jednejte okamžitě, aby váš účet nemohl používat nikdo jiný.
+  sv: <b>Var det inte du?</b> Agera direkt så att ingen annan kan använda ditt konto.
+  he: <b>זה לא היית אתה?</b> פעל מיד, כדי שאף אחד אחר לא יוכל להשתמש בחשבון שלך.
+  verified_by_human: []
+this_was_not_me:
+  context: 'Main button in security emails: reports that somebody else used the account'
+  en: This was not me
+  de: Das war ich nicht
+  zh: 这不是我
+  es: No he sido yo
+  fr: Ce n'était pas moi
+  pt: Não fui eu
+  ru: Это был не я
+  ja: 私ではありません
+  ko: 제가 아닙니다
+  it: Non ero io
+  tr: Bu ben değildim
+  vi: Không phải tôi
+  id: Ini bukan saya
+  pl: To nie ja
+  nl: Dit was ik niet
+  ar: لم أكن أنا
+  hi: यह मैं नहीं था
+  th: ไม่ใช่ฉัน
+  cs: Nebyl/a jsem to já
+  sv: Det var inte jag
+  he: זה לא הייתי אני
+  verified_by_human: []
+place_is_estimate:
+  context: Small line under the button of the new-login email
+  en: The place is an estimate based on the internet address. With a VPN it can be somewhere else.
+  de: Der Ort ist eine Schätzung anhand der Internetadresse. Mit einem VPN kann es ein ganz anderer sein.
+  zh: 该位置是根据 IP 地址估算的。使用 VPN 时，显示的位置可能不同。
+  es: El lugar es una estimación basada en la dirección de internet. Con una VPN puede ser otro distinto.
+  fr: Le lieu est une estimation basée sur l'adresse internet. Avec un VPN, il peut être tout autre.
+  pt: O local é uma estimativa baseada no endereço de internet. Com uma VPN, pode ser outro lugar.
+  ru: Место определено приблизительно по интернет-адресу. При использовании VPN оно может быть другим.
+  ja: 場所はインターネットアドレスからの推定です。VPN を使用すると、別の場所が表示されることがあります。
+  ko: 위치는 인터넷 주소를 기준으로 추정한 것입니다. VPN을 사용하면 다른 곳으로 표시될 수 있습니다.
+  it: Il luogo è una stima basata sull'indirizzo internet. Con una VPN può essere un altro.
+  tr: Konum, internet adresine dayalı bir tahmindir. VPN kullanıyorsanız başka bir yer görünebilir.
+  vi: Vị trí được ước tính dựa trên địa chỉ internet. Khi dùng VPN, vị trí có thể ở nơi khác.
+  id: Lokasi ini perkiraan berdasarkan alamat internet. Dengan VPN, lokasinya bisa berbeda.
+  pl: Miejsce jest szacowane na podstawie adresu internetowego. Przy użyciu VPN może być inne.
+  nl: De plaats is een schatting op basis van het internetadres. Met een VPN kan die ergens anders zijn.
+  ar: المكان تقديري بناءً على عنوان الإنترنت. عند استخدام VPN قد يظهر مكان آخر.
+  hi: जगह का अनुमान इंटरनेट पते से लगाया गया है। VPN के साथ यह कहीं और भी दिख सकती है।
+  th: สถานที่นี้ประเมินจากที่อยู่อินเทอร์เน็ต หากใช้ VPN อาจแสดงเป็นที่อื่น
+  cs: Místo je odhad podle internetové adresy. S VPN se může zobrazit jiné.
+  sv: Platsen är en uppskattning utifrån internetadressen. Med en VPN kan den vara någon annanstans.
+  he: המיקום הוא הערכה לפי כתובת האינטרנט. עם VPN הוא יכול להיות במקום אחר.
+  verified_by_human: []
+thank_you:
+  context: Title of the receipt after a purchase or contribution
+  en: Thank you
+  de: Danke
+  zh: 谢谢你
+  es: Gracias
+  fr: Merci
+  pt: Obrigado
+  ru: Спасибо
+  ja: ありがとうございます
+  ko: 감사합니다
+  it: Grazie
+  tr: Teşekkürler
+  vi: Cảm ơn bạn
+  id: Terima kasih
+  pl: Dziękujemy
+  nl: Bedankt
+  ar: شكرًا لك
+  hi: धन्यवाद
+  th: ขอบคุณ
+  cs: Děkujeme
+  sv: Tack
+  he: תודה
+  verified_by_human: []
+purchase_of:
+  context: Line under the receipt title. {date} is for example "24 December".
+  en: Your purchase of {date}, invoice {invoice_id}
+  de: Dein Kauf vom {date}, Rechnung {invoice_id}
+  zh: '{date}的购买，发票 {invoice_id}'
+  es: Tu compra del {date}, factura {invoice_id}
+  fr: Votre achat du {date}, facture {invoice_id}
+  pt: Sua compra de {date}, fatura {invoice_id}
+  ru: Ваша покупка от {date}, счёт {invoice_id}
+  ja: '{date}のご購入、請求書 {invoice_id}'
+  ko: '{date} 구매, 청구서 {invoice_id}'
+  it: Il tuo acquisto del {date}, fattura {invoice_id}
+  tr: '{date} tarihli satın alımınız, fatura {invoice_id}'
+  vi: Giao dịch mua ngày {date}, hóa đơn {invoice_id}
+  id: Pembelian Anda pada {date}, faktur {invoice_id}
+  pl: Twój zakup z {date}, faktura {invoice_id}
+  nl: Je aankoop van {date}, factuur {invoice_id}
+  ar: عملية الشراء بتاريخ {date}، الفاتورة {invoice_id}
+  hi: '{date} की आपकी खरीदारी, इनवॉइस {invoice_id}'
+  th: การซื้อของคุณเมื่อ {date} ใบแจ้งหนี้ {invoice_id}
+  cs: Váš nákup z {date}, faktura {invoice_id}
+  sv: Ditt köp den {date}, faktura {invoice_id}
+  he: הרכישה שלך מ-{date}, חשבונית {invoice_id}
+  verified_by_human: []
+purchase_of_confirmation:
+  context: Same line when the payment provider issues the invoice and OpenMates sends a payment confirmation
+  en: Your purchase of {date}, confirmation {invoice_id}
+  de: Dein Kauf vom {date}, Bestätigung {invoice_id}
+  zh: '{date}的购买，确认单 {invoice_id}'
+  es: Tu compra del {date}, confirmación {invoice_id}
+  fr: Votre achat du {date}, confirmation {invoice_id}
+  pt: Sua compra de {date}, confirmação {invoice_id}
+  ru: Ваша покупка от {date}, подтверждение {invoice_id}
+  ja: '{date}のご購入、確認書 {invoice_id}'
+  ko: '{date} 구매, 확인서 {invoice_id}'
+  it: Il tuo acquisto del {date}, conferma {invoice_id}
+  tr: '{date} tarihli satın alımınız, onay {invoice_id}'
+  vi: Giao dịch mua ngày {date}, xác nhận {invoice_id}
+  id: Pembelian Anda pada {date}, konfirmasi {invoice_id}
+  pl: Twój zakup z {date}, potwierdzenie {invoice_id}
+  nl: Je aankoop van {date}, bevestiging {invoice_id}
+  ar: عملية الشراء بتاريخ {date}، التأكيد {invoice_id}
+  hi: '{date} की आपकी खरीदारी, पुष्टि {invoice_id}'
+  th: การซื้อของคุณเมื่อ {date} การยืนยัน {invoice_id}
+  cs: Váš nákup z {date}, potvrzení {invoice_id}
+  sv: Ditt köp den {date}, bekräftelse {invoice_id}
+  he: הרכישה שלך מ-{date}, אישור {invoice_id}
+  verified_by_human: []
+credits:
+  context: Label under the number of credits in receipts and transfer emails
+  en: Credits
+  de: Credits
+  zh: 点数
+  es: Créditos
+  fr: Crédits
+  pt: Créditos
+  ru: Кредиты
+  ja: クレジット
+  ko: 크레딧
+  it: Crediti
+  tr: Kredi
+  vi: Tín dụng
+  id: Kredit
+  pl: Kredyty
+  nl: Credits
+  ar: أرصدة
+  hi: क्रेडिट
+  th: เครดิต
+  cs: Kredity
+  sv: Krediter
+  he: קרדיטים
+  verified_by_human: []
+paid:
+  context: Label under the paid amount in a receipt
+  en: Paid
+  de: Bezahlt
+  zh: 已支付
+  es: Pagado
+  fr: Payé
+  pt: Pago
+  ru: Оплачено
+  ja: お支払い額
+  ko: 결제 금액
+  it: Pagato
+  tr: Ödenen
+  vi: Đã thanh toán
+  id: Dibayar
+  pl: Zapłacono
+  nl: Betaald
+  ar: المدفوع
+  hi: भुगतान
+  th: ชำระแล้ว
+  cs: Zaplaceno
+  sv: Betalt
+  he: שולם
+  verified_by_human: []
+paid_with:
+  context: Label under the way of payment, for example "VISA ·· 4242"
+  en: With
+  de: Mit
+  zh: 支付方式
+  es: Con
+  fr: Avec
+  pt: Com
+  ru: Способ оплаты
+  ja: お支払い方法
+  ko: 결제 수단
+  it: Con
+  tr: Ödeme yöntemi
+  vi: Bằng
+  id: Dengan
+  pl: Metoda
+  nl: Met
+  ar: بواسطة
+  hi: माध्यम
+  th: ชำระด้วย
+  cs: Způsob platby
+  sv: Med
+  he: באמצעות
+  verified_by_human: []
+invoice_attached:
+  context: Where the invoice is
+  en: The invoice is attached. You also find it in OpenMates under Billing.
+  de: Die Rechnung hängt an. Du findest sie auch in OpenMates unter Abrechnung.
+  zh: 发票已附上。你也可以在 OpenMates 的账单设置中找到它。
+  es: La factura va adjunta. También la encuentras en OpenMates, en Facturación.
+  fr: La facture est jointe. Vous la trouvez aussi dans OpenMates, sous Facturation.
+  pt: A fatura está anexada. Você também a encontra no OpenMates, em Faturamento.
+  ru: Счёт прикреплён. Его также можно найти в OpenMates в разделе оплаты.
+  ja: 請求書を添付しました。OpenMates の請求設定でも確認できます。
+  ko: 청구서를 첨부했습니다. OpenMates의 결제 설정에서도 확인할 수 있습니다.
+  it: La fattura è allegata. La trovi anche in OpenMates, in Fatturazione.
+  tr: Fatura ektedir. OpenMates'te Faturalandırma bölümünde de bulabilirsiniz.
+  vi: Hóa đơn được đính kèm. Bạn cũng có thể tìm thấy trong OpenMates, mục Thanh toán.
+  id: Faktur terlampir. Anda juga dapat menemukannya di OpenMates pada bagian Penagihan.
+  pl: Faktura jest w załączniku. Znajdziesz ją też w OpenMates w sekcji Płatności.
+  nl: De factuur is bijgevoegd. Je vindt hem ook in OpenMates onder Facturering.
+  ar: الفاتورة مرفقة. يمكنك أيضًا العثور عليها في OpenMates ضمن الفوترة.
+  hi: इनवॉइस संलग्न है। यह OpenMates में बिलिंग के अंतर्गत भी मिलेगा।
+  th: แนบใบแจ้งหนี้มาแล้ว และดูได้ใน OpenMates ที่การเรียกเก็บเงิน
+  cs: Faktura je v příloze. Najdete ji také v OpenMates v části Fakturace.
+  sv: Fakturan är bifogad. Du hittar den också i OpenMates under Fakturering.
+  he: החשבונית מצורפת. אפשר למצוא אותה גם ב-OpenMates תחת חיוב.
+  verified_by_human: []
+want_refund:
+  context: 'Refund right in the receipt: 14 days, unused credits. Keep the link and its placeholder.'
+  en: Want a refund? <a href='{refund_link}'>Request it</a> for unused credits within 14 days after purchase.
+  de: Möchtest du eine Rückerstattung? <a href='{refund_link}'>Fordere sie</a> für ungenutzte Credits innerhalb von 14 Tagen nach dem Kauf an.
+  zh: 想要退款？可在购买后 14 天内为未使用的点数<a href='{refund_link}'>申请退款</a>。
+  es: ¿Quieres un reembolso? <a href='{refund_link}'>Solicítalo</a> para los créditos no usados en un plazo de 14 días tras la compra.
+  fr: Vous souhaitez un remboursement ? <a href='{refund_link}'>Demandez-le</a> pour les crédits non utilisés dans les 14 jours suivant l'achat.
+  pt: Quer um reembolso? <a href='{refund_link}'>Solicite-o</a> para créditos não utilizados em até 14 dias após a compra.
+  ru: Хотите вернуть деньги? <a href='{refund_link}'>Запросите возврат</a> за неиспользованные кредиты в течение 14 дней после покупки.
+  ja: 返金をご希望ですか？購入後 14 日以内であれば、未使用のクレジットの<a href='{refund_link}'>返金を申請</a>できます。
+  ko: 환불을 원하시나요? 구매 후 14일 이내에 사용하지 않은 크레딧의 <a href='{refund_link}'>환불을 요청</a>하세요.
+  it: Vuoi un rimborso? <a href='{refund_link}'>Richiedilo</a> per i crediti non utilizzati entro 14 giorni dall'acquisto.
+  tr: İade mi istiyorsunuz? Kullanılmamış krediler için satın alımdan sonraki 14 gün içinde <a href='{refund_link}'>iade talep edin</a>.
+  vi: Bạn muốn hoàn tiền? <a href='{refund_link}'>Yêu cầu hoàn tiền</a> cho tín dụng chưa dùng trong vòng 14 ngày sau khi mua.
+  id: Ingin pengembalian dana? <a href='{refund_link}'>Ajukan</a> untuk kredit yang belum dipakai dalam 14 hari setelah pembelian.
+  pl: Chcesz zwrotu pieniędzy? <a href='{refund_link}'>Poproś o zwrot</a> za niewykorzystane kredyty w ciągu 14 dni od zakupu.
+  nl: Wil je een terugbetaling? <a href='{refund_link}'>Vraag die aan</a> voor ongebruikte credits binnen 14 dagen na aankoop.
+  ar: هل تريد استرداد المبلغ؟ <a href='{refund_link}'>اطلب ذلك</a> للأرصدة غير المستخدمة خلال 14 يومًا من الشراء.
+  hi: रिफ़ंड चाहिए? खरीदारी के 14 दिनों के भीतर अप्रयुक्त क्रेडिट के लिए <a href='{refund_link}'>अनुरोध करें</a>।
+  th: ต้องการเงินคืนไหม <a href='{refund_link}'>ขอเงินคืน</a>สำหรับเครดิตที่ยังไม่ได้ใช้ภายใน 14 วันหลังการซื้อ
+  cs: Chcete vrátit peníze? <a href='{refund_link}'>Požádejte o vrácení</a> za nevyužité kredity do 14 dnů od nákupu.
+  sv: Vill du ha pengarna tillbaka? <a href='{refund_link}'>Begär återbetalning</a> för oanvända krediter inom 14 dagar efter köpet.
+  he: רוצה החזר? <a href='{refund_link}'>בקש אותו</a> עבור קרדיטים שלא נוצלו בתוך 14 ימים מהרכישה.
+  verified_by_human: []
+welcome_title:
+  context: Title of the first email after sign-up
+  en: Welcome to OpenMates
+  de: Willkommen bei OpenMates
+  zh: 欢迎使用 OpenMates
+  es: Te damos la bienvenida a OpenMates
+  fr: Bienvenue sur OpenMates
+  pt: Boas-vindas ao OpenMates
+  ru: Добро пожаловать в OpenMates
+  ja: OpenMates へようこそ
+  ko: OpenMates에 오신 것을 환영합니다
+  it: Ti diamo il benvenuto su OpenMates
+  tr: OpenMates'e hoş geldiniz
+  vi: Chào mừng bạn đến với OpenMates
+  id: Selamat datang di OpenMates
+  pl: Witamy w OpenMates
+  nl: Welkom bij OpenMates
+  ar: مرحبًا بك في OpenMates
+  hi: OpenMates में आपका स्वागत है
+  th: ยินดีต้อนรับสู่ OpenMates
+  cs: Vítejte v OpenMates
+  sv: Välkommen till OpenMates
+  he: ברוכים הבאים ל-OpenMates
+  verified_by_human: []
+welcome_intro:
+  context: 'Introduces three rows: recovery key, second login, export'
+  en: 'Your account is ready. Three things keep it safe:'
+  de: 'Dein Konto ist bereit. Drei Dinge halten es sicher:'
+  zh: 你的账户已准备就绪。做好三件事，保障账户安全：
+  es: 'Tu cuenta está lista. Tres cosas la mantienen segura:'
+  fr: 'Votre compte est prêt. Trois choses le protègent :'
+  pt: 'Sua conta está pronta. Três coisas a mantêm segura:'
+  ru: 'Ваш аккаунт готов. Три вещи помогут его защитить:'
+  ja: アカウントの準備ができました。安全に保つための 3 つのこと：
+  ko: '계정이 준비되었습니다. 안전하게 지키는 세 가지 방법:'
+  it: 'Il tuo account è pronto. Tre cose lo tengono al sicuro:'
+  tr: 'Hesabınız hazır. Onu güvende tutan üç şey:'
+  vi: 'Tài khoản của bạn đã sẵn sàng. Ba điều giúp giữ an toàn cho tài khoản:'
+  id: 'Akun Anda sudah siap. Tiga hal menjaganya tetap aman:'
+  pl: 'Twoje konto jest gotowe. Trzy rzeczy zapewnią mu bezpieczeństwo:'
+  nl: 'Je account is klaar. Drie dingen houden het veilig:'
+  ar: 'حسابك جاهز. ثلاثة أشياء تحافظ على أمانه:'
+  hi: 'आपका खाता तैयार है। तीन चीज़ें इसे सुरक्षित रखती हैं:'
+  th: 'บัญชีของคุณพร้อมแล้ว สามสิ่งที่ช่วยให้บัญชีปลอดภัย:'
+  cs: 'Váš účet je připraven. V bezpečí ho udrží tři věci:'
+  sv: 'Ditt konto är klart. Tre saker håller det säkert:'
+  he: 'החשבון שלך מוכן. שלושה דברים שומרים עליו:'
+  verified_by_human: []
+save_recovery_key:
+  context: Row title in the welcome email, links to the settings
+  en: Save your recovery key
+  de: Speichere deinen Wiederherstellungsschlüssel
+  zh: 保存恢复密钥
+  es: Guarda tu clave de recuperación
+  fr: Enregistrez votre clé de récupération
+  pt: Salve sua chave de recuperação
+  ru: Сохраните ключ восстановления
+  ja: リカバリーキーを保存する
+  ko: 복구 키 저장하기
+  it: Salva la tua chiave di recupero
+  tr: Kurtarma anahtarınızı kaydedin
+  vi: Lưu khóa khôi phục của bạn
+  id: Simpan kunci pemulihan Anda
+  pl: Zapisz klucz odzyskiwania
+  nl: Bewaar je herstelsleutel
+  ar: احفظ مفتاح الاسترداد
+  hi: अपनी रिकवरी कुंजी सहेजें
+  th: บันทึกคีย์กู้คืนของคุณ
+  cs: Uložte si obnovovací klíč
+  sv: Spara din återställningsnyckel
+  he: שמירת מפתח השחזור
+  verified_by_human: []
+save_recovery_key_why:
+  context: Line under "Save your recovery key"
+  en: So you never lose your chats.
+  de: Damit du deine Chats nie verlierst.
+  zh: 这样你就不会丢失聊天记录。
+  es: Así nunca pierdes tus chats.
+  fr: Pour ne jamais perdre vos chats.
+  pt: Assim você nunca perde seus chats.
+  ru: Чтобы никогда не потерять свои чаты.
+  ja: チャットを失わないために。
+  ko: 채팅을 절대 잃지 않도록.
+  it: Così non perdi mai le tue chat.
+  tr: Böylece sohbetlerinizi asla kaybetmezsiniz.
+  vi: Để bạn không bao giờ mất các cuộc trò chuyện.
+  id: Agar Anda tidak pernah kehilangan chat.
+  pl: Dzięki temu nigdy nie stracisz swoich czatów.
+  nl: Zo raak je je chats nooit kwijt.
+  ar: حتى لا تفقد محادثاتك أبدًا.
+  hi: ताकि आपकी चैट कभी न खोएँ।
+  th: เพื่อไม่ให้แชทของคุณหายไป
+  cs: Abyste nikdy nepřišli o své chaty.
+  sv: Så att du aldrig förlorar dina chattar.
+  he: כדי שלא תאבד לעולם את הצ'אטים שלך.
+  verified_by_human: []
+second_login:
+  context: Row title in the welcome email
+  en: Add a second way to log in
+  de: Füge einen zweiten Anmeldeweg hinzu
+  zh: 添加第二种登录方式
+  es: Añade una segunda forma de iniciar sesión
+  fr: Ajoutez un second moyen de connexion
+  pt: Adicione uma segunda forma de login
+  ru: Добавьте второй способ входа
+  ja: 2 つ目のログイン方法を追加する
+  ko: 두 번째 로그인 방법 추가하기
+  it: Aggiungi un secondo modo per accedere
+  tr: İkinci bir giriş yolu ekleyin
+  vi: Thêm cách đăng nhập thứ hai
+  id: Tambahkan cara login kedua
+  pl: Dodaj drugi sposób logowania
+  nl: Voeg een tweede manier van inloggen toe
+  ar: أضف طريقة ثانية لتسجيل الدخول
+  hi: लॉगिन का दूसरा तरीका जोड़ें
+  th: เพิ่มวิธีเข้าสู่ระบบที่สอง
+  cs: Přidejte druhý způsob přihlášení
+  sv: Lägg till ett andra sätt att logga in
+  he: הוספת דרך התחברות שנייה
+  verified_by_human: []
+second_login_how:
+  context: Line under "Add a second way to log in". Keep both links and their placeholders.
+  en: <a href='{passkeys_settings_url}'>A passkey</a>, or <a href='{twofa_settings_url}'>a password with a second factor</a>.
+  de: <a href='{passkeys_settings_url}'>Ein Passkey</a> oder <a href='{twofa_settings_url}'>ein Passwort mit zweitem Faktor</a>.
+  zh: <a href='{passkeys_settings_url}'>通行密钥</a>，或<a href='{twofa_settings_url}'>带第二重验证的密码</a>。
+  es: <a href='{passkeys_settings_url}'>Una passkey</a> o <a href='{twofa_settings_url}'>una contraseña con un segundo factor</a>.
+  fr: <a href='{passkeys_settings_url}'>Une passkey</a>, ou <a href='{twofa_settings_url}'>un mot de passe avec un second facteur</a>.
+  pt: <a href='{passkeys_settings_url}'>Uma passkey</a> ou <a href='{twofa_settings_url}'>uma senha com um segundo fator</a>.
+  ru: <a href='{passkeys_settings_url}'>Passkey</a> или <a href='{twofa_settings_url}'>пароль со вторым фактором</a>.
+  ja: <a href='{passkeys_settings_url}'>パスキー</a>、または<a href='{twofa_settings_url}'>2 段階認証付きのパスワード</a>。
+  ko: <a href='{passkeys_settings_url}'>패스키</a> 또는 <a href='{twofa_settings_url}'>2단계 인증을 사용하는 비밀번호</a>.
+  it: <a href='{passkeys_settings_url}'>Una passkey</a> oppure <a href='{twofa_settings_url}'>una password con un secondo fattore</a>.
+  tr: <a href='{passkeys_settings_url}'>Bir passkey</a> ya da <a href='{twofa_settings_url}'>ikinci faktörlü bir parola</a>.
+  vi: <a href='{passkeys_settings_url}'>Passkey</a>, hoặc <a href='{twofa_settings_url}'>mật khẩu kèm yếu tố thứ hai</a>.
+  id: <a href='{passkeys_settings_url}'>Passkey</a>, atau <a href='{twofa_settings_url}'>kata sandi dengan faktor kedua</a>.
+  pl: <a href='{passkeys_settings_url}'>Klucz dostępu</a> albo <a href='{twofa_settings_url}'>hasło z drugim składnikiem</a>.
+  nl: <a href='{passkeys_settings_url}'>Een passkey</a>, of <a href='{twofa_settings_url}'>een wachtwoord met een tweede factor</a>.
+  ar: <a href='{passkeys_settings_url}'>مفتاح مرور</a>، أو <a href='{twofa_settings_url}'>كلمة مرور مع عامل ثانٍ</a>.
+  hi: <a href='{passkeys_settings_url}'>एक पासकी</a>, या <a href='{twofa_settings_url}'>दूसरे चरण वाला पासवर्ड</a>।
+  th: <a href='{passkeys_settings_url}'>พาสคีย์</a> หรือ<a href='{twofa_settings_url}'>รหัสผ่านพร้อมการยืนยันขั้นที่สอง</a>
+  cs: <a href='{passkeys_settings_url}'>Přístupový klíč</a>, nebo <a href='{twofa_settings_url}'>heslo s druhým faktorem</a>.
+  sv: <a href='{passkeys_settings_url}'>En passkey</a>, eller <a href='{twofa_settings_url}'>ett lösenord med en andra faktor</a>.
+  he: <a href='{passkeys_settings_url}'>מפתח גישה</a>, או <a href='{twofa_settings_url}'>סיסמה עם גורם אימות שני</a>.
+  verified_by_human: []
+export_once:
+  context: Row title in the welcome email, links to the settings
+  en: Export your data once
+  de: Exportiere deine Daten einmal
+  zh: 导出一次你的数据
+  es: Exporta tus datos una vez
+  fr: Exportez vos données une fois
+  pt: Exporte seus dados uma vez
+  ru: Экспортируйте свои данные один раз
+  ja: データを一度エクスポートする
+  ko: 데이터를 한 번 내보내기
+  it: Esporta i tuoi dati una volta
+  tr: Verilerinizi bir kez dışa aktarın
+  vi: Xuất dữ liệu của bạn một lần
+  id: Ekspor data Anda sekali
+  pl: Wyeksportuj swoje dane
+  nl: Exporteer je gegevens een keer
+  ar: صدّر بياناتك مرة واحدة
+  hi: अपना डेटा एक बार एक्सपोर्ट करें
+  th: ส่งออกข้อมูลของคุณสักครั้ง
+  cs: Exportujte si jednou svá data
+  sv: Exportera dina data en gång
+  he: ייצוא הנתונים שלך פעם אחת
+  verified_by_human: []
+export_once_why:
+  context: Line under "Export your data once"
+  en: A copy at home is always a good idea.
+  de: Eine Kopie zu Hause ist immer eine gute Idee.
+  zh: 在家里留一份副本总是好主意。
+  es: Una copia en casa siempre es buena idea.
+  fr: Une copie chez soi est toujours une bonne idée.
+  pt: Uma cópia em casa é sempre uma boa ideia.
+  ru: Копия дома никогда не помешает.
+  ja: 手元にコピーがあると安心です。
+  ko: 집에 사본을 두는 것은 언제나 좋은 생각입니다.
+  it: Una copia a casa è sempre una buona idea.
+  tr: Evde bir kopya bulundurmak her zaman iyi bir fikirdir.
+  vi: Có một bản sao ở nhà luôn là ý hay.
+  id: Salinan di rumah selalu ide yang bagus.
+  pl: Kopia w domu to zawsze dobry pomysł.
+  nl: Een kopie thuis is altijd een goed idee.
+  ar: الاحتفاظ بنسخة في المنزل فكرة جيدة دائمًا.
+  hi: घर पर एक कॉपी रखना हमेशा अच्छा विचार है।
+  th: การมีสำเนาเก็บไว้ที่บ้านเป็นความคิดที่ดีเสมอ
+  cs: Kopie doma je vždycky dobrý nápad.
+  sv: En kopia hemma är alltid en bra idé.
+  he: עותק בבית הוא תמיד רעיון טוב.
+  verified_by_human: []
+backup_code_used:
+  context: Title of the security email after a login with a backup code
+  en: Backup code used
+  de: Backup-Code benutzt
+  zh: 备用码已被使用
+  es: Código de respaldo usado
+  fr: Code de secours utilisé
+  pt: Código de backup usado
+  ru: Использован резервный код
+  ja: バックアップコードが使用されました
+  ko: 백업 코드 사용됨
+  it: Codice di backup usato
+  tr: Yedek kod kullanıldı
+  vi: Mã dự phòng đã được dùng
+  id: Kode cadangan digunakan
+  pl: Użyto kodu zapasowego
+  nl: Back-upcode gebruikt
+  ar: تم استخدام رمز احتياطي
+  hi: बैकअप कोड इस्तेमाल हुआ
+  th: มีการใช้รหัสสำรอง
+  cs: Byl použit záložní kód
+  sv: Reservkod använd
+  he: נעשה שימוש בקוד גיבוי
+  verified_by_human: []
+backup_code_intro:
+  context: Text before the used code, which is shown in a box below
+  en: 'Someone logged in with your email address, your password and a backup code. This code does not work any more:'
+  de: 'Jemand hat sich mit deiner E-Mail-Adresse, deinem Passwort und einem Backup-Code angemeldet. Dieser Code funktioniert nicht mehr:'
+  zh: 有人使用你的邮箱地址、密码和一个备用码登录了。这个备用码已失效：
+  es: 'Alguien ha iniciado sesión con tu correo, tu contraseña y un código de respaldo. Este código ya no funciona:'
+  fr: 'Quelqu''un s''est connecté avec votre adresse e-mail, votre mot de passe et un code de secours. Ce code ne fonctionne plus :'
+  pt: 'Alguém fez login com seu e-mail, sua senha e um código de backup. Este código não funciona mais:'
+  ru: 'Кто-то вошёл с вашим адресом электронной почты, паролем и резервным кодом. Этот код больше не действует:'
+  ja: あなたのメールアドレス、パスワード、バックアップコードでログインがありました。このコードはもう使えません：
+  ko: '누군가 회원님의 이메일 주소, 비밀번호, 백업 코드로 로그인했습니다. 이 코드는 더 이상 사용할 수 없습니다:'
+  it: 'Qualcuno ha effettuato l''accesso con la tua e-mail, la tua password e un codice di backup. Questo codice non funziona più:'
+  tr: 'Birisi e-posta adresiniz, parolanız ve bir yedek kodla giriş yaptı. Bu kod artık çalışmıyor:'
+  vi: 'Ai đó đã đăng nhập bằng địa chỉ email, mật khẩu và một mã dự phòng của bạn. Mã này không còn dùng được nữa:'
+  id: 'Seseorang login dengan alamat email, kata sandi, dan kode cadangan Anda. Kode ini tidak berlaku lagi:'
+  pl: 'Ktoś zalogował się przy użyciu Twojego adresu e-mail, hasła i kodu zapasowego. Ten kod już nie działa:'
+  nl: 'Iemand heeft ingelogd met je e-mailadres, je wachtwoord en een back-upcode. Deze code werkt niet meer:'
+  ar: 'سجّل شخص ما الدخول باستخدام بريدك الإلكتروني وكلمة مرورك ورمز احتياطي. لم يعد هذا الرمز صالحًا:'
+  hi: 'किसी ने आपके ईमेल पते, पासवर्ड और एक बैकअप कोड से लॉगिन किया। यह कोड अब काम नहीं करता:'
+  th: 'มีคนเข้าสู่ระบบด้วยอีเมล รหัสผ่าน และรหัสสำรองของคุณ รหัสนี้ใช้ไม่ได้อีกแล้ว:'
+  cs: 'Někdo se přihlásil vaší e-mailovou adresou, heslem a záložním kódem. Tento kód už neplatí:'
+  sv: 'Någon loggade in med din e-postadress, ditt lösenord och en reservkod. Koden fungerar inte längre:'
+  he: 'מישהו התחבר עם כתובת האימייל שלך, הסיסמה שלך וקוד גיבוי. הקוד הזה כבר לא פועל:'
+  verified_by_human: []
+used_on:
+  context: Under the used backup code. {time} contains the time zone, for example "14:02 UTC".
+  en: Used on {date}, {time}
+  de: Benutzt am {date}, {time}
+  zh: 使用时间：{date} {time}
+  es: Usado el {date}, {time}
+  fr: Utilisé le {date}, {time}
+  pt: Usado em {date}, {time}
+  ru: Использован {date}, {time}
+  ja: 使用日時：{date} {time}
+  ko: '사용 시각: {date} {time}'
+  it: Usato il {date}, {time}
+  tr: 'Kullanıldığı zaman: {date}, {time}'
+  vi: Đã dùng vào {date}, {time}
+  id: Digunakan pada {date}, {time}
+  pl: Użyto {date}, {time}
+  nl: Gebruikt op {date}, {time}
+  ar: استُخدم في {date}، {time}
+  hi: 'इस्तेमाल: {date}, {time}'
+  th: ใช้เมื่อ {date} {time}
+  cs: Použit {date}, {time}
+  sv: Använd {date}, {time}
+  he: נעשה בו שימוש ב-{date}, {time}
+  verified_by_human: []
+reset_2fa:
+  context: Small line in the backup code email. Keep the link and its placeholder.
+  en: No access to your 2FA app? <a href='{twofa_settings_url}'>Reset it in the settings</a>.
+  de: Kein Zugriff auf deine 2FA-App? <a href='{twofa_settings_url}'>Setze sie in den Einstellungen zurück</a>.
+  zh: 无法使用你的双重验证应用？<a href='{twofa_settings_url}'>在设置中重置</a>。
+  es: ¿No tienes acceso a tu app 2FA? <a href='{twofa_settings_url}'>Restablécela en los ajustes</a>.
+  fr: Plus d'accès à votre application 2FA ? <a href='{twofa_settings_url}'>Réinitialisez-la dans les paramètres</a>.
+  pt: Sem acesso ao seu app 2FA? <a href='{twofa_settings_url}'>Redefina-o nas configurações</a>.
+  ru: Нет доступа к приложению 2FA? <a href='{twofa_settings_url}'>Сбросьте его в настройках</a>.
+  ja: 2FA アプリを使えませんか？<a href='{twofa_settings_url}'>設定でリセット</a>できます。
+  ko: 2FA 앱을 사용할 수 없나요? <a href='{twofa_settings_url}'>설정에서 재설정하세요</a>.
+  it: Non hai accesso alla tua app 2FA? <a href='{twofa_settings_url}'>Reimpostala nelle impostazioni</a>.
+  tr: 2FA uygulamanıza erişiminiz yok mu? <a href='{twofa_settings_url}'>Ayarlardan sıfırlayın</a>.
+  vi: Không truy cập được ứng dụng 2FA? <a href='{twofa_settings_url}'>Đặt lại trong phần cài đặt</a>.
+  id: Tidak bisa mengakses aplikasi 2FA? <a href='{twofa_settings_url}'>Atur ulang di pengaturan</a>.
+  pl: Nie masz dostępu do aplikacji 2FA? <a href='{twofa_settings_url}'>Zresetuj ją w ustawieniach</a>.
+  nl: Geen toegang tot je 2FA-app? <a href='{twofa_settings_url}'>Stel hem opnieuw in bij de instellingen</a>.
+  ar: لا يمكنك الوصول إلى تطبيق المصادقة الثنائية؟ <a href='{twofa_settings_url}'>أعد ضبطه في الإعدادات</a>.
+  hi: अपने 2FA ऐप तक पहुँच नहीं है? <a href='{twofa_settings_url}'>इसे सेटिंग्स में रीसेट करें</a>।
+  th: เข้าถึงแอป 2FA ไม่ได้ใช่ไหม <a href='{twofa_settings_url}'>รีเซ็ตได้ในการตั้งค่า</a>
+  cs: Nemáte přístup k aplikaci 2FA? <a href='{twofa_settings_url}'>Resetujte ji v nastavení</a>.
+  sv: Kommer du inte åt din 2FA-app? <a href='{twofa_settings_url}'>Återställ den i inställningarna</a>.
+  he: אין לך גישה לאפליקציית ה-2FA? <a href='{twofa_settings_url}'>אפשר לאפס אותה בהגדרות</a>.
+  verified_by_human: []
+answer_ready:
+  context: Title of the email when an answer finished while the person was away
+  en: Your answer is ready
+  de: Deine Antwort ist da
+  zh: 你的回答已准备好
+  es: Tu respuesta está lista
+  fr: Votre réponse est prête
+  pt: Sua resposta está pronta
+  ru: Ваш ответ готов
+  ja: 回答ができました
+  ko: 답변이 준비되었습니다
+  it: La tua risposta è pronta
+  tr: Yanıtınız hazır
+  vi: Câu trả lời của bạn đã sẵn sàng
+  id: Jawaban Anda sudah siap
+  pl: Twoja odpowiedź jest gotowa
+  nl: Je antwoord is klaar
+  ar: إجابتك جاهزة
+  hi: आपका जवाब तैयार है
+  th: คำตอบของคุณพร้อมแล้ว
+  cs: Vaše odpověď je připravena
+  sv: Ditt svar är klart
+  he: התשובה שלך מוכנה
+  verified_by_human: []
+from_your_chat:
+  context: Under the preview of an answer
+  en: From your chat “{chat_title}”
+  de: Aus deinem Chat „{chat_title}“
+  zh: 来自你的聊天“{chat_title}”
+  es: De tu chat «{chat_title}»
+  fr: De votre chat « {chat_title} »
+  pt: Do seu chat “{chat_title}”
+  ru: Из вашего чата «{chat_title}»
+  ja: チャット「{chat_title}」より
+  ko: 채팅 “{chat_title}”에서
+  it: Dalla tua chat “{chat_title}”
+  tr: “{chat_title}” sohbetinizden
+  vi: Từ cuộc trò chuyện “{chat_title}”
+  id: Dari chat Anda “{chat_title}”
+  pl: Z Twojego czatu „{chat_title}”
+  nl: Uit je chat ‘{chat_title}’
+  ar: من محادثتك «{chat_title}»
+  hi: आपकी चैट “{chat_title}” से
+  th: จากแชท “{chat_title}” ของคุณ
+  cs: Z vašeho chatu „{chat_title}“
+  sv: Från din chatt ”{chat_title}”
+  he: מהצ'אט שלך „{chat_title}”
+  verified_by_human: []
+open_chat:
+  context: Main button
+  en: Open the chat
+  de: Chat öffnen
+  zh: 打开聊天
+  es: Abrir el chat
+  fr: Ouvrir le chat
+  pt: Abrir o chat
+  ru: Открыть чат
+  ja: チャットを開く
+  ko: 채팅 열기
+  it: Apri la chat
+  tr: Sohbeti aç
+  vi: Mở cuộc trò chuyện
+  id: Buka chat
+  pl: Otwórz czat
+  nl: Chat openen
+  ar: افتح المحادثة
+  hi: चैट खोलें
+  th: เปิดแชท
+  cs: Otevřít chat
+  sv: Öppna chatten
+  he: פתיחת הצ'אט
+  verified_by_human: []
+why_notifications:
+  context: Small footer line of notification emails. Keep the link and its placeholder.
+  en: You get this because notifications by email are on. <a href='{settings_url}'>Change it</a>.
+  de: Du bekommst das, weil Benachrichtigungen per E-Mail an sind. <a href='{settings_url}'>Ändern</a>.
+  zh: 你收到此邮件是因为已开启邮件通知。<a href='{settings_url}'>更改</a>。
+  es: Recibes esto porque las notificaciones por correo están activadas. <a href='{settings_url}'>Cambiarlo</a>.
+  fr: Vous recevez ceci car les notifications par e-mail sont activées. <a href='{settings_url}'>Modifier</a>.
+  pt: Você recebe isto porque as notificações por e-mail estão ativadas. <a href='{settings_url}'>Alterar</a>.
+  ru: Вы получили это письмо, потому что включены уведомления по почте. <a href='{settings_url}'>Изменить</a>.
+  ja: メール通知がオンのため送信しています。<a href='{settings_url}'>変更する</a>。
+  ko: 이메일 알림이 켜져 있어 받으신 메일입니다. <a href='{settings_url}'>변경하기</a>.
+  it: Ricevi questa e-mail perché le notifiche via e-mail sono attive. <a href='{settings_url}'>Modifica</a>.
+  tr: E-posta bildirimleri açık olduğu için bunu alıyorsunuz. <a href='{settings_url}'>Değiştirin</a>.
+  vi: Bạn nhận được email này vì thông báo qua email đang bật. <a href='{settings_url}'>Thay đổi</a>.
+  id: Anda menerima ini karena notifikasi email aktif. <a href='{settings_url}'>Ubah</a>.
+  pl: Otrzymujesz to, bo powiadomienia e-mail są włączone. <a href='{settings_url}'>Zmień</a>.
+  nl: Je krijgt dit omdat meldingen per e-mail aanstaan. <a href='{settings_url}'>Wijzigen</a>.
+  ar: تصلك هذه الرسالة لأن الإشعارات عبر البريد مفعّلة. <a href='{settings_url}'>غيّر ذلك</a>.
+  hi: आपको यह इसलिए मिला क्योंकि ईमेल सूचनाएँ चालू हैं। <a href='{settings_url}'>इसे बदलें</a>।
+  th: คุณได้รับอีเมลนี้เพราะเปิดการแจ้งเตือนทางอีเมลไว้ <a href='{settings_url}'>เปลี่ยน</a>
+  cs: Tento e-mail dostáváte, protože máte zapnutá e-mailová oznámení. <a href='{settings_url}'>Změnit</a>.
+  sv: Du får det här för att aviseringar via mejl är på. <a href='{settings_url}'>Ändra</a>.
+  he: האימייל הזה נשלח כי ההתראות באימייל פעילות. <a href='{settings_url}'>שינוי</a>.
+  verified_by_human: []
+reminder_for:
+  context: Under the reminder title. {trigger_time} is the full date and time.
+  en: Your reminder for {trigger_time}
+  de: Deine Erinnerung für {trigger_time}
+  zh: 你的提醒：{trigger_time}
+  es: Tu recordatorio para {trigger_time}
+  fr: Votre rappel pour {trigger_time}
+  pt: Seu lembrete para {trigger_time}
+  ru: Ваше напоминание на {trigger_time}
+  ja: '{trigger_time} のリマインダー'
+  ko: '{trigger_time} 알림'
+  it: Il tuo promemoria per {trigger_time}
+  tr: '{trigger_time} için hatırlatıcınız'
+  vi: Lời nhắc của bạn cho {trigger_time}
+  id: Pengingat Anda untuk {trigger_time}
+  pl: Twoje przypomnienie na {trigger_time}
+  nl: Je herinnering voor {trigger_time}
+  ar: تذكيرك بتاريخ {trigger_time}
+  hi: 'आपका रिमाइंडर: {trigger_time}'
+  th: การเตือนของคุณสำหรับ {trigger_time}
+  cs: Vaše připomínka na {trigger_time}
+  sv: Din påminnelse för {trigger_time}
+  he: התזכורת שלך ל-{trigger_time}
+  verified_by_human: []
+workflows_today:
+  context: Title of the daily summary of automatic workflows
+  en: Your workflows today
+  de: Deine Workflows heute
+  zh: 你今天的工作流
+  es: Tus workflows de hoy
+  fr: Vos workflows aujourd'hui
+  pt: Seus workflows de hoje
+  ru: Ваши рабочие процессы сегодня
+  ja: 今日のワークフロー
+  ko: 오늘의 워크플로
+  it: I tuoi workflow di oggi
+  tr: Bugünkü iş akışlarınız
+  vi: Quy trình của bạn hôm nay
+  id: Workflow Anda hari ini
+  pl: Twoje workflowy dzisiaj
+  nl: Je workflows vandaag
+  ar: سير عملك اليوم
+  hi: आज के आपके वर्कफ़्लो
+  th: เวิร์กโฟลว์ของคุณวันนี้
+  cs: Vaše dnešní workflow
+  sv: Dina arbetsflöden i dag
+  he: תהליכי העבודה שלך היום
+  verified_by_human: []
+workflows_all_worked:
+  context: Under the title when every run worked. {run_count} is at least 2.
+  en: '{run_count} runs, all worked'
+  de: '{run_count} Läufe, alle haben geklappt'
+  zh: 运行 {run_count} 次，全部成功
+  es: '{run_count} ejecuciones, todas correctas'
+  fr: '{run_count} exécutions, toutes réussies'
+  pt: '{run_count} execuções, todas com sucesso'
+  ru: 'Запусков: {run_count}, все успешны'
+  ja: '{run_count} 回実行、すべて成功'
+  ko: '{run_count}회 실행, 모두 성공'
+  it: '{run_count} esecuzioni, tutte riuscite'
+  tr: '{run_count} çalıştırma, hepsi başarılı'
+  vi: '{run_count} lần chạy, tất cả đều thành công'
+  id: '{run_count} kali dijalankan, semua berhasil'
+  pl: 'Uruchomienia: {run_count}, wszystkie udane'
+  nl: '{run_count} keer uitgevoerd, alles gelukt'
+  ar: 'عدد مرات التشغيل: {run_count}، نجحت كلها'
+  hi: '{run_count} रन, सभी सफल'
+  th: ทำงาน {run_count} ครั้ง สำเร็จทั้งหมด
+  cs: 'Spuštění: {run_count}, všechna úspěšná'
+  sv: '{run_count} körningar, alla lyckades'
+  he: '{run_count} הפעלות, כולן הצליחו'
+  verified_by_human: []
+open_workflows:
+  context: Main button of the workflow summary
+  en: Open workflows
+  de: Workflows öffnen
+  zh: 打开工作流
+  es: Abrir los workflows
+  fr: Ouvrir les workflows
+  pt: Abrir os workflows
+  ru: Открыть рабочие процессы
+  ja: ワークフローを開く
+  ko: 워크플로 열기
+  it: Apri i workflow
+  tr: İş akışlarını aç
+  vi: Mở quy trình
+  id: Buka workflow
+  pl: Otwórz workflowy
+  nl: Workflows openen
+  ar: افتح سير العمل
+  hi: वर्कफ़्लो खोलें
+  th: เปิดเวิร์กโฟลว์
+  cs: Otevřít workflow
+  sv: Öppna arbetsflöden
+  he: פתיחת תהליכי העבודה
+  verified_by_human: []
+change_emails:
+  context: Footer link of the workflow summary. Keep the link and its placeholder.
+  en: <a href='{settings_url}'>Change these emails</a>.
+  de: <a href='{settings_url}'>Diese E-Mails ändern</a>.
+  zh: <a href='{settings_url}'>更改这些邮件</a>。
+  es: <a href='{settings_url}'>Cambiar estos correos</a>.
+  fr: <a href='{settings_url}'>Modifier ces e-mails</a>.
+  pt: <a href='{settings_url}'>Alterar estes e-mails</a>.
+  ru: <a href='{settings_url}'>Изменить эти письма</a>.
+  ja: <a href='{settings_url}'>このメールの設定を変更</a>。
+  ko: <a href='{settings_url}'>이 이메일 설정 변경</a>.
+  it: <a href='{settings_url}'>Modifica queste e-mail</a>.
+  tr: <a href='{settings_url}'>Bu e-postaları değiştir</a>.
+  vi: <a href='{settings_url}'>Thay đổi các email này</a>.
+  id: <a href='{settings_url}'>Ubah email ini</a>.
+  pl: <a href='{settings_url}'>Zmień te e-maile</a>.
+  nl: <a href='{settings_url}'>Deze e-mails wijzigen</a>.
+  ar: <a href='{settings_url}'>غيّر هذه الرسائل</a>.
+  hi: <a href='{settings_url}'>ये ईमेल बदलें</a>।
+  th: <a href='{settings_url}'>เปลี่ยนการตั้งค่าอีเมลเหล่านี้</a>
+  cs: <a href='{settings_url}'>Změnit tyto e-maily</a>.
+  sv: <a href='{settings_url}'>Ändra de här mejlen</a>.
+  he: <a href='{settings_url}'>שינוי האימיילים האלה</a>.
+  verified_by_human: []
+gift_title:
+  context: Title of the email with a gift card
+  en: Your gift card
+  de: Deine Geschenkkarte
+  zh: 你的礼品卡
+  es: Tu tarjeta de regalo
+  fr: Votre carte cadeau
+  pt: Seu cartão-presente
+  ru: Ваша подарочная карта
+  ja: あなたのギフトカード
+  ko: 기프트 카드
+  it: La tua carta regalo
+  tr: Hediye kartınız
+  vi: Thẻ quà tặng của bạn
+  id: Kartu hadiah Anda
+  pl: Twoja karta podarunkowa
+  nl: Je cadeaukaart
+  ar: بطاقة الهدايا الخاصة بك
+  hi: आपका गिफ़्ट कार्ड
+  th: บัตรของขวัญของคุณ
+  cs: Vaše dárková karta
+  sv: Ditt presentkort
+  he: כרטיס המתנה שלך
+  verified_by_human: []
+gift_credits:
+  context: Under the gift card code
+  en: '{gift_card_credits} credits'
+  de: '{gift_card_credits} Credits'
+  zh: '{gift_card_credits} 点数'
+  es: '{gift_card_credits} créditos'
+  fr: '{gift_card_credits} crédits'
+  pt: '{gift_card_credits} créditos'
+  ru: 'Кредиты: {gift_card_credits}'
+  ja: '{gift_card_credits} クレジット'
+  ko: '{gift_card_credits} 크레딧'
+  it: '{gift_card_credits} crediti'
+  tr: '{gift_card_credits} kredi'
+  vi: '{gift_card_credits} tín dụng'
+  id: '{gift_card_credits} kredit'
+  pl: 'Kredyty: {gift_card_credits}'
+  nl: '{gift_card_credits} credits'
+  ar: 'الأرصدة: {gift_card_credits}'
+  hi: '{gift_card_credits} क्रेडिट'
+  th: '{gift_card_credits} เครดิต'
+  cs: 'Kredity: {gift_card_credits}'
+  sv: '{gift_card_credits} krediter'
+  he: '{gift_card_credits} קרדיטים'
+  verified_by_human: []
+redeem_yourself:
+  context: 'Button under a bought gift card: use it for your own account'
+  en: Redeem it yourself
+  de: Selbst einlösen
+  zh: 自己兑换
+  es: Canjearla para ti
+  fr: L'utiliser vous-même
+  pt: Resgatar para você
+  ru: Активировать для себя
+  ja: 自分で使う
+  ko: 직접 사용하기
+  it: Riscattala tu
+  tr: Kendiniz kullanın
+  vi: Tự đổi thẻ
+  id: Tukarkan sendiri
+  pl: Zrealizuj samodzielnie
+  nl: Zelf inwisselen
+  ar: استخدمها بنفسك
+  hi: खुद रिडीम करें
+  th: แลกใช้เอง
+  cs: Uplatnit pro sebe
+  sv: Lös in själv
+  he: מימוש לעצמך
+  verified_by_human: []
+refund_title:
+  context: Title of the email after a refund
+  en: Your refund is on its way
+  de: Deine Rückerstattung ist unterwegs
+  zh: 你的退款正在处理中
+  es: Tu reembolso está en camino
+  fr: Votre remboursement est en route
+  pt: Seu reembolso está a caminho
+  ru: Ваш возврат уже в пути
+  ja: 返金の手続きをしました
+  ko: 환불이 진행 중입니다
+  it: Il tuo rimborso è in arrivo
+  tr: İadeniz yolda
+  vi: Khoản hoàn tiền đang được chuyển đến bạn
+  id: Pengembalian dana Anda sedang diproses
+  pl: Twój zwrot jest w drodze
+  nl: Je terugbetaling is onderweg
+  ar: المبلغ المسترد في طريقه إليك
+  hi: आपका रिफ़ंड रास्ते में है
+  th: เงินคืนของคุณกำลังมา
+  cs: Vaše peníze jsou na cestě
+  sv: Din återbetalning är på väg
+  he: ההחזר שלך בדרך
+  verified_by_human: []
+refund:
+  context: Label under the refunded amount
+  en: Refund
+  de: Rückerstattung
+  zh: 退款
+  es: Reembolso
+  fr: Remboursement
+  pt: Reembolso
+  ru: Возврат
+  ja: 返金額
+  ko: 환불
+  it: Rimborso
+  tr: İade
+  vi: Hoàn tiền
+  id: Pengembalian dana
+  pl: Zwrot
+  nl: Terugbetaling
+  ar: المبلغ المسترد
+  hi: रिफ़ंड
+  th: เงินคืน
+  cs: Vráceno
+  sv: Återbetalning
+  he: החזר
+  verified_by_human: []
+refund_days:
+  context: How long the bank needs. Business days, exactly 5 to 10.
+  en: 5 to 10 business days
+  de: 5 bis 10 Werktage
+  zh: 5 至 10 个工作日
+  es: De 5 a 10 días hábiles
+  fr: 5 à 10 jours ouvrés
+  pt: 5 a 10 dias úteis
+  ru: 5–10 рабочих дней
+  ja: 5～10 営業日
+  ko: 영업일 기준 5~10일
+  it: Da 5 a 10 giorni lavorativi
+  tr: 5–10 iş günü
+  vi: 5 đến 10 ngày làm việc
+  id: 5 sampai 10 hari kerja
+  pl: 5–10 dni roboczych
+  nl: 5 tot 10 werkdagen
+  ar: من 5 إلى 10 أيام عمل
+  hi: 5 से 10 कार्य दिवस
+  th: 5 ถึง 10 วันทำการ
+  cs: 5 až 10 pracovních dnů
+  sv: 5 till 10 arbetsdagar
+  he: 5 עד 10 ימי עסקים
+  verified_by_human: []
+until_it_arrives:
+  context: Label under "5 to 10 business days"
+  en: Until it arrives
+  de: Bis es ankommt
+  zh: 到账时间
+  es: Hasta que llegue
+  fr: Avant réception
+  pt: Até chegar
+  ru: До поступления
+  ja: 着金まで
+  ko: 도착까지
+  it: Prima che arrivi
+  tr: Ulaşana kadar
+  vi: Cho đến khi nhận được
+  id: Sampai diterima
+  pl: Do otrzymania
+  nl: Tot het aankomt
+  ar: حتى يصل
+  hi: पहुँचने तक
+  th: จนกว่าจะได้รับ
+  cs: Než dorazí
+  sv: Tills de kommer fram
+  he: עד שיגיע
+  verified_by_human: []
+transfer_title:
+  context: Title of the email with the bank details for a purchase
+  en: Your bank transfer
+  de: Deine Überweisung
+  zh: 你的银行转账
+  es: Tu transferencia bancaria
+  fr: Votre virement bancaire
+  pt: Sua transferência bancária
+  ru: Ваш банковский перевод
+  ja: 銀行振込のご案内
+  ko: 은행 송금
+  it: Il tuo bonifico
+  tr: Banka havaleniz
+  vi: Chuyển khoản ngân hàng của bạn
+  id: Transfer bank Anda
+  pl: Twój przelew bankowy
+  nl: Je bankoverschrijving
+  ar: حوالتك البنكية
+  hi: आपका बैंक ट्रांसफ़र
+  th: การโอนเงินผ่านธนาคารของคุณ
+  cs: Váš bankovní převod
+  sv: Din banköverföring
+  he: ההעברה הבנקאית שלך
+  verified_by_human: []
+reference_once:
+  context: Under the large payment reference
+  en: Reference, only for this one transfer
+  de: Verwendungszweck, nur für diese eine Überweisung
+  zh: 付款参考号，仅限本次转账使用
+  es: Referencia, solo para esta transferencia
+  fr: Référence, uniquement pour ce virement
+  pt: Referência, somente para esta transferência
+  ru: Назначение платежа, только для этого перевода
+  ja: 振込の参照番号（今回の振込専用）
+  ko: 이번 송금에만 쓰는 참조 번호
+  it: Causale, solo per questo bonifico
+  tr: Referans, yalnızca bu havale için
+  vi: Mã tham chiếu, chỉ dùng cho lần chuyển khoản này
+  id: Referensi, hanya untuk transfer ini
+  pl: Tytuł przelewu, tylko dla tego przelewu
+  nl: Kenmerk, alleen voor deze overschrijving
+  ar: المرجع، لهذه الحوالة فقط
+  hi: संदर्भ, केवल इस ट्रांसफ़र के लिए
+  th: หมายเลขอ้างอิง สำหรับการโอนครั้งนี้เท่านั้น
+  cs: Reference, jen pro tento převod
+  sv: Referens, bara för den här överföringen
+  he: אסמכתא, רק להעברה הזאת
+  verified_by_human: []
+transfer_exact:
+  context: Warning in the bank transfer email
+  en: Please use exactly this amount and this reference. For the next purchase you get a new one.
+  de: Bitte nutze genau diesen Betrag und diesen Verwendungszweck. Für den nächsten Kauf bekommst du einen neuen.
+  zh: 请务必使用此金额和此参考号。下次购买时你会收到新的参考号。
+  es: Usa exactamente este importe y esta referencia. Para la próxima compra recibirás una nueva.
+  fr: Utilisez exactement ce montant et cette référence. Pour le prochain achat, vous en recevrez une nouvelle.
+  pt: Use exatamente este valor e esta referência. Para a próxima compra, você receberá uma nova.
+  ru: Укажите именно эту сумму и это назначение платежа. Для следующей покупки вы получите новое.
+  ja: この金額とこの参照番号を正確にご使用ください。次回のご購入時には新しい番号をお送りします。
+  ko: 정확히 이 금액과 이 참조 번호를 사용해 주세요. 다음 구매 때는 새 번호를 받게 됩니다.
+  it: Usa esattamente questo importo e questa causale. Per il prossimo acquisto ne riceverai una nuova.
+  tr: Lütfen tam olarak bu tutarı ve bu referansı kullanın. Bir sonraki satın alımda yenisini alırsınız.
+  vi: Vui lòng dùng đúng số tiền và mã tham chiếu này. Lần mua tiếp theo bạn sẽ nhận mã mới.
+  id: Gunakan persis jumlah dan referensi ini. Untuk pembelian berikutnya Anda mendapat yang baru.
+  pl: Użyj dokładnie tej kwoty i tego tytułu przelewu. Przy następnym zakupie otrzymasz nowy.
+  nl: Gebruik precies dit bedrag en dit kenmerk. Voor de volgende aankoop krijg je een nieuw kenmerk.
+  ar: يرجى استخدام هذا المبلغ وهذا المرجع بالضبط. ستحصل على مرجع جديد لعملية الشراء التالية.
+  hi: कृपया ठीक यही राशि और यही संदर्भ इस्तेमाल करें। अगली खरीदारी के लिए आपको नया संदर्भ मिलेगा।
+  th: โปรดใช้จำนวนเงินและหมายเลขอ้างอิงนี้ให้ตรงกัน การซื้อครั้งถัดไปคุณจะได้หมายเลขใหม่
+  cs: Použijte přesně tuto částku a tuto referenci. Pro další nákup dostanete novou.
+  sv: Använd exakt det här beloppet och den här referensen. Till nästa köp får du en ny.
+  he: יש להשתמש בדיוק בסכום הזה ובאסמכתא הזאת. לרכישה הבאה תתקבל אסמכתא חדשה.
+  verified_by_human: []
+storage_title:
+  context: Title of the notices about an unpaid storage charge
+  en: Your storage is not paid
+  de: Dein Speicher ist nicht bezahlt
+  zh: 你的存储费用未支付
+  es: Tu almacenamiento no está pagado
+  fr: Votre stockage n'est pas payé
+  pt: Seu armazenamento não está pago
+  ru: Ваше хранилище не оплачено
+  ja: ストレージ料金が未払いです
+  ko: 저장 공간 요금이 결제되지 않았습니다
+  it: Il tuo spazio di archiviazione non è pagato
+  tr: Depolama alanınızın ücreti ödenmedi
+  vi: Dung lượng lưu trữ của bạn chưa được thanh toán
+  id: Penyimpanan Anda belum dibayar
+  pl: Twoja przestrzeń nie jest opłacona
+  nl: Je opslag is niet betaald
+  ar: لم يتم دفع رسوم التخزين
+  hi: आपके स्टोरेज का भुगतान नहीं हुआ है
+  th: ยังไม่ได้ชำระค่าพื้นที่จัดเก็บของคุณ
+  cs: Vaše úložiště není zaplacené
+  sv: Din lagring är inte betald
+  he: האחסון שלך לא שולם
+  verified_by_human: []
+storage_notice:
+  context: Under the title of the storage notices. {number} is 1 to 4.
+  en: Notice {number} of 4
+  de: Hinweis {number} von 4
+  zh: 第 {number} 次通知，共 4 次
+  es: Aviso {number} de 4
+  fr: Avis {number} sur 4
+  pt: Aviso {number} de 4
+  ru: Уведомление {number} из 4
+  ja: お知らせ {number}/4
+  ko: 알림 {number}/4
+  it: Avviso {number} di 4
+  tr: Bildirim {number}/4
+  vi: Thông báo {number}/4
+  id: Pemberitahuan {number} dari 4
+  pl: Powiadomienie {number} z 4
+  nl: Melding {number} van 4
+  ar: الإشعار {number} من 4
+  hi: सूचना {number}/4
+  th: การแจ้งครั้งที่ {number} จาก 4
+  cs: Upozornění {number} ze 4
+  sv: Meddelande {number} av 4
+  he: הודעה {number} מתוך 4
+  verified_by_human: []
+credits_open:
+  context: Label under the number of unpaid credits
+  en: Credits open
+  de: Credits offen
+  zh: 未付点数
+  es: Créditos pendientes
+  fr: Crédits dus
+  pt: Créditos em aberto
+  ru: Кредитов к оплате
+  ja: 未払いクレジット
+  ko: 미납 크레딧
+  it: Crediti da pagare
+  tr: Ödenmemiş kredi
+  vi: Tín dụng chưa trả
+  id: Kredit terutang
+  pl: Kredyty do zapłaty
+  nl: Openstaande credits
+  ar: أرصدة مستحقة
+  hi: बकाया क्रेडिट
+  th: เครดิตค้างชำระ
+  cs: Nezaplacené kredity
+  sv: Obetalda krediter
+  he: קרדיטים לתשלום
+  verified_by_human: []
+earliest_removal:
+  context: 'Label under a date: files may be removed on this day at the earliest. It is not a scheduled deletion.'
+  en: Earliest removal date
+  de: Frühestes Löschdatum
+  zh: 最早删除日期
+  es: Fecha más temprana de eliminación
+  fr: Date de suppression au plus tôt
+  pt: Data mais próxima de remoção
+  ru: Самая ранняя дата удаления
+  ja: 最も早い削除日
+  ko: 가장 이른 삭제일
+  it: Prima data possibile di rimozione
+  tr: En erken silinme tarihi
+  vi: Ngày xóa sớm nhất
+  id: Tanggal penghapusan paling awal
+  pl: Najwcześniejsza data usunięcia
+  nl: Vroegste verwijderdatum
+  ar: أقرب تاريخ للحذف
+  hi: हटाने की सबसे जल्दी तारीख
+  th: วันที่ลบเร็วที่สุด
+  cs: Nejdřívější datum odstranění
+  sv: Tidigaste borttagningsdatum
+  he: תאריך המחיקה המוקדם ביותר
+  verified_by_human: []
+deleted_in_14d:
+  context: Title of the letter 14 days before an unused account is deleted
+  en: Your account will be deleted in 14 days
+  de: Dein Konto wird in 14 Tagen gelöscht
+  zh: 你的账户将在 14 天后删除
+  es: Tu cuenta se eliminará en 14 días
+  fr: Votre compte sera supprimé dans 14 jours
+  pt: Sua conta será excluída em 14 dias
+  ru: Ваш аккаунт будет удалён через 14 дней
+  ja: アカウントは 14 日後に削除されます
+  ko: 계정이 14일 후에 삭제됩니다
+  it: Il tuo account verrà eliminato tra 14 giorni
+  tr: Hesabınız 14 gün içinde silinecek
+  vi: Tài khoản của bạn sẽ bị xóa sau 14 ngày
+  id: Akun Anda akan dihapus dalam 14 hari
+  pl: Twoje konto zostanie usunięte za 14 dni
+  nl: Je account wordt over 14 dagen verwijderd
+  ar: سيُحذف حسابك خلال 14 يومًا
+  hi: आपका खाता 14 दिनों में हटा दिया जाएगा
+  th: บัญชีของคุณจะถูกลบใน 14 วัน
+  cs: Váš účet bude za 14 dní smazán
+  sv: Ditt konto raderas om 14 dagar
+  he: החשבון שלך יימחק בעוד 14 ימים
+  verified_by_human: []
+deleted_in_7d:
+  context: Title of the letter 7 days before an unused account is deleted
+  en: Your account will be deleted in 7 days
+  de: Dein Konto wird in 7 Tagen gelöscht
+  zh: 你的账户将在 7 天后删除
+  es: Tu cuenta se eliminará en 7 días
+  fr: Votre compte sera supprimé dans 7 jours
+  pt: Sua conta será excluída em 7 dias
+  ru: Ваш аккаунт будет удалён через 7 дней
+  ja: アカウントは 7 日後に削除されます
+  ko: 계정이 7일 후에 삭제됩니다
+  it: Il tuo account verrà eliminato tra 7 giorni
+  tr: Hesabınız 7 gün içinde silinecek
+  vi: Tài khoản của bạn sẽ bị xóa sau 7 ngày
+  id: Akun Anda akan dihapus dalam 7 hari
+  pl: Twoje konto zostanie usunięte za 7 dni
+  nl: Je account wordt over 7 dagen verwijderd
+  ar: سيُحذف حسابك خلال 7 أيام
+  hi: आपका खाता 7 दिनों में हटा दिया जाएगा
+  th: บัญชีของคุณจะถูกลบใน 7 วัน
+  cs: Váš účet bude za 7 dní smazán
+  sv: Ditt konto raderas om 7 dagar
+  he: החשבון שלך יימחק בעוד 7 ימים
+  verified_by_human: []
+deleted_in_1d:
+  context: Title of the letter one day before an unused account is deleted
+  en: Your account will be deleted tomorrow
+  de: Dein Konto wird morgen gelöscht
+  zh: 你的账户将于明天删除
+  es: Tu cuenta se eliminará mañana
+  fr: Votre compte sera supprimé demain
+  pt: Sua conta será excluída amanhã
+  ru: Ваш аккаунт будет удалён завтра
+  ja: アカウントは明日削除されます
+  ko: 계정이 내일 삭제됩니다
+  it: Il tuo account verrà eliminato domani
+  tr: Hesabınız yarın silinecek
+  vi: Tài khoản của bạn sẽ bị xóa vào ngày mai
+  id: Akun Anda akan dihapus besok
+  pl: Twoje konto zostanie usunięte jutro
+  nl: Je account wordt morgen verwijderd
+  ar: سيُحذف حسابك غدًا
+  hi: आपका खाता कल हटा दिया जाएगा
+  th: บัญชีของคุณจะถูกลบพรุ่งนี้
+  cs: Váš účet bude zítra smazán
+  sv: Ditt konto raderas i morgon
+  he: החשבון שלך יימחק מחר
+  verified_by_human: []
+backup_title:
+  context: Title of the reminder to export your data
+  en: Time for a backup
+  de: Zeit für ein Backup
+  zh: 该备份了
+  es: Es hora de una copia de seguridad
+  fr: C'est le moment de faire une sauvegarde
+  pt: Hora de fazer um backup
+  ru: Пора сделать резервную копию
+  ja: バックアップの時間です
+  ko: 백업할 시간입니다
+  it: È ora di un backup
+  tr: Yedekleme zamanı
+  vi: Đã đến lúc sao lưu
+  id: Saatnya mencadangkan
+  pl: Czas na kopię zapasową
+  nl: Tijd voor een back-up
+  ar: حان وقت النسخ الاحتياطي
+  hi: बैकअप का समय
+  th: ได้เวลาสำรองข้อมูล
+  cs: Čas na zálohu
+  sv: Dags för en säkerhetskopia
+  he: הגיע הזמן לגיבוי
+  verified_by_human: []
+last_export:
+  context: Label under the date of the last export
+  en: Last export
+  de: Letzter Export
+  zh: 上次导出
+  es: Última exportación
+  fr: Dernier export
+  pt: Última exportação
+  ru: Последний экспорт
+  ja: 前回のエクスポート
+  ko: 마지막 내보내기
+  it: Ultima esportazione
+  tr: Son dışa aktarma
+  vi: Lần xuất gần nhất
+  id: Ekspor terakhir
+  pl: Ostatni eksport
+  nl: Laatste export
+  ar: آخر تصدير
+  hi: पिछला एक्सपोर्ट
+  th: ส่งออกล่าสุด
+  cs: Poslední export
+  sv: Senaste export
+  he: הייצוא האחרון
+  verified_by_human: []
+never:
+  context: Shown instead of a date when data was never exported
+  en: Never
+  de: Noch nie
+  zh: 从未
+  es: Nunca
+  fr: Jamais
+  pt: Nunca
+  ru: Никогда
+  ja: まだありません
+  ko: 없음
+  it: Mai
+  tr: Hiç
+  vi: Chưa bao giờ
+  id: Belum pernah
+  pl: Nigdy
+  nl: Nooit
+  ar: لم يحدث أبدًا
+  hi: कभी नहीं
+  th: ยังไม่เคย
+  cs: Nikdy
+  sv: Aldrig
+  he: אף פעם
+  verified_by_human: []
+backup_text:
+  context: Text of the reminder to export your data
+  en: Your chats, settings, and files are encrypted and stored securely. A copy at home is still a good idea.
+  de: Deine Chats, Einstellungen und Dateien sind verschlüsselt und sicher gespeichert. Eine Kopie zu Hause ist trotzdem eine gute Idee.
+  zh: 你的聊天、设置和文件都已加密并安全存储。在家里留一份副本仍然是个好主意。
+  es: Tus chats, ajustes y archivos están cifrados y guardados de forma segura. Aun así, una copia en casa es buena idea.
+  fr: Vos chats, paramètres et fichiers sont chiffrés et stockés en sécurité. Une copie chez vous reste une bonne idée.
+  pt: Seus chats, configurações e arquivos são criptografados e armazenados com segurança. Mesmo assim, uma cópia em casa é uma boa ideia.
+  ru: Ваши чаты, настройки и файлы зашифрованы и надёжно хранятся. Но копия дома всё равно не помешает.
+  ja: チャット、設定、ファイルは暗号化され、安全に保存されています。それでも手元にコピーがあると安心です。
+  ko: 채팅, 설정, 파일은 암호화되어 안전하게 저장됩니다. 그래도 집에 사본을 두는 것이 좋습니다.
+  it: Le tue chat, le impostazioni e i file sono crittografati e conservati in modo sicuro. Una copia a casa resta comunque una buona idea.
+  tr: Sohbetleriniz, ayarlarınız ve dosyalarınız şifrelenir ve güvenle saklanır. Yine de evde bir kopya bulundurmak iyi bir fikirdir.
+  vi: Các cuộc trò chuyện, cài đặt và tệp của bạn được mã hóa và lưu trữ an toàn. Dù vậy, có một bản sao ở nhà vẫn là ý hay.
+  id: Chat, pengaturan, dan file Anda dienkripsi dan disimpan dengan aman. Salinan di rumah tetap ide yang bagus.
+  pl: Twoje czaty, ustawienia i pliki są zaszyfrowane i bezpiecznie przechowywane. Kopia w domu to mimo to dobry pomysł.
+  nl: Je chats, instellingen en bestanden zijn versleuteld en veilig opgeslagen. Een kopie thuis blijft een goed idee.
+  ar: محادثاتك وإعداداتك وملفاتك مشفرة ومخزنة بأمان. ومع ذلك، يبقى الاحتفاظ بنسخة في المنزل فكرة جيدة.
+  hi: आपकी चैट, सेटिंग्स और फ़ाइलें एन्क्रिप्टेड हैं और सुरक्षित रखी जाती हैं। फिर भी घर पर एक कॉपी रखना अच्छा विचार है।
+  th: แชท การตั้งค่า และไฟล์ของคุณถูกเข้ารหัสและจัดเก็บอย่างปลอดภัย แต่การมีสำเนาไว้ที่บ้านก็ยังเป็นความคิดที่ดี
+  cs: Vaše chaty, nastavení a soubory jsou zašifrované a bezpečně uložené. Kopie doma je přesto dobrý nápad.
+  sv: Dina chattar, inställningar och filer är krypterade och säkert lagrade. En kopia hemma är ändå en bra idé.
+  he: הצ'אטים, ההגדרות והקבצים שלך מוצפנים ונשמרים בבטחה. עותק בבית הוא עדיין רעיון טוב.
+  verified_by_human: []
+stop_reminders:
+  context: Footer link of the backup reminder. Keep the link and its placeholder.
+  en: <a href='{notifications_settings_url}'>Stop these reminders</a>.
+  de: <a href='{notifications_settings_url}'>Diese Erinnerungen abstellen</a>.
+  zh: <a href='{notifications_settings_url}'>停止这些提醒</a>。
+  es: <a href='{notifications_settings_url}'>Desactivar estos recordatorios</a>.
+  fr: <a href='{notifications_settings_url}'>Arrêter ces rappels</a>.
+  pt: <a href='{notifications_settings_url}'>Parar estes lembretes</a>.
+  ru: <a href='{notifications_settings_url}'>Отключить эти напоминания</a>.
+  ja: <a href='{notifications_settings_url}'>このリマインダーを停止</a>。
+  ko: <a href='{notifications_settings_url}'>이 알림 끄기</a>.
+  it: <a href='{notifications_settings_url}'>Disattiva questi promemoria</a>.
+  tr: <a href='{notifications_settings_url}'>Bu hatırlatmaları durdur</a>.
+  vi: <a href='{notifications_settings_url}'>Dừng các lời nhắc này</a>.
+  id: <a href='{notifications_settings_url}'>Hentikan pengingat ini</a>.
+  pl: <a href='{notifications_settings_url}'>Wyłącz te przypomnienia</a>.
+  nl: <a href='{notifications_settings_url}'>Deze herinneringen stoppen</a>.
+  ar: <a href='{notifications_settings_url}'>أوقف هذه التذكيرات</a>.
+  hi: <a href='{notifications_settings_url}'>ये रिमाइंडर बंद करें</a>।
+  th: <a href='{notifications_settings_url}'>หยุดการเตือนเหล่านี้</a>
+  cs: <a href='{notifications_settings_url}'>Vypnout tyto připomínky</a>.
+  sv: <a href='{notifications_settings_url}'>Stäng av de här påminnelserna</a>.
+  he: <a href='{notifications_settings_url}'>הפסקת התזכורות האלה</a>.
+  verified_by_human: []
+newsletter_why:
+  context: Footer line of the newsletter, followed by the unsubscribe or settings link
+  en: You subscribed to this newsletter.
+  de: Du hast diesen Newsletter abonniert.
+  zh: 你订阅了此新闻通讯。
+  es: Te suscribiste a este boletín.
+  fr: Vous êtes abonné à cette newsletter.
+  pt: Você assinou esta newsletter.
+  ru: Вы подписались на эту рассылку.
+  ja: このニュースレターを購読しています。
+  ko: 이 뉴스레터를 구독하셨습니다.
+  it: Ti sei iscritto a questa newsletter.
+  tr: Bu bültene abone oldunuz.
+  vi: Bạn đã đăng ký bản tin này.
+  id: Anda berlangganan buletin ini.
+  pl: Subskrybujesz ten newsletter.
+  nl: Je hebt je op deze nieuwsbrief geabonneerd.
+  ar: لقد اشتركت في هذه النشرة الإخبارية.
+  hi: आपने इस न्यूज़लेटर की सदस्यता ली है।
+  th: คุณสมัครรับจดหมายข่าวนี้
+  cs: Odebíráte tento newsletter.
+  sv: Du prenumererar på det här nyhetsbrevet.
+  he: נרשמת לניוזלטר הזה.
+  verified_by_human: []

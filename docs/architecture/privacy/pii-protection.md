@@ -102,10 +102,11 @@ Owning contract: [`specifications/features/pii-protection/specification.yml`](..
   - a lone city, state or landmark becomes kind `CITY` and follows the City names category (off by default);
   - `ORG` becomes `ORGANISATION` and follows Companies and organisations (off by default);
   - words on the active never-flag list are dropped, except mandatory secrets (API keys, private keys, JWTs, generic secrets).
+  - only when the caller sets `knownPeopleStayVisible` (the timeline interface): names of well-known people stay readable (`known_people.rs`, twin `knownPeople.ts`). The list `known_people.txt` is compiled into the core (origin, licence and selection: `known_people.md`), so nothing leaves the device. Any pointer to a private person in the message keeps every name marked, and so does any doubt. The TypeScript twin has no list at run time and then marks every name.
 
 ### What counts as personal
 
-Categories live in the encrypted `pii_detection_settings` app-settings item (see [`personalDataStore.ts`](../../frontend/packages/ui/src/stores/personalDataStore.ts)). On by default: names, email addresses, phone numbers, street addresses, credit cards, IBAN / bank accounts, tax IDs, passport and ID numbers, API keys and other secrets, IP addresses. Off by default: city names, companies and organisations (also for settings saved before these keys existed). The same item holds the never-flag list `neverFlag: [{word, enabled}]`; it is encrypted client-side with the master key, so the server cannot read it.
+Categories live in the encrypted `pii_detection_settings` app-settings item (see [`personalDataStore.ts`](../../frontend/packages/ui/src/stores/personalDataStore.ts)). On by default: names, email addresses, phone numbers, street addresses, credit cards, IBAN / bank accounts, tax IDs, passport and ID numbers, IP addresses. Secrets (API keys, private keys, tokens, other secrets) have no switch: they are always hidden, a stored `false` for them is ignored by detection, and they are still hidden when Privacy protection is off (only secrets then). The CLI option `--no-pii-detection` and the SDK option `piiDetection: false` mean the same for one message and its files. Off by default: city names, companies and organisations (also for settings saved before these keys existed). The same item holds the never-flag list `neverFlag: [{word, enabled}]`; it is encrypted client-side with the master key, so the server cannot read it.
 
 ### Detection Flow
 

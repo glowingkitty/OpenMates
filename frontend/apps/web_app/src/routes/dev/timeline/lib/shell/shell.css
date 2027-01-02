@@ -1,0 +1,495 @@
+/*
+ * Shell of the timeline interface: root, top bar, view menu, project strip, pages, handle.
+ * Values, structure and timings from docs/design-concepts/timeline-2026-12/source/src.html
+ * (later rules there folded in). Scoped under .tl-root; colours only via tokens.css variables
+ * or custom properties defined here.
+ */
+.tl-root {
+	--tl-rail-tick: #c5cbd8;
+	--tl-rail-strong: #7c869c;
+	--tl-rail-on: #4867cd;
+	/* the line with its longest tick ends at 58px */
+	--tl-gutter: 64px;
+	--tl-menu-shadow: 0 18px 50px rgba(20, 28, 60, 0.32);
+	--tl-night-top: #0c1020;
+	--tl-night-foot: #2a3157;
+	--tl-eve-bg: linear-gradient(#141935, #232a52 45%, #3a3565 80%, #5a4368);
+	position: fixed;
+	inset: 0;
+	height: 100dvh;
+	overflow: hidden;
+	display: flex;
+	flex-direction: column;
+	font-weight: 400;
+	-webkit-tap-highlight-color: transparent;
+}
+.tl-root.dark {
+	--tl-rail-tick: #39414f;
+	--tl-rail-strong: #717c93;
+	--tl-rail-on: #8fb0ff;
+}
+.tl-root * {
+	margin: 0;
+}
+.tl-root.eve {
+	background: var(--tl-eve-bg);
+}
+/* An open summary stands on one even ground, the buttons below it included. */
+.tl-root.eve.sumo {
+	background: var(--bg);
+}
+
+/* Links are bold or coloured, never underlined (owner, 25 Dec). Settings follow with their new design. */
+.tl-root a:not(:where([data-testid='tl-settings'] a)) {
+	text-decoration: none;
+}
+
+/* top bar */
+.tl-root .top {
+	flex: none;
+	display: flex;
+	gap: 6px;
+	padding: 16px 14px 8px;
+	padding-top: max(16px, env(safe-area-inset-top));
+	justify-content: space-between;
+	align-items: center;
+	position: relative;
+	z-index: 5;
+	view-transition-name: top;
+	background: var(--bg);
+}
+.tl-root.lap .top {
+	padding: 18px 26px 10px;
+}
+.tl-root.eve .top {
+	background: none;
+}
+.tl-root .rb {
+	height: 44px;
+	min-width: 44px;
+	border-radius: 22px;
+	background: var(--btn);
+	color: var(--bi);
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: 9px;
+	flex: none;
+	font-weight: 600;
+	font-size: 15px;
+}
+.tl-root.lap .rb.l {
+	padding: 0 18px 0 14px;
+}
+/* A long project name on the back button is cut, never pushes the title away. */
+.tl-root .top .rb.l span {
+	max-width: 220px;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.tl-root.lap .top .rb.pr {
+	margin-left: 86px;
+}
+.tl-root .ttl {
+	font-weight: 700;
+	font-size: 17px;
+	display: flex;
+	gap: 9px;
+	align-items: center;
+}
+.tl-root .ttl .ic {
+	width: 24px;
+	height: 24px;
+	border-radius: 7px;
+}
+
+/* project strip */
+.tl-root .names {
+	flex: 1;
+	height: 44px;
+	position: relative;
+	overflow: hidden;
+	container-type: inline-size;
+	/*
+	 * The neighbours fade out over a long stretch, so none looks cut off in the middle of a word.
+	 * The current name (± --half around the centre, measured in ProjectStrip) stays outside of it.
+	 */
+	--fade: min(50% - var(--half, 0px), max(14%, 120px));
+	--strip: linear-gradient(
+		90deg,
+		transparent,
+		rgb(0 0 0 / 0.3) calc(var(--fade) / 2),
+		black var(--fade),
+		black calc(100% - var(--fade)),
+		rgb(0 0 0 / 0.3) calc(100% - var(--fade) / 2),
+		transparent
+	);
+	-webkit-mask: var(--strip);
+	mask: var(--strip);
+}
+.tl-root .names > div {
+	position: absolute;
+	left: 50%;
+	top: 0;
+	display: flex;
+	gap: 20px;
+	height: 44px;
+	white-space: nowrap;
+	will-change: transform;
+}
+.tl-root .names button {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	color: var(--mut);
+	font-weight: 500;
+	font-size: 16px;
+	flex: none;
+	max-width: calc(100cqw - 12px);
+}
+.tl-root .names button > .nm {
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+.tl-root .names [aria-pressed='true'] {
+	color: var(--ink);
+	font-weight: 700;
+}
+.tl-root .names .ic {
+	width: 22px;
+	height: 22px;
+	border-radius: 7px;
+}
+.tl-root .hi {
+	display: inline-grid;
+	place-items: center;
+	vertical-align: -3px;
+	margin-right: 8px;
+	color: var(--bi);
+}
+.tl-root .names .hi {
+	margin-right: 0;
+	vertical-align: 0;
+}
+
+/* view menu */
+.tl-root .veil {
+	position: absolute;
+	inset: 0;
+	z-index: 29;
+	width: 100%;
+	cursor: default;
+}
+.tl-root .menu {
+	position: absolute;
+	left: 14px;
+	top: 66px;
+	z-index: 30;
+	background: var(--card);
+	border-radius: 24px;
+	box-shadow: var(--tl-menu-shadow);
+	padding: 8px;
+	width: 230px;
+}
+.tl-root.lap .menu {
+	left: 26px;
+}
+.tl-root .menu button {
+	display: flex;
+	gap: 14px;
+	align-items: center;
+	width: 100%;
+	height: 52px;
+	padding: 0 14px;
+	border-radius: 17px;
+	font-weight: 500;
+	font-size: 17px;
+}
+.tl-root .menu button :global(svg),
+.tl-root .menu button svg {
+	flex: none;
+}
+.tl-root .menu [aria-current='true'] {
+	background: var(--btn);
+	color: var(--bi);
+	font-weight: 600;
+}
+
+/* pages and scroll areas */
+.tl-root .pages {
+	flex: 1;
+	position: relative;
+	overflow: hidden;
+	touch-action: pan-y;
+	min-height: 0;
+}
+.tl-root .pages > .sc {
+	position: absolute;
+	inset: 0;
+}
+.tl-root .sc {
+	flex: 1;
+	overflow-y: auto;
+	scrollbar-width: none;
+	overscroll-behavior: contain;
+	position: relative;
+	touch-action: pan-y;
+	-webkit-mask: linear-gradient(transparent, black 14px, black calc(100% - 34px), transparent);
+	mask: linear-gradient(transparent, black 14px, black calc(100% - 34px), transparent);
+}
+.tl-root .sc::-webkit-scrollbar {
+	display: none;
+}
+.tl-root .in {
+	padding: 0 23px 30px;
+	margin: 0 auto;
+}
+/* As wide as in the design where there is room; on a tablet the line on the left stays clear. */
+.tl-root.lap .in {
+	width: min(860px, 100% - 2 * var(--tl-gutter));
+	padding-left: 0;
+	padding-right: 0;
+}
+
+/* stage: the current view, and an opened card or summary over it; the bottom area stays below */
+.tl-root .stage {
+	flex: 1;
+	min-height: 0;
+	position: relative;
+	display: flex;
+	flex-direction: column;
+}
+.tl-root .stage > .over {
+	position: absolute;
+	inset: 0;
+	z-index: 12;
+	background: var(--bg);
+	display: flex;
+	flex-direction: column;
+}
+
+/* The night covers the stage; above and below it the window takes the ends of its colours. */
+.tl-root .stage > .under {
+	display: contents;
+}
+.tl-root::before {
+	content: '';
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(var(--tl-night-top) 50%, var(--tl-night-foot) 50%);
+	opacity: 0;
+	pointer-events: none;
+}
+.tl-root.nite::before {
+	opacity: 1;
+}
+.tl-root.nite .top {
+	opacity: 0;
+	visibility: hidden;
+}
+.tl-root.nite .rail,
+.tl-root.nite .rp {
+	opacity: 0;
+}
+@media (prefers-reduced-motion: no-preference) {
+	.tl-root::before {
+		transition: opacity 1.1s;
+	}
+	.tl-root .top {
+		transition: opacity 1.1s, visibility 1.1s;
+	}
+}
+
+/* the bottom area: handle, then the big button or the call bar */
+.tl-root .bottom {
+	flex: none;
+	position: relative;
+	padding-bottom: env(safe-area-inset-bottom);
+}
+
+.tl-root .status {
+	margin: 12px 23px;
+	padding: 12px 16px;
+	border-radius: 16px;
+	background: var(--ask);
+	color: var(--askt);
+	font-size: 14px;
+	font-weight: 500;
+}
+.tl-root .status button {
+	min-height: 44px;
+	padding: 0 12px;
+	color: inherit;
+	font-weight: 700;
+}
+
+/*
+ * The app page keeps two strips at the window edges for Safari's toolbars (app.html), above
+ * everything and in the app's own colour. While the timeline is shown they take its colour.
+ */
+html body:has(.tl-root) .safari-browser-tint-sampler {
+	--tl-edge-top: #fbfbfd;
+	--tl-edge-bottom: #fbfbfd;
+}
+html body:has(.tl-root.dark) .safari-browser-tint-sampler {
+	--tl-edge-top: #111318;
+	--tl-edge-bottom: #111318;
+}
+html body:has(.tl-root.eve) .safari-browser-tint-sampler {
+	--tl-edge-top: #141935;
+	--tl-edge-bottom: #5a4368;
+}
+html body:has(.tl-root.eve.sumo) .safari-browser-tint-sampler {
+	--tl-edge-top: #1a2040;
+	--tl-edge-bottom: #1a2040;
+}
+html body:has(.tl-root.nite) .safari-browser-tint-sampler {
+	--tl-edge-top: #0c1020;
+	--tl-edge-bottom: #2a3157;
+}
+html body:has(.tl-login) .safari-browser-tint-sampler {
+	--tl-edge-top: #b9d3f7;
+	--tl-edge-bottom: #33499c;
+}
+html body:has(.tl-login.dark) .safari-browser-tint-sampler {
+	--tl-edge-top: #0f1638;
+	--tl-edge-bottom: #0f1638;
+}
+html body:has(.tl-root) .safari-browser-tint-sampler.top {
+	background-color: var(--tl-edge-top);
+}
+html body:has(.tl-root) .safari-browser-tint-sampler.bottom {
+	background-color: var(--tl-edge-bottom);
+}
+
+/* A card that is opening is laid out in its final place, unseen, while the old screen still stands
+   (core/nav.svelte.ts). Its names count from the moment the two are exchanged. */
+.tl-root.ahead > .stage > .card {
+	top: calc(-1 * var(--tl-bar-room, 0px));
+	opacity: 0;
+}
+.tl-root.ahead > .stage > .card,
+.tl-root.ahead > .stage > .card * {
+	view-transition-name: none !important;
+}
+.tl-root.ahead > .stage,
+.tl-root.ahead > .top {
+	pointer-events: none;
+}
+
+/* view transitions: fixed parts glide above the content */
+::view-transition-group(top),
+::view-transition-group(bar),
+::view-transition-group(peek),
+::view-transition-group(call) {
+	z-index: 9;
+}
+::view-transition-group(*) {
+	animation-duration: 0.55s;
+	animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+:root:has(.tl-root)::view-transition-image-pair(*) {
+	isolation: isolate;
+}
+:root:has(.tl-root)::view-transition-old(*),
+:root:has(.tl-root)::view-transition-new(*) {
+	mix-blend-mode: plus-lighter;
+}
+:root:has(.tl-root)::view-transition-old(root) {
+	animation: tl-page-out 0.3s ease both;
+}
+:root:has(.tl-root)::view-transition-new(root) {
+	animation: tl-page-in 0.3s ease both;
+}
+@keyframes tl-page-out {
+	to {
+		opacity: 0;
+	}
+}
+@keyframes tl-page-in {
+	from {
+		opacity: 0;
+	}
+}
+/* a picture keeps its shape while its box changes: it is cut, never stretched */
+.tl-glide {
+	view-transition-class: tl-pic;
+}
+/* The app's own rule lets every property of a button take .15 s, being hidden too: buttons and
+   pictures of a covered screen would still stand there while its words are gone. */
+.tl-root button {
+	transition-property: background-color, color, opacity, scale, transform, filter, box-shadow;
+}
+.tl-root button.tl-glide {
+	transition: none;
+}
+/* While it glides it stands on the page's colour, so nothing shows through a faint picture. */
+.tl-root .tl-glide[style*='view-transition-name'] {
+	background-color: var(--bg);
+}
+/* the box around a card's picture that carries the name */
+.tl-root .pw {
+	display: block;
+}
+::view-transition-group(*.tl-pic) {
+	overflow: clip;
+	border-radius: 22px;
+}
+::view-transition-old(*.tl-pic),
+::view-transition-new(*.tl-pic) {
+	width: 100%;
+	height: 100%;
+	object-fit: cover;
+}
+/* Only the content of a gliding picture changes: the old one stays solid and the new one appears on
+   top of it. Fading both would let the page show through while it moves. */
+:root:has(.tl-root)::view-transition-old(*.tl-pic) {
+	animation: none;
+	mix-blend-mode: normal;
+}
+:root:has(.tl-root)::view-transition-new(*.tl-pic) {
+	/* Named here because the browser's own fade adds both pictures up, which turns them white. */
+	animation-name: tl-page-in;
+	mix-blend-mode: normal;
+}
+:root:has(.tl-root)::view-transition-old(*.tl-pic):only-child {
+	animation: tl-page-out 0.3s ease both;
+}
+/* The side arrows of a large picture fade above it; as part of the page they would lie under it. */
+.tl-root .vf > .chv.l {
+	view-transition-name: step-prev;
+}
+.tl-root .vf > .chv.r {
+	view-transition-name: step-next;
+}
+::view-transition-group(step-prev),
+::view-transition-group(step-next) {
+	z-index: 2;
+}
+/* The card of Now comes back whole: it lies on the picture it grows out of, in its own shape. */
+.tl-root .hero {
+	view-transition-class: tl-card;
+}
+/* The old picture leaves once the card is solid; until then it is as round as the card, or its
+   corners and edges would show around it. */
+:root:has(.tl-root)::view-transition-old(*.tl-card) {
+	border-radius: 28px;
+	animation: tl-page-out 0.1s linear 0.15s both;
+	mix-blend-mode: normal;
+}
+:root:has(.tl-root)::view-transition-new(*.tl-card) {
+	animation: tl-page-in 0.15s ease both;
+	mix-blend-mode: normal;
+}
+/* the screen can be used at once: a tap goes through the running transition */
+::view-transition {
+	pointer-events: none;
+}
+@media (prefers-reduced-motion: reduce) {
+	::view-transition-group(*),
+	::view-transition-old(*),
+	::view-transition-new(*) {
+		animation: none !important;
+	}
+}

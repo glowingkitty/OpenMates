@@ -41,6 +41,29 @@ installation_modes:
     given: {install_mode: source, source_strategy: working_tree, command: update}
     expect: {git_state_changed: false, current_checkout_built: true}
 
+first_install:
+  - id: one-command-ends-with-a-running-server
+    given: {command: server install, terminal: true, docker_running: true, openrouter_key_entered: true}
+    expect: {server_running: true, output_contains: [address, invite_code, make_admin_command], exit_code: 0}
+  - id: skipped-key-still-starts
+    given: {command: server install, openrouter_key_entered: false}
+    expect: {server_running: true, output_names_command: openmates server ai key openrouter}
+  - id: no-terminal-never-asks
+    given: {command: server install, terminal: false}
+    expect: {waits_for_input: false, server_running: true}
+  - id: install-without-start
+    given: {command: server install --no-start}
+    expect: {server_running: false, output_names_command: openmates server start}
+  - id: refused-download-is-repeated
+    given: {command: server install, registry_answer: too_many_requests}
+    expect: {automatic_retry: true, downloaded_parts_kept: true}
+  - id: killed-install-continues-on-second-run
+    given: {previous_run: killed_or_terminal_closed, command: server install}
+    expect: {asks_to_delete_a_lock_file: false, data_deleted: false, secrets_changed: false, continues: true}
+  - id: failed-start-continues-on-second-run
+    given: {previous_run: start_failed, command: server install}
+    expect: {first_exit_code: 1, data_deleted: false, secrets_changed: false, continues: true}
+
 update_sequence:
   - id: data-bearing-image-update
     given: {role: core, required_configuration: present, update_requested: true}
@@ -56,8 +79,11 @@ update_completion:
   - id: source-update-falls-back-to-commit
     given: {update_mode: source, installed_revision: abc123, release_url_available: false, pull_request_url_available: false, email_provider_receipt: {messageId: accepted}}
     expect: {installed_version: abc123, source_link_kind: commit, status: success}
+  - id: self-hosted-update-without-email-settings-succeeds
+    given: {deployment_mode: self_host, required_checks: passed, admin_email_configured: false, mail_key_configured: false, root: false}
+    expect: {completion_email_state: not_set_up, monitoring_setup: skipped, status: success, exit_code: 0}
   - id: missing-admin-email-degrades-update
-    given: {required_checks: passed, updated_containers_running: true, admin_email_configured: false}
+    given: {deployment_mode: official_cloud, required_checks: passed, updated_containers_running: true, admin_email_configured: false}
     expect: {completion_email_state: unavailable, status: degraded, exit_code: non_zero, containers_rolled_back: false}
 
 delivery_recovery:

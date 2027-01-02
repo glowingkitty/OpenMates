@@ -63,10 +63,10 @@ async def main():
         }
         
         url = f"{directus_service.base_url}/users"
-        admin_token = await directus_service.ensure_auth_token(admin_required=True)
+        from backend.core.api.app.services.directus import items_gateway_routing
         headers = {
-            "Authorization": f"Bearer {admin_token}",
-            "Cache-Control": "no-store"
+            **await items_gateway_routing.legacy_read_headers(directus_service, url, admin_required=True),
+            "Cache-Control": "no-store",
         }
         
         response = await directus_service._make_api_request("GET", url, params=params, headers=headers)

@@ -182,13 +182,16 @@ export async function writeStreamedEmbedInRust(service: ChatSynchronizationServi
 	const persisted = await unit.request('prepareStreamCompletion', { payload: input, normalizedType: normalizeEmbedType(embedData.type) });
 
 	const isChild = Boolean(embedData.parent_embed_id);
+	// The device already holds the encrypted entry (prepareStreamCompletion persisted it): make it
+	// readable and announce it now, not after the server upload, which can take seconds per embed.
+	await afterPersist(persisted);
+	dispatchUpdated(service, embedData);
 	let durableHead = false;
 	if (!localOnly && persisted.store_payload) {
 		const { sendStoreEmbedImpl } = await import('../../chatSyncServiceSenders');
 		durableHead = await sendStoreEmbedImpl(service, persisted.store_payload as unknown as StoreEmbedPayload,
 			persisted.server_keys ? { keys: persisted.server_keys.keys.map((row) => ({ ...row })) } : undefined, lease, 'stream-completion');
 	}
-	await afterPersist(persisted);
 	if (!localOnly) {
 		await persistHistory(service, unit, embedData, {
 			hashedUserId: await computeSHA256(embedData.user_id),

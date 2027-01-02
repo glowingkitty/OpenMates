@@ -19,7 +19,7 @@ const { email, password, otpKey } = getTestAccount();
 
 test.describe('Queued follow-up from the sending tab', () => {
   test.setTimeout(300_000);
-  test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted'
+  test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.OPENMATES_CI_ISOLATED !== '1'
     || process.env.CI_TEST_MODE !== 'e2e' || !process.env.E2E_USE_MOCKS,
   'Requires isolated GitHub product stack and deterministic mock inference');
   skipWithoutCredentials(test, email, password, otpKey);

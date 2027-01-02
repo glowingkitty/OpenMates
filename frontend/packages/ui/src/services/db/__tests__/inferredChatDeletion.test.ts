@@ -26,7 +26,7 @@ vi.mock("../../encryption/MessageEncryptor",()=>({decryptWithChatKey:async(value
 
 import { deleteEmptyVoiceCallChat, deleteChatIfNoPendingTurn, deleteDraftOnlyChat } from "../chatCrudOperations";
 
-function guardedDeletionDb(pendingTurn: boolean) {
+function guardedDeletionDb(pendingTurn: boolean, rows: Array<Record<string, unknown>> = []) {
   let currentChat: Record<string, unknown> | undefined;
   let hasMessage = false;
   const head = {
@@ -42,6 +42,19 @@ function guardedDeletionDb(pendingTurn: boolean) {
     const item = { result, error: null, onsuccess: null as (() => void) | null,
       onerror: null as (() => void) | null };
     queueMicrotask(() => item.onsuccess?.());
+    return item;
+  };
+  const steppedCursor = () => {
+    let next = 0;
+    const item = { result: null as unknown, error: null, onsuccess: null as (() => void) | null,
+      onerror: null as (() => void) | null };
+    const step = () => {
+      const row = rows[next++];
+      item.result = row ? { value: row, continue: () => queueMicrotask(step),
+        delete: () => { writes.push(`message:${row.message_id}`); } } : null;
+      item.onsuccess?.();
+    };
+    queueMicrotask(step);
     return item;
   };
   const candidate = {
@@ -65,6 +78,7 @@ function guardedDeletionDb(pendingTurn: boolean) {
             } } : null);
           }
           expect(indexName).toBe("chat_id");
+          if (rows.length > 0) return steppedCursor();
           return request(hasMessage ? { value: { message_id: "first-message" } } : null);
         } }),
       };
@@ -136,6 +150,38 @@ describe("inferred Phase 2 chat deletion", () => {
     writer.oncomplete?.();
     expect(await result).toEqual({ deleted: false, deletedEmbedIds: [] });
     expect(writes).toEqual([]);
+  });
+
+  // contract-test: supporting surface=gui.web assertions=sync.deletion.partial-window-not-authoritative
+  it.each(["sending", "waiting_for_internet"])("keeps a chat whose question still has to be sent after a reload (%s)", async (status) => {
+    vi.stubGlobal("IDBKeyRange", { bound: () => ({}), only: () => ({}) });
+    const { db, writer, writes } = guardedDeletionDb(false, [
+      { message_id: "earlier", role: "assistant", status: "synced" },
+      { message_id: "question", role: "user", status },
+    ]);
+    const result = deleteChatIfNoPendingTurn(db as never, "draft-chat");
+    await vi.waitFor(() => expect(writer.oncomplete).toBeTypeOf("function"));
+    // All request callbacks settle before the synthetic transaction commits.
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    writer.oncomplete?.();
+    expect(await result).toEqual({ deleted: false, deletedEmbedIds: [] });
+    expect(writes).toEqual([]);
+  });
+
+  // contract-test: supporting surface=gui.web assertions=sync.deletion.partial-window-not-authoritative
+  it.each([
+    { role: "user", status: "synced" },
+    { role: "user", status: "failed" },
+    { role: "assistant", status: "sending" },
+    { role: "user", status: "sending", call_persistence_v1: { entries: [] } },
+  ])("still deletes an absent chat that the resend would not send: %j", async (row) => {
+    vi.stubGlobal("IDBKeyRange", { bound: () => ({}), only: () => ({}) });
+    const { db, writer, writes } = guardedDeletionDb(false, [{ message_id: "row", ...row }]);
+    const result = deleteChatIfNoPendingTurn(db as never, "draft-chat");
+    await vi.waitFor(() => expect(writes).toContain("message:row"));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    writer.oncomplete?.();
+    expect(await result).toEqual({ deleted: true, deletedEmbedIds: ["artifact"] });
   });
 
   // contract-test: supporting surface=gui.web assertions=chats.persistence.client-encrypted

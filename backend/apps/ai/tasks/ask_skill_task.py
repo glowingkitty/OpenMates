@@ -10,7 +10,7 @@
 # that the 'task-worker' is configured to use. This is how tasks defined here
 # are registered with and executed by that worker.
 
-from backend.shared.python_utils.chat_metadata_recovery import persist_generated_metadata
+from backend.shared.python_utils.chat_metadata_recovery import persist_generated_metadata, title_belongs_to_person
 from backend.shared.python_utils.recent_work_summary_client import write_response_summary_completion
 from backend.shared.python_utils.chat_failure_notifications import (
     EXPECTED_REJECTIONS,
@@ -59,6 +59,12 @@ from backend.shared.python_utils.chat_recovery_context import (
     RecoveryOutputContext, RequiredRecoveryOutputError, active_recovery_output_context,
 )
 from backend.core.api.app.services.sub_chat_orchestration_service import SubChatOrchestrationService
+from backend.apps.ai.sub_chat_orchestration import (
+    clear_sub_chat_wait,
+    load_sub_chat_wait,
+    sub_chat_pending_key,
+    sub_chat_wait_child_ids,
+)
 from backend.core.api.app.services.user_task_queue_service import UserTaskQueueService
 from backend.core.api.app.utils.encryption import EncryptionService
 from backend.core.api.app.utils.secrets_manager import SecretsManager
@@ -1174,7 +1180,8 @@ async def _cleanup_processing_embeds_on_task_failure(
             cache_service = CacheService()
         if not directus_service:
             directus_service = DirectusService()
-            await directus_service.ensure_auth_token()
+            from backend.core.api.app.services.directus import items_gateway_routing
+            await items_gateway_routing.prefetch_legacy_credentials(directus_service)
         if not encryption_service:
             encryption_service = EncryptionService()
         
@@ -2090,6 +2097,22 @@ async def _mark_recovery_inference_failed(
         await directus_service.close()
 
 
+async def _clear_stopped_parent_wait(request_data: AskSkillRequest) -> None:
+    """The parent will not continue after this failure, so its waiting data goes at once."""
+    if not request_data.parent_id:
+        return
+    cache_service = CacheService()
+    try:
+        context = await load_sub_chat_wait(cache_service, sub_chat_pending_key(request_data.parent_id))
+        # A newer wait of the same parent belongs to other helpers and stays.
+        if context is not None and request_data.chat_id in sub_chat_wait_child_ids(context):
+            await clear_sub_chat_wait(
+                cache_service, request_data.parent_id, sub_chat_wait_child_ids(context),
+            )
+    finally:
+        await cache_service.close()
+
+
 async def _mark_sub_chat_terminal_failure(
     request_data: AskSkillRequest,
     task_id: str,
@@ -2129,6 +2152,7 @@ async def _mark_sub_chat_terminal_failure(
             )
         finally:
             await directus_service.close()
+        await _clear_stopped_parent_wait(request_data)
         return
     from backend.apps.ai.tasks.stream_consumer import (
         _record_sub_chat_completion_and_maybe_continue_parent,
@@ -3290,6 +3314,10 @@ async def _async_process_ai_skill_ask_task(
         logger.info("[Task ID: %s] [PRE_MAIN] stage=durable_claim elapsed_ms=%.1f",
                     task_id, (time.monotonic() - durable_claim_started) * 1000)
         turn_timeline.mark("worker_claimed")
+        if not request_data.user_task_id or user_task_claimed:
+            from backend.core.api.app.services.chat_live_activity import record_phase
+
+            await record_phase(cache_service_instance, request_data, task_id, "thinking", starts=True)
         if request_data.user_task_id and not user_task_claimed:
             return {
                 "status": "stale_user_task_dispatch_ignored",
@@ -3366,12 +3394,14 @@ async def _async_process_ai_skill_ask_task(
             and not request_data.is_connected_account_permission_continuation
             and not request_data.is_sub_chat_continuation):
         from backend.apps.ai.processing.fast_voice_opening import VoiceOpening, draft_voice_opening
-        from backend.apps.ai.processing.voice_opening_handoff import take_call_opening
+        from backend.apps.ai.processing.voice_opening_handoff import call_answers, take_call_opening
 
         opening_request = request_data.model_copy()
 
         async def open_voice_turn() -> VoiceOpening | None:
             opening = await take_call_opening(opening_request, cache_service_instance, encryption_service_instance)
+            if await call_answers(cache_service_instance, task_id):
+                return None
             if opening is not None:
                 return opening
             return await draft_voice_opening(
@@ -5755,8 +5785,20 @@ async def _async_process_ai_skill_ask_task(
 
             # Older clients receive their first title at completion. The early
             # title was delivered only through the capability-gated sealed path.
+            generated_job_title = (
+                postprocessing_result.updated_chat_title or early_chat_metadata.get("title") or preprocessing_result.title
+            )
+            # Also on the first answer: the person may have named the chat while it ran.
+            title_is_theirs = bool(
+                generated_job_title
+                and not any(getattr(request_data, flag, False) for flag in ("is_external", "is_incognito", "is_anonymous"))
+                and await title_belongs_to_person(request_data.chat_id, unknown=request_data.chat_has_title)
+            )
+            if title_is_theirs:
+                logger.info(f"[Task ID: {task_id}] Keeping the title the person wrote")
+                postprocessing_result.updated_chat_title = generated_job_title = None
             final_generated_title = postprocessing_result.updated_chat_title or (
-                early_chat_metadata.get("title") if not request_data.chat_has_title else None
+                early_chat_metadata.get("title") if not request_data.chat_has_title and not title_is_theirs else None
             )
             if final_generated_title and not typed_child_metadata:
                 postprocessing_payload["updated_chat_title"] = final_generated_title
@@ -5766,7 +5808,7 @@ async def _async_process_ai_skill_ask_task(
             final_metadata_job = await persist_generated_metadata(
                 request=request_data, task_id=task_id, stage="postprocessing",
                 source_metadata_v=source_metadata_v,
-                metadata={"title": postprocessing_result.updated_chat_title or early_chat_metadata.get("title") or preprocessing_result.title,
+                metadata={"title": generated_job_title,
                           "summary": postprocessing_result.chat_summary if request_data.is_sub_chat else final_chat_summary,
                           "category": (preprocessing_result.category or "general_knowledge") if not request_data.chat_has_title else None,
                           "icon": (preprocessing_result.icon_names or [None])[0] if not request_data.chat_has_title else None},
@@ -5899,14 +5941,22 @@ async def _async_process_ai_skill_ask_task(
             msg.content for msg in reversed(request_data.message_history or [])
             if msg.role == "user" and msg.sender_name != "async_tool_result"
         ), "")
-        safety_withdrawal, safety_extra_calls = await answer_safety.decide_finished_answer(
-            postprocessing_scores=postprocessing_result.answer_safety_scores if postprocessing_result else None,
-            decision_model_id=getattr(skill_config.default_llms, "decision_model", None),
-            user_message=safety_user_message,
-            assistant_response=aggregated_final_response,
-            secrets_manager=secrets_manager,
-            task_id=task_id,
-        )
+        safety_scores = postprocessing_result.answer_safety_scores if postprocessing_result else None
+        if _test_marker and _test_marker[0] == "mock" and safety_scores is None:
+            # A dev-only replay answers with committed fixture text, and fixture
+            # checks must not call a provider. A fixture that tests withdrawal
+            # brings its own scores and still takes the branch below. Markers are
+            # never honored in production (mock_replay.detect_marker).
+            safety_withdrawal, safety_extra_calls = None, 0
+        else:
+            safety_withdrawal, safety_extra_calls = await answer_safety.decide_finished_answer(
+                postprocessing_scores=safety_scores,
+                decision_model_id=getattr(skill_config.default_llms, "decision_model", None),
+                user_message=safety_user_message,
+                assistant_response=aggregated_final_response,
+                secrets_manager=secrets_manager,
+                task_id=task_id,
+            )
         if safety_withdrawal and cache_service_instance:
             aggregated_final_response = await answer_safety.withdraw_answer(
                 withdrawal=safety_withdrawal,
@@ -5969,6 +6019,19 @@ async def _async_process_ai_skill_ask_task(
         await release_independent_reply(
             cache_service_instance, user_id=request_data.user_id, chat_id=request_data.chat_id, task_id=task_id,
         )
+    from backend.core.api.app.services.chat_live_activity import record_phase, terminal_phase
+    activity_metadata = main_processor_debug_metadata or {}
+    if activity_metadata.get("live_activity_continuing"):
+        activity_phase = "skill"
+    else:
+        activity_phase = "done" if task_was_revoked else terminal_phase(
+            aggregated_final_response,
+            "focus_mode_confirmation_required" if activity_metadata.get("live_activity_waiting_for_approval")
+            else activity_metadata.get("user_task_blocked_reason_code"),
+            failed=task_was_soft_limited or bool(activity_metadata.get("main_processing_failure_reason")),
+        )
+    await record_phase(cache_service_instance, request_data, task_id, activity_phase)
+
     return _retain_main_processing_failure_category({
         "task_id": task_id,
         "status": final_status_message,
@@ -5979,6 +6042,18 @@ async def _async_process_ai_skill_ask_task(
         "interrupted_by_revocation": task_was_revoked, # Return determined flag
         "_celery_task_state": "SUCCESS"
     }, main_processor_debug_metadata)
+
+
+async def _settle_interrupted_live_activity(request_data, task_id: str, phase: str) -> None:
+    from backend.core.api.app.services.chat_live_activity import eligible, record_phase
+
+    if not eligible(request_data):
+        return
+    cache = CacheService()
+    try:
+        await record_phase(cache, request_data, task_id, phase)
+    finally:
+        await cache.close()
 
 
 @celery_config.app.task(
@@ -6086,8 +6161,10 @@ def process_ai_skill_ask_task(
             request_data = AskSkillRequest(**request_data_dict)
             skill_config = AskSkillDefaultConfig(**skill_config_dict)
     except ValidationError as e:
-        logger.error(f"[Task ID: {task_id}] Validation error for input data: {e}", exc_info=True)
-        self.update_state(state='FAILURE', meta={'exc_type': 'ValidationError', 'exc_message': str(e.errors())})
+        # Without the rejected values: they can be words of the person's question.
+        problems = e.errors(include_input=False, include_context=False, include_url=False)
+        logger.error(f"[Task ID: {task_id}] Validation error for input data: {problems}")
+        self.update_state(state='FAILURE', meta={'exc_type': 'ValidationError', 'exc_message': str(problems)})
         notification_identity = _validation_failure_identity(request_data_dict, task_id)
         if notification_identity:
             notify_chat_failure_sync(
@@ -6630,6 +6707,10 @@ def process_ai_skill_ask_task(
             })
         raise Ignore()
     finally:
+        if terminal_class.startswith("failed") or terminal_class in {"worker_interrupted", "revoked", "soft_limited"}:
+            loop.run_until_complete(_settle_interrupted_live_activity(
+                request_data, task_id, "done" if terminal_class == "revoked" else "failed",
+            ))
         if recovery_context_token is not None:
             active_recovery_output_context.reset(recovery_context_token)
         if legacy_context_token is not None:

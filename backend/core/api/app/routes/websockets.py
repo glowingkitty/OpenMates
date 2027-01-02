@@ -2,6 +2,7 @@ import logging
 import hashlib
 import json
 import asyncio # Added asyncio
+from functools import partial
 import time
 import uuid
 import os
@@ -98,7 +99,9 @@ from .handlers.websocket_handlers.workflow_metadata_warmup_handler import (
 from .handlers.websocket_handlers.sub_chat_confirmation_handler import handle_sub_chat_confirmation # Handler for large sub-chat batch approval
 from .handlers.websocket_handlers.sub_chat_stop_handler import handle_sub_chat_stop # Handler for stopping sequential sub-chat queues
 from .handlers.websocket_handlers.ai_response_completed_handler import handle_ai_response_completed # Handler for completed AI responses
-from .handlers.websocket_handlers.call_message_completed_handler import handle_call_message_completed
+from .handlers.websocket_handlers.call_message_completed_handler import (
+    handle_call_message_completed, relay_local_agent_message,
+)
 from .handlers.websocket_handlers.encrypted_chat_metadata_handler import (
     handle_encrypted_chat_metadata, handle_voice_call_chat_prepare,
 )
@@ -132,6 +135,9 @@ from .handlers.websocket_handlers.workflow_chat_delivery_handlers import (
 from .handlers.websocket_handlers.chat_orchestration_job_handlers import (
     handle_chat_orchestration_job_claim,
     handle_chat_orchestration_job_result,
+    handle_orchestrator_message,
+    handle_orchestrator_call_news,
+    handle_orchestrator_route,
     offer_job_to_devices,
     send_pending_chat_orchestration_jobs,
 )
@@ -219,11 +225,19 @@ from .handlers.websocket_handlers.chat_compression_checkpoint_handler import (
 from .handlers.websocket_handlers.chat_model_preference_handler import handle_chat_model_preference
 from .handlers.websocket_handlers.background_metadata_lane import BackgroundMetadataLane, carries_recovery_bundle
 from .handlers.websocket_handlers.chat_model_preference_lane import ChatModelPreferenceLane
+from backend.core.api.app.services.chat_timeline import MAX_WAITING_CARDS, answer_timeline_card
 
 logger = logging.getLogger(__name__)
 # Frames that hold the serial receive loop at least this long are logged.
 SLOW_FRAME_LOG_MS = 150.0
 _workflow_metadata_warmup_tasks: set[asyncio.Task] = set()
+
+
+def _one_frame_send_keeps_draft(websocket: WebSocket) -> bool:
+    """Whether browsers may send a turn that keeps the composer draft in one frame."""
+    config = getattr(websocket.app.state, "config_manager", None)
+    flags = (config.get_backend_config().get("feature_flags") or {}) if config else {}
+    return flags.get("one_frame_send_keeps_draft") is True
 
 
 async def _send_initial_server_capabilities(
@@ -232,6 +246,7 @@ async def _send_initial_server_capabilities(
     inventory_request_id: str | None = None,
     *,
     supports_opened_startup: bool = False,
+    keeps_draft: bool = False,
 ) -> bool:
     """Send the startup frame, releasing registration if startup cannot continue."""
     sent = False
@@ -245,6 +260,8 @@ async def _send_initial_server_capabilities(
             "chat_turn_project_activation_v1", "chat_turn_admit_inline_context_v1",
             "chat_turn_admit_inline_unfocused_v1",
         ]}
+        if keeps_draft:
+            payload["capabilities"].append("chat_turn_admit_keeps_draft_v1")
         if supports_opened_startup and socket_uses_opened_startup(websocket, None):
             payload["capabilities"].append(STARTUP_OPENED_CAPABILITY)
         if inventory_request_id is not None:
@@ -1021,6 +1038,15 @@ async def _send_push_notification_if_enabled(
     if not push_prefs.get("aiResponses", True):
         logger.debug(f"{log_prefix} AI response push notifications disabled in preferences")
         return False
+    if "quietHours" in push_prefs:
+        from backend.core.api.app.services.notification_email_preferences import quiet_hours_hold_push
+
+        if await quiet_hours_hold_push(
+            push_prefs, user_id, profile=cached_user, directus=getattr(app.state, "directus_service", None),
+            cache=cache_service, task_id=task_id,
+        ):
+            logger.info(f"{log_prefix} Quiet hours of the user, push dropped")
+            return False
 
     # Chat metadata decides two things: hidden chats never get content in a
     # notification, and the reply workspace comes from durable chat authority
@@ -1098,9 +1124,16 @@ def email_eligible_completion(payload: dict) -> bool:
         payload.get("is_final_chunk") and payload.get("full_content_so_far")
         and not any(payload.get(key) for key in (
             "external_request", "workflow_id", "workflow_run_id", "step_test",
-            "interrupted_by_revocation", "rejection_reason", "is_anonymous", "awaiting_focus_mode_continuation",
+            "interrupted_by_revocation", "rejection_reason", "is_anonymous", "is_incognito", "awaiting_focus_mode_continuation",
             "awaiting_async_skill_continuation", "awaiting_sub_chats_completion",
         ))
+    )
+
+
+def may_notify_when_unseen(payload: dict) -> bool:
+    """A finished answer may be kept for delivery and pushed. Never one of an Incognito chat: it is saved nowhere."""
+    return bool(payload.get("is_final_chunk")) and not any(
+        payload.get(key) for key in ("external_request", "interrupted_by_revocation", "is_incognito")
     )
 
 
@@ -2018,9 +2051,6 @@ async def listen_for_ai_chat_streams(app: FastAPI):
                     # Completed messages queue IDs only. The worker independently
                     # rechecks human presence, consent and viewed state after grace.
                     # =====================================================================
-                    is_final_marker = redis_payload.get("is_final_chunk", False)
-                    was_interrupted = redis_payload.get("interrupted_by_revocation", False)
-                    
                     if email_eligible_completion(redis_payload):
                         await _send_offline_email_notification(
                             app=app, user_id=user_id_uuid, chat_id=chat_id_from_payload,
@@ -2032,7 +2062,7 @@ async def listen_for_ai_chat_streams(app: FastAPI):
                             viewing_connection=bool(final_viewer_devices),
                             task_id=redis_payload.get("task_id"),
                         )
-                    if is_final_marker and not redis_payload.get("external_request") and not was_interrupted:
+                    if may_notify_when_unseen(redis_payload):
                         # Notify unless a foreground client is visibly viewing this chat.
                         # A hidden/background tab may keep its WebSocket open, but it
                         # should not suppress iOS/browser push for completed work.
@@ -3677,6 +3707,7 @@ async def websocket_endpoint(
         manager,
         inventory_request_id,
         supports_opened_startup=getattr(websocket.app.state, "chat_sync_feed", None) is not None,
+        keeps_draft=_one_frame_send_keeps_draft(websocket),
     ):
         return
 
@@ -3740,6 +3771,7 @@ async def websocket_endpoint(
         session_watch_task = asyncio.create_task(watch_session_authority())
 
     phased_sync_tasks: set[asyncio.Task] = set()
+    route_tasks: set[asyncio.Task] = set()
     foreground_recovery_discovery_task: asyncio.Task | None = None
     foreground_lifecycle_seen = False
     initial_recovery_discovery_tasks: list[asyncio.Task] = []
@@ -3880,6 +3912,9 @@ async def websocket_endpoint(
     # Chat content batches are read-only answers to their own request; loading
     # them (seconds for large chats) must not hold a turn's context frames.
     content_batch_lane = ChatModelPreferenceLane("Chat content batch")
+    # One timeline card at a time per socket; a model call takes seconds.
+    timeline_card_lane = ChatModelPreferenceLane("Timeline card")
+    timeline_cards: list[asyncio.Task[None]] = []
     # The previous frame's type and start, so a frame that held this serial
     # receive loop is visible in the logs (send preparation queues behind it).
     previous_frame: tuple[str | None, float] | None = None
@@ -4413,10 +4448,16 @@ async def websocket_endpoint(
                         "type": "error",
                         "payload": {
                             "code": "volatile_live_session_required",
+                            # Nothing was done with it: the client may send it again on a new connection.
+                            "message_id": (payload.get("message") or {}).get("message_id"),
                             "message": "Incognito AI requires a live authenticated session.",
                         },
                     })
                     continue
+                manager.note_chat_sender(
+                    user_id, payload.get("chat_id"), device_fingerprint_hash,
+                    is_incognito=bool(payload.get("is_incognito")),
+                )
                 await handle_message_received(
                     websocket=websocket,
                     manager=manager,
@@ -4852,6 +4893,22 @@ async def websocket_endpoint(
                         s3_service=getattr(websocket.app.state, "s3_service", None),
                     ),
                 ))
+            elif message_type == "timeline_card_get":
+                # Stopgap until the Rust replacement. The receipt is used up here, in the order of
+                # the socket's frames; the timeline service decides what its absence means.
+                card_receipt = isinstance(payload, dict) and personal_privacy_socket_state.consume(payload, auth_data)
+                answer_card = partial(
+                    answer_timeline_card, manager=manager, directus=directus_service, secrets_manager=websocket.app.state.secrets_manager,
+                    user_id=user_id, device=device_fingerprint_hash, payload=payload, receipt=card_receipt,
+                    session_is_fresh=lambda: _fresh_personal_snapshot_authority(
+                        cache_service=cache_service, directus_service=directus_service, auth_data=auth_data),
+                    is_live=lambda: websocket.client_state == websocket.application_state == WebSocketState.CONNECTED,
+                )
+                timeline_cards = [card for card in timeline_cards if not card.done()]
+                if len(timeline_cards) < MAX_WAITING_CARDS:
+                    timeline_cards.append(timeline_card_lane.submit(answer_card))
+                else:
+                    await answer_card(busy=True)
             elif message_type == "store_chat_compression_checkpoint":
                 await handle_store_chat_compression_checkpoint(
                     cache_service=cache_service,
@@ -4992,6 +5049,27 @@ async def websocket_endpoint(
                         }},
                         user_id=user_id, device_fingerprint_hash=device_fingerprint_hash,
                     )
+            elif message_type in ("timeline_capabilities_get", "orchestrator_consent_get", "orchestrator_consent_set"):
+                await handle_orchestrator_message(
+                    manager=manager, config_manager=getattr(websocket.app.state, "config_manager", None), user_id=user_id,
+                    device_fingerprint_hash=device_fingerprint_hash, message_type=message_type, payload=payload)
+            elif message_type == "orchestrator_route_get":
+                # Beside the receive loop: the answer may take two seconds, the message sent next must not wait.
+                # Four at once are enough for one person; a fifth waits here until one has ended.
+                if len(route_tasks) >= 4:
+                    await asyncio.wait(route_tasks, return_when=asyncio.FIRST_COMPLETED)
+                route_task = asyncio.create_task(handle_orchestrator_route(
+                    user_otel_attrs=user_otel_attrs,
+                    manager=manager, config_manager=getattr(websocket.app.state, "config_manager", None),
+                    secrets_manager=getattr(websocket.app.state, "secrets_manager", None), user_id=user_id,
+                    device_fingerprint_hash=device_fingerprint_hash, payload=payload,
+                ))
+                route_tasks.add(route_task)
+                route_task.add_done_callback(route_tasks.discard)
+            elif message_type == "orchestrator_call_news":
+                await handle_orchestrator_call_news(
+                    cache_service=cache_service, encryption_service=encryption_service, user_id=user_id,
+                    config_manager=getattr(websocket.app.state, "config_manager", None), payload=payload)
             elif message_type == "team_notification_preview_capabilities":
                 await handle_team_notification_preview_capabilities(
                     user_otel_attrs=user_otel_attrs,
@@ -5151,6 +5229,14 @@ async def websocket_endpoint(
                     user_id_hash=user_id_hash, session_id=logical_session_id,
                     device_fingerprint_hash=device_fingerprint_hash, payload=payload,
                     legacy_session_hash=session_hash,
+                )
+
+            elif message_type == "local_agent_message_completed":
+                await relay_local_agent_message(
+                    manager=manager, cache_service=cache_service,
+                    config_manager=getattr(websocket.app.state, "config_manager", None),
+                    user_id=user_id, user_id_hash=user_id_hash,
+                    device_fingerprint_hash=device_fingerprint_hash, payload=payload,
                 )
 
             elif message_type == "voice_call_chat_prepare":
@@ -5901,7 +5987,7 @@ async def websocket_endpoint(
         # Include deliberate protocol closes/breaks and task cancellation.
         await frame_reader.close()
         if active_context_lane is not None:
-            await active_context_lane.close()
+            active_context_lane.detach()
         manager.disconnect(websocket, reason=disconnect_reason)
         # Volatile authority ends immediately even though ordinary connection
         # metadata intentionally remains in the manager's 30 second grace.
@@ -5929,7 +6015,7 @@ async def websocket_endpoint(
             websocket.app.state.live_items.disconnect(websocket)
         if hasattr(websocket.app.state, "chat_sync_feed"):
             websocket.app.state.chat_sync_feed.disconnect(websocket)
-        for task in list(phased_sync_tasks):
+        for task in [*phased_sync_tasks, *route_tasks]:
             if not task.done():
                 task.cancel()
 

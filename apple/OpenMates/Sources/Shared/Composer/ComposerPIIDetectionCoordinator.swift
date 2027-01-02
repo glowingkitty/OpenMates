@@ -94,6 +94,8 @@ final class ComposerPIIDetectionCoordinator: ObservableObject {
         publication = nil // Never display highlights belonging to a previous exact text.
         regexFlight?.cancel(); regexPending = snapshot; startRegexPending()
         guard foreground, enabled else { service.deactivate(context); return }
+        // With protection off only the pattern check for secrets runs, never the on-device model.
+        guard !options.hidesOnlySecrets else { service.deactivate(context); return }
         service.activate(context, enabled: true)
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
         guard previewCadence.permits(text) else { return }

@@ -58,6 +58,7 @@ from backend.apps.ai.utils.preprocessing_history import (
 )
 from backend.core.api.app.utils.secrets_manager import SecretsManager
 from backend.apps.ai.utils import self_host_routes
+from backend.shared.testing import real_inference_models
 from backend.core.api.app.utils.text_sanitization import (
     sanitize_text_payload_for_ascii_smuggling,
     sanitize_text_simple,
@@ -110,6 +111,7 @@ FRONTEND_RENDER_ONLY_JSON_FENCE_RE = re.compile(r"```json\s*\n(?P<body>\s*\{.*?\
 PROVIDER_STREAM_ERROR_PREFIX = "[ERROR"
 NATIVE_CACHE_OPENAI_MODELS = {"gpt-6-astra", "gpt-6.1-sol", "gpt-6-luna", "gpt-5.6-terra"}
 NATIVE_CACHE_ANTHROPIC_MODELS = {
+    "claude-sonnet-5-6", "claude-opus-5-6",
     "claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5",
 }
 
@@ -670,6 +672,29 @@ def _sanitize_assistant_history_content(content: str, log_prefix: str) -> str:
         log_prefix=log_prefix,
     )
 
+def _pinned_test_route(model_id: str) -> Optional[str]:
+    """The one route a real-inference CI stack must use for a test-tier model, or None.
+
+    Test models (``backend/shared/testing/real_inference_models.json``) run only on
+    their pinned host there: no other host and no fallback. A pinned host the
+    model does not offer raises, so the test fails instead of rerouting.
+    """
+    host = real_inference_models.pinned_real_inference_host(model_id)
+    if host is None:
+        return None
+    provider_id, model_suffix = model_id.split("/", 1)
+    provider_config = config_manager.get_provider_config(provider_id) or {}
+    for model in provider_config.get("models", []):
+        if isinstance(model, dict) and model.get("id") == model_suffix:
+            for server in model.get("servers", []):
+                if isinstance(server, dict) and server.get("id") == host and server.get("model_id"):
+                    logger.info(f"Real-inference test model '{model_id}' pinned to host '{host}'.")
+                    return f"{host}/{server['model_id']}"
+    raise real_inference_models.RealInferenceModelConfigError(
+        f"Test model '{model_id}' has no host '{host}' in backend/providers/{provider_id}.yml."
+    )
+
+
 def resolve_default_server_from_provider_config(model_id: str, server_region_preference: str = "eu") -> tuple:
     """
     Resolves the default server and transformed model ID from provider configuration.
@@ -686,6 +711,9 @@ def resolve_default_server_from_provider_config(model_id: str, server_region_pre
         - transformed_model_id: The model ID formatted for the default server (e.g., "cerebras/qwen3-235b-a22b-2507")
         Returns (None, None) if model not found or no default_server configured.
     """
+    pinned = _pinned_test_route(model_id) if "/" in model_id else None
+    if pinned:
+        return (pinned.split("/", 1)[0], pinned)
     try:
         # Parse provider and model ID
         if "/" not in model_id:
@@ -806,6 +834,9 @@ def resolve_fallback_servers_from_provider_config(model_id: str, server_region_p
         (e.g., ["google_ai_studio/gemini-3.5-flash-lite"])
         Returns empty list if no fallbacks are configured or model not found.
     """
+    if "/" in model_id and _pinned_test_route(model_id):
+        logger.info(f"Real-inference test model '{model_id}' is pinned: no fallback servers.")
+        return []
     try:
         # Parse provider and model ID
         if "/" not in model_id:

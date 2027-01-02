@@ -82,7 +82,7 @@ from backend.core.api.app.schemas.chat import AIHistoryMessage
 from backend.shared.python_schemas.app_metadata_schemas import AppYAML
 from backend.apps.ai.utils.mate_utils import MateConfig
 from backend.apps.ai.utils.sheet_formatting import SheetFormattingError, split_formatted_sheet
-from backend.apps.ai.processing.main_processor import AuthenticatedReservationLimitError, handle_main_processing, INTERNAL_API_BASE_URL, INTERNAL_API_SHARED_TOKEN
+from backend.apps.ai.processing.main_processor import _customer_cache_pricing_scope, AuthenticatedReservationLimitError, handle_main_processing, INTERNAL_API_BASE_URL, INTERNAL_API_SHARED_TOKEN
 from backend.apps.ai.processing.active_artifact_steering import (
     ArtifactSnapshot, artifact_reference, load_artifact_snapshot,
 )
@@ -94,10 +94,18 @@ from backend.apps.ai.processing.suggested_followup_stream import (
     may_publish_suggested_followup,
 )
 from backend.apps.ai.sub_chat_orchestration import (
+    SUB_CHAT_WAIT_TTL_SECONDS,
     build_sequential_child_prompt,
     dispatch_sub_chat_task,
     create_sub_chat_records,
+    load_sub_chat_wait,
+    open_sub_chat_wait,
+    seal_sub_chat_wait,
     signed_capacity_replay_marker,
+    store_sub_chat_wait,
+    sub_chat_completion_key,
+    sub_chat_pending_key,
+    sub_chat_wait_child_ids,
 )
 from backend.core.api.app.utils.override_parser import UserOverrides
 from backend.apps.ai.utils.llm_utils import log_main_llm_stream_aggregated_output, STANDARDIZED_USER_ERROR_MESSAGE
@@ -196,7 +204,6 @@ logger = logging.getLogger(__name__)
 ASSISTANT_RESPONSE_TIMESTAMP_OFFSET_SECONDS = 1
 
 SUB_CHAT_PENDING_TTL_SECONDS = 60 * 60 * 24
-SUB_CHAT_PENDING_KEY_PREFIX = "sub_chat_pending"
 SUB_CHAT_SOURCE_AUTHORITY_PREFIX = "sub_chat_source_authority"
 SUB_CHAT_PARENT_STATUS_MESSAGE = "I've started the sub-chats and will continue once they finish."
 
@@ -571,6 +578,18 @@ async def publish_chat_start_voice_confirmation(
     return True
 
 
+def _claim_final_speech_track_early(track: object) -> None:
+    """Start a final call track's durable claim while the model is still thinking.
+
+    Only the turn's final track claims early: a speculative track can be replaced
+    by one with the same track identity, which must still be able to claim it.
+    """
+    from backend.apps.audio.assistant_speech.realtime_turn import RealtimeSpeechTurn
+
+    if isinstance(track, RealtimeSpeechTurn):
+        track.claim_early()
+
+
 async def _dispatch_automatic_assistant_speech_segment(
     *,
     segment: dict[str, object],
@@ -763,7 +782,7 @@ def _resolve_wikipedia_validation_language(
 
 
 def _sub_chat_pending_key(parent_chat_id: str) -> str:
-    return f"{SUB_CHAT_PENDING_KEY_PREFIX}:{parent_chat_id}"
+    return sub_chat_pending_key(parent_chat_id)
 
 
 # Compare the exact raw value so Lua never re-encodes private request JSON
@@ -791,7 +810,7 @@ async def _mutate_sub_chat_pending_context(
         # Untracked legacy and ordinary sub-chat lifecycles remain unchanged.
         if action == "delete":
             return bool(await cache_service.delete(key))
-        return bool(await cache_service.set(key, replacement or context, ttl=SUB_CHAT_PENDING_TTL_SECONDS))
+        return await store_sub_chat_wait(cache_service, key, replacement or context)
     client = await cache_service.client
     if not client:
         raise RuntimeError("Sub-chat pending context atomic cache is unavailable")
@@ -799,8 +818,8 @@ async def _mutate_sub_chat_pending_context(
         raw = await client.get(key)
         if raw is None:
             return False
-        current = json.loads(raw)
-        if not isinstance(current, dict):
+        current = await open_sub_chat_wait(cache_service, json.loads(raw))
+        if current is None:
             raise RuntimeError("Sub-chat pending context is invalid")
         write_action = action
         if (action == "replace" and replacement is not None
@@ -815,9 +834,13 @@ async def _mutate_sub_chat_pending_context(
                 completed = dict(current.get("completed") or {})
                 completed.update(context.get("completed") or {})
                 accepted["completed"] = completed
+        stored = (
+            json.dumps(await seal_sub_chat_wait(cache_service, accepted))
+            if write_action in {"update", "replace"} else ""
+        )
         if await client.eval(
-            _SUB_CHAT_PENDING_CAS_LUA, 1, key, raw, json.dumps(accepted), write_action,
-            SUB_CHAT_PENDING_TTL_SECONDS,
+            _SUB_CHAT_PENDING_CAS_LUA, 1, key, raw, stored, write_action,
+            SUB_CHAT_WAIT_TTL_SECONDS,
         ):
             if action != "delete":
                 target = replacement if replacement is not None else context
@@ -999,10 +1022,8 @@ async def _store_sub_chat_pending_context(
     capacity_marker = _capacity_pending_marker(parent_request_data)
     if capacity_marker:
         payload["capacity_replay_marker"] = capacity_marker
-    await cache_service.set(
-        _sub_chat_pending_key(parent_request_data.chat_id),
-        payload,
-        ttl=SUB_CHAT_PENDING_TTL_SECONDS,
+    await store_sub_chat_wait(
+        cache_service, _sub_chat_pending_key(parent_request_data.chat_id), payload,
     )
     logger.info(
         "%s Stored sub-chat pending context for parent %s with %d child chat(s)",
@@ -1070,8 +1091,8 @@ async def _record_sub_chat_completion_and_maybe_continue_parent(
     )
 
     pending_key = _sub_chat_pending_key(request_data.parent_id)
-    pending_context = await cache_service.get(pending_key)
-    if not isinstance(pending_context, dict):
+    pending_context = await load_sub_chat_wait(cache_service, pending_key)
+    if pending_context is None:
         logger.warning(
             "%s Sub-chat %s completed but no pending context exists for parent %s",
             log_prefix,
@@ -1108,8 +1129,10 @@ async def _record_sub_chat_completion_and_maybe_continue_parent(
         "root_turn_id": request_data.root_turn_id or request_data.message_id,
         "orchestration_id": request_data.orchestration_id,
     }
-    completion_key = f"sub_chat_completion:{request_data.parent_id}:{request_data.chat_id}"
-    await cache_service.set(completion_key, completion_entry, ttl=SUB_CHAT_PENDING_TTL_SECONDS)
+    completion_key = sub_chat_completion_key(request_data.parent_id, request_data.chat_id)
+    await store_sub_chat_wait(
+        cache_service, completion_key, completion_entry, user_id=request_data.user_id,
+    )
 
     completed = pending_context.get("completed")
     if not isinstance(completed, dict):
@@ -1120,6 +1143,8 @@ async def _record_sub_chat_completion_and_maybe_continue_parent(
     # The parent synthesis input is durably staged in the pending context only
     # after the child's sealed result has already committed.
     if not await _mutate_sub_chat_pending_context(cache_service, pending_key, pending_context):
+        # The wait ended or moved on meanwhile; nothing will read this report.
+        await cache_service.delete(completion_key)
         return
     if terminal_state == "completed" and request_data.recovery_preflight_id:
         directus_service = DirectusService()
@@ -1254,15 +1279,17 @@ async def _record_sub_chat_completion_and_maybe_continue_parent(
         pending_context["continuation_dispatched"] = True
         await _mutate_sub_chat_pending_context(cache_service, pending_key, pending_context, action="delete")
         for chat_id in expected_ids:
-            await cache_service.delete(f"sub_chat_completion:{request_data.parent_id}:{chat_id}")
+            await cache_service.delete(sub_chat_completion_key(request_data.parent_id, chat_id))
         return
 
     all_completed = all(chat_id in completed for chat_id in expected_ids)
     if request_data.orchestration_id and durable_batch_complete:
-        completed = {}
+        completed = {chat_id: completed[chat_id] for chat_id in expected_ids if chat_id in completed}
         for chat_id in expected_ids:
-            entry = await cache_service.get(f"sub_chat_completion:{request_data.parent_id}:{chat_id}")
-            if isinstance(entry, dict):
+            entry = await load_sub_chat_wait(
+                cache_service, sub_chat_completion_key(request_data.parent_id, chat_id),
+            )
+            if entry is not None:
                 completed[chat_id] = entry
         pending_context["completed"] = completed
         all_completed = all(chat_id in completed for chat_id in expected_ids)
@@ -1301,8 +1328,8 @@ async def _record_sub_chat_completion_and_maybe_continue_parent(
         return
     pending_context["continuation_dispatched"] = True
     await _mutate_sub_chat_pending_context(cache_service, pending_key, pending_context, action="delete")
-    for chat_id in expected_ids:
-        await cache_service.delete(f"sub_chat_completion:{request_data.parent_id}:{chat_id}")
+    for chat_id in sub_chat_wait_child_ids(pending_context):
+        await cache_service.delete(sub_chat_completion_key(request_data.parent_id, chat_id))
 
 
 def _verified_sub_chat_source_refs(
@@ -1800,8 +1827,8 @@ async def _dispatch_research_verifier(
         spawned_sub_chats=[child], verification_claim=claim, log_prefix=log_prefix,
     )
     key = _sub_chat_pending_key(original_request.chat_id)
-    existing = await cache_service.get(key)
-    if (isinstance(existing, dict) and existing.get("expected_sub_chat_ids") == [child["id"]]
+    existing = await load_sub_chat_wait(cache_service, key)
+    if (existing is not None and existing.get("expected_sub_chat_ids") == [child["id"]]
             and existing.get("research_stage") == "verification_running"):
         verifier_context = existing
     else:
@@ -4066,6 +4093,9 @@ def _create_redis_payload(
         "is_final_chunk": is_final,
         "external_request": request_data.is_external
     }
+    if getattr(request_data, "is_incognito", False) is True:
+        # The API neither keeps this answer for later nor sends a push or an email about it.
+        payload["is_incognito"] = True
 
     if model_name:
         payload["model_name"] = model_name
@@ -6407,11 +6437,13 @@ async def _with_leading_text(text: str, stream: AsyncIterator[Any]) -> AsyncIter
         yield item
 
 
-async def _with_voice_opening(opening, stream: AsyncIterator[Any]) -> AsyncIterator[Any]:
+async def _with_voice_opening(opening, stream: AsyncIterator[Any], report: tuple[Any, ...] = ()) -> AsyncIterator[Any]:
     """Keep accepted speech in the canonical assistant response stream."""
     if opening is not None:
         yield opening.text if opening.alone else f"{opening.text}\n\n"
         if opening.alone:
+            for item in report:
+                yield item
             return
     async for item in stream:
         yield item
@@ -7157,6 +7189,8 @@ async def _consume_main_processing_stream(
     from backend.shared.python_utils.independent_chat_reply import is_independent_reply
 
     independent_reply = is_independent_reply(request_data)
+    from backend.core.api.app.services.chat_live_activity import record_phase, skill_label
+    live_activity_writing = False
     project_file_reference_output = False
 
     # Check for revocation before starting
@@ -7615,6 +7649,7 @@ async def _consume_main_processing_stream(
                         and (early_voice_track[2].reusable_prewarm() or early_voice_track[2].has_queued_speech())):
                     realtime_speech_turn = early_voice_track[2]
                     turn_timeline.mark("voice_tts_prewarm_reused")
+                    _claim_final_speech_track_early(realtime_speech_turn)
                 else:
                     realtime_speech_turn = make_live_speech_turn(
                         request=request_data, metadata=speech_metadata, profile=voice_profile,
@@ -7625,6 +7660,7 @@ async def _consume_main_processing_stream(
                     if owned_live_speech is not None:
                         owned_live_speech.append(realtime_speech_turn)
                         realtime_speech_turn.prewarm()
+                        _claim_final_speech_track_early(realtime_speech_turn)
 
             async def dispatch_speech_segment(segment):
                 nonlocal waiting_speech_segment
@@ -7873,10 +7909,10 @@ async def _consume_main_processing_stream(
     # The message that replaces a warm Project edit its safety verdict refused.
     warm_edit_withdrawal_notice: Optional[str] = None
     wellbeing_assessment = await publish_wellbeing(cache_service, request_data, preprocessing_result)
-    voice_opening = None
+    voice_opening, answer_events = None, ()
     if not live_answer_gate.enabled and not wellbeing_card_due(wellbeing_assessment):
         from backend.apps.ai.processing.fast_voice_opening import VoiceOpening, approved_voice_opening
-        from backend.apps.ai.processing.voice_opening_handoff import read_call_prefix
+        from backend.apps.ai.processing.voice_opening_handoff import answer_report, read_call_prefix, take_typed_answer
         from backend.shared.python_utils.fast_voice_settings import fast_voice_model
 
         recorded = None
@@ -7900,12 +7936,31 @@ async def _consume_main_processing_stream(
             # The already accepted clause stays in the same canonical message.
             # Only ordinary routing can decide to omit the main response.
             voice_opening = VoiceOpening(recorded.text, standalone, recorded.model)
+            if recorded.answer:
+                voice_opening = recorded
+                answer_events = answer_report(
+                    recorded, celery_config.config_manager,
+                    cache_pricing_enabled=_customer_cache_pricing_scope(request_data),
+                ) if recorded.alone else ()
         if voice_opening is not None and voice_opening.alone:
             provider_id, model_id = voice_opening.model.split("/", 1)
             settings = celery_config.config_manager
             voice_model_name = settings.get_model_display_name(model_id, provider_id) if settings else None
             stream_model_name = voice_model_name or model_id
             successful_model_id = voice_opening.model
+        if voice_opening is None and cache_service is not None and encryption_service is not None:
+            prepared = await take_typed_answer(cache_service, encryption_service, request_data, preprocessing_result)
+            if prepared is not None:
+                main_processing_stream = prepared.follow(main_processing_stream, lambda opening: answer_report(
+                    opening, celery_config.config_manager,
+                    cache_pricing_enabled=_customer_cache_pricing_scope(request_data),
+                ), answer_id=task_id)
+    elif cache_service is not None and realtime_speech_turn is not None:
+        from backend.apps.ai.processing.voice_opening_handoff import call_answers
+
+        if await call_answers(cache_service, task_id):
+            # This turn needs a reviewed answer after all: stop the spoken one.
+            await realtime_speech_turn.cancel()
     wellbeing_card_ref = ""
     if (not independent_reply and wellbeing_card_due(wellbeing_assessment)
             and directus_service and encryption_service and user_vault_key_id):
@@ -7919,7 +7974,7 @@ async def _consume_main_processing_stream(
     pre_main_open = True
     try:
         async for chunk in _with_leading_text(wellbeing_card_ref, _with_chunks_after_closing_fence(
-            _with_voice_opening(voice_opening, main_processing_stream), chunks_after_closing_fence
+            _with_voice_opening(voice_opening, main_processing_stream, answer_events), chunks_after_closing_fence
         )):
             # Internal setup frames do not publish answer content. Let the
             # provider run while sealed metadata persists, then join before
@@ -7994,6 +8049,9 @@ async def _consume_main_processing_stream(
                 continue
 
             if isinstance(chunk, dict) and "__voice_skill_phase__" in chunk:
+                if chunk["__voice_skill_phase__"] == "started":
+                    live_activity_writing = False
+                    await record_phase(cache_service, request_data, task_id, "skill", skill=skill_label(chunk.get("skills")))
                 if work_cues:
                     work_cues.clear()
                 if speech_tracker is not None and request_data.voice_mode and not fast_voice_call:
@@ -8488,6 +8546,10 @@ async def _consume_main_processing_stream(
                             f"len={len(chunk)}, alpha_ratio={alpha_ratio:.3f})"
                         )
                         continue
+
+                if not live_activity_writing and chunk.strip():
+                    live_activity_writing = True
+                    await record_phase(cache_service, request_data, task_id, "writing")
 
                 # A turn that writes Project files as fences keeps its fence handling after a
                 # read: its fences naming Project paths are the edits (checked when committed).
@@ -12101,6 +12163,9 @@ async def _consume_main_processing_stream(
         debug_metadata["user_task_blocked_reason_code"] = "sub_chat_confirmation_required"
         return "", False, False, [], debug_metadata
 
+    if awaiting_sub_chats_completion or request_data.awaiting_async_skill_continuation:
+        debug_metadata["live_activity_continuing"] = True
+
     if awaiting_sub_chats_completion and not aggregated_response:
         aggregated_response = SUB_CHAT_PARENT_STATUS_MESSAGE
         final_response_chunks = [aggregated_response]
@@ -12171,6 +12236,7 @@ async def _consume_main_processing_stream(
                 )
 
         debug_metadata["awaiting_focus_mode_continuation"] = True
+        debug_metadata["live_activity_waiting_for_approval"] = True
         if realtime_speech_turn is not None:
             await realtime_speech_turn.cancel()
         return aggregated_response, False, False, [], debug_metadata

@@ -132,6 +132,7 @@ async def invoke_direct_api(
     cacheable_system_prefix: Optional[str] = None,
     native_cache_context: Optional[Dict[str, Any]] = None,
     reasoning_effort: Optional[str] = None,
+    redact_errors: bool = False,
 ) -> Union[UnifiedAnthropicResponse, AsyncIterator[Union[str, ParsedAnthropicToolCall, AnthropicUsageMetadata]]]:
     """Handle requests using Anthropic's direct API"""
     log_prefix = f"[{task_id}] Anthropic Direct API ({model_id}):"
@@ -141,8 +142,8 @@ async def invoke_direct_api(
         native_events = None
         if native_cache_context is not None:
             baseline, native_events, _active_names = validate_native_cache_context(native_cache_context, messages)
-            if not model_id.startswith(("claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5")):
-                raise ValueError("Anthropic inline tools require a direct Claude 5.5 model")
+            if not model_id.startswith(("claude-sonnet-5-6", "claude-opus-5-6", "claude-sonnet-5-5", "claude-haiku-5-5", "claude-opus-5-5")):
+                raise ValueError("Anthropic inline tools require a direct Claude 5.5 or 5.6 model")
         system_prompt, anthropic_messages = _prepare_messages_for_anthropic(
             messages,
             None if native_cache_context is not None else cacheable_system_prefix,
@@ -197,9 +198,9 @@ async def invoke_direct_api(
         if anthropic_tools:
             if tool_choice and tool_choice != "auto":
                 if tool_choice == "required":
-                    # Sonnet 5.5 rejects forced tool choice. Enforce the
+                    # Sonnet 5.5 rejects forced tool choice (5.6 handled the same). Enforce the
                     # caller's required-tool contract on the response below.
-                    choice = "auto" if adaptive_reasoning or bare_model.startswith("claude-sonnet-5-5") else "any"
+                    choice = "auto" if adaptive_reasoning or bare_model.startswith(("claude-sonnet-5-5", "claude-sonnet-5-6")) else "any"
                     request_kwargs["tool_choice"] = {"type": choice}
                 elif tool_choice == "none":
                     request_kwargs["tool_choice"] = {"type": "auto"}
@@ -213,12 +214,12 @@ async def invoke_direct_api(
 
         logger.info("%s cache_layout %s", log_prefix, _cache_layout(request_kwargs, native_cache_context is not None))
 
-        require_tool = bool(anthropic_tools and tool_choice == "required" and (adaptive_reasoning or bare_model.startswith("claude-sonnet-5-5")))
+        require_tool = bool(anthropic_tools and tool_choice == "required" and (adaptive_reasoning or bare_model.startswith(("claude-sonnet-5-5", "claude-sonnet-5-6"))))
         if stream:
             response_stream = _iterate_direct_api_stream(task_id, model_id, request_kwargs, anthropic_client, messages, log_prefix, tools=tools, native_cache_context=native_cache_context)
             return _require_tool_call_stream(response_stream) if require_tool else response_stream
         else:
-            response = await _process_direct_api_response(task_id, model_id, request_kwargs, anthropic_client, messages, log_prefix, tools=tools, native_cache_context=native_cache_context)
+            response = await _process_direct_api_response(task_id, model_id, request_kwargs, anthropic_client, messages, log_prefix, tools=tools, native_cache_context=native_cache_context, redact_errors=redact_errors)
             if require_tool and response.success and not response.tool_calls_made:
                 response.success = False
                 response.direct_message_content = None
@@ -226,7 +227,7 @@ async def invoke_direct_api(
             return response
 
     except Exception as e:
-        if native_cache_context is not None:
+        if native_cache_context is not None or redact_errors:
             safe_error = safe_native_provider_error(e)
             logger.error("%s Direct API preparation failed: %s", log_prefix, safe_error)
             if stream:
@@ -276,6 +277,7 @@ async def _process_direct_api_response(
     log_prefix: str,
     tools: Optional[List[Dict[str, Any]]] = None,
     native_cache_context: Optional[Dict[str, Any]] = None,
+    redact_errors: bool = False,
 ) -> UnifiedAnthropicResponse:
     """Process non-streaming response from Anthropic direct API"""
     try:
@@ -361,8 +363,10 @@ async def _process_direct_api_response(
         return unified_resp
         
     except Exception as e:
-        if native_cache_context is not None:
+        if native_cache_context is not None or redact_errors:
             safe_error = safe_native_provider_error(e)
+            if redact_errors and "credit balance is too low" in str(e):
+                safe_error += " no_credit"
             logger.error("%s Direct API response failed: %s", log_prefix, safe_error)
             return UnifiedAnthropicResponse(
                 task_id=task_id, model_id=model_id, success=False,

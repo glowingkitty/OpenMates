@@ -155,6 +155,7 @@
 	<key>WKAppBoundDomains</key>
 	<array>
 		<string>openmates.org</string>
+		<string>app.openmates.org</string>
 		<string>app.dev.openmates.org</string>
 	</array>
 </dict>

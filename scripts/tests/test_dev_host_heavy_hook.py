@@ -43,6 +43,13 @@ def payload(command: str, cwd: Path, tool: str = "Bash") -> dict:
     "rtk cargo test",
     "pnpm build",
     "node ./node_modules/.bin/vite --port 5328",
+    "vercel build",
+    "npx vercel --cwd web build --prod",
+    "trunk build --release",
+    "bash ops/build-vercel-preview.sh",
+    "bash -e ops/build-vercel-preview.sh",
+    "./ops/build-vercel-preview.sh",
+    "cd ops && sh build.sh",
 ])
 def test_builds_and_tests_are_refused_in_any_project(repo: Path, command: str) -> None:
     code, message = hook.decide(payload(command, repo))
@@ -58,6 +65,17 @@ def test_builds_and_tests_are_refused_in_any_project(repo: Path, command: str) -
                                      "--sandbox-root /w -- pytest -q", "cargo fmt", "rtk gain"])
 def test_light_commands_and_e2b_launchers_pass(repo: Path, command: str) -> None:
     assert hook.decide(payload(command, repo)) == (0, "")
+
+
+def test_deploying_a_finished_build_and_scripts_that_use_e2b_pass(repo: Path) -> None:
+    (repo / "ops").mkdir()
+    (repo / "ops/build-remote.sh").write_text("#!/bin/sh\nexec e2b-run -- cargo build\n")
+    (repo / "ops/build-local.sh").write_text("#!/bin/sh\n# run me with e2b-run\ncargo build\n")
+    for command in ("vercel deploy --prebuilt --yes", "vercel ls", "bash ops/build-remote.sh", "bash -n ops/build-local.sh",
+                    "cat ops/build-local.sh", "bash ops/deploy.sh",
+                    "e2b-run -- bash ops/build-local.sh"):
+        assert hook.decide(payload(command, repo)) == (0, ""), command
+    assert hook.decide(payload("bash ops/build-local.sh", repo))[0] == 2
 
 
 def test_other_tools_and_other_hosts_pass(repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -111,3 +129,18 @@ def test_other_toolchains_and_wrappers_are_refused(repo: Path, command: str) -> 
 ])
 def test_light_commands_and_remote_runners_stay_allowed(repo: Path, command: str) -> None:
     assert hook.decide(payload(command, repo)) == (0, ""), command
+
+
+def test_wake_guard_passes_the_payload_to_devhost_and_refuses_on_exit_2(monkeypatch):
+    calls = []
+
+    def fake_run(argv, **kwargs):
+        calls.append((argv, kwargs["input"]))
+        return subprocess.CompletedProcess(argv, 2, "", "BLOCKED (waiting goes through the service)")
+
+    monkeypatch.setattr(hook.subprocess, "run", fake_run)
+    monkeypatch.setattr(hook.Path, "exists", lambda self: True)
+    payload = {"tool_name": "Bash", "tool_input": {"command": "e2b-run -- x", "run_in_background": True}}
+    assert hook.wake_guard(payload) == (2, "BLOCKED (waiting goes through the service)")
+    assert calls[0][0][1:] == ["wake", "guard"] and "e2b-run" in calls[0][1]
+    assert hook.wake_guard({"tool_name": "Read"}) == (0, "")

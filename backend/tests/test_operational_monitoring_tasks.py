@@ -64,10 +64,14 @@ def test_operational_discord_destinations_are_environment_isolated():
     environ = {
         "DISCORD_WEBHOOK_PROD_SMOKE": "prod",
         "DISCORD_WEBHOOK_DEV_SMOKE": "dev",
+        "DISCORD_WEBHOOK_DEV_NIGHTLY": "dev-nightly",
         "OPENMATES_RUNTIME_HEALTH_DISCORD_WEBHOOK_URL": "self-host",
     }
     assert resolve_operational_discord_webhook("production", environ) == "prod"
-    assert resolve_operational_discord_webhook("development", environ) == "dev"
+    assert resolve_operational_discord_webhook("development", environ) is None
+    assert resolve_operational_discord_webhook(
+        "development", {**environ, "DISCORD_WEBHOOK_OPERATIONAL_MONITORING_DEVELOPMENT": "dev-own"},
+    ) == "dev-own"
     assert resolve_operational_discord_webhook("self_host", environ) == "self-host"
     assert resolve_operational_discord_webhook(
         "self_host", {"OPENMATES_RUNTIME_HEALTH_DISCORD_WEBHOOK_URL_SELF_HOST": "self-host-specific"},

@@ -230,7 +230,7 @@ final class ComposerPIIDetectionCoordinatorTests: XCTestCase {
     func testHeldRoutingRejectsTightenedPrivacyOrHiddenPaneAndRestoresOnlyItsClearedDraft() async throws {
         for hidePane in [false, true] {
             let owner = ComposerPIIContext(server: "https://example.invalid", accountGeneration: UUID(), routeID: "send-route")
-            let capturedOptions = PIIDetectionOptions(disabledCategories: ["generic_secrets"])
+            let capturedOptions = PIIDetectionOptions(disabledCategories: ["phone_numbers"])
             let fence = ComposerPIIDispatchFence(context: owner, options: capturedOptions)
             let session = NativeComposerSession(canonicalMarkdown: "Ada Lovelace ada@example.test")
             let document = session.controller.document
@@ -332,7 +332,7 @@ final class ComposerPIIDetectionCoordinatorTests: XCTestCase {
             coordinator.submit(text: originalText, options: .init(), context: fixture.context, enabled: true, foreground: true)
             await eventually { await fixture.runtime.snapshot().inputs.count == 1 }
             let nextText = change == 0 ? "Current synthetic text" : originalText
-            let nextOptions = change == 1 ? PIIDetectionOptions(disabledCategories: ["generic_secrets"]) : .init()
+            let nextOptions = change == 1 ? PIIDetectionOptions(disabledCategories: ["names"]) : .init()
             let nextContext = ComposerPIIContext(server: fixture.context.server,
                 accountGeneration: change == 2 ? UUID() : fixture.context.accountGeneration,
                 routeID: change == 3 ? "new-route" : fixture.context.routeID)
@@ -790,5 +790,34 @@ private actor ControlledProductionPIIRuntime: ProductionPIIRuntimeServing {
     func snapshot() -> Snapshot {
         .init(warms: warms, unloads: unloads, active: active, maximumActive: maximumActive,
               unloadsWhileActive: unloadsWhileActive, inputs: inputs)
+    }
+}
+
+final class SecretsAlwaysHiddenTests: XCTestCase {
+    private let secretText = "key sk-abcdefghijklmnopqrstuvwxyz123456 mail jane.doe@example.org"
+    private let secrets: Set<String> = ["api_keys", "jwt_tokens", "private_keys", "generic_secrets"]
+
+    // contract-test: direct surface=gui.apple assertions=pii.secrets.always-hidden
+    func testSecretCategoriesStoredAsOffAreStillDetected() {
+        let options = PIIDetectionOptions(disabledCategories: secrets)
+        XCTAssertTrue(options.disabledCategories.isEmpty)
+        let matches = PIIDetector.detect(in: secretText, options: options)
+        XCTAssertTrue(matches.contains { $0.value.hasPrefix("sk-") })
+    }
+
+    // contract-test: direct surface=gui.apple assertions=pii.secrets.always-hidden
+    func testMasterSwitchOffStillDetectsSecretsAndNothingElse() {
+        let settings = PIIPrivacySettings(masterEnabled: false, disabledCategories: secrets, personalDataEntries: [])
+        let matches = PIIDetector.detect(in: secretText, options: settings.detectionOptions)
+        XCTAssertTrue(matches.contains { $0.value.hasPrefix("sk-") })
+        XCTAssertFalse(matches.contains { $0.value == "jane.doe@example.org" })
+    }
+
+    // contract-test: direct surface=gui.apple assertions=pii.secrets.always-hidden
+    func testLoadedSettingsDropStoredOffForSecrets() {
+        let stored = Dictionary(uniqueKeysWithValues: secrets.map { ($0, false) })
+        let settings = ApplePIIDetectionSettings(masterEnabled: true, categories: stored)
+        XCTAssertTrue(secrets.allSatisfy { settings.categories[$0] == true })
+        XCTAssertTrue(settings.disabledCategories.isDisjoint(with: secrets))
     }
 }

@@ -320,18 +320,18 @@ impl FilePrivacy {
                 }
             }
         }
-        if self.enabled {
-            let existing: Vec<(usize, usize)> = ranges.iter().map(|r| (r.0, r.1)).collect();
-            let found = detect::detect_ranges(
-                text,
-                &self.memories,
-                &PiiExclusions::default(),
-                &shields,
-                &existing,
-            )?;
-            for (start, end, kind) in found {
-                ranges.push((start, end, (!kind.is_empty()).then_some(kind)));
-            }
+        // Secrets are detected even when protection is off.
+        let existing: Vec<(usize, usize)> = ranges.iter().map(|r| (r.0, r.1)).collect();
+        let found = detect::detect_ranges(
+            text,
+            &self.memories,
+            self.enabled,
+            &PiiExclusions::default(),
+            &shields,
+            &existing,
+        )?;
+        for (start, end, kind) in found {
+            ranges.push((start, end, (!kind.is_empty()).then_some(kind)));
         }
         ranges.sort_by_key(|r| r.0);
         let mut out = String::with_capacity(text.len());

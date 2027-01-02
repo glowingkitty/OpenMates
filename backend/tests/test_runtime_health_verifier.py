@@ -773,3 +773,19 @@ async def test_billing_webhook_uses_environment_specific_vault_secret(monkeypatc
 
     assert "initialize" in calls
     assert ("kv/data/providers/stripe", "production_webhook_secret", False) in calls
+
+
+def test_store_probe_follows_the_data_backend_switch(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Directus stays the probed store until the server switched to the Rust data layer."""
+    from backend.scripts import runtime_health_verifier
+
+    monkeypatch.delenv("OPENMATES_DATA_ITEMS_BACKEND", raising=False)
+    assert runtime_health_verifier._store_urls() == (
+        "http://cms:8055/server/ping",
+        "http://cms:8055/server/health",
+    )
+    monkeypatch.setenv("OPENMATES_DATA_ITEMS_BACKEND", "rust")
+    assert runtime_health_verifier._store_urls() == (
+        "http://data-layer:8073/health",
+        "http://data-layer:8073/health",
+    )

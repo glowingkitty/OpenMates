@@ -4,6 +4,12 @@ import * as cryptoService from '../cryptoService';
 import * as parsingUtils from '../../message_parsing/utils';
 import type { EmbedStoreEntry } from '../../message_parsing/types';
 
+// Opening the database reads the sign-in state. The real store loads the whole interface, which takes longer than a test may.
+vi.mock('../../stores/authStore', async () => {
+  const { readable } = await import('svelte/store');
+  return { authStore: readable({ isAuthenticated: true, isInitialized: true }) };
+});
+
 describe('EmbedStore.putEncrypted ref indexing', () => {
   beforeEach(() => {
     vi.restoreAllMocks();

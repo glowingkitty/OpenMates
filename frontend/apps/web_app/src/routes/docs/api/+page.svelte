@@ -3,55 +3,31 @@
      * API Documentation Page
      * 
      * Displays interactive OpenAPI documentation using Swagger UI.
-     * Features:
-     * - Auto-fetches OpenAPI spec from API server
-     * - Auto-injects user's API key when logged in
-     * - Full interactive "Try it out" functionality
+     * - Reads the OpenAPI description from the API server
+     * - "Authorize" takes an API key; only the part before the dot is ever sent
+     * - Swagger UI is served by this app, no other server is asked for it
      * 
      * This page replaces the need for api.openmates.org/docs
      */
     import { onMount } from 'svelte';
     import { browser } from '$app/environment';
-    import { authStore } from '@openmates/ui/src/stores/authStore';
     import { getApiUrl } from '@openmates/ui/src/config/api';
+    import swaggerScript from 'swagger-ui-dist/swagger-ui-bundle.js?url';
+    import swaggerStyles from 'swagger-ui-dist/swagger-ui.css?url';
     
     // State
     let swaggerContainer: HTMLDivElement | null = $state(null);
     let isLoading = $state(true);
     let error = $state<string | null>(null);
-    let apiKey = $state<string | null>(null);
     
     // Get API base URL
     const apiBaseUrl = getApiUrl();
     
-    // Watch for auth changes to update API key
-    $effect(() => {
-        if (browser && $authStore.isAuthenticated) {
-            // Try to get API key from user's stored keys
-            loadApiKey();
-        }
-    });
-    
-    /**
-     * Load user's API key from storage
-     */
-    async function loadApiKey() {
-        try {
-            // Import dynamically to avoid SSR issues
-            const { getKeyFromStorage } = await import('@openmates/ui/src/services/cryptoService');
-            const storedKey = await getKeyFromStorage('api_key');
-            if (storedKey) {
-                apiKey = storedKey;
-                // Re-initialize Swagger UI with the API key
-                if (swaggerContainer) {
-                    initSwaggerUI();
-                }
-            }
-        } catch (err) {
-            console.debug('[API Docs] Could not load API key:', err);
-        }
+    /** A key is "bearer.secret": the part after the dot opens saved chats and never leaves the device. */
+    function withoutSecret(value: string): string {
+        return value.split('.')[0];
     }
-    
+
     /**
      * Initialize Swagger UI
      */
@@ -88,7 +64,7 @@
                 return;
             }
             
-            // Dynamically load Swagger UI from CDN
+            // Load Swagger UI only when this page is open
             const SwaggerUIBundle = await loadSwaggerUIBundle();
             
             // Clear previous instance
@@ -107,24 +83,14 @@
                     SwaggerUIBundle.plugins.DownloadUrl
                 ],
                 layout: 'BaseLayout',
-                // Auto-authorize with API key if available
                 onComplete: () => {
                     clearTimeout(loadTimeout);
                     console.log('[API Docs] Swagger UI loaded successfully');
-                    if (apiKey) {
-                        // Programmatically authorize with the user's API key
-                        const ui = (window as WindowWithUI).ui;
-                        if (ui?.preauthorizeApiKey) {
-                            ui.preauthorizeApiKey('BearerAuth', apiKey);
-                        }
-                    }
                     isLoading = false;
                 },
                 requestInterceptor: (req: RequestWithHeaders) => {
-                    // Auto-inject API key for all requests if available
-                    if (apiKey && !req.headers['Authorization']) {
-                        req.headers['Authorization'] = `Bearer ${apiKey}`;
-                    }
+                    const given = req.headers['Authorization'];
+                    if (given) req.headers['Authorization'] = withoutSecret(given);
                     return req;
                 }
             });
@@ -137,7 +103,7 @@
     }
     
     /**
-     * Load Swagger UI Bundle from CDN
+     * Load the Swagger UI bundle that is shipped with this app
      */
     async function loadSwaggerUIBundle(): Promise<SwaggerUIBundleType> {
         // Check if already loaded
@@ -148,13 +114,13 @@
         // Load CSS
         const cssLink = document.createElement('link');
         cssLink.rel = 'stylesheet';
-        cssLink.href = 'https://unpkg.com/swagger-ui-dist@5/swagger-ui.css';
+        cssLink.href = swaggerStyles;
         document.head.appendChild(cssLink);
         
         // Load JS
         return new Promise((resolve, reject) => {
             const script = document.createElement('script');
-            script.src = 'https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js';
+            script.src = swaggerScript;
             script.onload = () => {
                 const bundle = (window as WindowWithSwagger).SwaggerUIBundle;
                 if (bundle) {
@@ -189,12 +155,6 @@
         SwaggerUIBundle?: SwaggerUIBundleType;
     }
     
-    interface WindowWithUI extends Window {
-        ui?: {
-            preauthorizeApiKey: (name: string, key: string) => void;
-        };
-    }
-    
     interface RequestWithHeaders {
         headers: Record<string, string>;
     }
@@ -222,20 +182,15 @@
     <meta name="twitter:image" content="https://openmates.org/images/og-image.jpg" />
 </svelte:head>
 
-<div class="api-docs">
+<div class="api-docs" data-testid="api-forms">
     <header class="api-header">
+        <a class="back" href="/docs/dev/rest">Back to the documentation</a>
         <h1>API Reference</h1>
         <p class="api-description">
             Interactive documentation for the OpenMates REST API.
-            {#if $authStore.isAuthenticated}
-                <span class="auth-status authenticated">
-                    Authenticated — API requests will use your credentials
-                </span>
-            {:else}
-                <span class="auth-status">
-                    <a href="/">Open Chat</a> and sign in to use "Try it out" with your API key
-                </span>
-            {/if}
+            <span class="auth-status">
+                To send a request, choose Authorize and paste your API key up to the dot, not the part after it.
+            </span>
         </p>
     </header>
     
@@ -262,9 +217,14 @@
 </div>
 
 <style>
+    /* The forms only exist in light colours, so the whole page stays light in dark mode too. */
     .api-docs {
+        color-scheme: light;
+        background: #fff;
+        color: #111827;
         max-width: 100%;
-        min-height: calc(100vh - 200px);
+        min-height: 100vh;
+        box-sizing: border-box;
         padding: 1.5rem;
         min-width: 0;
         overflow-x: hidden;
@@ -273,42 +233,35 @@
     .api-header {
         padding: 1.5rem 0;
         margin-bottom: 1rem;
-        border-bottom: 1px solid var(--color-grey-200, #e5e5e5);
+        border-bottom: 1px solid #e5e5e5;
     }
     
     .api-header h1 {
         font-size: 2rem;
         font-weight: 700;
-        color: var(--color-grey-900, #111827);
+        color: #111827;
         margin-bottom: 0.5rem;
     }
     
     .api-description {
-        color: var(--color-grey-600, #4b5563);
+        color: #4b5563;
         font-size: 1rem;
     }
     
-    .auth-status {
-        display: inline-block;
-        margin-top: 0.5rem;
-        padding: 0.25rem 0.75rem;
-        background-color: var(--color-grey-100, #f3f4f6);
-        border-radius: 9999px;
-        font-size: 0.875rem;
-    }
-    
-    .auth-status.authenticated {
-        background-color: var(--color-success-50, #ecfdf5);
-        color: var(--color-success-700, #047857);
-    }
-    
-    .auth-status a {
-        color: var(--color-primary, #3b82f6);
+    .back {
+        color: #3753b4;
         text-decoration: none;
     }
-    
-    .auth-status a:hover {
-        text-decoration: underline;
+
+    .auth-status {
+        display: block;
+        width: fit-content;
+        margin-top: 0.5rem;
+        padding: 0.25rem 0.75rem;
+        background-color: #f3f4f6;
+        color: #111827;
+        border-radius: 0.75rem;
+        font-size: 0.875rem;
     }
     
     .loading {
@@ -317,14 +270,14 @@
         align-items: center;
         justify-content: center;
         padding: 4rem 2rem;
-        color: var(--color-grey-500, #6b7280);
+        color: #6b7280;
     }
     
     .spinner {
         width: 40px;
         height: 40px;
-        border: 3px solid var(--color-grey-200, #e5e5e5);
-        border-top-color: var(--color-primary, #3b82f6);
+        border: 3px solid #e5e5e5;
+        border-top-color: #3b82f6;
         border-radius: 50%;
         animation: spin 1s linear infinite;
         margin-bottom: 1rem;
@@ -337,19 +290,19 @@
     .error-message {
         text-align: center;
         padding: 2rem;
-        background-color: var(--color-error-50, #fef2f2);
+        background-color: #fef2f2;
         border-radius: 0.5rem;
         margin-bottom: 1rem;
     }
     
     .error-message p {
-        color: var(--color-error-700, #b91c1c);
+        color: #b91c1c;
         margin-bottom: 1rem;
     }
     
     .error-message button {
         padding: 0.5rem 1rem;
-        background-color: var(--color-primary, #3b82f6);
+        background-color: #3b82f6;
         color: white;
         border: none;
         border-radius: 0.375rem;
@@ -357,11 +310,7 @@
     }
     
     .error-message button:hover {
-        background-color: var(--color-primary-dark, #2563eb);
-    }
-    
-    .swagger-container {
-        /* Override Swagger UI default styles to match our theme */
+        background-color: #2563eb;
     }
     
     .swagger-container.hidden {
@@ -381,14 +330,19 @@
         margin-bottom: 2rem;
     }
     
+    /* The server's own description is older than these pages. */
+    :global(.swagger-ui .info .description) {
+        display: none;
+    }
+
     :global(.swagger-ui .info .title) {
         font-size: 1.5rem;
-        color: var(--color-grey-900, #111827);
+        color: #111827;
     }
     
     :global(.swagger-ui .opblock-tag) {
         font-size: 1.25rem;
-        border-bottom: 1px solid var(--color-grey-200, #e5e5e5);
+        border-bottom: 1px solid #e5e5e5;
     }
     
     :global(.swagger-ui .opblock) {
@@ -405,11 +359,11 @@
     }
     
     :global(.swagger-ui .btn.execute) {
-        background-color: var(--color-primary, #3b82f6);
-        border-color: var(--color-primary, #3b82f6);
+        background-color: #3b82f6;
+        border-color: #3b82f6;
     }
     
     :global(.swagger-ui .btn.execute:hover) {
-        background-color: var(--color-primary-dark, #2563eb);
+        background-color: #2563eb;
     }
 </style>

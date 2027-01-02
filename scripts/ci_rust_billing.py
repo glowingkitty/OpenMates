@@ -18,6 +18,8 @@ _TRANSACTION_WRITERS = (
     ("0050_personal_charge_writer", "PERSONAL_CHARGE_WRITE", "billing_fixture_personal_charge"),
 )
 _BILLING_ACCOUNT_KEY_MIGRATION = "0051_billing_account_key"
+# Later grants to the billing item writer; an older candidate may lack them.
+_BILLING_GRANT_MIGRATIONS = ("0102_billing_invoice_versions", "0108_billing_purchase_settlement_writer")
 
 _PROVISION = r'''
 set -eu
@@ -89,6 +91,9 @@ def configure_rust_billing(services: dict, source: Path, database_password: str)
         transaction_apps[f"OPENMATES_DATA_{workload}_TOKEN"] = token
     if (migrations / f"{_BILLING_ACCOUNT_KEY_MIGRATION}.sql").is_file():
         transaction_migrations.append(_BILLING_ACCOUNT_KEY_MIGRATION)
+    transaction_migrations.extend(
+        name for name in _BILLING_GRANT_MIGRATIONS if (migrations / f"{name}.sql").is_file()
+    )
     services["data-layer-setup"] = {
         "image": services["cms-database"]["image"],
         "entrypoint": ["/bin/sh", "-ec", _PROVISION.replace("$", "$$"), "billing-fixtures",
@@ -139,3 +144,28 @@ def configure_rust_billing(services: dict, source: Path, database_password: str)
             **transaction_apps,
         )
         service.setdefault("depends_on", {})["data-layer"] = {"condition": "service_started"}
+
+
+def remove_rust_billing(services: dict) -> None:
+    """Undo configure_rust_billing so the full Rust data layer can provision from scratch.
+
+    Its migrations are not re-runnable, and the full switch (scripts/ci_data_layer.py)
+    covers these billing workloads too with its own logins and tokens.
+    """
+    services.pop("data-layer-setup", None)
+    services.pop("data-layer", None)
+    workloads = ["BILLING_ITEMS", "PERSONAL_CHARGE_READ", *(w for _m, w, _l in _TRANSACTION_WRITERS)]
+    keys = {"OPENMATES_DATA_URL", "OPENMATES_DATA_BILLING_ITEMS_WRITE_TOKEN"}
+    for workload in workloads:
+        keys.update({f"OPENMATES_{workload}_BACKEND", f"OPENMATES_DATA_{workload}_TOKEN"})
+    for service in services.values():
+        environment = service.get("environment")
+        if isinstance(environment, dict):
+            for key in keys:
+                environment.pop(key, None)
+        depends = service.get("depends_on")
+        if isinstance(depends, dict):
+            depends.pop("data-layer", None)
+            depends.pop("data-layer-setup", None)
+            if not depends:
+                service.pop("depends_on")

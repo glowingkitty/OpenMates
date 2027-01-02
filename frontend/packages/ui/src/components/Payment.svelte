@@ -3,7 +3,7 @@
     import { fade } from 'svelte/transition';
     import { apiEndpoints, getApiEndpoint } from '../config/api';
     import { userProfile, updateProfile } from '../stores/userProfile';
-    import { loadStripe } from '@stripe/stripe-js';
+    import { loadStripe } from '@stripe/stripe-js/pure';
     import * as cryptoService from '../services/cryptoService'; // Import cryptoService for email decryption
     import { webSocketService } from '../services/websocketService'; // Import WebSocket service for payment completion notifications
     import { notificationStore } from '../stores/notificationStore'; // Import notification store
@@ -901,7 +901,7 @@
     // Handle gift card created notification from server
     // This is called when the webhook creates a gift card after payment
     function handleGiftCardCreated(payload: { order_id: string, gift_card_code: string, credits_value: number }) {
-        console.log('[Payment] Received gift_card_created notification from server:', payload);
+        console.log('[Payment] Received gift_card_created notification from server');
         
         // Clear the timeout since we received confirmation
         if (paymentConfirmationTimeoutId) {

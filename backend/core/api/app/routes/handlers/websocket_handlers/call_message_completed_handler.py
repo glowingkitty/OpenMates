@@ -10,9 +10,14 @@ from __future__ import annotations
 import logging
 import re
 import time
+from functools import lru_cache
 from typing import Any
 
+import httpx
+
+from backend.core.api.app.services.data_layer_client import LoopBoundClient, create_client
 from backend.core.api.app.services.directus.chat_methods import _validate_client_encrypted_message_content
+from backend.core.api.app.services.feature_availability_service import PLATFORM_FEATURES, FeatureAvailabilityService
 from backend.shared.python_utils.chat_ciphertext_fingerprint import (
     authoritative_chat_fingerprint,
     validate_message_matches_authoritative_fingerprint,
@@ -413,3 +418,56 @@ async def handle_call_message_completed(*, manager: Any, cache_service: Any,
             }}, user_id, device_fingerprint_hash)
     finally:
         end_ws_handler_span(_otel_span, _otel_token)
+
+
+@lru_cache(maxsize=1)
+def _local_agent_messages() -> "LoopBoundClient | None":
+    return create_client("OPENMATES_LOCAL_AGENT_MESSAGES_BACKEND", "OPENMATES_DATA_LOCAL_AGENT_MESSAGES_TOKEN")
+
+
+async def relay_local_agent_message(
+    *, manager: Any, cache_service: Any, config_manager: Any, user_id: str, user_id_hash: str,
+    device_fingerprint_hash: str, payload: Any,
+) -> None:
+    """Hand one encrypted message of a chat with an agent on the user's computer to the Rust data service.
+
+    First-party WebSocket only. Every check of the message and the chat, and the write, are in
+    `backend/core/data_layer/src/local_agent_messages.rs`; this adapter passes the reply on.
+    """
+    config = config_manager.get_backend_config() if config_manager else {}
+    enabled = FeatureAvailabilityService(PLATFORM_FEATURES, config).is_enabled("platform:local-agents")
+    message = dict(payload) if isinstance(payload, dict) else {}
+    message.pop("_traceparent", None)
+    request_id = message.pop("request_id", None)
+    request_id = request_id if isinstance(request_id, str) else None
+    service = _local_agent_messages() if enabled else None
+    stored, refused = None, {"code": "local_agent_message_storage_failed" if enabled else "local_agents_disabled"}
+    if service is not None:
+        try:
+            response = await service.post("/internal/v1/local-agent-messages/store",
+                                          json={"owner_hash": user_id_hash, "message": message})
+            answer = response.json()
+            if response.status_code == 200:
+                stored = answer
+            elif response.status_code in {400, 409}:
+                refused = answer["error"]
+            else:
+                status = response.status_code
+                logger.error("Local agent message was not stored status=%s", status)
+        except (httpx.HTTPError, ValueError) as exc:
+            logger.error("Local agent message was not stored (%s)", type(exc).__name__)
+    if stored is None:
+        await manager.send_personal_message({"type": "local_agent_message_rejected", "payload": {
+            "request_id": request_id, "code": refused["code"], "current_revision": refused.get("current_revision"),
+        }}, user_id, device_fingerprint_hash)
+        return
+    row = stored.pop("row") or {}
+    settled = {"chat_id": message["chat_id"], "message_id": message["message_id"], **stored, **row}
+    await _invalidate_message_caches(cache_service, user_id, message["chat_id"])
+    await manager.send_personal_message({"type": "local_agent_message_confirmed", "payload": {
+        "request_id": request_id, **settled,
+    }}, user_id, device_fingerprint_hash)
+    if row:
+        settled.pop("outcome")
+        await manager.broadcast_to_user({"type": "call_message_changed", "payload": settled},
+                                        user_id, exclude_device_hash=device_fingerprint_hash)

@@ -47,7 +47,6 @@ const {
 	createSignupLogger,
 	archiveExistingScreenshots,
 	createStepScreenshotter,
-	expectVisibleSettingsMenu,
 	assertNoMissingTranslations,
 	checkSignupEmailQuota,
 	createSignupEmailClient,
@@ -57,6 +56,7 @@ const {
 } = require('./signup-flow-helpers');
 
 const { loginToTestAccount } = require('./helpers/chat-test-helpers');
+const { expectSettingsPage, openBilling } = require('./helpers/timeline-settings');
 const { skipWithoutCredentials } = require('./helpers/env-guard');
 
 const consoleLogs: string[] = [];
@@ -168,27 +168,16 @@ test('settings buy credits: completes Stripe Managed Payments (Checkout Session)
 	await page.waitForTimeout(4000);
 
 	// ─── Open Settings ───────────────────────────────────────────────────────────
-	const profileContainer = page.getByTestId('profile-container');
-	await expect(profileContainer).toBeVisible({ timeout: 10000 });
-	await profileContainer.click();
+	await openBilling(page);
 
-	await expectVisibleSettingsMenu(page);
-
-	// ─── Navigate: Settings → Billing → Buy Credits ───────────────────────────────
-	const billingItem = page
-		.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]')
-		.filter({ hasText: /billing/i });
-	await billingItem.click();
-
-	const buyCreditsItem = page
-		.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]')
-		.filter({ hasText: /buy credits/i });
+	const buyCreditsItem = page.getByTestId('tl-set-buy');
 	await buyCreditsItem.click();
+	await expectSettingsPage(page, 'billing/buy-credits');
 	log('Navigated to Buy Credits.');
 
 	await expect(async () => {
 		const tierItems = page.locator(
-			'[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]'
+			'[data-testid="tl-settings-page"] [data-testid="menu-item"][role="menuitem"]'
 		);
 		expect(await tierItems.count()).toBeGreaterThanOrEqual(3);
 	}).toPass({ timeout: 15000 });
@@ -198,7 +187,7 @@ test('settings buy credits: completes Stripe Managed Payments (Checkout Session)
 
 	// ─── Select first pricing tier ────────────────────────────────────────────────
 	const firstTier = page
-		.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]')
+		.locator('[data-testid="tl-settings-page"] [data-testid="menu-item"][role="menuitem"]')
 		.first();
 	await firstTier.click();
 	log('Selected first pricing tier.');
@@ -447,9 +436,7 @@ test('settings buy credits: completes Stripe Managed Payments (Checkout Session)
 	// opening Invoices, because payment_completed may have fired before this page mounts.
 	await page.waitForTimeout(30000);
 
-	const invoicesItem = page
-		.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]')
-		.filter({ hasText: /invoices/i });
+	const invoicesItem = page.getByTestId('tl-set-invoices');
 	await expect(invoicesItem).toBeVisible({ timeout: 10000 });
 	await invoicesItem.click();
 	log('Opened Invoices after managed payment.');
@@ -457,7 +444,7 @@ test('settings buy credits: completes Stripe Managed Payments (Checkout Session)
 	await expect
 		.poll(
 			async () => {
-				const labels = await page.locator('[data-testid="settings-menu"].visible').innerText();
+				const labels = await page.locator('[data-testid="tl-settings-page"]').innerText();
 				return /payment confirmation/i.test(labels);
 			},
 			{ timeout: 120000, intervals: [3000, 5000, 10000] }
@@ -517,7 +504,7 @@ test('settings buy credits: completes Stripe Managed Payments (Checkout Session)
 	await expect
 		.poll(
 			async () => {
-				const labels = await page.locator('[data-testid="settings-menu"].visible').innerText();
+				const labels = await page.locator('[data-testid="tl-settings-page"]').innerText();
 				return /refund confirmation|generating/i.test(labels);
 			},
 			{ timeout: 120000, intervals: [3000, 5000, 10000] }

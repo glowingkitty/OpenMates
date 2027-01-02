@@ -445,16 +445,6 @@ Based on Figma design: settings/privacy/hide_personal_data (node 4660:42313)
 
 <SettingsItem
     type="subsubmenu"
-    icon="secret"
-    title={$text('settings.privacy.api_keys_and_secrets')}
-    hasToggle={true}
-    checked={isCategoryOn('api_keys')}
-    onClick={() => handleCategoryToggle('api_keys', 'jwt_tokens', 'private_keys', 'generic_secrets')}
-    data-testid="personal-data-category-api_keys"
-/>
-
-<SettingsItem
-    type="subsubmenu"
     icon="server"
     title={$text('settings.privacy.ip_addresses')}
     hasToggle={true}

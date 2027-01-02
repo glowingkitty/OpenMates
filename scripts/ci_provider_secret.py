@@ -51,9 +51,16 @@ class SyncError(RuntimeError):
     """A provider key could not be copied; the message never contains the value."""
 
 
+# Paid/production-only key fields never leave production (owner, 21 Dec): CI and
+# E2B get only a provider's default dev key.
+PAID_FIELDS = frozenset({"pro_api_key", "paid_api_key"})
+
+
 def read_dev_key(provider: str, field: str) -> str:
     if not PROVIDER.fullmatch(provider) or not FIELD.fullmatch(field):
         raise SyncError("invalid provider or field name")
+    if field in PAID_FIELDS:
+        raise SyncError(f"{provider}/{field} is a paid production key and is never copied to CI")
     code = READ_SECRET.format(provider=provider, field=field,
                               env_name=f"{provider}__{field}".upper())
     result = subprocess.run(["docker", "exec", "-i", "api", "python", "-c", code],

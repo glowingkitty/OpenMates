@@ -1627,7 +1627,7 @@ test.describe('Voice mode through ordinary chat', () => {
     await page.locator('[data-testid="voice-call-start"]:visible').click();
     const notice=page.getByTestId('notification').filter({hasText:'Before your first voice call'});
     await expect(notice).toBeVisible();
-    await expect(notice).toContainText('Mistral transcribes your microphone audio; ElevenLabs v4 Turbo generates assistant voice from reply text and voice settings. Your conversation uses normal OpenMates AI routing and skills. Providers may retain request data under their policies.');
+    await expect(notice).toContainText('Mistral transcribes your microphone audio. AssemblyAI or ElevenLabs v4 Turbo generates the assistant voice from reply text and voice settings. With fast voice on, Inception (or Anthropic as its fallback) can receive a provisional transcript of your words to draft a short opening. Your conversation uses normal OpenMates AI routing and skills. Providers may retain request data under their policies.');
     await expect(notice.getByRole('link',{name:'OpenMates privacy policy',exact:true})).toHaveAttribute('href','/legal/privacy');
     await expectNoCall();
     expect((await events()).filter(event=>event==='ack_post')).toHaveLength(0);

@@ -98,6 +98,83 @@ models:
       tool_use: true
       streaming: true
 
+  - id: "claude-opus-5-6" # Official Claude API model ID
+    name: "Claude Opus 5.6"
+    description: "Anthropic's high-capability model for long-running agentic coding and knowledge work."
+    country_origin: "US"
+    for_app_skill: "ai.ask"
+    release_date: "2026-12-21"
+    capability_level: "high"
+    allow_auto_select: true
+    search_aliases:
+      - "opus 5.6"
+      - "claude 5.6 opus"
+      - "claude-opus-5-6"
+    input_types:
+      - text
+      - image
+    output_types:
+      - text
+    reasoning: true
+    default_server: "anthropic"
+    servers:
+      - id: "anthropic"
+        reasoning_control:
+          parameter: reasoning_effort
+          levels: {LOW: "low", MEDIUM: "medium", HIGH: "high", EXTRA_HIGH: "xhigh"}
+          adaptive_thinking: true
+          source_url: https://platform.claude.com/docs/en/build-with-claude/effort
+        name: "Anthropic API"
+        model_id: "claude-opus-5-6"
+        region: "US"
+        country: "US"
+    pricing:
+      tokens:
+        input:
+          per_credit_unit: 170
+        cache_read:
+          per_credit_unit: 3335
+        cache_write:
+          per_credit_unit: 135
+        cache_write_1h:
+          per_credit_unit: 85
+        output:
+          per_credit_unit: 35
+    cache_pricing:
+      enabled: true
+      write_billing: separate
+      eligible_hosts: [anthropic]
+      source_url: https://platform.claude.com/docs/en/models/opus-5-6/overview
+      reviewed_on: "2026-12-21"
+      status: verified_for_activation
+      expires_on: "2027-01-21"
+      requires_cache_write_metric: true
+      requires_cache_retention_metric: true
+      cache_write_1h_hosts: [] # Current direct-API controls create only 5m entries.
+    costs:
+      input_per_million_token:
+        price: 4.00
+        currency: USD
+        max_context: 1000000
+      output_per_million_token:
+        price: 20.00
+        currency: USD
+        max_context: 1000000
+      cache_write_per_million_token:
+        price: 5.00
+        currency: USD
+      cache_write_1h_per_million_token:
+        price: 8.0
+        currency: USD
+      cache_read_per_million_token:
+        price: 0.20
+        currency: USD
+    features:
+      max_output_tokens: 128000
+      reasoning_token_support: true
+      tool_use: true
+      streaming: true
+
   - id: "claude-opus-5-5" # Official Claude API model ID
     name: "Claude Opus 5.5"
     description: "Anthropic's high-capability model for long-running agentic coding and knowledge work."
@@ -105,7 +182,8 @@ models:
     for_app_skill: "ai.ask"
     release_date: "2026-09-22"
     capability_level: "high"
-    allow_auto_select: true
+    legacy_model: true # Superseded by Claude 5.6 (owner, 21 Dec).
+    allow_auto_select: false
     search_aliases:
       - "opus 5.5"
       - "claude 5.5 opus"
@@ -175,6 +253,85 @@ models:
       tool_use: true
       streaming: true
 
+  - id: "claude-sonnet-5-6" # Official Claude API model ID
+    name: "Claude Sonnet 5.6"
+    description: "The best combination of speed and intelligence, with adaptive thinking and 1M-token context."
+    country_origin: "US"
+    for_app_skill: "ai.ask"
+    release_date: "2026-12-21"
+    capability_level: "medium"
+    allow_auto_select: true
+    search_aliases:
+      - "sonnet 5.6"
+      - "claude 5.6 sonnet"
+      - "claude-sonnet-5-6"
+    input_types:
+      - text
+      - image
+    output_types:
+      - text
+    reasoning: true
+    default_server: "anthropic"
+    servers:
+      - id: "anthropic"
+        reasoning_control:
+          parameter: reasoning_effort
+          levels: {LOW: "low", MEDIUM: "medium", HIGH: "high", EXTRA_HIGH: "xhigh"}
+          adaptive_thinking: true
+          source_url: https://platform.claude.com/docs/en/build-with-claude/effort
+        name: "Anthropic API"
+        model_id: "claude-sonnet-5-6"
+        region: "US"
+        country: "US"
+    pricing:
+      tokens:
+        input:
+          per_credit_unit: 335
+        cache_read:
+          per_credit_unit: 6670
+        cache_write:
+          per_credit_unit: 270
+        cache_write_1h:
+          per_credit_unit: 170
+        output:
+          per_credit_unit: 70
+    # Pricing verified 2026-12-21 against https://platform.claude.com/docs/en/about-claude/pricing (same as 5.5).
+    cache_pricing:
+      enabled: true
+      write_billing: separate
+      eligible_hosts: [anthropic]
+      source_url: https://platform.claude.com/docs/en/models/sonnet-5-6/overview
+      reviewed_on: "2026-12-21"
+      status: verified_for_activation
+      expires_on: "2027-01-21"
+      requires_cache_write_metric: true
+      requires_cache_retention_metric: true
+      cache_write_1h_hosts: [] # Current direct-API controls create only 5m entries.
+    costs:
+      input_per_million_token:
+        price: 2.00
+        currency: USD
+        max_context: 1000000
+      output_per_million_token:
+        price: 10.00
+        currency: USD
+        max_context: 1000000
+      cache_write_per_million_token:
+        price: 2.50
+        currency: USD
+      cache_write_1h_per_million_token:
+        price: 4.0
+        currency: USD
+      cache_read_per_million_token:
+        price: 0.10
+        currency: USD
+    features:
+      max_output_tokens: 128000
+      reasoning_token_support: true
+      tool_use: true
+      streaming: true
+
+  # Haiku rates apply to the entire request; cached input counts toward 100,000.
   - id: "claude-sonnet-5-5" # Official Claude API model ID
     name: "Claude Sonnet 5.5"
     description: "The best combination of speed and intelligence, with adaptive thinking and 1M-token context."
@@ -182,7 +339,8 @@ models:
     for_app_skill: "ai.ask"
     release_date: "2026-09-28"
     capability_level: "medium"
-    allow_auto_select: true
+    legacy_model: true # Superseded by Claude 5.6 (owner, 21 Dec).
+    allow_auto_select: false
     external_ids:
       lmarena: "claude-sonnet-5-5"
       openrouter: "anthropic/claude-sonnet-5-5"

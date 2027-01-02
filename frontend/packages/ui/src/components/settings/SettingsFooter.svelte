@@ -30,13 +30,13 @@
     <!-- <div class="submenu-group">
         <h3>{@html $text('common.docs')}</h3>
         <a 
-            href={getWebsiteUrl('/docs/user-guide')} 
+            href={getWebsiteUrl('/docs')} 
             class="submenu-link" 
             target="_blank" 
             rel="noopener noreferrer"
         >{@html $text('settings.user_guide')}</a>
         <a 
-            href={getWebsiteUrl('/docs/api-docs')} 
+            href={getWebsiteUrl('/docs/dev')} 
             class="submenu-link" 
             target="_blank" 
             rel="noopener noreferrer"

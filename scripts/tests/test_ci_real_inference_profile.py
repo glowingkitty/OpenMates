@@ -88,6 +88,17 @@ def test_image_skills_get_their_own_keyed_worker() -> None:
     assert "app_images" not in services["ai-worker"]["environment"]["CELERY_QUEUES"]
 
 
+def test_only_the_typed_question_specs_get_the_address_of_a_picture_service() -> None:
+    typed = ["real-inference-timeline-typed-answer.spec.ts"]
+    for selected, named in ((typed, True), ([], False), ([*typed, "another.spec.ts"], False)):
+        profile = compose_profile("a" * 40, real_inference=True)
+        ci.configure_written_pictures(profile, selected)
+        environments = [profile["services"][name]["environment"] for name in ("api", "ai-worker")]
+        for environment in environments:
+            assert (environment.get("OPENMATES_TIMELINE_SERVICE_URL") == "http://api:8095") is named
+        assert len({environment.get("OPENMATES_TIMELINE_SERVICE_TOKEN") for environment in environments}) == 1
+
+
 def test_catalog_video_runs_on_the_media_worker_with_disposable_storage() -> None:
     with pytest.raises(ValueError, match="requires protected inference and disposable object storage"):
         compose_profile("a" * 40, real_inference=True, catalog_video=True)
@@ -346,7 +357,7 @@ def test_scoped_vault_stdin_seed_never_reaches_console_or_saved_artifacts(
         if "ps" in args:
             return SimpleNamespace(stdout=container, stderr=raw)
         assert args[3:7] == ["exec", "-i", container, "vault"]
-        if failed and "kv/data/providers/inception_labs" in args:
+        if failed and "kv/data/providers/typesafe" in args:
             raise subprocess.CalledProcessError(7, args, output=raw, stderr=raw)
         return SimpleNamespace(stdout=raw, stderr=raw)
     def inspect(args, **kwargs):
@@ -708,6 +719,15 @@ def test_failed_web_voice_keeps_only_the_bounded_progress_receipt(tmp_path, monk
         '{"schemaVersion":1,"phases":{"started":1}}',
         '{"schemaVersion":1,"phases":{"started":0,"started":0}}',
         '{"schemaVersion":1,"phases":{"started":0},"detail":"synthetic-secret"}',
+        '{"schemaVersion":1,"phases":{"started":0},"measures":{"synthetic_secret_ms":1}}',
+        '{"schemaVersion":1,"phases":{"started":0},"measures":{"last_voiced_to_cue_ms":"synthetic-secret"}}',
+        '{"schemaVersion":1,"phases":{"started":0},"measures":{}}',
+        '{"schemaVersion":1,"phases":{"started":0},"serverPhases":{"synthetic-secret":1}}',
+        '{"schemaVersion":1,"phases":{"started":0},"serverPhases":{"secret_synthetic_value":1}}',
+        '{"schemaVersion":1,"phases":{"started":0},"serverPhases":{"voice_stt_final_ready":180001}}',
+        '{"schemaVersion":1,"phases":{"started":0},"serverPhases":"synthetic-secret"}',
+        '{"schemaVersion":1,"phases":{"started":0},"serverPhases":{'
+        + ",".join(f'"voice_synthetic_{index}":1' for index in range(193)) + '}}',
     ]:
         phase.write_text(payload)
         with pytest.raises(SystemExit, match="1"):
@@ -716,6 +736,15 @@ def test_failed_web_voice_keeps_only_the_bounded_progress_receipt(tmp_path, monk
         assert not output.exists()
 
     phase.write_text('{"schemaVersion":1,"phases":{"started":0,"pcm_owned_prose_error":16}}')
+    assert ci.scoped_web_voice_progress_path(tmp_path, required=False) == phase.relative_to(tmp_path)
+    phase.write_text('{"schemaVersion":1,"phases":{"started":0,"typed_reply_absent":9},'
+                     '"measures":{"last_voiced_to_answer_audio_ms":1800},'
+                     '"serverPhases":{"voice_stt_final_ready":4100,"model_first_output":5200}}')
+    assert ci.scoped_web_voice_progress_path(tmp_path, required=False) == phase.relative_to(tmp_path)
+    # A realistic turn has many server stages: far past the 2 KB phase-only bound.
+    many = ",".join(f'"voice_pipeline_stage_number_{index}_end":{4000 + index}' for index in range(150))
+    phase.write_text('{"schemaVersion":1,"phases":{"started":0},"serverPhases":{' + many + '}}')
+    assert len(phase.read_bytes()) > 4096
     assert ci.scoped_web_voice_progress_path(tmp_path, required=False) == phase.relative_to(tmp_path)
     monkeypatch.setenv("CI_SCOPED_PROOF_PASSED", "1")
     with pytest.raises(SystemExit, match="1"):
@@ -726,3 +755,17 @@ def test_failed_web_voice_keeps_only_the_bounded_progress_receipt(tmp_path, monk
     with pytest.raises(SystemExit, match="1"):
         ci.main()
     assert not output.exists()
+
+
+def test_scoped_web_voice_phases_match_the_spec():
+    """Every progress phase the voice spec can record passes the scoped receipt check."""
+    import re
+
+    tests = Path(__file__).resolve().parents[2] / "frontend/apps/web_app/tests"
+    spec = (tests / "real-inference-web-voice-processing.spec.ts").read_text()
+    helper = (tests / "helpers/real-voice-playback.ts").read_text()
+    spec_list = spec.split("const VOICE_PHASES = [", 1)[1].split("] as const", 1)[0]
+    pcm_list = helper.split("export const VOICE_PCM_PHASES = [", 1)[1].split("]", 1)[0]
+    names = set(re.findall(r"'([a-z_]+)'", spec_list + pcm_list))
+    assert {"final_transcript_visible", "model_first_token", "reply_absent"} <= names
+    assert names == set(ci.SCOPED_WEB_VOICE_PHASES)

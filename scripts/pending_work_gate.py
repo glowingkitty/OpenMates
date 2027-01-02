@@ -4,7 +4,8 @@
 Reads the hook JSON on stdin (``session_id``, ``stop_hook_active``, ``agent_id``).
 Finds the sessions.py sessions bound to the chat (``agent_task_id``), selects their
 non-terminal jobs from the CI coordinator queue (read-only) and checks whether a
-``ci_coordinator.py wait <id>`` process exists. A job nobody waits for would leave the
+``ci_coordinator.py wait <id>`` process exists. Where the ``wake_jobs`` switch covers the chat,
+the service waits for the jobs (registered CI waiters, one wake) and the stop is allowed. A job nobody waits for would leave the
 chat idle forever, so the stop is blocked (exit 2, message on stderr). Every error
 fails open (exit 0): a broken gate must never trap a chat.
 """
@@ -100,9 +101,26 @@ def block_message(jobs: list[dict]) -> str:
     )
 
 
+def service_waits(chat_id: str) -> bool:
+    """True when the service waits for this chat's CI jobs (`wake_jobs` switch of the dev connector).
+
+    The CI jobs of a chat's session are registered waits (claude_chat_waiters.ci_waiters): the service
+    reopens the chat once, at the first failure or when the last job has finished. An own background
+    `ci_coordinator.py wait` would wake it a second time per job (1 Jan 2027: 381 of 445 wakes).
+    Any error counts as off, so the old rule stays."""
+    try:
+        result = subprocess.run(["/home/superdev/.local/bin/devhost", "wake", "active", "--chat", chat_id],
+                                capture_output=True, timeout=2, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return result.returncode == 0
+
+
 def evaluate(payload: dict, root: Path, commands: list[str] | None = None) -> str:
     """Return the block message, or '' when the stop may proceed."""
     if payload.get("stop_hook_active") or payload.get("agent_id"):
+        return ""
+    if service_waits(str(payload.get("session_id") or "")):
         return ""
     jobs = pending_jobs(root, chat_sessions(root, str(payload.get("session_id") or "")))
     if not jobs:

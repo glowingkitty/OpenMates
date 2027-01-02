@@ -323,7 +323,7 @@ def test_anonymous_chat_offers_inline_search_but_no_file_or_system_tools() -> No
 
 
 @pytest.mark.asyncio
-# contract-test: direct surface=rest_api assertions=billing.anonymous.hard-capped-provider-metering,billing.anonymous.local-only-content,apps.anonymous.cli-equivalent-gate
+# contract-test: direct surface=rest_api assertions=billing.anonymous.hard-capped-provider-metering,billing.anonymous.local-only-content,apps.anonymous.cli-equivalent-gate,billing.anonymous.status-covers-a-turn
 @pytest.mark.parametrize("first_id", [None, "guest-1"])
 @pytest.mark.parametrize("identity_cap,expected_reason", [(100, "budget_exhausted"), (10, "per_identity_exhausted")])
 async def test_anonymous_direct_skill_uses_shared_cap_without_content_rows(
@@ -377,9 +377,15 @@ async def test_anonymous_direct_skill_uses_shared_cap_without_content_rows(
     assert not dispatched
     assert (await service.get_budget_status()).daily_used_credits == 0
     # Status polling shares this IP, but must leave execution admissions intact.
+    # A 10-credit shared daily cap cannot fund one text turn, so the composer
+    # status already shows the sign-up hint (billing.anonymous.status-covers-a-turn),
+    # while the cheaper 6-credit skill below is still admitted.
+    turn_fundable = identity_cap != 100
     for _ in range(25):
         status = await anonymous_routes.get_anonymous_free_usage_status(request, None, directus, cache)
-        assert status.active is True
+        assert status.active is turn_fundable
+        if not turn_fundable:
+            assert status.reason == "budget_exhausted"
     first = await anonymous_app_skill(request, "web", "search", body, directus, cache)
     assert first["credits_charged"] == 6
     assert len(dispatched) == 1

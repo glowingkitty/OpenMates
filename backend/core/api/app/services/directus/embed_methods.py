@@ -568,13 +568,8 @@ class EmbedMethods:
 
             # ── Step 2: PATCH the embed record ────────────────────────────────
             url = f"{self.directus_service.base_url}/items/embeds/{directus_id}"
-            token = await self.directus_service.ensure_auth_token()
-            if not token:
-                logger.error(f"Failed to get auth token for embed update: {embed_id}")
-                return None
-            headers = {"Authorization": f"Bearer {token}"}
-
-            response = await self.directus_service._client.patch(url, json=update_data, headers=headers)
+            # _make_api_request routes to the Rust gateway (no CMS login) or attaches the CMS token.
+            response = await self.directus_service._make_api_request("PATCH", url, json=update_data)
             response.raise_for_status()
             updated_embed = response.json().get('data')
             logger.info(f"Successfully updated embed {embed_id}")
@@ -1023,12 +1018,7 @@ class EmbedMethods:
         logger.debug(f"Updating embed_key with Directus id: {key_id}")
         try:
             url = f"{self.directus_service.base_url}/items/embed_keys/{key_id}"
-            token = await self.directus_service.ensure_auth_token()
-            if not token:
-                logger.error(f"Failed to get auth token for embed_key update: {key_id}")
-                return None
-            headers = {"Authorization": f"Bearer {token}"}
-            response = await self.directus_service._client.patch(url, json=update_data, headers=headers)
+            response = await self.directus_service._make_api_request("PATCH", url, json=update_data)
             response.raise_for_status()
             updated_key = response.json().get('data')
             logger.info(f"Successfully updated embed_key {key_id}")

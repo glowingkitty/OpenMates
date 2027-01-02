@@ -44,6 +44,11 @@ PROACTIVE_PERCENT = 75
 # Below the cleanup target (resource_budget.CLEANUP_TARGET_FREE) every kind runs this
 # often, whatever the percentage, so cleanup acts long before the floor (TASK-5181).
 PROACTIVE_EMERGENCY_INTERVAL = 300
+# The emergency cadence repeats only while the disk keeps filling: when free space
+# has not dropped by PROACTIVE_EMERGENCY_GROWTH since the last run, rescanning finds
+# nothing new (22 Dec: 82 host runs in 6 h freed ~0 each at ~90 % CPU), so the
+# pressure cadence applies instead. Waiting requests still trigger cleanup at once.
+PROACTIVE_EMERGENCY_GROWTH = 1024**3
 # Space the service keeps for its own ledger: a full disk once crashed it with
 # "database or disk is full" exactly when cleanup was needed most. It is released
 # when a write fails and recreated once free space is back above the floor.

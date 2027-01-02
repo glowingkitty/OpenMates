@@ -11,12 +11,12 @@ on:
       - "backend/core/data_layer/Dockerfile"
       - "backend/core/data_layer/.dockerignore"
       - "backend/core/data_layer/catalog.sql"
-      - "backend/core/docker-compose.data-layer.yml"
       - "backend/core/docker-compose.selfhost.yml"
       - "backend/core/data_layer/migrations/**"
       - "backend/core/data_layer/src/*.rs"
       - "backend/core/data_layer/src/bin/*.rs"
       - "backend/core/data_layer/src/items_gateway/**"
+      - "backend/core/data_layer/tests/**"
       - "backend/core/data_layer/tests/*.py"
       - "backend/core/directus/schemas/**"
       - "backend/core/directus/Dockerfile.setup.selfhost"
@@ -119,9 +119,10 @@ jobs:
         run: |
           install -m 600 /dev/null .env
           install -m 600 /dev/null "$RUNNER_TEMP/rust-data.env"
+          # The release compose defines the service itself (no separate overlay).
           OPENMATES_DATA_ENV_FILE="$RUNNER_TEMP/rust-data.env" \
             docker compose --env-file .env --profile rust-data-layer \
-            -f backend/core/docker-compose.selfhost.yml -f backend/core/docker-compose.data-layer.yml \
+            -f backend/core/docker-compose.selfhost.yml \
             config --format json >"$RUNNER_TEMP/rust-data-compose.json"
           jq -e '.services["data-layer"] |
             .profiles == ["rust-data-layer"] and (.ports // [] | length == 0) and
@@ -548,16 +549,43 @@ jobs:
       OPENMATES_DATA_CHAT_SYNC_RETENTION_DATABASE_URL: postgres://chat_sync_retention:local_fixture_sync_retention@127.0.0.1:5432/directus
       OPENMATES_DATA_PROJECT_TASK_CHAT_DELETION_DATABASE_URL: postgres://task_deletion:local_fixture_task_deletion@127.0.0.1:5432/directus
       OPENMATES_DATA_PERSONAL_REFUND_DATABASE_URL: postgres://personal_refund:local_fixture_refund@127.0.0.1:5432/directus
+      OPENMATES_DATA_SUB_CHAT_ORCHESTRATION_DATABASE_URL: postgres://sub_chat_orchestration:local_fixture_sub_chat_orchestration@127.0.0.1:5432/directus
       OPENMATES_DATA_ACCOUNT_SESSION_REFRESH_DATABASE_URL: postgres://account_refresh:local_fixture_account_refresh@127.0.0.1:5432/directus
       OPENMATES_DATA_ACCOUNT_SECURITY_METADATA_DATABASE_URL: postgres://account_security:local_fixture_account_security@127.0.0.1:5432/directus
+      OPENMATES_DATA_ACCOUNT_SETTINGS_DATABASE_URL: postgres://account_settings:local_fixture_account_settings@127.0.0.1:5432/directus
+      OPENMATES_DATA_ACCOUNT_BILLING_DATABASE_URL: postgres://account_billing:local_fixture_account_billing@127.0.0.1:5432/directus
+      OPENMATES_DATA_ACCOUNT_SAFETY_DATABASE_URL: postgres://account_safety:local_fixture_account_safety@127.0.0.1:5432/directus
+      OPENMATES_DATA_ACCOUNT_CREDENTIALS_DATABASE_URL: postgres://account_credentials:local_fixture_account_credentials@127.0.0.1:5432/directus
+      OPENMATES_DATA_ACCOUNT_DELETION_DATABASE_URL: postgres://account_deletion:local_fixture_account_deletion@127.0.0.1:5432/directus
       OPENMATES_DATA_INFERENCE_DISPATCH_RECEIPT_DATABASE_URL: postgres://inference_dispatch:local_fixture_inference_dispatch@127.0.0.1:5432/directus
       OPENMATES_DATA_PROVIDER_SPEND_READ_DATABASE_URL: postgres://provider_spend_reader:local_fixture_provider_spend_read@127.0.0.1:5432/directus
       OPENMATES_DATA_PROVIDER_SPEND_WRITE_DATABASE_URL: postgres://provider_spend_writer:local_fixture_provider_spend_write@127.0.0.1:5432/directus
+      OPENMATES_DATA_PROJECT_CHAT_LINKS_DATABASE_URL: postgres://project_chat_links:local_fixture_chat_links@127.0.0.1:5432/directus
       OPENMATES_DATA_PROJECT_TASK_SYNC_SNAPSHOT_DATABASE_URL: postgres://task_snapshot:local_fixture_task_snapshot@127.0.0.1:5432/directus
       OPENMATES_DATA_SPECIFICATION_WRITE_DATABASE_URL: postgres://specification_writer:local_fixture_specification@127.0.0.1:5432/directus
       OPENMATES_DATA_ACCOUNT_SESSION_LOGIN_DATABASE_URL: postgres://account_login:local_fixture_account_login@127.0.0.1:5432/directus
       OPENMATES_DATA_STORAGE_METERING_DATABASE_URL: postgres://storage_metering:local_fixture_storage_metering@127.0.0.1:5432/directus
+      OPENMATES_DATA_STORAGE_BILLING_DATABASE_URL: postgres://storage_billing:local_fixture_storage_billing@127.0.0.1:5432/directus
       OPENMATES_DATA_PERSONAL_CHARGE_WRITE_DATABASE_URL: postgres://personal_charge_writer:local_fixture_personal_charge_write@127.0.0.1:5432/directus
+      OPENMATES_DATA_INFERENCE_OUTBOX_RELEASE_DATABASE_URL: postgres://outbox_release:local_fixture_outbox_release@127.0.0.1:5432/directus
+      OPENMATES_DATA_ACCOUNT_ACCESS_IDENTITY_DATABASE_URL: postgres://access_identity:local_fixture_access_identity@127.0.0.1:5432/directus
+      OPENMATES_DATA_ACCOUNT_SIGNUP_DATABASE_URL: postgres://account_signup:local_fixture_account_signup@127.0.0.1:5432/directus
+      OPENMATES_DATA_ANONYMOUS_USAGE_DATABASE_URL: postgres://anonymous_usage:local_fixture_anonymous_usage@127.0.0.1:5432/directus
+      OPENMATES_DATA_WORKFLOW_RUN_ADMISSION_DATABASE_URL: postgres://workflow_admission:local_fixture_workflow_admission@127.0.0.1:5432/directus
+      OPENMATES_DATA_WORKFLOW_RUNTIME_DATABASE_URL: postgres://workflow_runtime:local_fixture_workflow_runtime@127.0.0.1:5432/directus
+      OPENMATES_DATA_WORKFLOW_AUTHORING_WRITE_DATABASE_URL: postgres://workflow_authoring_write:local_fixture_workflow_authoring_write@127.0.0.1:5432/directus
+      OPENMATES_DATA_CHAT_QUEUE_DISPATCH_DATABASE_URL: postgres://queue_dispatch:local_fixture_queue_dispatch@127.0.0.1:5432/directus
+      OPENMATES_DATA_CHAT_QUEUE_REVISION_DATABASE_URL: postgres://queue_revision:local_fixture_queue_revision@127.0.0.1:5432/directus
+      OPENMATES_DATA_CHAT_RECOVERY_JOBS_DATABASE_URL: postgres://recovery_jobs:local_fixture_recovery_jobs@127.0.0.1:5432/directus
+      OPENMATES_DATA_CHAT_INFERENCE_LIFECYCLE_DATABASE_URL: postgres://inference_lifecycle:local_fixture_inference_lifecycle@127.0.0.1:5432/directus
+      OPENMATES_DATA_CHAT_METADATA_RECOVERY_DATABASE_URL: postgres://metadata_recovery:local_fixture_metadata_recovery@127.0.0.1:5432/directus
+      OPENMATES_DATA_CHAT_RECOVERY_PRODUCERS_DATABASE_URL: postgres://recovery_producers:local_fixture_recovery_producers@127.0.0.1:5432/directus
+      OPENMATES_DATA_CHAT_RECOVERY_OUTPUTS_DATABASE_URL: postgres://recovery_outputs:local_fixture_recovery_outputs@127.0.0.1:5432/directus
+      OPENMATES_DATA_CHAT_RECOVERY_LEGACY_DATABASE_URL: postgres://recovery_legacy:local_fixture_recovery_legacy@127.0.0.1:5432/directus
+      OPENMATES_DATA_CHAT_RECOVERY_OUTPUT_READS_DATABASE_URL: postgres://recovery_output_reads:local_fixture_recovery_output_reads@127.0.0.1:5432/directus
+      OPENMATES_DATA_CHAT_TURN_ADMISSION_DATABASE_URL: postgres://turn_admission:local_fixture_turn_admission@127.0.0.1:5432/directus
+      OPENMATES_DATA_EMBED_VERSION_DATABASE_URL: postgres://embed_version:local_fixture_embed_version@127.0.0.1:5432/directus
+      OPENMATES_DATA_CHAT_ARCHIVE_DATABASE_URL: postgres://chat_archive:local_fixture_chat_archive@127.0.0.1:5432/directus
       OPENMATES_DATA_WRITE_ACCOUNTABILITY: required
       OPENMATES_DATA_CHAT_MESSAGE_WINDOW_DATABASE_URL: postgres://chat_window_reader:local_fixture_window_password@127.0.0.1:5432/directus
       OPENMATES_DATA_CHAT_SYNC_FEED_DATABASE_URL: postgres://chat_sync_reader:local_fixture_sync_password@127.0.0.1:5432/directus
@@ -665,16 +693,30 @@ jobs:
           GRANT om_data_project_task_chat_deletion TO task_deletion;
           CREATE ROLE personal_refund LOGIN PASSWORD 'local_fixture_refund';
           GRANT om_data_personal_refund TO personal_refund;
+          CREATE ROLE sub_chat_orchestration LOGIN PASSWORD 'local_fixture_sub_chat_orchestration';
+          GRANT om_data_sub_chat_orchestration TO sub_chat_orchestration;
           CREATE ROLE account_refresh LOGIN PASSWORD 'local_fixture_account_refresh';
           GRANT om_data_account_session_refresh TO account_refresh;
           CREATE ROLE account_security LOGIN PASSWORD 'local_fixture_account_security';
           GRANT om_data_account_security_metadata TO account_security;
+          CREATE ROLE account_settings LOGIN PASSWORD 'local_fixture_account_settings';
+          GRANT om_data_account_settings TO account_settings;
+          CREATE ROLE account_billing LOGIN PASSWORD 'local_fixture_account_billing';
+          GRANT om_data_account_billing TO account_billing;
+          CREATE ROLE account_safety LOGIN PASSWORD 'local_fixture_account_safety';
+          GRANT om_data_account_safety TO account_safety;
+          CREATE ROLE account_credentials LOGIN PASSWORD 'local_fixture_account_credentials';
+          GRANT om_data_account_credentials TO account_credentials;
+          CREATE ROLE account_deletion LOGIN PASSWORD 'local_fixture_account_deletion';
+          GRANT om_data_account_deletion TO account_deletion;
           CREATE ROLE inference_dispatch LOGIN PASSWORD 'local_fixture_inference_dispatch';
           GRANT om_data_inference_dispatch_receipt TO inference_dispatch;
           CREATE ROLE provider_spend_reader LOGIN PASSWORD 'local_fixture_provider_spend_read';
           GRANT om_data_provider_spend_read TO provider_spend_reader;
           CREATE ROLE provider_spend_writer LOGIN PASSWORD 'local_fixture_provider_spend_write';
           GRANT om_data_provider_spend_write TO provider_spend_writer;
+          CREATE ROLE project_chat_links LOGIN PASSWORD 'local_fixture_chat_links';
+          GRANT om_data_project_chat_links_read TO project_chat_links;
           CREATE ROLE task_snapshot LOGIN PASSWORD 'local_fixture_task_snapshot';
           GRANT om_data_project_task_sync_snapshot TO task_snapshot;
           CREATE ROLE specification_writer LOGIN PASSWORD 'local_fixture_specification';
@@ -683,8 +725,48 @@ jobs:
           GRANT om_data_account_session_login TO account_login;
           CREATE ROLE storage_metering LOGIN PASSWORD 'local_fixture_storage_metering';
           GRANT om_data_storage_metering TO storage_metering;
+          CREATE ROLE storage_billing LOGIN PASSWORD 'local_fixture_storage_billing';
+          GRANT om_data_storage_billing TO storage_billing;
           CREATE ROLE personal_charge_writer LOGIN PASSWORD 'local_fixture_personal_charge_write';
           GRANT om_data_personal_charge_write TO personal_charge_writer;
+          CREATE ROLE outbox_release LOGIN PASSWORD 'local_fixture_outbox_release';
+          GRANT om_data_inference_outbox_release TO outbox_release;
+          CREATE ROLE access_identity LOGIN PASSWORD 'local_fixture_access_identity';
+          GRANT om_data_account_access_identity TO access_identity;
+          CREATE ROLE account_signup LOGIN PASSWORD 'local_fixture_account_signup';
+          GRANT om_data_account_signup TO account_signup;
+          CREATE ROLE anonymous_usage LOGIN PASSWORD 'local_fixture_anonymous_usage';
+          GRANT om_data_anonymous_usage TO anonymous_usage;
+          CREATE ROLE workflow_admission LOGIN PASSWORD 'local_fixture_workflow_admission';
+          GRANT om_data_workflow_run_admission TO workflow_admission;
+          CREATE ROLE workflow_runtime LOGIN PASSWORD 'local_fixture_workflow_runtime';
+          GRANT om_data_workflow_runtime TO workflow_runtime;
+          CREATE ROLE workflow_authoring_write LOGIN PASSWORD 'local_fixture_workflow_authoring_write';
+          GRANT om_data_workflow_authoring_write TO workflow_authoring_write;
+          CREATE ROLE queue_dispatch LOGIN PASSWORD 'local_fixture_queue_dispatch';
+          GRANT om_data_chat_queue_dispatch TO queue_dispatch;
+          CREATE ROLE queue_revision LOGIN PASSWORD 'local_fixture_queue_revision';
+          GRANT om_data_chat_queue_revision TO queue_revision;
+          CREATE ROLE recovery_jobs LOGIN PASSWORD 'local_fixture_recovery_jobs';
+          GRANT om_data_chat_recovery_jobs TO recovery_jobs;
+          CREATE ROLE inference_lifecycle LOGIN PASSWORD 'local_fixture_inference_lifecycle';
+          GRANT om_data_chat_inference_lifecycle TO inference_lifecycle;
+          CREATE ROLE metadata_recovery LOGIN PASSWORD 'local_fixture_metadata_recovery';
+          GRANT om_data_chat_metadata_recovery TO metadata_recovery;
+          CREATE ROLE recovery_producers LOGIN PASSWORD 'local_fixture_recovery_producers';
+          GRANT om_data_chat_recovery_producers TO recovery_producers;
+          CREATE ROLE recovery_outputs LOGIN PASSWORD 'local_fixture_recovery_outputs';
+          GRANT om_data_chat_recovery_outputs TO recovery_outputs;
+          CREATE ROLE recovery_legacy LOGIN PASSWORD 'local_fixture_recovery_legacy';
+          GRANT om_data_chat_recovery_legacy TO recovery_legacy;
+          CREATE ROLE recovery_output_reads LOGIN PASSWORD 'local_fixture_recovery_output_reads';
+          GRANT om_data_chat_recovery_output_reads TO recovery_output_reads;
+          CREATE ROLE turn_admission LOGIN PASSWORD 'local_fixture_turn_admission';
+          GRANT om_data_chat_turn_admission TO turn_admission;
+          CREATE ROLE embed_version LOGIN PASSWORD 'local_fixture_embed_version';
+          GRANT om_data_embed_version TO embed_version;
+          CREATE ROLE chat_archive LOGIN PASSWORD 'local_fixture_chat_archive';
+          GRANT om_data_chat_archive TO chat_archive;
           INSERT INTO public.openmates_data_audit_identity (actor)
           SELECT id FROM public.directus_users WHERE email = '$DATABASE_ADMIN_EMAIL';
           CREATE ROLE chat_window_reader LOGIN PASSWORD 'local_fixture_window_password';
@@ -744,9 +826,10 @@ jobs:
           echo "::add-mask::$personal_charge_token"
           printf 'OPENMATES_DATA_PERSONAL_CHARGE_READ_TOKEN=%s\n' "$personal_charge_token" >>"$GITHUB_ENV"
           for workload in CHAT_QUEUE_READ CHAT_MESSAGE_VERSION SERVER_ADMIN_PROJECTION PROJECT_TASK_CHAT_DELETION \
-            PERSONAL_REFUND ACCOUNT_SESSION_REFRESH ACCOUNT_SECURITY_METADATA INFERENCE_DISPATCH_RECEIPT \
-                PROVIDER_SPEND_READ PROVIDER_SPEND_WRITE PROJECT_TASK_SYNC_SNAPSHOT SPECIFICATION_WRITE \
-                ACCOUNT_SESSION_LOGIN STORAGE_METERING PERSONAL_CHARGE_WRITE; do
+            PERSONAL_REFUND SUB_CHAT_ORCHESTRATION ACCOUNT_SESSION_REFRESH ACCOUNT_SECURITY_METADATA ACCOUNT_SETTINGS ACCOUNT_BILLING ACCOUNT_SAFETY ACCOUNT_CREDENTIALS ACCOUNT_DELETION INFERENCE_DISPATCH_RECEIPT \
+                PROVIDER_SPEND_READ PROVIDER_SPEND_WRITE PROJECT_CHAT_LINKS PROJECT_TASK_SYNC_SNAPSHOT SPECIFICATION_WRITE \
+                ACCOUNT_SESSION_LOGIN STORAGE_METERING STORAGE_BILLING PERSONAL_CHARGE_WRITE \
+                INFERENCE_OUTBOX_RELEASE ACCOUNT_ACCESS_IDENTITY WORKFLOW_RUN_ADMISSION WORKFLOW_RUNTIME WORKFLOW_AUTHORING_WRITE CHAT_QUEUE_DISPATCH CHAT_QUEUE_REVISION CHAT_RECOVERY_JOBS CHAT_INFERENCE_LIFECYCLE CHAT_METADATA_RECOVERY CHAT_RECOVERY_PRODUCERS CHAT_RECOVERY_OUTPUTS CHAT_RECOVERY_LEGACY CHAT_RECOVERY_OUTPUT_READS CHAT_TURN_ADMISSION EMBED_VERSION CHAT_ARCHIVE ACCOUNT_SIGNUP ANONYMOUS_USAGE; do
             token_env="OPENMATES_DATA_${workload}_TOKEN"
             token_value="$(openssl rand -hex 32)"
             echo "::add-mask::$token_value"
@@ -779,16 +862,41 @@ jobs:
             -e OPENMATES_DATA_CHAT_SYNC_RETENTION_DATABASE_URL \
             -e OPENMATES_DATA_PROJECT_TASK_CHAT_DELETION_DATABASE_URL -e OPENMATES_DATA_PROJECT_TASK_CHAT_DELETION_TOKEN \
             -e OPENMATES_DATA_PERSONAL_REFUND_DATABASE_URL -e OPENMATES_DATA_PERSONAL_REFUND_TOKEN \
+            -e OPENMATES_DATA_SUB_CHAT_ORCHESTRATION_DATABASE_URL -e OPENMATES_DATA_SUB_CHAT_ORCHESTRATION_TOKEN \
             -e OPENMATES_DATA_ACCOUNT_SESSION_REFRESH_DATABASE_URL -e OPENMATES_DATA_ACCOUNT_SESSION_REFRESH_TOKEN \
             -e OPENMATES_DATA_ACCOUNT_SECURITY_METADATA_DATABASE_URL -e OPENMATES_DATA_ACCOUNT_SECURITY_METADATA_TOKEN \
+            -e OPENMATES_DATA_ACCOUNT_SETTINGS_DATABASE_URL -e OPENMATES_DATA_ACCOUNT_SETTINGS_TOKEN \
+            -e OPENMATES_DATA_ACCOUNT_BILLING_DATABASE_URL -e OPENMATES_DATA_ACCOUNT_BILLING_TOKEN \
+            -e OPENMATES_DATA_ACCOUNT_SAFETY_DATABASE_URL -e OPENMATES_DATA_ACCOUNT_SAFETY_TOKEN \
+            -e OPENMATES_DATA_ACCOUNT_CREDENTIALS_DATABASE_URL -e OPENMATES_DATA_ACCOUNT_CREDENTIALS_TOKEN \
+            -e OPENMATES_DATA_ACCOUNT_DELETION_DATABASE_URL -e OPENMATES_DATA_ACCOUNT_DELETION_TOKEN \
             -e OPENMATES_DATA_INFERENCE_DISPATCH_RECEIPT_DATABASE_URL -e OPENMATES_DATA_INFERENCE_DISPATCH_RECEIPT_TOKEN \
             -e OPENMATES_DATA_PROVIDER_SPEND_READ_DATABASE_URL -e OPENMATES_DATA_PROVIDER_SPEND_READ_TOKEN \
             -e OPENMATES_DATA_PROVIDER_SPEND_WRITE_DATABASE_URL -e OPENMATES_DATA_PROVIDER_SPEND_WRITE_TOKEN \
+            -e OPENMATES_DATA_PROJECT_CHAT_LINKS_DATABASE_URL -e OPENMATES_DATA_PROJECT_CHAT_LINKS_TOKEN \
             -e OPENMATES_DATA_PROJECT_TASK_SYNC_SNAPSHOT_DATABASE_URL -e OPENMATES_DATA_PROJECT_TASK_SYNC_SNAPSHOT_TOKEN \
             -e OPENMATES_DATA_SPECIFICATION_WRITE_DATABASE_URL -e OPENMATES_DATA_SPECIFICATION_WRITE_TOKEN \
             -e OPENMATES_DATA_ACCOUNT_SESSION_LOGIN_DATABASE_URL -e OPENMATES_DATA_ACCOUNT_SESSION_LOGIN_TOKEN \
             -e OPENMATES_DATA_STORAGE_METERING_DATABASE_URL -e OPENMATES_DATA_STORAGE_METERING_TOKEN \
+            -e OPENMATES_DATA_STORAGE_BILLING_DATABASE_URL -e OPENMATES_DATA_STORAGE_BILLING_TOKEN \
             -e OPENMATES_DATA_PERSONAL_CHARGE_WRITE_DATABASE_URL -e OPENMATES_DATA_PERSONAL_CHARGE_WRITE_TOKEN \
+            -e OPENMATES_DATA_INFERENCE_OUTBOX_RELEASE_DATABASE_URL -e OPENMATES_DATA_INFERENCE_OUTBOX_RELEASE_TOKEN \
+            -e OPENMATES_DATA_ACCOUNT_ACCESS_IDENTITY_DATABASE_URL -e OPENMATES_DATA_ACCOUNT_ACCESS_IDENTITY_TOKEN \
+            -e OPENMATES_DATA_ACCOUNT_SIGNUP_DATABASE_URL -e OPENMATES_DATA_ACCOUNT_SIGNUP_TOKEN \
+            -e OPENMATES_DATA_ANONYMOUS_USAGE_DATABASE_URL -e OPENMATES_DATA_ANONYMOUS_USAGE_TOKEN \
+            -e OPENMATES_DATA_WORKFLOW_RUN_ADMISSION_DATABASE_URL -e OPENMATES_DATA_WORKFLOW_RUN_ADMISSION_TOKEN \
+            -e OPENMATES_DATA_WORKFLOW_RUNTIME_DATABASE_URL -e OPENMATES_DATA_WORKFLOW_RUNTIME_TOKEN \
+            -e OPENMATES_DATA_WORKFLOW_AUTHORING_WRITE_DATABASE_URL -e OPENMATES_DATA_WORKFLOW_AUTHORING_WRITE_TOKEN \
+            -e OPENMATES_DATA_CHAT_QUEUE_DISPATCH_DATABASE_URL -e OPENMATES_DATA_CHAT_QUEUE_DISPATCH_TOKEN \
+            -e OPENMATES_DATA_CHAT_QUEUE_REVISION_DATABASE_URL -e OPENMATES_DATA_CHAT_QUEUE_REVISION_TOKEN \
+            -e OPENMATES_DATA_CHAT_INFERENCE_LIFECYCLE_DATABASE_URL -e OPENMATES_DATA_CHAT_INFERENCE_LIFECYCLE_TOKEN \
+            -e OPENMATES_DATA_CHAT_RECOVERY_JOBS_DATABASE_URL -e OPENMATES_DATA_CHAT_RECOVERY_JOBS_TOKEN -e OPENMATES_DATA_CHAT_METADATA_RECOVERY_DATABASE_URL -e OPENMATES_DATA_CHAT_METADATA_RECOVERY_TOKEN -e OPENMATES_DATA_CHAT_RECOVERY_PRODUCERS_DATABASE_URL -e OPENMATES_DATA_CHAT_RECOVERY_PRODUCERS_TOKEN \
+            -e OPENMATES_DATA_CHAT_RECOVERY_LEGACY_DATABASE_URL -e OPENMATES_DATA_CHAT_RECOVERY_LEGACY_TOKEN \
+            -e OPENMATES_DATA_CHAT_RECOVERY_OUTPUT_READS_DATABASE_URL -e OPENMATES_DATA_CHAT_RECOVERY_OUTPUT_READS_TOKEN \
+            -e OPENMATES_DATA_CHAT_TURN_ADMISSION_DATABASE_URL -e OPENMATES_DATA_CHAT_TURN_ADMISSION_TOKEN \
+            -e OPENMATES_DATA_CHAT_RECOVERY_OUTPUTS_DATABASE_URL -e OPENMATES_DATA_CHAT_RECOVERY_OUTPUTS_TOKEN \
+            -e OPENMATES_DATA_EMBED_VERSION_DATABASE_URL -e OPENMATES_DATA_EMBED_VERSION_TOKEN \
+            -e OPENMATES_DATA_CHAT_ARCHIVE_DATABASE_URL -e OPENMATES_DATA_CHAT_ARCHIVE_TOKEN \
             -e OPENMATES_DATA_CHAT_MESSAGE_WINDOW_DATABASE_URL -e "OPENMATES_DATA_CHAT_MESSAGE_WINDOW_TOKEN=$window_token" \
             -e OPENMATES_DATA_CHAT_SYNC_FEED_DATABASE_URL -e "OPENMATES_DATA_CHAT_SYNC_FEED_TOKEN=$sync_token" \
             openmates-data-parity:local
@@ -797,6 +905,22 @@ jobs:
             docker logs parity-data
             exit 1
           fi
+      - name: Compare storage warning units and expiry before other fixtures exist
+        if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
+        # The storage reference inventory is global on purpose: one malformed row anywhere refuses
+        # the freeze. Later parity steps leave such rows behind, so these tests run first, on the
+        # fresh schema. The build folder is shared with the full Rust step to compile only once.
+        run: |
+          env_file="$RUNNER_TEMP/rust-parity.env"
+          env | grep -E '^(OM_PARITY_|DATABASE_ADMIN_EMAIL=|DATABASE_ADMIN_PASSWORD=|OPENMATES_DATA_URL=|OPENMATES_DATA_[A-Z_]+_TOKEN=|INTERNAL_API_SHARED_TOKEN=)' >"$env_file"
+          chmod 600 "$env_file"
+          mkdir -p "$RUNNER_TEMP/parity-target"
+          docker run --rm --network host --env-file "$env_file" \
+            -v "$PWD/backend/core/data_layer:/data-layer:ro" -v "$RUNNER_TEMP/parity-target:/tmp/target" \
+            -e CARGO_TARGET_DIR=/tmp/target -w /data-layer \
+            "$(sed -n 's/^FROM \([^ ]*\) AS build$/\1/p' backend/core/data_layer/Dockerfile)" \
+            cargo test --locked --test parity -- --include-ignored --test-threads=1 storage_warning_expiry::
+          rm -f "$env_file"
       - name: Compare the gateway with Directus on the full schema
         run: |
           python3 -m venv "$RUNNER_TEMP/parity-python"
@@ -869,6 +993,9 @@ jobs:
       - name: Compare mixed profile and account security metadata revisions
         if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
         run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/account_security_metadata_parity.py"
+      - name: Compare account settings writes against Directus
+        if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
+        run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/account_settings_parity.py"
       - name: Compare inference dispatch and retry receipts
         if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
         run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/inference_dispatch_receipt_parity.py"
@@ -893,6 +1020,43 @@ jobs:
       - name: Compare Personal charge, encrypted usage and billing reservation settlement
         if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
         run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/personal_charge_writer_parity.py"
+      - name: Compare owner-fenced inference outbox release
+        if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
+        run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/inference_outbox_release_parity.py"
+      - name: Compare signed, revoked and static account identity
+        if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
+        env:
+          OPENMATES_ACCOUNT_ACCESS_IDENTITY_BACKEND: rust
+        run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/account_access_identity_parity.py"
+      - name: Compare account signup rows, audit shape and refusals
+        if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
+        env:
+          OPENMATES_ACCOUNT_SIGNUP_BACKEND: rust
+        run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/account_signup_parity.py"
+      - name: Compare anonymous usage budget, reservations and refusals
+        if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
+        run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/anonymous_usage_parity.py"
+      - name: Compare Workflow run acceptance, recovery and cancellation
+        if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
+        run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/workflow_run_admission_parity.py"
+      - name: Compare Workflow scheduler claims, event triggers and stale-state reconciliation
+        if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
+        run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/workflow_runtime_parity.py"
+      - name: Compare Workflow authoring legacy head, expiry, chat purge and mutation pruning
+        if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
+        run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/workflow_authoring_write_parity.py"
+      - name: Compare Workflow delivery history, website change state and run deletion
+        if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
+        run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/workflow_runtime_delivery_parity.py"
+      - name: Compare Workflow authoring commit, replay, conflicts and undo
+        if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
+        run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/workflow_authoring_commit_parity.py"
+      - name: Compare queue dispatch, rollback and message revision fences
+        if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
+        run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/chat_queue_dispatch_parity.py"
+      - name: Compare chat archive claims, locators, Team transfer and refusals
+        if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
+        run: "$RUNNER_TEMP/parity-python/bin/python backend/core/data_layer/tests/chat_archive_parity.py"
       - name: Verify native chat and Project Task commit hints and retries
         if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
         run: |
@@ -927,6 +1091,20 @@ jobs:
           assert isinstance(pairs, int) and pairs > 0, f"hot-read comparison returned {pairs!r}"
           print(f"chat hot reads: {pairs} response pairs identical")
           PY
+      - name: Compare areas with the Rust parity tests
+        if: ${{ !cancelled() && steps.data_gateway.outcome == 'success' }}
+        # Same toolchain image as the data layer build; tokens reach the container through
+        # an env file in the runner's temp folder, never on the command line.
+        run: |
+          env_file="$RUNNER_TEMP/rust-parity.env"
+          env | grep -E '^(OM_PARITY_|DATABASE_ADMIN_EMAIL=|DATABASE_ADMIN_PASSWORD=|OPENMATES_DATA_URL=|OPENMATES_DATA_[A-Z_]+_TOKEN=|INTERNAL_API_SHARED_TOKEN=)' >"$env_file"
+          chmod 600 "$env_file"
+          docker run --rm --network host --env-file "$env_file" \
+            -v "$PWD/backend/core/data_layer:/data-layer:ro" -v "$RUNNER_TEMP/parity-target:/tmp/target" \
+            -e CARGO_TARGET_DIR=/tmp/target -w /data-layer \
+            "$(sed -n 's/^FROM \([^ ]*\) AS build$/\1/p' backend/core/data_layer/Dockerfile)" \
+            cargo test --locked --test parity -- --include-ignored --test-threads=1 --skip storage_warning_expiry::
+          rm -f "$env_file"
       - name: Show gateway and Directus logs on failure
         if: failure()
         run: |

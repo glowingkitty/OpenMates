@@ -132,6 +132,24 @@ async def gate_e2b_upload_before_skill(
         "preprocessing_resume_ref": getattr(request_data, "preprocessing_resume_ref", None),
         "team_id": getattr(request_data, "team_id", None),
         "team_role": getattr(request_data, "team_role", None),
+        # The continuation is a new Celery task for the same turn: it completes the
+        # authorized recovery turn or inherits the turn's legacy cutover admission
+        # as its root admission. Without these the AI worker refuses it with
+        # "Saved AI task lacks durable admission authority" and the paused code
+        # run never answers.
+        "recovery_inference_task_id": (
+            getattr(request_data, "recovery_task_id", None)
+            or getattr(request_data, "recovery_inference_task_id", None)
+        ),
+        "recovery_preflight_id": getattr(request_data, "recovery_preflight_id", None),
+        "root_legacy_cutover_task_id": (
+            getattr(request_data, "root_legacy_cutover_task_id", None)
+            or getattr(request_data, "legacy_cutover_task_id", None)
+        ),
+        "root_user_message_id": getattr(request_data, "root_user_message_id", None),
+        "recovery_turn_id": getattr(request_data, "recovery_turn_id", None),
+        "recovery_public_key": getattr(request_data, "recovery_public_key", None),
+        "chat_key_version": getattr(request_data, "chat_key_version", None),
     }
     stored = await store_pending_context(
         cache_service=cache_service,

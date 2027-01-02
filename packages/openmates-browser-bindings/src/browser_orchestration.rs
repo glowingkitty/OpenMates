@@ -8,6 +8,7 @@ use openmates_sdk::client::chat_orchestration::{
     Action, OrchestrationEvent, ReadMessage, bound_read_result, build_event, claim_frame,
     creator_from_sender_name, event_line, parse_event, parse_job, plan_job, result_frame,
 };
+use openmates_sdk::client::orchestrator_rank::{ChatCandidate, rank_chats};
 use serde_json::{Value, json};
 use wasm_bindgen::prelude::*;
 
@@ -63,6 +64,17 @@ pub fn orchestration_plan(
     Ok(plan_job(&job, local_creator_chat_id.as_deref())
         .to_value()
         .to_string())
+}
+
+/// The chats that fit a sentence of the orchestrator conversation (`[{chat_id, title, line, state, project_id}]`).
+#[wasm_bindgen(js_name = orchestratorRankChats)]
+pub fn orchestrator_rank_chats(
+    message: String,
+    candidates_json: String,
+) -> Result<String, JsValue> {
+    let candidates: Vec<ChatCandidate> =
+        serde_json::from_str(&candidates_json).map_err(|_| code("protocol"))?;
+    serde_json::to_string(&rank_chats(&message, &candidates)).map_err(|_| code("protocol"))
 }
 
 /// Payload of the `chat_orchestration_job_claim` frame.

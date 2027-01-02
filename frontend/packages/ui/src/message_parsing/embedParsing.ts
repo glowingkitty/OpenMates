@@ -13,7 +13,6 @@ import { svgImageSource } from "../utils/svgImage";
 
 const EMBEDS_MAP_VIEW_LANGUAGE = "embeds_map_view";
 const EMBEDS_RESULTS_VIEW_LANGUAGE = "embeds_results_view";
-const INTERACTIVE_QUESTION_LANGUAGE = "interactive_question";
 const MAP_VIEW_ALLOWED_FIELDS = new Set(["title", "embeds", "sources", "highlight"]);
 
 function normalizeFenceLanguage(language?: string): string {
@@ -237,9 +236,10 @@ function createReadEmbed(
   if (embedType === "code-code") {
     readEmbed.language = normalizedLang || undefined;
     readEmbed.filename = filename || undefined;
-    if (normalizedLang === INTERACTIVE_QUESTION_LANGUAGE) {
-      readEmbed.code = content;
-    }
+    // A fence still in the message text (the server turns only longer code into
+    // stored embeds, e.g. not a one-line run output such as "5050") has no stored
+    // content: the card shows the fence's own text.
+    readEmbed.code = content;
   } else {
     const titleMatch = content.match(EMBED_PATTERNS.TITLE_COMMENT);
     if (titleMatch) {

@@ -15,7 +15,7 @@ This is the path through the self-hosting workshop, in plain words. Preparation 
 - An OpenRouter key with a few dollars of credit (or a key from another supported AI provider).
 - The `openmates` CLI installed.
 - `openmates server install --profile minimal --path ~/openmates` finished: the folder `~/openmates` exists, the Docker images are downloaded (about 7 GB), and the installer printed your first invite code. The code is also in `~/openmates/.env` as `SELF_HOST_FIRST_INVITE_CODE`.
-- One first start, so the database is already set up.
+- The installation started OpenMates once, so the database is already set up, and you stopped it with `openmates server stop --path ~/openmates`.
 
 ## 1. Start the server
 

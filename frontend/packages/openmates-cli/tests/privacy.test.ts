@@ -75,5 +75,20 @@ test("the installation offer remains optional and preserves the composer draft",
   state.privacyOffer = false;
   assert.ok(!renderTuiFrame(state, 100, 38, { ascii: true }).includes("/privacy install"));
   assert.equal(state.input, "An unsent draft");
-  assert.equal(privacyDetectionOptions([{ app_id: "privacy", item_type: "pii_detection_settings", data: { masterEnabled: false }, id: "setting" } as import("../src/client.js").DecryptedMemoryEntry]).enabled, false);
+  const off = privacyDetectionOptions([{ app_id: "privacy", item_type: "pii_detection_settings", data: { masterEnabled: false, categories: { api_keys: false } }, id: "setting" } as import("../src/client.js").DecryptedMemoryEntry]);
+  assert.equal(off.enabled, true, "secrets are detected with protection off");
+  assert.ok(off.detection.disabledCategories?.has("email_addresses") && !off.detection.disabledCategories.has("api_keys"));
+});
+
+// contract-test: direct surface=cli assertions=pii.secrets.always-hidden
+test("a message sent without detection still hides secrets and keeps other values as typed", async () => {
+  const known = { original: "Niamh Example", placeholder: "[OM_PII_00000000000000000000000000008C51AB]", type: "OTHER" };
+  const earlierKey = { original: "opaque-earlier-value", placeholder: "[OM_PII_00000000000000000000000000008C51AC]", type: "GENERIC_SECRET" };
+  const text = `Niamh Example, jane@example.org, sk-abcdefghijklmnopqrstuvwxyz123456, opaque-earlier-value, ${known.placeholder}`;
+  const safe = await prepareCliMessagePrivacy(text, [], [known, earlierKey], { kind: "message" }, undefined, undefined, true);
+  assert.ok(safe.message.startsWith("Niamh Example, jane@example.org, [OM_PII_"), safe.message);
+  assert.ok(safe.message.endsWith(`, ${earlierKey.placeholder}, ${known.placeholder}`), safe.message);
+  assert.ok(!safe.message.includes("sk-abcdefghijklmnopqrstuvwxyz123456"));
+  const restore = new ProjectFilePrivacy({ mappings: safe.mappings, save: async () => {} });
+  assert.equal(restore.restoreText(safe.message), text.replace(known.placeholder, known.original));
 });

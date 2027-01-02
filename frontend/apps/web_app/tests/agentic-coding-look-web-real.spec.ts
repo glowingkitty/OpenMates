@@ -29,15 +29,17 @@ const {
 } = require('./helpers/chat-test-helpers');
 const { getTestAccount } = require('./signup-flow-helpers');
 const { openInProjectControl } = require('./helpers/open-in-project');
+const { realInferenceModel } = require('./helpers/real-inference-model');
 
 const BASE_URL = process.env.PLAYWRIGHT_TEST_BASE_URL || 'https://app.dev.openmates.org';
 const API_BASE_URL = BASE_URL.replace('://app.', '://api.');
 const LOCATION = process.env.OPENMATES_PROOF_LOOK_LOCATION === 'cloud' ? 'cloud' : 'machine';
 const PROJECT_NAME = process.env.OPENMATES_PROOF_LOOK_PROJECT
 	|| (LOCATION === 'cloud' ? 'Workout log' : 'Habit tracker');
-/** Anthropic direct first (owner, 3 Dec and TASK-8904); override for Gemini 3.8 Flash or Mercury 3. */
-const MODEL_QUERY = process.env.OPENMATES_PROOF_LOOK_MODEL_QUERY || 'claude-haiku-5-5';
-const MODEL_NAME = process.env.OPENMATES_PROOF_LOOK_MODEL_NAME || 'Claude Haiku 5.5';
+/** Agentic proof: the complex test tier (owner, 21 Dec; backend/shared/testing/real_inference_models.json). */
+const MODEL = realInferenceModel('complex');
+const MODEL_QUERY = MODEL.query;
+const MODEL_NAME = MODEL.displayName;
 /** More than this many files in one reply collapse into the folder card. */
 const TURN_TIMEOUT = 900_000;
 const SIZE = { width: 1920, height: 1080 };

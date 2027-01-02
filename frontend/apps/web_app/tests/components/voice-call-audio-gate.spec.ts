@@ -17,6 +17,8 @@ async function observeNativeWorkers(page: Page) {
     window.Worker = new Proxy(NativeWorker, {
       construct(Target, args) {
         const worker: Worker = Reflect.construct(Target, args);
+        // Count only the speech detector; other preview workers have their own lifecycles.
+        if (!String(args[0]).includes('voiceCallDetector')) return worker;
         observed.created++;
         let terminated = false;
         const terminate = worker.terminate.bind(worker);
@@ -31,7 +33,23 @@ async function observeNativeWorkers(page: Page) {
   });
 }
 
+// Gate console lines (category and reason codes only, never audio) explain a
+// detector failure in the CI report instead of leaving only a counter mismatch.
+const gateLogs = new WeakMap<Page, string[]>();
+function captureGateLogs(page: Page) {
+  const lines: string[] = [];
+  gateLogs.set(page, lines);
+  page.on('console', (message) => { if (message.text().includes('[VoiceCall]')) lines.push(message.text()); });
+  page.on('pageerror', (error) => lines.push(`pageerror ${error.name}: ${error.message}`));
+}
+const logsOf = (page: Page) => (gateLogs.get(page) ?? []).join('\n');
+
+test.afterEach(async ({ page }, testInfo) => {
+  await testInfo.attach('gate-console', { body: logsOf(page) || '(none)', contentType: 'text/plain' });
+});
+
 async function startAndFlushStartup(page: Page) {
+  captureGateLogs(page);
   await page.goto(preview);
   await waitForComponentPreview(page);
   await expect(page.getByTestId('audio-gate-preview')).toBeVisible();
@@ -88,7 +106,7 @@ test.describe('Actual self-hosted voice activity gate', () => {
       const coldUploads = await value(page, 'uploaded');
       await expect.poll(() => value(page, 'uploaded')).toBeGreaterThan(coldUploads + 12);
       await expect(page.getByTestId('gate-status')).toHaveText('Listening');
-      expect(await value(page, 'ends')).toBe(0);
+      expect(await value(page, 'ends'), logsOf(page)).toBe(0);
       expect((await workerEvidence(page)).ready).toBe(0);
       releaseModel();
       await expect.poll(async () => (await workerEvidence(page)).ready, { timeout: 30_000 }).toBe(1);
@@ -123,14 +141,17 @@ test.describe('Actual self-hosted voice activity gate', () => {
       await page.getByRole('button', { name: 'Mute microphone', exact: true }).click();
       expect(await value(page, 'ends')).toBe(3);
       expect(assetOrigins).toEqual(new Set([new URL(page.url()).origin]));
-      expect((await workerEvidence(page)).results).toBeGreaterThan(100);
+      // Real model inference ran on the played speech (each result is 32 ms of audio).
+      // A stalled backlog is dropped by design (resync), so this is not every frame.
+      expect((await workerEvidence(page)).results).toBeGreaterThan(50);
+      expect(logsOf(page)).not.toContain('Local speech detection unavailable');
       await assertNativeCleanup(page);
     } finally { releaseModel(); }
   });
 
-  // contract-test: direct surface=gui.web assertions=video-call.audio.background-detection,video-call.audio.single-owner,video-call.lifecycle.recovery-and-billing
-  test('keeps continuous upload after an actual model fetch failure', async ({ page, context }) => {
-    test.setTimeout(45_000);
+  // contract-test: direct surface=gui.web assertions=video-call.audio.background-detection,video-call.audio.automatic-idle,video-call.audio.single-owner,video-call.lifecycle.recovery-and-billing
+  test('ends the turn on quiet and resumes on speech after an actual model fetch failure', async ({ page, context }) => {
+    test.setTimeout(60_000);
     await observeNativeWorkers(page);
     let failedModel = false;
     await context.route('**/*silero_vad_v5*', async (route) => {
@@ -142,14 +163,19 @@ test.describe('Actual self-hosted voice activity gate', () => {
     await startAndFlushStartup(page);
     await fallback;
     expect(failedModel).toBe(true);
-    const captureStart = await value(page, 'captured-samples');
-    const uploadsStart = await value(page, 'uploaded');
-    // Advance through more than the real silence threshold by observing native
-    // capture samples, rather than sleeping or fabricating detector outcomes.
-    await expect.poll(() => value(page, 'captured-samples'), { timeout: 15_000 }).toBeGreaterThan(captureStart + 16_000 * 6);
-    expect(await value(page, 'uploaded')).toBeGreaterThan(uploadsStart + 100);
-    expect(await value(page, 'ends')).toBe(0);
-    await expect(page.getByTestId('gate-status')).toHaveText('Listening');
+    // Without the speech model the energy fallback still ends the turn on real quiet
+    // (the iPad report: no endpoint, so no reply), and real speech resumes it.
+    await expect.poll(() => value(page, 'ends'), { timeout: 10_000 }).toBe(1);
+    await expect(page.getByTestId('gate-status')).toHaveText('Speak to resume call.');
+    const idleUploaded = await value(page, 'uploaded');
+    const idleCaptured = await value(page, 'captured');
+    await expect.poll(() => value(page, 'captured')).toBeGreaterThan(idleCaptured + 12);
+    expect(await value(page, 'uploaded')).toBe(idleUploaded);
+    await page.getByRole('button', { name: 'Play speech', exact: true }).click();
+    await expect.poll(() => value(page, 'resumes')).toBe(1);
+    await expect.poll(() => value(page, 'uploaded')).toBeGreaterThan(idleUploaded + 10);
+    await expect(page.getByTestId('gate-playing')).toHaveText('false', { timeout: 15_000 });
+    await expect.poll(() => value(page, 'ends'), { timeout: 10_000 }).toBe(2);
     expect((await workerEvidence(page)).ready).toBe(0);
     await assertNativeCleanup(page);
   });

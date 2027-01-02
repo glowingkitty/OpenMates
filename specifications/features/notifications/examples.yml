@@ -1,5 +1,5 @@
 schema_version: 1
-specification: feature.notifications@3
+specification: feature.notifications@4
 
 settings_ack:
   - id: email-enable-awaits-ack
@@ -36,7 +36,7 @@ reminder_email_readability:
     assertion_ids: [notifications.reminder-email.readable-without-images]
     given: Alice reads her event reminder in a narrow mobile inbox that blocks images and external styles.
     when: She opens the email, including any optional preview image that cannot load.
-    then: The email uses the established newsletter layout, shared header and footer, and notification bell. Its rendered embed card has the event title as alt text and shares the Open event button's destination. The title, description, date, timezone, venue, note, and action remain readable email text without horizontal scrolling or dependence on the image.
+    then: The email uses the shared email look with its header, orange main button and small legal footer. Its rendered embed card has the event title as alt text and shares the Open event button's destination. The title, description, date, timezone, venue, note, and action remain readable email text without horizontal scrolling or dependence on the image.
   - id: chat-reminder-in-plain-text-inbox
     assertion_ids: [notifications.reminder-email.readable-without-images]
     given: Bob's inbox displays only the plain-text alternative of his chat reminder.
@@ -149,7 +149,7 @@ workflow_daily_identity:
     assertion_ids: [notifications.workflow-digest.readable-identity]
     given: Alice enabled Workflow email without choosing to hide content and her hourly Berlin weather Workflow ran twenty-four times.
     when: She opens the daily summary on her phone with images blocked or in a plain-text inbox.
-    then: She can identify Berlin weather, its run count and outcomes, reporting period and exact actions. The HTML uses the existing email shell, bell, rounded Workflow card and orange actions; private prompts, node inputs and output excerpts are absent unless she explicitly enabled them.
+    then: She can identify Berlin weather, its run count and outcomes, reporting period and exact actions. The HTML uses the shared email look with a weather picture, one row per Workflow and one orange main button; private prompts, node inputs and output excerpts are absent unless she explicitly enabled them.
   - id: explicit-hidden-content-and-last-minute-opt-out
     assertion_ids: [notifications.workflow-digest.readable-identity]
     given: Bob explicitly hid email content, or disables Workflow email or withdraws his verified address while a digest is being prepared.
@@ -290,3 +290,24 @@ notification_body_labels:
     when: Its notification is shown.
     then: The table is "[Sheet]", the two images are one "[Image]", and the sentences around them stay readable.
 
+quiet_hours:
+  - id: night-across-midnight
+    assertion_ids: [notifications.quiet-hours.push-held]
+    given: Alice in Berlin saved quiet hours from 22:30 to 07:30 for every day.
+    when: Answers finish at 23:00 and at 07:29, and another one at 07:30 her time.
+    then: Only the last one reaches her phone as a push; the first two are in their chats and no push for them follows in the morning.
+  - id: day-the-night-starts-on
+    assertion_ids: [notifications.quiet-hours.push-held]
+    given: Alice's quiet hours from 22:30 to 07:30 apply to Friday only.
+    when: One answer finishes on Saturday at 02:00 and one on Friday at 02:00.
+    then: The Saturday one is held back, because that night began on Friday; the Friday one is pushed.
+  - id: reminder-still-comes
+    assertion_ids: [notifications.quiet-hours.push-held]
+    given: Alice allows reminders with a time during her quiet hours.
+    when: A reminder set for 23:00 fires and an ordinary answer finishes a minute later.
+    then: The reminder's answer is pushed and the ordinary answer is not.
+  - id: nothing-saved
+    assertion_ids: [notifications.quiet-hours.push-held]
+    given: Bob never saved quiet hours.
+    when: An answer finishes at 03:00.
+    then: The push is sent exactly as before.

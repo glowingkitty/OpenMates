@@ -45,7 +45,10 @@ for (const { width, height } of [{ width: 390, height: 844 }, { width: 1440, hei
     await expect(newsletter).toHaveClass(/reveal-ready/);
     await expect(newsletter).not.toHaveClass(/revealed/);
     await expect(newsletter).toHaveCSS('opacity', '0');
-    for (const id of ['landing-events', 'landing-news', 'landing-blog']) {
+    // No upcoming events in the default fixture: the events row is left out entirely.
+    await expect(page.getByTestId('landing-events')).toHaveCount(0);
+    await expect(root.getByText(/no upcoming events/i)).toHaveCount(0);
+    for (const id of ['landing-news', 'landing-blog']) {
       const row = page.getByTestId(id);
       await expect(row).toHaveClass(/reveal-ready/);
       await expect(row).not.toHaveClass(/revealed/);
@@ -230,7 +233,7 @@ for (const { width, height } of [{ width: 390, height: 844 }, { width: 1440, hei
     await expect(newsletter).toHaveClass(/revealed/);
     await expect(newsletter).toHaveCSS('opacity', '1');
     await expect(newsletter).toHaveCSS('transform', 'none');
-    for (const id of ['landing-events', 'landing-news', 'landing-blog']) {
+    for (const id of ['landing-news', 'landing-blog']) {
       const row = page.getByTestId(id);
       await row.scrollIntoViewIfNeeded();
       await expect(row).toHaveClass(/revealed/);

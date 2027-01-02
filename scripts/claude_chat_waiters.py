@@ -108,6 +108,8 @@ USAGE_RESET_MARGIN_SECONDS = 300.0
 CI_WAITING_STATES = ("queued", "dispatching", "submitted", "running", "attention")
 CI_FINAL_STATES = ("success", "failure", "cancelled")
 WAKE_PREFIX = "[chat lifecycle] "
+# How long a finished wait keeps its chat process running so the wake can be typed in.
+READY_HOLD_SECONDS = 30 * 60
 UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 
@@ -133,8 +135,15 @@ class Waiter:
         return self.stalled(now) and self.kind != "handoff"
 
     def blocks_stop(self, now: float) -> bool:
-        """Keeps the chat running: not timed out, or over and about to be woken (a timer only when due)."""
-        return self.ready or (self.kind != "timer" and not self.stalled(now))
+        """Keeps the chat running: not timed out, or over and about to be woken (a timer only when due).
+
+        A finished wait holds the process only for READY_HOLD_SECONDS: a wake the policy holds back
+        (wait ended long after the chat went quiet, or the chat asks the owner) is never delivered on
+        its own. On 2026-12-23, 13 chats (2.8 GB) waited on results ready since 18-21 Dec and kept the
+        chat slice at its 12 GiB memory limit. The waiter stays; its wake reopens the stopped chat."""
+        if self.ready:
+            return now - (self.ready_at or self.since) < READY_HOLD_SECONDS
+        return self.kind != "timer" and not self.stalled(now)
 
     def label(self, now: float) -> str:
         state = ("ready" if self.ready else f"timed out {_clock(self.timeout_at)} UTC, nobody fired it"
@@ -249,14 +258,17 @@ def ci_waiters(root: Path, sessions: dict[str, list[str]], now: float) -> list[W
     marks = ",".join("?" * len(CI_WAITING_STATES))
     try:
         with sqlite3.connect(f"file:{path}?mode=ro", uri=True, timeout=5) as conn:
-            rows = conn.execute(f"SELECT id, owner, mode, state, created FROM jobs WHERE state IN ({marks})",
+            rows = conn.execute(f"SELECT id, owner, mode, state, created, updated FROM jobs WHERE state IN ({marks})",
                                 CI_WAITING_STATES).fetchall()
     except sqlite3.Error as error:
         raise RuntimeError(f"CI queue unreadable: {error}") from error
+    # The time limit counts from the job's last sign of life (its state or output changed), not from its
+    # start: a long run that still moves renews itself without waking the chat, a job that gives no sign
+    # of life for the limit is reported (TASK-3364).
     return [Waiter(chat_id=owners[str(owner)], kind="ci", key=f"ci:{job_id}",
                    detail=f"CI {mode} job {str(job_id)[:8]} ({state})", since=float(created or now),
-                   timeout_at=float(created or now) + TIMEOUT_MINUTES["ci"] * 60)
-            for job_id, owner, mode, state, created in rows if str(owner) in owners]
+                   timeout_at=max(float(created or now), float(updated or 0)) + TIMEOUT_MINUTES["ci"] * 60)
+            for job_id, owner, mode, state, created, updated in rows if str(owner) in owners]
 
 
 def ci_final_states(root: Path, job_ids: list[str]) -> dict[str, tuple[str, float]]:
@@ -636,6 +648,15 @@ def deliver(waiters: dict[str, list[Waiter]], live: dict, registry: dict[str, di
                         hold=hold)
 
 
+def tell_owner_held(chat_id: str, title: str, why: str) -> bool:
+    """One Discord line that a finished wait is not woken on purpose (wake policy); False without a webhook."""
+    import chat_usage_watch
+
+    return chat_usage_watch.send(f"Chat “{title or chat_id[:8]}” ({chat_id[:8]}): its wait is over but it is not "
+                                 f"woken: {why}. Send it a message to continue, or close its Task.",
+                                 chats=[chat_id])
+
+
 def _deliver(waiters: dict[str, list[Waiter]], live: dict, registry: dict[str, dict], state: Path, now: float, *,
              type_into, resume, room: int, log, asks, priority, resume_archived,
              live_resume, hold) -> tuple[set[str], list[dict]]:
@@ -684,6 +705,11 @@ def _deliver(waiters: dict[str, list[Waiter]], live: dict, registry: dict[str, d
                              (registry.get(chat_id) or {}).get("title", ""),
                              "reason": "wait is over but " + chat_wake_policy.listed(why), "held": True,
                              "waits_on": [w.label(now) for w in ready]})
+            held_key = f"held {mark}"
+            if held_key not in marks:  # TASK-3364: a held chat must not sleep unnoticed; one short message
+                marks[held_key] = _utc(now)
+                tell_owner_held(chat_id, (chat.title or chat.name) if chat is not None else
+                                (registry.get(chat_id) or {}).get("title", ""), why)
             continue
         text = wake_text(ready)
         if chat is not None:

@@ -97,7 +97,8 @@ async fn list(
         .push_bind(i64::from(selection.limit));
     let _permit = state
         .permits
-        .acquire_bounded().await
+        .acquire_bounded()
+        .await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     let rows = tokio::time::timeout(
         REQUEST_TIMEOUT,

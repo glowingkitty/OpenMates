@@ -206,7 +206,7 @@ assertions:
     depends_on: [models.WebSearchResultGroup, models.WebSearchResponse.error, examples.successful_outputs]
   - id: web-search.provider-error.visible
     type: failure
-    must: Provider failures produce a safe visible error and are never represented as a successful zero-hit search.
+    must: Provider failures produce a safe visible error and are never represented as a successful zero-hit search. A used-up provider quota is named as such without inviting another try, reaches the answer model, and withdraws the web, news, image and video searches for the rest of that answer.
     depends_on: [models.WebSearchResponse.error, examples.error_outputs]
   - id: web-search.provider-error.not-configured
     type: failure
@@ -215,6 +215,10 @@ assertions:
   - id: web-search.secrets.never-exposed
     type: privacy
     must: Provider credentials, internal headers, raw diagnostics, and private logs never reach responses, embeds, clients, or committed examples.
+    depends_on: [models.WebSearchResponse.error, examples.error_outputs]
+  - id: web-search.provider-spend.bounded
+    type: security
+    must: Only production may use a paid Brave key, and only after the default key reports exhausted monthly quota; every other environment (dev, CI, E2B, self-host) ignores configured paid keys. Each real Brave attempt is counted per environment, UTC day, key label and status without query text or key material; mocked requests are not counted. Operators are alerted once per day at the alert threshold and at the daily limit. Outside production the daily limit is a hard cap that refuses requests before they reach Brave with a visible error; production is never capped.
     depends_on: [models.WebSearchResponse.error, examples.error_outputs]
   - id: web-search.surface-parity
     type: parity

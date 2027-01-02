@@ -65,8 +65,8 @@ async def get_count(directus_service: DirectusService, collection: str, filter_d
         if filter_dict:
             params['filter'] = json.dumps(filter_dict)
             
-        admin_token = await directus_service.ensure_auth_token(admin_required=admin_required)
-        headers = {"Authorization": f"Bearer {admin_token}"}
+        from backend.core.api.app.services.directus import items_gateway_routing
+        headers = await items_gateway_routing.legacy_read_headers(directus_service, url, admin_required=admin_required)
         
         resp = await directus_service._make_api_request("GET", url, params=params, headers=headers)
         if resp.status_code == 200:

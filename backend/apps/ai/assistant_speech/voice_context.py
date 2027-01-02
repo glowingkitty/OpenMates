@@ -1,6 +1,7 @@
 """Project playback delivery context without changing canonical rich history."""
 from __future__ import annotations
 
+import asyncio
 import json
 from collections.abc import Mapping, Sequence
 from functools import lru_cache
@@ -52,6 +53,62 @@ def build_voice_heard_context(boundary: VoiceHeardBoundary | None, history: Sequ
         "do not restart the answer or repeat completed clauses.\n"
         + json.dumps(context, ensure_ascii=False)
     )
+
+
+async def call_engine_setup(
+    *, chat_id: str, category: str | None, language: str, preferences: dict[str, Any], cache: Any, secrets: Any, config: Any,
+    typed_model: str | None = None,
+) -> dict[str, Any]:
+    """Collect the existing instructions and permitted models for the voice engine, which puts them in order.
+
+    With ``typed_model`` the engine answers one typed question with exactly this model and nothing is spoken.
+    """
+    from backend.apps.ai.assistant_speech.voice_waiting import WAITING_PHRASES
+    from backend.apps.ai.processing import main_processor as main
+    from backend.apps.ai.processing.model_routing import automatic_model_allowed_servers
+    from backend.apps.ai.utils.instruction_loader import load_base_instructions
+    from backend.apps.ai.utils.mate_utils import load_mates_config, select_mate_system_prompt
+    from backend.shared.providers.wikipedia.wikipedia_api import normalize_wikipedia_language
+    from backend.shared.python_utils.fast_voice_settings import call_model_candidates
+    from backend.shared.python_utils.server_policy import effective_default_server_id
+
+    vaults = ({"openai": "openai", "anthropic": "anthropic"} if typed_model is None else
+              {"openai": "openai", "anthropic": "anthropic", "google_ai_studio": "google_ai_studio",
+               "inception": "inception_labs"})
+    keys = {server: await secrets.get_secret(f"kv/data/providers/{vault}", "api_key")
+            for server, vault in vaults.items()}
+    # An operator's own OpenAI address, such as the one for the EU, also holds for calls.
+    bases = {"openai": await secrets.get_secret("kv/data/providers/openai", "base_url")}
+    models = []
+    wanted = [typed_model] if typed_model else call_model_candidates(preferences.get("default_ai_model_voice_call"))
+    for model_id in wanted:
+        provider, name = model_id.split("/", 1)
+        settings = config.get_provider_config(provider) or {}
+        model = next((entry for entry in settings.get("models", []) if entry.get("id") == name), {})
+        # Only the server the ordinary path would use first, within the account's limits.
+        server = effective_default_server_id(model, preferences.get("server_region_preference", "eu"))
+        if server is not None and server in automatic_model_allowed_servers(model_id, preferences, settings):
+            models.append({
+                "id": model_id, "name": model.get("name") or name, "server": server, "key": keys.get(server),
+                "base": bases.get(server),
+                "server_model": next(entry["model_id"] for entry in model["servers"] if entry["id"] == server),
+            })
+    base, apps = await asyncio.to_thread(load_base_instructions), await cache.get_discovered_apps_metadata() or {}
+    mates = {mate.category: select_mate_system_prompt(mate, voice_mode=typed_model is None, learning_mode=False)
+             for mate in load_mates_config()}
+    return {
+        "chat": chat_id, "typed": typed_model is not None, "category": category if category in mates else "general_knowledge",
+        "language": language[:2].lower(), "models": models, "prompt": {
+            "base": base, "mates": mates, "voice": build_voice_main_instruction(base, voice_mode=typed_model is None),
+            "delivery": main.FAST_VOICE_DELIVERY_INSTRUCTION if typed_model is None else "",
+            "questions": main.INTERACTIVE_QUESTIONS_INSTRUCTION,
+            "no_suggestions": main.FOLLOW_UP_SUGGESTIONS_DISABLED_INSTRUCTION,
+            "suggestion_reminder": main.COMPOSER_FOLLOWUP_OUTPUT_REMINDER, "apps": sorted(apps),
+            "apps_enabled": preferences.get("apps_enabled") is not False,
+            "suggestions": preferences.get("follow_up_suggestions_enabled") is not False,
+            "wikipedia": normalize_wikipedia_language(preferences.get("language")), "starts": WAITING_PHRASES,
+        },
+    }
 
 
 VOICE_MAIN_INSTRUCTION_KEY = "base_voice_conversation_instruction"

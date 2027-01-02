@@ -322,6 +322,7 @@ async def test_optional_corrupt_envelopes_fall_back_to_private_mail(fixture, mon
     ({'awaiting_sub_chats_completion': True}, False),
     ({'interrupted_by_revocation': True}, False),
     ({'is_anonymous': True}, False),
+    ({'is_incognito': True}, False),
 ])
 # contract-test: supporting surface=rest_api assertions=notifications.delivery.email-enabled
 def test_production_completion_gate_excludes_intermediate_and_workflow_events(override, eligible):
@@ -333,6 +334,29 @@ def test_production_completion_gate_excludes_intermediate_and_workflow_events(ov
     namespace = {}
     exec(compile(ast.Module(body=[node], type_ignores=[]), str(source), 'exec'), namespace)
     assert namespace['email_eligible_completion']({'is_final_chunk': True, 'full_content_so_far': 'visible answer', **override}) is eligible
+
+
+# contract-test: supporting surface=rest_api assertions=incognito-chats.answer.no-notice
+@pytest.mark.parametrize('override,allowed', [
+    ({}, True),
+    ({'is_final_chunk': False}, False),
+    ({'external_request': True}, False),
+    ({'interrupted_by_revocation': True}, False),
+    ({'is_incognito': True}, False),
+])
+def test_an_incognito_answer_is_neither_kept_for_delivery_nor_pushed(override, allowed):
+    import ast
+    from pathlib import Path
+    source = Path(__file__).resolve().parents[1] / 'core/api/app/routes/websockets.py'
+    tree = ast.parse(source.read_text())
+    node = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == 'may_notify_when_unseen')
+    namespace = {}
+    exec(compile(ast.Module(body=[node], type_ignores=[]), str(source), 'exec'), namespace)
+    assert namespace['may_notify_when_unseen']({'is_final_chunk': True, **override}) is allowed
+    calls = [n for n in ast.walk(tree) if isinstance(n, ast.If)
+             and '_check_user_offline_and_send_email' in ast.unparse(n.body)
+             and ast.unparse(n.test) == 'may_notify_when_unseen(redis_payload)']
+    assert len(calls) == 1
 
 
 def _opt_in(fixture):

@@ -1,0 +1,20 @@
+import sys,json
+from playwright.sync_api import sync_playwright as P
+import os;d=os.path.dirname(os.path.abspath(__file__))+'/../'
+os.makedirs(d+'gal/o',exist_ok=True);dk=len(sys.argv)>1 and sys.argv[1]=='d'
+only=[int(x) for x in sys.argv[2:]] 
+with P() as p:
+ b=p.chromium.launch();c=b.new_context(viewport={'width':1304,'height':920},device_scale_factor=2);g=c.new_page();er=[];g.on('pageerror',lambda e:er.append(str(e)));g.goto('file://'+d+'full.html');g.wait_for_timeout(400)
+ g.evaluate("document.querySelector('#stage').style.background='transparent';document.body.style.background='transparent'")
+ n=g.evaluate('PT.VV.length');M=[]
+ for i in range(n):
+  if only and i not in only: continue
+  g.evaluate("([i,k])=>{const S=PT.S;S.imm=0;S.dev='phone';S.dark=k;S.ov='trip';S.mode='chat';S.sk=1;PT.VF(PT.VV[i]);PT.draw()}",[i,1 if dk else 0]);g.wait_for_timeout(110)
+  o=g.evaluate("(()=>{const s=document.querySelector('.skfv .sc'),r=[];if(s.scrollWidth>s.clientWidth+1)r.push('WIDE');const H=s.scrollHeight-s.clientHeight;if(H>4)r.push('scroll '+H);s.querySelectorAll('.fcs b,.fcs small').forEach(e=>{if(e.scrollWidth>e.clientWidth+1)r.push('cut '+e.textContent)});return r.join(', ')})()")
+  g.locator('#dv').screenshot(path=d+f"gal/o/{'d' if dk else 'l'}{i:02}.png",omit_background=True)
+  if not dk:
+   g.evaluate("i=>{PT.S.sf='';PT.draw();const s=document.querySelector('.skst');s.innerHTML=PT.VS(PT.VV[i])}",i);g.wait_for_timeout(40)
+   q=g.evaluate("(()=>{const r=[];document.querySelectorAll('.stq .bx b,.stq .bx small,.stq p').forEach(e=>{if(e.scrollWidth>e.clientWidth+1)r.push('short '+e.textContent)});if(document.querySelector('.stq p').offsetHeight>34)r.push('2 lines');return r.join(', ')})()")
+   g.locator('.stq').screenshot(path=d+f'gal/o/s{i:02}.png');o=', '.join(x for x in (o,q) if x)
+  if o: print(i,g.evaluate('i=>PT.VV[i].n',i),'|',o)
+ print(n,er[:3])

@@ -75,6 +75,12 @@ main() {
     && mv -f "$install_dir/openmates.new" "$install_dir/openmates" || die "cannot write to $install_dir"
   printf 'Installed %s/openmates\n' "$install_dir"
 
+  # True when typing "openmates" in the current terminal starts this program.
+  ready() {
+    found=$(command -v openmates 2>/dev/null) || return 1
+    [ "$found" -ef "$install_dir/openmates" ]
+  }
+
   case ":$PATH:" in
     *":$install_dir:"*) ;;
     *)
@@ -91,7 +97,7 @@ main() {
         if ! grep -qsF "$line" "$profile"; then
           printf '\n# Added by the OpenMates installer\n%s\n' "$line" >> "$profile"
         fi
-        printf '%s is not on your PATH; added it to %s. Restart your shell or run:\n  %s\n' "$install_dir" "$profile" "$line"
+        printf '%s is not on your PATH; added it to %s for new terminals.\n' "$install_dir" "$profile"
       else
         printf '%s is not on your PATH. Add this line to your shell profile:\n  %s\n' "$install_dir" "$line"
       fi
@@ -99,6 +105,33 @@ main() {
   esac
 
   "$install_dir/openmates" --version
+
+  # A piped script cannot change the PATH of the shell that started it. A link in
+  # a directory that is already on the PATH makes the next command work there.
+  if [ -z "${OPENMATES_NO_MODIFY_PATH:-}" ] && [ -z "${OPENMATES_INSTALL_DIR:-}" ] && ! ready; then
+    link=
+    for dir in "$HOME/bin" /opt/homebrew/bin /usr/local/bin; do
+      case ":$PATH:" in *":$dir:"*) ;; *) continue ;; esac
+      # Never replace a program that is already there.
+      if [ -e "$dir/openmates" ] || [ -L "$dir/openmates" ]; then continue; fi
+      if [ -d "$dir" ] && [ -w "$dir" ]; then
+        if ln -s "$install_dir/openmates" "$dir/openmates" 2>/dev/null; then break; fi
+      elif [ "$dir" = /usr/local/bin ] && command -v sudo >/dev/null 2>&1; then
+        link=$dir/openmates
+      fi
+    done
+    if [ -n "$link" ] && ! ready && (: </dev/tty) 2>/dev/null; then
+      printf '\nMake "openmates" work in this terminal right away? This adds the link %s (uses sudo) [Y/n] ' "$link" >/dev/tty
+      read -r answer </dev/tty || answer=n
+      case "$answer" in
+        # A new Mac lists /usr/local/bin on its PATH before the folder exists.
+        ''|[Yy]*) { sudo mkdir -p "${link%/*}" && sudo ln -s "$install_dir/openmates" "$link"; } </dev/tty || printf 'The link was not created.\n' ;;
+      esac
+    fi
+  fi
+
+  if ready; then run=openmates; else run="$install_dir/openmates"; fi
+  printf '\nUse OpenMates in the terminal:\n  %s login\nInstall your own server:\n  %s server install\n' "$run" "$run"
 }
 
 main "$@"

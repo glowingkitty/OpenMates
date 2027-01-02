@@ -25,7 +25,7 @@ function useRealInferenceDefaultModel(test: TestType<{ page: Page }, object>): v
 	let saved: Promise<void> | null = null;
 
 	test.beforeEach(({ page }) => {
-		const model = realInferenceModel().cliId;
+		const model = realInferenceModel('simple').cliId;
 		const apiUrl = process.env.PLAYWRIGHT_TEST_API_URL || 'http://localhost:8000';
 		const appUrl = process.env.PLAYWRIGHT_TEST_BASE_URL || 'http://localhost:5173';
 		// The journey signs in through its own UI; the endpoint answers 401 until then.

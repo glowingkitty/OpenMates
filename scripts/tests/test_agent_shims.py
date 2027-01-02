@@ -27,6 +27,8 @@ def checkout(tmp_path, monkeypatch):
     monkeypatch.setenv("PATH", f"{agent_shims.SHIM_DIR}:{tool_dir}")
     monkeypatch.delenv("OPENMATES_E2B_RUN", raising=False)
     monkeypatch.setattr(heavy_local_guard, "restricted_dev_host", lambda: True)
+    monkeypatch.delenv("OPENMATES_LIGHT_CAPPED", raising=False)
+    monkeypatch.delenv("OPENMATES_HEAVY_SLOT_LOCAL", raising=False)
     return tmp_path
 
 
@@ -35,7 +37,26 @@ def checkout(tmp_path, monkeypatch):
 def test_light_commands_run_the_real_tool(checkout, name, args):
     action, argv = agent_shims.decide(name, args, checkout)
     assert action == "exec"
-    assert argv == [str(checkout / "bin" / name), *args]
+    assert argv[-1 - len(args):] == [str(checkout / "bin" / name), *args]
+    assert "OPENMATES_LIGHT_CAPPED=1" in argv and ("CPUQuota=100%" in argv or "/usr/bin/taskset" in argv)
+
+
+# contract-test: tooling
+def test_light_checks_are_capped_to_one_core_once(checkout, monkeypatch):
+    """Lint and type checks run on the host in a one-core, lowest-priority scope; nested calls are not wrapped again."""
+    monkeypatch.setenv("XDG_RUNTIME_DIR", str(checkout))
+    (checkout / "bus").write_text("")
+    monkeypatch.setattr(agent_shims.os.path, "exists", lambda p: True)
+    argv = agent_shims.capped(["/bin/eslint", "src"])
+    assert argv[:3] == ["/usr/bin/systemd-run", "--user", "--scope"]
+    assert "CPUQuota=100%" in argv and argv[-2:] == ["/bin/eslint", "src"]
+    assert argv[argv.index("/usr/bin/nice") + 1:argv.index("/usr/bin/nice") + 3] == ["-n", "15"]
+    monkeypatch.setenv("OPENMATES_LIGHT_CAPPED", "1")
+    assert agent_shims.capped(["/bin/eslint", "src"]) == ["/bin/eslint", "src"]
+    monkeypatch.delenv("OPENMATES_LIGHT_CAPPED")
+    monkeypatch.setattr(agent_shims.os.path, "exists", lambda p: False)
+    fallback = agent_shims.capped(["/bin/eslint"])
+    assert fallback[:3] == ["/usr/bin/taskset", "-c", fallback[2]] and fallback[-1] == "/bin/eslint"
 
 
 @pytest.mark.parametrize("name,args", [("npm", ["test"]), ("make", ["test"]), ("cargo", ["test", "-p", "x"]),
@@ -83,3 +104,11 @@ def test_rc_block_is_added_once_and_replaced_in_place(tmp_path):
     assert text.startswith("export A=1\n")
     assert 'OPENMATES_CHAT_ID:-}${CLAUDECODE:-}' in text
     assert text.rstrip().endswith(agent_shims.BLOCK_END)
+
+
+# contract-test: tooling
+def test_tools_of_an_admitted_heavy_slot_run_as_they_are(checkout, monkeypatch):
+    """heavy_slot's own local runs are capped already; the shim neither reroutes nor wraps them."""
+    monkeypatch.setenv(agent_shims.LOCAL_SLOT_ENV, "1")
+    assert agent_shims.decide("cargo", ["test", "-p", "x"], checkout) == (
+        "exec", [str(checkout / "bin" / "cargo"), "test", "-p", "x"])

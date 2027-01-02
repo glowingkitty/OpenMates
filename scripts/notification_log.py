@@ -153,12 +153,15 @@ def record(source: str, text: str, *, kind: str = "", chats: list[str] | None = 
            attachments: list[tuple[str, bytes]] | None = None, destination: str = "",
            delivered: bool | None = None, now: float | None = None, root: Path | None = None,
            chat_id: str = "", title: str = "", entry_id: str = "",
-           attachment_metadata: list[dict] | None = None) -> str:
-    """Save one notification; returns its id. Never raises into a sender: failures go to stderr."""
+           attachment_metadata: list[dict] | None = None, held: bool = False) -> str:
+    """Save one notification; returns its id. Never raises into a sender: failures go to stderr.
+
+    ``held`` marks a push kept back by quiet hours (see discord_quiet.py); it was not sent to Discord."""
     try:
         return _record(source, text, kind=kind, chats=chats, attachments=attachments,
                        destination=destination, delivered=delivered, now=now, root=root,
-                       chat_id=chat_id, title=title, entry_id=entry_id, attachment_metadata=attachment_metadata)
+                       chat_id=chat_id, title=title, entry_id=entry_id, attachment_metadata=attachment_metadata,
+                       held=held)
     except (OSError, ValueError) as error:
         print(f"[notification_log] could not record {source}: {error}", file=sys.stderr)
         return ""
@@ -166,7 +169,8 @@ def record(source: str, text: str, *, kind: str = "", chats: list[str] | None = 
 
 def _record(source: str, text: str, *, kind: str, chats: list[str] | None, attachments: list[tuple[str, bytes]] | None,
             destination: str, delivered: bool | None, now: float | None, root: Path | None,
-            chat_id: str, title: str, entry_id: str, attachment_metadata: list[dict] | None) -> str:
+            chat_id: str, title: str, entry_id: str, attachment_metadata: list[dict] | None,
+            held: bool = False) -> str:
     root = root or store_dir()
     ts = now if now is not None else time.time()
     stable_id = bool(entry_id)
@@ -184,6 +188,8 @@ def _record(source: str, text: str, *, kind: str, chats: list[str] | None, attac
         "destination": destination,
         "delivered": delivered,
     }
+    if held:
+        entry["held"] = True
     handle = _locked(root / LOG_NAME)
     try:
         if stable_id:
@@ -263,6 +269,8 @@ def parse_request(request: urllib.request.Request) -> tuple[str, list[tuple[str,
 def record_request(request: urllib.request.Request, source: str = "", *, kind: str = "",
                    chats: list[str] | None = None) -> str:
     """Record a urllib request after a Discord webhook accepts it."""
+    if getattr(request, "_quiet_held", False):
+        return ""  # quiet hours kept it back; discord_quiet already stored it as held
     parsed = parse_request(request)
     if parsed is None:
         return ""
@@ -462,7 +470,10 @@ def list_notifications(*, since: float | None = None, until: float | None = None
         ts = float(entry.get("ts", 0))
         if (since and ts < since) or (until and ts > until):
             continue
-        if kind and entry.get("kind") != kind:
+        if kind == "held":
+            if not entry.get("held"):
+                continue
+        elif kind and entry.get("kind") != kind:
             continue
         if source and source not in entry.get("source", ""):
             continue
@@ -476,7 +487,8 @@ def list_notifications(*, since: float | None = None, until: float | None = None
         results.append({"id": entry["id"], "at": entry["at"], "ts": ts, "source": entry["source"], "kind": entry["kind"],
                         "chat_id": entry.get("chat_id", ""), "title": entry.get("title", ""), "answer_status": status,
                         "chats": entry.get("chats", []), "preview": entry["text"][:160].replace("\n", " "),
-                        "attachments": [a["name"] for a in entry.get("attachments", [])]})
+                        "attachments": [a["name"] for a in entry.get("attachments", [])],
+                        "held": bool(entry.get("held"))})
         if len(results) >= limit:
             break
     return results
@@ -574,6 +586,18 @@ def main(argv: list[str] | None = None) -> int:
         result = {"removed": prune()}
     print(json.dumps(result, ensure_ascii=False, indent=2))
     return 0
+
+
+def entries(*, since: float | None = None, until: float | None = None, root: Path | None = None) -> list[dict[str, Any]]:
+    """Full entries (text included), oldest first, for the briefings."""
+    rows = _read_entries(root or store_dir())
+    return sorted((row for row in rows if (not since or row["ts"] >= since) and (not until or row["ts"] <= until)),
+                  key=lambda row: row["ts"])
+
+
+import discord_quiet  # noqa: E402  (after the definitions: it imports this module lazily)
+
+discord_quiet.install()
 
 
 if __name__ == "__main__":

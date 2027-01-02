@@ -1188,7 +1188,7 @@ class AskSkill(BaseSkill):
             if getattr(internal_request, "is_anonymous", False) and final_metadata.get("failure_reason") == "anonymous_usage_limit":
                 raise HTTPException(status_code=429, detail={
                     "code": "anonymous_usage_limit", "signup_required": True,
-                    "message": "The free allowance is unavailable or cannot cover this request. Create an account to keep using OpenMates.",
+                    "message": "Free messages without an account are used up for now. Create a free account to keep chatting.",
                 })
             error_content = response_content.strip()
             if error_content.startswith("Error:"):

@@ -272,6 +272,9 @@ def ci_source_slot():
         os.close(acquired[0])
 
 
+LOCAL_SLOT_ENV = "OPENMATES_HEAVY_SLOT_LOCAL"
+
+
 def wrapped_command(command: list[str], cls: str = "heavy") -> list[str]:
     limited = ["nice", "-n", "10"]
     if shutil.which("ionice"):
@@ -282,7 +285,8 @@ def wrapped_command(command: list[str], cls: str = "heavy") -> list[str]:
     return [
         "systemd-run", "--user", "--scope", "--quiet", "--collect",
         "-p", f"CPUQuota={quota}", "-p", f"MemoryMax={gib}G", "-p", "MemorySwapMax=0",
-        "--", *limited, *command,
+        # The agent PATH shims run tools of an admitted local slot as they are (scripts/agent_shims.py).
+        "--", "env", f"{LOCAL_SLOT_ENV}=1", *limited, *command,
     ]
 
 

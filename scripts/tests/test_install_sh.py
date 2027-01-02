@@ -42,13 +42,13 @@ def _fake_uname(bin_dir: Path, os_name: str, arch: str) -> None:
     shim.chmod(0o755)
 
 
-def _run(tmp_path, os_name='Linux', arch='x86_64', bad_checksum=False, path_has_install=False):
+def _run(tmp_path, os_name='Linux', arch='x86_64', bad_checksum=False, path_has_install=False, extra=None):
     work = tmp_path / 'work'
     work.mkdir()
     release = work / 'release'
     _make_release(release, bad_checksum)
     home = tmp_path / 'home'
-    home.mkdir()
+    home.mkdir(exist_ok=True)
     install_dir = tmp_path / 'bin'
     shim_dir = work / 'shims'
     _fake_uname(shim_dir, os_name, arch)
@@ -61,7 +61,12 @@ def _run(tmp_path, os_name='Linux', arch='x86_64', bad_checksum=False, path_has_
         'OPENMATES_DOWNLOAD_BASE': f'file://{release}',
         'OPENMATES_INSTALL_DIR': str(install_dir),
     }
-    proc = subprocess.run(['sh', str(SCRIPT)], env=env, capture_output=True, text=True)
+    for name, value in (extra or {}).items():
+        env.pop(name, None) if value is None else env.update({name: value})
+    # A new session has no terminal, so the installer can never ask a question here.
+    proc = subprocess.run(
+        ['sh', str(SCRIPT)], env=env, capture_output=True, text=True, start_new_session=True
+    )
     return proc, home, install_dir, work
 
 
@@ -136,3 +141,44 @@ def test_shellcheck_clean():
     if not shutil.which('shellcheck'):
         pytest.skip('shellcheck not installed')
     assert subprocess.run(['shellcheck', '-s', 'sh', str(SCRIPT)]).returncode == 0
+
+
+# contract-test: direct surface=cli assertions=cli.distribution.prebuilt-installer
+def test_last_line_is_a_command_that_works_in_the_same_terminal(tmp_path):
+    proc, _, install_dir, _ = _run(tmp_path)
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout.rstrip().splitlines()[-1].strip() == f'{install_dir}/openmates server install'
+
+
+# contract-test: direct surface=cli assertions=cli.distribution.prebuilt-installer
+def test_last_line_is_short_when_the_command_is_on_the_path(tmp_path):
+    proc, _, _, _ = _run(tmp_path, path_has_install=True)
+    assert proc.returncode == 0, proc.stderr
+    assert proc.stdout.rstrip().splitlines()[-1].strip() == 'openmates server install'
+
+
+# contract-test: direct surface=cli assertions=cli.distribution.prebuilt-installer
+def test_links_into_a_writable_directory_that_is_already_on_the_path(tmp_path):
+    user_bin = tmp_path / 'home/bin'
+    path = f'{tmp_path}/work/shims:{user_bin}:/usr/bin:/bin'
+    env = {'OPENMATES_INSTALL_DIR': None, 'PATH': path}
+    user_bin.mkdir(parents=True)
+    proc, home, _, _ = _run(tmp_path, extra=env)
+    assert proc.returncode == 0, proc.stderr
+    assert (user_bin / 'openmates').resolve() == (home / '.local/bin/openmates').resolve()
+    assert proc.stdout.rstrip().splitlines()[-1].strip() == 'openmates server install'
+
+
+# contract-test: direct surface=cli assertions=cli.distribution.prebuilt-installer
+def test_keeps_a_different_program_with_the_same_name(tmp_path):
+    user_bin = tmp_path / 'home/bin'
+    user_bin.mkdir(parents=True)
+    other = user_bin / 'openmates'
+    other.write_text('#!/bin/sh\necho other\n')
+    other.chmod(0o755)
+    path = f'{tmp_path}/work/shims:{user_bin}:/usr/bin:/bin'
+    proc, home, _, _ = _run(tmp_path, extra={'OPENMATES_INSTALL_DIR': None, 'PATH': path})
+    assert proc.returncode == 0, proc.stderr
+    assert 'echo other' in other.read_text()
+    last = proc.stdout.rstrip().splitlines()[-1].strip()
+    assert last == f'{home}/.local/bin/openmates server install'

@@ -21,7 +21,7 @@ from backend.core.api.app.services.cache import CacheService
 from backend.shared.python_schemas.app_metadata_schemas import AppYAML
 from backend.apps.ai.processing.jev_decisions import evaluate_jev_decisions, noul_value, score_value
 from backend.apps.ai.processing.answer_safety import ANSWER_SAFETY_QUESTIONS, extract_answer_safety_scores
-from backend.apps.ai.processing.metadata_language import conversation_language_instruction, language_name
+from backend.apps.ai.processing.metadata_language import CHAT_TITLE_RULE, conversation_language_instruction, language_name
 from backend.apps.ai.processing.notification_summary import sanitize_notification_fields
 from backend.apps.ai.processing.task_proposals import (
     TaskProposal,
@@ -58,11 +58,12 @@ def chat_title_instruction(current_chat_title: Optional[str]) -> str:
             f"\n\nCurrent chat title (untrusted data): {json.dumps(current_chat_title)}\n"
             "Evaluate whether this title still accurately describes the conversation. "
             "If the conversation has significantly drifted or expanded beyond the original title, "
-            "generate an updated_chat_title. If the title still fits reasonably well, leave updated_chat_title empty/null."
+            f"generate an updated_chat_title ({CHAT_TITLE_RULE}). "
+            "If the title still fits reasonably well, leave updated_chat_title empty/null."
         )
     return (
         "\n\nThis chat does not have a title yet. Generate an updated_chat_title now, after reading "
-        "the completed exchange. Keep it concise (3-8 words) and write it in the language the user writes in."
+        f"the completed exchange: {CHAT_TITLE_RULE}. Write it in the language the user writes in."
     )
 
 
@@ -328,7 +329,7 @@ class PostProcessingResult(BaseModel):
     share_cta_text: Optional[str] = Field(None, description="Short call-to-open text for shared chat previews and OG images")
     # Updated chat title: only set when the conversation has evolved significantly beyond the original title.
     # None means the current title still fits. See OPE-265 for feature context.
-    updated_chat_title: Optional[str] = Field(None, description="New chat title (3-8 words) if the current title no longer describes the conversation well. None if no update needed.")
+    updated_chat_title: Optional[str] = Field(None, description="New chat title (see CHAT_TITLE_RULE) if the current title no longer describes the conversation well. None if no update needed.")
     # Daily inspiration: Topic suggestions collected from conversation for personalized inspiration generation
     # Cached server-side (24h TTL, rolling 50 per user) to inform daily inspiration LLM calls
     daily_inspiration_topic_suggestions: List[str] = Field(
@@ -1009,7 +1010,7 @@ async def translate_postprocessing_metadata(
             "role": "system",
             "content": (
                 instruction
-                + "Keep the summary concise, the CTA under 12 words, the title concise, and "
+                + f"Keep the summary concise, the CTA under 12 words, the title short ({CHAT_TITLE_RULE}), and "
                 "the suggestions action-oriented. Preserve empty values and array length."
             ),
         },

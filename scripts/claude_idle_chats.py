@@ -206,7 +206,23 @@ def load_config(path: Path | None = None) -> dict:
         if unknown:
             raise SystemExit(f"claude_idle_chats: unknown settings in {path}: {sorted(unknown)}")
         config.update(data)
+    # Owner, 23 Dec: every registered project's zellij session is managed. Sessions missing from
+    # config.json (onesies-by-glowingkitty, onesie-patterns, OpenDates) kept chats idle for up to
+    # 21 days as "started by hand in a terminal", 2.6 GB on 2026-12-23.
+    config["zellij_sessions"] = list(dict.fromkeys([*config["zellij_sessions"], *registered_project_sessions()]))
     return config
+
+
+PROJECT_REGISTRY = Path(os.environ.get("DEVMCP_PROJECT_CONFIG_DIR", "/var/lib/devmcp-broker/projects.d"))
+
+
+def registered_project_sessions(directory: Path | None = None) -> list[str]:
+    """The zellij session of each project registered with the dev connector (its file name)."""
+    directory = PROJECT_REGISTRY if directory is None else directory
+    try:
+        return sorted(path.stem for path in directory.glob("*.json"))
+    except OSError:
+        return []
 
 
 def admission_limit(config: dict, *, production: bool = False) -> int:
@@ -307,7 +323,10 @@ def hard_blocker(chat: Chat, own_session_id: str, now: float | None = None) -> s
     if chat.agents:  # they run inside the chat's process: stopping it kills them (TASK-7707)
         return f"background sub-agent running: {chat.agents[0][:60]}"
     now = time.time() if now is None else now
-    if waiting := [waiter for waiter in chat.waiters if waiter.blocks_stop(now)]:
+    # Owner, 23 Dec: a chat that only waits (on a job, another chat or the owner) keeps no process
+    # beyond the grace time; its waiter reopens it with its history when the wait ends.
+    waiting = [waiter for waiter in chat.waiters if waiter.blocks_stop(now)]
+    if waiting and now - chat.last_activity < claude_chat_waiters.READY_HOLD_SECONDS:
         return "waits on " + "; ".join(waiter.label(now) for waiter in waiting[:3])
     if chat.undelivered and not waiting_on_billing(chat):
         return f"background job finished but its result never reached the chat ({chat.undelivered[0]['task_id']})"
@@ -660,6 +679,15 @@ def gather_waiters(now: float) -> dict[str, list]:
                                                         now, now + 3600)]}
 
 
+def _copy_rank(chat: Chat) -> tuple[bool, bool, int]:
+    """Of several processes of one chat, the highest is the chat: the one in a turn, then its terminal
+    before the copy the Claude app runs, then the newest (a resumed chat can leave an older one behind).
+
+    By pid alone the app's idle copy hid a working terminal: it was stopped as "idle", the chat counted
+    as closed and was opened a second time (25 Dec). Stopgap until the Rust replacement."""
+    return chat.status == "busy", chat.kind == "pane", chat.pid
+
+
 def live_chats(claude_home: Path, config: dict, waiters: dict[str, list] | None = None) -> list[Chat]:
     chats: dict[str, Chat] = {}
     waiters = gather_waiters(time.time()) if waiters is None else waiters
@@ -706,7 +734,7 @@ def live_chats(claude_home: Path, config: dict, waiters: dict[str, list] | None 
             chat.pushed_question = pushed_question(session_id, prompt_at)
             chat.pushed_done = pushed_done(pushed(session_id, prompt_at))
         previous = chats.get(session_id)
-        if previous is None or previous.pid < pid:  # a resumed chat can leave an older process behind
+        if previous is None or _copy_rank(previous) < _copy_rank(chat):
             chats[session_id] = chat
     return list(chats.values())
 
@@ -764,6 +792,9 @@ def resume_command(chat: Chat) -> str:
 def record_stop(registry: dict[str, dict], chat: Chat, state: str, reason: str) -> None:
     registry[chat.session_id] = {
         "open_question": open_question(chat),
+        # False: the question is only guessed from the reply's wording and never reached the owner,
+        # so the recovery watchdog may wake the chat (24 Dec: a lead chat sat stopped on such a guess).
+        "question_sent": bool(chat.pushed_question) or waiting_on_billing(chat),
         "state": state, "reason": reason, "stopped_at": _utc(), "last_activity": _utc(chat.last_activity),
         "title": chat.title or chat.name, "cwd": chat.cwd, "kind": chat.kind, "model": chat.model,
         "zellij_session": chat.zellij_session, "resume": resume_command(chat),
@@ -1466,6 +1497,16 @@ def stalled_chats(live: list[Chat], registry: dict[str, dict], claude_home: Path
 CONTINUE_MARKS = "continue_woken.json"
 
 
+def notify_stalled(chat: Chat) -> bool:
+    """One short Discord message to Marco when a chat did not react to its nudges (TASK-3364); False when the
+    webhook is not configured. The lifecycle keeps the chat running and listed as stalled."""
+    import chat_usage_watch
+
+    label = chat.title or chat.name or chat.session_id[:8]
+    return chat_usage_watch.send(f"Chat “{label}” ({chat.session_id[:8]}) has open work and did not react to "
+                                 f"{claude_chat_continue.MAX_WAKES} nudges. It needs a look.", chats=[chat.session_id])
+
+
 def continue_unfinished(chats: list[Chat], directory: Path, now: float, keep: set[str]) -> list[dict]:
     """Wake chats whose turn ended without ✅, question or waiter; returns the stalled ones (TASK-7707).
 
@@ -1504,6 +1545,9 @@ def continue_unfinished(chats: list[Chat], directory: Path, now: float, keep: se
                if chat.kind != "pane" else "ended its turn without ✅, question or waiter; the wake failed")
         stalled.append(_stalled_entry(chat.session_id, chat.title or chat.name, chat.kind, chat.last_activity,
                                       f"{why}: it keeps running; look at it or answer it (connector send_message)"))
+        if step == "stalled" and mark.get("stall_notified") != chat.last_activity:
+            notify_stalled(chat)
+            marks[chat.session_id] = {**mark, "stall_notified": chat.last_activity}
     save_marks(directory, CONTINUE_MARKS, marks)
     return stalled
 

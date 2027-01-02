@@ -208,6 +208,8 @@ for symbol in [
     "is_sub_chat_continuation",
     "resolve_sub_chat_depth",
     "store_pending_sub_chat_confirmation",
+    "store_sub_chat_wait",
+    "sub_chat_pending_key",
     "validate_sub_chat_capacity",
 ]:
     setattr(sub_chat_stub, symbol, object)

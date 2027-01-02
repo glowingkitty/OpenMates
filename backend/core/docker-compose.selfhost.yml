@@ -2,7 +2,7 @@
 name: openmates-core
 
 x-openmates-api-image: &openmates-api-image
-  image: ${OPENMATES_IMAGE_REGISTRY:-ghcr.io/glowingkitty}/openmates-api:${OPENMATES_IMAGE_TAG:-v0.36.0}
+  image: ${OPENMATES_IMAGE_REGISTRY:-ghcr.io/glowingkitty}/openmates-api:${OPENMATES_IMAGE_TAG:-v0.37.0}
 
 x-openmates-worker-base: &openmates-worker-base
   <<: *openmates-api-image
@@ -40,10 +40,15 @@ x-openmates-worker-base: &openmates-worker-base
       condition: service_healthy
     cms:
       condition: service_healthy
+      required: false
     vault-setup:
       condition: service_completed_successfully
     cms-setup:
       condition: service_completed_successfully
+      required: false
+    schema:
+      condition: service_completed_successfully
+      required: false
 
 x-openmates-group-command: &openmates-group-command
   - sh
@@ -81,7 +86,6 @@ services:
       MONITORING_URL: "http://openobserve:5080"
       DRAGONFLY_PASSWORD: "${DRAGONFLY_PASSWORD}"
       INTERNAL_API_SHARED_TOKEN: "${INTERNAL_API_SHARED_TOKEN}"
-      TUNNEL_TRIGGER_SECRET: "${TUNNEL_TRIGGER_SECRET}"
       SERVER_ENVIRONMENT: "${SERVER_ENVIRONMENT}"
       CELERY_INTERACTIVE_SPEECH: "${CELERY_INTERACTIVE_SPEECH:-1}"
       OPENMATES_CLOUD_OVERLAY_ENABLED: "false"
@@ -111,10 +115,15 @@ services:
         condition: service_healthy
       cms:
         condition: service_healthy
+        required: false
       vault-setup:
         condition: service_completed_successfully
       cms-setup:
         condition: service_completed_successfully
+        required: false
+      schema:
+        condition: service_completed_successfully
+        required: false
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
       interval: 30s
@@ -128,7 +137,8 @@ services:
 
   cms:
     container_name: cms
-    image: ${OPENMATES_IMAGE_REGISTRY:-ghcr.io/glowingkitty}/openmates-directus:${OPENMATES_IMAGE_TAG:-v0.36.0}
+    profiles: [directus]
+    image: ${OPENMATES_IMAGE_REGISTRY:-ghcr.io/glowingkitty}/openmates-directus:${OPENMATES_IMAGE_TAG:-v0.37.0}
     restart: unless-stopped
     env_file: ../../.env
     environment:
@@ -202,7 +212,8 @@ services:
 
   cms-setup:
     container_name: cms-setup
-    image: ${OPENMATES_IMAGE_REGISTRY:-ghcr.io/glowingkitty}/openmates-cms-setup:${OPENMATES_IMAGE_TAG:-v0.36.0}
+    profiles: [directus]
+    image: ${OPENMATES_IMAGE_REGISTRY:-ghcr.io/glowingkitty}/openmates-cms-setup:${OPENMATES_IMAGE_TAG:-v0.37.0}
     env_file: ../../.env
     environment:
       ADMIN_EMAIL: ${DATABASE_ADMIN_EMAIL}
@@ -415,7 +426,7 @@ services:
 
   app-docs-worker:
     <<: *openmates-worker-base
-    image: ${OPENMATES_IMAGE_REGISTRY:-ghcr.io/glowingkitty}/openmates-docs-worker:${OPENMATES_IMAGE_TAG:-v0.36.0}
+    image: ${OPENMATES_IMAGE_REGISTRY:-ghcr.io/glowingkitty}/openmates-docs-worker:${OPENMATES_IMAGE_TAG:-v0.37.0}
     container_name: app-docs-worker
     mem_limit: "${APP_DOCS_WORKER_MEMORY_LIMIT:-1536m}"
     environment:
@@ -506,7 +517,7 @@ services:
   heavy-worker:
     <<: *openmates-worker-base
     profiles: [workers-standard, workers-heavy]
-    image: ${OPENMATES_IMAGE_REGISTRY:-ghcr.io/glowingkitty}/openmates-docs-worker:${OPENMATES_IMAGE_TAG:-v0.36.0}
+    image: ${OPENMATES_IMAGE_REGISTRY:-ghcr.io/glowingkitty}/openmates-docs-worker:${OPENMATES_IMAGE_TAG:-v0.37.0}
     scale: ${HEAVY_WORKER_REPLICAS:-1}
     mem_limit: "${HEAVY_WORKER_MEMORY_LIMIT:-2000m}"
     command: *openmates-group-command
@@ -520,7 +531,7 @@ services:
   lite-background-worker:
     <<: *openmates-worker-base
     profiles: [workers-lite]
-    image: ${OPENMATES_IMAGE_REGISTRY:-ghcr.io/glowingkitty}/openmates-docs-worker:${OPENMATES_IMAGE_TAG:-v0.36.0}
+    image: ${OPENMATES_IMAGE_REGISTRY:-ghcr.io/glowingkitty}/openmates-docs-worker:${OPENMATES_IMAGE_TAG:-v0.37.0}
     mem_limit: "${LITE_BACKGROUND_WORKER_MEMORY_LIMIT:-1200m}"
     command: *openmates-group-command
     volumes:
@@ -589,7 +600,7 @@ services:
 
   vault-setup:
     container_name: vault-setup
-    image: ${OPENMATES_IMAGE_REGISTRY:-ghcr.io/glowingkitty}/openmates-vault-setup:${OPENMATES_IMAGE_TAG:-v0.36.0}
+    image: ${OPENMATES_IMAGE_REGISTRY:-ghcr.io/glowingkitty}/openmates-vault-setup:${OPENMATES_IMAGE_TAG:-v0.37.0}
     env_file: ../../.env
     environment:
       VAULT_ADDR: "http://vault:8200"
@@ -718,7 +729,7 @@ services:
 
   admin-sidecar:
     container_name: core-admin-sidecar
-    image: ${OPENMATES_IMAGE_REGISTRY:-ghcr.io/glowingkitty}/openmates-admin-sidecar:${OPENMATES_IMAGE_TAG:-v0.36.0}
+    image: ${OPENMATES_IMAGE_REGISTRY:-ghcr.io/glowingkitty}/openmates-admin-sidecar:${OPENMATES_IMAGE_TAG:-v0.37.0}
     restart: unless-stopped
     user: "${OPENMATES_SIDECAR_UID:-10005}:${OPENMATES_SIDECAR_GID:-10005}"
     environment:
@@ -755,7 +766,7 @@ services:
 
   webapp:
     container_name: webapp
-    image: ${OPENMATES_IMAGE_REGISTRY:-ghcr.io/glowingkitty}/openmates-webapp:${OPENMATES_IMAGE_TAG:-v0.36.0}
+    image: ${OPENMATES_IMAGE_REGISTRY:-ghcr.io/glowingkitty}/openmates-webapp:${OPENMATES_IMAGE_TAG:-v0.37.0}
     restart: unless-stopped
     ports:
       - "5173:5173"
@@ -770,6 +781,62 @@ services:
       timeout: 10s
       retries: 3
       start_period: 10s
+
+  # One-shot schema apply for installs without Directus (rust-data-layer profile).
+  schema:
+    container_name: schema
+    image: ${OPENMATES_IMAGE_REGISTRY:-ghcr.io/glowingkitty}/openmates-data-layer:${OPENMATES_IMAGE_TAG:-v0.37.0}
+    profiles:
+      - rust-data-layer
+    entrypoint: ["/usr/local/bin/openmates-schema"]
+    command: ["migrate"]
+    environment:
+      OPENMATES_SCHEMA_DATABASE_HOST: cms-database
+      OPENMATES_SCHEMA_DATABASE_USER: ${DATABASE_USERNAME}
+      OPENMATES_SCHEMA_DATABASE_PASSWORD: ${DATABASE_PASSWORD}
+      OPENMATES_SCHEMA_DATABASE_NAME: ${DATABASE_NAME}
+      SELF_HOST_SIGNUP_MODE: ${SELF_HOST_SIGNUP_MODE:-invite_only}
+      SELF_HOST_FIRST_INVITE_CODE: ${SELF_HOST_FIRST_INVITE_CODE:-}
+    depends_on:
+      cms-database:
+        condition: service_healthy
+    networks:
+      - openmates
+    restart: "no"
+
+  # Optional private Rust data layer; off unless the rust-data-layer profile is selected.
+  data-layer:
+    container_name: data-layer
+    image: ${OPENMATES_IMAGE_REGISTRY:-ghcr.io/glowingkitty}/openmates-data-layer:${OPENMATES_IMAGE_TAG:-v0.37.0}
+    profiles:
+      - rust-data-layer
+    # Workload logins and tokens, written by `openmates server data-layer provision`.
+    # Not required, so installs without the profile never need the file.
+    env_file:
+      - path: ${OPENMATES_DATA_ENV_FILE:-../../.data-layer.env}
+        required: false
+    environment:
+      OPENMATES_DATA_BIND: 0.0.0.0:8073
+      # Non-secret runtime settings the ported extensions read (team billing readiness and
+      # deployment mode); the same values the CMS gets, never the whole .env file.
+      OPENMATES_DEPLOYMENT_MODE: ${OPENMATES_DEPLOYMENT_MODE:-self_host}
+      OPENMATES_CLOUD_OVERLAY_ENABLED: ${OPENMATES_CLOUD_OVERLAY_ENABLED:-false}
+      OPENMATES_CLOUD_OVERLAY_PACKAGE: ${OPENMATES_CLOUD_OVERLAY_PACKAGE:-}
+      TEAM_STORAGE_BILLING_ENABLED: ${TEAM_STORAGE_BILLING_ENABLED:-}
+    depends_on:
+      cms-database:
+        condition: service_healthy
+      schema:
+        condition: service_completed_successfully
+        required: false
+    networks:
+      - openmates
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
 
   # Executes operator-installed app package providers in isolation: no env_file,
   # no Vault/database/cache access, not on the openmates network, packages

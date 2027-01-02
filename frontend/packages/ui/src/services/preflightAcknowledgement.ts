@@ -8,6 +8,8 @@ const PREFLIGHT_ERROR_CODES = new Set([
 	"recovery_key_mismatch", "message_identity_mismatch", "team_chat_scope_mismatch",
 	"version_conflict", "existing_chat_metadata_forbidden", "project_focus_admission_unavailable"
 ]);
+/** Other requests report a missing chat too, so this one only counts with the turn it names. */
+const CHAT_GONE = "chat_not_found";
 
 type EventHandler = (payload: unknown) => void;
 export interface PreflightEventSource {
@@ -18,6 +20,11 @@ type RecordDebugStep = (step: string, details?: Record<string, unknown>) => void
 
 export class PreflightRejectionError extends Error {
 	constructor(readonly code: string, message: string) { super(message); }
+}
+
+/** The chat of this question is not on the server any more: it can only be asked in a new one. */
+export function isChatGoneRejection(error: unknown): boolean {
+	return error instanceof PreflightRejectionError && error.code === CHAT_GONE;
 }
 
 export function isPreflightAcknowledgementTimeout(error: unknown): boolean {
@@ -88,7 +95,8 @@ export function waitForPreflightAcknowledgement(
 		};
 		const handleError = (payload: unknown) => {
 			const error = payload as { code?: string; message?: string; turn_id?: string };
-			if (!error.code || !PREFLIGHT_ERROR_CODES.has(error.code)) return;
+			if (!error.code) return;
+			if (error.code === CHAT_GONE ? error.turn_id !== turnId : !PREFLIGHT_ERROR_CODES.has(error.code)) return;
 			// Old servers omit turn_id; when present it must match this waiter.
 			if (error.turn_id && error.turn_id !== turnId) return;
 			recordDebugStep("preflight_error_received", { turnId, code: error.code });

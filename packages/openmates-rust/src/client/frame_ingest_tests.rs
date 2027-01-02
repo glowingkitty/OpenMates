@@ -369,3 +369,22 @@ async fn recovery_persist_receipt_stores_the_reply_and_its_committed_version() {
     let summary = c.ingest_socket_frames(&[bare]).await.unwrap();
     assert_eq!(summary.ignored, 1);
 }
+
+#[tokio::test]
+async fn a_late_or_repeated_persist_receipt_neither_lowers_the_version_nor_adds_a_row() {
+    let mut c = known();
+    let receipt = |id: &str, version: u64| {
+        json!({"type":"recovery_job_persisted","payload":{"state":"TERMINAL",
+            "job_id":id,"committed_messages_v":version,"request_id":id,"chat_id":CHAT,
+            "message_id":id,"role":"assistant","encrypted_content":"sealed","created_at":version}})
+    };
+    // The newer answer's receipt arrives first, the older one late and twice.
+    c.ingest_socket_frames(&[receipt("second", 5)])
+        .await
+        .unwrap();
+    c.ingest_socket_frames(&[receipt("first", 3), receipt("first", 3)])
+        .await
+        .unwrap();
+    assert_eq!(c.chats[CHAT]["messages_v"], 5);
+    assert_eq!(c.history[CHAT].len(), 2);
+}

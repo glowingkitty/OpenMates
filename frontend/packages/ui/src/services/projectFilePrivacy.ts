@@ -15,6 +15,8 @@ export interface ProjectFilePrivacyOptions {
   detectEnhanced?: (text: string) => Promise<Array<{ start: number; end: number; type?: string }>>;
   /** Already-prepared CLI messages contain genuine tokens from these mappings. */
   preserveMappedTokens?: boolean;
+  /** Known values that stay readable: they still restore, but are not hidden again in new text. */
+  keepVisible?: (mapping: PIIMappingGeneric) => boolean;
 }
 
 function fail(code: string): never { throw Object.assign(new Error(code), { code }); }
@@ -114,6 +116,7 @@ export class ProjectFilePrivacy {
     const overlaps = (start: number, end: number) => [...shields, ...ranges].some((r) => start < r.end && end > r.start);
     // Known values are matched exactly, so restoration preserves original case.
     for (const mapping of Array.from(this.values.values()).sort((a, b) => b.original.length - a.original.length)) {
+      if (this.options.keepVisible?.(mapping)) continue;
       let start = text.indexOf(mapping.original);
       while (start !== -1) {
         const end = start + mapping.original.length;

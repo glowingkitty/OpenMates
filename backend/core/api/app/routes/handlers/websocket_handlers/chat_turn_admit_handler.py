@@ -21,7 +21,7 @@ from fastapi import HTTPException
 from redis.exceptions import RedisError
 
 from backend.apps.ai.assistant_speech.call_mailbox import send_call_speech_command
-from backend.apps.ai.assistant_speech.warm_call import CallSpeechIdentity, active_warm_speech
+from backend.apps.ai.assistant_speech.warm_call import CallSpeechIdentity, active_warm_speech, offer_typed_answer
 from backend.shared.python_utils.chat_orchestration_spawns import OrchestrationError
 from backend.shared.python_utils import turn_timeline
 from backend.shared.python_utils.tracing.ws_span_helper import end_ws_handler_span, start_ws_handler_span
@@ -41,6 +41,8 @@ from backend.core.api.app.services.project_write_authorization_service import (
 
 logger = logging.getLogger(__name__)
 _warm_tasks: set[asyncio.Task] = set()
+# Dispatches of stored questions whose connection has closed; held so they are not collected.
+_detached_dispatches: set[asyncio.Task] = set()
 
 
 def _offer_call_speech(*, cache: Any, encryption: Any, identity: CallSpeechIdentity,
@@ -117,6 +119,16 @@ class ContextAdmissionLane:
             await self.task
             return data, False
         return data, True
+
+    def detach(self) -> None:
+        """Let a stored question go on to its worker although its connection closed.
+
+        The turn is durable and bound to that connection, so a repeat from a new
+        one could not dispatch it: a cancelled dispatch would lose the question.
+        """
+        if not self.task.done():
+            _detached_dispatches.add(self.task)
+            self.task.add_done_callback(_detached_dispatches.discard)
 
     async def close(self) -> None:
         if not self.task.done():
@@ -305,7 +317,8 @@ async def _handle_chat_turn_admit_impl(
                     "mate_category": request.get("current_mate_category"),
                     "wellbeing_scores": request.get("wellbeing_scores"),
                     "has_focus": bool(explicit_project or request.get("active_focus_id") or message.get("active_focus_id")),
-                    "has_model_or_skill_override": "@" in message["content"],
+                    "has_model_or_skill_override": "@" in message["content"], "chat_id": payload["chat_id"],
+                    "has_heard_boundary": bool(message.get("voice_heard_boundary") or request.get("voice_heard_boundary")),
                 },
             )
 
@@ -338,6 +351,14 @@ async def _handle_chat_turn_admit_impl(
         except Exception:
             # A cache hint never grants durable routing authority.
             logger.warning("Active-task hint unavailable for durable queue proof", exc_info=True)
+
+    # The answer to an ordinary question is prepared beside the admission. The engine holds
+    # every word back until `admitted`, and the worker uses it only after its own checks.
+    typed_answer = offer_typed_answer(
+        app=getattr(websocket, "app", None), user_id=user_id, user_id_hash=user_id_hash, payload=payload,
+        cache=cache_service, encryption=encryption_service, directus=directus_service,
+    ) if (voice_delivery is None and explicit_project is None and payload.get("team_id") is None
+          and not queued_after_task_id) else None
 
     speech_commit_offered = False
 
@@ -435,6 +456,7 @@ async def _handle_chat_turn_admit_impl(
         _warm_tasks.add(prime)
         prime.add_done_callback(_warm_tasks.discard)
         prime.add_done_callback(ContextAdmissionLane._capture_completion)
+    acknowledgement = None
     try:
         acknowledgement = await handle_chat_turn_preflight(
             websocket=websocket, manager=manager, directus_service=directus_service,
@@ -451,6 +473,10 @@ async def _handle_chat_turn_admit_impl(
             allow_atomic_personal_voice=speech_identity is not None and explicit_project is None,
         )
     finally:
+        if typed_answer is not None:
+            typed_answer.admitted(bool(acknowledgement and acknowledgement.get("preflight_id") and (
+                acknowledgement.get("state") == "PREPARED"
+                or acknowledgement.get("state") == "ENQUEUED" and acknowledgement.get("newly_enqueued") is True)))
         if early_focus is not None:
             # A no-op once used; otherwise the admission was not new or the
             # preflight failed, and the unused read is stopped and collected.

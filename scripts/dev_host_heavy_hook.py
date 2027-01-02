@@ -106,6 +106,22 @@ def decide(payload: dict) -> tuple[int, str]:
                f"(owner rule). {route(reason, command, root, cwd)}")
 
 
+DEVHOST = "/home/superdev/.local/bin/devhost"
+
+
+def wake_guard(payload: dict) -> tuple[int, str]:
+    """A chat's own background wait is refused with the right command, in every project (TASK-3364): this hook
+    runs for all projects, the service decides by its `wake_jobs` switch. Without devhost nothing is refused."""
+    if payload.get("tool_name") not in BASH_TOOLS or not Path(DEVHOST).exists():
+        return 0, ""
+    try:
+        done = subprocess.run([DEVHOST, "wake", "guard"], input=json.dumps(payload), capture_output=True,
+                              text=True, timeout=5, check=False)
+    except (OSError, subprocess.SubprocessError):
+        return 0, ""
+    return (2, done.stderr.strip()) if done.returncode == 2 else (0, "")
+
+
 def main() -> int:
     try:
         payload = json.load(sys.stdin)
@@ -114,6 +130,8 @@ def main() -> int:
     if not isinstance(payload, dict):
         return 0
     code, message = decide(payload)
+    if not code:
+        code, message = wake_guard(payload)
     if message:
         print(message, file=sys.stderr)
     return code

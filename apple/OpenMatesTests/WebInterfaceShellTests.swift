@@ -300,8 +300,13 @@ final class WebInterfaceShellTests: XCTestCase {
     // contract-test: direct surface=gui.apple assertions=apple-web-interface.shell.device-app-shell
     func testServiceWorkerHostsAreTheAppBoundDomainsOnly() {
         let bound = WebShellRoutes.bundleAppBoundDomains
-        XCTAssertEqual(Set(bound), ["openmates.org", "app.dev.openmates.org"])
+        XCTAssertEqual(Set(bound), ["openmates.org", "app.openmates.org", "app.dev.openmates.org"])
         XCTAssertTrue(WebShellRoutes.isAppBoundHost("openmates.org", boundDomains: bound))
+        XCTAssertTrue(WebShellRoutes.isAppBoundHost("app.openmates.org", boundDomains: bound),
+                      "Release builds open the production web app here (openmates.org is the website).")
+        XCTAssertEqual(ServerEndpointConfiguration.webAppURL(forDomain: "openmates.org").host(), "app.openmates.org",
+                       "The app never loads the public website as its interface.")
+        XCTAssertEqual(ServerProfile.production.displayDomain, "openmates.org", "The saved choice stays production.")
         XCTAssertTrue(WebShellRoutes.isAppBoundHost("App.Dev.OpenMates.org", boundDomains: bound))
         XCTAssertFalse(WebShellRoutes.isAppBoundHost("openmates.example.org", boundDomains: bound))
         XCTAssertFalse(WebShellRoutes.isAppBoundHost("", boundDomains: bound))
@@ -406,7 +411,12 @@ final class WebInterfaceShellTests: XCTestCase {
                                     "WebKit's content view takes the keyboard focus.")
         XCTAssertNil(content.inputAccessoryView, "No arrows-and-check bar above the keyboard.")
         XCTAssertTrue(WebShellAccessoryBar.hide(in: controller.webView), "Hiding twice is harmless.")
-        XCTAssertTrue(content.canBecomeFirstResponder, "The keyboard itself still comes up.")
+        // Only the bar changes: the content view is a subclass of WebKit's own and takes
+        // focus exactly as a plain web view's does (outside a window both may decline it).
+        let plain = try XCTUnwrap(WebShellAccessoryBar.contentView(of: WKWebView()))
+        XCTAssertTrue(content.isKind(of: type(of: plain)), "The keyboard view keeps WebKit's behaviour.")
+        XCTAssertEqual(content.canBecomeFirstResponder, plain.canBecomeFirstResponder,
+                       "The keyboard itself comes up as it does without the change.")
     }
 
     // contract-test: direct surface=gui.apple assertions=apple-web-interface.shell.launch-cover
@@ -416,7 +426,9 @@ final class WebInterfaceShellTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: folder) }
         let cover = WebShellLaunchCover(folder: folder)
         let screen = UIScreen.main
-        let container = UIView(frame: screen.bounds)
+        let (window, container) = Self.containerInWindow(screen.bounds)
+        defer { window.isHidden = true }
+        XCTAssertFalse(cover.show(over: UIView(frame: screen.bounds)), "Not laid out in a window yet: no cover.")
         XCTAssertFalse(cover.show(over: container), "No kept picture, no cover.")
 
         let format = UIGraphicsImageRendererFormat.default()
@@ -427,18 +439,147 @@ final class WebInterfaceShellTests: XCTestCase {
         }
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         try XCTUnwrap(picture.jpegData(compressionQuality: 0.8))
-            .write(to: folder.appendingPathComponent("start-screen.jpg"))
+            .write(to: folder.appendingPathComponent(WebShellLaunchCover.fileName))
 
         XCTAssertTrue(cover.show(over: container), "The kept start screen is on screen at once.")
         XCTAssertTrue(cover.isShown)
         let shown = try XCTUnwrap(container.subviews.last)
         XCTAssertEqual(shown.accessibilityIdentifier, "web-interface-launch-cover")
         XCTAssertTrue(shown.isUserInteractionEnabled, "Taps never reach the page behind a picture.")
+        XCTAssertEqual(shown.frame, container.bounds, "The picture fills the laid-out view, never shifted.")
+        container.frame = CGRect(x: 0, y: 0, width: screen.bounds.width / 2, height: screen.bounds.height)
+        cover.layout(in: container)
+        XCTAssertFalse(cover.isShown, "A picture of another size goes instead of showing shifted or squeezed.")
         cover.hide()
         XCTAssertFalse(cover.isShown)
 
+        container.frame = screen.bounds
         cover.forget()
-        XCTAssertFalse(cover.show(over: UIView(frame: screen.bounds)), "Signed out: the picture is gone.")
+        XCTAssertFalse(cover.show(over: container), "Signed out: the picture is gone.")
+    }
+
+    /// A view laid out in a window, as the web shell's container is at launch.
+    private static func containerInWindow(_ frame: CGRect) -> (UIWindow, UIView) {
+        let window = UIWindow(frame: frame)
+        let container = UIView(frame: frame)
+        window.addSubview(container)
+        window.isHidden = false
+        return (window, container)
+    }
+
+    // contract-test: direct surface=gui.apple assertions=apple-web-interface.shell.never-blank-start
+    func testLaunchCoverStaysUntilThePageReallyDrawsAndIsNeverKeptMoved() async throws {
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cover-stays-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let screen = UIScreen.main
+        let picture = UIGraphicsImageRenderer(size: screen.bounds.size).image { context in
+            UIColor.gray.setFill()
+            context.fill(CGRect(origin: .zero, size: screen.bounds.size))
+        }
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        try XCTUnwrap(picture.jpegData(compressionQuality: 0.8))
+            .write(to: folder.appendingPathComponent(WebShellLaunchCover.fileName))
+        let cover = WebShellLaunchCover(folder: folder)
+        let (window, container) = Self.containerInWindow(screen.bounds)
+        defer { window.isHidden = true }
+        XCTAssertTrue(cover.show(over: container))
+        try await Task.sleep(for: .seconds(5))
+        XCTAssertTrue(cover.isShown, "No timer uncovers a page that has not drawn (builds 126, 127: blank grey).")
+        cover.hide()
+
+        XCTAssertTrue(WebShellLaunchCover.isKeepable(contentOffset: .zero, zoomScale: 1, minimumZoomScale: 1))
+        XCTAssertFalse(WebShellLaunchCover.isKeepable(contentOffset: CGPoint(x: 195, y: 0), zoomScale: 1, minimumZoomScale: 1),
+                       "A page moved sideways is never kept as the next launch's picture.")
+        XCTAssertFalse(WebShellLaunchCover.isKeepable(contentOffset: .zero, zoomScale: 1.5, minimumZoomScale: 1))
+        XCTAssertTrue(WebShellLaunchCover.fileName.hasPrefix("start-screen-"),
+                      "Each build keeps its own picture; an older build's picture is never shown.")
+
+        try XCTUnwrap(picture.jpegData(compressionQuality: 0.8))
+            .write(to: folder.appendingPathComponent("start-screen.jpg"))
+        cover.forget()
+        let left = try FileManager.default.contentsOfDirectory(atPath: folder.path)
+        XCTAssertEqual(left, [], "Sign-out deletes the pictures of every build.")
+    }
+
+    // contract-test: direct surface=gui.apple assertions=apple-web-interface.shell.never-blank-start
+    func testStartThatNeverDrawsShowsTheFailureScreenOnce() async throws {
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: "start-guard-\(UUID().uuidString)"))
+        let guardian = WebShellStartGuard(defaults: defaults)
+        var failures: [Int] = []
+        guardian.begin(timeout: .milliseconds(50), probe: { false }, onFailure: { failures.append($0) })
+        XCTAssertEqual(guardian.state, .starting)
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(guardian.state, .failed, "Nothing drawn: the native failure screen, never a blank screen.")
+        XCTAssertEqual(failures.count, 1)
+        XCTAssertTrue(guardian.shouldSendAutomaticReport(), "The first failure sends a diagnostic report.")
+        XCTAssertFalse(guardian.shouldSendAutomaticReport(), "Repeated failures do not flood reports.")
+
+        XCTAssertTrue(guardian.pageRendered(), "A late draw ends the failure screen.")
+        XCTAssertEqual(guardian.state, .rendered)
+
+        guardian.begin(timeout: .milliseconds(50), probe: { true }, onFailure: { failures.append($0) })
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(guardian.state, .rendered, "A page that shows content without reporting counts as drawn.")
+
+        guardian.begin(timeout: .milliseconds(200), probe: { false }, onFailure: { failures.append($0) })
+        guardian.pageRendered()
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(failures.count, 1, "A start that drew in time never fails.")
+
+        var drawn = false
+        guardian.begin(timeout: .milliseconds(50), lateCheck: .milliseconds(50),
+                       probe: { drawn }, onFailure: { failures.append($0) })
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(guardian.state, .failed)
+        drawn = true
+        try await Task.sleep(for: .milliseconds(400))
+        XCTAssertEqual(guardian.state, .rendered,
+                       "A page that draws after the failure screen appeared removes it without reporting.")
+    }
+
+    // contract-test: direct surface=gui.apple assertions=apple-web-interface.shell.never-blank-start,apple-web-interface.shell.content-process-recovery
+    func testOnlyContentAPersonCanSeeCountsAsDrawn() async throws {
+        let offScreen = "<div style='position:absolute;left:-9999px;top:-9999px;width:1px;height:1px;overflow:hidden'>"
+            + "<h1>Your AI team for getting things done</h1><p>Plan trips, discuss news, build projects</p></div>"
+        let shown = "<h1>Hey there! Explore some example chats</h1>"
+        let cases: [(name: String, body: String, start: Bool, alive: Bool)] = [
+            ("only search engine text", offScreen, false, false),
+            ("empty", "", false, false),
+            ("not displayed", "<div style='display:none'>\(shown)</div>", false, false),
+            ("invisible", "<div style='visibility:hidden'>\(shown)</div>", false, false),
+            ("still transparent", "<div style='opacity:0'>\(shown)</div>", false, true),
+            ("start screen", offScreen + shown, true, true),
+            ("large picture", offScreen + "<svg width='300' height='300'></svg>", true, true),
+            ("small spinner", offScreen + "<svg width='40' height='40'></svg>", false, true),
+        ]
+        let webView = WKWebView(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+        for page in cases {
+            webView.loadHTMLString("<!doctype html><html><head><meta name='viewport' content='width=device-width'></head>"
+                + "<body>\(page.body)</body></html>", baseURL: nil)
+            try await Task.sleep(for: .milliseconds(100))
+            let deadline = Date().addingTimeInterval(20)
+            while webView.isLoading, Date() < deadline { try await Task.sleep(for: .milliseconds(50)) }
+            XCTAssertFalse(webView.isLoading, "\(page.name): the test page loads.")
+            let start = try await webView.callAsyncJavaScript(WebShellStartGuard.contentProbeScript, contentWorld: .page) as? Bool
+            let alive = try await webView.callAsyncJavaScript(WebShellRecovery.probeScript, contentWorld: .page) as? Bool
+            XCTAssertEqual(start, page.start, "\(page.name): counts as a drawn start.")
+            XCTAssertEqual(alive, page.alive, "\(page.name): counts as a page that is not blank.")
+        }
+    }
+
+    // contract-test: direct surface=gui.apple assertions=apple-web-interface.shell.never-blank-start
+    func testResetCachedAppFilesKeepsLoginKeysAndUnsentMessages() {
+        let types = WebShellStartGuard.cachedAppFileTypes
+        XCTAssertTrue(types.contains(WKWebsiteDataTypeServiceWorkerRegistrations))
+        XCTAssertTrue(types.contains(WKWebsiteDataTypeFetchCache), "The service worker's kept files go.")
+        for kept in [WKWebsiteDataTypeIndexedDBDatabases, WKWebsiteDataTypeLocalStorage, WKWebsiteDataTypeCookies,
+                     WKWebsiteDataTypeSessionStorage, WKWebsiteDataTypeWebSQLDatabases, WKWebsiteDataTypeFileSystem] {
+            XCTAssertFalse(types.contains(kept), "\(kept) holds the login, keys or unsent messages and stays.")
+        }
+        let payload = WebShellStartGuard.reportPayload(state: ["server_host": "app.example.org", "elapsed_ms": 8000])
+        XCTAssertEqual(payload["issue_type"] as? String, "bug_report")
+        XCTAssertEqual(payload["send_email_notification"] as? Bool, false)
     }
 
     // contract-test: supporting surface=gui.apple assertions=apple-web-interface.shell.launch-cover
@@ -449,6 +590,38 @@ final class WebInterfaceShellTests: XCTestCase {
                        "Rotated or another device: no cover.")
         XCTAssertFalse(WebShellLaunchCover.isUsable(pictureSize: size, screenSize: size, age: 8 * 24 * 3600),
                        "Older than 7 days: no cover.")
+    }
+
+    // contract-test: direct surface=gui.apple assertions=apple-web-interface.shell.ipad-layout
+    func testWebViewEndsAtADockedKeyboardOnly() {
+        let screen = CGRect(x: 0, y: 0, width: 1180, height: 820)
+        let docked = CGRect(x: 0, y: 422, width: 1180, height: 398)
+        XCTAssertEqual(WebShellKeyboardFrame.overlap(keyboard: docked, in: screen), 398,
+                       "Landscape iPad: the web view ends at the keyboard's top edge.")
+        XCTAssertEqual(WebShellKeyboardFrame.webViewFrame(in: screen, keyboardOverlap: 398),
+                       CGRect(x: 0, y: 0, width: 1180, height: 422))
+        let floating = CGRect(x: 400, y: 300, width: 320, height: 260)
+        XCTAssertEqual(WebShellKeyboardFrame.overlap(keyboard: floating, in: screen), 0,
+                       "A floating keyboard leaves the page full size.")
+        XCTAssertEqual(WebShellKeyboardFrame.overlap(keyboard: .null, in: screen), 0, "Hidden keyboard.")
+        let hidden = CGRect(x: 0, y: 820, width: 1180, height: 398)
+        XCTAssertEqual(WebShellKeyboardFrame.overlap(keyboard: hidden, in: screen), 0, "Keyboard moved off screen.")
+        // Stage Manager: a window that ends above the keyboard is not covered by it.
+        let window = CGRect(x: 100, y: 40, width: 900, height: 360)
+        XCTAssertEqual(WebShellKeyboardFrame.overlap(keyboard: docked, in: window), 0)
+        // A window reaching into the keyboard ends where it starts.
+        let tall = CGRect(x: 100, y: 40, width: 900, height: 780)
+        XCTAssertEqual(WebShellKeyboardFrame.overlap(keyboard: docked, in: tall), 398)
+    }
+
+    // contract-test: supporting surface=gui.apple assertions=apple-web-interface.shell.ipad-layout
+    func testRootPageCannotBeMoved() {
+        let scrollView = UIScrollView(frame: CGRect(x: 0, y: 0, width: 400, height: 400))
+        scrollView.contentSize = CGSize(width: 400, height: 1200)
+        let observation = WebShellController.keepRootInPlace(scrollView)
+        scrollView.contentOffset = CGPoint(x: 0, y: 300)
+        XCTAssertEqual(scrollView.contentOffset, .zero, "The keyboard cannot scroll the root page away.")
+        observation.invalidate()
     }
 
     private func waitUntil(_ what: String, timeout: TimeInterval = 15,

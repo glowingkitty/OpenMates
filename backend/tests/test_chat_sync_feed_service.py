@@ -355,3 +355,24 @@ def test_scoped_modified_page_and_deliberate_open_http_contract(monkeypatch):
     feed.directus.chat.check_chat_ownership.return_value = False
     assert client.post(path).status_code == 404
     assert lookup_fence.await_count == 2
+
+
+# contract-test: direct surface=rest_api assertions=sync.deletion.offline-device-catches-up,sync.access.first-party-authenticated
+def test_deleted_messages_are_read_for_the_signed_in_account_only():
+    paths = {route.path: route for route in routes.router.routes}
+    assert get_current_user in [dep.call for dep in paths["/v1/chats/message-deletions"].dependant.dependencies]
+    chat = str(uuid.uuid4())
+    page = {"deletions": [{"chat_id": chat, "hashed_message_id": h("answer"), "id": "internal"}],
+            "has_more": True, "next_cursor": f"5:{chat}"}
+    feed, calls = service([page])
+    # A foreign id in the request changes nothing: the scope comes from the session.
+    response = _client(feed).get("/v1/chats/message-deletions",
+                                 params={"cursor": "a", "limit": 7, "user_id": OTHER, "team_id": TEAM})
+    assert response.status_code == 200 and response.headers["cache-control"] == "private, no-store"
+    assert response.json() == {"deletions": [{"chat_id": chat, "hashed_message_id": h("answer")}],
+                               "has_more": True, "next_cursor": f"5:{chat}"}
+    assert calls == [("message-deletions", {"scope": f"personal:{h(USER)}", "user_scope": f"user:{h(USER)}",
+                                            "cursor": "a", "limit": 7})]
+    assert _client(feed).get("/v1/chats/message-deletions", params={"limit": 500}).status_code == 422
+    feed, _ = service([{"deletions": None}])
+    assert _client(feed).get("/v1/chats/message-deletions").status_code == 503

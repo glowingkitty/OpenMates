@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required (stores account data, nothing visual)
 // frontend/packages/ui/src/stores/authLoginLogoutActions.ts
 /**
  * @fileoverview Actions related to user login and logout processes.
@@ -29,9 +30,12 @@ import { aiTypingStore } from "./aiTypingStore";
 import { dailyInspirationStore } from "./dailyInspirationStore";
 import { clearAllChatRecommendations } from "./chatRecommendationsStore";
 import { webSocketService } from "../services/websocketService";
+import { finishDeletionsBeforeSignOut } from "../services/deletionsBeforeSignOut";
+import { hasPendingDeletions } from "../services/pendingChatDeletions";
 import { chatListCache } from "../services/chatListCache";
 import { invalidateWorkspaceCaches } from "../services/workspaceCacheLifecycle";
 import { chatMetadataCache } from "../services/chatMetadataCache";
+import { removeConsentMark } from "../services/orchestratorConsentMark";
 import { clearAllSharedChatKeys } from "../services/sharedChatKeyStorage";
 import { clearAllSessionStorageDrafts } from "../services/drafts/sessionStorageDraftService";
 import { clearProjectFilePrivacyStorage } from "../services/projectFilePrivacyStorage";
@@ -164,6 +168,7 @@ export function resetLocalLogoutState(): void {
   chatMetadataCache.clearAll();
   clearAllChatRecommendations();
   clearAllSessionStorageDrafts();
+  removeConsentMark();
   if (typeof window !== "undefined") {
     // Invitation fragment keys are tab-local secrets and must not cross logout.
     try {
@@ -483,6 +488,8 @@ export async function login(
                 data.user.email_notification_preferences ?? undefined,
               default_ai_model_simple:
                 data.user.default_ai_model_simple ?? null,
+              default_ai_model_voice_call:
+                data.user.default_ai_model_voice_call ?? null,
               default_ai_model_complex:
                 data.user.default_ai_model_complex ?? null,
               default_ai_model_most_demanding:
@@ -609,6 +616,15 @@ export async function logout(callbacks?: LogoutCallbacks): Promise<boolean> {
   });
 
   try {
+    // Needs the connection and the session, so before anything is taken down.
+    // Whatever goes wrong here never keeps anybody signed in.
+    if (hasPendingDeletions()) {
+      await finishDeletionsBeforeSignOut().catch((error) =>
+        console.warn("[AuthStore] Open deletions could not be sent before logout:", error),
+      );
+    }
+    if (loginSessionGeneration !== logoutGeneration) return false;
+
     // --- Pre-request cleanup (non-cookie items) ---
     // Stop all log forwarding modes before clearing auth state
     void clientLogForwarder.stopEphemeral();
@@ -721,7 +737,7 @@ export async function logout(callbacks?: LogoutCallbacks): Promise<boolean> {
         try {
           const { clearAllPendingChatDeletions } =
             await import("../services/pendingChatDeletions");
-          clearAllPendingChatDeletions();
+          await clearAllPendingChatDeletions();
         } catch (clearError) {
           console.error(
             "[AuthStore] Failed to clear pending chat deletions:",
@@ -847,6 +863,7 @@ export async function logout(callbacks?: LogoutCallbacks): Promise<boolean> {
       chatListCache.clear();
       invalidateWorkspaceCaches();
       chatMetadataCache.clearAll();
+      removeConsentMark();
       chatDB.clearAllChatKeys();
       // The Worker hidden vault (secret, master-key handle, lockout) belongs to this
       // account and is dropped even while a lockout is active.

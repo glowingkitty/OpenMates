@@ -4,6 +4,10 @@ import asyncio
 import time
 import uuid
 
+from backend.core.api.app.services.directus.account_access_identity_client import (
+    native_account_identity_client, resolve_account_identity,
+)
+
 logger = logging.getLogger(__name__)
 
 # Connection-level errors that indicate CMS is temporarily unreachable.
@@ -95,6 +99,8 @@ async def validate_token(self, token):
     max_retries = 3
     for attempt in range(max_retries):
         try:
+            if (identity_client := native_account_identity_client()) is not None:
+                return await resolve_account_identity(identity_client, token)
             async with httpx.AsyncClient() as client:
                 response = await client.get(
                     f"{self.base_url}/users/me",

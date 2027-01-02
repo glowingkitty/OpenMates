@@ -31,9 +31,8 @@ Run your own OpenMates instance with full control over your data and infrastruct
 The setup guide covers:
 
 - Prerequisites and system requirements
-- Installing the CLI with `npm install -g openmates`
-- Running `openmates server install`
-- Starting the backend and web app with `openmates server start`
+- Installing the program with `curl -fsSL https://openmates.org/install.sh | sh`
+- Running `openmates server install`, which downloads everything and starts it
 - Signup modes for invite codes, email-domain allowlists, or both
 - Optional AI provider keys and no-key startup behavior
 - Production deployment with Caddy reverse proxy
@@ -42,7 +41,7 @@ The setup guide covers:
 
 ## Requirements
 
-- A Linux server (Ubuntu/Debian recommended)
+- A Mac or a Linux machine (Ubuntu/Debian recommended for a server)
 - Docker and Docker Compose
 - Optional AI provider API key when you want AI chat/model processing
 - A domain name (for production deployment)

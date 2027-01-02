@@ -8,6 +8,7 @@
  * Split from chatSyncServiceSenders.ts for maintainability (Phase 04, Plan 01).
  * See docs/architecture/ for the encryption and sync architecture.
  */
+import { addPendingMessageDeletion } from "./pendingChatDeletions";
 import { getActiveTeamContextSnapshot, isActiveTeamContext, type TeamContextSnapshot } from "../stores/teamStore";
 import type { ChatSynchronizationService } from "./chatSyncService";
 import { chatDB } from "./db";
@@ -220,6 +221,8 @@ export async function sendDeleteMessageImpl(
 	message_id: string,
 	embed_ids_to_delete?: string[]
 ): Promise<void> {
+	// Stays noted until the server's message_deleted (shell-only: bugfix-in-frozen-code message deletion).
+	addPendingMessageDeletion(chat_id, message_id, embed_ids_to_delete);
 	const payload: DeleteMessagePayload = {
 		chatId: chat_id,
 		messageId: message_id

@@ -9,6 +9,11 @@ const {
   allowE2bUpload, loginToTestAccount, sendMessage, waitForAssistantMessage, waitForChatReady,
 } = require('./helpers/chat-test-helpers');
 const { requireRealInference } = require('./helpers/real-inference-guard');
+const { realInferenceModel } = require('./helpers/real-inference-model');
+
+// Coding turns use the complex test tier, every other turn the simple one.
+const SIMPLE_MODEL = realInferenceModel('simple');
+const COMPLEX_MODEL = realInferenceModel('complex');
 const { closeFullscreen, openFullscreen } = require('./helpers/embed-test-helpers');
 /* eslint-enable @typescript-eslint/no-require-imports */
 
@@ -190,7 +195,7 @@ for (const [name, scenario] of Object.entries(cases) as [Scenario, typeof cases[
     try {
       await page.goto(app.href);
       await waitForChatReady(page);
-      const model = name === 'coding' ? 'anthropic/claude-sonnet-5-5' : 'anthropic/claude-haiku-5-5';
+      const model = (name === 'coding' ? COMPLEX_MODEL : SIMPLE_MODEL).cliId;
       const modelSaved = await page.evaluate(async ({ origin, model }) => {
         const response = await fetch(origin + '/v1/settings/ai-model-defaults', {
           method: 'POST', credentials: 'include', headers: { 'Content-Type': 'application/json' },
@@ -292,8 +297,10 @@ for (const [name, scenario] of Object.entries(cases) as [Scenario, typeof cases[
       // requirement. Both paths still have to satisfy the content assertions.
       await expect(reply).toContainText(answer);
       if (mode === 'fast' && name === 'overview') await expect(reply).toContainText(/\bproject\b/i);
-      const expectedModel = name === 'coding' ? /Sonnet 5.5/i
-        : name === 'simple' && mode === 'fast' ? /Mercury 3|Haiku 5.5/i : /Haiku 5.5/i;
+      const turnModel = (name === 'coding' ? COMPLEX_MODEL : SIMPLE_MODEL).generatedBy.source;
+      // The fast voice route may answer a simple turn with Mercury 3 (product routing, not the test model).
+      const expectedModel = name === 'simple' && mode === 'fast'
+        ? new RegExp(`Mercury 3|${turnModel}`, 'i') : new RegExp(turnModel, 'i');
       await expect(reply.getByTestId('generated-by')).toContainText(expectedModel);
       if (await hangup.isVisible()) await hangup.click();
       await page.reload();
@@ -325,7 +332,7 @@ for (const [name, scenario] of Object.entries(cases) as [Scenario, typeof cases[
       }
       if (name === 'coding') {
         await expect(reply.locator('[data-testid="embed-preview"][data-app-id="code"]').first(),
-          'the saved Sonnet answer must own its Project edit card').toBeVisible();
+          'the saved complex-tier answer must own its Project edit card').toBeVisible();
         await page.goto('/projects/' + encodeURIComponent(projectId!), { waitUntil: 'domcontentloaded' });
         await expect(page.getByTestId('project-workspace-header')).toBeVisible({ timeout: 25_000 });
         await page.getByTestId('project-tab-folders').click();

@@ -238,6 +238,12 @@ class UserCacheMixin:
                     if old_val and not new_val:
                         user_data[field] = old_val
                         preserved.append(field)
+                # Saved quiet hours hold back pushes; a partial write must not switch them off.
+                old_push = existing.get("push_notification_preferences")
+                if (isinstance(old_push, dict) and old_push.get("quietHours")
+                        and not user_data.get("push_notification_preferences")):
+                    user_data["push_notification_preferences"] = old_push
+                    preserved.append("push_notification_preferences")
                 if preserved:
                     logger.info(
                         f"set_user: preserved {len(preserved)} protected field(s) from existing cache "

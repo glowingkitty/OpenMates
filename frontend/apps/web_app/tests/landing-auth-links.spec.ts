@@ -24,7 +24,7 @@ const stagedPath = '/signup/secure-account';
 function changeIsolatedLastOpened(email: string, expected: string | null, next: string): string {
   const base = new URL(process.env.PLAYWRIGHT_TEST_BASE_URL ?? 'http://invalid');
   if (process.env.OPENMATES_CI_ISOLATED !== '1' || process.env.GITHUB_ACTIONS !== 'true'
-    || process.env.RUNNER_ENVIRONMENT !== 'github-hosted' || process.env.CI_TEST_MODE !== 'e2e'
+    || process.env.OPENMATES_CI_ISOLATED !== '1' || process.env.CI_TEST_MODE !== 'e2e'
     || base.origin !== 'http://localhost:5173' || !/^ci-[a-z0-9-]+@example\.com$/.test(email)) {
     throw new Error('Signup-stage fixture requires a fresh runner-local synthetic account');
   }

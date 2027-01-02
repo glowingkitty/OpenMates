@@ -530,6 +530,9 @@
           "3": {
             "text": "Bantu saya menulis email profesional kepada bos tentang kenaikan gaji"
           }
+        },
+        "start": {
+          "text": "Jelaskan kepada saya"
         }
       },
       "decide": {
@@ -544,6 +547,9 @@
           "2": {
             "text": "Pilih kategori dukungan untuk permintaan ini: penagihan, teknis, atau akun."
           }
+        },
+        "start": {
+          "text": "Bantu saya memilih antara"
         }
       }
     },
@@ -625,6 +631,9 @@
           "3": {
             "text": "Generate a warm two-second transition whoosh for the app"
           }
+        },
+        "start": {
+          "text": "Buat suara pendek dari"
         }
       },
       "speak": {
@@ -642,6 +651,9 @@
           "3": {
             "text": "Make this product tip a brief friendly voice clip"
           }
+        },
+        "start": {
+          "text": "Bacakan ini:"
         }
       }
     },
@@ -669,6 +681,9 @@
         "text": "Get company financials",
         "description": {
           "text": "Look up revenue, profit, balance-sheet data, and filing sources from SEC EDGAR."
+        },
+        "start": {
+          "text": "Berapa pendapatan perusahaan ini tahun lalu:"
         }
       },
       "search_trademarks": {
@@ -687,6 +702,9 @@
         "text": "Kepemilikan perusahaan",
         "description": {
           "text": "Cari tahu siapa pemilik atau pengurus sebuah perusahaan, atau perusahaan mana yang dimiliki seseorang, di register resmi Jerman, Inggris, dan Prancis."
+        },
+        "start": {
+          "text": "Siapa yang memimpin perusahaan Prancis"
         }
       }
     },
@@ -695,30 +713,45 @@
         "text": "Daftar kalender",
         "description": {
           "text": "Tampilkan kalender, zona waktu, dan peran akses dalam akun terhubung."
+        },
+        "start": {
+          "text": "Kalender saya yang mana"
         }
       },
       "get_events": {
         "text": "Cari",
         "description": {
           "text": "Baca acara, agenda, ketersediaan, dan detail acara dari kalender yang terhubung."
+        },
+        "start": {
+          "text": "Apa isi kalender saya pada"
         }
       },
       "create_event": {
         "text": "Buat acara",
         "description": {
           "text": "Buat acara kalender setelah Anda menyetujui detail yang diusulkan."
+        },
+        "start": {
+          "text": "Masukkan ini ke kalender saya:"
         }
       },
       "update_event": {
         "text": "Perbarui acara",
         "description": {
           "text": "Perbarui acara kalender yang ada setelah pemeriksaan izin."
+        },
+        "start": {
+          "text": "Pindahkan acara ini di kalender saya:"
         }
       },
       "delete_event": {
         "text": "Hapus acara",
         "description": {
           "text": "Hapus acara kalender hanya setelah izin eksplisit atau aturan otomatisasi yang diizinkan."
+        },
+        "start": {
+          "text": "Hapus acara ini dari kalender saya:"
         }
       }
     },
@@ -738,6 +771,9 @@
           "3": {
             "text": "Apa saja praktik terbaik untuk penanganan error di FastAPI?"
           }
+        },
+        "start": {
+          "text": "Lihat di dokumentasi terbaru cara"
         }
       },
       "run": {
@@ -861,6 +897,9 @@
         },
         "cancelling": {
           "text": "Menghentikan eksekusi kode..."
+        },
+        "start": {
+          "text": "Tulis dan jalankan program kecil yang"
         }
       },
       "run_code": {
@@ -881,6 +920,9 @@
           "3": {
             "text": "Turn this website mockup into clean **HTML and CSS** I can inspect fullscreen."
           }
+        },
+        "start": {
+          "text": "Ubah gambar saya menjadi halaman web dengan"
         }
       },
       "preview_show": {
@@ -916,6 +958,9 @@
           "3": {
             "text": "Temukan repo Rust web server populer."
           }
+        },
+        "start": {
+          "text": "Cari proyek sumber terbuka untuk"
         }
       },
       "clean_repo": {
@@ -954,24 +999,36 @@
         "text": "Cari ikon",
         "description": {
           "text": "Temukan ikon SVG sumber terbuka dari koleksi Iconify."
+        },
+        "start": {
+          "text": "Cari ikon untuk"
         }
       },
       "embroidery": {
         "text": "Bordir",
         "description": {
           "text": "Ubah grafik vektor menjadi file mesin bordir dengan pratinjau jahitan."
+        },
+        "start": {
+          "text": "Buat berkas bordir dari grafik saya untuk"
         }
       },
       "get_design": {
         "text": "Ambil desain",
         "description": {
           "text": "Baca desain Figma dan dapatkan struktur, gaya, dan serah terima kode."
+        },
+        "start": {
+          "text": "Baca desain Figma ini:"
         }
       },
       "author": {
         "text": "Buat desain",
         "description": {
           "text": "Buat selebaran, kiriman, atau maket yang dapat diedit."
+        },
+        "start": {
+          "text": "Desain selebaran untuk"
         }
       }
     },
@@ -1013,6 +1070,9 @@
         },
         "pricing_note": {
           "text": "Pencarian acara biasa memakan sekitar 15–25 kredit: 10 kredit untuk pencarian web ditambah token yang dipakai Mercury 3 untuk membaca hingga lima halaman publik. Pencarian yang hanya dijawab oleh jadwal konferensi resmi memakan 1 kredit. Pencarian yang gagal atau tidak menemukan apa pun gratis."
+        },
+        "start": {
+          "text": "Cari ceramah tentang"
         }
       }
     },
@@ -1021,6 +1081,9 @@
         "text": "Check accounts",
         "description": {
           "text": "Read connected accounts and CSV statements to summarize balances, spending, and projections."
+        },
+        "start": {
+          "text": "Berapa pengeluaran saya bulan ini untuk"
         }
       }
     },
@@ -1192,6 +1255,9 @@
           "3": {
             "text": "Buat sudut baca yang nyaman dengan pencahayaan hangat dan rak buku"
           }
+        },
+        "start": {
+          "text": "Buat gambar"
         }
       },
       "generate_draft": {
@@ -1209,6 +1275,9 @@
           "3": {
             "text": "Buat draf ilustrasi sederhana pohon dalam empat musim"
           }
+        },
+        "start": {
+          "text": "Buat sketsa cepat"
         }
       },
       "vectorize": {
@@ -1226,6 +1295,9 @@
           "3": {
             "text": "Konversikan ikon PNG ini ke SVG agar terlihat tajam di ukuran mana pun"
           }
+        },
+        "start": {
+          "text": "Ubah gambar saya menjadi berkas vektor untuk"
         }
       },
       "modify": {
@@ -1243,12 +1315,18 @@
           "3": {
             "text": "Potong foto ini menjadi persegi di sekitar mercusuar dan buat warnanya sedikit lebih hangat"
           }
+        },
+        "start": {
+          "text": "Ubah gambar saya seperti ini:"
         }
       },
       "search": {
         "text": "Cari",
         "description": {
           "text": "Cari gambar dengan teks atau temukan gambar serupa."
+        },
+        "start": {
+          "text": "Cari gambar"
         }
       }
     },
@@ -1260,11 +1338,14 @@
         },
         "how_to_use": {
           "1": {
-            "text": "Find climate policy jobs in Berlin posted this month."
+            "text": "Temukan lowongan kebijakan iklim di Stockholm yang diposting bulan ini."
           },
           "2": {
             "text": "Find software engineering jobs in Stockholm that work on clean energy."
           }
+        },
+        "start": {
+          "text": "Cari lowongan kerja di Swedia sebagai"
         }
       }
     },
@@ -1285,6 +1366,16 @@
             "text": "Tampilkan email belum dibaca hari ini"
           }
         }
+      },
+      "read_thread": {
+        "start": {
+          "text": "Cari email tentang"
+        }
+      },
+      "create_draft": {
+        "start": {
+          "text": "Buat draf email untuk"
+        }
       }
     },
     "maps": {
@@ -1303,6 +1394,9 @@
           "3": {
             "text": "Temukan apotek yang buka sekarang di dekat saya"
           }
+        },
+        "start": {
+          "text": "Cari tempat di dekat saya untuk"
         }
       }
     },
@@ -1322,6 +1416,9 @@
           "3": {
             "text": "Berapa integral dari 1/(1 + x²)?"
           }
+        },
+        "start": {
+          "text": "Hitung"
         }
       }
     },
@@ -1344,6 +1441,9 @@
         "text": "Generate",
         "description": {
           "text": "Create songs, instrumentals, loops, and background music."
+        },
+        "start": {
+          "text": "Buat lagu tentang"
         }
       }
     },
@@ -1363,6 +1463,9 @@
           "3": {
             "text": "Apa yang terjadi hari ini di industri teknologi?"
           }
+        },
+        "start": {
+          "text": "Apa berita terbaru tentang"
         }
       }
     },
@@ -1382,6 +1485,9 @@
           "3": {
             "text": "Tampilkan ide dessert bebas gluten"
           }
+        },
+        "start": {
+          "text": "Apa yang bisa saya masak dengan"
         }
       }
     },
@@ -1403,7 +1509,10 @@
       "view": {
         "text": "PDF",
         "skill_name": {
-          "text": "Lihat"
+          "text": "Lihat",
+          "start": {
+            "text": "Lihat PDF saya dan jelaskan gambar di halaman"
+          }
         },
         "description": {
           "text": "PDF yang diunggah"
@@ -1451,6 +1560,9 @@
           "3": {
             "text": "Baca bab pengantar dari PDF"
           }
+        },
+        "start": {
+          "text": "Baca PDF saya dan beri tahu"
         }
       },
       "search": {
@@ -1471,6 +1583,9 @@
           "3": {
             "text": "Cari semua referensi \"anggaran\" dalam laporan ini"
           }
+        },
+        "start": {
+          "text": "Cari di PDF saya bagian tentang"
         }
       }
     },
@@ -1674,12 +1789,18 @@
         "text": "Ambil postingan",
         "description": {
           "text": "Ambil postingan dan komentar terbaru dari halaman media sosial."
+        },
+        "start": {
+          "text": "Tampilkan kiriman terbaru dari"
         }
       },
       "search": {
         "text": "Cari",
         "description": {
           "text": "Cari postingan media sosial terbaru tentang suatu topik."
+        },
+        "start": {
+          "text": "Apa yang ditulis orang di internet tentang"
         }
       }
     },
@@ -1760,6 +1881,9 @@
         },
         "pricing_note": {
           "text": "Klip yang dihasilkan: 35 (360p), 105 (720p), 160 (1080p) atau 315 (4K) kredit per detik. Video komposisi: token yang dipakai model penulis ditambah 10 kredit per menit rendering yang dimulai. Perubahan hanya dikenai biaya untuk yang ditambahkannya. Tidak ada biaya jika tidak ada video yang dikirim. Suara dalam video komposisi: 2 kredit per detik narasi, 15 kredit per detik efek suara, dan 120 kredit per lagu musik; hanya klip yang baru dibuat untuk suatu versi yang dikenai biaya."
+        },
+        "start": {
+          "text": "Buat video pendek"
         }
       },
       "create": {
@@ -1822,14 +1946,17 @@
         },
         "how_to_use": {
           "1": {
-            "text": "Dapatkan transkrip video YouTube ini: https://youtube.com/watch?v=..."
+            "text": "**Ambil transkrip** ceramah media.ccc.de ini"
           },
           "2": {
-            "text": "Transkripsikan kuliah ini dan soroti poin-poin utamanya"
+            "text": "**Rangkum** ceramah media.ccc.de ini dalam lima poin"
           },
           "3": {
-            "text": "Dapatkan transkrip dan rangkum apa yang mereka katakan tentang perubahan iklim"
+            "text": "Ambil transkrip ceramah media.ccc.de ini dan **temukan** apa yang dikatakan tentang perubahan iklim"
           }
+        },
+        "start": {
+          "text": "Ringkas ceramah ini dari media.ccc.de:"
         }
       },
       "search": {
@@ -1847,6 +1974,29 @@
           "3": {
             "text": "Temukan video memasak untuk pasta buatan sendiri"
           }
+        },
+        "start": {
+          "text": "Cari video yang menunjukkan cara"
+        }
+      }
+    },
+    "weather": {
+      "forecast": {
+        "text": "Prakiraan",
+        "description": {
+          "text": "Dapatkan prakiraan cuaca harian dan per jam."
+        },
+        "start": {
+          "text": "Bagaimana cuaca di"
+        }
+      },
+      "rain_radar": {
+        "text": "Rain radar",
+        "description": {
+          "text": "Show nearby rain radar with an interactive timeline."
+        },
+        "start": {
+          "text": "Kapan hujan di"
         }
       }
     },
@@ -1866,12 +2016,15 @@
           "3": {
             "text": "Cari ide meal prep sehat untuk pemula"
           }
+        },
+        "start": {
+          "text": "Cari di internet"
         }
       },
       "read": {
         "text": "Baca",
         "description": {
-          "text": "Jelajahi situs web, teliti topik."
+          "text": "Baca halaman web dan jawab berdasarkan isinya."
         },
         "how_to_use": {
           "1": {
@@ -1883,6 +2036,9 @@
           "3": {
             "text": "Baca halaman Wikipedia tentang Kekaisaran Romawi dan beri saya fakta utama"
           }
+        },
+        "start": {
+          "text": "Baca halaman web ini dan beri tahu isinya:"
         }
       },
       "browse": {
@@ -1952,13 +2108,13 @@
     "business": {
       "text": "Business",
       "description": {
-        "text": "Research companies and public business data."
+        "text": "Cari perusahaan beserta angkanya."
       }
     },
     "calendar": {
       "text": "Kalender",
       "description": {
-        "text": "Hubungkan kalender Anda agar mates dapat membaca, membuat, memperbarui, dan menghapus acara dengan izin Anda."
+        "text": "Baca dan rencanakan acaramu."
       }
     },
     "social_media": {
@@ -1984,7 +2140,7 @@
     "web": {
       "text": "Web",
       "description": {
-        "text": "Jelajahi situs web, teliti topik."
+        "text": "Cari di web dan baca halaman."
       },
       "skills": {
         "search": {
@@ -2010,7 +2166,7 @@
     "audio": {
       "text": "Audio",
       "description": {
-        "text": "Rekam catatan suara dan dapatkan transkripsi."
+        "text": "Buat suara ucapan dan efek dari teks."
       }
     },
     "videos": {
@@ -2064,7 +2220,7 @@
     "images": {
       "text": "Gambar",
       "description": {
-        "text": "Hasilkan gambar dari deskripsi teks."
+        "text": "Temukan, buat, dan ubah gambar."
       },
       "skills": {
         "generate": {
@@ -2180,7 +2336,7 @@
     "events": {
       "text": "Acara",
       "description": {
-        "text": "Simpan informasi acara yang telah disimpan."
+        "text": "Temukan meetup, ceramah, dan konser."
       },
       "search": {
         "text": "Cari",
@@ -2300,7 +2456,7 @@
     "jobs": {
       "text": "Pekerjaan",
       "description": {
-        "text": "Dapatkan wawasan karier dan saran pekerjaan."
+        "text": "Temukan lowongan yang terbuka."
       }
     },
     "pdf": {
@@ -3947,6 +4103,17 @@
       "review_chat": {
         "text": "Periksa percakapan"
       }
+    },
+    "start_app_card": {
+      "title": {
+        "text": "Unduh app"
+      },
+      "hint": {
+        "text": "Beta untuk Apple"
+      },
+      "dismiss": {
+        "text": "Sembunyikan info aplikasi"
+      }
     }
   },
   "checks": {},
@@ -4650,6 +4817,212 @@
     }
   },
   "email": {
+    "look": {
+      "legal_notice": {
+        "text": "Imprint"
+      },
+      "terms": {
+        "text": "Syarat dan ketentuan"
+      },
+      "confirm_email": {
+        "text": "Konfirmasi email Anda"
+      },
+      "confirm_email_enter_code": {
+        "text": "Masukkan kode ini di OpenMates, lalu Anda bisa mulai."
+      },
+      "one_time_code": {
+        "text": "Kode sekali pakai"
+      },
+      "did_not_request": {
+        "text": "Anda tidak meminta email ini? <a href='{block_list_url}'>Blokir email berikutnya</a>."
+      },
+      "sent_by": {
+        "text": "Dikirim oleh OpenMates."
+      },
+      "made_in_eu": {
+        "text": "Dibuat di Uni Eropa."
+      },
+      "new_login": {
+        "text": "Login baru"
+      },
+      "device": {
+        "text": "Perangkat"
+      },
+      "about_here": {
+        "text": "Kira-kira di sini"
+      },
+      "time": {
+        "text": "Waktu"
+      },
+      "was_this_you": {
+        "text": "Apakah ini Anda? Jika ya, abaikan saja email ini."
+      },
+      "not_you_warning": {
+        "text": "<b>Bukan Anda?</b> Segera bertindak agar orang lain tidak dapat memakai akun Anda."
+      },
+      "this_was_not_me": {
+        "text": "Ini bukan saya"
+      },
+      "place_is_estimate": {
+        "text": "Lokasi ini perkiraan berdasarkan alamat internet. Dengan VPN, lokasinya bisa berbeda."
+      },
+      "thank_you": {
+        "text": "Terima kasih"
+      },
+      "purchase_of": {
+        "text": "Pembelian Anda pada {date}, faktur {invoice_id}"
+      },
+      "purchase_of_confirmation": {
+        "text": "Pembelian Anda pada {date}, konfirmasi {invoice_id}"
+      },
+      "credits": {
+        "text": "Kredit"
+      },
+      "paid": {
+        "text": "Dibayar"
+      },
+      "paid_with": {
+        "text": "Dengan"
+      },
+      "invoice_attached": {
+        "text": "Faktur terlampir. Anda juga dapat menemukannya di OpenMates pada bagian Penagihan."
+      },
+      "want_refund": {
+        "text": "Ingin pengembalian dana? <a href='{refund_link}'>Ajukan</a> untuk kredit yang belum dipakai dalam 14 hari setelah pembelian."
+      },
+      "welcome_title": {
+        "text": "Selamat datang di OpenMates"
+      },
+      "welcome_intro": {
+        "text": "Akun Anda sudah siap. Tiga hal menjaganya tetap aman:"
+      },
+      "save_recovery_key": {
+        "text": "Simpan kunci pemulihan Anda"
+      },
+      "save_recovery_key_why": {
+        "text": "Agar Anda tidak pernah kehilangan chat."
+      },
+      "second_login": {
+        "text": "Tambahkan cara login kedua"
+      },
+      "second_login_how": {
+        "text": "<a href='{passkeys_settings_url}'>Passkey</a>, atau <a href='{twofa_settings_url}'>kata sandi dengan faktor kedua</a>."
+      },
+      "export_once": {
+        "text": "Ekspor data Anda sekali"
+      },
+      "export_once_why": {
+        "text": "Salinan di rumah selalu ide yang bagus."
+      },
+      "backup_code_used": {
+        "text": "Kode cadangan digunakan"
+      },
+      "backup_code_intro": {
+        "text": "Seseorang login dengan alamat email, kata sandi, dan kode cadangan Anda. Kode ini tidak berlaku lagi:"
+      },
+      "used_on": {
+        "text": "Digunakan pada {date}, {time}"
+      },
+      "reset_2fa": {
+        "text": "Tidak bisa mengakses aplikasi 2FA? <a href='{twofa_settings_url}'>Atur ulang di pengaturan</a>."
+      },
+      "answer_ready": {
+        "text": "Jawaban Anda sudah siap"
+      },
+      "from_your_chat": {
+        "text": "Dari chat Anda “{chat_title}”"
+      },
+      "open_chat": {
+        "text": "Buka chat"
+      },
+      "why_notifications": {
+        "text": "Anda menerima ini karena notifikasi email aktif. <a href='{settings_url}'>Ubah</a>."
+      },
+      "reminder_for": {
+        "text": "Pengingat Anda untuk {trigger_time}"
+      },
+      "workflows_today": {
+        "text": "Workflow Anda hari ini"
+      },
+      "workflows_all_worked": {
+        "text": "{run_count} kali dijalankan, semua berhasil"
+      },
+      "open_workflows": {
+        "text": "Buka workflow"
+      },
+      "change_emails": {
+        "text": "<a href='{settings_url}'>Ubah email ini</a>."
+      },
+      "gift_title": {
+        "text": "Kartu hadiah Anda"
+      },
+      "gift_credits": {
+        "text": "{gift_card_credits} kredit"
+      },
+      "redeem_yourself": {
+        "text": "Tukarkan sendiri"
+      },
+      "refund_title": {
+        "text": "Pengembalian dana Anda sedang diproses"
+      },
+      "refund": {
+        "text": "Pengembalian dana"
+      },
+      "refund_days": {
+        "text": "5 sampai 10 hari kerja"
+      },
+      "until_it_arrives": {
+        "text": "Sampai diterima"
+      },
+      "transfer_title": {
+        "text": "Transfer bank Anda"
+      },
+      "reference_once": {
+        "text": "Referensi, hanya untuk transfer ini"
+      },
+      "transfer_exact": {
+        "text": "Gunakan persis jumlah dan referensi ini. Untuk pembelian berikutnya Anda mendapat yang baru."
+      },
+      "storage_title": {
+        "text": "Penyimpanan Anda belum dibayar"
+      },
+      "storage_notice": {
+        "text": "Pemberitahuan {number} dari 4"
+      },
+      "credits_open": {
+        "text": "Kredit terutang"
+      },
+      "earliest_removal": {
+        "text": "Tanggal penghapusan paling awal"
+      },
+      "deleted_in_14d": {
+        "text": "Akun Anda akan dihapus dalam 14 hari"
+      },
+      "deleted_in_7d": {
+        "text": "Akun Anda akan dihapus dalam 7 hari"
+      },
+      "deleted_in_1d": {
+        "text": "Akun Anda akan dihapus besok"
+      },
+      "backup_title": {
+        "text": "Saatnya mencadangkan"
+      },
+      "last_export": {
+        "text": "Ekspor terakhir"
+      },
+      "never": {
+        "text": "Belum pernah"
+      },
+      "backup_text": {
+        "text": "Chat, pengaturan, dan file Anda dienkripsi dan disimpan dengan aman. Salinan di rumah tetap ide yang bagus."
+      },
+      "stop_reminders": {
+        "text": "<a href='{notifications_settings_url}'>Hentikan pengingat ini</a>."
+      },
+      "newsletter_why": {
+        "text": "Anda berlangganan buletin ini."
+      }
+    },
     "workflow_completion": {
       "subject": {
         "text": "Alur kerja terjadwal Anda telah selesai"
@@ -5714,6 +6087,33 @@
         "text": "Buka Obrolan"
       }
     },
+    "team_role_changed_notification": {
+      "subject": {
+        "text": "Peranmu di tim telah berubah"
+      },
+      "header": {
+        "text": "Peranmu di tim telah berubah"
+      },
+      "description": {
+        "text": "Seorang admin mengubah peranmu di sebuah tim. Buka OpenMates untuk melihat aksesmu saat ini."
+      }
+    },
+    "team_removed_notification": {
+      "subject": {
+        "text": "Aksesmu ke tim telah berakhir"
+      },
+      "header": {
+        "text": "Aksesmu ke tim telah berakhir"
+      },
+      "description": {
+        "text": "Seorang admin mengeluarkanmu dari sebuah tim. Aksesmu ke konten bersama telah berakhir."
+      }
+    },
+    "team_membership_notification": {
+      "open_button": {
+        "text": "Buka OpenMates"
+      }
+    },
     "team_member_mention_notification": {
       "subject": {
         "text": "Anda disebut dalam obrolan tim"
@@ -5916,6 +6316,92 @@
     },
     "bank_transfer_reminder_footer": {
       "text": "Ada pertanyaan? Balas email ini atau kunjungi halaman dukungan kami."
+    },
+    "workflow_digest": {
+      "subject": {
+        "text": "Proses Workflow harianmu"
+      },
+      "period": {
+        "text": "Periode"
+      },
+      "runs": {
+        "text": "Proses"
+      },
+      "completed": {
+        "text": "Selesai"
+      },
+      "failed": {
+        "text": "Gagal"
+      },
+      "queued": {
+        "text": "Dalam antrean"
+      },
+      "running": {
+        "text": "Berjalan"
+      },
+      "waiting": {
+        "text": "Menunggu"
+      },
+      "cancellation_requested": {
+        "text": "Pembatalan diminta"
+      },
+      "cancelled": {
+        "text": "Dibatalkan"
+      },
+      "skipped": {
+        "text": "Dilewati"
+      },
+      "planned": {
+        "text": "Direncanakan"
+      },
+      "unknown": {
+        "text": "Tidak diketahui"
+      },
+      "accepted": {
+        "text": "Diterima"
+      },
+      "pending": {
+        "text": "Menunggu pengiriman ke perangkat"
+      },
+      "acknowledged": {
+        "text": "Terkirim ke perangkat"
+      },
+      "delivery_heading": {
+        "text": "Pengiriman pesan chat"
+      },
+      "expired": {
+        "text": "Kedaluwarsa"
+      },
+      "delivery_note": {
+        "text": "Status proses dan pengiriman pesan chat dicatat secara terpisah."
+      },
+      "settings": {
+        "text": "Kelola notifikasi email"
+      },
+      "message_preview": {
+        "text": "Pratinjau pesan"
+      },
+      "workflows": {
+        "text": "Workflow"
+      },
+      "workflow": {
+        "text": "Workflow"
+      },
+      "view_workflow": {
+        "text": "Lihat Workflow"
+      },
+      "view_latest_run": {
+        "text": "Lihat proses terakhir"
+      },
+      "last_activity": {
+        "text": "Aktivitas terakhir"
+      },
+      "more_workflows": {
+        "text": "Workflow lainnya dalam periode ini"
+      },
+      "attention": {
+        "text": "Perlu perhatian"
+      }
     },
     "storage_billing_notice_date_policy": {
       "text": "This is the earliest removal date, not a scheduled deletion. Later notices may move it later. We will not remove affected storage before the latest date we notified."
@@ -9278,6 +9764,11 @@
       "microphone_blocked": {
         "text": "Mikrofon diblokir - aktifkan di pengaturan browser"
       }
+    },
+    "starter": {
+      "finish_sentence": {
+        "text": "Selesaikan kalimatnya, atau ketuk mikrofon dan ucapkan."
+      }
     }
   },
   "example_chats": {
@@ -9494,25 +9985,28 @@
         "text": "Aku sedang di Berlin Mitte malam ini dan butuh restoran tempat aku bisa bekerja selama satu jam. Bisa carikan tempat-tempat terdekat yang benar-benar punya AC dan Wi-Fi gratis, serta jelaskan mana yang sudah terverifikasi vs yang belum diketahui?"
       },
       "message_2": {
-        "text": "[!](embed:3f0be98b-77d2-4616-9523-89d1a0277ceb)\n\n[!](embed:e92237bd-e2e8-445a-9adb-cb1a0d595e6a)\n\nMencari tempat di Berlin Mitte yang menjamin **baik** AC maupun Wi-Fi gratis bisa jadi sulit, karena kumpulan data publik (seperti OpenStreetMap) dan platform pemetaan standar sering kali mencantumkan Wi-Fi dan kontrol iklim dalam ruangan sebagai **tidak diketahui** alih-alih terverifikasi secara resmi. \n\nBerikut adalah beberapa tempat populer di Mitte di mana orang sering bekerja atau belajar. Mari kita uraikan apa yang terverifikasi versus apa yang tidak diketahui untuk lokasi-lokasi ini:\n\n### 1. [St. Oberholz](embed:st-oberholz-gBh)\n* **Lokasi:** Rosenthaler Str. 72A\n* **Terverifikasi:** Status buka, lokasi pusat yang dikenal sebagai tengara pusat kerja jarak jauh/kafe di Berlin, dan buka hingga larut malam (sampai jam 21.00).\n* **Tidak Diketahui / Tidak Terverifikasi:** Status AC tidak dikonfirmasi secara resmi dalam metadata peta, dan meskipun Wi-Fi gratis biasanya diharapkan di sini, kebijakan jaringan individu atau stabilitasnya dapat bervariasi.\n\n### 2. [19grams Alex – Coffee Roastery](embed:19grams-alex-coffee-DAf)\n* **Lokasi:** Karl-Liebknecht-Str. 13\n* **Terverifikasi:** Pemanggangan kopi spesial berkualitas tinggi tepat di dekat Alexanderplatz, beroperasi hingga jam 17.00 / 18.00.\n* **Tidak Diketahui / Tidak Terverifikasi:** Ketersediaan AC dan Wi-Fi tidak dikonfirmasi oleh tag tempat resmi.\n\n### 3. [Coffee Fellows (Rosa-Luxemburg-Straße)](embed:coffee-fellows-06g)\n* **Lokasi:** Rosa-Luxemburg-Straße 2\n* **Terverifikasi:** Format kafe berantai yang sering menyediakan Wi-Fi pelanggan dan tempat duduk dalam ruangan; buka hingga jam 20.30.\n* **Tidak Diketahui / Tidak Terverifikasi:** Keberadaan AC tidak dikonfirmasi, dan kebijakan akses Wi-Fi jaringan terkadang dapat membatasi penggunaan laptop atau batas waktu.\n\n***\n\n### Apa yang harus kamu pertimbangkan selanjutnya:\nKarena status AC waktu nyata jarang dijamin di kafe-kafe Berlin (banyak gedung tua mengandalkan kipas angin atau jendela terbuka daripada AC sentral), apakah kamu ingin melihat ruang kerja bersama (coworking space) khusus di sekitar yang menjamin AC dan internet berkecepatan tinggi yang andal?\n\n```embeds_map_view\ntitle: Hasil yang dipetakan\nembeds: st-oberholz-gBh, 19grams-alex-coffee-DAf, coffee-fellows-06g\n```"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"52f201e5-4b65-4881-84a7-70f29b329284\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"d40e77ef-6041-4dde-ac30-f9df5c8b5343\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"650161e3-5abd-4b55-bf5a-6659ce6300c9\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"fc559720-1c9a-4fe5-a803-3bce13bef550\",\"app_id\":\"web\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"f7637ca5-9a1f-46f2-a4bd-9b5bfd897cea\",\"app_id\":\"web\",\"skill_id\":\"search\"}\n```\n\nFinding an independent restaurant in [Berlin](wiki:Berlin) [Mitte](wiki:Mitte_(locality)) that combines late evening hours, confirmed air conditioning, and verified free Wi-Fi is challenging, as most local laptop-friendly spots close early and rarely specify AC.\n\nMitte cafes and work spots\n\n### What is verified vs. unknown\n\n* **Opening hours tonight:** Most independent cafés known for remote work—such as [St. Oberholz](embed:st-oberholz-lH4) (closes 8:00 PM), [Cappuccino Grand Café](embed:cappuccino-grand-caf-C1g), and [LAP COFFEE](embed:lap-coffee-PVg)—close between 5:00 PM and 8:00 PM. They are **not open late night**.\n* **Air conditioning:** **Unknown / unverified** across standard independent restaurants in the area. Air conditioning is generally rare in pre-war Mitte buildings.\n* **Wi-Fi:** [St. Oberholz](embed:st-oberholz-lH4) is established as a hybrid coworking café with reliable Wi-Fi, but standard dinner restaurants in Mitte generally do not guarantee public Wi-Fi or laptop-friendly policies during evening dining service.\n\n### Recommended alternative for tonight\n\nIf you need a workspace later in the evening with both climate control and internet access, head to a **hotel lobby lounge or hotel restaurant** around [Alexanderplatz](wiki:Alexanderplatz) or Friedrichstraße (such as a major international hotel bar). These venues consistently provide confirmed Wi-Fi, modern air conditioning/heating, and late seating suitable for working with a laptop.\n\n```embeds_results_view\ntitle: Mapped results\nsources: maps-search-650161\nhighlight: st-oberholz-lH4, cappuccino-grand-caf-C1g, lap-coffee-PVg\n```"
+      },
+      "message_2_thinking": {
+        "text": "**Locating Berlin Mitte workspaces**\n\nI am narrowing down suitable dining spots in Mitte that offer reliable climate control and connectivity for your brief work session. I am carefully distinguishing between verified amenities and unconfirmed details so you can make an informed choice for tonight.\n\n**Filtering Berlin restaurant amenities**\n\nI am now executing a targeted geospatial query to identify Mitte eateries, applying strict filters for free Wi-Fi and air conditioning. I must evaluate how effectively OpenStreetMap tags these features in Germany, weighing whether to relax certain constraints if initial verified results prove too sparse.\n\n**Investigating missing German amenity data**\n\nI am realizing that the lack of air conditioning and internet access data across Berlin locations stems from regional OSM tagging practices. Since contributors rarely map these specific amenities in Germany, the enrichment pipeline consistently returns unavailable statuses, pointing to a geographical data gap I need to account for.\n\n**Locating Berlin Mitte cafés**\n\nI am mapping out suitable café options in Berlin Mitte for tonight's workspace needs, filtering specifically for reliable Wi-Fi and climate control. I will cross-reference verified amenities against uncertain details to ensure a productive hour-long session in the city center.\n\n**Filtering late evening operating hours**\n\nI realize most mapped options close by late afternoon, rendering them useless for tonight. St. Oberholz remains the sole viable contender despite unknown air conditioning and Wi-Fi metadata, prompting me to weigh its historical laptop-friendly reputation against these persistent data gaps.\n\n**Evaluating hotel lobby alternatives**\n\nRealizing standard cafés close early, I am pivoting toward hotel lobbies and modern chains around Alexanderplatz and Friedrichstraße. These venues offer the crucial late-night access, reliable Wi-Fi, and modern climate control that traditional Berlin establishments simply lack.\n\n**Embedding valid location results**\n\nI am now structuring the final recommendations by integrating verified hotel venues like Motel One into a compact results view, ensuring the user gets precise, late-night workspace options with confirmed amenities despite lingering metadata gaps."
       },
       "follow_up_1": {
-        "text": "Cari ruang kerja bersama (coworking space) terdekat dengan AC yang terverifikasi"
+        "text": "Search for hotel lobbies in Berlin Mitte with Wi-Fi"
       },
       "follow_up_2": {
-        "text": "Apa saja ruang kerja bersama yang bagus di Berlin Mitte?"
+        "text": "Explain why air conditioning is rare in Berlin restaurants"
       },
       "follow_up_3": {
-        "text": "Temukan ruang kerja bersama yang terverifikasi di Berlin Mitte"
+        "text": "Find quiet hotel bars in Friedrichstrasse for working"
       },
       "follow_up_4": {
-        "text": "Apakah kamu tahu ruang kerja bersama di Berlin Mitte?"
+        "text": "List laptop friendly hotel lounges in Mitte"
       },
       "follow_up_5": {
-        "text": "Tunjukkan ruang kerja bersama yang terverifikasi di Berlin Mitte"
+        "text": "Search for late night cafes near Alexanderplatz"
       },
       "follow_up_6": {
-        "text": "Bisakah kamu merekomendasikan ruang kerja bersama di Berlin Mitte?"
+        "text": "Compare working in cafes versus hotel lobbies"
       }
     },
     "berlin_morning_bike_forecast": {
@@ -9526,25 +10020,25 @@
         "text": "@skill:weather:forecast Bagaimana prakiraan cuaca untuk Berlin besok pagi, dan apakah aku sebaiknya bersepeda ke Tempelhofer Feld? Berikan jawaban yang ringkas."
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"app_skill_use\", \"embed_id\": \"324eba33-3622-409c-b401-183f95d6183e\", \"app_id\": \"weather\", \"skill_id\": \"forecast\", \"query\": \"Berlin weather forecast\", \"provider\": \"Deutscher Wetterdienst (DWD) + Open-Meteo\", \"location\": \"Berlin\"}\n```\n\nBesok pagi di [Berlin](wiki:Berlin) (Jumat, 19 Juni 2026), cuaca akan kering dan berawan sebagian, dengan suhu mulai sekitar 18–20°C dan naik cepat menuju titik tertinggi 32°C.\n\n**Haruskah kamu bersepeda ke [Tempelhofer Feld](wiki:Tempelhofer_Feld)?**\nYa, itu ide yang bagus! Kondisinya ideal untuk bersepeda:\n*   **Kering:** Tidak ada hujan yang diperkirakan (probabilitas 4%).\n*   **Tenang:** Kecepatan angin ringan (sekitar 11 km/jam).\n*   **Waktu Pagi:** Bersepeda di pagi hari sangat disarankan untuk menghindari puncak panas sore hari sebesar 32°C, terutama karena area lapangan terbang ini sangat minim tempat berteduh.\n\n**Apa rencanamu untuk sisa hari itu?**\n*   Apakah kamu ingin mencari [beer garden](wiki:Beer_garden) atau kafe di dekat Tempelhof untuk mendinginkan diri setelahnya?\n*   Apakah kamu butuh [prakiraan per jam](/#settings/apps/weather) yang lebih detail untuk mengatur waktu perjalananmu dengan sempurna?"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5856ea76-d41f-4f6a-b07e-b15e96906ccd\",\"app_id\":\"weather\",\"skill_id\":\"forecast\"}\n```\n\nTomorrow (Sunday, December 27) in [Berlin](wiki:Berlin), the weather will be mostly dry but overcast, with morning temperatures hovering around **5°C to 7°C** and maximum daytime highs reaching **8.4°C**. Rain risk is low (around 15% probability and 0 mm expected precipitation).\n\n**Biking to [Tempelhofer Feld](wiki:Tempelhofer_Feld):**\nYou can definitely go, but keep wind and temperature in mind:\n- **Wind & exposure:** Sustained winds will reach around 18–19 km/h with gusts up to **41 km/h**. Because the former airfield is completely open and flat, headwinds and crosswinds will feel noticeable and chillier than on sheltered city streets.\n- **Gear:** Dress in warm, wind-resistant layers, gloves, and ear protection. If you don't mind cold breezes, it will be a crisp, dry morning ride."
       },
       "follow_up_1": {
-        "text": "Cari kafe ramah pesepeda di dekat Tempelhofer Feld"
+        "text": "Search for rainy day activities in Berlin"
       },
       "follow_up_2": {
-        "text": "Apa saja tempat yang wajib dikunjungi di Tempelhofer Feld?"
+        "text": "Compare cycling through parks versus city streets"
       },
       "follow_up_3": {
-        "text": "Cari prakiraan cuaca per jam untuk Berlin besok"
+        "text": "Check the hourly weather forecast for Berlin"
       },
       "follow_up_4": {
-        "text": "Bagaimana cara bersiap untuk bersepeda di tengah panas musim panas Berlin?"
+        "text": "List essential winter cycling gear for cold winds"
       },
       "follow_up_5": {
-        "text": "Tunjukkan rute bersepeda terbaik ke Tempelhofer Feld"
+        "text": "Find indoor fitness studios near Tempelhofer Feld"
       },
       "follow_up_6": {
-        "text": "Apakah ada acara yang berlangsung di Tempelhofer Feld besok?"
+        "text": "Explain how open flat areas amplify wind gusts"
       }
     },
     "berlin_weather_bike_commute": {
@@ -10040,25 +10534,28 @@
         "text": "Temukan ikon SVG beranda dan pengaturan sumber terbuka dari set ikon UI yang bersih untuk bilah samping dasbor. Sertakan nama ikon, koleksi, dan lisensi."
       },
       "message_2": {
-        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"d89f7daf-2f5e-4ca9-aa05-3871914d93b8\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"e95be2ea-c388-4bab-adeb-b06a8db98153\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"754b1718-0b62-4236-a605-1d1e1dc6883b\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"c7102976-dc67-48f3-9406-824fb9959068\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\nBerikut adalah opsi ikon SVG sumber terbuka yang bersih dan cocok untuk bilah sisi dasbor, disusun berdasarkan koleksi beserta lisensi dan pratinjaunya:\n\n---\n\n### 1. Tabler Icons (Estetika Garis Luar / Goresan yang Bersih)\n\n**Lisensi:** MIT  \n**Penulis:** Paweł Kuna  \n**Koleksi:** Tabler Icons  \n\n* **Gaya Garis Luar (Direkomendasikan untuk navigasi bilah sisi standar):**\n  * **Beranda:** `tabler:home`  \n    [!](embed:home-qsF)\n  * **Pengaturan:** `tabler:settings`  \n    [!](embed:settings-cwz)\n\n* **Gaya Terisi (Ideal untuk status aktif atau terpilih):**\n  * **Beranda:** `tabler:home-filled`  \n    [!](embed:home-filled-DZ8)\n  * **Pengaturan:** `tabler:settings-filled`  \n    [!](embed:settings-filled-ZtD)\n\n---\n\n### 2. Material Symbols Light (Geometris Modern yang Halus)\n\n**Lisensi:** Apache 2.0  \n**Penulis:** Google  \n**Koleksi:** Material Symbols Light  \n\n* **Gaya Garis Luar:**\n  * **Beranda:** `material-symbols-light:home-outline`  \n    [!](embed:home-outline-yJt)\n  * **Pengaturan:** `material-symbols-light:settings-outline`  \n    [!](embed:settings-outline-nOD)\n\n* **Gaya Garis Luar Membulat (Sudut yang lebih lembut):**\n  * **Beranda:** `material-symbols-light:home-outline-rounded`  \n    [!](embed:home-outline-rounded-joT)\n  * **Pengaturan:** `material-symbols-light:settings-outline-rounded`  \n    [!](embed:settings-outline-rounded-fX5)\n\n---\n\n### 3. Material Symbols (Ketebalan Standar)\n\n**Lisensi:** Apache 2.0  \n**Penulis:** Google  \n**Koleksi:** Material Symbols  \n\n* **Gaya Garis Luar:**\n  * **Beranda:** `material-symbols:home-outline`  \n    [!](embed:home-outline-IoS)\n  * **Pengaturan:** `material-symbols:settings-outline`  \n    [!](embed:settings-outline-t5y)\n\n* **Gaya Terisi:**\n  * **Beranda:** `material-symbols:home`  \n    [!](embed:home-99u)\n  * **Pengaturan:** `material-symbols:settings`  \n    [!](embed:settings-2Pu)\n\n---\n\n### Tabel Ringkasan\n\n```json\n{\"type\": \"sheet\", \"embed_id\": \"a332ffe9-78e3-437b-926d-8c432bb8df51\"}\n```\n\nBaik MIT maupun Apache 2.0 adalah lisensi sumber terbuka permisif yang mengizinkan penggunaan komersial dan pribadi dalam dasbor dan aplikasi web.\n\n[!](embed:home-JeT)\n[!](embed:settings-DM2)"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"9b5b7641-1d24-47b5-970a-499c3c178896\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"1189fd5d-4f73-480b-bd26-da8ae2e0ceab\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"57b2edea-c16d-4684-8149-99b10d43602a\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5df51bad-c100-466e-a127-45db5a32e959\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\nHere are matching pairs of open-source SVG icons from two clean icon collections suitable for a dashboard sidebar:\n\n### 1. Tabler Icons\nA stroke-based, 24×24 grid design that provides uniform line weight across sidebar items.\n\n* **Collection**: Tabler Icons (by Paweł Kuna)\n* **License**: [MIT License](wiki:MIT_License) (`MIT`)\n* **Home**: `tabler:home`\n* **Settings**: `tabler:settings`\n\n[!](embed:home-hwE)\n[!](embed:settings-0z0)\n\n### 2. Material Symbols (Rounded Outline)\nA geometric style with soft rounded corners that fits modern dashboard interfaces.\n\n* **Collection**: Material Symbols (by Google)\n* **License**: [Apache License](wiki:Apache_License) 2.0 (`Apache-2.0`)\n* **Home**: `material-symbols:home-outline-rounded`\n* **Settings**: `material-symbols:settings-outline-rounded`\n\n[!](embed:home-outline-rounded-vqL)\n[!](embed:settings-outline-rounded-BzT)\n\n```json\n{\"type\": \"sheet\", \"embed_id\": \"082b469d-6923-44a2-9f39-baaee0dea179\"}\n```\n\n[!](embed:home-7Ve)\n[!](embed:home-4a8)\n[!](embed:settings-Lwb)"
+      },
+      "message_2_thinking": {
+        "text": "**Searching available icon search tools**\n\nI am now examining the `design-search_icons` tool schema to figure out how to query for open-source home and settings icons. I need to identify the correct parameters to retrieve names, collections, and licenses from clean UI icon sets for your dashboard sidebar.\n\n**Querying permissive icon options**\n\nI have parsed the tool schema and prepared a single batched request targeting permissive home and settings icons. By combining these queries into one payload, I will efficiently retrieve clean UI options to populate your dashboard sidebar with properly licensed visual assets.\n\n**Expanding Icon Library Selection**\n\nI am now broadening my search beyond Google's Material sets to incorporate popular alternatives like Lucide, Heroicons, Tabler, and Feather. This ensures I can curate a diverse and robust selection of UI icons tailored to your specific design preferences.\n\n**Cataloging available icon assets**\n\nI am compiling the primary icon set, focusing on Tabler Icons under the MIT license. I've mapped out specific outline and filled variants for home and settings, recording their exact identifiers and corresponding embed codes to streamline the upcoming UI asset integration process.\n\n**Expanding icon inventory options**\n\nI am now integrating Material Symbols into the asset catalog, capturing various rounded and sharp outline styles for home and settings alongside their specific embed codes. This broadens our stylistic range, ensuring we have flexible alternatives that adhere to the Apache 2.0 license standards for the upcoming interface design phase.\n\n**Formulating final icon presentation**\n\nI am aligning the exact embed references and canonical metadata while ensuring large preview cards render as carousels. I am now structuring the response to cleanly compare the two selected open-source icon styles for the dashboard sidebar, maintaining strict accuracy without exposing raw IDs.\n\n**Formatting final icon recommendations**\n\nI am structuring the final response to present the selected Tabler and Material Symbols icon pairs clearly. I am incorporating the requested markdown formatting rules, inline links, and specific embed references to ensure the dashboard sidebar icons render as functional interactive cards.\n\n**Refining markdown layout compliance**\n\nI am verifying that every large card embed sits strictly on its own line without adjacent text. I am reviewing the license details for Tabler and Material Symbols to guarantee all formatting adheres to our strict structural requirements before final output."
       },
       "follow_up_1": {
-        "text": "Cari ikon SVG profil pengguna dan notifikasi"
+        "text": "Search for user and profile SVG icons in Lucide"
       },
       "follow_up_2": {
-        "text": "Bandingkan ketebalan garis antara Tabler dan Material Symbols"
+        "text": "Compare the stroke weight and visual style of both icon sets"
       },
       "follow_up_3": {
-        "text": "Cari set ikon UI analitik dan grafik"
+        "text": "Search for notification bell SVG icons in Bootstrap Icons"
       },
       "follow_up_4": {
-        "text": "Daftar praktik terbaik untuk mengatur ikon SVG dalam proyek React"
+        "text": "Explain how to integrate these SVG icons into a React project"
       },
       "follow_up_5": {
-        "text": "Cari ikon navigasi chevron dan panah"
+        "text": "Search for analytics and chart SVG icons in Heroicons"
       },
       "follow_up_6": {
-        "text": "Jelaskan cara mengoptimalkan file SVG untuk performa web"
+        "text": "List best practices for organizing SVG icon components in a frontend app"
       }
     },
     "email_verification_sequence_diagram": {
@@ -10626,25 +11123,28 @@
         "text": "Keran dapur saya sudah menetes selama tiga hari. Bisakah Anda membuatkan draf email yang ramah kepada tukang ledeng untuk menanyakan ketersediaan dan perkiraan biaya perbaikan? Sertakan email saya, [EMAIL_1_com], dan nomor telepon, [PHONE_1_123], agar mereka bisa menghubungi saya."
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"mail\", \"embed_id\": \"f5b9420e-f3cb-4457-9385-27edeacc96fb\"}\n```\n\n***\n\n**Langkah Selanjutnya:**\n1. Apakah Anda ingin membuat [pengingat](/#settings/apps/reminder) untuk mengecek balasan mereka atau mematikan saluran air utama untuk sementara jika tetesannya semakin parah?\n2. Jika Anda berencana untuk memeriksanya sendiri sambil menunggu, saya bisa memandu Anda memeriksa kartrid atau ring (washer)."
+        "text": "Here is a draft you can send to your plumber:\n\n```json\n{\"type\": \"mail\", \"embed_id\": \"d5e39434-c161-45d2-964b-bbf75ea3f5fc\"}\n```\n\nBefore sending, be sure to fill in the plumber's name or business name, their email address, and your name. If you know the brand or type of faucet (such as single-handle mixer or traditional dual taps), mentioning it or attaching a clear photo can help them give a more accurate quote up front."
+      },
+      "message_2_thinking": {
+        "text": "**Drafting the plumber inquiry**\n\nI am shaping the outreach by addressing the three-day kitchen tap leak directly. I am focusing on securing their schedule and an upfront cost estimate while keeping the tone warm and approachable for a professional.\n\n**Evaluating the drafting tool protocols**\n\nI am weighing whether the user's request requires the specific Gmail creation tool or simply a standard text-based draft formatted for output. Reviewing the tool constraints carefully, I must ensure I adhere strictly to the directives regarding plain text formatting and explicit authorization before invoking external actions.\n\n**Applying specific output protocols**\n\nI am deciding to present the plumbing email directly within a standard text block rather than an external draft, noting the strict constraints regarding user data privacy and the conditional rules for utilizing external integrations.\n\n**Integrating exact placeholder constraints**\n\nI am finalizing the email draft by ensuring the placeholders are preserved precisely as specified. I am aligning the contact details with the required formatting while maintaining a natural, polite tone for the plumbing service request."
       },
       "follow_up_1": {
-        "text": "Pasang pengingat untuk menindaklanjuti dengan tukang ledeng jika saya tidak mendapat kabar dalam dua hari"
+        "text": "Search for local plumbers in my area"
       },
       "follow_up_2": {
-        "text": "Tanyakan kepada tukang ledeng perkiraan waktu perbaikan"
+        "text": "Explain what common causes lead to a dripping tap"
       },
       "follow_up_3": {
-        "text": "Cek ulasan tukang ledeng lokal sebelum memilih siapa yang akan dihubungi"
+        "text": "Schedule a reminder to follow up with the plumber"
       },
       "follow_up_4": {
-        "text": "Pastikan apakah tetesan air tersebut bisa menyebabkan kerusakan air jika diabaikan"
+        "text": "List questions I should ask the plumber before they arrive"
       },
       "follow_up_5": {
-        "text": "Bandingkan tarif layanan tukang ledeng darurat di area saya"
+        "text": "Search for videos on fixing a dripping tap"
       },
       "follow_up_6": {
-        "text": "Catat jawaban tukang ledeng untuk referensi di masa mendatang"
+        "text": "Compare the cost of repairing versus replacing a kitchen faucet"
       }
     },
     "product_launch_synth_loop": {
@@ -10725,28 +11225,31 @@
         "text": "Lihat OpenMates mengubah tangkapan layar kartu harga menjadi embed kode HTML inline mandiri dengan metadata QA visual."
       },
       "message_1": {
-        "text": "Ubah tangkapan layar ini menjadi embed kode HTML inline mandiri. Buat semirip mungkin dengan tangkapan layar dan tetap self-contained.\n[!](embed:simple-card-input-png-fcfe81c4-5baa-4580-afa07b)"
+        "text": "Please turn this screenshot into a standalone inline HTML code embed. Match the screenshot closely and keep it self-contained.\n[!](embed:simple-card-input-png-1226a9a7-b812-42b4-fc725c)"
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"app_skill_use\", \"embed_id\": \"9e8e6efb-61e2-4eec-bf44-42f5db72ac09\", \"app_id\": \"code\", \"skill_id\": \"image_to_html\"}\n```\n\nSaya sekarang membuat embed kode HTML mandiri berdasarkan tangkapan layar Anda.\n\n```json\n{\"type\": \"code\", \"embed_id\": \"395f8816-7e0b-4753-8058-f1f5c49d0482\", \"app_id\": \"code\", \"skill_id\": \"image_to_html\", \"language\": \"html\"}\n```\n\nSaya menambahkan HTML final sebagai pratinjau kode di bawah agar Anda bisa membukanya layar penuh dan memeriksa kartu mandiri ini."
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"ac0e1863-5a85-414c-8913-4c002d1a63f9\",\"app_id\":\"code\",\"skill_id\":\"image_to_html\"}\n```\n\nHere is the standalone HTML converted from your screenshot:\n\n[!](embed:code-image-to-html-ac0e18)\n\nThis embed contains the self-contained HTML and CSS matching the card layout, input fields, and styling from the provided image."
+      },
+      "message_2_thinking": {
+        "text": "**Integrating generated code output**\n\nI am now processing the returned embed reference to seamlessly integrate the generated HTML code directly into the response, ensuring the visual asset is accurately rendered and properly aligned with the overarching user requirements."
       },
       "follow_up_1": {
-        "text": "Jalankan kode HTML ini untuk melihat cara kerjanya"
+        "text": "Run this code in an interactive sandbox to test it"
       },
       "follow_up_2": {
-        "text": "Jelaskan cara menyesuaikan warna kartu ini"
+        "text": "Explain how the CSS layout and flexbox were structured"
       },
       "follow_up_3": {
-        "text": "Cari desain kartu HTML serupa untuk inspirasi"
+        "text": "Search GitHub repositories for similar card layout templates"
       },
       "follow_up_4": {
-        "text": "Tunjukkan cara menambahkan elemen interaktif"
+        "text": "List suggestions for making the HTML code responsive on mobile screens"
       },
       "follow_up_5": {
-        "text": "Buat versi mobile yang cocok untuk kartu ini"
+        "text": "Get documentation for modern CSS styling and flexbox properties"
       },
       "follow_up_6": {
-        "text": "Ajari saya prinsip desain responsif"
+        "text": "Help me customize the color scheme and fonts of this component"
       }
     },
     "svelte_runes_docs": {
@@ -10838,25 +11341,28 @@
         "text": "Rekomendasi resep vegetarian? Aku masih punya bayam, wortel, paprika, dan kacang arab di kulkas."
       },
       "message_2": {
-        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"fc9bde68-0bdb-4f14-bda2-2335c21e792b\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\nDengan **bayam, wortel, paprika, dan kacang arab**, kamu punya bahan dasar yang mantap untuk hidangan vegetarian yang lezat dan kaya serat. \n\nBerikut adalah tiga pilihan masakan berbeda tergantung jenis hidangan yang kamu inginkan:\n\n---\n\n### 1. Segar & Renyah: Salad Cincang ala Thailand\nJika kamu ingin sesuatu yang cepat, ringan, dan renyah, campurkan paprika mentah, wortel, dan bayam yang dicincang halus dengan kacang arab dalam saus [kacang](wiki:Peanut) jeruk nipis yang segar.\n\n[!](embed:thai-chopped-spinach-Gfw)\n\n---\n\n### 2. Bakwan Gurih: Bakwan Kacang Arab & Sayuran yang Renyah\nJika kamu ingin sesuatu yang hangat dan seukuran gigitan (cocok untuk isian wrap, roti pita, atau disajikan dengan saus yoghurt), hancurkan kacang arab lalu campurkan dengan wortel cincang, paprika, dan bayam yang sudah layu.\n\n[!](embed:chickpea-fritters-with-qY9)\n\n---\n\n### 3. Alternatif Cepat untuk Malam Hari: Kari Wajan Kacang Arab & Sayuran yang Hangat\nJika kamu ingin hidangan satu wajan menggunakan bahan dasar dapur (seperti santan kaleng atau tomat hancur):\n1. **Tumis bumbu aromatik:** Panaskan minyak zaitun di wajan, lalu masak bawang bombay potong dadu, bawang putih cincang, dan jahe hingga harum.\n2. **Masukkan sayuran keras:** Iris wortel dan paprika seukuran satu gigitan. Masukkan bersama jintan bubuk, [kunyit](wiki:Turmeric), dan sedikit bubuk cabai atau bubuk kari.\n3. **Masak perlahan:** Tambahkan kacang arab yang sudah dibilas bersama satu cangkir kaldu sayur atau santan. Tutup dan masak selama 10–12 menit hingga wortel empuk.\n4. **Layukan bayam:** Masukkan bayam segar di bagian akhir selama 1–2 menit hingga berwarna hijau cerah dan layu. Akhiri dengan perasan air lemon.\n\n---\n\n```interactive_question\n{\n  \"type\": \"choice\",\n  \"id\": \"recipe_preference\",\n  \"multiple\": false,\n  \"question\": \"Gaya memasak mana yang ingin kamu coba hari ini?\",\n  \"options\": [\n    { \"id\": \"salad\", \"text\": \"Salad cincang yang segar & renyah\", \"embed_ids\": [\"thai-chopped-spinach-Gfw\"] },\n    { \"id\": \"fritters\", \"text\": \"Bakwan atau perkedel goreng yang renyah\", \"embed_ids\": [\"chickpea-fritters-with-qY9\"] },\n    { \"id\": \"curry\", \"text\": \"Kari atau semur wajan yang hangat\" }\n  ]\n}\n```"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"3bd4bb9b-bfdf-4400-b04d-a1a79c9ae70d\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5712d2e1-55a5-4996-a06f-6d360df8d3d9\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\nWith chickpeas, spinach, carrots, and bell peppers, you have the ideal foundation for either a vibrant cold salad or a quick, comforting warm skillet meal. \n\n[!](embed:thai-chopped-spinach-3OA)\n[!](embed:chickpea-salad-recipe-4B1)\n\n### Warm One-Pan Skillet Idea\nIf you prefer a hot dinner rather than a salad, sauté them together into a 15-minute Mediterranean or spiced curry hash:\n\n1. **Stagger the vegetables**: Dice carrots finely and cook them first in olive oil for 3–4 minutes, as dense root vegetables take longest to soften.\n2. **Add the peppers & aromatics**: Toss in chopped bell peppers along with garlic and spices—[cumin](wiki:Cumin), smoked paprika, or curry powder work beautifully.\n3. **Warm the chickpeas**: Add rinsed chickpeas so they absorb the toasted spices and develop slightly crisp edges.\n4. **Wilt the spinach last**: Turn off the heat and fold in fresh spinach, letting the residual skillet steam gently wilt the leaves in under 60 seconds without turning them mushy. Finish with fresh lemon juice or a dollop of yogurt."
+      },
+      "message_2_thinking": {
+        "text": "**Identifying matching vegetarian recipes**\n\nI am currently searching my recipe database, leveraging specific ingredient criteria to curate optimal vegetarian dishes featuring spinach, carrots, bell peppers, and chickpeas, ensuring the suggestions align with the user's culinary preferences.\n\n**Curating optimal chickpea salad recipes**\n\nI am now reviewing our selected chickpea recipe cards, analyzing the pasta salad, classic salad, and Thai chopped spinach variations to ensure we highlight the best culinary options for your request.\n\n**Synthesizing warm vegetarian dish options**\n\nRecognizing the user's fridge staples of spinach, carrots, bell peppers, and chickpeas, I am expanding beyond cold salads to evaluate warm skillet meals and curries, ensuring I properly format the recipe preview cards using the exact embedded references provided.\n\n**Structuring final recipe recommendations**\n\nI am organizing the top matching salad cards into a carousel and drafting a concise warm skillet alternative. By keeping the response focused and adhering to length guidelines, I will present these tailored culinary options clearly for your review.\n\n**Formatting tailored culinary recommendations**\n\nI am finalizing the response by leading with versatile options for the user's ingredients, embedding the precise recipe cards, and outlining a quick warm skillet method with professional cooking tips to ensure tender carrots and perfectly wilted spinach."
       },
       "follow_up_1": {
-        "text": "Cari instruksi yang lebih mendetail dan takaran bahan lengkap untuk kari wajan ini"
+        "text": "Search for more chickpea curry recipes"
       },
       "follow_up_2": {
-        "text": "Jelaskan cara menyiapkan dan menyimpan sisa perkedel kacang arab untuk persiapan makan (meal prep)"
+        "text": "Explain how to season roasted chickpeas"
       },
       "follow_up_3": {
-        "text": "Cari resep saus cocolan yogurt vegan yang cocok dengan perkedel kacang arab"
+        "text": "Search for Mediterranean salad dressings"
       },
       "follow_up_4": {
-        "text": "Sebutkan substitusi rempah sederhana jika aku tidak punya bubuk kari untuk masakan wajan ini"
+        "text": "List alternative spices for this skillet"
       },
       "follow_up_5": {
-        "text": "Cari resep saus alternatif menggunakan tahini untuk salad cincang ala Thailand ini"
+        "text": "Find instructions to roast bell peppers"
       },
       "follow_up_6": {
-        "text": "Bandingkan kandungan protein dan serat dari ketiga pilihan resep vegetarian ini"
+        "text": "Describe healthy dressing options for salads"
       }
     },
     "vital_farms_sec_financials": {
@@ -11513,10 +12019,10 @@
   },
   "guest_onboarding": {
     "landing_intro_headline_line1": {
-      "text": "Tim AI kamu"
+      "text": "AI yang menunjukkan"
     },
     "landing_intro_headline_line2": {
-      "text": "untuk menyelesaikan banyak hal"
+      "text": "pekerjaannya"
     },
     "landing_intro_request_document": {
       "text": "Tulis dokumen"
@@ -12268,6 +12774,14 @@
             "description": {
               "text": "Stripe memproses pembelian kredit satu kali dan langganan pengisian otomatis bulanan. Kami mengirimkan alamat emailmu, metode pembayaran yang ditokenisasi (kami tidak pernah melihat nomor kartumu), alamat penagihan, dan informasi PPN jika diperlukan untuk penagihan, serta metadata transaksi ke Stripe."
             }
+          },
+          "apple": {
+            "heading": {
+              "text": "Apple (pembelian dalam aplikasi)"
+            },
+            "description": {
+              "text": "Jika kamu membeli kredit di aplikasi Apple, Apple memproses pembayaran sesuai syarat dan kebijakan privasinya sendiri. OpenMates mengirim pengenal transaksi ke Apple untuk memverifikasi pembelian dan menerima produk, jumlah, dan statusnya."
+            }
           }
         },
         "heading": {
@@ -12330,6 +12844,14 @@
             "description": {
               "text": "Kami menggunakan api.video (perusahaan UE, Prancis) untuk menghosting dan melakukan streaming video demo produk dan panduan fitur yang ditampilkan di situs web dan aplikasi web kami. Saat kamu menonton video, alamat IP dan data penayangan dasar kamu diproses oleh api.video. Tidak ada pengidentifikasi akun pengguna yang dibagikan."
             }
+          },
+          "hetzner_v2": {
+            "heading": {
+              "text": "Hetzner"
+            },
+            "description": {
+              "text": "Kami meng-host layanan backend, basis data, cache, penyimpanan objek yang kompatibel dengan S3, cadangan, dan platform OpenObserve yang di-host sendiri di infrastruktur Hetzner di UE. Hetzner memproses lalu lintas layanan yang dienkripsi TLS dan menyimpan ciphertext. Unggahan dan rekaman juga melewati infrastrukturnya sebelum layanan unggah kami mengenkripsinya untuk penyimpanan permanen. Enkripsi mengurangi apa yang dapat dibaca Hetzner saat data disimpan, tetapi tidak menghilangkan peran Hetzner sebagai pemroses infrastruktur."
+            }
           }
         },
         "status_page": {
@@ -12365,18 +12887,18 @@
           },
           "aws_bedrock": {
             "heading": {
-              "text": "AWS Bedrock (wilayah UE, jalur utama Claude)"
+              "text": "AWS Bedrock (wilayah UE)"
             },
             "description": {
-              "text": "AWS Bedrock menghosting model Anthropic Claude di wilayah Frankfurt UE. Ini adalah jalur utama untuk permintaan Claude. AWS menerima pesan obrolanmu dengan placeholder PII yang sudah diganti di sisi klien."
+              "text": "AWS Bedrock menghosting beberapa model Claude yang lebih lama dan beberapa model terbuka (seperti GPT-OSS dan GLM) di wilayah Frankfurt UE. AWS menerima pesan obrolanmu dengan data pribadi yang dikenali sudah diganti dengan placeholder di perangkatmu."
             }
           },
           "anthropic": {
             "heading": {
-              "text": "Anthropic (AS, jalur cadangan Claude)"
+              "text": "Anthropic (US)"
             },
             "description": {
-              "text": "API langsung Anthropic digunakan sebagai jalur cadangan untuk model Claude saat AWS Bedrock tidak dapat dijangkau. Anthropic berbasis di AS dan menerima pesan obrolanmu dengan placeholder PII yang sudah diganti di sisi klien."
+              "text": "API langsung Anthropic memproses permintaan untuk model Claude terbaru, yang tidak ditawarkan melalui AWS Bedrock, dan menjadi jalur cadangan untuk model Claude yang lebih lama saat AWS Bedrock tidak dapat dijangkau. Anthropic berbasis di AS dan menerima pesan obrolanmu dengan data pribadi yang dikenali sudah diganti dengan placeholder di perangkatmu."
             }
           },
           "openai": {
@@ -12390,14 +12912,28 @@
           "openrouter": {
             "heading": {
               "text": "OpenRouter (AS, agregator perutean)"
+            },
+            "description": {
+              "text": "OpenRouter menghosting beberapa model (misalnya DeepSeek V4 dan GLM 5.2) dan menjadi cadangan terakhir untuk banyak model lain, termasuk Claude, Gemini, Mistral, dan Kimi, saat penyedia langsung gagal. OpenRouter menerima pesan obrolanmu dengan data pribadi yang dikenali sudah diganti dengan placeholder di perangkatmu dan meneruskannya ke host yang dipilih OpenRouter, sehingga lokasi pemrosesan tidak tetap. Jika kredensial TypeSafe langsung tidak tersedia, atau terjadi kegagalan autentikasi langsung, transport, atau gangguan layanan sementara, OpenRouter juga dapat merutekan keputusan TypeSafe Jev khusus teks dengan masukan keputusan yang diminimalkan yang sama seperti dijelaskan di bawah. Untuk keputusan teks ai.decide yang diminta pemanggil, ini mencakup status, instruksi, dan kriteria yang diberikan. Keputusan gambar tidak dialihkan ke OpenRouter sebagai cadangan."
+            }
+          },
+          "typesafe": {
+            "heading": {
+              "text": "TypeSafe Jev (AS)"
+            },
+            "description": {
+              "text": "OpenMates terutama mengirim permintaan keputusan terbatas secara langsung ke TypeSafe Jev pada layanan yang di-host di AS. Jev menerima konteks obrolan terbaru yang terbatas dan metadata kandidat untuk mengambil keputusan internal tentang perutean, tingkat model, skill, mode fokus, bahasa, dan keamanan. Jev juga memeriksa teks eksternal dan pesan obrolan impor tertentu untuk mendeteksi prompt injection. Untuk pemeriksaan keamanan, Jev dapat menerima teks ucapan yang diminta dan pengaturan suara bawaan, prompt untuk peninjauan media yang menyebut nama orang, gambar referensi yang disiapkan atau gambar yang dihasilkan beserta prompt-nya, atau tautan persis yang didukung sumber dan teks respons yang relevan. Untuk dikte kolom penulisan khusus teks, TypeSafe memeriksa bagian transkrip yang singkat untuk koreksi yang diperlukan. TypeSafe menerima transkrip mentah, yang dapat berisi data pribadi, dan bahasa yang terdeteksi jika tersedia, tanpa audio maupun pengenal pengguna OpenMates. Pemeriksaan dikte menggunakan TypeSafe secara langsung. Untuk pemeringkatan relevansi pencarian yang opsional, TypeSafe menerima kriteria relevansi yang dinyatakan, parameter pencarian, dan data kandidat yang diminimalkan dari pencarian publik yang didukung. Untuk pencocokan visual belanja yang opsional, hanya ketika gambar referensi diberikan, TypeSafe menerima hingga tiga gambar referensi resmi yang diunggah pengguna atau dihasilkan asisten dan foto produk publik yang terbatas. Gambar-gambar ini diubah ukurannya menjadi dimensi maksimum 336 piksel dan dikonversi ke JPEG tanpa metadata; isi gambar yang terlihat tetap dapat berisi data pribadi. Permintaan keputusan internal ini tidak menyertakan pengenal pengguna OpenMates. Jev mengembalikan keputusan bertipe, bukan teks obrolan yang dihasilkan. Saat Anda memanggil ai.decide, TypeSafe menerima status, instruksi, kriteria, dan konten gambar PNG/JPEG inline apa pun yang Anda berikan; sertakan hanya yang diperlukan untuk keputusan. Input API mentah dan byte gambar tidak dilindungi oleh penggantian placeholder pesan yang diketik. OpenMates tidak membuat obrolan tersimpan, embed, atau unggahan tersimpan untuk keputusan inline ini, tetapi pemrosesan sementara oleh OpenMates tidak menjamin tidak adanya retensi oleh TypeSafe. OpenRouter hanya digunakan sebagai cadangan untuk permintaan khusus teks ketika kredensial langsung tidak tersedia, atau terjadi kegagalan autentikasi, transport, atau layanan sementara pada jalur langsung; OpenRouter menerima input keputusan yang sama dan telah diminimalkan, lalu meneruskannya ke TypeSafe Jev. Permintaan gambar tidak pernah dialihkan ke OpenRouter. Selama panggilan suara, TypeSafe Jev juga menerima kata-kata yang telah Anda ucapkan sejauh ini, dan kalimat sebelumnya ketika koreksi dinilai, sebagai teks transkrip mentah tanpa penggantian placeholder, yang dapat berisi data pribadi. Jev menggunakannya untuk memutuskan apakah Anda sudah selesai berbicara, ingin asisten menunggu, atau memintanya mengulang. Teks yang sama juga dapat dikirim secara paralel melalui OpenRouter, yang meneruskannya ke TypeSafe Jev."
+            },
+            "data_handling": {
+              "text": "TypeSafe menyatakan bahwa mereka tidak melatih atau menyempurnakan (fine-tune) model dengan input yang dikirim. [Ketentuan pemrosesan]({data_processing_url}) mereka menjelaskan penyimpanan sesuai tujuan pemrosesan dan hukum yang berlaku, tanpa batas waktu penyimpanan maksimum yang tetap. [Zero data retention]({legal_url}) ditawarkan secara terpisah kepada pelanggan enterprise; OpenMates tidak menjamin zero data retention pada jalur TypeSafe standar. Komitmen tidak melatih tidak berarti penghapusan segera."
             }
           },
           "cerebras": {
             "heading": {
-              "text": "Cerebras (AS, via OpenRouter)"
+              "text": "Cerebras (US)"
             },
             "description": {
-              "text": "Cerebras menghosting beberapa model berkecepatan tinggi yang dirutekan melalui OpenRouter. Hanya digunakan saat kamu memilih model yang dihosting Cerebras."
+              "text": "Cerebras menghosting beberapa model cepat (seperti Qwen dan Gemma) dan menerima pesan obrolanmu dengan data pribadi yang dikenali sudah diganti dengan placeholder di perangkatmu saat kamu memilih salah satunya. Cerebras juga menerima teks artikel Wikipedia publik yang dipilih, bahasa, dan judulnya untuk membuat pertanyaan belajar, tanpa pengenal pengguna OpenMates."
             }
           },
           "google_gemini": {
@@ -12421,39 +12957,98 @@
               "text": "Together AI (AS)"
             },
             "description": {
-              "text": "Together AI menghosting model pihak ketiga seperti Kimi K2.6 pada endpoint yang kompatibel dengan OpenAI. Hanya digunakan saat kamu memilih model yang dihosting Together. Together menerima pesan obrolanmu dengan placeholder PII yang sudah diganti di sisi klien."
+              "text": "Together AI menghosting model pihak ketiga seperti Kimi K2.6, K2.7, dan K3 pada endpoint yang kompatibel dengan OpenAI dan menjadi host cadangan untuk DeepSeek. Together menerima pesan obrolanmu dengan data pribadi yang dikenali sudah diganti dengan placeholder di perangkatmu saat salah satu model ini digunakan."
+            }
+          },
+          "groq": {
+            "heading": {
+              "text": "Groq (US)"
+            },
+            "description": {
+              "text": "Groq dapat membuat pertanyaan belajar dan topik terkait untuk panel Wikipedia saat generator utama (Cerebras) tidak tersedia. Groq menerima teks artikel publik yang dipilih, bahasa, dan judulnya tanpa pengenal pengguna OpenMates."
             }
           },
           "alibaba": {
             "heading": {
-              "text": "Alibaba Cloud (model Qwen)"
+              "text": "Model Qwen (Alibaba)"
             },
             "description": {
-              "text": "Alibaba Cloud menayangkan model keluarga Qwen. Alibaba menerima pesan chat-mu dengan placeholder PII yang sudah diganti di sisi klien hanya saat kamu memilih model yang di-host Alibaba."
+              "text": "Alibaba mengembangkan model Qwen. OpenMates tidak mengirim data ke Alibaba: model ini dijalankan oleh Cerebras, seperti tercantum dalam kebijakan ini, dan hanya host tersebut yang menerima pesan obrolanmu."
             }
           },
           "deepseek": {
             "heading": {
-              "text": "DeepSeek (model penalaran)"
+              "text": "Model DeepSeek"
             },
             "description": {
-              "text": "DeepSeek menyediakan model penalaran keluarga DeepSeek. DeepSeek menerima pesan chat-mu dengan placeholder PII yang sudah diganti di sisi klien hanya saat kamu memilih model DeepSeek."
+              "text": "DeepSeek mengembangkan model DeepSeek. OpenMates tidak mengirim data ke DeepSeek: model ini dijalankan oleh Mistral, Together AI, atau OpenRouter, seperti tercantum dalam kebijakan ini, dan hanya host tersebut yang menerima pesan obrolanmu."
             }
           },
           "moonshot": {
             "heading": {
-              "text": "Moonshot AI / Kimi (model bahasa)"
+              "text": "Model Kimi (Moonshot AI)"
             },
             "description": {
-              "text": "Moonshot AI menyediakan model keluarga Kimi. Moonshot menerima pesan chat-mu dengan placeholder PII yang sudah diganti di sisi klien hanya saat kamu memilih model Kimi yang di-host Moonshot."
+              "text": "Moonshot AI mengembangkan model Kimi. OpenMates tidak mengirim data ke Moonshot AI: model ini dijalankan oleh Together AI (dengan OpenRouter sebagai cadangan), seperti tercantum dalam kebijakan ini, dan hanya host tersebut yang menerima pesan obrolanmu."
             }
           },
           "zai": {
             "heading": {
-              "text": "Z.ai (model GLM)"
+              "text": "Model GLM (Z.ai)"
             },
             "description": {
-              "text": "Z.ai menyediakan model keluarga GLM. Z.ai menerima pesan chat-mu dengan placeholder PII yang sudah diganti di sisi klien hanya saat kamu memilih model Z.ai."
+              "text": "Z.ai mengembangkan model GLM. OpenMates tidak mengirim data ke Z.ai: model ini dijalankan oleh Mistral, Hetzner, AWS Bedrock, atau OpenRouter, sebagaimana tercantum dalam kebijakan ini, dan hanya penyedia hosting tersebut yang menerima pesan obrolan Anda."
+            }
+          },
+          "description_v2": {
+            "text": "OpenMates mengarahkan permintaan ke penyedia ini sesuai model atau fitur yang didukung penyedia yang kamu gunakan. Pesan obrolan ketikan yang memenuhi syarat menggunakan penggantian placeholder di sisi klien. Rekaman suara, transkrip mentah, berkas yang diunggah, gambar referensi, konten akun yang terhubung, dan input skill terstruktur tidak tercakup kecuali suatu fitur menyatakan lain secara eksplisit. Model yang dapat dipilih menampilkan penyedianya di pengaturan AI."
+          },
+          "mistral_v2": {
+            "heading": {
+              "text": "Mistral AI"
+            },
+            "description": {
+              "text": "Mistral menerima segmen pesan asisten yang sedang akan dibacakan beserta pengaturan suara terkurasi saat Anda memilih Bicara, atau mengaktifkan respons lisan di luar panggilan suara. Mistral memproses pesan obrolan yang memenuhi syarat ketika perutean normal memilih model Mistral, serta memproses audio suara real-time atau yang diunggah untuk transkripsi, termasuk audio mikrofon selama panggilan suara. Audio suara dapat berisi informasi pribadi atau sensitif dan tidak mendapat penggantian placeholder seperti pesan yang diketik. Transkrip panggilan yang telah selesai masuk ke alur obrolan terenkripsi biasa dengan perlindungan privasi teks yang berlaku; jawaban panggilan menggunakan perutean AI dan skill yang normal. Mistral menyatakan bahwa input dan output API biasa dapat disimpan selama 30 hari bergulir untuk pemantauan penyalahgunaan kecuali retensi data nol diaktifkan; OpenMates tidak menjanjikan retensi data nol untuk jalur ini. Mistral juga menghosting beberapa model terbuka dari perusahaan lain (seperti DeepSeek dan GLM) dan menerima pesan obrolan Anda dengan data pribadi yang dikenali yang sudah diganti placeholder di perangkat Anda saat salah satunya digunakan."
+            }
+          },
+          "openai_v2": {
+            "heading": {
+              "text": "OpenAI"
+            },
+            "description": {
+              "text": "OpenAI memproses pesan obrolan yang memenuhi syarat saat kamu memilih model keluarga GPT. OpenAI juga menerima prompt gambar, pengaturan pembuatan, dan gambar referensi apa pun saat kamu memilih GPT Image untuk membuat atau mengedit gambar. Gambar referensi tidak tercakup oleh penggantian placeholder pesan ketikan. OpenAI berbasis di AS. Saat jawaban langsung dalam panggilan diaktifkan untuk sebuah akun, OpenAI GPT-6 Luna, model panggilan default, menerima data panggilan yang dijelaskan di bagian panggilan suara. OpenAI menyatakan bahwa input dan output API secara default tidak digunakan untuk melatih modelnya, dan log pemantauan penyalahgunaan dapat menyimpannya hingga 30 hari. OpenMates meminta OpenAI untuk tidak menyimpan respons (store diatur ke false)."
+            }
+          },
+          "google_gemini_v2": {
+            "heading": {
+              "text": "Google Gemini"
+            },
+            "description": {
+              "text": "Gemini API milik Google memproses pesan obrolan yang memenuhi syarat saat perutean normal memilih model Gemini, termasuk giliran teks biasa yang dikirim dari panggilan suara. Pada jalur koreksi Gemini untuk rekaman audio, Gemini mengoreksi transkrip suara mentah dari Mistral dan membuat judul, serta dapat memproses prompt, gambar referensi, tangkapan layar, atau kode yang dihasilkan untuk pembuatan atau pengeditan gambar, pembuatan video Gemini Omni, dan konversi tangkapan layar ke HTML. Transkrip mentah rekaman tidak mendapat penggantian placeholder pesan ketikan. Ketentuan Gemini API berbayar Google menyatakan bahwa prompt dan output tidak digunakan untuk meningkatkan produknya, sedangkan dokumentasi pemantauan penyalahgunaan Google saat ini menyatakan bahwa prompt, konteks, dan output yang dicatat dapat disimpan selama 55 hari. Untuk keamanan pembuatan gambar, Decisions API Google dapat menerima gambar yang disiapkan beserta prompt-nya ketika keputusan utama tidak tersedia. Untuk konten PDF atau ekstraksi glosarium, Gemini dapat menerima teks dari halaman yang dipilih."
+            }
+          },
+          "hetzner": {
+            "heading": {
+              "text": "Hetzner Inference (EU)"
+            },
+            "description": {
+              "text": "Hanya saat kamu memilih model Hetzner EU, Hetzner Online GmbH (Jerman) menerima konteks obrolan, definisi alat, dan hasil alat yang diperlukan untuk menghasilkan balasan. Hetzner menyatakan bahwa model berjalan di infrastrukturnya sendiri, bahwa pemrosesan berlangsung secara eksklusif di UE, dan bahwa isi permintaan dan respons tidak disimpan maupun digunakan untuk pelatihan. Hetzner menyimpan metadata teknis seperti alamat IP, model, dan jumlah token. Langkah pemrosesan lain, seperti perutean permintaan dan pemeriksaan keamanan, tetap menggunakan penyedia yang tercantum dalam kebijakan ini."
+            }
+          },
+          "inception": {
+            "heading": {
+              "text": "Inception Mercury (US)"
+            },
+            "description": {
+              "text": "Inception menerima teks dan konteks untuk permintaan model Mercury yang dipilih, serta transkrip suara mentah dan petunjuk bahasa ketika jalur koreksi dan pembuatan judulnya diaktifkan. Audio tidak dikirim ke Inception. Transkrip mentah tidak mendapat penggantian placeholder pesan ketikan dan mungkin berisi data sensitif. Ketentuannya mengizinkan pelatihan pada kiriman kecuali akun API Platform memilih keluar; pemilik akun mengonfirmasi pada 2026-10-20 bahwa ini NONAKTIF untuk akun API OpenMates. Pelatihan dapat berlaku jika diaktifkan kembali. Penyimpanan tidak memiliki batas maksimum publik yang tetap; zero retention tidak dijamin."
+            }
+          },
+          "baseten": {
+            "heading": {
+              "text": "Baseten"
+            },
+            "description": {
+              "text": "Baseten menerima input model, konteks obrolan yang diotorisasi, definisi dan hasil alat, serta gambar yang didukung ketika permintaan menggunakan layanan inferensinya. Sub-obrolan terkait berbagi pengenal cache-affinity yang buram (opaque). Ketentuannya melarang pelatihan pada konten pelanggan. Model API sinkron mendokumentasikan zero retention input/output dengan prefix caching sementara. Wilayah endpoint bersama dapat berubah; ini bukan jaminan pemrosesan regional yang tetap."
             }
           }
         },
@@ -12615,6 +13210,22 @@
             "description": {
               "text": "Untuk mengambil metadata publik video dan kanal, OpenMates mengirim pengenal video dan kanal ke YouTube Data API resmi. YouTube menerima pengenal tersebut dan informasi jaringan server kami, tanpa pengenal pengguna OpenMates."
             }
+          },
+          "media_ccc": {
+            "heading": {
+              "text": "media.ccc.de (teks video)"
+            },
+            "description": {
+              "text": "Saat kamu meminta transkrip media.ccc.de, OpenMates mengambil teks (caption) yang telah dipublikasikan dari media.ccc.de dan mirror CDN subtitelnya. Layanan ini menerima slug publik dari presentasi, URL berkas teks yang dipilih, dan informasi jaringan server kami, tanpa pengenal OpenMates, teks obrolan, cookie, atau alamat IP klien kamu."
+            }
+          },
+          "nominatim": {
+            "heading": {
+              "text": "OpenStreetMap (pencarian tempat dan ubin peta)"
+            },
+            "description": {
+              "text": "Saat kamu mencari tempat atau menggunakan lokasi peta, server kami mengirim nama tempat atau koordinat ke layanan geokode Nominatim milik OpenStreetMap Foundation, tanpa pengenal pengguna OpenMates. Saat kamu melihat peta, browsermu memuat ubin peta langsung dari server OpenStreetMap, yang melihat alamat IP-mu dan area peta yang kamu lihat."
+            }
           }
         },
         "travel": {
@@ -12716,6 +13327,118 @@
             }
           }
         },
+        "model_generation_v2": {
+          "heading": {
+            "text": "Pencarian dan pembuatan model 3D"
+          },
+          "description": {
+            "text": "Penyedia ini hanya digunakan saat kamu mencari di katalog model 3D publik atau memanggil skill pembuatan model 3D."
+          }
+        },
+        "connected_services": {
+          "heading": {
+            "text": "Layanan yang terhubung"
+          },
+          "description": {
+            "text": "Penyedia ini hanya digunakan setelah kamu menghubungkan akun eksternal dan memberi otorisasi akses. OpenMates meminta scope yang diperlukan untuk tindakan tersebut dan menyimpan materi kredensial permanen dalam bentuk terenkripsi."
+          },
+          "google_calendar": {
+            "heading": {
+              "text": "Google Calendar"
+            },
+            "description": {
+              "text": "Setelah kamu menghubungkan Google Calendar, OpenMates menukarkan kode otorisasi OAuth dan menyimpan token refresh atau akses dalam bentuk terenkripsi. Tindakan yang diotorisasi dapat mengakses ID kalender, nama, zona waktu, ID acara, judul, deskripsi, lokasi, tanggal, dan alamat email peserta. OpenMates hanya membaca, membuat, memperbarui, atau menghapus dalam scope dan tindakan yang kamu otorisasi."
+            }
+          },
+          "figma": {
+            "heading": {
+              "text": "Figma"
+            },
+            "description": {
+              "text": "Setelah kamu menghubungkan Figma, OpenMates menukarkan kode otorisasi OAuth dan menyimpan token refresh dalam bentuk terenkripsi di perangkat kamu. ID akun Figma, handle, dan alamat email kamu digunakan sebagai label akun. Tindakan yang diotorisasi hanya membaca isi berkas Figma yang kamu minta, dalam scope baca yang kamu otorisasi. OpenMates tidak pernah mengedit berkas Figma kamu."
+            }
+          },
+          "gmail": {
+            "heading": {
+              "text": "Gmail (Google)"
+            },
+            "description": {
+              "text": "Setelah kamu menghubungkan Gmail, OpenMates menggunakan akses hanya-baca untuk mencari dan membaca utas email yang kamu tanyakan, serta akses penyusunan untuk membuat draf. Google menerima kata kunci pencarianmu, pengenal utas yang kamu tanyakan, dan teks draf yang kamu buat. OpenMates tidak memiliki fungsi untuk mengirim email. Isi email yang dikembalikan sebuah skill menjadi bagian dari obrolanmu dan diteruskan ke penyedia AI yang menangani obrolan tersebut, tanpa penggantian placeholder."
+            }
+          },
+          "revolut_business": {
+            "heading": {
+              "text": "Revolut Business (membaca akun)"
+            },
+            "description": {
+              "text": "Setelah kamu menghubungkan akun Revolut Business, OpenMates membaca saldo dan transaksi akunmu melalui API Revolut dengan akses hanya-baca dan token akses berumur pendek yang kamu otorisasi. Revolut menerima permintaan baca ini. Data akun yang dikembalikannya menjadi bagian dari obrolanmu dan diteruskan ke penyedia AI yang menangani obrolan tersebut, tanpa penggantian placeholder."
+            }
+          }
+        },
+        "business_data": {
+          "heading": {
+            "text": "Data bisnis publik"
+          },
+          "description": {
+            "text": "Penyedia ini digunakan saat kamu meminta informasi keuangan perusahaan, pencarian kepemilikan perusahaan, atau pencarian merek dagang."
+          },
+          "sec_edgar": {
+            "heading": {
+              "text": "SEC EDGAR"
+            },
+            "description": {
+              "text": "SEC menerima nama perusahaan, ticker, atau CIK yang dinyatakan secara eksplisit serta kolom pengajuan atau periode yang diperlukan untuk pencarian perusahaan publik. Permintaan dikirim dari sisi server tanpa pengenal pengguna OpenMates."
+            }
+          },
+          "openregister": {
+            "heading": {
+              "text": "OpenRegister"
+            },
+            "description": {
+              "text": "OpenRegister menerima nama perusahaan, nomor register, atau nama orang yang kamu minta untuk dicari di register komersial Jerman. Permintaan dikirim dari sisi server tanpa pengenal pengguna OpenMates; tanggal lahir dan alamat pribadi dalam balasan dibuang."
+            }
+          },
+          "companies_house": {
+            "heading": {
+              "text": "Companies House"
+            },
+            "description": {
+              "text": "Companies House menerima nama perusahaan, nomor perusahaan, atau nama pejabat yang kamu minta untuk dicari di register perusahaan Inggris. Permintaan dikirim dari sisi server tanpa pengenal pengguna OpenMates; tanggal lahir dan alamat dalam balasan dibuang."
+            }
+          },
+          "recherche_entreprises": {
+            "heading": {
+              "text": "Annuaire des Entreprises"
+            },
+            "description": {
+              "text": "Direktori perusahaan Negara Prancis (Annuaire des Entreprises) menerima nama perusahaan, SIREN, atau nama orang yang kamu minta untuk dicari. Permintaan dikirim dari sisi server tanpa pengenal pengguna OpenMates; tahun lahir dan kewarganegaraan dalam balasan dibuang."
+            }
+          }
+        },
+        "weather": {
+          "heading": {
+            "text": "Layanan cuaca"
+          },
+          "description": {
+            "text": "Nama tempat terlebih dahulu di-geocoding oleh Open-Meteo. Prakiraan untuk Jerman kemudian menggunakan data Bright Sky yang berasal dari DWD; prakiraan di tempat lain menggunakan Open-Meteo. Layanan ini menerima lokasi dan parameter prakiraan tanpa pengenal pengguna OpenMates."
+          },
+          "open_meteo": {
+            "heading": {
+              "text": "Open-Meteo"
+            },
+            "description": {
+              "text": "Open-Meteo menerima nama tempat dan bahasa untuk geocoding, serta koordinat, rentang tanggal, zona waktu, dan kolom cuaca yang diminta untuk prakiraan global di luar jalur khusus Jerman. Permintaan tidak menyertakan pengenal pengguna OpenMates. Open-Meteo menyatakan bahwa log API dapat berisi koordinat dan dihapus setelah 90 hari."
+            }
+          },
+          "bright_sky": {
+            "heading": {
+              "text": "Bright Sky"
+            },
+            "description": {
+              "text": "Bright Sky menerima koordinat, rentang tanggal, zona waktu, radius radar, dan kolom cuaca yang diminta untuk prakiraan Jerman dan radar hujan menggunakan data publik yang berasal dari DWD. Permintaan tidak menyertakan pengenal pengguna OpenMates. Bright Sky tidak menerbitkan pemberitahuan privasi tersendiri, sehingga tautan mengarah ke dokumentasi layanan resminya."
+            }
+          }
+        },
         "jobs": {
           "heading": {
             "text": "Layanan pencarian kerja"
@@ -12729,6 +13452,51 @@
             },
             "description": {
               "text": "JobTech menerima kata kunci pekerjaan, lokasi yang disebutkan, preferensi kerja jarak jauh, rentang tanggal publikasi, dan jumlah hasil untuk mencari lowongan Swedia."
+            }
+          }
+        },
+        "local_privacy": {
+          "desert_ant_labs": {
+            "heading": {
+              "text": "Perlindungan teks lokal — Redact oleh Desert Ant Labs (Belanda)"
+            },
+            "description": {
+              "text": "Deteksi teks yang ditingkatkan menggunakan Redact oleh Desert Ant Labs dan diaktifkan secara default. Inferensi teks berjalan secara lokal di browser kamu. OpenMates meng-host model dan aset runtime yang disetujui; pengguna web tidak perlu mengunduhnya dari Hugging Face. Menonaktifkan deteksi yang ditingkatkan di pengaturan privasi menghentikan penggunaan Redact dan permintaan lisensinya, sambil tetap menyediakan detektor teks dasar yang lengkap.\n\nRedact memerlukan permintaan lisensi dan aktivasi SDK langsung dari browser kamu ke Desert Ant Labs. Permintaan ini mencakup UUID instalasi browser yang digunakan untuk penghitungan lisensi/perangkat, versi model dan SDK, platform, hostname aplikasi, dan token lisensi bertanda tangan. OpenMates mengendalikan penyimpanan lokal pengenal instalasi dan hanya menggunakannya sebagai metadata lisensi. Vendor juga melihat alamat IP kamu, header permintaan browser (termasuk Origin), dan waktu permintaan. Teks yang dipindai, hasil deteksi, pemetaan placeholder, dan ID akun OpenMates kamu tidak disertakan dalam permintaan ini.\n\nDesert Ant Labs bertindak sebagai pengendali independen untuk telemetri lisensi ini berdasarkan lisensinya. Fitur ini tidak anonim atau sepenuhnya offline, dan OpenMates tidak menjanjikan periode penyimpanan tertentu oleh vendor. Deteksi lokal dapat melewatkan data pribadi. Perlindungan pesan ketikan tidak mencakup audio suara, transkrip mentah, berkas yang diunggah, gambar referensi, konten kalender, atau input khusus penyedia kecuali suatu fitur menyatakan lain secara eksplisit.\n\nDi aplikasi Apple, Voz oleh Desert Ant Labs (berbasis NVIDIA Parakeet, CC BY 4.0) mengubah ucapan menjadi teks di perangkat kamu dan aktif secara default di sana; audio dan transkrip tidak pernah dikirim ke Desert Ant Labs. Berkas modelnya (sekitar 340 MB) diunduh sekali dari Hugging Face, yang melihat alamat IP kamu dan berkas yang diminta; pengunduhan menunggu Wi-Fi kecuali kamu mengizinkan data seluler. Sekitar sebulan sekali Voz mengirim pemeriksaan lisensi ke Desert Ant Labs dengan ID instalasi perangkat yang di-hash, nama dan versi model, versi SDK, platform, dan bundle identifier aplikasi; pemeriksaan ini tidak pernah memblokir transkripsi saat offline. Mengaktifkan transkripsi cloud di pengaturan privasi menghentikan penggunaan Voz."
+            }
+          },
+          "license_link": {
+            "text": "Lisensi Desert Ant Labs (termasuk telemetri lisensi)"
+          }
+        },
+        "notifications": {
+          "heading": {
+            "text": "Notifikasi push (hanya jika kamu mengaktifkannya)"
+          },
+          "description": {
+            "text": "Layanan ini hanya digunakan saat kamu menyalakan notifikasi push. Jika kamu tidak pernah mengaktifkannya, tidak ada datamu yang dibagikan kepada mereka."
+          },
+          "push": {
+            "heading": {
+              "text": "Layanan push dari browser atau perangkatmu"
+            },
+            "description": {
+              "text": "Jika kamu mengaktifkan notifikasi push, OpenMates mengirim setiap notifikasi, dengan isinya yang dienkripsi untuk perangkatmu, melalui layanan push dari browser atau pembuat perangkatmu (misalnya Google, Mozilla, Microsoft, atau Apple Push Notification service). Layanan itu melihat alamat push perangkatmu, alamat IP-mu, serta ukuran dan waktu setiap notifikasi, tetapi tidak teksnya."
+            }
+          }
+        },
+        "wellbeing": {
+          "heading": {
+            "text": "Dukungan kesejahteraan (hanya dalam situasi krisis)"
+          },
+          "description": {
+            "text": "Penyedia ini hanya digunakan saat pemeriksaan keamanan kami menemukan bahwa sebuah pesan mungkin menunjukkan situasi krisis. Jika itu tidak pernah terjadi, tidak ada datamu yang dibagikan kepadanya."
+          },
+          "throughline": {
+            "heading": {
+              "text": "Throughline (pencarian layanan bantuan)"
+            },
+            "description": {
+              "text": "Dalam kasus seperti itu, OpenMates dapat meminta layanan bantuan lokal dari Throughline. Throughline menerima negaramu (diturunkan dari bahasa antarmukamu), bahasa, dan topik \"krisis\", tanpa pesanmu dan tanpa pengenal pengguna OpenMates."
             }
           }
         }
@@ -12891,6 +13659,12 @@
         }
       },
       "groq": {
+        "heading": {
+          "text": "3.12 Groq"
+        },
+        "description": {
+          "text": "Groq dapat membuat pertanyaan belajar dan topik terkait untuk panel Wikipedia ketika generator utama tidak tersedia. Groq menerima teks artikel publik yang dipilih, bahasa, dan judulnya tanpa pengenal pengguna OpenMates."
+        },
         "privacy_policy_link": {
           "text": "Kebijakan Privasi Groq"
         }
@@ -12952,6 +13726,12 @@
         },
         "stability_logs": {
           "text": "Log stabilitas: Untuk mendiagnosis kesalahan teknis, log konsol browser anonim (pesan kesalahan, status komponen, peristiwa koneksi) dikumpulkan dari pengguna terautentikasi dan disimpan hingga 48 jam. Jika terjadi kesalahan, konteks sekitarnya disimpan hingga 14 hari. Tidak ada konten pesan, judul obrolan, nama, alamat email, atau informasi identitas pribadi lainnya yang disertakan. Pengenal sesi acak (dibuat per tab browser, tidak ditautkan ke akun Anda) digunakan untuk korelasi log. Anda dapat menonaktifkan ini kapan saja di Pengaturan > Privasi > Log Stabilitas."
+        },
+        "content_v2": {
+          "text": "Konten: Pesan obrolan, prompt, lampiran, pengingat, rekaman suara dan transkrip, konten kalender, serta gambar atau video yang diunggah yang diperlukan untuk menyediakan layanan. Bidang obrolan terstruktur umumnya dienkripsi di browser sebelum sinkronisasi. Unggahan dan rekaman dikirim ke backend kami melalui TLS dan dienkripsi sebelum disimpan permanen di penyimpanan objek; keduanya belum tentu dienkripsi di sisi klien sebelum dikirim. Obrolan penggunaan gratis anonim tetap berada di perangkat pengguna sampai mendaftar dan hanya diunggah jika dipromosikan ke sinkronisasi akun."
+        },
+        "connected_accounts": {
+          "text": "Akun yang terhubung: Jika kamu menghubungkan akun eksternal, kami memproses penyedia, scope yang diberikan, materi kredensial terenkripsi, dan data yang diperlukan untuk setiap tindakan yang diotorisasi. Untuk Google Calendar, ini dapat mencakup nama kalender, zona waktu, judul acara, deskripsi, lokasi, tanggal, alamat email peserta, dan ID acara penyedia."
         }
       },
       "data_retention": {
@@ -12981,6 +13761,12 @@
         },
         "user_data_backups": {
           "text": "**Cadangan data pengguna:** 60 hari melalui siklus hidup S3; cadangan hanya berisi ciphertext yang dienkripsi dengan kuncimu sendiri"
+        },
+        "content_v2": {
+          "text": "Konten pribadi: Disimpan sampai kamu menghapusnya atau menutup akun, kecuali berkas unggahan atau hasil yang dikenai biaya yang terdampak dapat dihapus setelah pemberitahuan berulang tentang penyimpanan yang belum dibayar. Respons asisten yang tertunda, yang disegel dengan kunci publik klien untuk pemulihan offline, tetap tersedia sampai klien yang berwenang memverifikasi dan mengonfirmasi penyimpanan normalnya yang dienkripsi di sisi klien, atau obrolan atau akun terkait dihapus. Berakhirnya lease percobaan ulang atau cache kerja AI saja tidak menghapus salinan tersegel yang tertunda. Konten yang disimpan oleh pemilik berwenang lain atau Team tetap tersedia bagi pemilik tersebut."
+        },
+        "deletion_markers_v1": {
+          "text": "Penanda penghapusan: Untuk mencegah sinkronisasi yang tertunda memulihkan data yang telah dihapus, OpenMates menyimpan penanda tanpa konten yang berisi pengenal, referensi pemilik atau Team, dan waktu penghapusan. Penanda ini tidak berisi konten yang dihapus dan saat ini tidak kedaluwarsa secara otomatis, sehingga mungkin tetap ada setelah konten obrolan atau akun dihapus. Penghapusan yang belum dikonfirmasi server kami saat kamu keluar akan tetap ada di perangkat ini, hanya untuk akunmu: hanya ID acak dari obrolan, pesan, dan embed yang dihapus, disimpan di bawah hash akunmu, tanpa judul, teks, atau kunci. Data ini disimpan paling lama 30 hari, agar penghapusan masih dapat dikirim saat kamu masuk lagi di perangkat ini; sebelum itu tidak ada yang dikirim. Data ini dihapus saat kamu menghapus akunmu atau membersihkan data situs ini."
         },
         "payments_and_invoices_v2": {
           "text": "Payments, invoices and financial audit records: The current storage configuration retains these for up to 10 years. German retention duties depend on the record type: generally eight years for invoices and accounting vouchers, and ten years for accounting books and annual accounts, with the statutory period starting at the end of the relevant calendar year. Legal holds or ongoing tax proceedings can extend required retention."
@@ -13267,6 +14053,40 @@
             "text": "Jika Anda memiliki persyaratan privasi sangat tinggi, pertimbangkan self-hosting OpenMates dan menggunakan model AI lokal atau offline alih-alih penyedia AI pihak ketiga. Ini memberi Anda lebih banyak kendali atas infrastruktur, pilihan model, log, cadangan, dan paparan penyedia. Ini memerlukan pengalaman teknis, pemeliharaan berkelanjutan, administrasi server yang aman, dan perangkat keras yang cukup untuk inferensi AI lokal yang berguna. Self-hosting tidak otomatis membuat semuanya privat: Anda tetap perlu mengamankan server, cadangan, rahasia, akses jaringan, log, dan penyedia eksternal apa pun yang Anda aktifkan."
           }
         },
+        "third_party_providers_v2": {
+          "question": {
+            "text": "Apakah penyedia pihak ketiga menerima konten saya?"
+          },
+          "answer": {
+            "text": "Ya. Saat Anda memilih model atau menggunakan fitur yang didukung penyedia, konten yang diperlukan untuk permintaan tersebut dapat dikirim ke penyedia. Pesan obrolan ketikan yang memenuhi syarat menggunakan penggantian placeholder di sisi klien untuk detail pribadi dan rahasia yang dikenali. Apa pun yang tidak terdeteksi dapat dikirim apa adanya seperti yang diketik, dan perlindungan ini tidak mencakup rekaman suara, transkrip mentah, berkas yang diunggah, gambar referensi, konten kalender, atau input skill terstruktur kecuali suatu fitur menyatakan lain secara eksplisit. Deteksi teks yang ditingkatkan menggunakan Redact oleh Desert Ant Labs secara lokal, dengan metadata lisensi terbatas yang dikirim langsung ke vendor seperti dijelaskan di bawah."
+          }
+        },
+        "voice_recordings": {
+          "question": {
+            "text": "Apa yang terjadi saat saya merekam audio?"
+          },
+          "answer": {
+            "text": "Audio dikirim melalui TLS lewat backend OpenMates yang di-hosting di Hetzner dan dikirim ke Mistral untuk transkripsi. Audio realtime di-streaming; rekaman yang diunggah dienkripsi oleh layanan unggah kami sebelum disimpan permanen dan hanya didekripsi di memori server untuk transkripsi. Transkrip mentah kemudian dikirim ke Google Gemini, atau Inception Mercury ketika jalur koreksi tersebut diaktifkan, untuk memperbaiki kesalahan transkripsi yang jelas dan membuat judul. Audio dan transkrip mentah tidak mendapat penggantian placeholder yang digunakan untuk pesan obrolan ketikan yang memenuhi syarat. OpenMates menyimpan rekaman dan transkrip sebagai konten akun terenkripsi, tetapi Mistral, Google, atau Inception dapat menyimpan data permintaan API sesuai kebijakan mereka sendiri. Di aplikasi Apple, dikte ditranskripsikan di perangkat Anda secara default dengan Voz oleh Desert Ant Labs; audio dan transkrip tidak dikirim untuk transkripsi atau koreksi dan tidak ada kredit yang dikenakan. Jalur server di atas digunakan sampai model ucapan diunduh, untuk bahasa yang tidak didukungnya, atau saat Anda mengaktifkan transkripsi cloud di pengaturan privasi."
+          }
+        },
+        "voice_calls": {
+          "question": {
+            "text": "Apa yang terjadi selama panggilan suara?"
+          },
+          "answer": {
+            "text": "Selama panggilan suara, audio mikrofon melewati TLS melalui OpenMates ke Mistral Voxtral untuk transkripsi waktu nyata. Audio mikrofon mentah tidak mendapat penggantian data pribadi dengan placeholder. Transkrip pengguna yang sudah selesai dan teks yang dikirim masuk ke alur obrolan terenkripsi OpenMates yang biasa, termasuk perlindungan privasi teks yang berlaku, perutean AI otomatis, skill, dan izin. Saat suara cepat diaktifkan, Inception Mercury atau cadangannya, Anthropic Claude Haiku, dapat menerima transkrip sementara dan instruksi untuk menyusun pembuka singkat. Draf yang didasarkan pada kata-kata yang berubah dibuang. Penyedia ucapan yang melafalkan balasan, AssemblyAI atau ElevenLabs v4 Turbo (salah satunya dipilih, yang lain menjadi cadangan), menerima teks balasan asisten yang dapat diucapkan dan pengaturan suara pilihan untuk menghasilkan balasan lisan; penyedia ini tidak menerima audio mikrofon pada jalur ini. Pesan pengguna dan pesan asisten yang kaya dienkripsi sebelum sinkronisasi atau penyimpanan permanen. Audio panggilan yang dihasilkan dialirkan sementara dan tidak disimpan sebagai aset audio OpenMates; panggilan suara tidak menyimpan rekaman mikrofon. OpenMates tidak menyimpan audio panggilan atau transkrip dalam teks biasa secara permanen. Mistral, AssemblyAI, ElevenLabs, Inception, dan penyedia AI yang dipilih oleh perutean normal dapat menyimpan data permintaan API sesuai kebijakan mereka sendiri. Di aplikasi Apple, bagianmu dalam panggilan ditranskripsikan di perangkatmu secara default dengan Voz oleh Desert Ant Labs; audio mikrofon tidak dikirim ke OpenMates atau Mistral, hanya teks hasilnya yang masuk ke panggilan, dan tidak ada kredit transkripsi yang dikenakan. Jalur server digunakan sampai model ucapan diunduh, untuk bahasa yang tidak dicakupnya, atau saat kamu mengaktifkan transkripsi cloud di pengaturan privasi. Saat kamu berbicara, kata-kata yang sudah kamu ucapkan sejauh ini (dan kalimat sebelumnya, ketika koreksi dinilai) dikirim sebagai teks mentah, tanpa penggantian dengan placeholder, ke TypeSafe Jev untuk menentukan apakah kamu sudah selesai, ingin asisten menunggu, atau memintanya mengulang; teks yang sama juga dapat dikirim secara paralel melalui OpenRouter, yang meneruskannya ke TypeSafe Jev. Saat jawaban langsung dalam panggilan diaktifkan untuk sebuah akun, model panggilan yang dipilih (OpenAI GPT-6 Luna secara default, atau Anthropic Claude Haiku) menerima transkrip sementara dan akhir dari apa yang diucapkan, riwayat obrolan, dan instruksi, untuk menjawab pertanyaan sederhana sendiri atau mengatakan dalam satu kalimat pendek bahwa sebuah permintaan sedang dimulai. Jawaban yang disiapkan dari kata-kata yang berubah dibuang. Kata-kata yang berbentuk alamat, nomor telepon, atau nomor rekening tidak dikirim lebih awal dengan cara ini; selain itu, transkrip sementara di web dikirim sebelum penggantian placeholder di perangkat dijalankan."
+          }
+        },
+        "storage_protection_v2": {
+          "answer": {
+            "text": "Obrolan tersimpan, riwayat artefak, pengaturan, dan memori disimpan sebagai ciphertext. PostgreSQL menyimpan catatannya; catatan ini dienkripsi untuk klien yang berwenang. Berkas dan rekaman yang diunggah disimpan terpisah sebagai objek terenkripsi di S3. Cache konteks AI berumur pendek yang terpisah dienkripsi dengan kunci Vault sisi server dan dapat dibaca oleh server OpenMates saat memproses permintaan Anda. Respons asisten yang tertunda, yang disegel dengan kunci publik klien untuk pemulihan offline, tetap tersedia sampai klien yang berwenang memverifikasi dan mengonfirmasi penyimpanan normalnya yang dienkripsi di sisi klien, atau obrolan atau akun terkait dihapus. Respons tersegel yang besar dapat disimpan di penyimpanan objek S3 regional. Berakhirnya lease percobaan ulang atau cache kerja AI saja tidak menghapus salinan tersegel yang tertunda. Server tidak dapat membangun kembali konteks AI yang dapat dibaca yang hilang dari riwayat terenkripsi klien tanpa klien yang berwenang."
+          }
+        },
+        "deletion_v2": {
+          "answer": {
+            "text": "Saat Anda menghapus obrolan atau akun Anda, OpenMates menghapus catatan di bawah otoritas penghapusan tersebut dan menjadwalkan penghapusan objek S3 yang tidak dibagikan di wilayah yang dikonfigurasi. Salinan terenkripsi regional mungkin masih ada sementara penghapusan fisik yang terverifikasi diselesaikan. Penghancuran kunci akun juga membuat konten yang tersisa yang dienkripsi dengan kunci akun tersebut tidak dapat dibaca. Konten yang disimpan oleh pemilik berwenang lain atau Team tidak terhapus oleh penghapusan akun satu anggota. Faktur, catatan pembayaran, log audit, dan data yang disimpan penyedia mungkin masih ada selama periode yang dijelaskan di bawah. Penanda penghapusan tanpa konten juga mungkin masih ada seperti dijelaskan di bagian retensi."
+          }
+        },
         "deletion_v3": {
           "answer": {
             "text": "Deletion of a chat or account removes its current records under that deletion’s authority and schedules removal of unshared regional S3 objects. Encrypted regional copies can remain while verified physical deletion completes. Earlier database revision and activity records can still retain account-profile details or encrypted chat and artifact snapshots after the current records are deleted. Those historical records are separate from content-free deletion markers and currently have no automatic expiry. Account-key destruction makes only content protected solely by that key unreadable. Content retained by another authorized owner or Team, financial records, and provider-held data can also remain as described below."
@@ -13447,6 +14267,22 @@
           "description": {
             "text": "OpenMates adalah sumber terbuka. Setiap janji di atas didukung oleh kode yang dapat kamu baca, pengujian yang dapat kamu jalankan, dan dokumen arsitektur yang dapat kamu audit di repositori publik kami. Registri janji privasi kami menautkan setiap klaim ke file persis yang menegakkannya."
           }
+        },
+        "client_side_chat_encryption_v2": {
+          "heading": {
+            "text": "Data obrolan terstruktur dienkripsi sebelum sinkronisasi"
+          },
+          "description": {
+            "text": "Data obrolan terstruktur, pengaturan, dan memori dienkripsi di browser kamu dengan AES-256-GCM sebelum sinkronisasi, dan server menyimpan ciphertext di disk, di cache, dan di cadangan. Berkas dan rekaman yang diunggah justru dikirim ke backend kami melalui TLS dan dienkripsi oleh layanan unggah sebelum disimpan permanen. Ini bukan enkripsi end-to-end; tugas sisi server mendekripsi konten yang relevan secara sementara di memori bila diperlukan untuk menyediakan fitur yang diminta."
+          }
+        },
+        "pii_placeholder_substitution_v2": {
+          "heading": {
+            "text": "Data pribadi yang dikenali diganti dalam obrolan ketikan yang memenuhi syarat"
+          },
+          "description": {
+            "text": "Sebelum pesan obrolan ketikan yang memenuhi syarat dikirim ke penyedia AI, browser kamu mendeteksi kategori data pribadi dan rahasia yang didukung dan mengganti nilai yang dikenali dengan placeholder. Peta substitusi dienkripsi dengan kunci obrolan kamu. Deteksi dapat melewatkan data, dan perlindungan ini tidak mencakup audio suara, transkrip mentah, berkas yang diunggah, gambar referensi, konten akun yang terhubung, atau input skill terstruktur kecuali suatu fitur menyatakan lain secara eksplisit."
+          }
         }
       },
       "limitations_of_erasure": {
@@ -13505,6 +14341,14 @@
             "text": "Cadangan ciphertext dari ekspor data kamu sendiri berada di S3 selama 60 hari melalui aturan siklus hidup, sehingga kamu dapat mengambil ekspor jika perangkatmu hilang. Karena kami memusnahkan kunci enkripsi kamu saat kamu menghapus akun, kami juga tidak dapat mendekripsi cadangan ini — mereka secara efektif adalah ciphertext yang tidak aktif hingga kedaluwarsa."
           }
         },
+        "third_party_ai_logs_v2": {
+          "heading": {
+            "text": "Log yang disimpan oleh penyedia AI pihak ketiga"
+          },
+          "description": {
+            "text": "Penyedia AI menyimpan log permintaan sesuai kebijakan mereka sendiri, terlepas dari OpenMates, dan kami tidak dapat menghapus data dari sistem mereka. Penyimpanan bergantung pada penyedia; misalnya, Mistral menyatakan 30 hari bergulir untuk input dan output API biasa kecuali zero-data retention aktif, sedangkan dokumentasi pemantauan penyalahgunaan Gemini Google saat ini menyatakan 55 hari untuk prompt, konteks, dan output yang dicatat. Obrolan ketikan yang memenuhi syarat menggunakan penggantian placeholder di sisi klien, yang mengurangi keterpaparan tetapi dapat melewatkan data dan tidak mencakup audio suara, transkrip mentah, berkas yang diunggah atau referensi, konten akun yang terhubung, atau input skill terstruktur kecuali suatu fitur menyatakan lain secara eksplisit."
+          }
+        },
         "intro_v2": {
           "text": "When you delete your account, we destroy its account-controlled encryption keys and remove records under that deletion's authority. Shared content retained by another authorized owner or Team can remain. Some records held under separate legal authority or outside our immediate control may also remain:"
         },
@@ -13548,6 +14392,9 @@
         "status_limited_use": {
           "text": "Turunan anonim mungkin digunakan"
         }
+      },
+      "provider_link_label_v2": {
+        "text": "Informasi privasi atau hukum penyedia"
       }
     },
     "terms": {
@@ -14190,10 +15037,10 @@
         "text": "OpenMates"
       },
       "description": {
-        "text": "Rekan tim AI untuk tugas sehari-hari dan pembelajaran. Rencanakan perjalanan, diskusikan berita, bangun proyek - dan lebih banyak lagi. Dengan kepentingan pengguna dan privasi di atas segalanya."
+        "text": "AI yang menunjukkan pekerjaannya. Untuk tugas sehari-hari, belajar, dan bekerja. Privasi yang utama."
       },
       "keywords": {
-        "text": "AI,kecerdasan buatan,rekan tim,digital,asisten virtual,otomatisasi,produktivitas,privasi,keamanan"
+        "text": "AI,kecerdasan buatan,digital,asisten virtual,otomatisasi,produktivitas,privasi,keamanan"
       },
       "author": {
         "text": "Tim OpenMates"
@@ -14252,7 +15099,7 @@
     },
     "for_all_of_us": {
       "title": {
-        "text": "OpenMates | Rekan tim digital untuk kita semua"
+        "text": "OpenMates | AI yang menunjukkan pekerjaannya"
       }
     },
     "for_developers": {
@@ -15851,6 +16698,9 @@
             "text": "Default prompt and processing times for IdeaBucket buckets."
           }
         }
+      },
+      "nothing_remembered_yet": {
+        "text": "Belum ada yang diingat"
       }
     },
     "app_store": {
@@ -18181,6 +19031,9 @@
       "untitled_chat": {
         "text": "Obrolan tanpa judul"
       },
+      "stop_sharing_failed": {
+        "text": "Berbagi tidak dapat dihentikan. Tautan mungkin masih berfungsi. Silakan coba lagi."
+      },
       "unshare": {
         "text": "Berhenti berbagi"
       },
@@ -19103,9 +19956,6 @@
       },
       "companies_and_organisations": {
         "text": "Perusahaan dan organisasi"
-      },
-      "api_keys_and_secrets": {
-        "text": "Kunci API dan rahasia lainnya"
       },
       "never_flagged": {
         "text": "Tidak pernah ditandai"
@@ -21391,7 +22241,7 @@
       "text": "Coba gratis"
     },
     "version_title": {
-      "text": "v0.36"
+      "text": "v0.37"
     },
     "domain_not_allowed": {
       "text": "Domain e-mail tidak diizinkan."
@@ -22167,6 +23017,55 @@
       "text": "Rekan Tim"
     }
   },
+  "timeline_cards": {
+    "more_rows": {
+      "text": "+ {count} baris"
+    },
+    "more_steps": {
+      "text": "+ {count} langkah"
+    }
+  },
+  "timeline_first_screen": {
+    "title": {
+      "text": "Tanyakan apa saja"
+    },
+    "line": {
+      "text": "Ketuk tombol lalu bicara, atau ketik."
+    },
+    "line_visitor": {
+      "text": "Ketik pertanyaanmu, atau ketuk salah satu di bawah."
+    },
+    "question_moon": {
+      "text": "Seberapa besar bulan?"
+    },
+    "question_cook": {
+      "text": "Masak apa malam ini?"
+    },
+    "ask": {
+      "text": "Tanya:"
+    },
+    "question_train": {
+      "text": "Kereta ke Hamburg besok?"
+    },
+    "question_present": {
+      "text": "Hadiah untuk ayahku?"
+    },
+    "question_umbrella": {
+      "text": "Apakah aku perlu payung?"
+    },
+    "terms": {
+      "text": "Dengan bertanya, kamu menyetujui [ketentuan]"
+    },
+    "privacy": {
+      "text": "dan [kebijakan privasi]."
+    },
+    "look_around": {
+      "text": "Lihat-lihat dulu"
+    },
+    "welcome": {
+      "text": "Selamat datang di OpenMates"
+    }
+  },
   "video": {
     "playback_progress": {
       "text": "Kemajuan pemutaran video"
@@ -22185,14 +23084,17 @@
     }
   },
   "voicecall": {
+    "provider": {
+      "text": "Transkripsi Mistral · suara AssemblyAI atau ElevenLabs · perutean AI normal"
+    },
     "privacy_description": {
-      "text": "Mistral mentranskripsikan audio mikrofonmu; ElevenLabs v4 Turbo menghasilkan suara asisten dari teks balasan dan pengaturan suara. Percakapan memakai perutean AI dan keterampilan OpenMates seperti biasa. Penyedia dapat menyimpan data permintaan sesuai kebijakan mereka."
+      "text": "Mistral mentranskripsikan audio mikrofonmu; AssemblyAI atau ElevenLabs v4 Turbo menghasilkan suara asisten dari teks balasan dan pengaturan suara. Saat suara cepat aktif, Inception (atau Anthropic sebagai cadangannya) dapat menerima transkrip sementara dari kata-katamu untuk menyusun pembuka singkat. Percakapan memakai perutean AI dan keterampilan OpenMates seperti biasa. Penyedia dapat menyimpan data permintaan sesuai kebijakan mereka."
     },
     "privacy_terms": {
       "text": "Kebijakan privasi OpenMates"
     },
     "privacy_description_on_device": {
-      "text": "Perangkat ini mentranskripsi audio mikrofonmu; hanya teks yang dikirim ke OpenMates (Mistral hanya jika kamu mengaktifkan transkripsi cloud). ElevenLabs v4 Turbo membuat suara asisten dari teks balasan dan pengaturan suara. Percakapanmu memakai perutean AI dan skill OpenMates seperti biasa. Penyedia dapat menyimpan data permintaan sesuai kebijakan mereka."
+      "text": "Perangkat ini mentranskripsi audio mikrofonmu; hanya teks yang dikirim ke OpenMates (Mistral hanya jika kamu mengaktifkan transkripsi cloud). AssemblyAI atau ElevenLabs v4 Turbo membuat suara asisten dari teks balasan dan pengaturan suara. Saat suara cepat aktif, Inception (atau Anthropic sebagai cadangannya) dapat menerima transkrip sementara dari kata-katamu untuk menyusun pembuka singkat. Percakapanmu memakai perutean AI dan skill OpenMates seperti biasa. Penyedia dapat menyimpan data permintaan sesuai kebijakan mereka."
     }
   },
   "waiting_list": {

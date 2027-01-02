@@ -41,7 +41,7 @@ struct NativeCompiledPersonalPrivacy: Equatable, Sendable {
                 preferenceFound = true
                 enabled = body["masterEnabled"] as? Bool != false
                 if let categories = body["categories"] as? [String: Bool] {
-                    for (key, on) in categories { if on { disabled.remove(key) } else { disabled.insert(key) } }
+                    for (key, on) in categories { if on || PIIPrivacyCategory.secretCategoryKeys.contains(key) { disabled.remove(key) } else { disabled.insert(key) } }
                 } else if body["categories"] != nil { throw NativePersonalPrivacyError.invalidSnapshot }
                 if let words = body["neverFlag"] as? [[String: Any]] {
                     neverFlag = Set(words.compactMap { row -> String? in

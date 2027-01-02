@@ -14,6 +14,7 @@ import os
 import time
 from typing import Any
 
+from backend.core.api.app.services.embed_version_transaction_service import EmbedVersionTransactionService
 from backend.core.api.app.services.s3.config import get_bucket_name
 from backend.shared.python_utils.storage_archive_rollout_config import archive_feature_enabled, archive_advancement_allowed, archive_billing_hold_reason
 
@@ -134,10 +135,8 @@ async def _version_transition(
     token = os.getenv("INTERNAL_API_SHARED_TOKEN")
     if not token:
         raise RuntimeError("Archive transition transaction is unavailable")
-    response = await directus_service._make_api_request(
-        "POST", f"{directus_service.base_url.rstrip('/')}/embed-version-transaction/{operation}",
-        headers={"X-Internal-Service-Token": token},
-        json={
+    response = await EmbedVersionTransactionService(directus_service)._send(
+        operation, token, {
             "row_id": row["id"], "embed_id": row["embed_id"],
             "version_number": row["version_number"],
             "source_checksum": row["archive_checksum"],
@@ -254,10 +253,7 @@ async def copy_and_index_version(
             body["source_checksum"] = checksum
         if regions is not None:
             body["archive_regions"] = regions
-        response = await directus_service._make_api_request(
-            "POST", f"{directus_service.base_url.rstrip('/')}/embed-version-transaction/{operation}",
-            headers={"X-Internal-Service-Token": token}, json=body,
-        )
+        response = await EmbedVersionTransactionService(directus_service)._send(operation, token, body)
         payload = response.json() if response.status_code == 200 else None
         result = payload.get("data") if isinstance(payload, dict) else None
         if not isinstance(result, dict):

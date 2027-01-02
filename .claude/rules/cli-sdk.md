@@ -58,9 +58,9 @@ capability status model and lane shape are in `.claude/rules/client-core.md` and
   drafts/search/settings/projects) proceed per capability as defined in
   `client-core.md`; each capability's old code is deleted when it reaches
   rust-only. Retire the npm CLI only after full parity, reliable security
-  verification and explicit agent AND user retirement acceptance. Backend Rust
-  migration waits until every client and accepted cleanup are complete and is
-  outside current implementation scope.
+  verification and explicit agent AND user retirement acceptance. The backend
+  Rust migration runs separately under `docs/plans/backend-rust-migration/plan.yml`
+  (owner, 22-23 Dec) and is outside this scope.
 - Before and after web migration, compare compressed JavaScript and WASM sizes
   separately and together, actual download/transfer, cold startup including WASM
   initialization, usable-chat time, essential core-flow responsiveness, CPU and RAM

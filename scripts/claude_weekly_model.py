@@ -23,6 +23,7 @@ CODEX_FLOOR = 1.0
 RESERVE_EXEMPT_ENV = "OPENMATES_CLAUDE_RESERVE_EXEMPT"
 SAME_WINDOW_SECONDS = 12 * 3600  # reset times of one weekly window wobble by about a minute
 SONNET_MODEL = "claude-sonnet-5-5"
+OPUS_MODEL = "claude-opus-5-6"  # the one place that names the Opus version of coding chats
 CODEX_MODEL = "gpt-6.2-sol"
 STATE_NAME = "weekly-model.json"
 PUSH_CHAT_ID = "claude-weekly-model"
@@ -30,6 +31,11 @@ PUSH_TITLE = "Weekly model switch"
 PUSH_TIMEOUT = 90
 LOCAL_TZ = ZoneInfo("Europe/Berlin")
 REPO_ROOT = Path(__file__).resolve().parents[1]
+
+
+def current_model(model: str) -> str:
+    """The model a chat runs on now: any versioned Opus id (an older transcript, pin or queue entry) means OPUS_MODEL."""
+    return OPUS_MODEL if model.startswith("claude-opus-") else model
 
 
 def state_path() -> Path:
@@ -94,8 +100,12 @@ def reserve_used(record: dict, now: datetime | None = None) -> float:
 
 def reserve_active(now: datetime | None = None, record: dict | None = None) -> bool:
     """True while Claude is within its weekly voice reserve."""
+    import owner_usage
+
     record = current() if record is None else record
     reset = _resets(record)
+    if owner_usage.reset_unrestricted("claude"):
+        return False
     return bool(reset and (now or datetime.now(timezone.utc)) < reset
                 and float(record.get("used") or 0) >= reserve_used(record, now))
 
@@ -128,20 +138,37 @@ def allow_finisher(chat_id: str) -> None:
     tmp.replace(path)
 
 
+SAVING = Path("/home/superdev/projects/openmates-dev-mcp/saving.json")
+
+
+def codex_enabled() -> bool:
+    """False while `codex` is false in saving.json: the owner has no Codex subscription (2 Jan 2027, TASK-3364).
+    One switch turns it back; absent or unreadable means on, as before. Running Codex chats are not touched."""
+    try:
+        return json.loads(SAVING.read_text(encoding="utf-8")).get("codex", True) is not False
+    except (OSError, ValueError):
+        return True
+
+
 def route(default: str, explicit_model: bool = False, text: str = "", now: datetime | None = None,
           *, live_voice: bool = False, notify=None, usage_override: bool = False,
           reading: dict | None = None, codex_reading: dict | None = None) -> tuple[str, str]:
     """Select a model by owner choice and measured capacity before admission."""
     import owner_usage
 
+    default = current_model(default)
     codex_default = default.lower().startswith(("gpt-", "codex"))
+    if not codex_enabled():
+        named = explicit_model and not codex_default  # a Claude model the owner named stays; otherwise Sonnet
+        return "claude", default if named else SONNET_MODEL
     if live_voice:
         return "claude", SONNET_MODEL if codex_default else default
     if explicit_model:
         return ("codex" if codex_default else "claude"), default
     codex = _codex_usage() if codex_reading is None else codex_reading
     if codex.get("known") and owner_usage.hard_reason("codex", CODEX_FLOOR, codex):
-        return "claude", SONNET_MODEL if codex_default else default
+        cheaper = OPUS_MODEL if owner_usage.reset_unrestricted("claude") else SONNET_MODEL
+        return "claude", cheaper if codex_default else default
     return "codex", default if codex_default else CODEX_MODEL
 
 
@@ -177,7 +204,7 @@ def queued_route(model: str, now: datetime | None = None, record: dict | None = 
 
 def new_chat_model(default: str, explicit_model: bool = False, now: datetime | None = None) -> str:
     """The Claude model a new Claude chat starts on (the switch now moves chats to Codex, not Sonnet)."""
-    return default
+    return current_model(default)
 
 
 def _when(resets: datetime) -> str:

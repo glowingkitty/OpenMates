@@ -303,6 +303,9 @@ def run(argv: list[str]) -> int:
     if args.daily and args.suite in ("all", "pytest", "vitest"):
         for mode in ("pytest", "vitest") if args.suite == "all" else (args.suite,):
             jobs.append(queue.enqueue(owner, source, [], mode, attempt, candidate=candidate))
+        if args.suite == "all":
+            # The workspace Rust checks that rust.yml ran on every push (owner, 23 Dec 2026: on E2B).
+            jobs.append(queue.enqueue(owner, source, ["all"], "rust-check", attempt, candidate=candidate))
     if args.spec or args.suite in ("all", "playwright", "cli"):
         specs = selected_specs
         if args.suite == "cli":

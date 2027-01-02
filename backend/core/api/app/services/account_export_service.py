@@ -21,6 +21,7 @@ from backend.shared.python_utils.invoice_ciphertext_versions import (
     select_latest_invoice_ciphertext,
 )
 from backend.core.api.app.services.direct_chat_access import is_direct_chat
+from backend.shared.python_utils.chat_orchestration_safety import conversation_rules
 
 EXPORT_JOB_TTL_HOURS = 24
 EXPORT_SCHEMA_VERSION = "account-export-v1"
@@ -1075,7 +1076,10 @@ class AccountExportService:
             profile = await self.directus_service.get_user(user_id)
         else:
             profile = {"id": user_id}
-        return _redact_for_export(profile or {})
+        exported = _redact_for_export(profile or {})
+        if consent := await conversation_rules(user_id, "export_consent", strict=True):
+            exported["orchestrator_consent"] = consent
+        return exported
 
     def _apply_domain_filters(self, domain: str, rows: list[dict[str, Any]], filters: dict[str, Any]) -> list[dict[str, Any]]:
         if not filters:

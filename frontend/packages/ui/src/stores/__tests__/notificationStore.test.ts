@@ -6,6 +6,12 @@ import {
   type NotificationOptions,
 } from "../notificationStore";
 
+const playEventCue = vi.hoisted(() => vi.fn());
+vi.mock("../../services/eventSounds", async (original) => ({
+  ...(await original<typeof import("../../services/eventSounds")>()),
+  playEventCue,
+}));
+
 const notifications = () => get(notificationStore).notifications;
 
 beforeEach(() => {
@@ -301,5 +307,33 @@ describe("chat notice summary headline", () => {
     vi.advanceTimersByTime(31_000);
     notificationStore.chatMessage("chat-4", "Four", "excerpt");
     expect(notifications()[0].message).toBe("excerpt");
+  });
+});
+
+// contract-test: supporting surface=gui.web assertions=notifications.sounds.important-events
+describe("notices without a sound", () => {
+  // contract-test: supporting surface=gui.web assertions=notifications.sounds.important-events
+  it("sounds by default, stays silent only for the named texts, and sounds again afterwards", () => {
+    playEventCue.mockClear();
+    notificationStore.error("Not sent");
+    expect(playEventCue.mock.calls).toEqual([["error"]]);
+    notificationStore.clearAllNotifications();
+
+    const first = notificationStore.muteSoundFor(["Not sent"]);
+    const second = notificationStore.muteSoundFor(["Not sent"]);
+    notificationStore.error("Not sent");
+    expect(playEventCue).toHaveBeenCalledTimes(1);
+    expect(notifications()).toMatchObject([{ message: "Not sent" }]);
+    notificationStore.error("No connection");
+    expect(playEventCue).toHaveBeenCalledTimes(2);
+
+    notificationStore.clearAllNotifications();
+    first();
+    notificationStore.error("Not sent");
+    expect(playEventCue).toHaveBeenCalledTimes(2);
+    notificationStore.clearAllNotifications();
+    second();
+    notificationStore.error("Not sent");
+    expect(playEventCue).toHaveBeenCalledTimes(3);
   });
 });

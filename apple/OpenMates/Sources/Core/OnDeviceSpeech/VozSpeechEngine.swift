@@ -39,12 +39,14 @@ actor VozEngine {
     private var voz: Voz?
     private var folder: URL?
     private var loading: Task<Voz, Error>?
+    private var warmed = false
 
     func load(_ folder: URL) async throws -> Voz {
         if let voz, self.folder == folder { return voz }
         if let loading, self.folder == folder { return try await loading.value }
         self.folder = folder
         voz = nil
+        warmed = false
         let task = Task.detached(priority: .utility) { () throws -> Voz in
             _ = DesertAntSetup.configured
             return try Voz(modelDirectory: folder)
@@ -62,8 +64,23 @@ actor VozEngine {
         }
     }
 
+    /// The first recognition after a load is slow and can come back empty. One second of very
+    /// quiet noise takes that place, so the person's first words do not. Its text is dropped.
+    func warmUp(_ folder: URL) async throws {
+        let voz = try await load(folder)
+        guard !warmed else { return }
+        warmed = true
+        let session = voz.liveTranscriber(configuration: Voz.LiveConfiguration())
+        let noise = (0..<16_000).map { _ in Float.random(in: -0.001...0.001) }
+        _ = await VozLiveSession.completes(within: VozLiveSession.finishTimeout) {
+            await session.append(noise, sampleRate: 16_000)
+            await session.finish()
+        }
+    }
+
     func unload() {
         voz = nil
+        warmed = false
         folder = nil
         loading?.cancel()
         loading = nil

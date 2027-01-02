@@ -35,6 +35,9 @@ const {
   deleteActiveChat, loginToTestAccount, sendMessage, setChatSidebarOpen, startNewChat, waitForAssistantMessage
 } = require('./helpers/chat-test-helpers');
 const { expandActivity } = require('./helpers/assistant-activity');
+const { realInferenceModel } = require('./helpers/real-inference-model');
+// Test model tier (owner, 21 Dec): backend/shared/testing/real_inference_models.json.
+const MODEL = realInferenceModel('simple');
 const { createSignupLogger, createStepScreenshotter, getE2EDebugUrl, getTestAccount } = require('./signup-flow-helpers');
 
 const ENABLED = process.env.VOICE_CALL_REAL_DEV === '1';
@@ -140,13 +143,13 @@ async function saveMemoryFirst(page: Page, log: any, screenshot: any): Promise<s
 /** Typed first turn that opens the form with Browse; the call then continues in this chat. */
 async function startFormFirst(page: Page, log: any, screenshot: any) {
   await startNewChat(page, log);
-  await selectMentionResult(page, 'Gemini-3.8-Flash', 'Gemini 3.8 Flash');
+  await selectMentionResult(page, MODEL.query, MODEL.displayName);
   await sendMessage(page, FORM_PROMPT, log, screenshot, 'form-typed-request', { preserveExistingContent: true });
   await waitForAssistantMessage(page, { which: 'last', timeout: 300_000, logCheckpoint: log });
   await expect(page.getByTestId('stop-processing-button')).toHaveCount(0, { timeout: 300_000 });
   await expandActivity(page);
   const reply = page.getByTestId('message-assistant').last();
-  await expect(reply.getByTestId('generated-by')).toContainText(/Gemini 3\.8 Flash/i);
+  await expect(reply.getByTestId('generated-by')).toContainText(MODEL.generatedBy);
   await expect(reply.locator(BROWSE_EMBED).first(),
     'the typed form request opens the form with Browse').toBeVisible({ timeout: 30_000 });
   log('form opened with Browse by the typed request');

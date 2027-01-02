@@ -6,7 +6,7 @@ version = "0.1.0-alpha.1"
 publish = false
 edition = "2024"
 rust-version = "1.98.1"
-description = "Headless, end-to-end encrypted OpenMates Rust SDK"
+description = "Headless OpenMates Rust SDK with client-side encryption"
 license = "MIT"
 repository = "https://github.com/glowingkitty/OpenMates"
 readme = "README.md"
@@ -30,6 +30,9 @@ tokio-util = "0.7"
 futures-util = "0.3"
 tungstenite = { version = "0.28", default-features = false, features = ["handshake"] }
 serde = { version = "1", features = ["derive"] }
+# Instruction and check for the picture an agent writes with its answer; the published
+# crate carries the sources as a module (scripts/assemble_openmates_crate.py).
+openmates-answer-picture = { path = "../openmates-answer-picture" }
 # Same exact maintained native portable Workflow serializer.
 serde_yaml = { package = "yaml_serde", version = "=0.10.7", optional = true }
 # SDK numeric JSON must round-trip binary64, including large integral f64s.

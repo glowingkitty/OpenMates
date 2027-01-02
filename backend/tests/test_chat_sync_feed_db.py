@@ -24,7 +24,11 @@ MIGRATION = ROOT / "backend/core/directus/setup/migrate_chat_sync_feed.sql"
 SCHEMA = ROOT / "backend/tests/fixtures/chat_sync_feed_schema.sql"
 EXTENSION = ROOT / "backend/core/directus/extensions/chat-sync"
 PG_IMAGE = os.getenv("CHAT_SYNC_PG_IMAGE", "postgres:13-alpine")
-DIRECTUS_IMAGE = os.getenv("CHAT_SYNC_DIRECTUS_IMAGE", "openmates-directus:dev")
+# Isolated CI has no locally built image; the base image of backend/core/directus/Dockerfile holds the same knex.
+DIRECTUS_IMAGE = os.getenv("CHAT_SYNC_DIRECTUS_IMAGE") or (
+    "directus/directus:11.5@sha256:23f2f526599bff1746121fd7e4e1101744661c7ce35d90370a738bc5c48bea3e"
+    if os.getenv("GITHUB_ACTIONS") == "true" else "openmates-directus:dev"
+)
 KNEX_PATH = os.getenv(
     "CHAT_SYNC_KNEX_PATH",
     "/directus/node_modules/.pnpm/knex@3.1.0_pg@8.13.1/node_modules/knex/knex.js",
@@ -126,6 +130,17 @@ def test_move_records_old_and_new_scope_and_delete_records_tombstone(database):
     assert [k for _, _, k in _changes(psql, f"team:{_h(team)}")] == [1 | 2 | 8 | 128, 32]
 
 
+# contract-test: supporting surface=rest_api assertions=sync.delta.cursor-gap-free
+def test_a_deleted_message_is_not_announced_as_a_deleted_chat(database):
+    psql = database["psql"]
+    owner, chat = _h(str(uuid.uuid4())), str(uuid.uuid4())
+    fence = "INSERT INTO chat_recovery_chat_deletion_fences (id, hashed_user_id, chat_id, scope, hashed_message_id) VALUES"
+    psql(f"{fence} ('{uuid.uuid4()}', '{owner}', '{chat}', 'message', '{_h('answer')}');")
+    assert [kinds for _, _, kinds in _changes(psql, f"personal:{owner}")] == [2]
+    psql(f"{fence} ('{chat}', '{owner}', '{chat}', 'chat', NULL);")
+    assert [kinds for _, _, kinds in _changes(psql, f"personal:{owner}")] == [2, 32]
+
+
 # contract-test: supporting surface=rest_api assertions=sync.overview.cross-device
 def test_user_lane_records_drafts_last_opened_and_due_soon_inputs(database):
     psql = database["psql"]
@@ -200,6 +215,10 @@ def test_extension_pages_replay_reset_and_hydrate(database):
     assert out["expired_reset"] is True and out["current_not_reset"] is False
     assert out["overview"] == {"chat": True, "saved_items": 1}
     assert out["team_overview"] == {"chat": None, "saved_items": None}
+    assert out["deletions"] == {
+        "pages": [["one", "two"], ["three"]], "more": [True, False], "replay": ["three"],
+        "second_account": ["foreign"], "team": [], "fields": ["chat_id", "hashed_message_id"],
+    }
 
 
 # contract-test: supporting surface=rest_api assertions=sync.startup.bounded-phases
@@ -224,3 +243,154 @@ def test_open_history_stays_ordered_after_cursor_journal_pruning(database):
             ORDER BY revision DESC, chat_id LIMIT 11;
     """)
     assert ranked.splitlines() == [ids[0], *reversed(ids[3:])]
+
+
+# contract-test: supporting surface=rest_api assertions=sync.overview.cross-device
+def test_reminder_writer_roles_can_save_through_the_sync_triggers(database):
+    """The data layer's reminder writers are not the table owner Directus writes as."""
+    psql = database["psql"]
+    migrations = ROOT / "backend/core/data_layer/migrations"
+    (grants,) = migrations.glob("*_reminder_sync_triggers.sql")
+    user, reminder = str(uuid.uuid4()), str(uuid.uuid4())
+    roles = ("om_data_reminders_create", "om_data_reminders_owner_write", "om_data_reminders_system_write")
+    psql("".join(f"CREATE ROLE {role} NOLOGIN NOINHERIT; GRANT USAGE ON SCHEMA public TO {role};" for role in roles) + """
+        GRANT INSERT (id, hashed_user_id, trigger_at, status) ON reminders TO om_data_reminders_create;
+        GRANT SELECT (id, hashed_user_id, status), UPDATE (trigger_at, status) ON reminders TO om_data_reminders_owner_write;
+        GRANT SELECT (id, status, trigger_at), UPDATE (trigger_at, status) ON reminders TO om_data_reminders_system_write;
+    """)
+    writes = {
+        roles[0]: f"INSERT INTO public.reminders (id, hashed_user_id, trigger_at, status) VALUES ('{reminder}', '{_h(user)}', 1, 'pending')",
+        roles[1]: f"UPDATE public.reminders SET trigger_at = 2 WHERE id = '{reminder}'",
+        roles[2]: f"UPDATE public.reminders SET status = 'fired' WHERE id = '{reminder}'",
+    }
+
+    def write(role: str, path: str) -> None:
+        psql(f"BEGIN; SET LOCAL ROLE {role}; SET LOCAL search_path TO {path}; {writes[role]}; COMMIT;")
+
+    with pytest.raises(AssertionError, match="function chat_sync_record.* does not exist"):
+        write(roles[0], "pg_catalog")
+    with pytest.raises(AssertionError, match="permission denied for table chat_sync_clocks"):
+        write(roles[0], "pg_catalog, public")
+    psql(f"BEGIN; {grants.read_text()} COMMIT;")
+    for role in roles:
+        write(role, "pg_catalog, public")
+
+    assert psql(f"SELECT trigger_at, status FROM reminders WHERE id = '{reminder}'") == "2|fired"
+    assert [kinds for _, _, kinds in _changes(psql, f"user:{_h(user)}")] == [512, 512, 512]
+    for role in roles:
+        for table, right in (("chat_sync_changes", "SELECT"), ("chat_sync_changes", "DELETE"), ("chat_sync_clocks", "DELETE")):
+            assert psql(f"SELECT has_table_privilege('{role}', '{table}', '{right}')") == "f"
+
+
+# contract-test: supporting surface=rest_api assertions=sync.overview.cross-device
+def test_personal_draft_and_reminder_logins_only_write_sync_entries_for_the_saved_account(database):
+    """A call without an open chat first saves an empty chat; nothing may reach another account."""
+    psql = database["psql"]
+    migrations = ROOT / "backend/core/data_layer/migrations"
+    (bound,) = migrations.glob("*_account_bound_sync_writers.sql")
+    (by_login,) = migrations.glob("*_sync_guard_checks_login.sql")
+    draft = "om_data_personal_chat_draft"
+    reminders = ("om_data_reminders_create", "om_data_reminders_owner_write", "om_data_reminders_system_write")
+    alice, bob = _h(str(uuid.uuid4())), _h(str(uuid.uuid4()))
+    # Service logins inherit the role, exactly as data_layer_dev.py provisions them.
+    psql(f"""
+        CREATE ROLE {draft} NOLOGIN NOINHERIT;
+        GRANT USAGE ON SCHEMA public TO {draft};
+        GRANT INSERT (id, hashed_user_id, hashed_team_id, encrypted_chat_key) ON chats TO {draft};
+        CREATE ROLE draft_login LOGIN INHERIT; GRANT {draft} TO draft_login;
+        DO $$ DECLARE r text; BEGIN FOREACH r IN ARRAY ARRAY{list(reminders)} LOOP
+            IF to_regrole(r) IS NULL THEN EXECUTE format('CREATE ROLE %I NOLOGIN NOINHERIT', r); END IF;
+            EXECUTE format('GRANT USAGE ON SCHEMA public TO %I', r); END LOOP; END $$;
+        GRANT INSERT (id, hashed_user_id, trigger_at, status) ON reminders TO {reminders[0]};
+        CREATE ROLE reminder_login LOGIN INHERIT; GRANT {reminders[0]} TO reminder_login;
+    """)
+    (reminder_grants,) = migrations.glob("*_reminder_sync_triggers.sql")
+    psql(f"BEGIN; {reminder_grants.read_text()} COMMIT;")
+
+    def as_login(login: str, sql: str, path: str = "pg_catalog, public") -> None:
+        # The whole session becomes the login, as when the service connects.
+        psql(f"BEGIN; SET LOCAL SESSION AUTHORIZATION {login}; SET LOCAL search_path TO {path}; {sql}; COMMIT;")
+
+    def chat(owner: str, chat_id: str) -> str:
+        return (f"INSERT INTO public.chats (id, hashed_user_id, hashed_team_id, encrypted_chat_key) "
+                f"VALUES ('{chat_id}', '{owner}', NULL, 'wrapped')")
+
+    first, second = str(uuid.uuid4()), str(uuid.uuid4())
+    with pytest.raises(AssertionError, match="function chat_sync_scope.* does not exist"):
+        as_login("draft_login", chat(alice, first), "pg_catalog")
+    with pytest.raises(AssertionError, match="permission denied for table chat_sync_clocks"):
+        as_login("draft_login", chat(alice, first))
+    # Most other writers save through a function that runs as the database owner.
+    owned, other = _h(str(uuid.uuid4())), str(uuid.uuid4())
+    psql(f"""
+        CREATE FUNCTION public.save_as_owner() RETURNS void LANGUAGE sql SECURITY DEFINER
+        SET search_path = pg_catalog, public
+        AS $$ {chat(owned, other)}; UPDATE public.chats SET title_v = 1 WHERE id = '{other}' $$;
+        CREATE ROLE other_login LOGIN;
+        GRANT USAGE ON SCHEMA public TO other_login;
+    """)
+    psql(f"BEGIN; {bound.read_text()} COMMIT;")
+    with pytest.raises(AssertionError, match="does not belong to the account being saved"):
+        as_login("other_login", "SELECT public.save_as_owner()")
+    psql(f"BEGIN; {by_login.read_text()} COMMIT;")
+    as_login("other_login", "SELECT public.save_as_owner()")
+    assert _changes(psql, f"personal:{owned}")[0] == (1, other, 1)
+    as_login("draft_login", chat(alice, first))
+    as_login("draft_login", chat(bob, second))
+    assert _changes(psql, f"personal:{alice}") == [(1, first, 1)]
+    assert _changes(psql, f"personal:{bob}") == [(1, second, 1)]
+
+    def reminder(owner: str) -> str:
+        return (f"INSERT INTO public.reminders (id, hashed_user_id, trigger_at, status) "
+                f"VALUES ('{uuid.uuid4()}', '{owner}', 1, 'pending')")
+
+    as_login("reminder_login", reminder(alice))
+    assert _changes(psql, f"user:{alice}") == [(1, "", 512)]
+
+    def clock(scope: str) -> str:
+        return (f"INSERT INTO chat_sync_clocks (scope, revision) VALUES ('{scope}', 1) "
+                f"ON CONFLICT (scope) DO UPDATE SET revision = chat_sync_clocks.revision + 1")
+
+    def change(scope: str, chat_id: str | None) -> str:
+        ids = "NULL, NULL" if chat_id is None else f"'{chat_id}', '{_h(chat_id)}'"
+        return (f"INSERT INTO chat_sync_changes (scope, revision, chat_id, hashed_chat_id, kinds) "
+                f"VALUES ('{scope}', 99, {ids}, 1)")
+
+    mine = str(uuid.uuid4())
+    refused = (
+        ("draft_login", f"{chat(alice, mine)}; {clock('personal:' + bob)}"),
+        ("draft_login", f"{chat(alice, mine)}; {change('personal:' + bob, mine)}"),
+        ("draft_login", f"{chat(alice, mine)}; {change('personal:' + alice, second)}"),
+        ("draft_login", clock("personal:" + alice)),
+        ("draft_login", change("personal:" + alice, first)),
+        ("draft_login", f"UPDATE chat_sync_clocks SET revision = 0 WHERE scope = 'personal:{bob}'"),
+        ("draft_login", f"{chat(alice, mine)}; {clock('user:' + alice)}"),
+        ("reminder_login", f"{reminder(alice)}; {clock('user:' + bob)}"),
+        ("reminder_login", f"{reminder(alice)}; {change('user:' + bob, None)}"),
+        ("reminder_login", f"{reminder(alice)}; {change('user:' + alice, second)}"),
+        ("reminder_login", clock("user:" + alice)),
+    )
+    for login, sql in refused:
+        with pytest.raises(AssertionError, match="does not belong to the account being saved"):
+            as_login(login, sql)
+    # An entry or chat without an account is refused or leaves no entry at all.
+    with pytest.raises(AssertionError, match="does not belong to the account being saved"):
+        as_login("draft_login", f"{chat('', mine)}; {clock('personal:')}")
+    # Without the guard each of these writes goes through: the guard alone refuses them.
+    drop = "".join(f"DROP TRIGGER openmates_{kind}_account_guard ON chat_sync_{table};"
+                   for kind in ("draft", "reminder") for table in ("clocks", "changes"))
+    for login, sql in refused:
+        psql(f"BEGIN; {drop} SET LOCAL SESSION AUTHORIZATION {login}; SET LOCAL search_path TO pg_catalog, public; {sql}; ROLLBACK;")
+    assert psql(f"SELECT count(*) FROM chats WHERE id = '{mine}'") == "0"
+    assert len(_changes(psql, f"personal:{alice}")) == len(_changes(psql, f"personal:{bob}")) == 1
+    assert _changes(psql, f"user:{bob}") == []
+
+    # Directus, the table owner, keeps writing as before.
+    psql(f"UPDATE chats SET title_v = 3 WHERE id = '{second}'")
+    assert len(_changes(psql, f"personal:{bob}")) == 2
+    for role in (draft, *reminders):
+        for table, right in (("chat_sync_changes", "SELECT"), ("chat_sync_changes", "UPDATE"),
+                             ("chat_sync_changes", "DELETE"), ("chat_sync_clocks", "DELETE")):
+            assert psql(f"SELECT has_table_privilege('{role}', '{table}', '{right}')") == "f"
+            if right != "DELETE":
+                assert psql(f"SELECT has_any_column_privilege('{role}', '{table}', '{right}')") == "f"

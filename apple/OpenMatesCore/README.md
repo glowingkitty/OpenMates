@@ -58,7 +58,7 @@ window). A fresh sign-in after logout begins in the core (see below).
 - `sendWithOptions(request:chatId:text:options:cancellation:)` is `send` with
   a `SendOptionsRecord` (all fields default to the plain send):
   `piiDetection` (placeholders for detected personal data, mappings stored
-  encrypted with the message), `incognito` (volatile first turn only; nothing
+  encrypted with the message; when false only secrets are replaced), `incognito` (volatile first turn only; nothing
   stored, not in `ChatList`), `slug`, `reservedChatId` (the NEW chat's id,
   `chatId` nil) and `reservedMessageId` (the optimistic user message carries
   it from the first event). Ids are canonical lowercase UUIDs. Refused

@@ -208,17 +208,13 @@ async def backfill():
         logger.info("\n[STEP 4] Processing usage entries for credits_used...")
         
         # First, get total count
-        admin_token = await directus_service.ensure_auth_token(admin_required=True)
-        import httpx
-        async with httpx.AsyncClient() as client:
-            resp = await client.get(
-                f'{directus_service.base_url}/items/usage',
-                params={'limit': 1, 'meta': 'total_count'},
-                headers={'Authorization': f'Bearer {admin_token}'}
-            )
-            total_usage = 0
-            if resp.status_code == 200:
-                total_usage = resp.json().get('meta', {}).get('total_count', 0)
+        resp = await directus_service._make_api_request(
+            "GET", f'{directus_service.base_url}/items/usage',
+            params={'limit': 1, 'meta': 'total_count'},
+        )
+        total_usage = 0
+        if resp.status_code == 200:
+            total_usage = resp.json().get('meta', {}).get('total_count', 0)
         
         logger.info(f"  Total usage entries to process: {total_usage}")
         

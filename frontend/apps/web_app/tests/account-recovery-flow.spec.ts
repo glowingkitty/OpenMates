@@ -319,13 +319,7 @@ test('stages account recovery for 24 hours while existing login still works', as
 		const artifactsDir = nodepath.resolve(process.cwd(), 'artifacts');
 		nodefs.mkdirSync(artifactsDir, { recursive: true });
 		nodefs.writeFileSync(nodepath.join(artifactsDir, 'new_otp_key.txt'), activeTfaSecret, 'utf8');
-		// Also log it prominently so it's visible even without artifact access
-		console.log(`\n\n==================================================`);
-		console.log(`NEW OPENMATES_TEST_ACCOUNT_OTP_KEY: ${activeTfaSecret}`);
-		console.log(`==================================================\n`);
-		logRecoveryCheckpoint(`New 2FA secret saved to artifacts/new_otp_key.txt`, {
-			newOtpKey: activeTfaSecret
-		});
+		logRecoveryCheckpoint('New 2FA secret saved to artifacts/new_otp_key.txt');
 
 		// Generate and enter OTP code
 		const otpCode = generateTotp(activeTfaSecret);

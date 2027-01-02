@@ -46,6 +46,59 @@ async def test_call_reuses_prewarmed_speech_only_for_the_selected_voice_language
 
 
 # contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff
+async def test_prepared_voice_stays_ready_between_questions_and_a_lost_one_is_replaced(monkeypatch):
+    sessions = []
+
+    def factory(*_args, **_options):
+        sessions.append(SimpleNamespace(open=AsyncMock(), cancel=AsyncMock(), keep_alive=AsyncMock()))
+        return sessions[-1]
+
+    monkeypatch.setattr(warm_call, "create_realtime_call_provider", factory)
+    owner = WarmCallSpeech(
+        CallSpeechIdentity("user", "session", "chat", "0" * 32),
+        cache=SimpleNamespace(), encryption=None, directus=None, secrets=None, chat_key="wrapped-key",
+        account_language="en", selected_context={}, send=AsyncMock(),
+    )
+    owner._prepare_provider("george", "en")
+    await owner._prepared_providers["george", "en"].opening
+
+    await owner._refresh_providers()
+    sessions[0].keep_alive.assert_awaited_once()
+    assert owner._prepared_providers["george", "en"].session is sessions[0]
+
+    sessions[0].keep_alive.side_effect = RuntimeError("closed")
+    await owner._refresh_providers()
+    await owner._prepared_providers["george", "en"].opening
+    await asyncio.gather(*owner._retired_providers)
+    sessions[0].cancel.assert_awaited_once()
+    assert owner._take_provider("george", "en") is sessions[1]
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff
+@pytest.mark.parametrize("call_open", [True, False])
+async def test_the_chosen_mates_voice_opens_with_the_decision_and_only_during_the_call(monkeypatch, call_open):
+    session = SimpleNamespace(open=AsyncMock(), cancel=AsyncMock())
+    monkeypatch.setattr(warm_call, "create_realtime_call_provider", Mock(return_value=session))
+    decision = warm_call_decisions.WarmCallDecision("cook", "de", "cooking_food", False, {})
+    monkeypatch.setattr(warm_call_decisions, "decide_call_opening", AsyncMock(return_value=decision))
+    owner = WarmCallSpeech(
+        CallSpeechIdentity("user", "session", "chat", "0" * 32),
+        cache=SimpleNamespace(), encryption=None, directus=None, secrets=None, chat_key="wrapped-key",
+        account_language="en", selected_context={}, send=AsyncMock(),
+    )
+    owner._profiles = {"cook": "elton"}
+    if call_open:
+        monkeypatch.setitem(warm_call.active_warm_speech, "0" * 32, owner)
+    answer = await owner._engine_decide(
+        "turn", utterance="Wie lange kocht ein Ei?",
+        history=[{"role": "user", "content": "Wie lange kocht ein Ei?"}], previous_category=None, wellbeing_scores=None, extra={})
+    assert answer["mate_id"] == "cook"
+    assert list(owner._prepared_providers) == ([("elton", "de")] if call_open else [])
+    if call_open:
+        assert owner._take_provider("elton", "de") is session
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff
 @pytest.mark.parametrize("project_focus", [None, {"project_id": "project"}])
 async def test_call_start_prepares_general_and_project_voice_before_first_turn(monkeypatch, project_focus):
     general = SimpleNamespace(category="general_knowledge", id="general", voice_profile=SimpleNamespace(key="george"))
@@ -149,7 +202,7 @@ def test_fast_voice_cloud_default_and_operator_override(monkeypatch):
 
 @pytest.mark.parametrize("output", [
     "ALONE\nA factual answer.\nHANDOFF\nSorry, different route.",
-    "HANDOFF\nYou’re asking about more than eight words here today.",
+    "HANDOFF\nYou’re asking about many more than twelve words here today in one long sentence.",
     "HANDOFF\n[Click here](https://example.org).",
     "HANDOFF\nYou want a menu. I made it.",
     "ALONE\nHello there",
@@ -157,6 +210,12 @@ def test_fast_voice_cloud_default_and_operator_override(monkeypatch):
 # contract-test: supporting surface=gui.web assertions=video-call.chat.fast-voice-handoff
 def test_malformed_opening_is_discarded(output):
     assert opening._parse_draft(output, HAIKU) is None
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.chat.fast-voice-handoff
+def test_an_opening_a_little_over_eight_words_is_spoken():
+    draft = opening._parse_draft("HANDOFF\nYou want to know why the sky is blue.\nEND", HAIKU)
+    assert draft is not None and draft.text == "You want to know why the sky is blue."
 
 
 @pytest.mark.parametrize("provider,model", [("anthropic", HAIKU), ("inception", MERCURY)])
@@ -169,7 +228,12 @@ async def test_opening_reads_a_complete_first_sentence_without_waiting_for_provi
         raise AssertionError("The opening waited for the provider's end event")
 
     @asynccontextmanager
-    async def anthropic_stream(**_):
+    async def anthropic_stream(**sent):
+        # Thinking would spend the 48 tokens before the first spoken word.
+        assert sent["max_tokens"] == 48 and sent["thinking"] == {"type": "disabled"}
+        # The bare question makes the model answer it instead of writing the three lines.
+        (message,) = sent["messages"]
+        assert "<caller_words>\nMake the heading blue\n</caller_words>" in message["content"]
         yield SimpleNamespace(text_stream=tokens())
 
     async def mercury_stream(_):

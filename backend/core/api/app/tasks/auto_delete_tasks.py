@@ -76,6 +76,7 @@ from fastapi import HTTPException
 
 from backend.core.api.app.tasks.celery_config import app
 from backend.core.api.app.services.directus import DirectusService
+from backend.core.api.app.services.directus.items_gateway_routing import prefetch_legacy_credentials
 from backend.core.api.app.services.direct_chat_access import is_personal_retention_chat
 from backend.core.api.app.services.directus.user.device_management import (
     DEVICE_EXPIRY_DAYS,
@@ -215,7 +216,7 @@ async def _async_auto_delete_old_chats() -> Dict[str, Any]:
     }
 
     try:
-        await directus_service.ensure_auth_token()
+        await prefetch_legacy_credentials(directus_service)
 
         # Fetch all users with a non-null auto_delete_chats_after_days.
         # We only need id and auto_delete_chats_after_days.
@@ -403,7 +404,7 @@ async def _async_auto_delete_old_issues() -> Dict[str, Any]:
     try:
         # ── Initialize services ────────────────────────────────────────────────
         directus_service = DirectusService()
-        await directus_service.ensure_auth_token()
+        await prefetch_legacy_credentials(directus_service)
 
         encryption_service = EncryptionService()
 
@@ -653,7 +654,7 @@ async def _async_auto_expire_stale_devices() -> Dict[str, Any]:
                 # Update Directus
                 user_url = f"{directus_service.base_url}/users/{user_id}"
                 await directus_service._make_api_request(
-                    "PATCH", user_url, json={"connected_devices": serialized}
+                    "PATCH", user_url, json={"connected_devices": serialized}, account_profile_write=True,
                 )
                 # Update cache
                 await cache_service.update_user(user_id, {"connected_devices": serialized})

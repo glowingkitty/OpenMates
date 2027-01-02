@@ -21,11 +21,7 @@
 		const { appBaseUrl } = getLandingOrigins(new URL(window.location.href), {
 			webapp: env.PUBLIC_LANDING_WEBAPP_URL
 		});
-		interactiveUrl = `${appBaseUrl}/#embed-id=${encodeURIComponent(data.event.embed_id)}`;
-		// Keep the complete SSR document available to search/link-preview crawlers.
-		if (!/bot|crawler|spider|bingpreview/i.test(navigator.userAgent)) {
-			window.location.replace(interactiveUrl);
-		}
+		interactiveUrl = `${appBaseUrl}/`;
 	});
 
 	const descriptionParagraphs = $derived(data.event.description.split('\n\n').filter(Boolean));

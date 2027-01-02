@@ -256,3 +256,27 @@ async def _clear_stale_subscription(user_id: str, failed_subscription_json: str)
             await secrets_manager.aclose()
     except Exception as e:
         logger.warning(f"[PushTask] _clear_stale_subscription failed for {user_id[:6]}...: {e}")
+
+
+@app.task(
+    name="app.tasks.push_notification_task.deliver_chat_live_activities",
+    soft_time_limit=42,
+    time_limit=50,
+)
+def deliver_chat_live_activities() -> None:
+    """Drain coalesced ActivityKit updates through the existing push worker."""
+    from backend.core.api.app.services.cache import CacheService
+    from backend.core.api.app.services.chat_live_activity_delivery import deliver_due
+    from backend.core.api.app.services.directus import DirectusService
+
+    async def deliver() -> None:
+        cache = CacheService()
+        directus = DirectusService(cache_service=cache)
+        try:
+            await deliver_due(cache, directus)
+        finally:
+            await directus.close()
+            await cache.close()
+
+    if push_notification_service.is_apns_ready():
+        asyncio.run(deliver())

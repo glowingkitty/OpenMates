@@ -1,4 +1,5 @@
 import { PII_TYPE_TO_CATEGORY, type PIIType } from "../../ui/src/components/enter_message/services/piiDetectionService.js";
+import { SECRET_PII_CATEGORIES, disabledPIICategories } from "../../ui/src/services/privacyChoices.js";
 // frontend/packages/openmates-cli/src/outputRedactor.ts
 /**
  * @file CLI terminal output redactor — scans all output for secrets and
@@ -20,7 +21,7 @@ import { PII_TYPE_TO_CATEGORY, type PIIType } from "../../ui/src/components/ente
  * Package: @openmates/secret-scanner
  */
 
-import { SecretScanner } from "../../secret-scanner/src/scanner.ts";
+import { SecretScanner } from "../../secret-scanner/src/scanner.js";
 import type {
   PersonalDataEntry,
   SecretMapping,
@@ -71,7 +72,7 @@ export class OutputRedactor {
   initializeFromMemories(memories: DecryptedMemoryEntry[]): void {
     const settings = memories.find((m) => m.app_id === "privacy" && m.item_type === "pii_detection_settings")?.data as { masterEnabled?: boolean; categories?: Record<string, boolean> } | undefined;
     this.privacyEnabled = settings?.masterEnabled !== false;
-    this.disabledCategories = new Set(Object.entries(settings?.categories ?? {}).filter(([, enabled]) => enabled === false).map(([key]) => key));
+    this.disabledCategories = disabledPIICategories(settings?.categories);
     // Extract personal data entries (app_id="privacy", item_type="personal_data_entry")
     const personalEntries = memories.filter(
       (m) =>
@@ -133,12 +134,16 @@ export class OutputRedactor {
    * Used when we need to store mappings alongside message data.
    */
   redactWithMappings(text: string): RedactResult {
-    if (!text || !this.initialized || !this.privacyEnabled) {
+    if (!text || !this.initialized) {
       return { redacted: text, mappings: [] };
     }
 
     const result = this.scanner.redact(text);
-    const excluded = result.mappings.filter((m) => this.disabledCategories.has(PII_TYPE_TO_CATEGORY[m.type as PIIType] ?? ""));
+    // Secrets are always redacted; with the master switch off nothing else is.
+    const excluded = result.mappings.filter((m) => {
+      const category = PII_TYPE_TO_CATEGORY[m.type as PIIType] ?? "";
+      return SECRET_PII_CATEGORIES.has(category) ? false : !this.privacyEnabled || this.disabledCategories.has(category);
+    });
     if (excluded.length) {
       result.redacted = this.scanner.restore(result.redacted, excluded);
       result.mappings = result.mappings.filter((m) => !excluded.includes(m));

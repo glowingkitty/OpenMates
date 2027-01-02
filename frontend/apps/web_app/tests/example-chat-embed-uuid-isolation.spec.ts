@@ -152,7 +152,7 @@ test.describe('example embed UUID isolation', () => {
   // contract-test: direct surface=gui.web assertions=chats.persistence.client-encrypted,public-example-chats.transcript.safe-rendering,chats.sync.key-gated-recovery
   test('authorized source preview renders while another chat is active and unavailable source stops retrying', async ({ page }: { page: any }, testInfo: any) => {
     test.setTimeout(240_000);
-    test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted'
+    test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.OPENMATES_CI_ISOLATED !== '1'
       || process.env.CI_TEST_MODE !== 'e2e', 'Requires isolated owner-encrypted fixtures');
     const apiUrl = workflowApiUrl(), home = createWorkflowCliHome('resolver-source-context');
     let fixture: SourceFixture | undefined;

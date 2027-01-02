@@ -20,6 +20,18 @@ GENERAL_WEB_SKILLS: frozenset[str] = frozenset({"web-search", "web-browse"})
 # Apps whose skills are general retrieval or media enrichment, never "specialised".
 GENERAL_APPS: frozenset[str] = frozenset({"web", "news", "images", "videos", "ai", "openmates"})
 
+# Searches that share the one provider quota.
+QUOTA_SEARCH_SKILLS: frozenset[str] = frozenset({"web-search", "news-search", "images-search", "videos-search"})
+SEARCH_QUOTA_NOTE = (
+    "Do not search again. Answer from what you know, say where current facts would matter that you could "
+    "not look them up, and never claim to have searched or looked something up."
+)
+
+
+def without_quota_searches(tools: list[dict[str, Any]]) -> list[dict[str, Any]] | None:
+    """The round's tools without the searches whose shared quota is used up; ``None`` when none is left."""
+    return [tool for tool in tools if tool.get("function", {}).get("name") not in QUOTA_SEARCH_SKILLS] or None
+
 
 def specialised_first_instruction(
     stage_two_skills: Iterable[str],

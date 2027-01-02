@@ -305,6 +305,22 @@ class ChatSyncFeedService:
             page["overview"] = {**(page["overview"] or {}), "due_soon": due_soon}
         return page
 
+    async def message_deletions(self, user_id: str, cursor: str | None, limit: int) -> dict[str, Any]:
+        """Messages this account deleted: chat id and message id hash, never content."""
+        scope, user_scope = scope_keys(user_id, None)
+        raw = await self._call("message-deletions", {
+            "scope": scope, "user_scope": user_scope, "cursor": cursor, "limit": limit,
+        })
+        entries, has_more, next_cursor = raw.get("deletions"), raw.get("has_more"), raw.get("next_cursor")
+        if not isinstance(entries, list) or type(has_more) is not bool \
+                or not (next_cursor is None or isinstance(next_cursor, str)):
+            raise ChatSyncFeedError("sync_deferred")
+        return {
+            "deletions": [{"chat_id": entry["chat_id"], "hashed_message_id": entry["hashed_message_id"]}
+                          for entry in entries],
+            "has_more": has_more, "next_cursor": next_cursor,
+        }
+
     async def startup_opened(self, user_id: str, team_id: str | None) -> list[dict[str, Any]]:
         await self.authorize(user_id, team_id)
         scope, user_scope = scope_keys(user_id, team_id)

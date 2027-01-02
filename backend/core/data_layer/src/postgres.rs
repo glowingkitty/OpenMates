@@ -123,3 +123,23 @@ pub(crate) async fn connect_items_writer(
     // which are split on whitespace.
     connect_with_options(url, max_connections, "off", "pg_catalog,public").await
 }
+
+/// Open one of the narrowly permissioned reminder write pools.
+///
+/// `public.reminders` carries the same invoker-rights sync triggers as the
+/// gateway's tables, so these pools resolve names the way
+/// [`connect_items_writer`] does. With `pg_catalog` alone every reminder write
+/// fails inside the trigger with "function chat_sync_record does not exist".
+pub(crate) async fn connect_reminder_writer(url: &str) -> Result<PgPool, StartupError> {
+    connect_items_writer(url, 1).await
+}
+
+/// Open the write pool for new personal chat drafts.
+///
+/// Inserting into `public.chats` fires the same invoker-rights sync trigger, so
+/// this pool resolves names the way [`connect_items_writer`] does. With
+/// `pg_catalog` alone every new draft fails inside the trigger with
+/// "function chat_sync_scope does not exist".
+pub(crate) async fn connect_personal_draft_writer(url: &str) -> Result<PgPool, StartupError> {
+    connect_items_writer(url, 1).await
+}

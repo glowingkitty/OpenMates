@@ -149,9 +149,9 @@ class ImmutableSpeechBoundaryTracker:
             self._dispatched[sequence] = segment
             yield sequence, segment
 
-    async def enqueue_call_opening(self, content: str) -> None:
-        """Hand an already-vetted opener to its live track in the current task."""
-        for _, segment in self._voice_segments(content, is_final=False):
+    async def enqueue_call_opening(self, content: str, *, is_final: bool = False) -> None:
+        """Hand already-vetted text to its live track in the current task."""
+        for _, segment in self._voice_segments(content, is_final=is_final):
             await self._dispatch_speech(segment)
 
     def _observe_voice(self, content: str, *, is_final: bool) -> None:

@@ -55,12 +55,21 @@ pub(in crate::work::projects) async fn host_with_write_mode(
     reply: Value,
     write_mode: &'static str,
 ) -> (String, tokio::task::JoinHandle<Vec<String>>) {
+    host_answering(vec![reply], write_mode).await
+}
+/// [`host_with_write_mode`] that answers one request after the other.
+pub(in crate::work::projects) async fn host_answering(
+    replies: Vec<Value>,
+    write_mode: &'static str,
+) -> (String, tokio::task::JoinHandle<Vec<String>>) {
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let api = format!("http://{}", listener.local_addr().unwrap());
     let handle = tokio::spawn(async move {
         let mut requests = vec![];
         let mut pending: Option<(String, String, Handshake)> = None;
         let mut polls = 0;
+        let mut replies = replies.into_iter();
+        let mut reply = replies.next().unwrap();
         loop {
             let (mut socket, _) = listener.accept().await.unwrap();
             let request = read_request(&mut socket).await;
@@ -71,7 +80,7 @@ pub(in crate::work::projects) async fn host_with_write_mode(
             {
                 (
                     200,
-                    json!({"sources":[{"source_id":"src","status":"connected","source_session_id":"sess","key_epoch":1,"capabilities":["read","run_command","write_request"]}]}),
+                    json!({"sources":[{"source_id":"src","status":"connected","source_session_id":"sess","key_epoch":1,"capabilities":["read","run_command","write_request","agent"]}]}),
                 )
             } else if line.starts_with(&format!("GET /v1/projects/{PROJECT}/settings ")) {
                 (200, json!({"settings":{"write_mode":write_mode}}))
@@ -147,7 +156,10 @@ pub(in crate::work::projects) async fn host_with_write_mode(
             let response = response.to_string();
             socket.write_all(format!("HTTP/1.1 {status} Fixture\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{response}", response.len()).as_bytes()).await.unwrap();
             if status == 200 && line.contains("/requests/") {
-                return requests;
+                match replies.next() {
+                    Some(next) => reply = next,
+                    None => return requests,
+                }
             }
         }
     });

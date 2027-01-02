@@ -1,0 +1,143 @@
+schema_version: 1
+specification: feature.conversation-routing@1
+target:
+- id: back-to-an-earlier-card
+  assertion_ids:
+  - conversation-routing.target.belongs
+  given: Alice's cards are "Einstein", "Moon size" (in Now) and "Bakery logo".
+  when: She types "Make the logo on the bakery page bigger".
+  then: The sentence goes to "Bakery logo", and that card comes to Now.
+- id: thanks-starts-nothing
+  assertion_ids:
+  - conversation-routing.target.belongs
+  given: '"Moon size" is in Now.'
+  when: Alice types "Thanks!".
+  then: The conversation answers and no card is started.
+- id: changed-request
+  assertion_ids:
+  - conversation-routing.target.amends-last
+  given: Alice just asked for a lasagne recipe, and its card is in Now.
+  when: She says "No, for four people".
+  then: The sentence goes to the lasagne card. No new card starts.
+no_guess:
+- id: unsure-change-asks
+  assertion_ids:
+  - conversation-routing.target.no-guess-writes
+  given: '"Bakery logo" and "Bakery website" fit the words equally well.'
+  when: Alice types "Make it look modern" and the answer is unsure.
+  then: The conversation asks which one she means. Her next sentence names it, and that card receives both sentences.
+open_card:
+- id: named-card-from-open-chat
+  assertion_ids:
+  - conversation-routing.target.open-card
+  given: The chat of "Moon size" is open.
+  when: Alice types "Back to Einstein, when was he born?".
+  then: The chat stays open and has her sentence word for word. "Einstein" is unchanged.
+- id: dictated-in-an-open-chat
+  assertion_ids:
+  - conversation-routing.target.open-card
+  given: The chat of "Moon size" is open.
+  when: Alice dictates "What about Einstein" and sends it.
+  then: The chat stays open and has her sentence. No question leaves her device.
+two_requests:
+- id: two-subjects
+  assertion_ids:
+  - conversation-routing.target.two-requests
+  given: '"Bakery logo" is an earlier card.'
+  when: Alice types "Make the bakery logo bigger and tell me how large the moon is".
+  then: '"Bakery logo" receives the first request, and a new card receives the second one.'
+project:
+- id: picked-project-is-the-default
+  assertion_ids:
+  - conversation-routing.project.default
+  given: Alice picked the project "Corner shop".
+  when: She types "Write a sign for the door", and then "How large is the moon?".
+  then: The sign is filed in "Corner shop"; the question about the moon is filed in no project.
+call:
+- id: two-calls-two-cards
+  assertion_ids:
+  - conversation-routing.call.interim-card
+  given: Alice has not agreed. She looks at her timeline and no card is open.
+  when: She calls and asks about herbs, hangs up, calls again and asks about eggs, then calls once more and hangs up
+    without a word.
+  then: Two new cards stand in the timeline, each with its own question and answer. Neither was there before its
+    question was said, and the third call left no card.
+call_sorted:
+- id: two-subjects-in-one-call
+  assertion_ids:
+  - conversation-routing.call.sorted
+  given: Alice has agreed and is in a call.
+  when: She says "Find me a pasta recipe", at once "How large is the moon?", and then "The recipe for four people, please".
+  then: Two new cards stand in the timeline, one for the recipe and one for the moon. The third sentence is in the card
+    of the recipe, and none of the three is in the conversation.
+- id: repeated-turn
+  assertion_ids:
+  - conversation-routing.call.once
+  given: The connection drops while Alice's sentence is being sent.
+  when: The call hands over the same turn again.
+  then: The chat has her sentence once.
+call_ready:
+- id: said-when-ready
+  assertion_ids:
+  - conversation-routing.call.ready
+  given: Alice asked for a pasta recipe in the running call and is talking about something else.
+  when: The recipe is complete on its card.
+  then: Once nobody is speaking, the call says briefly that the pasta recipe is ready. It says this once.
+- id: call-is-over
+  assertion_ids:
+  - conversation-routing.call.ready
+  given: Alice asked for a pasta recipe in a call and hung up.
+  when: The recipe is complete.
+  then: It stands on its card, and nothing is spoken.
+call_unsure:
+- id: pasta-or-curry
+  assertion_ids:
+  - conversation-routing.call.unsure
+  given: Alice has agreed, is in a call, and has a pasta card and a curry card.
+  when: She says "Make it spicier" and either card could be meant.
+  then: The call asks whether she means the pasta or the curry. Neither card has received the sentence.
+cards:
+- id: found-by-its-summary
+  assertion_ids:
+  - conversation-routing.cards.chosen-on-device
+  given: Alice has agreed on this device. The summary of her chat "Drafts" says "Bakery sign".
+  when: She types "Make the bakery sign blue" with no card open.
+  then: The question names "Drafts" first. The words of its summary are nowhere in what leaves the device.
+- id: agreed-on-another-device
+  assertion_ids:
+  - conversation-routing.cards.chosen-on-device
+  given: Alice has agreed on her phone and opens the conversation on her laptop for the first time.
+  when: She types a sentence there.
+  then: The laptop asks her itself. Until she says yes there, it names no chat.
+privacy:
+- id: replaced-name
+  assertion_ids:
+  - conversation-routing.privacy.question
+  given: Alice's privacy settings replace names.
+  when: She types "Write to Ann Lee about the cake".
+  then: The question holds a placeholder instead of the name and no chat id. The new card has her own words.
+- id: replaced-in-titles
+  assertion_ids:
+  - conversation-routing.privacy.question
+  given: One of Alice's cards is called "Call Ann Lee, 555 0100", and one of her projects "House at 12 Mill Lane, Bath".
+  when: She types "Move it to Friday".
+  then: The question holds placeholders for the name, the phone number and the address. No card's line is in it.
+- id: no-consent-no-question
+  assertion_ids:
+  - conversation-routing.privacy.question
+  given: Alice has not agreed, or took her consent back a moment ago.
+  when: She types "Back to Einstein, when was he born?" with no card open.
+  then: No question leaves her device. The sentence arrives in the conversation, and no card changes.
+switch:
+- id: server-without-this-part
+  assertion_ids:
+  - conversation-routing.switch.calm
+  given: The server does not know the question.
+  when: Alice types two sentences with no card open.
+  then: Only the first one is asked about. Both arrive in the conversation, and no error is shown.
+- id: daily-limit
+  assertion_ids:
+  - conversation-routing.switch.calm
+  given: 500 sentences of Alice were asked about today.
+  when: Alice types one more sentence, and Bob types their first one.
+  then: Alice's sentence goes where it was going without a question. Bob's sentence is asked about.

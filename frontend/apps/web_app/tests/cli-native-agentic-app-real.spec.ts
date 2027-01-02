@@ -10,6 +10,10 @@ const { generateTotp } = require('./signup-flow-helpers');
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- shared CommonJS helpers
 const { createRustHome, runRust, rustEnv } = require('./helpers/rust-cli-terminal');
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- shared CommonJS helpers
+const { realInferenceModel } = require('./helpers/real-inference-model');
+// Test model tier (owner, 21 Dec): backend/shared/testing/real_inference_models.json.
+const MODEL = realInferenceModel('complex');
+// eslint-disable-next-line @typescript-eslint/no-require-imports -- shared CommonJS helpers
 const { parseJson, pickString } = require('./helpers/cli-native-fixtures');
 // eslint-disable-next-line @typescript-eslint/no-require-imports -- shared CommonJS helpers
 const { createVideoProofRuntime, defineVideoProof } = require('./helpers/video-proof');
@@ -40,13 +44,13 @@ const enabled = process.env.AGENTIC_APP_REAL_AI_DEV === '1';
 const APP = 'https://app.dev.openmates.org';
 const API = 'https://api.dev.openmates.org';
 const PROMPT =
-  '@Gemini-3.8-Flash Build me a simple recipe web app where I can add recipes with ingredients and steps and see them in a list. Keep it small.';
+  MODEL.mention + ' Build me a simple recipe web app where I can add recipes with ingredients and steps and see them in a list. Keep it small.';
 // code-run.cloud.commands: installs and builds run as commands in the Project's E2B workspace.
 // Every turn names the model: an unmentioned follow-up is routed to another model.
 const COMMAND_PROMPT =
-  '@Gemini-3.8-Flash Install the app dependencies and run its production build in web-app, then tell me whether the build passed and which files the commands changed.';
+  MODEL.mention + ' Install the app dependencies and run its production build in web-app, then tell me whether the build passed and which files the commands changed.';
 const TEST_PROMPT =
-  '@Gemini-3.8-Flash Add a browser test that adds one recipe and checks it appears in the list, run it, and commit when it passes.';
+  MODEL.mention + ' Add a browser test that adds one recipe and checks it appears in the list, run it, and commit when it passes.';
 test.describe.configure({ mode: 'serial', retries: 0, timeout: 1_200_000 });
 test.skip(!enabled, 'Requires explicit dev-only real-inference execution and the personal account lease.');
 
@@ -177,7 +181,7 @@ async function cachedMessageShape(page: Page, chatId: string) {
 
 // contract-test: direct surface=cli assertions=projects.files.application-single-source,projects.files.adopt-embed,code-run.cloud.commands,code-run.cloud.command-changes-sync-back
 // eslint-disable-next-line no-empty-pattern -- Playwright requires an object pattern; this test launches its own browser
-test('real Gemini turn builds a hosted recipe app into a new Project via the native CLI', async ({}, info: TestInfo) => {
+test('real test-model turn builds a hosted recipe app into a new Project via the native CLI', async ({}, info: TestInfo) => {
   // The dev host's installed Chromium may differ from the repo's Playwright build (PW_CHROMIUM).
   const browser = await chromium.launch({ headless: true, executablePath: process.env.PW_CHROMIUM || undefined });
   const binary = process.env.OPENMATES_NATIVE_CLI || '';
@@ -320,7 +324,7 @@ test('real Gemini turn builds a hosted recipe app into a new Project via the nat
     expect.soft(focusPersisted.every((value) => value === true), 'Project focus stored as the chat active focus').toBe(true);
     expect.soft(turn.status).toBe('completed');
     expect.soft(models.length, 'a persisted assistant model name').toBeGreaterThan(0);
-    for (const model of models) expect.soft(model).toMatch(/gemini.*3\.?8.*flash/i);
+    for (const model of models) expect.soft(model).toMatch(MODEL.idOrName);
     expect.soft(creations.length, 'one Project creation card').toBeGreaterThanOrEqual(1);
     expect.soft(created.length, 'a Project created by this run').toBeGreaterThanOrEqual(1);
     for (const row of adoptions) expect.soft(row.status, JSON.stringify(row)).toBe('adopted');
@@ -376,7 +380,7 @@ test('real Gemini turn builds a hosted recipe app into a new Project via the nat
       const ranInstall = /\b(npm|pnpm|yarn)\s+(i|install|ci)\b/.test(ranCommands);
       const ranBuild = /\b(npm|pnpm|yarn)\s+(run\s+)?build\b|\bvite\s+build\b/.test(ranCommands);
       Object.assign(evidence, { commandTurn: { status: commandTurn.status, terminalCards: terminalCards.length, ranInstall, ranBuild, lockfile, models: commandModels } });
-      for (const model of commandModels) expect.soft(model, 'command turn model').toMatch(/gemini.*3\.?8.*flash/i);
+      for (const model of commandModels) expect.soft(model, 'command turn model').toMatch(MODEL.idOrName);
       expect.soft(commandTurn.status).toBe('completed');
       // One card per command; the model may run both steps as one command
       // (install && build), so require both steps, not two cards.

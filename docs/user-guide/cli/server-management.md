@@ -82,7 +82,7 @@ Then run the installer:
 openmates server install
 openmates server install --path /opt/openmates
 openmates server install --env-path ~/my-env-file
-openmates server install --image-tag v0.36.0
+openmates server install --image-tag v0.37.0
 openmates server install --role core --profile production
 openmates server install --role upload --path /opt/openmates-upload
 openmates server install --role preview --path /opt/openmates-preview
@@ -117,11 +117,13 @@ Image-mode install defaults to `invite_only`. The install output includes the fi
 | `--from-source` | Off | Clone/build from source instead of using prebuilt GHCR images |
 | `--source-path <dir>` | None | Clone from a local checkout instead of GitHub. Implies source mode and is intended for CI/testing/contributors. |
 
-The first image-mode start downloads the OpenMates image set and third-party service images. Expect several GB of compressed image downloads on a fresh host; Docker caches layers for later starts and updates.
+The installation starts the server at the end, unless you pass `--no-start` (the npm package does not start it: run `openmates server start`). The first image-mode start downloads the OpenMates image set and third-party service images. Expect several GB of compressed image downloads on a fresh host; Docker caches layers for later starts and updates.
 
 The GHCR package list is intentionally smaller than the runtime container list. Several containers, such as `api`, `task-worker`, `app-ai-worker`, `app-images-worker`, and other app workers, reuse the `openmates-api` image with different commands and Celery queues. `openmates-docs-worker` is split out only because document processing needs extra OS tooling. See [self-hosting setup](../../self-hosting/setup.md#images-and-runtime-containers) for the image-to-container mapping.
 
 ## Starting the Server
+
+Needed after a stop, or after an installation with `--no-start`:
 
 ```
 openmates server start
@@ -224,7 +226,7 @@ openmates server logs --services api,task-worker
 ```
 openmates server update
 openmates server update --dry-run
-openmates server update --image-tag v0.36.0
+openmates server update --image-tag v0.37.0
 openmates server update --channel stable
 openmates server update --channel dev
 openmates server update --services api,task-worker
@@ -464,6 +466,32 @@ openmates server caddy apply --role core --yes
 ```
 
 `preflight` reports selected services, backup plan, health checks, required environment keys, and Caddy drift plan. Caddy commands use packaged role templates and never print secret values. `apply` validates the template, backs up the current Caddyfile, writes the replacement, and reloads Caddy; run it with sufficient host privileges.
+
+## Rust Data Layer
+
+OpenMates is moving its data access from Directus to a Rust data service, one
+area at a time. Every area is off until you switch it on, and each one can be
+switched back with one command.
+
+```bash
+openmates server data-layer status
+openmates server data-layer provision --area reads --yes
+openmates server data-layer switch --area reads --to rust --yes
+# Roll back:
+openmates server data-layer switch --area reads --to directus --yes
+```
+
+- `provision` applies the area's database migrations from the data-layer
+  image, creates its own database login and token, writes them to
+  `.data-layer.env` (mode 0600, never printed) and starts the `data-layer`
+  service.
+- `switch` changes the area's routing settings, recreates the API and workers,
+  then checks the API health and the logs for one minute. If the check fails it
+  prints the rollback command; add `--rollback-on-failure` to roll back
+  automatically.
+- A switch is refused when the area is not provisioned, when an area it builds
+  on is not on Rust yet, or (when switching back) while other areas still
+  depend on it.
 
 ## Granting Admin Privileges
 

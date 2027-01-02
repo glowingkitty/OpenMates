@@ -252,11 +252,24 @@ def test_saved_child_user_message_gets_fresh_ordinary_admission(monkeypatch):
     assert request["legacy_cutover_task_id"] == hashlib.sha256(b"user-123:chat-123:msg-123").hexdigest()
 
 
+@pytest.mark.parametrize("reason, code", [
+    ("producer_chat_deleted", "chat_deleted"),
+    ("legacy_admission_paused", "inference_temporarily_paused"),
+])
+def test_refused_admission_names_the_question_and_a_deleted_chat(monkeypatch, reason, code):
+    result = _exercise_ordinary_dispatch(monkeypatch, admission_refused=reason)
+    error = result.manager.messages[-1]
+    assert error["type"] == "error"
+    assert (error["payload"]["code"], error["payload"]["chat_id"], error["payload"]["message_id"]) == (code, "chat-123", "msg-123")
+    assert ("dispatch_skill", "ai", "ask", "chat-123") not in result.manager.calls
+
+
 def _exercise_ordinary_dispatch(monkeypatch, chat_metadata=None, context_bound=False, related_discovery=None,
                                 outcome="processing", *, voice=False, queued=False, active_task_id=None,
                                 durable=False, exact_retry=False, independent=False, native_terminal=False,
                                 parallel_capable=True, web_socket=False,
-                                user_content=None, newly_enqueued=False, independent_retry=False):
+                                user_content=None, newly_enqueued=False, independent_retry=False,
+                                admission_refused=None):
     from backend.core.api.app.routes.handlers.websocket_handlers import message_received_handler
 
     reconcile = AsyncMock()
@@ -280,6 +293,9 @@ def _exercise_ordinary_dispatch(monkeypatch, chat_metadata=None, context_bound=F
         admit_legacy_inference=AsyncMock(return_value={"admitted": True}),
         release_legacy_inference=AsyncMock(return_value={"released": True}),
     )
+    if admission_refused:
+        cutover.admit_legacy_inference.side_effect = message_received_handler.ChatRecoveryProtocolError(409, admission_refused)
+        monkeypatch.setattr(message_received_handler, "_settle_failed_first_claim", AsyncMock())
     cache_service = SimpleNamespace(
         set=AsyncMock(return_value=True),
         get=AsyncMock(return_value=None),
@@ -429,6 +445,8 @@ def _exercise_ordinary_dispatch(monkeypatch, chat_metadata=None, context_bound=F
     )
 
     assert manager.calls[0] == ("set_active_chat", "user-123", "device-123", "chat-123")
+    if admission_refused:
+        return SimpleNamespace(manager=manager, cache=cache_service)
     if exact_retry or independent_retry:
         cache_service.queue_message.assert_not_awaited()
         cache_service.try_claim_active_ai_task.assert_not_awaited()

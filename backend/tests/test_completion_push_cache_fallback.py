@@ -171,3 +171,22 @@ def test_cached_disabled_profile_does_not_trigger_durable_reload(dispatch):
     assert asyncio.run(push(app, "synthetic-user", "synthetic-chat", "")) is False
     directus.get_user_fields_direct.assert_not_awaited()
     celery.send_task.assert_not_called()
+
+
+@pytest.mark.parametrize("quiet,held,sent", [(None, True, True), ({"on": True}, True, False), ({"on": True}, False, True)])
+# contract-test: supporting surface=rest_api assertions=notifications.quiet-hours.push-held
+def test_quiet_hours_drop_the_push_and_are_not_asked_without_an_entry(monkeypatch, dispatch, quiet, held, sent):
+    push, celery = dispatch
+    hold = AsyncMock(return_value=held)
+    monkeypatch.setattr("backend.core.api.app.services.notification_email_preferences.quiet_hours_hold_push", hold)
+    preferences = {"aiResponses": True, **({"quietHours": quiet} if quiet else {})}
+    profile = {"push_notification_enabled": True, "push_notification_subscription": "synthetic-subscription",
+               "push_notification_preferences": preferences}
+    cache = SimpleNamespace(get_user_by_id=AsyncMock(return_value=profile))
+    app = SimpleNamespace(state=SimpleNamespace(cache_service=cache))
+    assert asyncio.run(push(app, "synthetic-user", "synthetic-chat", "", chat_title="Kitchen shelves", task_id="task")) is sent
+    assert celery.send_task.call_count == int(sent)
+    if quiet:
+        hold.assert_awaited_once_with(preferences, "synthetic-user", profile=profile, directus=None, cache=cache, task_id="task")
+    else:
+        hold.assert_not_awaited()

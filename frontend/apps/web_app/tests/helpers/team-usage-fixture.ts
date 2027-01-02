@@ -18,7 +18,7 @@ const compose = path.join(root, 'test-results/ci-private/compose.json');
 function runFixture(input: FixtureInput): { balanceDigest?: string; text?: string } {
 	if (
 		process.env.GITHUB_ACTIONS !== 'true' ||
-		process.env.RUNNER_ENVIRONMENT !== 'github-hosted' ||
+		process.env.OPENMATES_CI_ISOLATED !== '1' ||
 		process.env.CI_TEST_MODE !== 'e2e' ||
 		!existsSync(compose)
 	) {

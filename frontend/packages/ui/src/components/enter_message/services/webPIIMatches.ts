@@ -1,5 +1,6 @@
 /** Model output adaptation only: no input or detections are stored outside memory. */
 import { detectPII, isMandatoryPIICategory, isNeverFlagged, PII_TYPE_TO_CATEGORY, type PIIDetectionOptions, type PIIMatch, type PIIType } from './piiDetectionService';
+import { readableNameRanges, type NameRange } from './knownPeople';
 import { embedReferenceRanges } from '../../../../../secret-scanner/src/embedReferenceRanges';
 
 export interface WebPIIEntity { label: string; original: string; start: number; end: number; confidence: number }
@@ -108,7 +109,19 @@ function knownCustomPlaceholderRanges(text: string, options: PIIDetectionOptions
   return ranges;
 }
 
-export function mergeWebPIIMatches(text: string, entities: WebPIIEntity[], options: PIIDetectionOptions = {}): PIIMatch[] {
+/** Labels that say nothing about one private person; any other finding keeps every name marked. */
+const NOT_A_PRIVATE_DETAIL = new Set(['GIVEN_NAME', 'SURNAME', 'CITY', 'STATE', 'ORG', 'STREET_NAME', 'BUILDING_NUMBER', 'SECONDARY_ADDRESS', 'ZIP_CODE']);
+
+/** Names of well-known people that stay readable: only when asked for, and never beside a private detail. */
+function readableNames(text: string, entities: WebPIIEntity[], options: PIIDetectionOptions, people?: ReadonlySet<string>): NameRange[] {
+  if (!options.knownPeopleStayVisible || !people) return [];
+  if (entities.some(e => !NOT_A_PRIVATE_DETAIL.has(e.label) || isAddressCore(e, entities))) return [];
+  if (detectPII(text, { personalDataEntries: options.personalDataEntries }).length > 0) return [];
+  return readableNameRanges(text, entities.filter(e => NAME_LABELS.has(e.label)), people);
+}
+
+/** `knownPeople` is the list behind `options.knownPeopleStayVisible`; without it every name stays marked. */
+export function mergeWebPIIMatches(text: string, entities: WebPIIEntity[], options: PIIDetectionOptions = {}, knownPeople?: ReadonlySet<string>): PIIMatch[] {
   // Reserve excluded spans too: restoring an API key must not expose it to a
   // second detector which would immediately mask an overlapping substring.
   const unexcluded = { ...options, excludedIds: undefined };
@@ -140,6 +153,7 @@ export function mergeWebPIIMatches(text: string, entities: WebPIIEntity[], optio
     ...protectedRanges(text),
   ];
   const neverFlaggedNames = neverFlaggedNameGroups(entities, options);
+  const publicNames = readableNames(text, entities, options, knownPeople);
   for (const entity of [...entities].sort((a, b) => a.start - b.start || b.end - a.end)) {
     let type = LABEL_TYPES[entity.label];
     if (entity.label === 'IP_ADDRESS') type = entity.original.includes(':') ? 'IPV6' : 'IPV4';
@@ -150,12 +164,13 @@ export function mergeWebPIIMatches(text: string, entities: WebPIIEntity[], optio
       throw new Error('PII detector returned invalid character offsets');
     }
     if (isStandaloneNonName(entity, entities)) continue;
+    if (NAME_LABELS.has(entity.label) && publicNames.some(r => entity.start >= r.start && entity.end <= r.end)) continue;
     // Street addresses need a street AND a building number; other parts only next to such a pair.
     if ((entity.label === 'STREET_NAME' || entity.label === 'BUILDING_NUMBER') && !isAddressCore(entity, entities)) continue;
     if ((entity.label === 'SECONDARY_ADDRESS' || entity.label === 'ZIP_CODE') && !nearAddressCore(entity, entities)) continue;
     if ((entity.label === 'CITY' || entity.label === 'STATE') && nearAddressCore(entity, entities)) type = 'ADDRESS';
     if (!isMandatoryPIICategory(PII_TYPE_TO_CATEGORY[type]) && (neverFlaggedNames.has(entity) || isNeverFlagged(entity.original, options))) continue;
-    if (options.disabledCategories?.has(PII_TYPE_TO_CATEGORY[type])) continue;
+    if (!isMandatoryPIICategory(PII_TYPE_TO_CATEGORY[type]) && options.disabledCategories?.has(PII_TYPE_TO_CATEGORY[type])) continue;
     if (hardReserved.some(r => overlaps(entity.start, entity.end, r))) continue;
     // Reject semantic versions misidentified as IP addresses (e.g. 3.14.159).
     if (type === 'IPV4' && (!/^(?:\d{1,3}\.){3}\d{1,3}$/.test(entity.original) || entity.original.split('.').some(part => Number(part) > 255))) continue;

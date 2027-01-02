@@ -123,10 +123,14 @@ async def preview_purchase_confirmation(
         template_name="purchase-confirmation",
         lang=lang,
         username=username,
-        credits=credits,
-        amount=amount,
+        purchase_date="2026-12-24",
+        credits_purchased=credits,
+        amount_paid=round(amount * 100),
         currency=currency,
-        invoice_number=invoice_number
+        paid_with="Card ·· 4242",
+        invoice_id=invoice_number,
+        document_type="invoice",
+        refund_link="https://openmates.org/#settings/billing",
     )
 
 @router.get("/new-device-login", response_class=HTMLResponse)
@@ -169,6 +173,11 @@ async def preview_new_device_login(
             longitude=longitude,       # Pass explicit longitude
             location_name=location_name, # Pass location name string
             is_localhost=is_localhost, # Pass localhost flag
+            year="2026",
+            month="12",
+            day="24",
+            time="14:05",
+            timezone_name="CET",
             user_id_for_log="preview"  # Indicate this is for preview logging
         )
 

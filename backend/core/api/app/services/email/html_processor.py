@@ -26,6 +26,15 @@ def process_brand_name(content: str, dark_mode: bool = False) -> str:
         after_head = content[head_match.end(1):]
         return before_head + mj_head + process_brand_name(after_head, dark_mode=dark_mode)
 
+    # The footer sits on the blue brand surface, where the regular blue "Open"
+    # and black "Mates" are unreadable. The footer sentence is marked in
+    # footer.mjml; its brand name stays white. (The older mj-section pattern
+    # below never matches final HTML, where sections are already tables.)
+    footer_line = re.compile(r'(<span class="footer-brand-line">)(.*?)(</span>)', flags=re.DOTALL)
+    footer_brand = ('<a href="https://openmates.org" target="_blank" style="color: #FFFFFF; text-decoration: none;">'
+                    '<span style="color: #FFFFFF;">Open</span><span style="color: #FFFFFF;">Mates</span></a>')
+    content = footer_line.sub(lambda m: m.group(1) + m.group(2).replace("OpenMates", footer_brand) + m.group(3), content)
+
     # Determine the color for "Mates" based on dark mode for regular occurrences
     mates_color = "#e6e6e6" if dark_mode else "#000000"
     
@@ -136,3 +145,23 @@ def process_link_tags(content: str) -> str:
     processed_content = re.sub(pattern, style_link, content)
     
     return processed_content
+
+
+def process_design_links(content: str, dark_mode: bool = False) -> str:
+    """
+    Give links inside translated texts the look of the shared email blocks.
+
+    Links written by components/blocks.mjml carry a class and stay untouched.
+    Translations contain plain or older inline-styled anchors; those get the
+    same class, so the dark-mode rules reach them too.
+    """
+    color = "#aebdff" if dark_mode else "#3b59bd"
+
+    def restyle(match: re.Match) -> str:
+        attrs = match.group(1)
+        if re.search(r'\sclass=', attrs):
+            return match.group(0)
+        attrs = re.sub(r"""\sstyle=("[^"]*"|'[^']*')""", "", attrs)
+        return f'<a class="a"{attrs} style="color:{color};text-decoration:underline">'
+
+    return re.sub(r"<a(\s[^>]*)>", restyle, content)

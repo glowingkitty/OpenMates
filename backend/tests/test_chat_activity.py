@@ -246,3 +246,43 @@ def test_selected_read_details_flag_is_strict_boolean(invalid):
     from pydantic import ValidationError
     with pytest.raises(ValidationError):
         SidebarChatMetadataRequest(chat_ids=['owned'], include_read_details=invalid)
+
+
+def _share_state_request(row):
+    chat = SimpleNamespace(check_chat_ownership=AsyncMock(return_value=True), get_chat_metadata=AsyncMock(return_value=row))
+    directus = SimpleNamespace(chat=chat, team=SimpleNamespace(require_team_role=AsyncMock()),
+        get_items=AsyncMock(return_value=[]),
+        chat_key_wrapper=SimpleNamespace(get_wrappers_by_hashed_chat_ids_batch=AsyncMock(return_value=[])))
+    cache = SimpleNamespace(get_user_draft_from_cache=AsyncMock(return_value=None))
+    return SimpleNamespace(app=SimpleNamespace(state=SimpleNamespace(cache_service=cache, directus_service=directus)))
+
+
+# contract-test: supporting surface=rest_api assertions=chats.persistence.client-encrypted
+@pytest.mark.asyncio
+@pytest.mark.parametrize('stored,expected', [
+    ({'is_shared': True}, True), ({'is_shared': False}, False), ({'is_shared': None}, None), ({}, None),
+])
+async def test_share_state_is_the_database_value_and_only_on_request(stored, expected):
+    request = _share_state_request({'id': 'owned', **stored})
+    owner = SimpleNamespace(id='owner')
+    plain = await sidebar_chat_metadata(SidebarChatMetadataRequest(chat_ids=['owned']), request, current_user=owner)
+    asked = await sidebar_chat_metadata(
+        SidebarChatMetadataRequest(chat_ids=['owned'], include_share_state=True), request, current_user=owner)
+    assert 'is_shared' not in plain['chats'][0]
+    # A missing value stays null and is never turned into "not shared".
+    assert asked['chats'][0].pop('is_shared') is expected
+    assert asked == plain
+
+
+# contract-test: supporting surface=rest_api assertions=chats.persistence.client-encrypted,teams.direct-chat.participant-isolation
+@pytest.mark.asyncio
+async def test_share_state_is_never_given_to_a_team_or_an_outsider():
+    from hashlib import sha256
+    request = _share_state_request({'id': 'owned', 'is_shared': True, 'hashed_team_id': sha256(b'team').hexdigest()})
+    body = SidebarChatMetadataRequest(chat_ids=['owned'], include_share_state=True)
+    team = await sidebar_chat_metadata(body, request, team_id='team', current_user=SimpleNamespace(id='member'))
+    assert len(team['chats']) == 1 and 'is_shared' not in team['chats'][0]
+    request.app.state.directus_service.chat.check_chat_ownership.return_value = False
+    with pytest.raises(HTTPException) as denied:
+        await sidebar_chat_metadata(body, request, current_user=SimpleNamespace(id='outsider'))
+    assert denied.value.status_code == 404

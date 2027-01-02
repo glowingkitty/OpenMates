@@ -104,6 +104,239 @@ def _try_admission(path, results):
         results.put("timeout")
 
 
+def test_a_landing_waits_for_its_turn_and_gives_its_place_back(tmp_path, monkeypatch, capsys):
+    import scripts.deploy_admission as admission
+
+    calls, answers = [], [admission.NOT_YET, admission.NOT_YET, 0]
+
+    def land(*args):
+        calls.append(args[0])
+        code = answers.pop(0) if args[0] == "turn" else 0
+        return admission.subprocess.CompletedProcess(args, code, stdout="14c7\n", stderr="")
+
+    monkeypatch.setattr(admission, "_land", land)
+    monkeypatch.setattr(admission.time, "sleep", lambda _: None)
+    with admission.admission_lock(tmp_path / "lock", session="b711"):
+        pass
+    assert calls == ["turn", "turn", "turn", "done"]
+    assert capsys.readouterr().out.count("next is session 14c7") == 1
+    monkeypatch.setattr(admission, "_land", lambda *args: None)  # no order: the file lock alone decides
+    with admission.admission_lock(tmp_path / "lock", session="b711"):
+        pass
+
+
+def test_a_waiting_landing_never_times_out_and_a_dead_holder_ends_the_wait(tmp_path, monkeypatch):
+    import fcntl
+
+    import scripts.deploy_admission as admission
+
+    clock = [0.0]
+    monkeypatch.setattr(admission.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(admission.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
+    answers = [admission.NOT_YET] * 5000 + [0]  # far longer than the time limit of 900 s
+    monkeypatch.setattr(admission, "_land", lambda *args: admission.subprocess.CompletedProcess(
+        args, answers.pop(0) if args[0] == "turn" else 0, stdout="14c7\n", stderr=""))
+    lock = tmp_path / "lock"
+    with admission.admission_lock(lock, session="b711"):
+        assert admission.running(lock) == ("b711", True)
+    assert not answers and admission.running(lock) == ("", False)
+
+    # It is next, and a living landing holds the lock: it waits for it, however long that takes.
+    monkeypatch.setattr(admission, "_land", lambda *args: admission.subprocess.CompletedProcess(args, 0, "", ""))
+    holder = lock.open("a")
+    fcntl.flock(holder, fcntl.LOCK_EX)
+    admission.running_marker(lock).write_text(f"{admission.os.getpid()} 14c7\n")
+    start, real_sleep = clock[0], admission.time.sleep
+
+    def sleep(seconds):
+        real_sleep(seconds)
+        if clock[0] - start > 5000:
+            fcntl.flock(holder, fcntl.LOCK_UN)
+
+    monkeypatch.setattr(admission.time, "sleep", sleep)
+    with admission.admission_lock(lock, session="b711"):
+        assert clock[0] - start > 5000
+
+    # The holder is gone without giving the lock back: that still ends clearly, after the time limit.
+    fcntl.flock(holder, fcntl.LOCK_EX)
+    admission.running_marker(lock).write_text("999999999 dead\n")
+    monkeypatch.setattr(admission.time, "sleep", real_sleep)
+    with pytest.raises(RuntimeError, match="timed out"):
+        with admission.admission_lock(lock, session="b711", timeout=30):
+            pass
+    holder.close()
+
+
+def _landing_repo(tmp_path):
+    import subprocess
+
+    repo = tmp_path / "repo"
+    repo.mkdir()
+
+    def git(*argv):
+        return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.org", *argv], cwd=repo,
+                              check=True, capture_output=True, text=True).stdout.strip()
+
+    git("init", "-q")
+    (repo / "a.ts").write_text("export const a = 1;\n")
+    git("add", "a.ts")
+    git("commit", "-qm", "base")
+    git("update-ref", "refs/remotes/origin/dev", "HEAD")
+    return repo, git
+
+
+def test_the_next_landings_check_in_advance_on_the_code_ahead_of_them(tmp_path, monkeypatch):
+    import scripts.deploy_admission as admission
+
+    repo, git = _landing_repo(tmp_path)
+    lock = repo / ".git" / "lock"
+    ahead = []
+    monkeypatch.setattr(admission, "_land", lambda *args: admission.subprocess.CompletedProcess(
+        args, 0, stdout="\n".join(ahead), stderr=""))
+    dev = git("rev-parse", "HEAD")
+
+    # Nobody ahead: dev. One ahead that published its expected code: that. Too far back or unknown: nothing.
+    assert admission.expected_base(repo, lock, "mine", "1") == dev
+    (repo / "a.ts").write_text("export const a = 2;\n")
+    assert admission.publish(repo, admission.PRE_REF + "14c7", repo, dev)
+    assert git("status", "--short") == "M a.ts"  # the checkout's own index is untouched
+    first = git("rev-parse", admission.PRE_REF + "14c7")
+    assert git("show", f"{first}:a.ts") == "export const a = 2;" and git("rev-parse", f"{first}^") == dev
+    ahead[:] = ["14c7"]
+    assert admission.expected_base(repo, lock, "mine", "1") == first
+    admission.running_marker(lock).write_text(f"{admission.os.getpid()} f4fe\n")
+    assert admission.expected_base(repo, lock, "mine", "1") == first  # the running one and one more: still near
+    ahead[:] = ["14c7", "39b2"]
+    assert admission.expected_base(repo, lock, "mine", "1") == ""
+    ahead[:] = []
+    assert admission.expected_base(repo, lock, "mine", "1") == ""  # the running one has not said what it lands
+    assert admission.publish(repo, admission.RUNNING_REF + "f4fe", repo, dev)
+    assert admission.expected_base(repo, lock, "mine", "1") == git("rev-parse", admission.RUNNING_REF + "f4fe")
+    admission.unpublish(repo, admission.RUNNING_REF + "f4fe")
+    admission.running_marker(lock).unlink()
+
+    # The check starts on the expected code, is stopped when that changes, and starts again on the new one.
+    monkeypatch.setattr(admission, "PRECHECK_POLL", 0.02)
+    built, removed, started = [], [], []
+
+    def check(checkout):
+        process = admission.subprocess.Popen(["sleep", "30"], start_new_session=True)
+        started.append(process)
+        return process
+
+    def build(base):
+        built.append(base)
+        return {"path": str(repo)}
+
+    precheck = admission.Precheck(repo, lock, "mine", build, check, removed.append)
+    precheck.start()
+    deadline = admission.time.monotonic() + 10
+    while not started and admission.time.monotonic() < deadline:
+        admission.time.sleep(0.02)
+    assert built == [dev] and git("rev-parse", f"{admission.PRE_REF}mine^") == dev
+    ahead[:] = ["14c7"]
+    while len(started) < 2 and admission.time.monotonic() < deadline:
+        admission.time.sleep(0.02)
+    assert built == [dev, first] and started[0].wait(5) != 0 and len(removed) == 1
+    precheck.has_turn.set()  # its turn: the running check goes on, no new guess starts
+    ahead[:] = []
+    admission.time.sleep(0.2)
+    assert started[1].poll() is None and len(built) == 2
+    precheck.finish()
+    assert started[1].poll() is not None and len(removed) == 2 and not precheck.is_alive()
+    assert admission._git(repo, "rev-parse", "--verify", admission.PRE_REF + "mine") == ""
+
+    def broken(base):
+        raise RuntimeError("the change does not apply on this code")
+
+    quiet = admission.Precheck(repo, lock, "mine", broken, check, removed.append)
+    quiet.start()
+    admission.time.sleep(0.2)
+    quiet.finish()  # a failed guess only prints a line; the landing goes on as before
+    assert len(started) == 2 and not quiet.is_alive()
+
+
+def test_content_checks_refuse_before_a_landing_takes_its_place(tmp_path, monkeypatch, capsys):
+    import scripts.deploy_admission as admission
+
+    lock = tmp_path / "lock"
+    monkeypatch.setattr(admission, "_land", lambda *args: admission.subprocess.CompletedProcess(args, 0, "", ""))
+    assert not admission.others_wait(lock)  # nobody lands: nothing runs twice
+    monkeypatch.setattr(admission, "_land", lambda *args: admission.subprocess.CompletedProcess(args, 0, "39b2\n", ""))
+    assert admission.others_wait(lock)
+
+    removed, ran = [], []
+    checkout = {"path": str(tmp_path)}
+    monkeypatch.setattr(sessions, "_run_cmd", lambda *args, **kwargs: (0, "a" * 40, ""))
+    monkeypatch.setattr(sessions, "_prepare_integration_worktree", lambda *args, **kwargs: checkout)
+    monkeypatch.setattr(sessions, "_remove_integration_worktree", removed.append)
+    monkeypatch.setattr(sessions, "_bootstrap_integration_for_files", lambda *args: None)
+    monkeypatch.setattr(sessions, "_regenerate_specification_artifacts_for_deploy", lambda *args, **kwargs: [])
+    monkeypatch.setattr(sessions, "_regenerate_rust_migration_artifacts", lambda *args: [])
+    monkeypatch.setattr(sessions, "_regenerate_agents_md", lambda *args: [])
+    for gate in ("_enforce_embed_registry_validation", "_enforce_generated_sdk_app_skills",
+                 "_enforce_rust_sdk_inventory", "_run_test_enforcement_gate", "_enforce_sdk_cleartext_gate",
+                 "_check_public_tree"):
+        monkeypatch.setattr(sessions, gate, lambda *args, _gate=gate, **kwargs: ran.append(_gate))
+
+    def specification(files, **kwargs):
+        raise RuntimeError("two test files lack the required header line")
+
+    monkeypatch.setattr(sessions, "_run_specification_gate", specification)
+    with pytest.raises(RuntimeError, match="header line"):
+        sessions._content_checks_before_the_queue("de9a", {}, ["a.spec.ts"], "patch", skip_tests_reason=None)
+    assert removed == [checkout] and len(ran) == 3  # refused at once, and its checkout is gone
+
+    monkeypatch.setattr(sessions, "_run_specification_gate", lambda files, **kwargs: None)
+    sessions._content_checks_before_the_queue("de9a", {}, ["a.spec.ts"], "patch", skip_tests_reason=None)
+    assert "PASSED" in capsys.readouterr().out and len(removed) == 2
+
+    def conflict(*args, **kwargs):
+        raise RuntimeError("the change does not apply on today's dev")
+
+    monkeypatch.setattr(sessions, "_prepare_integration_worktree", conflict)
+    sessions._content_checks_before_the_queue("de9a", {}, ["a.spec.ts"], "patch", skip_tests_reason=None)
+    assert "skipped" in capsys.readouterr().out  # left to the landing, which decides on the code of its turn
+
+
+def test_a_type_check_result_is_reused_only_for_exactly_the_same_code(tmp_path):
+    import subprocess
+
+    repo, git = _landing_repo(tmp_path)
+    script = Path(__file__).resolve().parents[1] / "lint_changed.sh"
+    functions = (
+        f"source <(sed -n '/^type_check_cache_file()/,/^# Run TypeScript compiler type checking/p' '{script}'); "
+        f"repo_root='{repo}'; type_check_output '{repo}' \"$1\" \"echo ran >> '{tmp_path}/runs'; echo $2\""
+    )
+
+    def check(finished="tsc finished", prints="tsc finished", cache="1"):
+        done = subprocess.run(["bash", "-c", functions, "check", finished, prints], capture_output=True, text=True,
+                              env={**admission_env(), "OPENMATES_TYPE_CHECK_CACHE": cache}, check=True)
+        runs = (tmp_path / "runs").read_text().count("ran")
+        return done.stdout.strip(), runs
+
+    def admission_env():
+        import os
+        return {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
+
+    assert check() == ("tsc finished", 1)
+    assert check() == ("tsc finished", 1)  # the same code: the kept result, no second run
+    (repo / "a.ts").write_text("export const a: string = 2;\n")
+    assert check() == ("tsc finished", 2)  # a changed file: runs
+    (repo / "new.ts").write_text("export const b = 1;\n")
+    assert check() == ("tsc finished", 3)  # a new file: runs
+    assert check() == ("tsc finished", 3)
+    assert git("status", "--short") == "M a.ts\n?? new.ts"  # asking changes nothing in the checkout
+    assert check(cache="0") == ("tsc finished", 4)  # outside a landing nothing is kept or reused
+    (repo / "a.ts").write_text("export const a = 3;\n")
+    out, runs = check(prints="killed")
+    assert out.startswith("NOT-RUN") and runs == 5
+    out, runs = check(prints="killed")
+    assert out.startswith("NOT-RUN") and runs == 6  # a check that did not finish is never kept
+    log = (repo / ".git" / "openmates-type-checks" / "log").read_text()
+    assert log.count(" ran ") == 3 and log.count(" reused ") == 2
+
+
 def test_deploy_admission_serializes_processes_and_releases_after_error(tmp_path):
     context = multiprocessing.get_context("spawn")
     queue = context.Queue()

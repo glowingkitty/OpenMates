@@ -745,7 +745,7 @@ import { storageArchiveFetch } from "../config/api";
       }
       console.warn(`[ChatHistory][parseResponse] parsed JSON but type was '${parsed.type}', not 'app_settings_memories_response'`);
     } catch (e) {
-      console.warn(`[ChatHistory][parseResponse] JSON.parse failed for content (length=${content.length}):`, content.substring(0, 200), e);
+      console.warn(`[ChatHistory][parseResponse] JSON.parse failed for content (length=${content.length}):`, e instanceof Error ? e.name : typeof e);
     }
     return null;
   }
@@ -2891,7 +2891,7 @@ import { storageArchiveFetch } from "../config/api";
             }
             const distinctLines = lineTops.sort((a, b) => a - b)
               .filter((top, index, tops) => index === 0 || top - tops[index - 1] > 2);
-            const visibleTextTop = distinctLines.at(-2) ?? distinctLines.at(-1) ?? messageRect.top;
+            const visibleTextTop = distinctLines[distinctLines.length - 2] ?? distinctLines[distinctLines.length - 1] ?? messageRect.top;
             // Keep both lines beneath the container's 30px top fade.
             const scrollTarget = Math.floor(visibleTextTop - containerRect.top + scrollContainer.scrollTop - 30);
 

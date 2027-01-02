@@ -1,0 +1,68 @@
+{
+  "fixture_id": "task_create_seals",
+  "recorded_at": "2026-11-11T12:00:00Z",
+  "speed_profile": "instant",
+  "initial_delay_ms": 1500,
+  "user_message_snippet": "Make me a task to buy window seals.",
+  "preprocessing": {
+    "can_proceed": true,
+    "category": "general_knowledge",
+    "title": "Window seals",
+    "icon_names": [
+      "list"
+    ],
+    "selected_model_id": "anthropic/claude-sonnet-4-20250514",
+    "selected_model_name": "Claude Sonnet",
+    "mate_id": "default",
+    "chat_summary": "User asked for a task to buy window seals.",
+    "chat_tags": [
+      "tasks"
+    ],
+    "relevant_app_skills": [],
+    "llm_response_temp": 0.7,
+    "complexity": "simple",
+    "steps": [
+      {
+        "step": "title_generated",
+        "data": {
+          "title": "Window seals"
+        }
+      },
+      {
+        "step": "mate_selected",
+        "data": {
+          "mate_id": "default"
+        }
+      },
+      {
+        "step": "model_selected",
+        "data": {
+          "model_name": "Claude Sonnet",
+          "provider_name": "Anthropic"
+        }
+      }
+    ]
+  },
+  "typing_started": {
+    "category": "general_knowledge",
+    "model_name": "Claude Sonnet",
+    "provider_name": "Anthropic",
+    "server_region": "EU"
+  },
+  "response": "I added it to your tasks: Buy window seals.",
+  "skill_executions": [],
+  "thinking_content": null,
+  "usage": {
+    "prompt_tokens": 32,
+    "completion_tokens": 10,
+    "total_credits": 2,
+    "model_name": "Claude Sonnet"
+  },
+  "task_creates": [
+    {
+      "title": "Buy window seals",
+      "description": "For the two windows in the kitchen.",
+      "status": "todo"
+    }
+  ]
+}

@@ -366,6 +366,26 @@ async fn reset_fences_old_host_and_late_logout_never_clears_new_identity() {
 }
 // contract-test: supporting surface=sdks.rust assertions=sdk.library.explicit-headless,sdk.encryption.local-only,auth.session.authoritative-enforcement,auth.session.isolation
 #[tokio::test]
+async fn new_titles_and_drafts_of_the_account_keep_the_connection_and_its_requests() {
+    bounded(async {
+        let (_client, mut host, mut peer) = pair().await;
+        for event in ["chat_title_updated", "chat_draft_updated"] {
+            // As the server sends them: the legacy envelope without `type`.
+            let frame = json!({"event":event,"chat_id":"6f1e0c52-5d0c-4a53-9b0e-0f5f3f6f2a11","data":{"encrypted_title":"opaque"},"versions":{"title_v":1}});
+            peer.0
+                .send(Message::Text(frame.to_string().into()))
+                .await
+                .unwrap();
+        }
+        peer.send("project_remote_access_request", request("r1"))
+            .await;
+        next_read(&mut host).await;
+        assert!(!host.terminal);
+    })
+    .await
+}
+// contract-test: supporting surface=sdks.rust assertions=sdk.library.explicit-headless,sdk.encryption.local-only,auth.session.authoritative-enforcement,auth.session.isolation
+#[tokio::test]
 async fn generic_control_error_and_wrong_completion_ack_close_without_retry() {
     bounded(async {
         for forbidden in [false, true] {

@@ -163,7 +163,9 @@ def build_admin_alert(
         f"Earlier strikes: {max(strike_count - 1, 0)}",
     ])
 
-async def alert_admin(text: str) -> None:
+async def alert_admin(
+    text: str, *, sender: str = "Safety suspensions", alertname: str = "SafetySuspension",
+) -> None:
     """Discord plus email to the admin; delivery problems are logged, never raised."""
     from backend.core.api.app.services.operational_monitoring import resolve_operations_discord_destination
     from backend.core.api.app.tasks.celery_config import app
@@ -171,7 +173,7 @@ async def alert_admin(text: str) -> None:
 
     environment = "production" if os.getenv("SERVER_ENVIRONMENT", "").strip().lower() == "production" else "development"
     destination = resolve_operations_discord_destination(environment, os.environ)
-    if not await post_discord_message(destination["url"], content=text, username="Safety suspensions"):
+    if not await post_discord_message(destination["url"], content=text, username=sender):
         logger.error("[SafetyStrikes] Discord admin alert was not delivered")
     admin_email = os.getenv("SERVER_OWNER_EMAIL") or os.getenv("ADMIN_NOTIFY_EMAIL")
     if not admin_email:
@@ -180,7 +182,7 @@ async def alert_admin(text: str) -> None:
     app.send_task(
         name=ALERT_TASK,
         kwargs={
-            "admin_email": admin_email, "alertname": "SafetySuspension", "status": "firing",
+            "admin_email": admin_email, "alertname": alertname, "status": "firing",
             "severity": "warning", "summary": text.splitlines()[0],
             "starts_at": datetime.now(timezone.utc).isoformat(), "description": text,
         },

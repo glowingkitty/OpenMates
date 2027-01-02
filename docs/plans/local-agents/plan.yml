@@ -1,0 +1,40 @@
+schema_version: 2
+profile: concise
+id: local-agents
+title: Claude Code and Codex on the user's own computer
+status: implementing
+goal: >-
+  From OpenMates (web app or phone) start a chat on a paired computer that is answered by Claude Code
+  or Codex installed there, with the user's own login there, instead of an OpenMates model. A working,
+  tested first version on dev behind a switch that is off by default, plus an evaluation.
+scope:
+  - One adapter per agent program behind one interface in the shared Rust host; native CLI as first client.
+  - Commands for Claude Code through one host tool, each after its own yes, in the existing command sandbox with Git data
+    read-only; no commands without a sandbox. Codex keeps its own sandbox.
+  - Relay operations agent_command and agent_events, first-party, user-initiated, personal Projects only, over the
+    existing end-to-end encrypted relay. The host keeps the events of a run in memory; the server stores no run content.
+  - Server switch platform:local-agents (operators use OPENMATES_ENABLED_FEATURES) and host flag --enable-agents, both off.
+  - Not included - any handling of a provider login, Team Projects, permission-skipping modes, product UI before the owner
+    approved a preview, release to real users before the owner decided on the providers' terms.
+contracts:
+  - projects.local-agents.switch
+  - projects.local-agents.personal-only
+  - projects.local-agents.sign-in
+  - projects.local-agents.events
+  - projects.local-agents.resume
+  - projects.local-agents.approval
+  - projects.local-agents.folder
+  - projects.local-agents.commands
+  - projects.local-agents.model
+  - projects.local-agents.picture
+  - projects.local-agents.limits
+  - projects.local-agents.settings
+verification:
+  required:
+    - Rust tests with fake agents cover streaming, resume, approval, folder limits, stop, limits and sign-in state.
+    - Rust tests in a real sandbox cover folder, private files, Git data, network, lifetime and output of a command.
+    - Server tests refuse the switch off, a Team Project, a missing user action and a missing host capability.
+    - Real-stack isolated CI runs both fake agents through host, relay and second client, including off and offline.
+    - Isolated CI shows the settings of the AI page with a connected, a disconnected and no computer.
+    - A real signed-in run of Claude Code passed on the dev server. Codex stays "Coming" and out of the model menu until it
+      passed one as well.

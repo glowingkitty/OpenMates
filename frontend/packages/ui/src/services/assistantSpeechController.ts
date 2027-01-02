@@ -275,7 +275,10 @@ class AssistantSpeechController {
       this.queue.stop();
       this.disposeLiveAudio();
     }
-    if (!chatId || chatId !== this.callOwner) this.activeCallId = null;
+    if (!chatId || chatId !== this.callOwner) {
+      this.activeCallId = null;
+      this.queue.releaseHold();
+    }
     if (callId !== undefined) this.activeCallId = callId;
     this.callOwner = chatId;
     if (!chatId) {
@@ -450,6 +453,13 @@ class AssistantSpeechController {
     this.queue.markComplete();
     this.publish();
   }
+
+  /** Silence the call's answer at the caller's first words; `release` lets it go on. */
+  holdCallSpeech(): void {
+    if (this.activeCallId) this.queue.hold();
+  }
+
+  releaseCallSpeech(): void { this.queue.releaseHold(); }
 
   /** Silence exactly this call reply, including audio that arrives after barge-in. */
   interruptCallReply(chatId: string, messageId: string): void {

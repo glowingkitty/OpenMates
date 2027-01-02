@@ -143,6 +143,22 @@ Available to all users regardless of payment tier (tier system only limits card 
 - **Webhook verification:** HMAC-SHA256 via `Revolut-Signature` + `Revolut-Request-Timestamp` headers, 5-minute replay protection.
 - **Vault secrets:** `kv/data/providers/revolut_business` — `{env}_webhook_secret`, `iban`, `bic`, `bank_name`.
 
+### Apple In-App Purchases (Apple app)
+
+Owner decision, 23 Dec 2026: credits are sold only on the web until the Apple app is
+in the App Store. `POST /v1/payments/apple/verify-transaction` credits nothing while
+the server switch `APPLE_IAP_ENABLED` is off (the default). A production server never
+credits an Apple sandbox transaction (TestFlight, Xcode) unless the account is in
+`APPLE_IAP_SANDBOX_ALLOWED_USER_IDS`, which stays empty unless the owner explicitly
+approves an entry; other servers credit only sandbox transactions. A transaction is
+looked up only in the environment it names, never retried in the other one, and
+Apple's record must name the same environment. Credit amounts come from the server's
+own product table, never from the app. Gate: `apple_iap_refusal` in
+`backend/core/api/app/services/payment/apple_iap_service.py`; Specification
+assertion `billing.purchase.apple-in-app-gate`. Before App Store release this
+endpoint is rebuilt in Rust with Apple signature verification, a per-account
+token, App Store Server Notifications (refunds) and the native purchase in the shell.
+
 ## Edge Cases
 
 - Tier 0 users receive clear error message directing them to SEPA transfer.

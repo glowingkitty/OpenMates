@@ -1,13 +1,22 @@
+<mj-include path="./components/blocks.mjml" />
 <mjml>
-  <mj-head><mj-title>Chat processing failed</mj-title></mj-head>
+  <mj-head>
+    <mj-title>Chat processing failed</mj-title>
+    <mj-include path="./components/look.mjml" />
+  </mj-head>
   <mj-body>
-    <mj-section><mj-column>
-      <mj-text font-size="24px">A chat failed on {{ environment }}</mj-text>
-      <mj-text>The backend could not finish processing a chat request.</mj-text>
-      <mj-text>Stage: {{ stage }}<br />Failure category: {{ category }}<br />Deployed revision: {{ revision }}</mj-text>
-      <mj-text>Today's detected failures: {{ failures }}</mj-text>
-      <mj-text>Each distinct terminal chat failure is emailed once. Duplicate handling of the same failed request does not send another email.</mj-text>
-      <mj-text>Inspect the server's request traces and error logs for this stage and deployed revision. This email contains no chat content or user identifiers.</mj-text>
-    </mj-column></mj-section>
+    <mj-raw>
+      {{ mail_open() }}
+      {% call mail_top() %}{{ fact_boxes([(stage, 'Stage'), (category, 'Failure category'), (failures, 'Detected failures today')]) }}{% endcall %}
+      {% call mail_body('A chat failed on ' ~ environment) %}
+        {{ para('The backend could not finish processing a chat request.') }}
+        {{ pairs([
+          ('Deployed revision', revision),
+        ]) }}
+        {{ small('Each distinct terminal chat failure is emailed once. Duplicate handling of the same failed request does not send another email.') }}
+        {{ small('Inspect the server\'s request traces and error logs for this stage and deployed revision. This email contains no chat content or user identifiers.') }}
+      {% endcall %}
+      {{ mail_close() }}
+    </mj-raw>
   </mj-body>
 </mjml>

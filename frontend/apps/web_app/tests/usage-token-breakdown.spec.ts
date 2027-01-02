@@ -9,8 +9,8 @@ export {};
  *   - Without app skills: system_prompt + user_input ≈ total input
  *   - With app skills: system_prompt + user_input + app_skills = total input
  *
- * Uses the &usage deep-link parameter (#settings/billing&usage) to auto-navigate
- * to the most recent usage entry's detail view.
+ * Runs on the timeline, the app's page at "/": the question is typed there, its chat is
+ * opened, and the usage is read in Settings, Billing.
  *
  * Bug history this test suite guards against:
  * - OPE-213: calculate_token_breakdown() was not receiving `tools` parameter in
@@ -44,11 +44,10 @@ const {
 
 const {
 	loginToTestAccount,
-	waitForChatReady,
-	startNewChat,
-	sendMessage,
-	deleteActiveChat
+	waitForChatReady
 } = require('./helpers/chat-test-helpers');
+const { closeTimelineSettings, expectSettingsPage, expectTimelineShell, openBilling } = require('./helpers/timeline-settings');
+const { backToTimeline, deleteOpenChat, openConversation, readAnswer, sendAsNewCard, writeQuestion } = require('./helpers/timeline-chat');
 const { skipWithoutCredentials } = require('./helpers/env-guard');
 
 function trailingCredits(text: string | null): number {
@@ -79,19 +78,19 @@ test.describe('Usage Token Breakdown', () => {
 
 		// Step 1: Login
 		await loginToTestAccount(page, logStep, takeScreenshot);
+		await expectTimelineShell(page);
 		await waitForChatReady(page, logStep);
 		logStep('Logged in successfully');
 
-		// Step 2: Start a new chat and send a message
-		await startNewChat(page, logStep, takeScreenshot);
-		logStep('Started new chat');
-
+		// Step 2: Send a message. Every question typed on the timeline starts its own chat.
 		// Send a simple message that triggers AI inference with tool definitions
 		// The release wrapper may choose another app-skill prompt when a provider behind the default one is unavailable in the sandbox.
 		// After the upload is allowed the sandbox run and the final answer take longer before usage is billed.
 		const usageEntriesTimeoutMs = process.env.OPENMATES_USAGE_JOURNEY_E2B_CONSENT === '1' ? 120000 : 15000;
 		const appSkillPrompt = process.env.OPENMATES_USAGE_JOURNEY_PROMPT ?? 'Find the latest OpenAI Astra news and related images.';
-		await sendMessage(page, appSkillPrompt, logStep, takeScreenshot);
+		const createdChatId = await sendAsNewCard(page, await writeQuestion(page, appSkillPrompt));
+		await openConversation(page, createdChatId);
+		await takeScreenshot(page, 'question-sent');
 		if (process.env.OPENMATES_USAGE_JOURNEY_E2B_CONSENT === '1') {
 			// The code skill asks once for permission to send code to the E2B sandbox; the user allows it.
 			// A retry of this test reuses the account, which already allowed the upload, so no prompt appears then.
@@ -99,49 +98,32 @@ test.describe('Usage Token Breakdown', () => {
 			const uploadAnswered = page.getByTestId('e2b-consent-answered');
 			await expect(allowUpload.or(uploadAnswered).first()).toBeVisible({ timeout: 90000 });
 			if (await allowUpload.isVisible()) {
+				await takeScreenshot(page, 'permission-open');
 				await allowUpload.click();
 				logStep('Allowed the E2B code upload');
 			}
 		}
 		logStep('Message sent, waiting for AI response');
 
-		// Wait for AI response to complete (final message appears)
-		const aiResponse = page.getByTestId('message-assistant').last();
-		await expect(aiResponse).toBeVisible({ timeout: 60000 });
-		// Wait for the response to finish streaming (status becomes synced)
-		await page.waitForTimeout(5000);
+		// Wait for the finished AI response, and until nothing is worked on in this chat any more
+		expect(await readAnswer(page, 90000)).not.toBe('');
+		await expect(page.getByTestId('tl-chat-working')).toHaveCount(0, { timeout: 60000 });
 		logStep('AI response received');
 		await takeScreenshot(page, 'ai-response-received');
-		const createdChatId = page.url().match(/chat-id=([a-zA-Z0-9-]+)/)?.[1];
-		expect(createdChatId, 'Expected the generated chat ID in the current URL').toBeTruthy();
+		expect(new URL(page.url()).searchParams.get('card'), 'Expected the generated chat ID in the current URL').toBe(createdChatId);
+		await backToTimeline(page);
 
 		// Step 3: Navigate to billing settings via UI
-		const settingsToggle = page.locator('#settings-menu-toggle');
-		await expect(settingsToggle).toBeVisible({ timeout: 10000 });
-		await settingsToggle.click();
-		logStep('Opened settings menu');
-
-		const settingsMenu = page.locator('[data-testid="settings-menu"].visible');
-		await expect(settingsMenu).toBeVisible({ timeout: 8000 });
-
-		// Wait for menu items to load
-		await expect(
-			settingsMenu.locator('[data-testid="menu-item"][role="menuitem"]').first()
-		).toBeVisible({ timeout: 15000 });
-
-		// Click billing
-		const billingItem = settingsMenu
-			.locator('[data-testid="menu-item"][role="menuitem"]')
-			.filter({ hasText: /billing/i });
-		await expect(billingItem).toBeVisible({ timeout: 10000 });
 		const overviewResponsePromise = page.waitForResponse(
-			(response) => response.url().includes('/v1/settings/usage/daily-overview') && response.request().method() === 'GET'
+			(response) => /\/v1\/settings\/usage\/daily-overview\?.*reconcile=true/.test(response.url()) && response.request().method() === 'GET'
 		);
-		await billingItem.click();
-		logStep('Navigated to Billing');
+		const credits = await openBilling(page);
+		logStep('Navigated to Credits');
 		await takeScreenshot(page, 'billing-page');
+		await credits.getByTestId('tl-set-usage').click();
+		const settingsMenu = await expectSettingsPage(page, 'billing/usage');
 
-		// Wait for usage overview to load (the "Usage" section in billing).
+		// Wait for the list of all use to load.
 		await expect(settingsMenu.getByTestId('usage-overview-day-heading').first()).toBeVisible({
 			timeout: 15000,
 		});
@@ -161,11 +143,13 @@ test.describe('Usage Token Breakdown', () => {
 					typeof entry.input_tokens === 'number' && entry.input_tokens > 0
 				);
 			}, { chatId: createdChatId, apiOrigin: usageApiOrigin });
-		}, { timeout: usageEntriesTimeoutMs }).toBe(true);
+			// chat-entries allows 30 requests a minute; poll below that so a slow charge
+			// is not hidden behind 429 responses.
+		}, { timeout: usageEntriesTimeoutMs, intervals: [2500] }).toBe(true);
 
 		await settingsMenu.getByTestId('settings-tab-chats').click();
 		const refreshedOverviewResponsePromise = page.waitForResponse(
-			(response) => response.url().includes('/v1/settings/usage/daily-overview') && response.request().method() === 'GET'
+			(response) => /\/v1\/settings\/usage\/daily-overview\?.*reconcile=true/.test(response.url()) && response.request().method() === 'GET'
 		);
 		await settingsMenu.getByTestId('settings-tab-overview').click();
 		const refreshedOverviewResponse = await refreshedOverviewResponsePromise;
@@ -317,15 +301,9 @@ test.describe('Usage Token Breakdown', () => {
 		await takeScreenshot(page, 'token-validation-complete');
 
 		// Step 6: Clean up — delete the test chat
-		// Close settings first
-		await page.evaluate(() => {
-			window.location.hash = '';
-		});
-		await page.waitForTimeout(500);
-		// Press Escape to close settings if still open
-		await page.keyboard.press('Escape');
-		await page.waitForTimeout(500);
-		await deleteActiveChat(page, logStep, takeScreenshot);
+		await closeTimelineSettings(page);
+		await openConversation(page, createdChatId);
+		await deleteOpenChat(page, createdChatId, (label: string) => takeScreenshot(page, label));
 		logStep('Test chat deleted');
 	});
 });

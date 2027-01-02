@@ -443,3 +443,30 @@ fn validation_refuses_malformed_attachments_and_mappings() {
     };
     assert!(matches!(options.validate(), Err(Error::Invalid(_))));
 }
+
+// contract-test: supporting surface=sdks.rust assertions=pii.secrets.always-hidden
+#[tokio::test]
+async fn a_turn_without_detection_still_hides_secrets_and_keeps_other_values() {
+    let options = SendOptions {
+        pii_detection: false,
+        pii_mappings: vec![SendPiiMapping {
+            placeholder: "[OM_PII_BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB]".into(),
+            original: Zeroizing::new("Example Lane 7".into()),
+            kind: "ADDRESS".into(),
+        }],
+        ..Default::default()
+    };
+    let sample_key = "sk-abcdefghijklmnopqrstuvwxyz123456";
+    let (body, key, _) = admitted(
+        &format!("Mail bob@example.org at Example Lane 7 the key {sample_key} now"),
+        options,
+    )
+    .await;
+    let content = content_of(&body, &key);
+    assert!(
+        content.starts_with("Mail bob@example.org at Example Lane 7 the key [OM_PII_"),
+        "{content}"
+    );
+    assert!(content.ends_with("] now"), "{content}");
+    assert!(!body.to_string().contains(sample_key));
+}

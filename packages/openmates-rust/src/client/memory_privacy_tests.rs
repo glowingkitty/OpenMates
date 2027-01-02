@@ -97,3 +97,32 @@ fn history_restore_merges_mappings_of_the_memory_response_message() {
 fn added_original(response: &Value) -> &str {
     response["pii_mappings"][0]["original"].as_str().unwrap()
 }
+
+const SECRET_BODY: &str = "key sk-abcdefghijklmnopqrstuvwxyz123456 and password: hunter2hunter2 for jane.doe@example.org";
+
+fn secrets_off(master: bool) -> Vec<Value> {
+    vec![json!({"app_id":"privacy","item_type":"pii_detection_settings","data":{
+        "masterEnabled":master,
+        "categories":{"api_keys":false,"jwt_tokens":false,"private_keys":false,"generic_secrets":false}}})]
+}
+
+// contract-test: direct surface=sdks.rust assertions=pii.secrets.always-hidden
+#[test]
+fn secrets_are_hidden_when_their_categories_are_stored_as_off() {
+    let mut entries = vec![entry(SECRET_BODY)];
+    anonymize_entries(&mut entries, &secrets_off(true), &[]).unwrap();
+    let sent = entries[0]["content"].as_str().unwrap();
+    assert!(!sent.contains("sk-abcdefghijklmnopqrstuvwxyz123456"));
+    assert!(!sent.contains("hunter2hunter2"));
+}
+
+// contract-test: direct surface=sdks.rust assertions=pii.secrets.always-hidden
+#[test]
+fn secrets_are_hidden_when_the_master_switch_is_off_and_other_data_stays_visible() {
+    let mut entries = vec![entry(SECRET_BODY)];
+    anonymize_entries(&mut entries, &secrets_off(false), &[]).unwrap();
+    let sent = entries[0]["content"].as_str().unwrap();
+    assert!(!sent.contains("sk-abcdefghijklmnopqrstuvwxyz123456"));
+    assert!(!sent.contains("hunter2hunter2"));
+    assert!(sent.contains("jane.doe@example.org"));
+}

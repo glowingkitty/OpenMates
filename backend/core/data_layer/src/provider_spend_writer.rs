@@ -46,6 +46,41 @@ pub(crate) fn router(pool: PgPool, token: Zeroizing<String>) -> Router {
         })
 }
 
+/// The keys the timeline service may book for. A second one needs confirmed credit there first.
+const TIMELINE_KEYS: [&str; 1] = ["anthropic"];
+
+/// Register booking and settling for the timeline service. Its own token opens nothing else of
+/// the ledger, and every booking is "credits only", whatever the request says.
+pub(crate) fn timeline_router(pool: PgPool, token: Zeroizing<String>) -> Router {
+    Router::new()
+        .route(
+            "/internal/v1/timeline-credit/{operation}",
+            post(write_timeline_credit),
+        )
+        .layer(DefaultBodyLimit::max(1024))
+        .with_state(Workload {
+            pool,
+            read_token: Arc::new(token),
+            permits: Arc::new(Semaphore::new(2)),
+        })
+}
+
+/// The request of the timeline service as the ledger may see it, or a refusal.
+fn timeline_request(operation: &str, mut body: Value) -> Result<Value, Error> {
+    let refused = || error(StatusCode::FORBIDDEN, "not_allowed");
+    match operation {
+        "reserve" => {
+            if !TIMELINE_KEYS.iter().any(|key| body["key_id"] == *key) {
+                return Err(refused());
+            }
+            body["credit_only"] = Value::Bool(true);
+        }
+        "settle" => {}
+        _ => return Err(refused()),
+    }
+    Ok(body)
+}
+
 fn identifier(value: Option<&Value>, uuid: bool) -> Result<Value, Error> {
     let value = value
         .and_then(Value::as_str)
@@ -214,7 +249,32 @@ async fn write(
         .authorize(&headers)
         .map_err(|status| error(status, "internal_auth_failed"))?;
     let Json(body) = body.map_err(|_| invalid("unsupported_protocol"))?;
-    let body = validated(&operation, &body)?;
+    commit(&workload, operation, &body).await
+}
+
+async fn write_timeline_credit(
+    State(workload): State<Workload>,
+    headers: HeaderMap,
+    Path(operation): Path<String>,
+    body: Result<Json<Value>, JsonRejection>,
+) -> Result<Json<Value>, Error> {
+    workload
+        .authorize(&headers)
+        .map_err(|status| error(status, "internal_auth_failed"))?;
+    let Json(body) = body.map_err(|_| invalid("unsupported_protocol"))?;
+    if !body.is_object() {
+        return Err(invalid("unsupported_protocol"));
+    }
+    let body = timeline_request(&operation, body)?;
+    commit(&workload, operation, &body).await
+}
+
+async fn commit(
+    workload: &Workload,
+    operation: String,
+    body: &Value,
+) -> Result<Json<Value>, Error> {
+    let body = validated(&operation, body)?;
     let _permit = workload
         .permits
         .acquire_bounded()
@@ -233,4 +293,33 @@ async fn write(
     .map_err(|_| unavailable())?
     .map_err(transaction_error)?;
     Ok(Json(json!({ "data": result })))
+}
+
+#[cfg(test)]
+mod timeline_credit_tests {
+    use super::*;
+
+    // contract-test: direct surface=rest_api assertions=timeline-older-chats.money.provider-credit-only
+    #[test]
+    fn the_timeline_token_books_credit_only_and_settles_and_nothing_else() {
+        for asked in [json!(false), json!("no"), Value::Null] {
+            let body = json!({"key_id": "anthropic", "credit_only": asked});
+            let body = timeline_request("reserve", body).expect("booking");
+            assert_eq!(body["credit_only"], true);
+        }
+        let other_key = timeline_request("reserve", json!({"key_id": "openrouter"}));
+        assert_eq!(other_key.expect_err("another key").0, StatusCode::FORBIDDEN);
+        assert!(timeline_request("settle", json!({})).is_ok());
+        for operation in [
+            "create_pool",
+            "bind_key",
+            "set_paid",
+            "set_budget",
+            "reconcile_pool",
+            "",
+        ] {
+            let refused = timeline_request(operation, json!({"key_id": "anthropic"}));
+            assert_eq!(refused.expect_err(operation).0, StatusCode::FORBIDDEN);
+        }
+    }
 }

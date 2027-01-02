@@ -410,3 +410,27 @@ def test_app_server_thread_gets_a_turn_or_a_steer(home, monkeypatch):
     monkeypatch.setattr(codex_rpc, "CodexRPC", lambda: FakeRPC("active"))
     assert codex_chats.app_server_send(THREAD, "more") == "steered"
     assert calls[-1][0] == "turn/steer" and calls[-1][1]["expectedTurnId"] == "turn-1"
+
+
+# contract-test: tooling
+def test_records_reparse_only_changed_files_and_return_copies(home, monkeypatch):
+    first = {"chat_id": "11111111-1111-4111-8111-111111111111", "title": "One", "nested": {"a": 1}}
+    second = {"chat_id": "22222222-2222-4222-8222-222222222222", "title": "Two"}
+    codex_chats.save(first)
+    codex_chats.save(second)
+    old = time.time_ns() - 10_000_000_000
+    for record in (first, second):
+        os.utime(codex_chats._registry_path(record["chat_id"]), ns=(old, old))
+    assert [r["title"] for r in codex_chats.records()] == ["One", "Two"]
+    loads = []
+    real_load = codex_chats.load
+    monkeypatch.setattr(codex_chats, "load", lambda cid: loads.append(cid) or real_load(cid))
+    copies = codex_chats.records()
+    assert loads == []  # unchanged files come from the cache
+    copies[0]["nested"]["a"] = 2
+    assert codex_chats.records()[0]["nested"] == {"a": 1}  # callers cannot change the cache
+    codex_chats.save({**second, "title": "Two renamed"})
+    assert [r["title"] for r in codex_chats.records()] == ["One", "Two renamed"]
+    assert loads == [second["chat_id"]]
+    codex_chats._registry_path(first["chat_id"]).unlink()
+    assert [r["title"] for r in codex_chats.records()] == ["Two renamed"]

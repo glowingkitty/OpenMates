@@ -8,6 +8,7 @@ mod files;
 mod focus;
 mod hosted;
 mod items;
+mod local_agents;
 mod remote_create;
 mod remote_ops;
 mod sources;
@@ -86,6 +87,11 @@ pub(super) fn supported(i: &Invocation) -> bool {
             | "projects remote git status"
             | "projects remote git commit"
             | "projects remote git land"
+            | "projects agent start"
+            | "projects agent send"
+            | "projects agent answer"
+            | "projects agent stop"
+            | "projects agent watch"
             | "projects remote hosts"
             | "projects remote create"
             | "projects settings focus activate"
@@ -367,6 +373,7 @@ pub(super) async fn execute(
             i.boolean("json"),
         );
     }
+    share_state_with_other_commands(i, store)?;
     execute_service(i, client.projects().with_filters(filters(i, team)), cancel).await
 }
 pub async fn execute_sdk_projects_with_delivery(
@@ -406,7 +413,22 @@ pub async fn execute_sdk_projects_with_delivery(
             i.boolean("json"),
         );
     }
+    share_state_with_other_commands(i, Some(store))?;
     execute_service(i, client.projects().with_filters(filters(i, team)), cancel).await
+}
+/// Following an agent takes minutes; stopping it or answering its question from
+/// another terminal must work meanwhile. So `projects agent` holds the state
+/// directory only during single store operations, as `remote-access` does.
+fn share_state_with_other_commands(
+    i: &Invocation,
+    store: Option<&RuntimeStore>,
+) -> Result<(), CliError> {
+    match store {
+        Some(store) if i.command_path().starts_with("projects agent ") => {
+            Ok(store.scope_runtime_lock_to_operations()?)
+        }
+        _ => Ok(()),
+    }
 }
 async fn execute_service(
     i: &Invocation,
@@ -442,6 +464,9 @@ async fn execute_service(
     }
     if i.command_path().starts_with("projects files ") {
         return files::execute(i, &mut service).await;
+    }
+    if i.command_path().starts_with("projects agent ") {
+        return local_agents::execute(i, &mut service).await;
     }
     if i.command_path().starts_with("projects remote ") {
         return remote_ops::execute(i, &mut service).await;

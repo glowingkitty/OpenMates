@@ -37,6 +37,22 @@ async fn writes_use_fixed_routes_and_payloads() {
 }
 
 #[tokio::test]
+async fn voice_call_model_sends_only_its_own_key() {
+    let ok = || (200, json!({"success":true}));
+    let (api, server) = mock(vec![ok(), ok(), ok()]).await;
+    let mut client = Client::new(&api, Some(session(&api, None))).unwrap();
+    client.account().set_voice_call_model(Some("anthropic/claude-haiku-5-5")).await.unwrap();
+    client.account().set_voice_call_model(None).await.unwrap();
+    client.account().set_ai_model_defaults(Some(Some("mistral/small")), None, None).await.unwrap();
+    let requests = server.await.unwrap();
+    assert!(requests[0].starts_with("POST /v1/settings/ai-model-defaults "));
+    assert_eq!(body(&requests[0]), json!({"default_ai_model_voice_call":"anthropic/claude-haiku-5-5"}));
+    assert_eq!(body(&requests[1]), json!({"default_ai_model_voice_call":null}));
+    // An update of another tier never carries the voice-call key, so it stays unchanged.
+    assert_eq!(body(&requests[2]), json!({"default_ai_model_simple":"mistral/small"}));
+}
+
+#[tokio::test]
 async fn invalid_input_never_reaches_the_network() {
     let mut offline = Client::new("http://127.0.0.1:1", Some(session("http://127.0.0.1:1", None))).unwrap();
     assert!(matches!(offline.account().report_issue_status("a/b").await, Err(Error::Invalid(_))));

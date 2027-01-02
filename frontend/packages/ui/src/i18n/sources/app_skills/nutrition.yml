@@ -122,3 +122,27 @@ search_recipes.how_to_use.3:
   sv: Visa mig glutenfria dessertidéer
   he: "הצג לי רעיונות לקינוחים **ללא גלוטן**"
   verified_by_human: [en, de]
+search_recipes.start:
+  context: Beginning of a message about this skill. The person finishes the sentence, so it ends open
+  en: "What can I cook with"
+  de: "Was kann ich kochen mit"
+  zh: "我可以用这些做什么菜："
+  es: "¿Qué puedo cocinar con"
+  fr: "Que puis-je cuisiner avec"
+  pt: "O que posso cozinhar com"
+  ru: "Что приготовить из"
+  ja: "これで何が作れる？"
+  ko: "이걸로 뭘 요리할 수 있어?"
+  it: "Cosa posso cucinare con"
+  tr: "Şunlarla ne pişirebilirim:"
+  vi: "Tôi có thể nấu gì với"
+  id: "Apa yang bisa saya masak dengan"
+  pl: "Co mogę ugotować z"
+  nl: "Wat kan ik koken met"
+  ar: "ماذا يمكنني أن أطبخ بـ"
+  hi: "इनसे मैं क्या पका सकता/सकती हूँ:"
+  th: "ฉันทำอาหารอะไรได้จาก"
+  cs: "Co můžu uvařit z"
+  sv: "Vad kan jag laga med"
+  he: "מה אפשר לבשל עם"
+  verified_by_human: []

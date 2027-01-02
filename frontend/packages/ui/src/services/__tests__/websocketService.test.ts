@@ -4,11 +4,12 @@
 // handlers. These tests guard the tiny replay buffer used for recovery jobs so
 // encrypted completion recovery does not lose an availability announcement.
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { isWebSocketConnectionChanged, WEBSOCKET_CONNECTION_CHANGED, webSocketService } from "../websocketService";
 import * as wsTracing from "../tracing/wsSpans";
 import { authStore } from "../../stores/authState";
 import { notificationStore } from "../../stores/notificationStore";
+import { registerVectorBackedWsUnit } from "../rustCore/__tests__/wsVectorBackedUnit";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -259,6 +260,23 @@ describe("webSocketService message dispatch", () => {
       service.ws = null;
     },
   );
+
+  // contract-test: direct surface=gui.web assertions=timeline-older-chats.privacy.nothing-kept
+  it("sends the text of a timeline card unchanged and never writes it to the console", async () => {
+    const service = webSocketService as unknown as { ws: { readyState: number; send: ReturnType<typeof vi.fn> } | null };
+    const socket = { readyState: WebSocket.OPEN, send: vi.fn() };
+    service.ws = socket;
+    const debug = vi.spyOn(console, "debug").mockImplementation(() => undefined);
+    vi.spyOn(wsTracing, "withActiveWsSpan").mockImplementation(async (_name, callback) => callback());
+    const inject = vi.spyOn(wsTracing, "injectTraceparent").mockImplementation(() => undefined);
+    const payload = { request_id: "request", messages: [{ role: "user", content: "private words" }] };
+    await webSocketService.sendMessage("timeline_card_get", payload);
+    expect(inject).not.toHaveBeenCalled();
+    expect(JSON.parse(socket.send.mock.calls[0][0])).toEqual({ type: "timeline_card_get", payload });
+    expect(debug).toHaveBeenCalledWith("[WebSocketService] Sending message:", { type: "timeline_card_get" });
+    expect(JSON.stringify(debug.mock.calls)).not.toContain("private words");
+    service.ws = null;
+  });
 
   // contract-test: supporting surface=gui.web assertions=chats.send.immediate-admission
   it.each([
@@ -606,6 +624,57 @@ describe("webSocketService acknowledged no-op results", () => {
   });
 });
 
+describe("webSocketService handlers that take themselves off", () => {
+  // contract-test: supporting surface=gui.web assertions=chats.send.immediate-admission
+  it("still calls the handler after one that took itself off", async () => {
+    const sockets: Array<{ onmessage: ((event: MessageEvent) => void) | null; open: () => void }> = [];
+    class FakeSocket {
+      static readonly OPEN = 1;
+      readyState = 0;
+      onopen: (() => void) | null = null;
+      onmessage: ((event: MessageEvent) => void) | null = null;
+      onerror: (() => void) | null = null;
+      onclose: (() => void) | null = null;
+      send = vi.fn();
+      close = vi.fn(() => { this.readyState = 3; });
+      constructor(readonly url: string) { sockets.push(this); }
+      open() { this.readyState = FakeSocket.OPEN; this.onopen?.(); }
+    }
+    vi.stubGlobal("WebSocket", FakeSocket);
+    vi.spyOn(
+      webSocketService as unknown as { refreshSessionForWebSocket: (reason: string) => Promise<boolean> },
+      "refreshSessionForWebSocket",
+    ).mockResolvedValue(true);
+    authStore.set({ isAuthenticated: true, isInitialized: true });
+    const sending = webSocketService.sendMessage("chat_turn_admit", {});
+    await vi.waitFor(() => expect(sockets).toHaveLength(1));
+    sockets[0].open();
+    await sending;
+
+    // The waiter of the cut connection and the waiter of the repeat hear the same acknowledgement.
+    const TYPE = "chat_turn_preflight_ack";
+    const removed = vi.fn();
+    const first = vi.fn(() => {
+      webSocketService.off(TYPE, first);
+      webSocketService.off(TYPE, removed);
+    });
+    const second = vi.fn();
+    webSocketService.on(TYPE, first);
+    webSocketService.on(TYPE, second);
+    webSocketService.on(TYPE, removed);
+    sockets[0].onmessage?.({ data: JSON.stringify({ type: TYPE, payload: { turn_id: "turn" } }) } as MessageEvent);
+    await vi.waitFor(() => expect(second).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+    expect(first).toHaveBeenCalledTimes(1);
+    expect(removed).not.toHaveBeenCalled();
+
+    webSocketService.off(TYPE, second);
+    authStore.set({ isAuthenticated: false, isInitialized: true });
+    webSocketService.disconnect();
+    vi.unstubAllGlobals();
+  });
+});
+
 describe("request-owned embed errors", () => {
   const defaultError = () => (webSocketService as unknown as {
     messageHandlers: Map<string, Array<(payload: unknown) => void>>;
@@ -662,5 +731,70 @@ describe("turn-owned errors", () => {
     release();
     defaultError()(rejection);
     expect(toast).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("webSocketService console lines about a sent frame", () => {
+  // contract-test: supporting surface=gui.web assertions=issue-reporting.logs.role-aware-forwarding
+  it("names the type of a sent message and never its words", async () => {
+    const lines: unknown[][] = [];
+    for (const level of ["debug", "info", "log", "warn", "error"] as const)
+      vi.spyOn(console, level).mockImplementation((...args: unknown[]) => void lines.push(args));
+    const service = webSocketService as unknown as { ws: unknown };
+    const before = service.ws;
+    const send = vi.fn();
+    service.ws = { readyState: WebSocket.OPEN, send };
+    try {
+      await webSocketService.sendMessage("chat_message_added", {
+        chat_id: "chat-1",
+        message: { content: "my very own words" },
+      });
+    } finally {
+      service.ws = before;
+    }
+    expect(send).toHaveBeenCalledTimes(1);
+    expect(send.mock.calls[0][0]).toContain("my very own words");
+    const said = JSON.stringify(lines);
+    expect(said).toContain("chat_message_added");
+    expect(said).not.toContain("my very own words");
+  });
+});
+
+describe("webSocketService refused Incognito question", () => {
+  let unregister: () => void;
+  beforeAll(() => { unregister = registerVectorBackedWsUnit(); });
+  afterAll(() => unregister());
+
+  // contract-test: supporting surface=gui.web assertions=incognito-chats.send.refused-session
+  it("leaves again, the same one, on a new connection and without a notice", async () => {
+    for (const level of ["debug", "info", "log", "warn", "error"] as const)
+      vi.spyOn(console, level).mockImplementation(() => undefined);
+    vi.spyOn(wsTracing, "withActiveWsSpan").mockImplementation(async (_name, callback) => callback());
+    const notice = vi.spyOn(notificationStore, "error");
+    const service = webSocketService as unknown as {
+      ws: unknown;
+      messageHandlers: Map<string, Array<(payload: unknown) => void>>;
+    };
+    const before = service.ws;
+    const first = { readyState: WebSocket.OPEN, send: vi.fn() };
+    const second = { readyState: WebSocket.OPEN, send: vi.fn() };
+    const renew = vi.spyOn(webSocketService, "forceReconnect").mockImplementation(() => void (service.ws = second));
+    service.ws = first;
+    try {
+      await webSocketService.sendMessage("chat_message_added", {
+        chat_id: "chat-1", is_incognito: true, message: { message_id: "m1", content: "words" },
+      });
+      expect(first.send).toHaveBeenCalledTimes(1);
+      service.messageHandlers.get("error")?.[0]?.({
+        code: "volatile_live_session_required", message_id: "m1", message: "refused",
+      });
+      await vi.waitFor(() => expect(second.send).toHaveBeenCalledTimes(1));
+      expect(JSON.parse(second.send.mock.calls[0][0]).payload.message.message_id).toBe("m1");
+      expect(renew).toHaveBeenCalledTimes(1);
+      expect(notice).not.toHaveBeenCalled();
+    } finally {
+      webSocketService["incognitoRetry"].drop();
+      service.ws = before;
+    }
   });
 });

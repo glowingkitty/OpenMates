@@ -1,0 +1,44 @@
+Try the new app through TestFlight, see what got faster, and meet us in Hamburg on 29 December. ͏ ͏ ͏ ͏
+OpenMates
+OpenMates on your iPhone and iPad
+Public beta, what's new, and see you at 40C3
+Hi there,
+Marco here, with a short update before the holidays: OpenMates now has an app for iPhone and iPad, it got faster, and we'd love to meet you at the Chaos Communication Congress.
+New · Public beta
+The iPhone and iPad app is here
+The OpenMates app for iPhone and iPad is now open to everyone as a public beta. It has the same chats and settings you know from the web, plus a few things only an app can do: notifications that open the right chat, photos straight from the camera into your message, and dictation.
+Open the link on your iPhone or iPad. If asked, install Apple's free TestFlight app first, then tap Install and sign in with your OpenMates account.
+Join the beta (https://testflight.apple.com/join/jbHpeV9F)
+It's a beta, so some things may still feel rough. You can send feedback right from TestFlight.
+What's new
+Faster, clearer, more private
+⚡
+Chats open faster
+Chats you opened before now show up almost instantly, and replies start sooner. In our test runs the first words arrived after about 2 to 3 seconds.
+🎙️
+Dictation on your phone
+In the app, dictation can turn your speech into text right on your device. If that doesn't work, our server takes over.
+🛡️
+Clearer privacy protection
+Before you send a message, OpenMates points out personal details and suggests a replacement. You decide whether to keep or replace them, and there are fewer false alarms now.
+📅
+The 40C3 schedule, in your chat
+Ask OpenMates what's on at the Congress. Event search now knows the full 40C3 schedule.
+Meet us
+Come to our meetup at 40C3
+We'll be at the 40th Chaos Communication Congress in Hamburg (27 to 30 December). Come by to talk about privacy-first AI teammates for coding, work and learning, share ideas, or try the iPhone app together.
+When Tuesday, 29 December, 18:45 to 19:45
+Where xHain assembly, 40C3, Hamburg
+See the meetup on the 40C3 hub (https://events.ccc.de/congress/2026/hub/event/openmates-meetup-privacy-first-ai-teammates-for-co/)
+Plans can change at the Congress, so check the hub page for the latest time and place.
+Thanks for being here, and happy holidays!
+Marco
+Want to customize which newsletters you receive? Manage your newsletter settings (https://openmates.org/#settings/newsletter)
+This email was sent by OpenMates.
+Legal
+Imprint (https://openmates.org/legal/imprint)
+Privacy (https://openmates.org/legal/privacy)
+Terms and conditions (https://openmates.org/legal/terms)
+Contact
+Email
+Made in the EU

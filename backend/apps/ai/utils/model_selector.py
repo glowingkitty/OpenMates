@@ -88,8 +88,10 @@ PREMIUM_MODELS = {
     "gpt-6.1-sol",                  # High-capability GPT
     "gpt-5.6-terra",                # Balanced reasoning GPT
     "claude-fable-5-2",               # Latest max-capability Claude
-    "claude-opus-5-5",                # Latest Opus
-    "claude-sonnet-5-5",              # Latest Sonnet
+    "claude-opus-5-6",                # Latest Opus
+    "claude-sonnet-5-6",              # Latest Sonnet
+    "claude-opus-5-5",                # Previous Opus
+    "claude-sonnet-5-5",              # Previous Sonnet
     "gemini-3.8-flash",              # Current Gemini Flash
 }
 

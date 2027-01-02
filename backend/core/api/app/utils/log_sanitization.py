@@ -6,6 +6,30 @@
 from typing import Dict, Any
 
 
+# Fields that sanitize_request_data_for_logging describes itself.
+_DESCRIBED_FIELDS = frozenset({
+    "accepted_plan_context", "custom_rule_documents", "custom_memory_documents", "memory_catalog",
+    "project_focus_catalog", "project_focus_documents", "project_context_documents", "related_task_candidates",
+    "agentic_context_ref", "message_history", "chat_tags", "chat_summary", "follow_up_request_suggestions",
+    "recommendations", "new_chat_request_suggestions", "app_settings_memories_metadata",
+})
+# Text fields that hold a fixed word of our own, never words of a person.
+_PLAIN_TEXT_FIELDS = frozenset({"queue_mode", "live_mock_mode", "live_mock_group", "team_workspace_type"})
+
+
+def _describe_value(name: str, value: Any) -> Any:
+    """Keep numbers, switches and ids; of anything else say only how large it is."""
+    if value is None or isinstance(value, (bool, int, float)):
+        return value
+    if isinstance(value, str):
+        if name in _PLAIN_TEXT_FIELDS or name.endswith(("_id", "_hash")):
+            return value
+        return {"length": len(value)}
+    if isinstance(value, (list, tuple, set, dict)):
+        return {"count": len(value)}
+    return "[REDACTED]"
+
+
 def sanitize_request_data_for_logging(request_data: Dict[str, Any]) -> Dict[str, Any]:
     """
     Sanitize request data for logging by replacing sensitive content with metadata.
@@ -57,7 +81,9 @@ def sanitize_request_data_for_logging(request_data: Dict[str, Any]) -> Dict[str,
             "count": len(sanitized["message_history"]),
             "messages": message_metadata
         }
-    
+    elif sanitized.get("message_history") is not None:
+        sanitized["message_history"] = "[REDACTED]"
+
     # Sanitize chat_tags: replace with count only
     if "chat_tags" in sanitized:
         if isinstance(sanitized["chat_tags"], list):
@@ -126,7 +152,11 @@ def sanitize_request_data_for_logging(request_data: Dict[str, Any]) -> Dict[str,
         else:
             sanitized["app_settings_memories_metadata"] = "[REDACTED]"
 
-    return sanitized
+    # Every other field, also one added later, is described and never printed as it is.
+    return {
+        name: value if name in _DESCRIBED_FIELDS else _describe_value(name, value)
+        for name, value in sanitized.items()
+    }
 
 
 def sanitize_response_snippet_for_logging(response: str, max_length: int = 100) -> str:

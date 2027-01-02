@@ -65,6 +65,20 @@ it('offers inline admit context only with selection details v2 on the current co
 });
 
 // contract-test: supporting surface=gui.web assertions=chats.send.immediate-admission
+it('keeps a draft in the one-frame send only when the server offers it', () => {
+  const gate = new ServerCapabilityGate();
+  const base = ['chat_turn_admit_v1', 'chat_turn_context_v1'];
+  gate.accept({ capabilities: base });
+  expect(gate.supportsDraftKeepingAdmission()).toBe(false);
+  gate.accept({ capabilities: ['chat_turn_admit_keeps_draft_v1'] });
+  expect(gate.supportsDraftKeepingAdmission()).toBe(false);
+  gate.accept({ capabilities: [...base, 'chat_turn_admit_keeps_draft_v1'] });
+  expect(gate.supportsDraftKeepingAdmission()).toBe(true);
+  gate.reset();
+  expect(gate.supportsDraftKeepingAdmission()).toBe(false);
+});
+
+// contract-test: supporting surface=gui.web assertions=chats.send.immediate-admission
 it('requires explicit support before attaching unfocused context', () => {
   const gate = new ServerCapabilityGate();
   const base = [

@@ -1,7 +1,9 @@
 /** Local microphone gate. Captured speech never waits for model loading. */
+import { VoiceCallEnergyEndpoint } from './voiceCallEnergyEndpoint';
+
 export interface VoiceDetectorCallbacks {
   onResult: (probability: number, samples: number) => void;
-  onFailure: () => void;
+  onFailure: (reason?: string) => void;
 }
 
 export interface VoiceDetector {
@@ -26,8 +28,14 @@ const RING_SAMPLES = RATE * 0.4;
 // Leave voiced endings time to reach the provider before stopping uploads.
 const QUIET_TAIL_SAMPLES = RATE * 0.64;
 const VERIFIED_QUIET_TAIL_SAMPLES = RATE * 0.32;
-const MAX_PENDING_SAMPLES = RATE * 0.256;
-const RESULT_TIMEOUT_MS = 250;
+// A main-thread stall (call startup, WKWebView layout, sync work) delays
+// results without the detector being broken: resynchronize instead of giving
+// up, and treat only a long silence from a busy worker as a hang.
+const MAX_PENDING_SAMPLES = RATE * 1.5;
+const RESULT_TIMEOUT_MS = 3_000;
+// Without the speech model: energy endpoint against the room's noise floor.
+const FALLBACK_QUIET_TAIL_SAMPLES = RATE * 0.8;
+const FALLBACK_MAX_TURN_SAMPLES = RATE * 30;
 // Only digital silence is trusted when the detector is unavailable, allowing one bit of noise.
 const DIGITAL_SILENCE_LIMIT = 1 / 0x8000;
 
@@ -61,6 +69,8 @@ export class VoiceCallAudioGate {
   private fastEndpoint = false;
   private heardClearSpeech = false;
   private pendingSamples = 0;
+  /** Pieces the detector has not answered yet: how long, and whether they are the call's own voice. */
+  private origins: { samples: number; own: boolean }[] = [];
   private lastResultAt = 0;
   private silenceSamples = 0;
   private quietSpeakingSamples = 0;
@@ -69,6 +79,8 @@ export class VoiceCallAudioGate {
   private streamOpen = false;
   private loadTimer: ReturnType<typeof setTimeout> | null = null;
   private healthTimer: ReturnType<typeof setInterval> | null = null;
+  private energy: VoiceCallEnergyEndpoint | null = null;
+  private resyncs = 0;
 
   constructor(private options: GateOptions) {}
 
@@ -98,7 +110,8 @@ export class VoiceCallAudioGate {
     this.loadDetector();
   }
 
-  push(data: string): void {
+  /** `own`: nothing but the call's own voice in the microphone. It never opens it or keeps it open. */
+  push(data: string, own = false): void {
     if (this.stopped || this.muted) return;
     // Bound malformed/oversized input before allocating a decoded PCM array.
     if (data.length > Math.ceil(STARTUP_SAMPLES * 2 / 3) * 4) {
@@ -109,6 +122,7 @@ export class VoiceCallAudioGate {
     try { decoded = unpack(data); }
     catch { this.fatal(); return; }
     const { samples, pcm, hasSignal } = decoded;
+    this.lastPcm = pcm;
     const chunk = { data, samples, hasSignal };
     if (!samples) return;
     if (!this.live) {
@@ -119,11 +133,10 @@ export class VoiceCallAudioGate {
     }
 
     // Fail open before adding audio to the ring if detector latency could exceed its history.
-    if (this.detector && (samples > MAX_PENDING_SAMPLES || this.pendingSamples + samples > MAX_PENDING_SAMPLES)) {
-      this.detectorFailed();
-    }
+    if (this.detector && samples > MAX_PENDING_SAMPLES) this.detectorFailed('oversized_chunk');
+    else if (this.detector && this.pendingSamples + samples > MAX_PENDING_SAMPLES) this.resync();
     if (this.disabled) {
-      this.pushWithoutDetector(chunk);
+      this.pushWithoutDetector(chunk, own);
       return;
     }
     if (this.idle) this.remember(chunk);
@@ -131,8 +144,9 @@ export class VoiceCallAudioGate {
     if (this.detector) {
       if (!this.pendingSamples) this.lastResultAt = Date.now();
       this.pendingSamples += samples;
+      this.origins.push({ samples, own });
       try { this.detector.push(pcm); }
-      catch { this.detectorFailed(); }
+      catch (error) { this.detectorFailed(`push_failed:${errorName(error)}`); }
     }
   }
 
@@ -199,29 +213,68 @@ export class VoiceCallAudioGate {
     for (const chunk of ring) this.send(chunk.data);
   }
 
-  private pushWithoutDetector(chunk: Chunk): void {
-    if (chunk.hasSignal) {
-      this.silenceSamples = 0;
+  private energyEndpoint(): VoiceCallEnergyEndpoint {
+    this.energy ??= new VoiceCallEnergyEndpoint({
+      quietTailSamples: FALLBACK_QUIET_TAIL_SAMPLES,
+      maxTurnSamples: FALLBACK_MAX_TURN_SAMPLES,
+    });
+    return this.energy;
+  }
+
+  /** Whether the next `samples` that the detector answers were the call's own voice throughout. */
+  private takeOrigin(samples: number): boolean {
+    let own = true;
+    for (let left = samples; left > 0 && this.origins.length;) {
+      const first = this.origins[0];
+      own &&= first.own;
+      const used = Math.min(left, first.samples);
+      first.samples -= used;
+      left -= used;
+      if (!first.samples) this.origins.shift();
+    }
+    return own;
+  }
+
+  private pushWithoutDetector(chunk: Chunk, own: boolean): void {
+    if (own && this.idle) { this.remember(chunk); return; }
+    const { decision, endTurn } = this.energyEndpoint().push(this.lastPcm ?? new Float32Array(0));
+    if (decision === 'speech') {
+      // Announce speech before replaying the prefix, as the model path does,
+      // so the call UI and its resume handling see the user speaking.
+      this.setState(this.idle, true);
       if (this.idle || this.ring.length) this.resume();
       this.send(chunk.data);
-      return;
-    }
-    if (this.idle || !this.streamOpen) this.remember(chunk);
+    } else if (this.idle) this.remember(chunk);
     else this.send(chunk.data);
-    this.silenceSamples += chunk.samples;
-    if (this.silenceSamples >= QUIET_TAIL_SAMPLES) {
+    if (endTurn && !this.idle) {
       this.setState(true, false);
       this.endStream(true);
     }
   }
 
-  private result(probability: number, samples: number): void {
+  /** Drops the detector's backlog after a stall; audio keeps flowing. */
+  private resync(): void {
+    this.resyncs++;
+    if (this.resyncs === 1 || this.resyncs % 20 === 0) {
+      console.info(`[VoiceCall] Speech detection resynchronized after a stall count=${this.resyncs}`);
+    }
+    this.pendingSamples = 0;
+    this.origins = [];
+    this.lastResultAt = Date.now();
+    try { this.detector?.reset(); }
+    catch (error) { this.detectorFailed(`reset_failed:${errorName(error)}`); }
+  }
+
+  private result(heard: number, samples: number): void {
     if (!this.detector || !this.live || this.muted) return;
-    if (!Number.isFinite(probability) || probability < 0 || probability > 1 || samples !== 512 || samples > this.pendingSamples) {
-      this.detectorFailed();
+    if (!Number.isFinite(heard) || heard < 0 || heard > 1 || samples !== 512) {
+      this.detectorFailed('invalid_result');
       return;
     }
+    // A result for audio dropped by a resync can still arrive; ignore it.
+    if (samples > this.pendingSamples) return;
     this.pendingSamples -= samples;
+    const probability = this.takeOrigin(samples) ? 0 : heard;
     this.lastResultAt = Date.now();
     // Ambiguous frames never count as verified silence. No minimum utterance duration:
     // a single positive 32 ms frame resumes uploads, including very short "yes"/"stop".
@@ -257,14 +310,14 @@ export class VoiceCallAudioGate {
     const abort = new AbortController();
     this.loadAbort = abort;
     const valid = () => !this.stopped && !this.disabled && generation === this.generation;
-    this.loadTimer = setTimeout(() => { if (valid()) this.detectorFailed(); }, 30_000);
+    this.loadTimer = setTimeout(() => { if (valid()) this.detectorFailed('load_timeout'); }, 30_000);
     const factory = this.options.createDetector ?? (async (callbacks: VoiceDetectorCallbacks, signal: AbortSignal) => {
       const { createVoiceCallDetector } = await import('./voiceCallDetector');
       return createVoiceCallDetector(callbacks, signal);
     });
     void Promise.resolve().then(() => factory({
       onResult: (probability, samples) => { if (valid()) this.result(probability, samples); },
-      onFailure: () => { if (valid()) this.detectorFailed(); },
+      onFailure: (reason) => { if (valid()) this.detectorFailed(reason ?? 'worker_failed'); },
     }, abort.signal)).then((detector) => {
       if (!valid()) { detector.stop(); return; }
       if (this.loadTimer) clearTimeout(this.loadTimer);
@@ -274,23 +327,26 @@ export class VoiceCallAudioGate {
       this.resetDetection();
       if (!this.detector) return;
       this.healthTimer = setInterval(() => {
-        if (this.pendingSamples >= 512 && Date.now() - this.lastResultAt >= RESULT_TIMEOUT_MS) this.detectorFailed();
-      }, 50);
-    }).catch(() => { if (valid()) this.detectorFailed(); });
+        if (this.pendingSamples >= 512 && Date.now() - this.lastResultAt >= RESULT_TIMEOUT_MS) {
+          this.detectorFailed('result_timeout');
+        }
+      }, 100);
+    }).catch((error: unknown) => { if (valid()) this.detectorFailed(`load_failed:${errorName(error)}`); });
   }
 
   private resetDetection(): void {
     this.heardClearSpeech = false;
     this.pendingSamples = 0;
+    this.origins = [];
     this.silenceSamples = 0;
     this.quietSpeakingSamples = 0;
     this.lastResultAt = Date.now();
     this.setState(false, false);
     try { this.detector?.reset(); }
-    catch { this.detectorFailed(); }
+    catch (error) { this.detectorFailed(`reset_failed:${errorName(error)}`); }
   }
 
-  private detectorFailed(): void {
+  private detectorFailed(reason: string): void {
     if (this.disabled || this.stopped) return;
     this.disabled = true;
     this.loading = false;
@@ -303,7 +359,8 @@ export class VoiceCallAudioGate {
     this.silenceSamples = 0;
     this.setState(this.idle, false);
     if (this.ring.some((chunk) => chunk.hasSignal)) this.resume();
-    console.warn('[VoiceCall] Local speech detection unavailable; using digital-silence fallback');
+    // Category and error name only: never audio, transcript or user data.
+    console.warn(`[VoiceCall] Local speech detection unavailable reason=${reason}; using energy fallback`);
   }
 
   private clearTimers(): void {
@@ -320,8 +377,16 @@ export class VoiceCallAudioGate {
     this.ringSamples = 0;
   }
 
+  private lastPcm: Float32Array | null = null;
+
   private fatal(): void {
     this.stop();
     this.options.onError();
   }
+}
+
+/** Error class and a bounded message: enough to tell a missing asset from a WebKit refusal. */
+function errorName(error: unknown): string {
+  if (!(error instanceof Error)) return typeof error;
+  return `${error.name}${error.message ? `(${error.message.replace(/\s+/g, ' ').slice(0, 120)})` : ''}`;
 }

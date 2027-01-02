@@ -878,6 +878,43 @@ def test_post_processing_accepts_manual_summary_with_stale_local_baseline(monkey
     assert persisted["metadata_v"] == 9
 
 
+class TitleChangeCache(PostProcessingCache):
+    """Also counts title versions; the base class refuses them so summary edits cannot bump one."""
+
+    async def increment_chat_component_version(self, user_id: str, chat_id: str, component: str) -> int:
+        if component == "title_v":
+            return 8
+        return await super().increment_chat_component_version(user_id, chat_id, component)
+
+
+# contract-test: supporting surface=rest_api assertions=chats.title.person-wins
+@pytest.mark.parametrize(("manual", "title_changed", "marked"), [
+    (True, True, True), (True, None, True), (True, False, False), (False, None, False),
+])
+def test_a_rename_marks_the_title_as_written_by_the_person(monkeypatch, manual, title_changed, marked) -> None:
+    persisted: list[dict] = []
+
+    async def persist_metadata(_chat_id, metadata, *_args, **_kwargs):
+        persisted.append(metadata)
+        return True
+
+    monkeypatch.setattr(post_processing_metadata_handler, "_async_persist_encrypted_chat_metadata", persist_metadata)
+    changes = {"encrypted_title": "sealed-title", "manual_update": manual}
+    if title_changed is not None:
+        changes["title_changed"] = title_changed
+    events: list[tuple] = []
+    asyncio.run(handle_post_processing_metadata(
+        websocket=None, manager=OrderedPostProcessingManager(events),
+        cache_service=TitleChangeCache(events, metadata_v=8),
+        directus_service=ChatMetadataDirectus(is_owner=True, metadata_v=8, title_v=7),
+        encryption_service=None, user_id="owner-1", user_id_hash="owner-hash", device_fingerprint_hash="device-1",
+        payload=chat_metadata_payload(versions={"metadata_v": 8, "title_v": 7, "messages_v": 12},
+                                      encrypted_chat_key="cipher-key", **changes),
+    ))
+    assert persisted[0]["encrypted_title"] == "sealed-title"
+    assert persisted[0].get("title_is_manual", False) is marked
+
+
 def test_manual_summary_can_carry_current_title_without_bumping_title_version(monkeypatch) -> None:
     events: list[tuple] = []
     persistence_calls: list[tuple[str, dict, str, str | None, str | None, str | None]] = []

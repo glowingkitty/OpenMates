@@ -42,9 +42,9 @@ def test_claude_voice_reserve_stays_five_percent_until_the_reset():
 def test_reset_order_does_not_displace_codex():
     codex_reset = NOW + timedelta(days=4)
     claude = _claude(80, NOW + timedelta(hours=2))
-    assert weekly.route("claude-opus-5-5", now=NOW, reading=claude,
+    assert weekly.route("claude-opus-5-6", now=NOW, reading=claude,
                         codex_reading=_codex(97, codex_reset)) == ("codex", weekly.CODEX_MODEL)
-    assert weekly.route("claude-opus-5-5", now=NOW, reading=claude,
+    assert weekly.route("claude-opus-5-6", now=NOW, reading=claude,
                         codex_reading=_codex(99, codex_reset))[0] == "claude"
 
 

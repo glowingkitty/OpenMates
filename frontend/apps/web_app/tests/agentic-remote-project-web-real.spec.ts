@@ -16,6 +16,7 @@ export {};
 import type { Locator, Page } from '@playwright/test';
 
 const { test, expect } = require('./helpers/cookie-audit');
+const { realInferenceModel } = require('./helpers/real-inference-model');
 const {
   focusMessageEditor, loginToTestAccount, sendMessage, waitForAssistantMessage,
 } = require('./helpers/chat-test-helpers');
@@ -59,8 +60,10 @@ type Proof = ReturnType<typeof createVideoProofRuntime>;
 const BASE_URL = process.env.PLAYWRIGHT_TEST_BASE_URL || 'https://app.dev.openmates.org';
 const PROJECT_NAME = process.env.OPENMATES_FLOW2_PROJECT_NAME || 'Garden Planner';
 const TURN_TIMEOUT = 600_000;
-const MODEL_QUERY = 'gemini-3.8-flash';
-const MODEL_NAME = /Gemini 3\.8 Flash/i;
+// Test model tier (owner, 21 Dec): backend/shared/testing/real_inference_models.json.
+const MODEL = realInferenceModel('complex');
+const MODEL_QUERY = MODEL.query;
+const MODEL_NAME = MODEL.generatedBy;
 
 const FEATURE = 'I would like the Garden Planner to keep a harvest log: for each bed I can record a harvest with a date, '
   + 'the crop and its weight in grams, see the total harvested per bed this season, and delete a wrong entry. '

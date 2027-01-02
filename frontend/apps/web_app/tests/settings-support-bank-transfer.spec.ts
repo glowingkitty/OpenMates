@@ -40,11 +40,11 @@ const {
 	createSignupLogger,
 	archiveExistingScreenshots,
 	createStepScreenshotter,
-	expectVisibleSettingsMenu,
 	getTestAccount,
 } = require('./signup-flow-helpers');
 
 const { loginToTestAccount } = require('./helpers/chat-test-helpers');
+const { expectSettingsPage, openSettingsBySearch } = require('./helpers/timeline-settings');
 const { skipWithoutCredentials } = require('./helpers/env-guard');
 
 const consoleLogs: string[] = [];
@@ -187,29 +187,16 @@ test('settings support: shows SEPA bank transfer details and transitions to succ
 
 	// ─── Open Settings ────────────────────────────────────────────────────────
 
-	const profileContainer = page.getByTestId('profile-container');
-	await expect(profileContainer).toBeVisible({ timeout: 10000 });
-	await profileContainer.click();
-	log('Opened settings menu.');
-
-	await expectVisibleSettingsMenu(page);
-	await screenshot(page, '01-settings-menu-open');
-
-	// ─── Navigate: Support → One-Time ────────────────────────────────────────
-
-	const supportItem = page
-		.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]')
-		.filter({ hasText: /support/i });
-	await expect(supportItem).toBeVisible({ timeout: 10000 });
-	await supportItem.click();
+	await openSettingsBySearch(page, 'support', /support/i, 'support');
 	log('Navigated to Support.');
 	await screenshot(page, '02-support-page');
 
 	const oneTimeItem = page
-		.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]')
+		.locator('[data-testid="tl-settings-page"] [data-testid="menu-item"][role="menuitem"]')
 		.filter({ hasText: /one.time|one time/i });
 	await expect(oneTimeItem).toBeVisible({ timeout: 10000 });
 	await oneTimeItem.click();
+	await expectSettingsPage(page, 'support/one-time');
 	log('Navigated to Support → One-Time.');
 	await screenshot(page, '03-support-one-time');
 
@@ -217,7 +204,7 @@ test('settings support: shows SEPA bank transfer details and transitions to succ
 
 	// Use exact: true to avoid matching €100 (bank-transfer-only tier also shows in support).
 	const tenEurItem = page
-		.locator('[data-testid="settings-menu"].visible [data-testid="menu-item"][role="menuitem"]')
+		.locator('[data-testid="tl-settings-page"] [data-testid="menu-item"][role="menuitem"]')
 		.getByText('€10', { exact: true });
 	await expect(tenEurItem).toBeVisible({ timeout: 10000 });
 	await tenEurItem.click();

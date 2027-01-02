@@ -9,7 +9,12 @@
     {
       "path": "assets/cli-command-catalog.json",
       "source": "config/cli-command-catalog.json",
-      "sha256": "1470ea5413767e59c4e0090ed584ed0df247ece2033d1727178508617ac071ae"
+      "sha256": "6d1bdadb6f380d6cc6c02eb57060b17cb272f3c03865deea05d41af20fce3ac6"
+    },
+    {
+      "path": "assets/data-layer-areas.json",
+      "source": "config/data-layer-areas.json",
+      "sha256": "31a656a557006df2a352613b5cfd24e084f357ef3b99b875635ff01fa7584c45"
     },
     {
       "path": "assets/example-chat-index.json",
@@ -74,7 +79,7 @@
     {
       "path": "assets/selfhost/core/docker-compose.selfhost.yml",
       "source": "backend/core/docker-compose.selfhost.yml",
-      "sha256": "a06099b04485af2474619b9d4baf4317e50dac299c61f9f88b7a621dfad63994"
+      "sha256": "e9349d874b8fa4a3d7e8b380a73b81fd3c2f70291b68e48d02a81c7d5ca9ef2e"
     },
     {
       "path": "assets/selfhost/core/monitoring/alertmanager/alertmanager.yml",

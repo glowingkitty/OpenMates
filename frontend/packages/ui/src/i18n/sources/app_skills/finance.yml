@@ -47,3 +47,27 @@ check_accounts.description:
   sv: Read connected accounts and CSV statements to summarize balances, spending, and projections.
   he: Read connected accounts and CSV statements to summarize balances, spending, and projections.
   verified_by_human: [en, de]
+check_accounts.start:
+  context: Beginning of a message about this skill. The person finishes the sentence, so it ends open
+  en: "How much did I spend this month on"
+  de: "Wie viel habe ich diesen Monat ausgegeben für"
+  zh: "这个月我花了多少钱在"
+  es: "¿Cuánto he gastado este mes en"
+  fr: "Combien ai-je dépensé ce mois-ci pour"
+  pt: "Quanto gastei este mês em"
+  ru: "Сколько я в этом месяце потратил(а) на"
+  ja: "今月いくら使った？ 項目："
+  ko: "이번 달에 얼마나 썼어? 항목:"
+  it: "Quanto ho speso questo mese per"
+  tr: "Bu ay şuna ne kadar harcadım:"
+  vi: "Tháng này tôi đã tiêu bao nhiêu cho"
+  id: "Berapa pengeluaran saya bulan ini untuk"
+  pl: "Ile w tym miesiącu poszło na"
+  nl: "Hoeveel heb ik deze maand uitgegeven aan"
+  ar: "كم أنفقت هذا الشهر على"
+  hi: "इस महीने मैंने इस पर कितना खर्च किया:"
+  th: "เดือนนี้ฉันใช้เงินไปเท่าไรกับ"
+  cs: "Kolik mě tento měsíc stálo"
+  sv: "Hur mycket har jag i månaden lagt på"
+  he: "כמה הוצאתי החודש על"
+  verified_by_human: []

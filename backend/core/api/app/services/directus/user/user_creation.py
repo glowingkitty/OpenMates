@@ -2,9 +2,11 @@ import logging
 import json
 import time
 from datetime import datetime, timezone
+from functools import lru_cache
 from typing import Dict, Any, Optional, Tuple
 
 # hash_username is a standalone helper — imported here to avoid circular imports
+from backend.core.api.app.services.data_layer_client import LoopBoundClient, create_client
 from backend.core.api.app.services.directus.user.user_lookup import hash_username
 from backend.shared.python_utils.security_random import HUMAN_CODE_ALPHABET, generate_random_string
 from backend.core.api.app.services.notification_email_preferences import DEFAULT_NOTIFICATION_PREFERENCES
@@ -12,6 +14,13 @@ from backend.core.api.app.services.notification_email_preferences import DEFAULT
 
 
 logger = logging.getLogger(__name__)
+
+
+@lru_cache(maxsize=1)
+def _signup_writer() -> LoopBoundClient | None:
+    """Keep the internal signup writer independent from account login."""
+    return create_client("OPENMATES_ACCOUNT_SIGNUP_BACKEND", "OPENMATES_DATA_ACCOUNT_SIGNUP_TOKEN")
+
 
 def _generate_account_id() -> str:
     """
@@ -161,9 +170,11 @@ async def create_user(self,
             "account_id": account_id  # Store the generated account ID
         }
 
-        # Make request to Directus
-        url = f"{self.base_url}/users"
-        response = await self._make_api_request("POST", url, json=user_data)
+        if (writer := _signup_writer()) is not None:
+            password = user_data.pop("password")
+            response = await writer.post("/internal/v1/account-signup", json={"password": password, "profile": user_data})
+        else:
+            response = await self._make_api_request("POST", f"{self.base_url}/users", json=user_data)
         
         if response.status_code == 200:
             created_user = response.json().get("data")

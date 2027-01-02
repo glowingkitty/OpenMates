@@ -53,9 +53,15 @@ struct PIIDetectionOptions: Equatable, Sendable {
         neverFlag: Set<String> = []
     ) {
         self.excludedIds = excludedIds
-        self.disabledCategories = disabledCategories
+        // Secrets are always hidden: a stored "off" for them has no effect.
+        self.disabledCategories = disabledCategories.subtracting(PIIPrivacyCategory.secretCategoryKeys)
         self.personalDataEntries = personalDataEntries
         self.neverFlag = neverFlag
+    }
+
+    /// True when protection is off, so that nothing but secrets is hidden.
+    var hidesOnlySecrets: Bool {
+        disabledCategories.isSuperset(of: Set(PIIPrivacyCategory.allCategoryKeys).subtracting(PIIPrivacyCategory.secretCategoryKeys))
     }
 }
 
@@ -89,6 +95,7 @@ struct PIIPrivacySettings: Equatable, Sendable {
 
     var detectionOptions: PIIDetectionOptions {
         guard masterEnabled else {
+            // With protection off only secrets are still hidden.
             return PIIDetectionOptions(disabledCategories: Set(PIIPrivacyCategory.allCategoryKeys))
         }
         return PIIDetectionOptions(
@@ -100,6 +107,9 @@ struct PIIPrivacySettings: Equatable, Sendable {
 }
 
 enum PIIPrivacyCategory {
+    /// Categories that can never be switched off, per category or by the master switch.
+    static let secretCategoryKeys: Set<String> = ["api_keys", "jwt_tokens", "private_keys", "generic_secrets"]
+
     static let allCategoryKeys: [String] = [
         "names",
         "cities",

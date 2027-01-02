@@ -10,12 +10,14 @@ import pytest
 import scripts.claude_dispatch as dispatch
 
 ISSUE_ID = "0b6f5c1e-8a3b-4b8e-9d55-2f1f0c1d2e3f"
+REAL_CLAIM = dispatch.claim_launch
 REAL_ADMIT = dispatch.admit_new_chat  # the autouse fixture stubs it
 
 
 @pytest.fixture(autouse=True)
 def isolated_state(tmp_path, monkeypatch):
     monkeypatch.setattr(dispatch, "STATE_ROOT", tmp_path)
+    monkeypatch.setattr(dispatch, "claim_launch", lambda _chat: "")  # the real one writes to this host's store
     monkeypatch.setattr(dispatch, "QUEUE_DIR", tmp_path / "queue")
     monkeypatch.setattr(dispatch, "PROCESSED_DIR", tmp_path / "processed")
     monkeypatch.setattr(dispatch, "PROD_STATE_FILE", tmp_path / "prod-state.json")
@@ -155,7 +157,7 @@ def _fake_zellij(monkeypatch, listing: str) -> list[list[str]]:
 
 
 # contract-test: supporting surface=gui.web assertions=issue-reporting.automation.admin-dev-claude-chat
-def test_launch_opens_persistent_remote_control_tab_with_opus_5_5_medium(monkeypatch):
+def test_launch_opens_persistent_remote_control_tab_with_current_opus_medium(monkeypatch):
     calls = _fake_zellij(monkeypatch, "claude [Created 1h ago] \n")
     assert dispatch.launch_claude_chat("title", "prompt") == "claude/title"
     command = calls[-1]
@@ -164,24 +166,24 @@ def test_launch_opens_persistent_remote_control_tab_with_opus_5_5_medium(monkeyp
     chat = command[command.index("--") + 1:]
     assert "--bg" not in chat, "background jobs retire after 8h idle and go offline in the app"
     assert chat[chat.index("--remote-control") + 1] == "title"
-    assert chat[chat.index("--model") + 1] == "claude-opus-5-5"
+    assert chat[chat.index("--model") + 1] == "claude-opus-5-6"
     assert chat[chat.index("--effort") + 1] == "medium"
     assert chat[-1] == "prompt\n\n" + dispatch.PUSH_RULE
     assert not any("attach" in call for call in calls)
 
 
 # contract-test: supporting surface=tooling assertions=issue-reporting.automation.admin-dev-claude-chat
-def test_issue_chat_runs_on_opus_5_5_at_medium_effort(isolated_state, monkeypatch):
+def test_issue_chat_runs_on_current_opus_at_medium_effort(isolated_state, monkeypatch):
     calls = _fake_zellij(monkeypatch, "claude [Created 1h ago] \n")
     _queue(isolated_state, "issue-ABCDE.json",
            {"kind": "issue", "issue_id": ISSUE_ID, "short_issue_id": "ABCDE"})
     results = dispatch.dispatch_issues()
     assert results[0]["status"] == "launched"
     chat = calls[-1][calls[-1].index("--") + 1:]
-    assert chat[chat.index("--model") + 1] == "claude-opus-5-5"
+    assert chat[chat.index("--model") + 1] == "claude-opus-5-6"
     assert chat[chat.index("--effort") + 1] == "medium"
     logged = [json.loads(line) for line in dispatch.LAUNCH_LOG.read_text().splitlines()]
-    assert next(entry for entry in logged if entry["kind"] == "issue-launch")["model"] == "claude-opus-5-5"
+    assert next(entry for entry in logged if entry["kind"] == "issue-launch")["model"] == "claude-opus-5-6"
 
 
 # contract-test: tooling
@@ -292,7 +294,7 @@ def test_fable_env_override_for_issue_chats_fails_the_request_instead_of_launchi
 def test_no_launcher_default_is_fable():
     for name in ("DEFAULT_CHAT_MODEL", "CLAUDE_MODEL", "ISSUE_CLAUDE_MODEL"):
         assert not dispatch.is_fable(getattr(dispatch, name)), name
-    assert dispatch.DEFAULT_CHAT_MODEL == "claude-opus-5-5"
+    assert dispatch.DEFAULT_CHAT_MODEL == "claude-opus-5-6"
 
 
 # contract-test: supporting surface=tooling assertions=issue-reporting.automation.admin-dev-claude-chat
@@ -306,6 +308,26 @@ def test_launched_chat_gets_user_bin_folders_first_on_path(tmp_path, monkeypatch
     assert chat[1] == f"PATH={tmp_path}/.npm-global/bin:{tmp_path}/.local/bin:/usr/bin:/bin"
     assert chat[2] == "CLAUDE_CHAT_TITLE=title"
     assert chat[3] == "CLAUDE_CODE_DISABLE_BG_SHELL_PRESSURE_REAP=1" and chat[4] == dispatch.CLAUDE_BIN
+
+
+# contract-test: tooling
+def test_launched_chat_gets_the_agent_shims_first_on_path(tmp_path, monkeypatch):
+    """Chat shells never read ~/.bashrc, so the launcher itself puts the shims first (TASK-790)."""
+    shims = tmp_path / "shims"
+    shims.mkdir()
+    monkeypatch.setattr(dispatch.codex_chats, "AGENT_SHIM_DIR", shims)
+    monkeypatch.setattr(dispatch.Path, "home", classmethod(lambda cls: tmp_path))
+    monkeypatch.setenv("PATH", "/usr/bin:/bin")
+    calls = _fake_zellij(monkeypatch, "claude [Created 1h ago] \n")
+    dispatch.launch_claude_chat("title", "prompt")
+    chat = calls[-1][calls[-1].index("--") + 1:]
+    assert chat[1] == f"PATH={shims}:{tmp_path}/.npm-global/bin:{tmp_path}/.local/bin:/usr/bin:/bin"
+    record = {"chat_id": "c", "cwd": str(tmp_path), "model": "m", "effort": "medium", "title": "t"}
+    monkeypatch.setattr(dispatch.codex_chats, "chat_env", lambda _record: {})
+    monkeypatch.setattr(dispatch.codex_chats, "codex_args", lambda *_a: ["codex"])
+    assert dispatch.codex_chats.tab_command(record)[1].startswith(f"PATH={shims}:")
+    monkeypatch.setattr(dispatch.codex_chats, "AGENT_SHIM_DIR", tmp_path / "missing")
+    assert dispatch.codex_chats.chat_path_prefix() == []
 
 
 # contract-test: supporting surface=gui.web assertions=issue-reporting.automation.admin-dev-claude-chat
@@ -564,7 +586,7 @@ def _transcript(home, chat_id, cwd, effort):
     folder.mkdir(parents=True, exist_ok=True)
     lines = [{"type": "user", "cwd": str(cwd), "message": {"role": "user", "content": "hi"}},
              {"type": "assistant", "cwd": str(cwd), "effort": effort,
-              "message": {"model": "claude-opus-5-5", "content": []}}]
+              "message": {"model": "claude-opus-4-1", "content": []}}]  # an older Opus resumes on the current one
     (folder / f"{chat_id}.jsonl").write_text("\n".join(json.dumps(line) for line in lines))
 
 
@@ -578,7 +600,7 @@ def test_resume_keeps_the_chat_effort_capped_at_medium(tmp_path, monkeypatch, or
     tab = next(call for call in calls if "new-tab" in call)
     chat = tab[tab.index("--") + 1:]
     assert chat[chat.index("--effort") + 1] == resumed
-    assert chat[chat.index("--model") + 1] == "claude-opus-5-5"
+    assert chat[chat.index("--model") + 1] == "claude-opus-5-6"
 
 
 def _weekly_switch_on(monkeypatch, tmp_path):
@@ -602,9 +624,9 @@ def test_new_chats_go_to_codex_while_weekly_usage_is_high(tmp_path, monkeypatch)
     dispatch.launch_claude_chat("sec", "Security fix for the login rate limit")
     chat = calls[-1][calls[-1].index("--") + 1:]
     assert chat[chat.index("--model") + 1] == "gpt-6.2-sol"
-    dispatch.launch_claude_chat("named", "prompt", model="claude-opus-5-5", explicit_model=True)
+    dispatch.launch_claude_chat("named", "prompt", model="claude-opus-5-6", explicit_model=True)
     chat = calls[-1][calls[-1].index("--") + 1:]
-    assert chat[chat.index("--model") + 1] == "claude-opus-5-5", "a model the owner named is kept"
+    assert chat[chat.index("--model") + 1] == "claude-opus-5-6", "a model the owner named is kept"
 
 
 # contract-test: tooling
@@ -629,7 +651,7 @@ def test_resumed_chats_keep_their_model_while_weekly_usage_is_high(tmp_path, mon
     assert dispatch.resume_chat(chat_id, "continue", claude_home=tmp_path / "home", admitted=True) == "ok"
     tab = next(call for call in calls if "new-tab" in call)
     chat = tab[tab.index("--") + 1:]
-    assert chat[chat.index("--model") + 1] == "claude-opus-5-5"
+    assert chat[chat.index("--model") + 1] == "claude-opus-5-6"
 
 
 # contract-test: supporting surface=cli assertions=ai-test-users.debug.functional-errors-start-chats
@@ -709,7 +731,7 @@ def test_exhausted_codex_queues_even_for_force_and_alerts_once(monkeypatch):
 # contract-test: tooling
 def test_queued_claude_work_is_re_routed_under_reserve(tmp_path, monkeypatch):
     monkeypatch.setattr(dispatch.codex_chats, "usage", lambda **_: {"known": True, "weekly": {"used_percent": 97}})
-    dispatch.queue_launch("Security patch", "Work", "claude-opus-5-5", "medium", False, "full")
+    dispatch.queue_launch("Security patch", "Work", "claude-opus-5-6", "medium", False, "full")
     _weekly_switch_on(monkeypatch, tmp_path)
     dispatch.claude_weekly_model.update(96, datetime.now(timezone.utc) + timedelta(days=2))
     monkeypatch.setattr(dispatch, "codex_not_ready", lambda: "")
@@ -778,8 +800,8 @@ def test_codex_admission_uses_one_percent_floor(monkeypatch):
 def test_above_90_percent_new_chats_go_to_codex_and_wait_when_it_is_used_up(isolated_state, monkeypatch):
     monkeypatch.setattr(dispatch.codex_chats, "usage", lambda **_: {"known": True, "weekly": {"used_percent": 97}})
     dispatch.claude_weekly_model.update(96, datetime.now(timezone.utc) + timedelta(days=5), notify=lambda _: "")
-    assert dispatch.claude_weekly_model.route("claude-opus-5-5", text="fix the settings page")[0] == "codex"
-    assert dispatch.claude_weekly_model.route("claude-opus-5-5", text="encryption key rotation")[0] == "codex"
+    assert dispatch.claude_weekly_model.route("claude-opus-5-6", text="fix the settings page")[0] == "codex"
+    assert dispatch.claude_weekly_model.route("claude-opus-5-6", text="encryption key rotation")[0] == "codex"
     monkeypatch.setattr(dispatch, "codex_wait_reason", lambda **_: "Codex has no usage left")
     monkeypatch.setattr(dispatch, "_open_codex_tab", lambda *a, **kw: pytest.fail("no chat may start"))
     monkeypatch.setattr(dispatch, "_open_chat_tab", lambda *a, **kw: pytest.fail("no Claude chat either"))
@@ -844,3 +866,26 @@ def test_finished_wait_reaches_a_running_codex_chat_inside_the_usage_reserve(mon
     assert dispatch.resume_codex_chat(cid, "A wait of this chat is over") == "ok" and typed == [cid]
     monkeypatch.setattr(dispatch.codex_chats, "live", lambda: {})
     assert dispatch.resume_codex_chat(cid, "A wait of this chat is over") == "Codex weekly usage is at 90%"
+
+
+# contract-test: tooling
+def test_a_chat_that_is_open_or_being_opened_gets_no_second_terminal(tmp_path, monkeypatch):
+    calls = _fake_resume(monkeypatch)
+    chat_id = "0b6c7f1e-1111-4222-8333-944455556666"
+    _transcript(tmp_path / "home", chat_id, tmp_path, "medium")
+    monkeypatch.setattr(dispatch, "claim_launch", lambda _chat: "the chat is already open in a terminal")
+    outcome = dispatch.resume_chat(chat_id, "continue", claude_home=tmp_path / "home", admitted=True)
+    assert "already open" in outcome
+    assert not any("new-tab" in call for call in calls)
+
+
+# contract-test: tooling
+@pytest.mark.parametrize("script, refused", [
+    ("echo 'already open'; exit 3", True), ("exit 0", False), ("echo broken >&2; exit 1", False), (None, False)])
+def test_only_a_clear_no_of_the_check_keeps_a_chat_closed(tmp_path, monkeypatch, script, refused):
+    program = tmp_path / "devhost"
+    if script:
+        program.write_text("#!/bin/sh\n" + script + "\n")
+        program.chmod(0o755)
+    monkeypatch.setattr(dispatch, "DEVHOST", program)
+    assert bool(REAL_CLAIM("0b6c7f1e-1111-4222-8333-944455556666")) is refused

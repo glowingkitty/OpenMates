@@ -17,7 +17,7 @@
  * SHOPPING_REAL_STRICT=1 a case passes only when the answer names the expected product, the
  * Shopping app ran, offers are shown as results, the answer carries clickable links (no raw markdown
  * link text, e.g. inside a table) and a euro price, and a used request shows used offers. Every turn
- * mentions @Gemini-3.8-Flash and the persisted model must be Gemini 3.8 Flash.
+ * mentions the test model tier and the persisted model must be the test model.
  * Without it the run only records (baseline). Never run in CI: it needs real providers.
  */
 import type { Page } from '@playwright/test';
@@ -25,6 +25,9 @@ import type { Page } from '@playwright/test';
 const fs = require('fs');
 const path = require('path');
 const { expect, test } = require('./helpers/cookie-audit');
+const { realInferenceModel } = require('./helpers/real-inference-model');
+// Test model tier (owner, 21 Dec): backend/shared/testing/real_inference_models.json.
+const MODEL = realInferenceModel('simple');
 const {
 	focusMessageEditor,
 	loginToTestAccount,
@@ -85,11 +88,11 @@ async function attachImage(page: Page, file: string, log: any): Promise<void> {
 	log('Image attached.', { image: path.basename(file) });
 }
 
-/** Picks Gemini 3.8 Flash for this turn through the @-mention dropdown at the caret. */
+/** Picks the test model for this turn through the @-mention dropdown at the caret. */
 async function mentionModel(page: Page): Promise<void> {
-	await page.keyboard.insertText('@Gemini-3.8-Flash');
+	await page.keyboard.insertText(`@${MODEL.query}`);
 	const dropdown = page.getByTestId('mention-dropdown');
-	await expect(dropdown.getByTestId('mention-result-name').filter({ hasText: /Gemini 3\.8 Flash/i }).first()).toBeVisible({ timeout: 10_000 });
+	await expect(dropdown.getByTestId('mention-result-name').filter({ hasText: MODEL.generatedBy }).first()).toBeVisible({ timeout: 10_000 });
 	await page.keyboard.press('Tab');
 	await expect(dropdown).toBeHidden({ timeout: 5_000 });
 }
@@ -176,7 +179,7 @@ test.describe('shopping price comparison (real dev inference)', () => {
 				// Offer links render as inline embed links (role=link) or plain anchors; markdown that stayed text is not a link.
 				expect.soft(links.length + inlineOffers, `${item.name}: offers carry links`).toBeGreaterThan(0);
 				expect.soft(text, `${item.name}: no raw markdown links`).not.toMatch(/\]\(https?:\/\//);
-				expect.soft(generatedBy, `${item.name}: answered by Gemini 3.8 Flash`).toMatch(/Gemini 3\.8 Flash/i);
+				expect.soft(generatedBy, `${item.name}: answered by ${MODEL.displayName}`).toMatch(MODEL.generatedBy);
 				if (expected.used) expect.soft(text, `${item.name}: shows used offers`).toMatch(/used|gebraucht/i);
 			}
 		}

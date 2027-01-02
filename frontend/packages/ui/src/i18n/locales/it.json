@@ -530,6 +530,9 @@
           "3": {
             "text": "Aiutami a scrivere un'email professionale al mio capo per un aumento"
           }
+        },
+        "start": {
+          "text": "Spiegami"
         }
       },
       "decide": {
@@ -544,6 +547,9 @@
           "2": {
             "text": "Scegli una categoria di assistenza per questa richiesta: fatturazione, tecnica o account."
           }
+        },
+        "start": {
+          "text": "Aiutami a scegliere tra"
         }
       }
     },
@@ -625,6 +631,9 @@
           "3": {
             "text": "Generate a warm two-second transition whoosh for the app"
           }
+        },
+        "start": {
+          "text": "Crea un suono breve di"
         }
       },
       "speak": {
@@ -642,6 +651,9 @@
           "3": {
             "text": "Make this product tip a brief friendly voice clip"
           }
+        },
+        "start": {
+          "text": "Leggi questo ad alta voce:"
         }
       }
     },
@@ -669,6 +681,9 @@
         "text": "Get company financials",
         "description": {
           "text": "Look up revenue, profit, balance-sheet data, and filing sources from SEC EDGAR."
+        },
+        "start": {
+          "text": "Quanto ha guadagnato l'anno scorso questa azienda:"
         }
       },
       "search_trademarks": {
@@ -687,6 +702,9 @@
         "text": "Proprietà dell'azienda",
         "description": {
           "text": "Scopri chi possiede o dirige un'azienda, o quali aziende detiene una persona, nei registri ufficiali di Germania, Regno Unito e Francia."
+        },
+        "start": {
+          "text": "Chi dirige l'azienda francese"
         }
       }
     },
@@ -695,30 +713,45 @@
         "text": "Elenca calendari",
         "description": {
           "text": "Elenca calendari, fusi orari e ruoli di accesso di un account collegato."
+        },
+        "start": {
+          "text": "Quale dei miei calendari"
         }
       },
       "get_events": {
         "text": "Cerca",
         "description": {
           "text": "Leggi eventi, agende, disponibilità e dettagli da un calendario collegato."
+        },
+        "start": {
+          "text": "Cosa c'è nel mio calendario il"
         }
       },
       "create_event": {
         "text": "Crea evento",
         "description": {
           "text": "Crea un evento del calendario dopo che hai approvato i dettagli proposti."
+        },
+        "start": {
+          "text": "Metti questo nel mio calendario:"
         }
       },
       "update_event": {
         "text": "Aggiorna evento",
         "description": {
           "text": "Aggiorna un evento del calendario esistente dopo i controlli delle autorizzazioni."
+        },
+        "start": {
+          "text": "Sposta questo appuntamento nel mio calendario:"
         }
       },
       "delete_event": {
         "text": "Elimina evento",
         "description": {
           "text": "Elimina eventi del calendario solo dopo un permesso esplicito o una regola di automazione consentita."
+        },
+        "start": {
+          "text": "Elimina questo appuntamento dal mio calendario:"
         }
       }
     },
@@ -738,6 +771,9 @@
           "3": {
             "text": "Quali sono le best practice per la gestione degli errori in FastAPI?"
           }
+        },
+        "start": {
+          "text": "Guarda nella documentazione attuale come"
         }
       },
       "run": {
@@ -861,6 +897,9 @@
         },
         "cancelling": {
           "text": "Interruzione dell'esecuzione del codice..."
+        },
+        "start": {
+          "text": "Scrivi ed esegui un piccolo programma che"
         }
       },
       "run_code": {
@@ -881,6 +920,9 @@
           "3": {
             "text": "Turn this website mockup into clean **HTML and CSS** I can inspect fullscreen."
           }
+        },
+        "start": {
+          "text": "Trasforma la mia immagine in una pagina web con"
         }
       },
       "preview_show": {
@@ -916,6 +958,9 @@
           "3": {
             "text": "Trova repo popolari server web Rust."
           }
+        },
+        "start": {
+          "text": "Trova un progetto open source per"
         }
       },
       "clean_repo": {
@@ -954,24 +999,36 @@
         "text": "Cerca icone",
         "description": {
           "text": "Trova icone SVG open source dalle raccolte Iconify."
+        },
+        "start": {
+          "text": "Trova icone per"
         }
       },
       "embroidery": {
         "text": "Ricamo",
         "description": {
           "text": "Trasforma una grafica vettoriale in file per macchine da ricamo con anteprima dei punti."
+        },
+        "start": {
+          "text": "Crea dalla mia grafica un file di ricamo per"
         }
       },
       "get_design": {
         "text": "Ottieni design",
         "description": {
           "text": "Legge un design Figma e fornisce struttura, stili e un passaggio al codice."
+        },
+        "start": {
+          "text": "Leggi questo design di Figma:"
         }
       },
       "author": {
         "text": "Crea design",
         "description": {
           "text": "Crea un volantino, un post o un mockup modificabile."
+        },
+        "start": {
+          "text": "Crea un volantino per"
         }
       }
     },
@@ -1013,6 +1070,9 @@
         },
         "pricing_note": {
           "text": "Una ricerca di eventi tipica costa circa 15–25 crediti: 10 crediti per la ricerca web più i token che Mercury 3 usa per leggere fino a cinque pagine pubbliche. Una ricerca a cui risponde solo un programma ufficiale di conferenza costa 1 credito. Le ricerche che non riescono o non trovano nulla sono gratuite."
+        },
+        "start": {
+          "text": "Trova un intervento su"
         }
       }
     },
@@ -1021,6 +1081,9 @@
         "text": "Check accounts",
         "description": {
           "text": "Read connected accounts and CSV statements to summarize balances, spending, and projections."
+        },
+        "start": {
+          "text": "Quanto ho speso questo mese per"
         }
       }
     },
@@ -1192,6 +1255,9 @@
           "3": {
             "text": "Genera un angolo lettura accogliente con illuminazione calda e librerie"
           }
+        },
+        "start": {
+          "text": "Fai un'immagine di"
         }
       },
       "generate_draft": {
@@ -1209,6 +1275,9 @@
           "3": {
             "text": "Fai una bozza di un'illustrazione semplice di un albero nelle quattro stagioni"
           }
+        },
+        "start": {
+          "text": "Fai uno schizzo veloce di"
         }
       },
       "vectorize": {
@@ -1226,6 +1295,9 @@
           "3": {
             "text": "Converti questa icona PNG in SVG in modo che appaia nitida a qualsiasi dimensione"
           }
+        },
+        "start": {
+          "text": "Trasforma la mia immagine in un file vettoriale per"
         }
       },
       "modify": {
@@ -1243,12 +1315,18 @@
           "3": {
             "text": "Ritaglia questa foto a quadrato attorno al faro e rendi i colori un po' più caldi"
           }
+        },
+        "start": {
+          "text": "Modifica la mia immagine così:"
         }
       },
       "search": {
         "text": "Cerca",
         "description": {
           "text": "Cerca immagini per testo o trova immagini simili."
+        },
+        "start": {
+          "text": "Trova immagini di"
         }
       }
     },
@@ -1260,11 +1338,14 @@
         },
         "how_to_use": {
           "1": {
-            "text": "Find climate policy jobs in Berlin posted this month."
+            "text": "Trova offerte di lavoro sulla politica climatica a Stoccolma pubblicate questo mese."
           },
           "2": {
             "text": "Find software engineering jobs in Stockholm that work on clean energy."
           }
+        },
+        "start": {
+          "text": "Trova posti di lavoro in Svezia come"
         }
       }
     },
@@ -1285,6 +1366,16 @@
             "text": "Mostrami le e-mail non lette di oggi"
           }
         }
+      },
+      "read_thread": {
+        "start": {
+          "text": "Trova l'email su"
+        }
+      },
+      "create_draft": {
+        "start": {
+          "text": "Prepara un'email per"
+        }
       }
     },
     "maps": {
@@ -1303,6 +1394,9 @@
           "3": {
             "text": "Trova farmacie aperte adesso vicino a me"
           }
+        },
+        "start": {
+          "text": "Trova posti vicino a me per"
         }
       }
     },
@@ -1322,6 +1416,9 @@
           "3": {
             "text": "Qual è l'integrale di 1/(1 + x²)?"
           }
+        },
+        "start": {
+          "text": "Calcola"
         }
       }
     },
@@ -1344,6 +1441,9 @@
         "text": "Generate",
         "description": {
           "text": "Create songs, instrumentals, loops, and background music."
+        },
+        "start": {
+          "text": "Fai una canzone su"
         }
       }
     },
@@ -1363,6 +1463,9 @@
           "3": {
             "text": "Cosa è successo oggi nel settore tecnologico?"
           }
+        },
+        "start": {
+          "text": "Quali sono le ultime notizie su"
         }
       }
     },
@@ -1382,6 +1485,9 @@
           "3": {
             "text": "Mostrami idee per dessert senza glutine"
           }
+        },
+        "start": {
+          "text": "Cosa posso cucinare con"
         }
       }
     },
@@ -1403,7 +1509,10 @@
       "view": {
         "text": "PDF",
         "skill_name": {
-          "text": "Visualizza"
+          "text": "Visualizza",
+          "start": {
+            "text": "Guarda il mio PDF e spiega l'immagine a pagina"
+          }
         },
         "description": {
           "text": "PDF caricato"
@@ -1451,6 +1560,9 @@
           "3": {
             "text": "Leggi il capitolo introduttivo del PDF"
           }
+        },
+        "start": {
+          "text": "Leggi il mio PDF e dimmi"
         }
       },
       "search": {
@@ -1471,6 +1583,9 @@
           "3": {
             "text": "Cerca tutti i riferimenti a \"budget\" in questo rapporto"
           }
+        },
+        "start": {
+          "text": "Trova nel mio PDF dove si parla di"
         }
       }
     },
@@ -1674,12 +1789,18 @@
         "text": "Recupera post",
         "description": {
           "text": "Recupera post e commenti recenti da una pagina social."
+        },
+        "start": {
+          "text": "Mostrami gli ultimi post di"
         }
       },
       "search": {
         "text": "Cerca",
         "description": {
           "text": "Cerca post social recenti su un argomento."
+        },
+        "start": {
+          "text": "Cosa scrive la gente online su"
         }
       }
     },
@@ -1760,6 +1881,9 @@
         },
         "pricing_note": {
           "text": "Clip generate: 35 (360p), 105 (720p), 160 (1080p) o 315 (4K) crediti al secondo. Video composti: i token usati dal modello di scrittura più 10 crediti per ogni minuto di rendering iniziato. Le modifiche vengono addebitate solo per ciò che aggiungono. Nessun addebito se non viene consegnato alcun video. Audio nei video composti: 2 crediti al secondo di narrazione, 15 crediti al secondo di effetto sonoro e 120 crediti per brano musicale; vengono addebitate solo le clip create ex novo per una versione."
+        },
+        "start": {
+          "text": "Fai un breve video di"
         }
       },
       "create": {
@@ -1822,14 +1946,17 @@
         },
         "how_to_use": {
           "1": {
-            "text": "Ottieni la trascrizione di questo video YouTube: https://youtube.com/watch?v=..."
+            "text": "**Ottieni la trascrizione** di questo talk di media.ccc.de"
           },
           "2": {
-            "text": "Trascrivi questa lezione e evidenzia i punti chiave"
+            "text": "**Riassumi** questo talk di media.ccc.de in cinque punti"
           },
           "3": {
-            "text": "Ottieni la trascrizione e riassumi quello che hanno detto sul cambiamento climatico"
+            "text": "Ottieni la trascrizione di questo talk di media.ccc.de e **trova** cosa è stato detto sul cambiamento climatico"
           }
+        },
+        "start": {
+          "text": "Riassumi questo intervento di media.ccc.de:"
         }
       },
       "search": {
@@ -1847,6 +1974,29 @@
           "3": {
             "text": "Trova video di cucina per pasta fatta in casa"
           }
+        },
+        "start": {
+          "text": "Trova un video che mostri come"
+        }
+      }
+    },
+    "weather": {
+      "forecast": {
+        "text": "Previsione",
+        "description": {
+          "text": "Ottieni previsioni giornaliere e orarie."
+        },
+        "start": {
+          "text": "Che tempo fa a"
+        }
+      },
+      "rain_radar": {
+        "text": "Rain radar",
+        "description": {
+          "text": "Show nearby rain radar with an interactive timeline."
+        },
+        "start": {
+          "text": "Quando piove a"
         }
       }
     },
@@ -1866,12 +2016,15 @@
           "3": {
             "text": "Cerca idee per meal prep salutari per principianti"
           }
+        },
+        "start": {
+          "text": "Cerca sul web"
         }
       },
       "read": {
         "text": "Leggere",
         "description": {
-          "text": "Sfoglia siti, ricerca argomenti e altro."
+          "text": "Leggi una pagina web e rispondi in base ad essa."
         },
         "how_to_use": {
           "1": {
@@ -1883,6 +2036,9 @@
           "3": {
             "text": "Leggi la pagina Wikipedia sull'Impero Romano e dammi i fatti principali"
           }
+        },
+        "start": {
+          "text": "Leggi questa pagina web e dimmi cosa dice:"
         }
       },
       "browse": {
@@ -1952,13 +2108,13 @@
     "business": {
       "text": "Business",
       "description": {
-        "text": "Research companies and public business data."
+        "text": "Cerca aziende e i loro dati."
       }
     },
     "calendar": {
       "text": "Calendario",
       "description": {
-        "text": "Collega il tuo calendario così i mates possono leggere, creare, aggiornare ed eliminare eventi con il tuo permesso."
+        "text": "Leggi e pianifica i tuoi eventi."
       }
     },
     "social_media": {
@@ -1984,7 +2140,7 @@
     "web": {
       "text": "Internet",
       "description": {
-        "text": "Naviga sui siti, ricerca argomenti e altro."
+        "text": "Cerca sul web e leggi le pagine."
       },
       "skills": {
         "search": {
@@ -2010,7 +2166,7 @@
     "audio": {
       "text": "Audio",
       "description": {
-        "text": "Registra note vocali e ottieni trascrizioni."
+        "text": "Crea voce e suoni dal testo."
       }
     },
     "videos": {
@@ -2064,7 +2220,7 @@
     "images": {
       "text": "Immagini",
       "description": {
-        "text": "Genera immagini da descrizioni testuali."
+        "text": "Trova, crea e modifica immagini."
       },
       "skills": {
         "generate": {
@@ -2180,7 +2336,7 @@
     "events": {
       "text": "Eventi",
       "description": {
-        "text": "Conserva le informazioni salvate sugli eventi."
+        "text": "Trova meetup, conferenze e concerti."
       },
       "search": {
         "text": "Cerca",
@@ -2300,7 +2456,7 @@
     "jobs": {
       "text": "Lavoro",
       "description": {
-        "text": "Ottieni consigli di carriera e suggerimenti sul lavoro."
+        "text": "Trova posizioni aperte."
       }
     },
     "pdf": {
@@ -3974,6 +4130,17 @@
       "review_chat": {
         "text": "Controlla chat"
       }
+    },
+    "start_app_card": {
+      "title": {
+        "text": "Scarica l’app"
+      },
+      "hint": {
+        "text": "Beta per Apple"
+      },
+      "dismiss": {
+        "text": "Nascondi l’avviso dell’app"
+      }
     }
   },
   "checks": {},
@@ -4677,6 +4844,212 @@
     }
   },
   "email": {
+    "look": {
+      "legal_notice": {
+        "text": "Impronta"
+      },
+      "terms": {
+        "text": "Termini e condizioni"
+      },
+      "confirm_email": {
+        "text": "Conferma la tua e-mail"
+      },
+      "confirm_email_enter_code": {
+        "text": "Inserisci questo codice in OpenMates e puoi iniziare."
+      },
+      "one_time_code": {
+        "text": "Codice monouso"
+      },
+      "did_not_request": {
+        "text": "Non hai richiesto questa e-mail? <a href='{block_list_url}'>Blocca le e-mail future</a>."
+      },
+      "sent_by": {
+        "text": "Inviato da OpenMates."
+      },
+      "made_in_eu": {
+        "text": "Realizzato nell'UE."
+      },
+      "new_login": {
+        "text": "Nuovo accesso"
+      },
+      "device": {
+        "text": "Dispositivo"
+      },
+      "about_here": {
+        "text": "All'incirca qui"
+      },
+      "time": {
+        "text": "Ora"
+      },
+      "was_this_you": {
+        "text": "Eri tu? Allora puoi ignorare questa e-mail."
+      },
+      "not_you_warning": {
+        "text": "<b>Non eri tu?</b> Agisci subito, così nessun altro può usare il tuo account."
+      },
+      "this_was_not_me": {
+        "text": "Non ero io"
+      },
+      "place_is_estimate": {
+        "text": "Il luogo è una stima basata sull'indirizzo internet. Con una VPN può essere un altro."
+      },
+      "thank_you": {
+        "text": "Grazie"
+      },
+      "purchase_of": {
+        "text": "Il tuo acquisto del {date}, fattura {invoice_id}"
+      },
+      "purchase_of_confirmation": {
+        "text": "Il tuo acquisto del {date}, conferma {invoice_id}"
+      },
+      "credits": {
+        "text": "Crediti"
+      },
+      "paid": {
+        "text": "Pagato"
+      },
+      "paid_with": {
+        "text": "Con"
+      },
+      "invoice_attached": {
+        "text": "La fattura è allegata. La trovi anche in OpenMates, in Fatturazione."
+      },
+      "want_refund": {
+        "text": "Vuoi un rimborso? <a href='{refund_link}'>Richiedilo</a> per i crediti non utilizzati entro 14 giorni dall'acquisto."
+      },
+      "welcome_title": {
+        "text": "Ti diamo il benvenuto su OpenMates"
+      },
+      "welcome_intro": {
+        "text": "Il tuo account è pronto. Tre cose lo tengono al sicuro:"
+      },
+      "save_recovery_key": {
+        "text": "Salva la tua chiave di recupero"
+      },
+      "save_recovery_key_why": {
+        "text": "Così non perdi mai le tue chat."
+      },
+      "second_login": {
+        "text": "Aggiungi un secondo modo per accedere"
+      },
+      "second_login_how": {
+        "text": "<a href='{passkeys_settings_url}'>Una passkey</a> oppure <a href='{twofa_settings_url}'>una password con un secondo fattore</a>."
+      },
+      "export_once": {
+        "text": "Esporta i tuoi dati una volta"
+      },
+      "export_once_why": {
+        "text": "Una copia a casa è sempre una buona idea."
+      },
+      "backup_code_used": {
+        "text": "Codice di backup usato"
+      },
+      "backup_code_intro": {
+        "text": "Qualcuno ha effettuato l'accesso con la tua e-mail, la tua password e un codice di backup. Questo codice non funziona più:"
+      },
+      "used_on": {
+        "text": "Usato il {date}, {time}"
+      },
+      "reset_2fa": {
+        "text": "Non hai accesso alla tua app 2FA? <a href='{twofa_settings_url}'>Reimpostala nelle impostazioni</a>."
+      },
+      "answer_ready": {
+        "text": "La tua risposta è pronta"
+      },
+      "from_your_chat": {
+        "text": "Dalla tua chat “{chat_title}”"
+      },
+      "open_chat": {
+        "text": "Apri la chat"
+      },
+      "why_notifications": {
+        "text": "Ricevi questa e-mail perché le notifiche via e-mail sono attive. <a href='{settings_url}'>Modifica</a>."
+      },
+      "reminder_for": {
+        "text": "Il tuo promemoria per {trigger_time}"
+      },
+      "workflows_today": {
+        "text": "I tuoi workflow di oggi"
+      },
+      "workflows_all_worked": {
+        "text": "{run_count} esecuzioni, tutte riuscite"
+      },
+      "open_workflows": {
+        "text": "Apri i workflow"
+      },
+      "change_emails": {
+        "text": "<a href='{settings_url}'>Modifica queste e-mail</a>."
+      },
+      "gift_title": {
+        "text": "La tua carta regalo"
+      },
+      "gift_credits": {
+        "text": "{gift_card_credits} crediti"
+      },
+      "redeem_yourself": {
+        "text": "Riscattala tu"
+      },
+      "refund_title": {
+        "text": "Il tuo rimborso è in arrivo"
+      },
+      "refund": {
+        "text": "Rimborso"
+      },
+      "refund_days": {
+        "text": "Da 5 a 10 giorni lavorativi"
+      },
+      "until_it_arrives": {
+        "text": "Prima che arrivi"
+      },
+      "transfer_title": {
+        "text": "Il tuo bonifico"
+      },
+      "reference_once": {
+        "text": "Causale, solo per questo bonifico"
+      },
+      "transfer_exact": {
+        "text": "Usa esattamente questo importo e questa causale. Per il prossimo acquisto ne riceverai una nuova."
+      },
+      "storage_title": {
+        "text": "Il tuo spazio di archiviazione non è pagato"
+      },
+      "storage_notice": {
+        "text": "Avviso {number} di 4"
+      },
+      "credits_open": {
+        "text": "Crediti da pagare"
+      },
+      "earliest_removal": {
+        "text": "Prima data possibile di rimozione"
+      },
+      "deleted_in_14d": {
+        "text": "Il tuo account verrà eliminato tra 14 giorni"
+      },
+      "deleted_in_7d": {
+        "text": "Il tuo account verrà eliminato tra 7 giorni"
+      },
+      "deleted_in_1d": {
+        "text": "Il tuo account verrà eliminato domani"
+      },
+      "backup_title": {
+        "text": "È ora di un backup"
+      },
+      "last_export": {
+        "text": "Ultima esportazione"
+      },
+      "never": {
+        "text": "Mai"
+      },
+      "backup_text": {
+        "text": "Le tue chat, le impostazioni e i file sono crittografati e conservati in modo sicuro. Una copia a casa resta comunque una buona idea."
+      },
+      "stop_reminders": {
+        "text": "<a href='{notifications_settings_url}'>Disattiva questi promemoria</a>."
+      },
+      "newsletter_why": {
+        "text": "Ti sei iscritto a questa newsletter."
+      }
+    },
     "workflow_completion": {
       "subject": {
         "text": "Il tuo flusso di lavoro programmato è stato completato"
@@ -5741,6 +6114,33 @@
         "text": "Apri chat"
       }
     },
+    "team_role_changed_notification": {
+      "subject": {
+        "text": "Il tuo ruolo nel team è cambiato"
+      },
+      "header": {
+        "text": "Il tuo ruolo nel team è cambiato"
+      },
+      "description": {
+        "text": "Un amministratore ha modificato il tuo ruolo in un team. Apri OpenMates per vedere il tuo accesso attuale."
+      }
+    },
+    "team_removed_notification": {
+      "subject": {
+        "text": "Il tuo accesso al team è terminato"
+      },
+      "header": {
+        "text": "Il tuo accesso al team è terminato"
+      },
+      "description": {
+        "text": "Un amministratore ti ha rimosso da un team. Il tuo accesso ai contenuti condivisi è terminato."
+      }
+    },
+    "team_membership_notification": {
+      "open_button": {
+        "text": "Apri OpenMates"
+      }
+    },
     "team_member_mention_notification": {
       "subject": {
         "text": "Sei stato menzionato in una chat del team"
@@ -5943,6 +6343,92 @@
     },
     "bank_transfer_reminder_footer": {
       "text": "Domande? Rispondi a questa email o visita la nostra pagina di supporto."
+    },
+    "workflow_digest": {
+      "subject": {
+        "text": "Le tue esecuzioni giornaliere dei Workflow"
+      },
+      "period": {
+        "text": "Periodo"
+      },
+      "runs": {
+        "text": "Esecuzioni"
+      },
+      "completed": {
+        "text": "Completate"
+      },
+      "failed": {
+        "text": "Non riuscite"
+      },
+      "queued": {
+        "text": "In coda"
+      },
+      "running": {
+        "text": "In corso"
+      },
+      "waiting": {
+        "text": "In attesa"
+      },
+      "cancellation_requested": {
+        "text": "Annullamento richiesto"
+      },
+      "cancelled": {
+        "text": "Annullate"
+      },
+      "skipped": {
+        "text": "Saltate"
+      },
+      "planned": {
+        "text": "Pianificate"
+      },
+      "unknown": {
+        "text": "Sconosciuto"
+      },
+      "accepted": {
+        "text": "Accettate"
+      },
+      "pending": {
+        "text": "In attesa di consegna al dispositivo"
+      },
+      "acknowledged": {
+        "text": "Consegnati a un dispositivo"
+      },
+      "delivery_heading": {
+        "text": "Consegna dei messaggi di chat"
+      },
+      "expired": {
+        "text": "Scaduti"
+      },
+      "delivery_note": {
+        "text": "Lo stato delle esecuzioni e la consegna dei messaggi di chat vengono registrati separatamente."
+      },
+      "settings": {
+        "text": "Gestisci notifiche e-mail"
+      },
+      "message_preview": {
+        "text": "Anteprima del messaggio"
+      },
+      "workflows": {
+        "text": "Workflow"
+      },
+      "workflow": {
+        "text": "Workflow"
+      },
+      "view_workflow": {
+        "text": "Vedi Workflow"
+      },
+      "view_latest_run": {
+        "text": "Vedi ultima esecuzione"
+      },
+      "last_activity": {
+        "text": "Ultima attività"
+      },
+      "more_workflows": {
+        "text": "altri Workflow in questo periodo"
+      },
+      "attention": {
+        "text": "Richiede attenzione"
+      }
     },
     "storage_billing_notice_date_policy": {
       "text": "This is the earliest removal date, not a scheduled deletion. Later notices may move it later. We will not remove affected storage before the latest date we notified."
@@ -9305,6 +9791,11 @@
       "microphone_blocked": {
         "text": "Microfono bloccato - abilitalo nelle impostazioni del browser"
       }
+    },
+    "starter": {
+      "finish_sentence": {
+        "text": "Finisci la frase, oppure tocca il microfono e dilla."
+      }
     }
   },
   "example_chats": {
@@ -9521,25 +10012,28 @@
         "text": "Stasera sono a Berlino Mitte e ho bisogno di un ristorante dove poter lavorare per un'ora. Puoi trovare dei posti nelle vicinanze che abbiano effettivamente l'aria condizionata e il Wi-Fi gratuito, specificando chiaramente cosa è verificato e cosa è sconosciuto?"
       },
       "message_2": {
-        "text": "[!](embed:3f0be98b-77d2-4616-9523-89d1a0277ceb)\n\n[!](embed:e92237bd-e2e8-445a-9adb-cb1a0d595e6a)\n\nTrovare un posto a Berlino Mitte che garantisca **sia** l'aria condizionata che il Wi-Fi gratuito può essere difficile, poiché i set di dati pubblici (come OpenStreetMap) e le piattaforme di mappatura standard spesso indicano il Wi-Fi e il controllo della temperatura interna come **sconosciuti** anziché verificati ufficialmente. \n\nEcco alcuni posti popolari a Mitte dove le persone lavorano o studiano spesso. Vediamo cosa è verificato rispetto a ciò che è sconosciuto per queste posizioni:\n\n### 1. [St. Oberholz](embed:st-oberholz-gBh)\n* **Posizione:** Rosenthaler Str. 72A\n* **Verificato:** Stato di apertura, posizione centrale nota come punto di riferimento per il lavoro da remoto/café a Berlino, e aperto fino a tardi (fino alle 21:00).\n* **Sconosciuto / Non verificato:** Lo stato dell'aria condizionata non è confermato ufficialmente nei metadati della mappa e, sebbene il Wi-Fi gratuito sia tradizionalmente previsto qui, le politiche della rete individuale o la stabilità possono variare.\n\n### 2. [19grams Alex – Coffee Roastery](embed:19grams-alex-coffee-DAf)\n* **Posizione:** Karl-Liebknecht-Str. 13\n* **Verificato:** Torrefazione di caffè specialty di alta qualità proprio vicino ad Alexanderplatz, operativa fino alle 17:00 / 18:00.\n* **Sconosciuto / Non verificato:** La disponibilità di aria condizionata e Wi-Fi non è confermata dai tag ufficiali del locale.\n\n### 3. [Coffee Fellows (Rosa-Luxemburg-Straße)](embed:coffee-fellows-06g)\n* **Posizione:** Rosa-Luxemburg-Straße 2\n* **Verificato:** Format di catena di caffè che spesso offre Wi-Fi ai clienti e posti a sedere al coperto; aperto fino alle 20:30.\n* **Sconosciuto / Non verificato:** La presenza di aria condizionata non è confermata e le politiche di accesso al Wi-Fi della catena possono talvolta limitare l'uso del laptop o prevedere limiti di tempo.\n\n***\n\n### Cosa dovresti considerare dopo:\nPoiché lo stato dell'aria condizionata in tempo reale è raramente garantito nei caffè di Berlino (molti edifici storici si affidano a ventilatori o finestre aperte piuttosto che all'aria condizionata centralizzata), ti piacerebbe dare un'occhiata agli spazi di coworking dedicati nelle vicinanze che garantiscono aria condizionata e internet ad alta velocità affidabile?\n\n```embeds_map_view\ntitle: Risultati sulla mappa\nembeds: st-oberholz-gBh, 19grams-alex-coffee-DAf, coffee-fellows-06g\n```"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"52f201e5-4b65-4881-84a7-70f29b329284\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"d40e77ef-6041-4dde-ac30-f9df5c8b5343\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"650161e3-5abd-4b55-bf5a-6659ce6300c9\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"fc559720-1c9a-4fe5-a803-3bce13bef550\",\"app_id\":\"web\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"f7637ca5-9a1f-46f2-a4bd-9b5bfd897cea\",\"app_id\":\"web\",\"skill_id\":\"search\"}\n```\n\nFinding an independent restaurant in [Berlin](wiki:Berlin) [Mitte](wiki:Mitte_(locality)) that combines late evening hours, confirmed air conditioning, and verified free Wi-Fi is challenging, as most local laptop-friendly spots close early and rarely specify AC.\n\nMitte cafes and work spots\n\n### What is verified vs. unknown\n\n* **Opening hours tonight:** Most independent cafés known for remote work—such as [St. Oberholz](embed:st-oberholz-lH4) (closes 8:00 PM), [Cappuccino Grand Café](embed:cappuccino-grand-caf-C1g), and [LAP COFFEE](embed:lap-coffee-PVg)—close between 5:00 PM and 8:00 PM. They are **not open late night**.\n* **Air conditioning:** **Unknown / unverified** across standard independent restaurants in the area. Air conditioning is generally rare in pre-war Mitte buildings.\n* **Wi-Fi:** [St. Oberholz](embed:st-oberholz-lH4) is established as a hybrid coworking café with reliable Wi-Fi, but standard dinner restaurants in Mitte generally do not guarantee public Wi-Fi or laptop-friendly policies during evening dining service.\n\n### Recommended alternative for tonight\n\nIf you need a workspace later in the evening with both climate control and internet access, head to a **hotel lobby lounge or hotel restaurant** around [Alexanderplatz](wiki:Alexanderplatz) or Friedrichstraße (such as a major international hotel bar). These venues consistently provide confirmed Wi-Fi, modern air conditioning/heating, and late seating suitable for working with a laptop.\n\n```embeds_results_view\ntitle: Mapped results\nsources: maps-search-650161\nhighlight: st-oberholz-lH4, cappuccino-grand-caf-C1g, lap-coffee-PVg\n```"
+      },
+      "message_2_thinking": {
+        "text": "**Locating Berlin Mitte workspaces**\n\nI am narrowing down suitable dining spots in Mitte that offer reliable climate control and connectivity for your brief work session. I am carefully distinguishing between verified amenities and unconfirmed details so you can make an informed choice for tonight.\n\n**Filtering Berlin restaurant amenities**\n\nI am now executing a targeted geospatial query to identify Mitte eateries, applying strict filters for free Wi-Fi and air conditioning. I must evaluate how effectively OpenStreetMap tags these features in Germany, weighing whether to relax certain constraints if initial verified results prove too sparse.\n\n**Investigating missing German amenity data**\n\nI am realizing that the lack of air conditioning and internet access data across Berlin locations stems from regional OSM tagging practices. Since contributors rarely map these specific amenities in Germany, the enrichment pipeline consistently returns unavailable statuses, pointing to a geographical data gap I need to account for.\n\n**Locating Berlin Mitte cafés**\n\nI am mapping out suitable café options in Berlin Mitte for tonight's workspace needs, filtering specifically for reliable Wi-Fi and climate control. I will cross-reference verified amenities against uncertain details to ensure a productive hour-long session in the city center.\n\n**Filtering late evening operating hours**\n\nI realize most mapped options close by late afternoon, rendering them useless for tonight. St. Oberholz remains the sole viable contender despite unknown air conditioning and Wi-Fi metadata, prompting me to weigh its historical laptop-friendly reputation against these persistent data gaps.\n\n**Evaluating hotel lobby alternatives**\n\nRealizing standard cafés close early, I am pivoting toward hotel lobbies and modern chains around Alexanderplatz and Friedrichstraße. These venues offer the crucial late-night access, reliable Wi-Fi, and modern climate control that traditional Berlin establishments simply lack.\n\n**Embedding valid location results**\n\nI am now structuring the final recommendations by integrating verified hotel venues like Motel One into a compact results view, ensuring the user gets precise, late-night workspace options with confirmed amenities despite lingering metadata gaps."
       },
       "follow_up_1": {
-        "text": "Cerca spazi di coworking nelle vicinanze con aria condizionata verificata"
+        "text": "Search for hotel lobbies in Berlin Mitte with Wi-Fi"
       },
       "follow_up_2": {
-        "text": "Quali sono dei buoni spazi di coworking a Berlino Mitte?"
+        "text": "Explain why air conditioning is rare in Berlin restaurants"
       },
       "follow_up_3": {
-        "text": "Trova spazi di coworking verificati a Berlino Mitte"
+        "text": "Find quiet hotel bars in Friedrichstrasse for working"
       },
       "follow_up_4": {
-        "text": "Conosci degli spazi di coworking a Berlino Mitte?"
+        "text": "List laptop friendly hotel lounges in Mitte"
       },
       "follow_up_5": {
-        "text": "Mostrami spazi di coworking verificati a Berlino Mitte"
+        "text": "Search for late night cafes near Alexanderplatz"
       },
       "follow_up_6": {
-        "text": "Puoi consigliarmi degli spazi di coworking a Berlino Mitte?"
+        "text": "Compare working in cafes versus hotel lobbies"
       }
     },
     "berlin_morning_bike_forecast": {
@@ -9553,25 +10047,25 @@
         "text": "@skill:weather:forecast Quali sono le previsioni meteo per Berlino domani mattina? Mi consigli di andare in bici a Tempelhofer Feld? Sii conciso nella risposta."
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"app_skill_use\", \"embed_id\": \"324eba33-3622-409c-b401-183f95d6183e\", \"app_id\": \"weather\", \"skill_id\": \"forecast\", \"query\": \"Berlin weather forecast\", \"provider\": \"Deutscher Wetterdienst (DWD) + Open-Meteo\", \"location\": \"Berlin\"}\n```\n\nDomani mattina a [Berlino](wiki:Berlin) (venerdì 19 giugno 2026), il tempo sarà asciutto e parzialmente nuvoloso, con temperature iniziali intorno ai 18–20°C che saliranno rapidamente verso una massima di 32°C.\n\n**Dovresti andare in bici a [Tempelhofer Feld](wiki:Tempelhofer_Feld)?**\nSì, è un'ottima idea! Le condizioni sono ideali per andare in bici:\n*   **Asciutto:** Non è prevista pioggia (probabilità del 4%).\n*   **Calmo:** I venti sono leggeri (circa 11 km/h).\n*   **Fascia mattutina:** Andare in bici al mattino è caldamente consigliato per evitare il picco di calore pomeridiano di 32°C, specialmente perché l'aerodromo offre pochissima ombra.\n\n**Qual è il tuo programma per il resto della giornata?**\n*   Vorresti trovare un [beer garden](wiki:Beer_garden) o un bar vicino a Tempelhof per rinfrescarti dopo?\n*   Ti servono [previsioni orarie](/#settings/apps/weather) più dettagliate per pianificare al meglio la tua pedalata?"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5856ea76-d41f-4f6a-b07e-b15e96906ccd\",\"app_id\":\"weather\",\"skill_id\":\"forecast\"}\n```\n\nTomorrow (Sunday, December 27) in [Berlin](wiki:Berlin), the weather will be mostly dry but overcast, with morning temperatures hovering around **5°C to 7°C** and maximum daytime highs reaching **8.4°C**. Rain risk is low (around 15% probability and 0 mm expected precipitation).\n\n**Biking to [Tempelhofer Feld](wiki:Tempelhofer_Feld):**\nYou can definitely go, but keep wind and temperature in mind:\n- **Wind & exposure:** Sustained winds will reach around 18–19 km/h with gusts up to **41 km/h**. Because the former airfield is completely open and flat, headwinds and crosswinds will feel noticeable and chillier than on sheltered city streets.\n- **Gear:** Dress in warm, wind-resistant layers, gloves, and ear protection. If you don't mind cold breezes, it will be a crisp, dry morning ride."
       },
       "follow_up_1": {
-        "text": "Cerca bar bike-friendly vicino a Tempelhofer Feld"
+        "text": "Search for rainy day activities in Berlin"
       },
       "follow_up_2": {
-        "text": "Quali sono i posti da non perdere a Tempelhofer Feld?"
+        "text": "Compare cycling through parks versus city streets"
       },
       "follow_up_3": {
-        "text": "Trova le previsioni meteo orarie per Berlino domani"
+        "text": "Check the hourly weather forecast for Berlin"
       },
       "follow_up_4": {
-        "text": "Come dovrei prepararmi per andare in bici con il caldo estivo di Berlino?"
+        "text": "List essential winter cycling gear for cold winds"
       },
       "follow_up_5": {
-        "text": "Mostrami i migliori percorsi ciclabili per Tempelhofer Feld"
+        "text": "Find indoor fitness studios near Tempelhofer Feld"
       },
       "follow_up_6": {
-        "text": "Ci sono eventi a Tempelhofer Feld domani?"
+        "text": "Explain how open flat areas amplify wind gusts"
       }
     },
     "berlin_weather_bike_commute": {
@@ -10067,25 +10561,28 @@
         "text": "Trova icone SVG open-source per home e impostazioni da set di icone UI puliti per la barra laterale di una dashboard. Includi i nomi delle icone, le collezioni e le licenze."
       },
       "message_2": {
-        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"d89f7daf-2f5e-4ca9-aa05-3871914d93b8\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"e95be2ea-c388-4bab-adeb-b06a8db98153\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"754b1718-0b62-4236-a605-1d1e1dc6883b\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"c7102976-dc67-48f3-9406-824fb9959068\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\nEcco alcune opzioni di icone SVG open source e pulite, adatte alla barra laterale di una dashboard, organizzate per collezione con le relative licenze e anteprime:\n\n---\n\n### 1. Tabler Icons (Estetica pulita con contorno / tratto)\n\n**Licenza:** MIT  \n**Autore:** Paweł Kuna  \n**Collezione:** Tabler Icons  \n\n* **Stile Outline (Consigliato per la navigazione standard della barra laterale):**\n  * **Home:** `tabler:home`  \n    [!](embed:home-qsF)\n  * **Impostazioni:** `tabler:settings`  \n    [!](embed:settings-cwz)\n\n* **Stile Filled (Ideale per lo stato attivo o selezionato):**\n  * **Home:** `tabler:home-filled`  \n    [!](embed:home-filled-DZ8)\n  * **Impostazioni:** `tabler:settings-filled`  \n    [!](embed:settings-filled-ZtD)\n\n---\n\n### 2. Material Symbols Light (Geometrico moderno e raffinato)\n\n**Licenza:** Apache 2.0  \n**Autore:** Google  \n**Collezione:** Material Symbols Light  \n\n* **Stile Outline:**\n  * **Home:** `material-symbols-light:home-outline`  \n    [!](embed:home-outline-yJt)\n  * **Impostazioni:** `material-symbols-light:settings-outline`  \n    [!](embed:settings-outline-nOD)\n\n* **Stile Outline arrotondato (Angoli più morbidi):**\n  * **Home:** `material-symbols-light:home-outline-rounded`  \n    [!](embed:home-outline-rounded-joT)\n  * **Impostazioni:** `material-symbols-light:settings-outline-rounded`  \n    [!](embed:settings-outline-rounded-fX5)\n\n---\n\n### 3. Material Symbols (Peso standard)\n\n**Licenza:** Apache 2.0  \n**Autore:** Google  \n**Collezione:** Material Symbols  \n\n* **Stile Outline:**\n  * **Home:** `material-symbols:home-outline`  \n    [!](embed:home-outline-IoS)\n  * **Impostazioni:** `material-symbols:settings-outline`  \n    [!](embed:settings-outline-t5y)\n\n* **Stile Filled:**\n  * **Home:** `material-symbols:home`  \n    [!](embed:home-99u)\n  * **Impostazioni:** `material-symbols:settings`  \n    [!](embed:settings-2Pu)\n\n---\n\n### Tabella riassuntiva\n\n```json\n{\"type\": \"sheet\", \"embed_id\": \"a332ffe9-78e3-437b-926d-8c432bb8df51\"}\n```\n\nSia MIT che Apache 2.0 sono licenze open source permissive che consentono l'uso commerciale e personale in dashboard e applicazioni web.\n\n[!](embed:home-JeT)\n[!](embed:settings-DM2)"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"9b5b7641-1d24-47b5-970a-499c3c178896\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"1189fd5d-4f73-480b-bd26-da8ae2e0ceab\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"57b2edea-c16d-4684-8149-99b10d43602a\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5df51bad-c100-466e-a127-45db5a32e959\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\nHere are matching pairs of open-source SVG icons from two clean icon collections suitable for a dashboard sidebar:\n\n### 1. Tabler Icons\nA stroke-based, 24×24 grid design that provides uniform line weight across sidebar items.\n\n* **Collection**: Tabler Icons (by Paweł Kuna)\n* **License**: [MIT License](wiki:MIT_License) (`MIT`)\n* **Home**: `tabler:home`\n* **Settings**: `tabler:settings`\n\n[!](embed:home-hwE)\n[!](embed:settings-0z0)\n\n### 2. Material Symbols (Rounded Outline)\nA geometric style with soft rounded corners that fits modern dashboard interfaces.\n\n* **Collection**: Material Symbols (by Google)\n* **License**: [Apache License](wiki:Apache_License) 2.0 (`Apache-2.0`)\n* **Home**: `material-symbols:home-outline-rounded`\n* **Settings**: `material-symbols:settings-outline-rounded`\n\n[!](embed:home-outline-rounded-vqL)\n[!](embed:settings-outline-rounded-BzT)\n\n```json\n{\"type\": \"sheet\", \"embed_id\": \"082b469d-6923-44a2-9f39-baaee0dea179\"}\n```\n\n[!](embed:home-7Ve)\n[!](embed:home-4a8)\n[!](embed:settings-Lwb)"
+      },
+      "message_2_thinking": {
+        "text": "**Searching available icon search tools**\n\nI am now examining the `design-search_icons` tool schema to figure out how to query for open-source home and settings icons. I need to identify the correct parameters to retrieve names, collections, and licenses from clean UI icon sets for your dashboard sidebar.\n\n**Querying permissive icon options**\n\nI have parsed the tool schema and prepared a single batched request targeting permissive home and settings icons. By combining these queries into one payload, I will efficiently retrieve clean UI options to populate your dashboard sidebar with properly licensed visual assets.\n\n**Expanding Icon Library Selection**\n\nI am now broadening my search beyond Google's Material sets to incorporate popular alternatives like Lucide, Heroicons, Tabler, and Feather. This ensures I can curate a diverse and robust selection of UI icons tailored to your specific design preferences.\n\n**Cataloging available icon assets**\n\nI am compiling the primary icon set, focusing on Tabler Icons under the MIT license. I've mapped out specific outline and filled variants for home and settings, recording their exact identifiers and corresponding embed codes to streamline the upcoming UI asset integration process.\n\n**Expanding icon inventory options**\n\nI am now integrating Material Symbols into the asset catalog, capturing various rounded and sharp outline styles for home and settings alongside their specific embed codes. This broadens our stylistic range, ensuring we have flexible alternatives that adhere to the Apache 2.0 license standards for the upcoming interface design phase.\n\n**Formulating final icon presentation**\n\nI am aligning the exact embed references and canonical metadata while ensuring large preview cards render as carousels. I am now structuring the response to cleanly compare the two selected open-source icon styles for the dashboard sidebar, maintaining strict accuracy without exposing raw IDs.\n\n**Formatting final icon recommendations**\n\nI am structuring the final response to present the selected Tabler and Material Symbols icon pairs clearly. I am incorporating the requested markdown formatting rules, inline links, and specific embed references to ensure the dashboard sidebar icons render as functional interactive cards.\n\n**Refining markdown layout compliance**\n\nI am verifying that every large card embed sits strictly on its own line without adjacent text. I am reviewing the license details for Tabler and Material Symbols to guarantee all formatting adheres to our strict structural requirements before final output."
       },
       "follow_up_1": {
-        "text": "Cerca icone SVG per profilo utente e notifiche"
+        "text": "Search for user and profile SVG icons in Lucide"
       },
       "follow_up_2": {
-        "text": "Confronta lo spessore del tratto tra Tabler e Material Symbols"
+        "text": "Compare the stroke weight and visual style of both icon sets"
       },
       "follow_up_3": {
-        "text": "Cerca set di icone UI per analisi e grafici"
+        "text": "Search for notification bell SVG icons in Bootstrap Icons"
       },
       "follow_up_4": {
-        "text": "Elenca le migliori pratiche per organizzare le icone SVG nei progetti React"
+        "text": "Explain how to integrate these SVG icons into a React project"
       },
       "follow_up_5": {
-        "text": "Cerca icone di navigazione a freccia e chevron"
+        "text": "Search for analytics and chart SVG icons in Heroicons"
       },
       "follow_up_6": {
-        "text": "Spiega come ottimizzare i file SVG per le prestazioni web"
+        "text": "List best practices for organizing SVG icon components in a frontend app"
       }
     },
     "email_verification_sequence_diagram": {
@@ -10653,25 +11150,28 @@
         "text": "Il rubinetto della mia cucina gocciola da tre giorni. Potresti scrivere una bozza di email amichevole a un idraulico chiedendo la disponibilità e un costo stimato per la riparazione? Includi la mia email, [EMAIL_1_com], e il mio numero di telefono, [PHONE_1_123], così potrà contattarmi."
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"mail\", \"embed_id\": \"f5b9420e-f3cb-4457-9385-27edeacc96fb\"}\n```\n\n***\n\n**Anticipa i prossimi passi:**\n1. Vorresti creare un [promemoria](/#settings/apps/reminder) per controllare la sua risposta o chiudere temporaneamente la valvola principale dell'acqua se lo sgocciolio peggiora?\n2. Se hai intenzione di dare un'occhiata tu stesso mentre aspetti, posso guidarti nell'ispezione della cartuccia o della guarnizione."
+        "text": "Here is a draft you can send to your plumber:\n\n```json\n{\"type\": \"mail\", \"embed_id\": \"d5e39434-c161-45d2-964b-bbf75ea3f5fc\"}\n```\n\nBefore sending, be sure to fill in the plumber's name or business name, their email address, and your name. If you know the brand or type of faucet (such as single-handle mixer or traditional dual taps), mentioning it or attaching a clear photo can help them give a more accurate quote up front."
+      },
+      "message_2_thinking": {
+        "text": "**Drafting the plumber inquiry**\n\nI am shaping the outreach by addressing the three-day kitchen tap leak directly. I am focusing on securing their schedule and an upfront cost estimate while keeping the tone warm and approachable for a professional.\n\n**Evaluating the drafting tool protocols**\n\nI am weighing whether the user's request requires the specific Gmail creation tool or simply a standard text-based draft formatted for output. Reviewing the tool constraints carefully, I must ensure I adhere strictly to the directives regarding plain text formatting and explicit authorization before invoking external actions.\n\n**Applying specific output protocols**\n\nI am deciding to present the plumbing email directly within a standard text block rather than an external draft, noting the strict constraints regarding user data privacy and the conditional rules for utilizing external integrations.\n\n**Integrating exact placeholder constraints**\n\nI am finalizing the email draft by ensuring the placeholders are preserved precisely as specified. I am aligning the contact details with the required formatting while maintaining a natural, polite tone for the plumbing service request."
       },
       "follow_up_1": {
-        "text": "Imposta un promemoria per ricontattare l'idraulico se non ricevo risposta entro due giorni"
+        "text": "Search for local plumbers in my area"
       },
       "follow_up_2": {
-        "text": "Chiedi all'idraulico una stima approssimativa dei tempi per la riparazione"
+        "text": "Explain what common causes lead to a dripping tap"
       },
       "follow_up_3": {
-        "text": "Controlla le recensioni degli idraulici locali prima di sceglierne uno da chiamare"
+        "text": "Schedule a reminder to follow up with the plumber"
       },
       "follow_up_4": {
-        "text": "Conferma se lo sgocciolio potrebbe causare danni causati dall'acqua se ignorato"
+        "text": "List questions I should ask the plumber before they arrive"
       },
       "follow_up_5": {
-        "text": "Confronta le tariffe dei servizi di pronto intervento idraulico nella mia zona"
+        "text": "Search for videos on fixing a dripping tap"
       },
       "follow_up_6": {
-        "text": "Annota la risposta dell'idraulico per riferimento futuro"
+        "text": "Compare the cost of repairing versus replacing a kitchen faucet"
       }
     },
     "product_launch_synth_loop": {
@@ -10752,28 +11252,31 @@
         "text": "Guarda OpenMates trasformare lo screenshot di una scheda prezzi in un embed di codice HTML inline autonomo con metadati di QA visiva."
       },
       "message_1": {
-        "text": "Trasforma questo screenshot in un embed di codice HTML inline autonomo. Rendilo il più fedele possibile allo screenshot e mantienilo autocontenuto.\n[!](embed:simple-card-input-png-fcfe81c4-5baa-4580-afa07b)"
+        "text": "Please turn this screenshot into a standalone inline HTML code embed. Match the screenshot closely and keep it self-contained.\n[!](embed:simple-card-input-png-1226a9a7-b812-42b4-fc725c)"
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"app_skill_use\", \"embed_id\": \"9e8e6efb-61e2-4eec-bf44-42f5db72ac09\", \"app_id\": \"code\", \"skill_id\": \"image_to_html\"}\n```\n\nSto generando ora l'embed di codice HTML autonomo basato sul tuo screenshot.\n\n```json\n{\"type\": \"code\", \"embed_id\": \"395f8816-7e0b-4753-8058-f1f5c49d0482\", \"app_id\": \"code\", \"skill_id\": \"image_to_html\", \"language\": \"html\"}\n```\n\nHo aggiunto l'HTML finito come anteprima del codice qui sotto, così puoi aprirlo a schermo intero e controllare la scheda autonoma."
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"ac0e1863-5a85-414c-8913-4c002d1a63f9\",\"app_id\":\"code\",\"skill_id\":\"image_to_html\"}\n```\n\nHere is the standalone HTML converted from your screenshot:\n\n[!](embed:code-image-to-html-ac0e18)\n\nThis embed contains the self-contained HTML and CSS matching the card layout, input fields, and styling from the provided image."
+      },
+      "message_2_thinking": {
+        "text": "**Integrating generated code output**\n\nI am now processing the returned embed reference to seamlessly integrate the generated HTML code directly into the response, ensuring the visual asset is accurately rendered and properly aligned with the overarching user requirements."
       },
       "follow_up_1": {
-        "text": "Esegui questo codice HTML per vedere come funziona"
+        "text": "Run this code in an interactive sandbox to test it"
       },
       "follow_up_2": {
-        "text": "Spiega come personalizzare i colori di questa scheda"
+        "text": "Explain how the CSS layout and flexbox were structured"
       },
       "follow_up_3": {
-        "text": "Trova design di schede HTML simili come ispirazione"
+        "text": "Search GitHub repositories for similar card layout templates"
       },
       "follow_up_4": {
-        "text": "Mostrami come aggiungere elementi interattivi"
+        "text": "List suggestions for making the HTML code responsive on mobile screens"
       },
       "follow_up_5": {
-        "text": "Genera una versione mobile coordinata di questa scheda"
+        "text": "Get documentation for modern CSS styling and flexbox properties"
       },
       "follow_up_6": {
-        "text": "Insegnami i principi del responsive design"
+        "text": "Help me customize the color scheme and fonts of this component"
       }
     },
     "svelte_runes_docs": {
@@ -10865,25 +11368,28 @@
         "text": "Consigli per ricette vegetariane? Ho ancora spinaci, carote, peperoni e ceci in frigo."
       },
       "message_2": {
-        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"fc9bde68-0bdb-4f14-bda2-2335c21e792b\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\nCon **spinaci, carote, peperoni e ceci**, hai un'ottima base per piatti vegetariani deliziosi e ricchi di fibre. \n\nEcco tre diverse direzioni culinarie a seconda del tipo di piatto che desideri:\n\n---\n\n### 1. Fresca e croccante: Insalata tritata in stile Thai\nSe vuoi qualcosa di veloce, leggero e croccante, unisci peperoni crudi tritati finemente, carote e spinaci con i ceci in un condimento piccante alle [arachidi](wiki:Peanut) e lime.\n\n[!](embed:thai-chopped-spinach-Gfw)\n\n---\n\n### 2. Polpette saporite: Frittelle croccanti di ceci e verdure\nSe preferisci qualcosa di caldo e sfizioso (ottimo in wrap, pita o accompagnato da una salsa allo yogurt), schiaccia i ceci e aggiungi carote tritate, peperoni e spinaci saltati.\n\n[!](embed:chickpea-fritters-with-qY9)\n\n---\n\n### 3. Alternativa veloce per la cena: Curry di ceci e verdure in padella\nSe vuoi un piatto unico usando ingredienti base della dispensa (come latte di cocco in lattina o pomodori pelati):\n1. **Soffriggi gli odori:** scalda l'olio d'oliva in una padella, poi cuoci cipolla a dadini, aglio tritato e zenzero fino a quando non sprigionano il loro profumo.\n2. **Aggiungi le verdure sode:** taglia le carote e i peperoni a pezzetti. Aggiungili in padella con cumino, [curcuma](wiki:Turmeric) e un pizzico di peperoncino o curry in polvere.\n3. **Cuoci a fuoco lento:** aggiungi i ceci sciacquati insieme a una tazza di brodo vegetale o latte di cocco. Copri e cuoci a fuoco lento per 10-12 minuti finché le carote non saranno tenere.\n4. **Appassisci gli spinaci:** aggiungi gli spinaci freschi proprio alla fine per 1-2 minuti finché non saranno appassiti ma ancora di un verde brillante. Rifinisci con una spruzzata di succo di limone.\n\n---\n\n```interactive_question\n{\n  \"type\": \"choice\",\n  \"id\": \"recipe_preference\",\n  \"multiple\": false,\n  \"question\": \"Quale stile di cucina preferiresti preparare oggi?\",\n  \"options\": [\n    { \"id\": \"salad\", \"text\": \"Insalata tritata fresca e croccante\", \"embed_ids\": [\"thai-chopped-spinach-Gfw\"] },\n    { \"id\": \"fritters\", \"text\": \"Frittelle o polpette croccanti in padella\", \"embed_ids\": [\"chickpea-fritters-with-qY9\"] },\n    { \"id\": \"curry\", \"text\": \"Curry o stufato caldo in padella\" }\n  ]\n}\n```"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"3bd4bb9b-bfdf-4400-b04d-a1a79c9ae70d\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5712d2e1-55a5-4996-a06f-6d360df8d3d9\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\nWith chickpeas, spinach, carrots, and bell peppers, you have the ideal foundation for either a vibrant cold salad or a quick, comforting warm skillet meal. \n\n[!](embed:thai-chopped-spinach-3OA)\n[!](embed:chickpea-salad-recipe-4B1)\n\n### Warm One-Pan Skillet Idea\nIf you prefer a hot dinner rather than a salad, sauté them together into a 15-minute Mediterranean or spiced curry hash:\n\n1. **Stagger the vegetables**: Dice carrots finely and cook them first in olive oil for 3–4 minutes, as dense root vegetables take longest to soften.\n2. **Add the peppers & aromatics**: Toss in chopped bell peppers along with garlic and spices—[cumin](wiki:Cumin), smoked paprika, or curry powder work beautifully.\n3. **Warm the chickpeas**: Add rinsed chickpeas so they absorb the toasted spices and develop slightly crisp edges.\n4. **Wilt the spinach last**: Turn off the heat and fold in fresh spinach, letting the residual skillet steam gently wilt the leaves in under 60 seconds without turning them mushy. Finish with fresh lemon juice or a dollop of yogurt."
+      },
+      "message_2_thinking": {
+        "text": "**Identifying matching vegetarian recipes**\n\nI am currently searching my recipe database, leveraging specific ingredient criteria to curate optimal vegetarian dishes featuring spinach, carrots, bell peppers, and chickpeas, ensuring the suggestions align with the user's culinary preferences.\n\n**Curating optimal chickpea salad recipes**\n\nI am now reviewing our selected chickpea recipe cards, analyzing the pasta salad, classic salad, and Thai chopped spinach variations to ensure we highlight the best culinary options for your request.\n\n**Synthesizing warm vegetarian dish options**\n\nRecognizing the user's fridge staples of spinach, carrots, bell peppers, and chickpeas, I am expanding beyond cold salads to evaluate warm skillet meals and curries, ensuring I properly format the recipe preview cards using the exact embedded references provided.\n\n**Structuring final recipe recommendations**\n\nI am organizing the top matching salad cards into a carousel and drafting a concise warm skillet alternative. By keeping the response focused and adhering to length guidelines, I will present these tailored culinary options clearly for your review.\n\n**Formatting tailored culinary recommendations**\n\nI am finalizing the response by leading with versatile options for the user's ingredients, embedding the precise recipe cards, and outlining a quick warm skillet method with professional cooking tips to ensure tender carrots and perfectly wilted spinach."
       },
       "follow_up_1": {
-        "text": "Cerca istruzioni più dettagliate e le dosi complete degli ingredienti per il curry in padella"
+        "text": "Search for more chickpea curry recipes"
       },
       "follow_up_2": {
-        "text": "Spiega come preparare e conservare le frittelle di ceci avanzate per il meal prep"
+        "text": "Explain how to season roasted chickpeas"
       },
       "follow_up_3": {
-        "text": "Cerca ricette per salse allo yogurt vegano da abbinare alle frittelle di ceci"
+        "text": "Search for Mediterranean salad dressings"
       },
       "follow_up_4": {
-        "text": "Elenca semplici sostituzioni di spezie se non ho il curry in polvere per il piatto in padella"
+        "text": "List alternative spices for this skillet"
       },
       "follow_up_5": {
-        "text": "Cerca ricette alternative per il condimento a base di tahina per l'insalata tritata in stile thailandese"
+        "text": "Find instructions to roast bell peppers"
       },
       "follow_up_6": {
-        "text": "Confronta il contenuto di proteine e fibre di queste tre opzioni di ricette vegetariane"
+        "text": "Describe healthy dressing options for salads"
       }
     },
     "vital_farms_sec_financials": {
@@ -11540,10 +12046,10 @@
   },
   "guest_onboarding": {
     "landing_intro_headline_line1": {
-      "text": "Il tuo team di IA"
+      "text": "L'IA che ti mostra"
     },
     "landing_intro_headline_line2": {
-      "text": "per portare a termine tutto"
+      "text": "il suo lavoro"
     },
     "landing_intro_request_document": {
       "text": "Scrivi un documento"
@@ -12295,6 +12801,14 @@
             "description": {
               "text": "Stripe elabora gli acquisti di crediti una tantum e gli abbonamenti con ricarica automatica mensile. Inviamo a Stripe il tuo indirizzo email, un metodo di pagamento tokenizzato (non vediamo mai il numero della tua carta), l'indirizzo di fatturazione e le informazioni sulla partita IVA quando richiesto per la fatturazione, oltre ai metadati della transazione."
             }
+          },
+          "apple": {
+            "heading": {
+              "text": "Apple (acquisti in-app)"
+            },
+            "description": {
+              "text": "Se acquisti crediti nell'app Apple, Apple elabora il pagamento secondo i propri termini e la propria informativa sulla privacy. OpenMates invia ad Apple l'identificatore della transazione per verificare l'acquisto e riceve il prodotto, l'importo e lo stato."
+            }
           }
         },
         "heading": {
@@ -12357,6 +12871,14 @@
             "description": {
               "text": "Utilizziamo api.video (azienda UE, Francia) per ospitare e trasmettere in streaming video dimostrativi dei prodotti e guide alle funzionalità mostrate sul nostro sito web e sull'app web. Quando guardi un video, il tuo indirizzo IP e i dati di visualizzazione di base vengono elaborati da api.video. Non vengono condivisi identificatori di account utente."
             }
+          },
+          "hetzner_v2": {
+            "heading": {
+              "text": "Hetzner"
+            },
+            "description": {
+              "text": "Ospitiamo servizi backend, database, cache, archiviazione di oggetti compatibile con S3, backup e la nostra piattaforma OpenObserve self-hosted sull'infrastruttura di Hetzner nell'UE. Hetzner elabora il traffico di servizio cifrato con TLS e archivia testo cifrato. Caricamenti e registrazioni passano anche attraverso la sua infrastruttura prima che il nostro servizio di caricamento li cifri per l'archiviazione duratura. La cifratura riduce ciò che Hetzner può leggere a riposo, ma non elimina il ruolo di Hetzner come responsabile del trattamento dell'infrastruttura."
+            }
           }
         },
         "status_page": {
@@ -12392,18 +12914,18 @@
           },
           "aws_bedrock": {
             "heading": {
-              "text": "AWS Bedrock (regione UE, percorso Claude primario)"
+              "text": "AWS Bedrock (regione UE)"
             },
             "description": {
-              "text": "AWS Bedrock ospita i modelli Anthropic Claude nella sua regione UE di Francoforte. Questo è il percorso primario per le richieste Claude. AWS riceve i tuoi messaggi di chat con i segnaposto PII già sostituiti lato client."
+              "text": "AWS Bedrock ospita alcuni modelli Claude più vecchi e alcuni modelli aperti (come GPT-OSS e GLM) nella sua regione UE di Francoforte. AWS riceve i tuoi messaggi di chat con i dati personali riconosciuti già sostituiti da segnaposto sul tuo dispositivo."
             }
           },
           "anthropic": {
             "heading": {
-              "text": "Anthropic (USA, percorso Claude di fallback)"
+              "text": "Anthropic (US)"
             },
             "description": {
-              "text": "L'API diretta di Anthropic viene utilizzata come percorso di fallback per i modelli Claude quando AWS Bedrock non è raggiungibile. Anthropic ha sede negli Stati Uniti e riceve i tuoi messaggi di chat con i segnaposto PII già sostituiti lato client."
+              "text": "L'API diretta di Anthropic elabora le richieste per i modelli Claude attuali, che non sono offerti tramite AWS Bedrock, ed è il percorso di fallback per i modelli Claude più vecchi quando AWS Bedrock non è raggiungibile. Anthropic ha sede negli Stati Uniti e riceve i tuoi messaggi di chat con i dati personali riconosciuti già sostituiti da segnaposto sul tuo dispositivo."
             }
           },
           "openai": {
@@ -12417,14 +12939,28 @@
           "openrouter": {
             "heading": {
               "text": "OpenRouter (USA, aggregatore di routing)"
+            },
+            "description": {
+              "text": "OpenRouter ospita alcuni modelli (ad esempio DeepSeek V4 e GLM 5.2) ed è l'ultimo ripiego per molti altri modelli, tra cui Claude, Gemini, Mistral e Kimi, quando il fornitore diretto non funziona. Riceve i tuoi messaggi di chat con i dati personali riconosciuti già sostituiti da segnaposto sul tuo dispositivo e li inoltra a un host scelto da OpenRouter, quindi il luogo del trattamento non è fisso. Se le credenziali dirette di TypeSafe non sono disponibili, oppure si verificano errori di autenticazione diretta, di trasporto o guasti transitori del servizio, OpenRouter può instradare anche le decisioni TypeSafe Jev solo testuali, con gli stessi input di decisione minimizzati descritti più avanti. Per le decisioni testuali ai.decide richieste dal chiamante, ciò include lo stato, le istruzioni e i criteri forniti. Le decisioni sulle immagini non passano a OpenRouter come ripiego."
+            }
+          },
+          "typesafe": {
+            "heading": {
+              "text": "TypeSafe Jev (USA)"
+            },
+            "description": {
+              "text": "OpenMates invia principalmente richieste di decisione circoscritte direttamente a TypeSafe Jev su servizi ospitati negli Stati Uniti. Jev riceve un contesto recente della chat circoscritto e i metadati dei candidati per prendere decisioni interne su routing, livello del modello, competenze, modalità di concentrazione, lingua e sicurezza. Controlla inoltre il testo esterno e alcuni messaggi di chat importati per rilevare prompt injection. Per i controlli di sicurezza, Jev può ricevere il testo vocale richiesto e le impostazioni vocali predefinite, i prompt per la revisione di contenuti multimediali con persone nominate, immagini di riferimento preparate o generate e i relativi prompt, oppure link con fonte esatta e il testo di risposta pertinente. Per la dettatura nel campo di scrittura solo testo, TypeSafe controlla brevi parti della trascrizione per individuare le correzioni necessarie. Riceve la trascrizione grezza, che può includere dati personali, e la lingua rilevata quando disponibile, senza l'audio né gli identificatori utente di OpenMates. Il controllo della dettatura usa direttamente TypeSafe. Per la classificazione facoltativa per pertinenza delle ricerche, riceve i criteri di pertinenza indicati, i parametri di ricerca e dati minimizzati dei candidati provenienti da ricerche pubbliche supportate. Per l'abbinamento visivo facoltativo negli acquisti, solo quando vengono fornite immagini di riferimento, TypeSafe riceve fino a tre immagini di riferimento autorizzate, caricate dall'utente o generate dall'assistente, e un numero limitato di foto pubbliche di prodotti. Queste immagini vengono ridimensionate a una dimensione massima di 336 pixel e convertite in JPEG senza metadati; il contenuto visibile dell'immagine può comunque contenere dati personali. Queste richieste di decisione interne non includono gli identificatori utente di OpenMates. Jev restituisce decisioni tipizzate anziché testo di chat generato. Quando chiami ai.decide, TypeSafe riceve lo stato, le istruzioni, i criteri e qualsiasi contenuto di immagine PNG/JPEG in linea che fornisci; includi solo ciò che serve alla decisione. Gli input grezzi dell'API e i byte delle immagini non sono protetti dalla sostituzione con segnaposto dei messaggi digitati. OpenMates non crea alcuna chat salvata, embed o caricamento archiviato per queste decisioni in linea, ma l'elaborazione transitoria di OpenMates non garantisce la conservazione zero da parte di TypeSafe. OpenRouter viene usato solo come alternativa per le richieste solo testo quando le credenziali dirette non sono disponibili o si verificano errori diretti di autenticazione, trasporto o errori transitori del servizio; riceve gli stessi input di decisione minimizzati e li inoltra a TypeSafe Jev. Le richieste di immagini non ripiegano mai su OpenRouter. Durante le chiamate vocali, TypeSafe Jev riceve anche le parole che hai detto finora, e la frase precedente quando si valuta una correzione, come testo grezzo della trascrizione, senza sostituzione con segnaposto, che può contenere dati personali. Le usa per decidere se hai finito di parlare, se vuoi che l'assistente aspetti o se gli chiedi di ripetere. Lo stesso testo può anche essere inviato in parallelo tramite OpenRouter, che lo inoltra a TypeSafe Jev."
+            },
+            "data_handling": {
+              "text": "TypeSafe dichiara di non addestrare né ottimizzare modelli sui dati inviati. I suoi [termini di trattamento]({data_processing_url}) descrivono la conservazione in base alle finalità del trattamento e alla legge applicabile, senza un periodo massimo di conservazione fisso. La [conservazione zero dei dati]({legal_url}) è offerta separatamente ai clienti enterprise; OpenMates non garantisce la conservazione zero dei dati sul percorso TypeSafe standard. Un impegno a non addestrare non implica la cancellazione immediata."
             }
           },
           "cerebras": {
             "heading": {
-              "text": "Cerebras (USA, tramite OpenRouter)"
+              "text": "Cerebras (US)"
             },
             "description": {
-              "text": "Cerebras ospita alcuni dei modelli ad alta velocità instradati tramite OpenRouter. Utilizzato solo quando selezioni un modello ospitato da Cerebras."
+              "text": "Cerebras ospita alcuni modelli veloci (come Qwen e Gemma) e riceve i tuoi messaggi di chat con i dati personali riconosciuti già sostituiti da segnaposto sul tuo dispositivo quando ne selezioni uno. Riceve inoltre il testo, la lingua e il titolo dell'articolo pubblico di Wikipedia selezionato per generare domande di apprendimento, senza identificatori utente di OpenMates."
             }
           },
           "google_gemini": {
@@ -12448,39 +12984,98 @@
               "text": "Together AI (USA)"
             },
             "description": {
-              "text": "Together AI ospita modelli di terze parti come Kimi K2.6 su un endpoint compatibile con OpenAI. Utilizzato solo quando selezioni un modello ospitato da Together. Together riceve i tuoi messaggi di chat con i segnaposto PII già sostituiti lato client."
+              "text": "Together AI ospita modelli di terze parti come Kimi K2.6, K2.7 e K3 su un endpoint compatibile con OpenAI ed è un host di fallback per DeepSeek. Together riceve i tuoi messaggi di chat con i dati personali riconosciuti già sostituiti da segnaposto sul tuo dispositivo quando viene usato uno di questi modelli."
+            }
+          },
+          "groq": {
+            "heading": {
+              "text": "Groq (USA)"
+            },
+            "description": {
+              "text": "Groq può generare domande di apprendimento e argomenti correlati per il pannello di Wikipedia quando il generatore principale (Cerebras) non è disponibile. Riceve il testo, la lingua e il titolo dell'articolo pubblico selezionato, senza identificatori utente di OpenMates."
             }
           },
           "alibaba": {
             "heading": {
-              "text": "Alibaba Cloud (modelli Qwen)"
+              "text": "Modelli Qwen (Alibaba)"
             },
             "description": {
-              "text": "Alibaba Cloud ospita i modelli della famiglia Qwen. Alibaba riceve i tuoi messaggi di chat con i segnaposto PII già sostituiti lato client solo quando selezioni un modello ospitato da Alibaba."
+              "text": "Alibaba sviluppa i modelli Qwen. OpenMates non invia dati ad Alibaba: questi modelli sono eseguiti da Cerebras, come indicato in questa informativa, e solo quell'host riceve i tuoi messaggi di chat."
             }
           },
           "deepseek": {
             "heading": {
-              "text": "DeepSeek (modelli di ragionamento)"
+              "text": "Modelli DeepSeek"
             },
             "description": {
-              "text": "DeepSeek fornisce i modelli di ragionamento della famiglia DeepSeek. DeepSeek riceve i tuoi messaggi di chat con i segnaposto PII già sostituiti lato client solo quando selezioni un modello DeepSeek."
+              "text": "DeepSeek sviluppa i modelli DeepSeek. OpenMates non invia dati a DeepSeek: questi modelli sono eseguiti da Mistral, Together AI o OpenRouter, come indicato in questa informativa, e solo quell'host riceve i tuoi messaggi di chat."
             }
           },
           "moonshot": {
             "heading": {
-              "text": "Moonshot AI / Kimi (modelli linguistici)"
+              "text": "Modelli Kimi (Moonshot AI)"
             },
             "description": {
-              "text": "Moonshot AI fornisce i modelli della famiglia Kimi. Moonshot riceve i tuoi messaggi di chat con i segnaposto PII già sostituiti lato client solo quando selezioni un modello Kimi ospitato da Moonshot."
+              "text": "Moonshot AI sviluppa i modelli Kimi. OpenMates non invia dati a Moonshot AI: questi modelli sono eseguiti da Together AI (con OpenRouter come ripiego), come indicato in questa informativa, e solo quell'host riceve i tuoi messaggi di chat."
             }
           },
           "zai": {
             "heading": {
-              "text": "Z.ai (modelli GLM)"
+              "text": "Modelli GLM (Z.ai)"
             },
             "description": {
-              "text": "Z.ai fornisce i modelli della famiglia GLM. Z.ai riceve i tuoi messaggi di chat con i segnaposto PII già sostituiti lato client solo quando selezioni un modello Z.ai."
+              "text": "Z.ai sviluppa i modelli GLM. OpenMates non invia dati a Z.ai: questi modelli sono eseguiti da Mistral, Hetzner, AWS Bedrock o OpenRouter, come indicato in questa informativa, e solo quell'host riceve i tuoi messaggi di chat."
+            }
+          },
+          "description_v2": {
+            "text": "OpenMates instrada le richieste a questi fornitori in base al modello o alla funzionalità basata su un fornitore che usi. I messaggi di chat digitati idonei usano la sostituzione con segnaposto lato client. Registrazioni, trascrizioni grezze, file caricati, immagini di riferimento, contenuti di account collegati e input strutturati delle funzionalità non sono coperti, salvo che una funzionalità lo indichi esplicitamente. I modelli selezionabili mostrano il loro fornitore nelle impostazioni dell'IA."
+          },
+          "mistral_v2": {
+            "heading": {
+              "text": "Mistral AI"
+            },
+            "description": {
+              "text": "Mistral riceve il segmento pronunciabile corrente del messaggio dell'assistente e le impostazioni vocali selezionate quando scegli Leggi ad alta voce o attivi le risposte vocali al di fuori delle chiamate vocali. Elabora i messaggi di chat idonei quando il routing normale seleziona un modello Mistral ed elabora l'audio vocale in tempo reale o caricato per la trascrizione, compreso l'audio del microfono durante le chiamate vocali. L'audio vocale può contenere informazioni personali o sensibili e non riceve la sostituzione con segnaposto applicata ai messaggi digitati. Le trascrizioni delle chiamate completate entrano nel normale flusso di chat cifrato con le protezioni della privacy del testo applicabili; le risposte della chiamata usano il normale routing IA e le competenze. Mistral dichiara che i normali input e output dell'API possono essere conservati per 30 giorni continuativi per il monitoraggio degli abusi, salvo attivazione della conservazione zero dei dati; OpenMates non promette la conservazione zero dei dati per questo percorso. Mistral ospita anche alcuni modelli aperti di altre aziende (come DeepSeek e GLM) e, quando ne viene usato uno, riceve i tuoi messaggi di chat con i dati personali riconosciuti già sostituiti da segnaposto sul tuo dispositivo."
+            }
+          },
+          "openai_v2": {
+            "heading": {
+              "text": "OpenAI"
+            },
+            "description": {
+              "text": "OpenAI elabora i messaggi di chat idonei quando selezioni un modello della famiglia GPT. Riceve inoltre prompt di immagine, impostazioni di generazione ed eventuali immagini di riferimento quando selezioni GPT Image per la generazione o la modifica. Le immagini di riferimento non sono coperte dalla sostituzione con segnaposto dei messaggi digitati. OpenAI ha sede negli Stati Uniti. Quando le risposte dirette in chiamata sono attivate per un account, OpenAI GPT-6 Luna, il modello di chiamata predefinito, riceve i dati della chiamata descritti nelle chiamate vocali. OpenAI dichiara che gli input e gli output dell'API non vengono usati per impostazione predefinita per addestrare i suoi modelli e che i registri di monitoraggio degli abusi possono conservarli fino a 30 giorni. OpenMates chiede a OpenAI di non memorizzare la risposta (store impostato su false)."
+            }
+          },
+          "google_gemini_v2": {
+            "heading": {
+              "text": "Google Gemini"
+            },
+            "description": {
+              "text": "L'API Gemini di Google elabora i messaggi di chat idonei quando l'instradamento normale seleziona un modello Gemini, compresi i normali turni di testo inviati dalle chiamate vocali. Sul percorso di correzione Gemini per le registrazioni audio, Gemini corregge le trascrizioni vocali grezze di Mistral e crea titoli, e può elaborare prompt, immagini di riferimento, screenshot o codice generato per la generazione o la modifica di immagini, la generazione video con Gemini Omni e la conversione di screenshot in HTML. Le trascrizioni grezze delle registrazioni non ricevono la sostituzione con segnaposto dei messaggi digitati. I termini a pagamento dell'API Gemini di Google indicano che prompt e output non vengono usati per migliorare i suoi prodotti, mentre la sua attuale documentazione sul monitoraggio degli abusi indica che prompt, contesto e output registrati possono essere conservati per 55 giorni. Per la sicurezza della generazione di immagini, l'API Decisions di Google può ricevere l'immagine preparata e il relativo prompt quando la decisione principale non è disponibile. Per l'estrazione del contenuto di PDF o di glossari, Gemini può ricevere il testo delle pagine selezionate."
+            }
+          },
+          "hetzner": {
+            "heading": {
+              "text": "Hetzner Inference (UE)"
+            },
+            "description": {
+              "text": "Solo quando selezioni un modello Hetzner UE, Hetzner Online GmbH (Germania) riceve il contesto della chat, le definizioni degli strumenti e i risultati degli strumenti necessari per generare la risposta. Hetzner dichiara che i modelli vengono eseguiti sulla propria infrastruttura, che il trattamento avviene esclusivamente nell'UE e che il contenuto di richieste e risposte non viene né archiviato né usato per l'addestramento. Conserva metadati tecnici come indirizzo IP, modello e numero di token. Altre fasi del trattamento, come l'instradamento delle richieste e i controlli di sicurezza, continuano a usare i fornitori elencati in questa politica."
+            }
+          },
+          "inception": {
+            "heading": {
+              "text": "Inception Mercury (USA)"
+            },
+            "description": {
+              "text": "Inception riceve testo e contesto per le richieste ai modelli Mercury selezionati e, quando il suo percorso di correzione e generazione dei titoli è abilitato, le trascrizioni vocali grezze insieme a un'indicazione della lingua. L'audio non viene inviato a Inception. Le trascrizioni grezze non ricevono la sostituzione con segnaposto dei messaggi digitati e possono contenere dati sensibili. I suoi termini consentono l'addestramento sui dati inviati, a meno che l'account della piattaforma API non vi rinunci; il titolare dell'account ha confermato il 2026-10-20 che questa opzione è DISATTIVATA (OFF) per l'account API di OpenMates. L'addestramento potrebbe applicarsi se venisse riattivata. La conservazione non ha un massimo pubblico fisso; la conservazione zero non è garantita."
+            }
+          },
+          "baseten": {
+            "heading": {
+              "text": "Baseten"
+            },
+            "description": {
+              "text": "Baseten riceve l'input del modello, il contesto della chat autorizzato, le definizioni e i risultati degli strumenti e le immagini supportate quando una richiesta usa il suo servizio di inferenza. Le sotto-chat correlate condividono un identificatore opaco di affinità della cache. I suoi termini vietano l'addestramento sui contenuti dei clienti. Le Model API sincrone documentano la conservazione zero di input e output con caching transitorio dei prefissi. Le regioni degli endpoint condivisi possono cambiare; questa non è una garanzia di elaborazione in una regione fissa."
             }
           }
         },
@@ -12642,6 +13237,22 @@
             "description": {
               "text": "Per recuperare metadati pubblici di video e canali, OpenMates invia i relativi identificativi alla API ufficiale YouTube Data API. YouTube riceve questi identificativi e le informazioni di rete del nostro server, senza un identificativo utente OpenMates."
             }
+          },
+          "media_ccc": {
+            "heading": {
+              "text": "media.ccc.de (sottotitoli video)"
+            },
+            "description": {
+              "text": "Quando richiedi una trascrizione da media.ccc.de, OpenMates recupera i sottotitoli pubblicati da media.ccc.de e dai suoi mirror CDN dei sottotitoli. Questi servizi ricevono lo slug pubblico dell'intervento, l'URL del file di sottotitoli selezionato e le informazioni di rete del nostro server, senza il tuo identificatore OpenMates, il testo della chat, i cookie o l'indirizzo IP del client."
+            }
+          },
+          "nominatim": {
+            "heading": {
+              "text": "OpenStreetMap (ricerca di luoghi e tessere della mappa)"
+            },
+            "description": {
+              "text": "Quando cerchi un luogo o usi una posizione sulla mappa, il nostro server invia il nome del luogo o le coordinate al servizio di geocodifica Nominatim della OpenStreetMap Foundation, senza un identificatore utente di OpenMates. Quando visualizzi una mappa, il tuo browser carica le tessere della mappa direttamente dai server di OpenStreetMap, che vedono il tuo indirizzo IP e l'area della mappa che stai visualizzando."
+            }
           }
         },
         "travel": {
@@ -12743,6 +13354,118 @@
             }
           }
         },
+        "model_generation_v2": {
+          "heading": {
+            "text": "Ricerca e generazione di modelli 3D"
+          },
+          "description": {
+            "text": "Questi fornitori vengono usati solo quando cerchi nel catalogo pubblico di modelli 3D o richiami una funzionalità di generazione di modelli 3D."
+          }
+        },
+        "connected_services": {
+          "heading": {
+            "text": "Servizi collegati"
+          },
+          "description": {
+            "text": "Questi fornitori vengono usati solo dopo che hai collegato un account esterno e autorizzato l'accesso. OpenMates richiede gli ambiti necessari per l'azione e archivia cifrato il materiale di credenziali duraturo."
+          },
+          "google_calendar": {
+            "heading": {
+              "text": "Google Calendar"
+            },
+            "description": {
+              "text": "Dopo aver collegato Google Calendar, OpenMates scambia il codice di autorizzazione OAuth e archivia cifrati i token di aggiornamento o di accesso. Le azioni autorizzate possono accedere a ID dei calendari, nomi, fusi orari, ID degli eventi, titoli, descrizioni, luoghi, date e indirizzi e-mail dei partecipanti. OpenMates legge, crea, aggiorna o elimina solo entro gli ambiti e l'azione che autorizzi."
+            }
+          },
+          "figma": {
+            "heading": {
+              "text": "Figma"
+            },
+            "description": {
+              "text": "Dopo aver collegato Figma, OpenMates scambia il codice di autorizzazione OAuth e archivia il token di aggiornamento cifrato sui tuoi dispositivi. L'ID del tuo account Figma, il nome utente e l'indirizzo e-mail vengono usati come etichetta dell'account. Le azioni autorizzate leggono solo il contenuto dei file Figma che richiedi, entro gli ambiti di lettura che autorizzi. OpenMates non modifica mai i tuoi file Figma."
+            }
+          },
+          "gmail": {
+            "heading": {
+              "text": "Gmail (Google)"
+            },
+            "description": {
+              "text": "Dopo aver collegato Gmail, OpenMates usa l'accesso in sola lettura per cercare e leggere i thread di posta che chiedi e l'accesso di composizione per creare bozze. Google riceve i tuoi termini di ricerca, gli identificatori dei thread che chiedi e il testo delle bozze che crei. OpenMates non ha alcuna funzione per inviare posta. Il contenuto della posta restituito da una funzionalità diventa parte della tua chat e va al fornitore di IA che gestisce quella chat, senza sostituzione con segnaposto."
+            }
+          },
+          "revolut_business": {
+            "heading": {
+              "text": "Revolut Business (lettura del conto)"
+            },
+            "description": {
+              "text": "Dopo aver collegato un conto Revolut Business, OpenMates legge i saldi e le transazioni del tuo conto tramite l'API di Revolut con accesso in sola lettura e un token di accesso di breve durata che hai autorizzato. Revolut riceve queste richieste di lettura. I dati del conto che restituisce diventano parte della tua chat e vanno al fornitore di IA che gestisce quella chat, senza sostituzione con segnaposto."
+            }
+          }
+        },
+        "business_data": {
+          "heading": {
+            "text": "Dati aziendali pubblici"
+          },
+          "description": {
+            "text": "Questi fornitori vengono usati quando richiedi informazioni finanziarie su un'azienda, ricerche sulla titolarità di un'azienda o ricerche di marchi."
+          },
+          "sec_edgar": {
+            "heading": {
+              "text": "SEC EDGAR"
+            },
+            "description": {
+              "text": "La SEC riceve il nome dell'azienda, il ticker o il CIK indicati esplicitamente e i campi di documento o periodo necessari per la ricerca su una società quotata. Le richieste vengono inviate lato server, senza un identificatore utente di OpenMates."
+            }
+          },
+          "openregister": {
+            "heading": {
+              "text": "OpenRegister"
+            },
+            "description": {
+              "text": "OpenRegister riceve il nome dell'azienda, il numero di registro o il nome della persona che chiedi di cercare nel registro delle imprese tedesco. Le richieste vengono inviate lato server, senza un identificatore utente di OpenMates; le date di nascita e gli indirizzi privati presenti nella risposta vengono scartati."
+            }
+          },
+          "companies_house": {
+            "heading": {
+              "text": "Companies House"
+            },
+            "description": {
+              "text": "Companies House riceve il nome dell'azienda, il numero dell'azienda o il nome del dirigente che chiedi di cercare nel registro delle imprese del Regno Unito. Le richieste vengono inviate lato server, senza un identificatore utente di OpenMates; le date di nascita e gli indirizzi presenti nella risposta vengono scartati."
+            }
+          },
+          "recherche_entreprises": {
+            "heading": {
+              "text": "Annuaire des Entreprises"
+            },
+            "description": {
+              "text": "L'elenco delle imprese dello Stato francese (Annuaire des Entreprises) riceve il nome dell'azienda, il SIREN o il nome della persona che chiedi di cercare. Le richieste vengono inviate lato server, senza un identificatore utente di OpenMates; gli anni di nascita e la nazionalità presenti nella risposta vengono scartati."
+            }
+          }
+        },
+        "weather": {
+          "heading": {
+            "text": "Servizi meteo"
+          },
+          "description": {
+            "text": "Un luogo indicato per nome viene prima geocodificato da Open-Meteo. Le previsioni per la Germania usano poi i dati di Bright Sky derivati dal DWD; le previsioni altrove usano Open-Meteo. Questi servizi ricevono la posizione e i parametri di previsione senza un identificatore utente di OpenMates."
+          },
+          "open_meteo": {
+            "heading": {
+              "text": "Open-Meteo"
+            },
+            "description": {
+              "text": "Open-Meteo riceve il nome di un luogo e la lingua per la geocodifica, nonché coordinate, intervallo di date, fuso orario e campi meteo richiesti per le previsioni globali al di fuori del percorso specifico per la Germania. Le richieste escludono gli identificatori utente di OpenMates. Open-Meteo dichiara che i log della sua API possono contenere coordinate e vengono eliminati dopo 90 giorni."
+            }
+          },
+          "bright_sky": {
+            "heading": {
+              "text": "Bright Sky"
+            },
+            "description": {
+              "text": "Bright Sky riceve coordinate, intervallo di date, fuso orario, raggio del radar e campi meteo richiesti per le previsioni per la Germania e il radar delle precipitazioni, usando dati pubblici derivati dal DWD. Le richieste escludono gli identificatori utente di OpenMates. Bright Sky non pubblica un'informativa sulla privacy autonoma, quindi il link rimanda alla documentazione ufficiale del suo servizio."
+            }
+          }
+        },
         "jobs": {
           "heading": {
             "text": "Servizi di ricerca di lavoro"
@@ -12756,6 +13479,51 @@
             },
             "description": {
               "text": "JobTech riceve parole chiave, località indicata, preferenza per il lavoro da remoto, periodo di pubblicazione e numero di risultati per cercare annunci svedesi."
+            }
+          }
+        },
+        "local_privacy": {
+          "desert_ant_labs": {
+            "heading": {
+              "text": "Protezione locale del testo: Redact di Desert Ant Labs (Paesi Bassi)"
+            },
+            "description": {
+              "text": "Il rilevamento avanzato del testo usa Redact di Desert Ant Labs ed è abilitato per impostazione predefinita. L'inferenza sul testo viene eseguita in locale nel tuo browser. OpenMates ospita il modello approvato e le risorse di runtime; gli utenti web non devono scaricarli da Hugging Face. Disattivare il rilevamento avanzato nelle impostazioni sulla privacy interrompe l'uso di Redact e le sue richieste di licenza, mantenendo disponibile il rilevatore di testo di base completo.\n\nRedact richiede richieste di licenza e di attivazione dell'SDK inviate direttamente dal tuo browser a Desert Ant Labs. Queste richieste includono un UUID di installazione del browser usato per il conteggio di licenze/dispositivi, le versioni del modello e dell'SDK, la piattaforma, il nome host dell'applicazione e un token di licenza firmato. OpenMates controlla la persistenza locale dell'identificatore di installazione e lo usa solo come metadato di licenza. Il fornitore vede anche il tuo indirizzo IP, le intestazioni della richiesta del browser (incluso Origin) e i tempi della richiesta. Il testo analizzato, i risultati del rilevamento, le mappature dei segnaposto e l'ID del tuo account OpenMates non sono inclusi in queste richieste.\n\nDesert Ant Labs agisce come titolare del trattamento indipendente per questa telemetria di licenza ai sensi della propria licenza. Questa funzionalità non è anonima né completamente offline, e OpenMates non promette un particolare periodo di conservazione da parte del fornitore. Il rilevamento locale può non individuare dati personali. La protezione dei messaggi digitati non copre audio vocale, trascrizioni grezze, file caricati, immagini di riferimento, contenuti del calendario o input specifici del fornitore, salvo che una funzionalità lo indichi esplicitamente.\n\nNell'app Apple, Voz di Desert Ant Labs (basato su NVIDIA Parakeet, CC BY 4.0) trasforma la voce in testo sul tuo dispositivo ed è attivo per impostazione predefinita lì; audio e trascrizioni non vanno mai a Desert Ant Labs. I suoi file del modello (circa 340 MB) vengono scaricati una sola volta da Hugging Face, che vede il tuo indirizzo IP e i file richiesti; il download attende il Wi-Fi a meno che tu non consenta i dati mobili. Circa una volta al mese Voz invia a Desert Ant Labs un controllo della licenza con un ID di installazione del dispositivo sottoposto a hash, il nome e la versione del modello, la versione dell'SDK, la piattaforma e l'identificatore del bundle dell'app; non blocca mai la trascrizione offline. Attivare la trascrizione cloud nelle impostazioni sulla privacy interrompe l'uso di Voz."
+            }
+          },
+          "license_link": {
+            "text": "Licenza di Desert Ant Labs (inclusa la telemetria di licenza)"
+          }
+        },
+        "notifications": {
+          "heading": {
+            "text": "Notifiche push (solo se le attivi)"
+          },
+          "description": {
+            "text": "Questi servizi vengono usati solo quando attivi le notifiche push. Se non le attivi mai, nessuno dei tuoi dati viene condiviso con loro."
+          },
+          "push": {
+            "heading": {
+              "text": "Servizi push del tuo browser o dispositivo"
+            },
+            "description": {
+              "text": "Se attivi le notifiche push, OpenMates invia ogni notifica, con il contenuto cifrato per il tuo dispositivo, tramite il servizio push del tuo browser o del produttore del dispositivo (ad esempio Google, Mozilla, Microsoft o l'Apple Push Notification service). Quel servizio vede l'indirizzo push del tuo dispositivo, il tuo indirizzo IP, la dimensione e l'ora di ogni notifica, ma non il suo testo."
+            }
+          }
+        },
+        "wellbeing": {
+          "heading": {
+            "text": "Supporto al benessere (solo in una situazione di crisi)"
+          },
+          "description": {
+            "text": "Questo fornitore viene usato solo quando il nostro controllo di sicurezza rileva che un messaggio potrebbe indicare una crisi. Se ciò non accade mai, nessuno dei tuoi dati viene condiviso con lui."
+          },
+          "throughline": {
+            "heading": {
+              "text": "Throughline (ricerca di linee di assistenza)"
+            },
+            "description": {
+              "text": "In tal caso OpenMates può chiedere a Throughline le linee di assistenza locali. Throughline riceve il tuo paese (ricavato dalla lingua dell'interfaccia), la lingua e l'argomento «crisi», senza il tuo messaggio e senza un identificatore utente di OpenMates."
             }
           }
         }
@@ -12918,6 +13686,12 @@
         }
       },
       "groq": {
+        "heading": {
+          "text": "3.12 Groq"
+        },
+        "description": {
+          "text": "Groq può generare domande di apprendimento e argomenti correlati per il pannello di Wikipedia quando il generatore principale non è disponibile. Riceve il testo dell'articolo pubblico selezionato, la lingua e il titolo, senza identificatori utente di OpenMates."
+        },
         "privacy_policy_link": {
           "text": "Informativa sulla Privacy di Groq"
         }
@@ -12979,6 +13753,12 @@
         },
         "stability_logs": {
           "text": "Log di stabilità: Per diagnosticare errori tecnici, vengono raccolti log della console del browser anonimizzati (messaggi di errore, stato dei componenti, eventi di connessione) dagli utenti autenticati e conservati per un massimo di 48 ore. Se si verifica un errore, il contesto circostante viene conservato per un massimo di 14 giorni. Non è incluso alcun contenuto di messaggi, titoli di chat, nomi, indirizzi email o altre informazioni personalmente identificabili. Per la correlazione dei log viene utilizzato un identificatore di sessione casuale (generato per scheda del browser, non collegato al tuo account). Puoi disattivarlo in qualsiasi momento in Impostazioni > Privacy > Log di stabilità."
+        },
+        "content_v2": {
+          "text": "Contenuti: messaggi di chat, prompt, allegati, promemoria, registrazioni vocali e trascrizioni, contenuti del calendario e immagini o video caricati necessari per fornire il servizio. I campi di chat strutturati sono in genere cifrati nel browser prima della sincronizzazione. I caricamenti e le registrazioni viaggiano verso il nostro backend su TLS e vengono cifrati prima dell'archiviazione duratura degli oggetti; non sono necessariamente cifrati lato client prima della trasmissione. Le chat anonime a uso gratuito restano sul dispositivo dell'utente fino alla registrazione e vengono caricate solo se promosse alla sincronizzazione dell'account."
+        },
+        "connected_accounts": {
+          "text": "Account collegati: se colleghi un account esterno, trattiamo il fornitore, gli ambiti concessi, il materiale di credenziali cifrato e i dati necessari per ogni azione autorizzata. Per Google Calendar ciò può includere nomi dei calendari, fusi orari, titoli, descrizioni, luoghi e date degli eventi, indirizzi e-mail dei partecipanti e ID degli eventi del fornitore."
         }
       },
       "data_retention": {
@@ -13008,6 +13788,12 @@
         },
         "user_data_backups": {
           "text": "**Backup dei dati utente:** 60 giorni tramite ciclo di vita S3; i backup contengono solo testo cifrato con la tua chiave"
+        },
+        "content_v2": {
+          "text": "Contenuti personali: conservati finché non li elimini o chiudi il tuo account, salvo che i file caricati o generati a pagamento interessati possono essere eliminati dopo ripetuti avvisi di archiviazione non pagata. Una risposta dell'assistente in sospeso, sigillata con una chiave pubblica del client per il ripristino offline, resta disponibile finché un client autorizzato non verifica e conferma il suo normale salvataggio cifrato lato client, oppure finché la chat o l'account correlati non vengono eliminati. La scadenza di un lease di nuovo tentativo o della cache di lavoro dell'IA da sola non rimuove quella copia sigillata in sospeso. Il contenuto conservato da un altro proprietario autorizzato o da un team resta disponibile a quel proprietario."
+        },
+        "deletion_markers_v1": {
+          "text": "Marcatori di eliminazione: per evitare che una sincronizzazione ritardata ripristini dati eliminati, OpenMates conserva marcatori privi di contenuto che contengono identificatori, riferimenti al proprietario o al team e gli orari di eliminazione. Questi marcatori non contengono contenuti eliminati e attualmente non scadono automaticamente, quindi possono restare dopo l'eliminazione del contenuto di una chat o di un account. Le eliminazioni che il nostro server non ha ancora confermato quando esci restano su questo dispositivo, solo per il tuo account: soltanto gli identificatori casuali delle chat, dei messaggi e degli embed eliminati, archiviati sotto un hash del tuo account, senza titolo, testo né chiave. Vengono conservate al massimo 30 giorni, in modo che l'eliminazione possa ancora essere inviata quando accedi di nuovo su questo dispositivo; prima non viene inviato nulla. Eliminando il tuo account o cancellando i dati di questo sito, vengono rimosse."
         },
         "payments_and_invoices_v2": {
           "text": "Payments, invoices and financial audit records: The current storage configuration retains these for up to 10 years. German retention duties depend on the record type: generally eight years for invoices and accounting vouchers, and ten years for accounting books and annual accounts, with the statutory period starting at the end of the relevant calendar year. Legal holds or ongoing tax proceedings can extend required retention."
@@ -13294,6 +14080,40 @@
             "text": "Se hai requisiti di privacy molto elevati, considera di ospitare OpenMates autonomamente e usare modelli IA locali o offline invece di fornitori IA terzi. Questo ti dà più controllo su infrastruttura, scelta dei modelli, log, backup ed esposizione ai fornitori. Richiede esperienza tecnica, manutenzione continua, amministrazione sicura del server e hardware sufficiente per inferenza IA locale utile. Il self-hosting non rende automaticamente tutto privato: devi comunque proteggere server, backup, segreti, accesso di rete, log e qualsiasi fornitore esterno che abiliti."
           }
         },
+        "third_party_providers_v2": {
+          "question": {
+            "text": "I fornitori terzi ricevono i miei contenuti?"
+          },
+          "answer": {
+            "text": "Sì: quando scegli un modello o usi una funzionalità basata su un fornitore, i contenuti necessari per quella richiesta possono essere inviati al fornitore. I messaggi di chat digitati idonei usano la sostituzione con segnaposto lato client per i dati personali e i segreti riconosciuti. Tutto ciò che non viene rilevato può essere inviato così come è stato digitato, e la protezione non copre registrazioni vocali, trascrizioni grezze, file caricati, immagini di riferimento, contenuti del calendario o input strutturati delle funzionalità, salvo che una funzionalità lo indichi esplicitamente. Il rilevamento avanzato del testo usa Redact di Desert Ant Labs in locale, con metadati di licenza limitati inviati direttamente al fornitore, come descritto di seguito."
+          }
+        },
+        "voice_recordings": {
+          "question": {
+            "text": "Cosa succede quando registro l'audio?"
+          },
+          "answer": {
+            "text": "L'audio viaggia su TLS attraverso il backend di OpenMates ospitato da Hetzner e viene inviato a Mistral per la trascrizione. L'audio in tempo reale viene trasmesso in streaming; le registrazioni caricate vengono cifrate dal nostro servizio di caricamento prima dell'archiviazione duratura e decifrate solo nella memoria del server per la trascrizione. La trascrizione grezza viene poi inviata a Google Gemini, oppure a Inception Mercury quando quel percorso di correzione è abilitato, per correggere errori di trascrizione evidenti e creare un titolo. L'audio e le trascrizioni grezze non ricevono la sostituzione con segnaposto usata per i messaggi di chat digitati idonei. OpenMates archivia registrazioni e trascrizioni come contenuto cifrato dell'account, ma Mistral, Google o Inception possono conservare i dati delle richieste API secondo le proprie politiche. Nell'app Apple, la dettatura viene trascritta per impostazione predefinita sul tuo dispositivo con Voz di Desert Ant Labs; audio e trascrizione non vengono inviati per la trascrizione o la correzione e non vengono addebitati crediti. Il percorso server descritto sopra viene usato finché il modello vocale non è stato scaricato, per le lingue che non copre, o quando attivi la trascrizione cloud nelle impostazioni sulla privacy."
+          }
+        },
+        "voice_calls": {
+          "question": {
+            "text": "Cosa succede durante una chiamata vocale?"
+          },
+          "answer": {
+            "text": "Durante una chiamata vocale, l'audio del microfono viaggia su TLS attraverso OpenMates fino a Mistral Voxtral per la trascrizione in tempo reale. L'audio grezzo del microfono non riceve la sostituzione dei dati personali con segnaposto. Le trascrizioni completate dell'utente e il testo inviato entrano nella normale pipeline di chat cifrata di OpenMates, comprese le protezioni della privacy del testo applicabili, l'instradamento IA automatico, le funzionalità e le autorizzazioni. Quando la voce veloce è attiva, Inception Mercury o il suo ripiego Anthropic Claude Haiku può ricevere una trascrizione provvisoria e istruzioni per redigere una breve apertura. Una bozza basata su parole che cambiano viene scartata. Il fornitore vocale che pronuncia le risposte, AssemblyAI o ElevenLabs v4 Turbo (uno è selezionato, l'altro è il ripiego), riceve il testo pronunciabile delle risposte dell'assistente e le impostazioni vocali selezionate per generare le risposte parlate; su questo percorso non riceve l'audio del microfono. I messaggi dell'utente e i messaggi ricchi dell'assistente sono cifrati prima della sincronizzazione o della memorizzazione durevoli. L'audio generato della chiamata viene trasmesso in modo transitorio e non è salvato come risorsa audio di OpenMates; le chiamate vocali non salvano una registrazione del microfono. OpenMates non conserva in modo durevole in chiaro l'audio delle chiamate né le trascrizioni. Mistral, AssemblyAI, ElevenLabs, Inception e i fornitori di IA selezionati dall'instradamento normale possono conservare i dati delle richieste API secondo le proprie politiche. Nell'app Apple, la tua parte della chiamata viene trascritta per impostazione predefinita sul tuo dispositivo con Voz di Desert Ant Labs; l'audio del microfono non viene inviato a OpenMates né a Mistral, nella chiamata entra solo il testo risultante e non vengono addebitati crediti di trascrizione. Il percorso del server viene usato finché il modello vocale non è scaricato, per le lingue che non copre o quando attivi la trascrizione nel cloud nelle impostazioni della privacy. Mentre parli, le parole che hai detto finora (e la frase precedente, quando si valuta una correzione) vengono inviate come testo grezzo, senza sostituzione con segnaposto, a TypeSafe Jev per decidere se hai finito, se vuoi che l'assistente aspetti o se gli chiedi di ripetere; lo stesso testo può anche essere inviato in parallelo tramite OpenRouter, che lo inoltra a TypeSafe Jev. Quando le risposte dirette in chiamata sono attivate per un account, il modello di chiamata scelto (OpenAI GPT-6 Luna per impostazione predefinita, oppure Anthropic Claude Haiku) riceve le trascrizioni provvisorie e finali di ciò che viene detto, la cronologia della chat e le istruzioni, per rispondere da solo a domande semplici o per dire in una breve frase che una richiesta sta per essere avviata. Le risposte preparate a partire da parole che cambiano vengono scartate. Le parole che sembrano indirizzi, numeri di telefono o di conto non vengono inviate in anticipo in questo modo; altrimenti una trascrizione provvisoria sul web viene inviata prima che la sostituzione con segnaposto sul dispositivo sia stata eseguita."
+          }
+        },
+        "storage_protection_v2": {
+          "answer": {
+            "text": "Le chat salvate, la cronologia degli artefatti, le impostazioni e le memorie sono archiviate come testo cifrato. PostgreSQL ne conserva i record; questi record sono cifrati per i client autorizzati. I file caricati e le registrazioni sono conservati separatamente come oggetti cifrati in S3. Una cache di contesto IA separata e di breve durata è cifrata con chiavi Vault lato server e può essere letta dai server di OpenMates mentre elaborano la tua richiesta. Una risposta dell'assistente in sospeso, sigillata con una chiave pubblica del client per il ripristino offline, resta disponibile finché un client autorizzato non verifica e conferma il suo normale salvataggio cifrato lato client, oppure finché la chat o l'account correlati non vengono eliminati. Le risposte sigillate di grandi dimensioni possono essere archiviate nell'archiviazione di oggetti S3 regionale. La scadenza di un lease di nuovo tentativo o della cache di lavoro dell'IA da sola non rimuove la copia sigillata in sospeso. Senza un client autorizzato, il server non può ricostruire il contesto IA leggibile mancante dalla cronologia cifrata lato client."
+          }
+        },
+        "deletion_v2": {
+          "answer": {
+            "text": "Quando elimini una chat o il tuo account, OpenMates rimuove i record sotto l'autorità di quell'eliminazione e pianifica la rimozione degli oggetti S3 non condivisi nelle regioni configurate. Copie regionali cifrate possono restare mentre si completa l'eliminazione fisica verificata. La distruzione della chiave dell'account rende inoltre illeggibile il contenuto rimanente cifrato con quella chiave. Il contenuto conservato da un altro proprietario autorizzato o da un team non viene cancellato dall'eliminazione dell'account di un membro. Fatture, registri dei pagamenti, log di audit e dati detenuti dai fornitori possono restare per i periodi descritti di seguito. Possono inoltre restare marcatori di eliminazione privi di contenuto, come descritto nella sezione sulla conservazione."
+          }
+        },
         "deletion_v3": {
           "answer": {
             "text": "Deletion of a chat or account removes its current records under that deletion’s authority and schedules removal of unshared regional S3 objects. Encrypted regional copies can remain while verified physical deletion completes. Earlier database revision and activity records can still retain account-profile details or encrypted chat and artifact snapshots after the current records are deleted. Those historical records are separate from content-free deletion markers and currently have no automatic expiry. Account-key destruction makes only content protected solely by that key unreadable. Content retained by another authorized owner or Team, financial records, and provider-held data can also remain as described below."
@@ -13474,6 +14294,22 @@
           "description": {
             "text": "OpenMates è open source. Ogni promessa sopra riportata è supportata da codice che puoi leggere, test che puoi eseguire e documenti di architettura che puoi verificare nel nostro repository pubblico. Il nostro registro delle promesse sulla privacy collega ogni affermazione ai file esatti che la applicano."
           }
+        },
+        "client_side_chat_encryption_v2": {
+          "heading": {
+            "text": "I dati di chat strutturati sono cifrati prima della sincronizzazione"
+          },
+          "description": {
+            "text": "I dati di chat strutturati, le impostazioni e le memorie sono cifrati nel tuo browser con AES-256-GCM prima della sincronizzazione, e il server archivia testo cifrato su disco, nelle cache e nei backup. I file caricati e le registrazioni, invece, viaggiano verso il nostro backend su TLS e sono cifrati dal servizio di caricamento prima dell'archiviazione duratura. Questa non è crittografia end-to-end; le attività lato server decifrano in modo transitorio in memoria i contenuti pertinenti quando necessario per fornire una funzionalità richiesta."
+          }
+        },
+        "pii_placeholder_substitution_v2": {
+          "heading": {
+            "text": "I dati personali riconosciuti vengono sostituiti nelle chat digitate idonee"
+          },
+          "description": {
+            "text": "Prima che un messaggio di chat digitato idoneo venga inviato a un fornitore di IA, il tuo browser rileva le categorie supportate di dati personali e segreti e sostituisce i valori riconosciuti con segnaposto. La mappa di sostituzione è cifrata con la chiave della tua chat. Il rilevamento può non individuare dei dati, e questa protezione non copre audio vocale, trascrizioni grezze, file caricati, immagini di riferimento, contenuti di account collegati o input strutturati delle funzionalità, salvo che una funzionalità lo indichi esplicitamente."
+          }
         }
       },
       "limitations_of_erasure": {
@@ -13532,6 +14368,14 @@
             "text": "I backup in testo cifrato delle tue esportazioni di dati risiedono in S3 per 60 giorni tramite una regola del ciclo di vita, in modo che tu possa recuperare un'esportazione in caso di smarrimento del dispositivo. Poiché abbiamo distrutto la tua chiave di crittografia quando hai cancellato l'account, non possiamo decifrare nemmeno questi backup — sono a tutti gli effetti testo cifrato inerte fino alla loro scadenza."
           }
         },
+        "third_party_ai_logs_v2": {
+          "heading": {
+            "text": "Log conservati da fornitori di IA terzi"
+          },
+          "description": {
+            "text": "I fornitori di IA conservano i log delle richieste secondo le proprie politiche, indipendentemente da OpenMates, e non possiamo eliminare dati dai loro sistemi. La conservazione dipende dal fornitore; ad esempio, Mistral dichiara 30 giorni a rotazione per l'input e l'output ordinari dell'API, salvo che sia attiva la conservazione zero dei dati, mentre l'attuale documentazione di Google sul monitoraggio degli abusi di Gemini indica 55 giorni per prompt, contesto e output registrati. La chat digitata idonea usa la sostituzione con segnaposto lato client, che riduce l'esposizione ma può non individuare dei dati e non copre audio vocale, trascrizioni grezze, file caricati o di riferimento, contenuti di account collegati o input strutturati delle funzionalità, salvo che una funzionalità lo indichi esplicitamente."
+          }
+        },
         "intro_v2": {
           "text": "When you delete your account, we destroy its account-controlled encryption keys and remove records under that deletion's authority. Shared content retained by another authorized owner or Team can remain. Some records held under separate legal authority or outside our immediate control may also remain:"
         },
@@ -13575,6 +14419,9 @@
         "status_limited_use": {
           "text": "Possono essere utilizzati derivati anonimizzati"
         }
+      },
+      "provider_link_label_v2": {
+        "text": "Informazioni sulla privacy o legali del fornitore"
       }
     },
     "terms": {
@@ -14217,10 +15064,10 @@
         "text": "OpenMates"
       },
       "description": {
-        "text": "Compagni di squadra AI per attività quotidiane e apprendimento. Pianifica viaggi, discuti notizie, costruisci progetti - e altro ancora. Con gli interessi degli utenti e la privacy al di sopra di tutto."
+        "text": "L'IA che ti mostra il suo lavoro. Per la vita quotidiana, lo studio e il lavoro. La privacy prima di tutto."
       },
       "keywords": {
-        "text": "AI,intelligenza artificiale,compagni di squadra,digitale,assistente virtuale,automazione,produttività,privacy,sicurezza"
+        "text": "AI,intelligenza artificiale,digitale,assistente virtuale,automazione,produttività,privacy,sicurezza"
       },
       "author": {
         "text": "Team OpenMates"
@@ -14279,7 +15126,7 @@
     },
     "for_all_of_us": {
       "title": {
-        "text": "OpenMates | Compagni di squadra digitali per tutti noi"
+        "text": "OpenMates | L'IA che ti mostra il suo lavoro"
       }
     },
     "for_developers": {
@@ -15878,6 +16725,9 @@
             "text": "Default prompt and processing times for IdeaBucket buckets."
           }
         }
+      },
+      "nothing_remembered_yet": {
+        "text": "Ancora niente di memorizzato"
       }
     },
     "app_store": {
@@ -18208,6 +19058,9 @@
       "untitled_chat": {
         "text": "Chat senza titolo"
       },
+      "stop_sharing_failed": {
+        "text": "Impossibile interrompere la condivisione. Il link potrebbe funzionare ancora. Riprova."
+      },
       "unshare": {
         "text": "Smetti di condividere"
       },
@@ -19130,9 +19983,6 @@
       },
       "companies_and_organisations": {
         "text": "Aziende e organizzazioni"
-      },
-      "api_keys_and_secrets": {
-        "text": "Chiavi API e altri segreti"
       },
       "never_flagged": {
         "text": "Mai segnalate"
@@ -21418,7 +22268,7 @@
       "text": "Prova gratis"
     },
     "version_title": {
-      "text": "v0.36"
+      "text": "v0.37"
     },
     "domain_not_allowed": {
       "text": "Dominio e-mail non consentito."
@@ -22194,6 +23044,55 @@
       "text": "Compagni"
     }
   },
+  "timeline_cards": {
+    "more_rows": {
+      "text": "+ {count} {count, plural, one {riga} other {righe}}"
+    },
+    "more_steps": {
+      "text": "+ {count} {count, plural, one {passaggio} other {passaggi}}"
+    }
+  },
+  "timeline_first_screen": {
+    "title": {
+      "text": "Chiedimi quello che vuoi"
+    },
+    "line": {
+      "text": "Tocca il pulsante e parla, oppure scrivi."
+    },
+    "line_visitor": {
+      "text": "Scrivi la tua domanda o toccane una qui sotto."
+    },
+    "question_moon": {
+      "text": "Quanto è grande la Luna?"
+    },
+    "question_cook": {
+      "text": "Cosa cucino stasera?"
+    },
+    "ask": {
+      "text": "Chiedi:"
+    },
+    "question_train": {
+      "text": "Treni per Amburgo domani?"
+    },
+    "question_present": {
+      "text": "Un regalo per mio papà?"
+    },
+    "question_umbrella": {
+      "text": "Mi serve l'ombrello?"
+    },
+    "terms": {
+      "text": "Facendo una domanda accetti i [termini]"
+    },
+    "privacy": {
+      "text": "e l'[informativa sulla privacy]."
+    },
+    "look_around": {
+      "text": "Prima dai un'occhiata"
+    },
+    "welcome": {
+      "text": "Ti diamo il benvenuto su OpenMates"
+    }
+  },
   "video": {
     "playback_progress": {
       "text": "Avanzamento riproduzione video"
@@ -22212,14 +23111,17 @@
     }
   },
   "voicecall": {
+    "provider": {
+      "text": "Trascrizione Mistral · voce AssemblyAI o ElevenLabs · instradamento IA normale"
+    },
     "privacy_description": {
-      "text": "Mistral trascrive l’audio del microfono; ElevenLabs v4 Turbo genera la voce dell’assistente dal testo della risposta e dalle impostazioni vocali. La conversazione usa il normale instradamento IA e le funzionalità di OpenMates. I fornitori possono conservare i dati delle richieste secondo le proprie politiche."
+      "text": "Mistral trascrive l’audio del microfono; AssemblyAI o ElevenLabs v4 Turbo genera la voce dell’assistente dal testo della risposta e dalle impostazioni vocali. Con la voce veloce attiva, Inception (o Anthropic come ripiego) può ricevere una trascrizione provvisoria delle tue parole per redigere una breve apertura. La conversazione usa il normale instradamento IA e le funzionalità di OpenMates. I fornitori possono conservare i dati delle richieste secondo le proprie politiche."
     },
     "privacy_terms": {
       "text": "Informativa sulla privacy di OpenMates"
     },
     "privacy_description_on_device": {
-      "text": "Questo dispositivo trascrive l'audio del microfono; a OpenMates arriva solo il testo (Mistral solo se attivi la trascrizione nel cloud). ElevenLabs v4 Turbo genera la voce dell'assistente dal testo della risposta e dalle impostazioni vocali. La conversazione usa il normale instradamento IA e le abilità di OpenMates. I fornitori possono conservare i dati delle richieste secondo le proprie politiche."
+      "text": "Questo dispositivo trascrive l'audio del microfono; a OpenMates arriva solo il testo (Mistral solo se attivi la trascrizione nel cloud). AssemblyAI o ElevenLabs v4 Turbo genera la voce dell'assistente dal testo della risposta e dalle impostazioni vocali. Con la voce veloce attiva, Inception (o Anthropic come ripiego) può ricevere una trascrizione provvisoria delle tue parole per redigere una breve apertura. La conversazione usa il normale instradamento IA e le abilità di OpenMates. I fornitori possono conservare i dati delle richieste secondo le proprie politiche."
     }
   },
   "waiting_list": {

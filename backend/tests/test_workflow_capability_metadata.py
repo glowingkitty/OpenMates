@@ -339,3 +339,17 @@ def test_filesystem_discovery_applies_provider_gate_without_disabling_local_work
 def test_permitted_and_local_workflow_capabilities_remain_available(identifier):
     capability = WorkflowCapabilityRegistry(_FilesystemWorkflowMetadataRegistry()).get_capability(identifier)
     assert capability.enabled is True
+
+
+# contract-test: supporting surface=rest_api assertions=workflows.actions.skill-contract
+def test_installed_provider_overlay_enables_a_skill_that_has_no_built_in_source() -> None:
+    skill = _skill("search_classes", capability_module._load_workflow_classifications()["fitness.search_classes"])
+    skill.workflow = None
+    skill.delegated_class_path = "backend.apps.fitness.skills.search_classes.SearchClasses"
+    app = SimpleNamespace(skills=[skill])
+    registry = WorkflowCapabilityRegistry(FakeSkillRegistry({"fitness": app}))
+    capability = registry.get_capability("fitness.search_classes")
+    assert capability.enabled is True
+    assert capability.metadata["workflow"]["effect"] == "read"
+    skill.delegated_class_path = None
+    assert registry.get_capability("fitness.search_classes").enabled is False

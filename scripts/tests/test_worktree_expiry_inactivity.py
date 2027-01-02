@@ -175,3 +175,30 @@ def test_waiter_protects_an_inactive_worktree_from_expiry(monkeypatch, tmp_path)
     assert report["would_delete"] == []
     assert report["protected_live"] == ["x"]
     assert not archived and not removed
+
+
+def _integration_setup(monkeypatch, tmp_path, *, landed: bool, in_use: bool):
+    sessions, now, archived, removed = _setup(monkeypatch, tmp_path, chat_age_hours=1, activity_age_hours=1)
+    path = tmp_path / "worktrees" / "integration-x-0123abcd"
+    path.mkdir(parents=True)
+    record = sessions._managed_worktree_records()[0]
+    record["path"] = str(path)
+    monkeypatch.setattr(sessions, "_is_integration_worktree_path", lambda p: Path(p).name.startswith("integration-"))
+    monkeypatch.setattr(sessions, "_integration_checkout_landed", lambda _p, _ref: landed)
+    monkeypatch.setattr(sessions, "_expiry_worktree_has_runtime_references", lambda _p: in_use)
+    return sessions, now
+
+
+# contract-test: tooling
+def test_landed_integration_checkout_expires_while_its_chat_is_active(monkeypatch, tmp_path):
+    sessions, now = _integration_setup(monkeypatch, tmp_path, landed=True, in_use=False)
+    report = sessions.expire_managed_worktrees(dry_run=True, max_age_hours=24, now_timestamp=now)
+    assert report["would_delete"] == ["x"] and report["protected_live"] == []
+
+
+# contract-test: tooling
+@pytest.mark.parametrize(("landed", "in_use"), [(False, False), (True, True)])
+def test_unlanded_or_in_use_integration_checkout_is_kept(monkeypatch, tmp_path, landed, in_use):
+    sessions, now = _integration_setup(monkeypatch, tmp_path, landed=landed, in_use=in_use)
+    report = sessions.expire_managed_worktrees(dry_run=True, max_age_hours=24, now_timestamp=now)
+    assert report["would_delete"] == [] and report["protected_live"] == ["x"]

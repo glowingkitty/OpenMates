@@ -16,18 +16,18 @@ summary:
   percent: 47.6
 worker_namespaces_installed_not_progress:
   installed: 18
-  total: 27
+  total: 28
   note: 'Worker namespaces installed (not progress): a namespace can be installed while most of its TS still runs.'
 e2e_specs_in_repo: [components/slides-live-pair.spec.ts, live-collab-conflicts.spec.ts, live-collab-two-users.spec.ts,
-  real-inference-live-assistant-code.spec.ts, real-inference-live-assistant-doc.spec.ts, real-inference-live-assistant-sheet.spec.ts,
-  web-rust-core-apps.spec.ts, web-rust-core-auth.spec.ts, web-rust-core-bench.spec.ts, web-rust-core-chat-recommendations-flow.spec.ts,
-  web-rust-core-chat.spec.ts, web-rust-core-chatstate-fork-conversation.spec.ts, web-rust-core-chatstate-hidden-chats-flow.spec.ts,
-  web-rust-core-chatstate-message-highlights.spec.ts, web-rust-core-chatstate.spec.ts, web-rust-core-composer.spec.ts,
-  web-rust-core-continue-carousel.spec.ts, web-rust-core-crypto.spec.ts, web-rust-core-drafts.spec.ts, web-rust-core-embeds.spec.ts,
-  web-rust-core-memory-level.spec.ts, web-rust-core-persist.spec.ts, web-rust-core-profile.spec.ts, web-rust-core-projects-flow.spec.ts,
-  web-rust-core-projects-remote-sources.spec.ts, web-rust-core-reload-memory.spec.ts, web-rust-core-search.spec.ts,
-  web-rust-core-send-bench.spec.ts, web-rust-core-send-prep.spec.ts, web-rust-core-sync.spec.ts, web-rust-core-transfer.spec.ts,
-  web-rust-core-workflow-side-panel.spec.ts, web-rust-core-ws.spec.ts]
+  local-agent-web-chat.spec.ts, real-inference-live-assistant-code.spec.ts, real-inference-live-assistant-doc.spec.ts,
+  real-inference-live-assistant-sheet.spec.ts, web-rust-core-apps.spec.ts, web-rust-core-auth.spec.ts, web-rust-core-bench.spec.ts,
+  web-rust-core-chat-recommendations-flow.spec.ts, web-rust-core-chat.spec.ts, web-rust-core-chatstate-fork-conversation.spec.ts,
+  web-rust-core-chatstate-hidden-chats-flow.spec.ts, web-rust-core-chatstate-message-highlights.spec.ts, web-rust-core-chatstate.spec.ts,
+  web-rust-core-composer.spec.ts, web-rust-core-continue-carousel.spec.ts, web-rust-core-crypto.spec.ts, web-rust-core-drafts.spec.ts,
+  web-rust-core-embeds.spec.ts, web-rust-core-memory-level.spec.ts, web-rust-core-persist.spec.ts, web-rust-core-profile.spec.ts,
+  web-rust-core-projects-flow.spec.ts, web-rust-core-projects-remote-sources.spec.ts, web-rust-core-reload-memory.spec.ts,
+  web-rust-core-search.spec.ts, web-rust-core-send-bench.spec.ts, web-rust-core-send-prep.spec.ts, web-rust-core-sync.spec.ts,
+  web-rust-core-transfer.spec.ts, web-rust-core-workflow-side-panel.spec.ts, web-rust-core-ws.spec.ts]
 lanes:
   file: web-lanes.yml
   plan: web-lanes.md
@@ -112,7 +112,7 @@ units:
   unit_tests: [embedTransientWorker.test.ts, childRevision.test.ts, embedContentEdit.test.ts, embedEditSession.test.ts,
     embedEditUnit.test.ts, embedKeyResolution.test.ts, embedNoticeReconcileSchedule.test.ts, embedUnits.test.ts,
     embedWriteBinding.test.ts, messageEmbedVersion.test.ts, messageParentIds.test.ts, readOps.test.ts, rustRecoveredChildRevision.test.ts,
-    rustStreamedEmbedWriteGuest.test.ts]
+    rustStreamedEmbedWriteGuest.test.ts, rustStreamedEmbedWriteLocalFirst.test.ts]
   e2e_specs: [web-rust-core-embeds.spec.ts]
   vectors: [packages/openmates-rust/src/toon_decode_ts_vectors.json]
   open_gaps: [Embed RSS +1..+77 MB vs TypeScript in the embeds bench (noisy); see performance-history.yml.]
@@ -472,4 +472,16 @@ units:
   open_gaps: [The Task job protocol supports Personal Task creation. Team creation requires Team-scoped persistence
       and wrappers.]
   spec_assertions: [task-inline.create.fence-not-tool, task-inline.edit.diff-versioned, task-inline.privacy.unchanged-encryption]
+  spec_gaps: []
+- namespace: localAgents
+  status: planned
+  pre_bind: false
+  installer: null
+  what_moved: Planned; no installer yet.
+  typescript_fallback: null
+  unit_tests: []
+  e2e_specs: [local-agent-web-chat.spec.ts]
+  vectors: []
+  open_gaps: [A run with the real Codex is open until a signed-in Codex or a test key for it exists.]
+  spec_assertions: [projects.local-agents.events, projects.local-agents.picture, projects.local-agents.regular-chat]
   spec_gaps: []

@@ -90,15 +90,34 @@ describe("sendersSync Team context", () => {
   // contract-test: supporting surface=gui.web assertions=sync.startup.bounded-phases
   it("saves a scoped offline draft change with a queue notice", async () => {
     addOfflineChange.mockResolvedValue(undefined);
-
-    await queueOfflineChangeImpl({} as never, { chat_id: "chat-1", team_id: "team-1",
-      type: "draft", value: "cipher", version_before_edit: 2 });
+    const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
+    try {
+      await queueOfflineChangeImpl({} as never, { chat_id: "chat-1", team_id: "team-1",
+        type: "draft", value: "cipher", version_before_edit: 2 });
+    } finally {
+      onLine.mockRestore();
+    }
 
     expect(addOfflineChange).toHaveBeenCalledWith(
       expect.objectContaining({ change_id: expect.any(String), chat_id: "chat-1",
         team_id: "team-1", type: "draft", version_before_edit: 2 }),
     );
     expect(info).toHaveBeenCalledWith("Change saved offline. Will sync when reconnected.", 3000);
+  });
+
+  // contract-test: supporting surface=gui.web assertions=chats.offline-outbox.ordered-replay
+  it("queues a change without the offline notice while the device is online", async () => {
+    addOfflineChange.mockResolvedValue(undefined);
+    const onLine = vi.spyOn(navigator, "onLine", "get").mockReturnValue(true);
+    try {
+      await queueOfflineChangeImpl({} as never, { chat_id: "chat-1", team_id: "team-1",
+        type: "draft", value: "cipher", version_before_edit: 2 });
+    } finally {
+      onLine.mockRestore();
+    }
+
+    expect(addOfflineChange).toHaveBeenCalledWith(expect.objectContaining({ chat_id: "chat-1", type: "draft" }));
+    expect(info).not.toHaveBeenCalledWith("Change saved offline. Will sync when reconnected.", 3000);
   });
 
   // contract-test: direct surface=gui.web assertions=teams.context.full-switch-local

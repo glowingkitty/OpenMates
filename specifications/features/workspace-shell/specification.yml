@@ -97,7 +97,7 @@ models:
 assertions:
   - id: workspace-shell.nav.released-surfaces-visible
     type: behavior
-    must: Released top-level workspaces render as first-party header navigation targets on desktop and keep equivalent mobile navigation, while disabled or unreleased workspace feature ids remain absent from normal navigation.
+    must: Released top-level workspaces render as first-party header navigation targets on desktop and keep equivalent mobile navigation, while disabled or unreleased workspace feature ids remain absent from normal navigation. Signed out on narrow phones (375 and 390 px), the mobile workspace switcher, the Login or Sign up button and settings sit side by side with a visible gap and never overlap, in every language.
     depends_on: [models.ReleasedWorkspaceNav, examples.released_navigation]
   - id: workspace-shell.nav.compact-picker-appearance
     type: behavior

@@ -18,6 +18,7 @@ import { cacheDecisions } from "./cacheDecisions";
 import { MESSAGE_WINDOW_PAGE_CACHE_GENERATION } from "./cacheTypes";
 import { deleteConfirmedMessageAfterDecision } from "./messageEviction";
 import { chatTransaction } from "./openedHistoryStorage";
+import { withoutDeletedMessages } from "../deletedMessages";
 
 /**
  * Save/duplicate/eviction, window, cache-budget and quota decisions run in the
@@ -863,6 +864,7 @@ export async function saveMessage(
   transaction?: IDBTransaction,
 ): Promise<void> {
   await dbInstance.init();
+  if (withoutDeletedMessages([message]).length === 0) return;
 
   // Normalize the input to a plain object — Svelte 5 $state() proxies and
   // their nested arrays/objects cannot be cloned by IndexedDB's structured
@@ -1337,6 +1339,7 @@ export async function batchSaveMessages(
   messages: Message[],
 ): Promise<void> {
   await dbInstance.init();
+  messages = withoutDeletedMessages(messages);
 
   if (messages.length === 0) {
     return Promise.resolve();

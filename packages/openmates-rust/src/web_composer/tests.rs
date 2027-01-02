@@ -392,3 +392,19 @@ fn never_flag_drops_names_but_never_secrets() {
         "api key must survive neverFlag"
     );
 }
+
+// contract-test: direct surface=sdks.rust assertions=pii.secrets.always-hidden
+#[test]
+fn secret_categories_are_never_disabled() {
+    let options = pii_detect::Options::with_disabled(&[
+        "api_keys",
+        "generic_secrets",
+        "private_keys",
+        "jwt_tokens",
+        "phone_numbers",
+    ]);
+    for secret in ["api_keys", "generic_secrets", "private_keys", "jwt_tokens"] {
+        assert!(!options.is_disabled(secret));
+    }
+    assert!(options.is_disabled("phone_numbers"));
+}

@@ -112,7 +112,11 @@ def test_actual_main_prompt_blocks_select_voice_without_removing_canonical_safeg
     # The delivery is appended after all ordinary format/focus instructions and
     # remains in prompt_parts for recovery/reassembly paths.
     assert isinstance(body[voice_index + 1], ast.If)
+    delivery = next(node for node in tree.body if isinstance(node, ast.Assign)
+                    and any(isinstance(target, ast.Name) and target.id == "FAST_VOICE_DELIVERY_INSTRUCTION"
+                            for target in node.targets))
     selected_nodes = [
+        delivery,
         *body[prefix_index:prefix_index + 3],
         *ast.parse('prompt_parts.append("ordinary format and focus guidance")').body,
         body[mate_index],

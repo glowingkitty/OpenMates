@@ -4,6 +4,7 @@
 // durable intent and frees the handle).
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { borrowCoreClient, registerCoreClientBorrows, tryBorrowCoreClient } from '../drafts/coreClientBorrow';
+import { markSocketFed } from '../workerSocketQueue';
 import { installDraftsUnit, type DraftsUnitDeps } from '../drafts/draftsUnit';
 import { resetRustDraftRouteForTests, saveDraftWithRustCore } from '../drafts/rustDraftRoute';
 import { createSharedCoreClient, registerSharedRustCore, type SharedWorkerEndpoint } from '../host/sharedCoreRegistry';
@@ -119,6 +120,30 @@ describe('core client borrow', () => {
 		const fallback = tryBorrowCoreClient(PRINCIPAL, undefined, { prefer: second }) as CoreClientBorrow;
 		expect(fallback.client, 'a retired preferred client no longer pins the borrow').toBe(first);
 		fallback.release();
+	});
+
+	// contract-test: supporting surface=gui.web assertions=sdk.client.thin-platform-boundary
+	it('lends the client that is fed with server chat frames, waits for it while busy, and any client when none is fed', async () => {
+		const idle = fakeClient();
+		const fed = fakeClient();
+		cleanups.push(registerCoreClientBorrows(fakeRuntime(idle)), registerCoreClientBorrows(fakeRuntime(fed)));
+		const lend = (timeoutMs = 1000) => borrowCoreClient(PRINCIPAL, new AbortController().signal, timeoutMs, undefined, { socketFed: true });
+		const unfed = await lend() as CoreClientBorrow;
+		expect(unfed.client, 'nothing is fed yet: the first idle client is lent').toBe(idle);
+		unfed.release();
+		markSocketFed(fed as never);
+		const lent = await lend() as CoreClientBorrow;
+		expect(lent.client, 'the older idle client no longer answers for the fed one').toBe(fed);
+		expect(await lend(60), 'a busy fed client is waited for, never replaced by the stale one').toBe('busy');
+		lent.release();
+		markSocketFed(idle as never);
+		const latest = await lend() as CoreClientBorrow;
+		expect(latest.client, 'the client fed last wins').toBe(idle);
+		latest.release();
+		(cleanups.shift() as () => void)();
+		const left = await lend() as CoreClientBorrow;
+		expect(left.client, 'a retired fed client no longer counts').toBe(fed);
+		left.release();
 	});
 
 	// contract-test: supporting surface=gui.web assertions=sdk.client.thin-platform-boundary,drafts.persistence.local-first-encrypted,drafts.sync.version-authoritative

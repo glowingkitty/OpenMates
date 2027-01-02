@@ -1,0 +1,70 @@
+"""Chapter 2: how small answers become pictures. One thread, all from the real templates."""
+import json
+MAN=json.load(open('../p16/man.json'))
+def ix(name): return [i for i,e in enumerate(MAN) if e[0]==name]
+P='../p16/o/%02d.png'
+# key, name, when, what the model fills in, what the app does
+A=[
+('Numbers','#dfe7fb',[
+ ('scale','Size','How big, how high','two names, two numbers, the unit','calculates both sizes on one scale'),
+ ('share','Shares','What is it made of','up to five parts with their percent','draws every slice exactly as large as its number'),
+ ('rank','Ranking','Which is the most','up to five names with a number','calculates the length of every bar'),
+ ('trend','Over the years','Is it getting more or less','up to eight years with a number','places years and values true to scale'),
+ ('range','On a scale','Is that a lot','your number and up to four zones','puts the pointer at the exact place'),
+ ('three','Three choices','How long, how many','three numbers with a word each','fills the rings and marks the one that fits you')]),
+('Calculate','#e2f3ea',[
+ ('sum','Sum','How much is it','the lines and the total','sets it like a receipt and marks your line'),
+ ('convert','Conversion','How much is that in','a value and its unit, twice','keeps both sides equally large'),
+ ('formula','Formula','What does it mean','the parts, a meaning for each, one example','gives each part its own colour'),
+ ('mix','Mixing','How much of each','up to four parts with a number','draws as many blocks as the numbers say')]),
+('Time','#fdf1c9',[
+ ('date','Date','When was it','day, year, place, up to three years','places the years on the line'),
+ ('timeline','What happened','How did it come about','up to five years with a few words','keeps the true distance between the years'),
+ ('month','Calendar','When is it, how many days','the month and the days','knows every weekday itself'),
+ ('clocks','Two times','What time is it there','two places, two times','paints the sky for the hour'),
+ ('day','Through the day','When today','one word, a number for each hour','makes the hours strong that count'),
+ ('ways','Ways to get there','How long does it take','up to five ways with their time','draws the time as length and marks the quickest')]),
+('Explain','#fbe6d8',[
+ ('steps','Steps','How do I do it','a title, up to four steps, a photo','numbers them; the full recipe is in the text below'),
+ ('flow','How it works','What goes in, what comes out','the parts and how many of each','draws exactly that many blocks'),
+ ('cycle','Round and round','What comes after what','four stations','sets them on the way with arrows'),
+ ('layers','What is inside','What is in the middle','up to five layers with their thickness','draws each layer as thick as it is'),
+ ('keys','Shortcut','Which keys','up to four keys and one sentence','draws the keys of your computer')]),
+('Choose','#f3e3f4',[
+ ('yesno','Yes or no','May I, is it safe','the answer, the reason, what to do','always adds a sign, never only a colour'),
+ ('compare','Side by side','Which one is better','two names, up to four rows','makes the better value bold'),
+ ('procon','For and against','Should I','up to three points each, one verdict','keeps both sides equally large'),
+ ('ideas','Three ideas','What could I','three names with a few words','gives each the same space'),
+ ('checklist','Packing list','What do I need','up to eight things','sets them in two columns, ready to tick off')]),
+('Language','#fbe3e0',[
+ ('phrase','Phrase','How do I say it','the parts, how they sound, what they mean','colours the parts, adds the button to hear it'),
+ ('word','One word','What does it mean','the word, its sound, meaning, a sentence','adds the button to hear it'),
+ ('versus','A or B','What is the difference','two words, their meaning, a sentence each','colours the letters that differ'),
+ ('forms','Word forms','How do I conjugate it','up to six forms, which one is irregular','marks the irregular ones')]),
+('Know','#e9e4f8',[
+ ('profile','Who or what','Who was she','a name, one line, three facts, a photo','takes the photo from Wikipedia, or a symbol'),
+ ('palette','Colours','What goes with it','up to five colours with names','shows them large, with their codes'),
+ ('fact','One fact','Everything else','the fact and one sentence','makes the fact as large as it fits. Always works')])]
+CSS='''.pg:has(.tp){padding-top:34px}.tp{margin-top:13px;padding-top:12px;border-top:1px solid #e2e6ee}.tp:first-of-type{border:0;padding-top:0;margin-top:0}.tp h3{font-size:22px;margin:0 0 7px;font-weight:600}.tp h3 span{font-size:15px;font-weight:400;color:#5c616b;margin-left:9px}.tpg{display:grid;grid-template-columns:1fr 1fr;gap:16px}.tpg img,.tov img{width:100%;display:block;border-radius:13px}.tpq{font-size:13px;margin:4px 0 0;line-height:1.25;color:#3b4049}.tpd{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:6px;font-size:13.5px;line-height:1.35}.tpd b{font-weight:600}
+.tpf{font-size:14px;border-collapse:collapse;width:100%}.tpf td{padding:4.5px 0;border-top:1px solid #e2e6ee;vertical-align:top;line-height:1.35}.tpf td:first-child{color:#5c616b;width:43%;padding-right:8px}.tpf tr:first-child td{border:0;padding-top:0}.tpf i{display:inline-block;width:15px;height:15px;border-radius:5px;vertical-align:-2px;margin-right:7px;box-shadow:0 0 0 1px #0002}
+.tag{display:inline-block;border-radius:11px;padding:3px 12px;font-size:14px;font-weight:600;color:#17191e}.tov{display:grid;grid-template-columns:repeat(6,1fr);gap:7px 10px;margin:5px 0 9px}.tov b{display:block;font-size:12.5px;margin-top:4px;font-weight:600;line-height:1.2}
+.fw{display:grid;grid-template-columns:200px 1fr;gap:6px 26px;margin-top:10px}.fw>div{padding:13px 0;border-top:1px solid #e2e6ee}.fw>div:nth-child(-n+2){border:0}.fw b.h{font-size:18px;font-weight:600;display:block;margin-bottom:3px}.fw small{font-size:13.5px;line-height:1.4;color:#3b4049;display:block}.fw .bb{display:inline-block;background:#e4e9fb;border-radius:20px 20px 4px 20px;padding:11px 17px;font-size:17px}.pk{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:9px}.pk i{font-style:normal;font-size:14px;border-radius:14px;padding:6px 13px;background:#f0f2f7;color:#5c616b}.pk i.y{background:#4867cd;color:#fff;font-weight:600}.fw .tpf{max-width:390px}.fw img{width:330px;border-radius:15px;display:block}.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:10px}.g3 img{width:100%;border-radius:12px;display:block}'''
+def chapter(im,J):
+    I=lambda i,w=700:f'<img src="{J(P%i,w)}">'
+    n=sum(len(a[2]) for a in A);assert n==len({e[0] for e in MAN}),(n,{e[0] for e in MAN}-{t[0] for a in A for t in a[2]})
+    q=lambda s:next(i for i,e in enumerate(MAN) if e[1]==s)
+    moon,sun,jup=q('How large is the moon?'),q('How big is the sun?'),q('How big is Jupiter?')
+    pk=lambda L,y:'<div class=pk>'+''.join(f'<i class="{"y" if x==y else ""}">{x}</i>' for x in L)+'</div>'
+    sw=lambda c:f'<i style="background:{c}"></i>{c}'
+    p=['<h2>A small question gets a picture</h2><p>The answer is in the picture, large enough to read on the timeline. A tap opens it, with one or two sentences and the source.</p><div class=r3>'+''.join(f'<div>{im(f"sh/{a}.png")}<p class=cap>{b}</p></div>' for a,b in(('e_ask','<b>At once.</b> Your question, large on the card.'),('e_done','<b>Seconds later.</b> The picture takes its place.'),('e_ein','<b>Opened.</b> Question, picture, sentence, source.')))+f'</div><h5>Why templates</h5><p>Small, fast models are good at facts and bad at design. So we draw {n} pictures once, with care. Our decision model Jev picks the right one, and the answering model only fills in the facts and the colours. It is quicker, uses fewer tokens, and always looks right.</p><p>If a real photo, map, video or result answers better, that one is shown and no template is used.</p>',
+    '<h2>How a picture is made</h2><p>One real question, from your words to the card.</p><div class=fw><div><b class=h>1. You ask</b><small>By voice or text.</small></div><div><span class=bb>How large is the moon?</span></div><div><b class=h>2. Jev decides</b><small>Our decision model picks from a list: first the kind, then the template. It cannot write text. The answering model has no say in this.</small></div><div>'+pk([a[0] for a in A],'Numbers')+pk([t[1] for t in A[0][2]],'Size')+'</div><div><b class=h>3. The answering model fills in facts and colours</b><small>For example Mercury or Haiku. It sees only the fields of this one template.</small></div><div><table class=tpf>'+''.join(f'<tr><td>{a}</td><td>{b}</td></tr>' for a,b in(('Name, number, colour','Moon, 3,474, '+sw('#cfccc3')),('Compared with','Earth, 12,742, '+sw('#3f86e0')),('Background',sw('#131a44')+' to '+sw('#3b2f74')),('Unit and note','km across, about a quarter')))+'</table></div><div><b class=h>4. The app draws it</b><small>The code calculates every size and makes every text fit and readable. Then it is on your card.</small></div><div>'+I(moon)+'</div></div><h5>Who does what</h5><dl><dt>Jev</dt><dd>Decides: which card, which kind, which template. It already runs before every answer today.</dd><dt>Small models</dt><dd>Always use a template. For example Mercury, Gemini Flash and Claude Haiku.</dd><dt>Strong models</dt><dd>May draw freely, for example Opus and Fable. Sonnet is decided by a test with 40 questions.</dd></dl>',
+    '<h2>Always true to scale, in any colour</h2><h5>True to scale</h5><p>The model only gives the numbers. The app calculates the sizes from them, so a picture can never lie. That holds for circles, bars, slices, layers and the distance between years.</p><div class=g3>'+''.join(f'<div>{I(i)}<p class=tpq>{t}</p></div>' for i,t in((moon,'Moon and Earth, on one scale.'),(jup,'Jupiter is 11 times as wide as Earth.'),(sun,'The sun is 109 times as wide. It grows out of the picture, so that Earth stays visible.')))+'</div><h5>The model may choose the colours</h5><p>As normal colour codes: a background, a second one for a gradient, a strong colour for the answer, and one for each part. If it chooses none, the app picks fitting ones.</p><div class=g3>'+''.join(f'<div>{I(q(i))}<p class=tpq>{t}</p></div>' for i,t in(('What is Fernweh?','A gradient and a warm accent.'),('What is inside the Earth?','A colour for each layer.'),('How much is a cup of flour?','Light, with one strong colour.')))+'</div><h5>What the app takes care of</h5><dl><dt>Always readable</dt><dd>If a colour is too weak on its background, the app makes it darker or lighter until it reads well.</dd><dt>Long words</dt><dd>The text gets smaller until it fits, in every language.</dd><dt>Fixed colours</dt><dd>Only where they mean something: yes and no, for and against, day and night.</dd></dl>',
+    f'<h2>All {n} templates</h2><p>Seven kinds. The next pages show each one.</p>'+''.join(f'<div><span class=tag style="background:{a[1]}">{a[0]}</span></div><div class=tov>'+''.join(f'<div>{I(ix(t[0])[0],300)}<b>{t[1]}</b></div>' for t in a[2])+'</div>' for a in A)]
+    def one(k,t):
+        i=ix(t[0]); i=[moon,sun] if t[0]=='scale' else i[:2]
+        return f'<div class=tp><h3>{t[1]}<span>{t[2]}</span></h3><div class=tpg>'+''.join(f'<div>{I(x)}<p class=tpq>{MAN[x][1]}</p></div>' for x in i)+f'</div><div class=tpd><div><b>The model gives</b> {t[3]}.</div><div><b>The app</b> {t[4]}.</div></div></div>'
+    L=[(a[0],t) for a in A for t in a[2]]
+    for k in range(0,len(L),3):
+        z=L[k:k+3];p.append('<h2 style="font-size:16px;color:#3b59bd;margin-bottom:8px">'+' and '.join(dict.fromkeys(x[0] for x in z))+'</h2>'+''.join(one(*x) for x in z))
+    p.append('<h2>If something is missing, and what comes next</h2><h5>If something is missing</h5><dl><dt>No photo</dt><dd>A symbol takes its place, or the first letter.</dd><dt>A field is wrong or empty</dt><dd>The answer moves to “One fact”. There is never a broken picture and never only text.</dd></dl>'+f'<h5>How the collection grows</h5><p>We start with these {n} and test them with real questions. When many questions of one sort end up in “One fact”, that is the sign that a template is missing. New ones are drawn by the strongest model and checked before they join.</p><p>Choosing stays quick with hundreds of them, because Jev sees only a few names at each step.</p>')
+    return p

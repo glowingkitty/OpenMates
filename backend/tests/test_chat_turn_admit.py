@@ -57,6 +57,17 @@ async def test_committed_ack_dispatches_same_turn_without_second_client_frame(ad
     assert args["payload"] == original
 
 
+# contract-test: supporting surface=rest_api assertions=chats.send.immediate-admission
+@pytest.mark.asyncio
+@pytest.mark.parametrize("keeps", [True, None])
+async def test_admission_hands_the_draft_choice_to_the_dispatch(admission, keeps):
+    args, _preflight, dispatch = admission
+    if keeps is not None:
+        args["payload"]["inference_request"]["preserve_draft"] = keeps
+    await handler.handle_chat_turn_admit(**args)
+    assert dispatch.await_args.kwargs["payload"].get("preserve_draft") is keeps
+
+
 # contract-test: supporting surface=rest_api assertions=projects.focus.mention-activation,chats.message.identity-idempotent
 @pytest.mark.asyncio
 @pytest.mark.parametrize("admitted_state,newly_enqueued", [("PREPARED", False), ("ENQUEUED", True)])

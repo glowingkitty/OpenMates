@@ -9301,7 +9301,7 @@ export const APP_SKILL_METADATA = [
     "skill_method_ts": "forecast",
     "app_namespace_py": "weather",
     "skill_method_py": "forecast",
-    "description_key": "apps.weather.forecast.description",
+    "description_key": "weather.forecast.description",
     "description": "Get current and upcoming weather forecasts for a place, including daily weather, temperatures, rain likelihood, and hourly details stored in day embeds. Use start_date and end_date for an inclusive date range. Use this for weather questions, forecast requests, and trip/day planning involving weather.",
     "schema": {
       "type": "object",
@@ -10075,7 +10075,7 @@ export const APP_SKILL_METADATA = [
     "skill_method_ts": "rainRadar",
     "app_namespace_py": "weather",
     "skill_method_py": "rain_radar",
-    "description_key": "apps.weather.rain_radar.description",
+    "description_key": "weather.rain_radar.description",
     "description": "Get nearby German rain radar with a timeline, including whether rain is visible now, whether rain is expected around the selected location in about 10 minutes, and compact frame-by-frame rain intensity metadata. Use this for rain radar, precipitation radar, and hyperlocal \"will it rain here soon\" questions in Germany.",
     "schema": {
       "type": "object",
@@ -11434,7 +11434,7 @@ export class WeatherAppSkills {
   }
   /**
    * Get current and upcoming weather forecasts for a place, including daily weather, temperatures, rain likelihood, and hourly details stored in day embeds. Use start_date and end_date for an inclusive date range. Use this for weather questions, forecast requests, and trip/day planning involving weather.
-   * Description key: apps.weather.forecast.description
+   * Description key: weather.forecast.description
    * Skill: weather/forecast
    */
   async forecast<T = unknown>(input: SkillInput, options?: AppSkillRunOptions): Promise<T> {
@@ -11442,7 +11442,7 @@ export class WeatherAppSkills {
   }
   /**
    * Get nearby German rain radar with a timeline, including whether rain is visible now, whether rain is expected around the selected location in about 10 minutes, and compact frame-by-frame rain intensity metadata. Use this for rain radar, precipitation radar, and hyperlocal "will it rain here soon" questions in Germany.
-   * Description key: apps.weather.rain_radar.description
+   * Description key: weather.rain_radar.description
    * Skill: weather/rain_radar
    */
   async rainRadar<T = unknown>(input: SkillInput, options?: AppSkillRunOptions): Promise<T> {

@@ -6,6 +6,7 @@ AI_MODEL_DEFAULT_FIELDS = (
     "default_ai_model_simple",
     "default_ai_model_complex",
     "default_ai_model_most_demanding",
+    "default_ai_model_voice_call",
 )
 AI_PREFERENCE_FIELDS = (
     *AI_MODEL_DEFAULT_FIELDS,
@@ -60,6 +61,7 @@ class UserResponse(BaseModel):
     default_ai_model_simple: Optional[str] = None
     default_ai_model_complex: Optional[str] = None
     default_ai_model_most_demanding: Optional[str] = None
+    default_ai_model_voice_call: Optional[str] = None
     default_app_skill_models: dict[str, str] = Field(default_factory=dict)
     follow_up_suggestions_enabled: bool = True
     recommendations_enabled: bool = True

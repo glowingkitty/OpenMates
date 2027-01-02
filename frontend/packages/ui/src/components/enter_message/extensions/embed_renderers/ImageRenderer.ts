@@ -28,6 +28,7 @@ import type { AIDetectionMetadata } from "../../../embeds/images/imageAuthentici
 import { authStore } from "../../../../stores/authStore";
 import { resolveEmbed } from "../../../../services/embedResolver";
 import { chatSyncService } from "../../../../services/chatSyncService";
+import { setCleanHtml } from "../../../../utils/cleanHtml";
 import { svgImageSource } from "../../../../utils/svgImage";
 
 // Track mounted Svelte components for cleanup
@@ -332,7 +333,7 @@ export class ImageRenderer implements EmbedRenderer {
 
       disposeEmbedTree(content, false);
 
-      content.innerHTML = `
+      setCleanHtml(content, `
         <img 
           src="${imageUrl}" 
           alt="${altText}" 
@@ -340,10 +341,10 @@ export class ImageRenderer implements EmbedRenderer {
           loading="lazy"
           style="max-width: 100%; height: auto; display: block;"
         />
-      `;
+      `);
     } else {
       disposeEmbedTree(content, false);
-      content.innerHTML = `
+      setCleanHtml(content, `
         <div class="image-embed-container">
           <img 
             src="${imageUrl}" 
@@ -353,7 +354,7 @@ export class ImageRenderer implements EmbedRenderer {
             style="max-width: 100%; height: auto; display: block; border-radius: 12px;"
           />
         </div>
-      `;
+      `);
     }
   }
 

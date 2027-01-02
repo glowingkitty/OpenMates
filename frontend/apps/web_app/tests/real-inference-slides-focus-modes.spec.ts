@@ -33,7 +33,7 @@ const { openChatAfterContextSync, waitForContextSyncComplete } = require('./help
 const BASE_URL = process.env.PLAYWRIGHT_TEST_BASE_URL || 'https://app.dev.openmates.org';
 
 const { realInferenceModel } = require('./helpers/real-inference-model');
-const MODEL = realInferenceModel();
+const MODEL = realInferenceModel('simple');
 const MODEL_QUERY = MODEL.query;
 const MODEL_NAME = MODEL.generatedBy;
 const ANSWER_TIMEOUT = 420_000;

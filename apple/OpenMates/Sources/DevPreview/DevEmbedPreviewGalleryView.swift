@@ -99,6 +99,8 @@ struct DevPreviewRootView: View {
             #if os(iOS)
             if ProcessInfo.processInfo.arguments.contains("--dev-welcome-continue-fixture") {
                 DevWelcomeContinueFixture()
+            } else if ProcessInfo.processInfo.arguments.contains("--dev-chat-live-activity-fixture") {
+                DevChatLiveActivityFixture()
             } else if ProcessInfo.processInfo.arguments.contains("--dev-upcoming-memory-live-activity-fixture") {
                 DevUpcomingMemoryLiveActivityFixture()
             } else {

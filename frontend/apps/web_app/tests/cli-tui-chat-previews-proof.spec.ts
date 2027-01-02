@@ -191,7 +191,7 @@ const contract = {
 // contract-test: direct surface=cli assertions=chats.rendering.inline-entity-interaction,cli.output.actionable-readable,cli.surface.semantic-parity,app-skills.surface.semantic-parity
 test('records encrypted text-only request, Fitness carousel, aliases, and workspace navigation', async ({page}: {page: any}, testInfo: any) => {
 	test.setTimeout(360_000);
-	test.skip(process.env.GITHUB_ACTIONS!=='true'||process.env.RUNNER_ENVIRONMENT!=='github-hosted'||process.env.CI_TEST_MODE!=='e2e', 'Requires isolated GitHub product stack');
+	test.skip(process.env.GITHUB_ACTIONS!=='true'||process.env.OPENMATES_CI_ISOLATED !== '1'||process.env.CI_TEST_MODE!=='e2e', 'Requires isolated GitHub product stack');
 	skipWithoutCredentials(test,email,password,otpKey);
 	const cli=requireIsolatedCliBuild();installRecorderDeps();
 	const apiUrl=workflowApiUrl(),home=createWorkflowCliHome('tui-chat-previews'),workspace=newFixture();
@@ -427,7 +427,7 @@ const appPreviewContract={
 // contract-test: direct surface=cli assertions=chats.rendering.inline-entity-interaction,cli.surface.semantic-parity
 test('records saved user audio and assistant Weather previews with distinct app colors',async({page}:{page:any},testInfo:any)=>{
 	test.setTimeout(240_000);
-	test.skip(process.env.GITHUB_ACTIONS!=='true'||process.env.RUNNER_ENVIRONMENT!=='github-hosted'||process.env.CI_TEST_MODE!=='e2e','Requires isolated GitHub product stack');
+	test.skip(process.env.GITHUB_ACTIONS!=='true'||process.env.OPENMATES_CI_ISOLATED !== '1'||process.env.CI_TEST_MODE!=='e2e','Requires isolated GitHub product stack');
 	skipWithoutCredentials(test,email,password,otpKey);
 	const cli=requireIsolatedCliBuild();installRecorderDeps();
 	const apiUrl=workflowApiUrl(),home=createWorkflowCliHome('tui-app-previews'),workspace=newFixture();

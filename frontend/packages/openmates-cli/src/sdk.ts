@@ -705,7 +705,10 @@ export class OpenMatesApiError extends Error {
   readonly data: unknown;
 
   constructor(status: number, data: unknown) {
-    super(`OpenMates API request failed with HTTP ${status}`);
+    // The server says what to do, e.g. approve a new device in Settings.
+    const detail = (data as { detail?: unknown } | null | undefined)?.detail;
+    const reason = (status === 401 || status === 403) && typeof detail === "string" && detail ? `: ${detail.slice(0, 300)}` : "";
+    super(`OpenMates API request failed with HTTP ${status}${reason}`);
     this.name = "OpenMatesApiError";
     this.status = status;
     this.data = data;

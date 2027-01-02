@@ -24,6 +24,10 @@ export type WsSessionResult = ({ kind: 'authError' } | WsReconnectPlan) & { cons
 export type WsPongPlan = { kind: 'skip' } | { kind: 'closeSocket' } | { kind: 'none' } | Exclude<WsReconnectPlan, { kind: 'loggedOut' }>;
 export type WsLifecycleSource = 'online' | 'connectionChange' | 'resume';
 
+export type WsIncognitoRefusalPlan =
+	| { kind: 'resend'; id: string; resends: number; renew: boolean }
+	| { kind: 'tell'; id: string | null };
+
 export interface WsUnitProtocol extends UnitProtocol {
 	closePlan: {
 		request: { code: number; reason?: string; wasClean: boolean; consecutive: number; authenticated: boolean; reconnectAttempts: number };
@@ -43,6 +47,10 @@ export interface WsUnitProtocol extends UnitProtocol {
 		request: { authenticated: boolean; connected: boolean; connecting: boolean };
 		response: { kind: 'connect' | 'stop' | 'wait' };
 	};
+	incognitoRefusal: {
+		request: { messageId: string | null; held: { id: string; resends: number }[]; renewing: boolean };
+		response: WsIncognitoRefusalPlan;
+	};
 }
 
 /** Worker module exports (JSON text in, JSON text out) of browser_ws.rs. */
@@ -53,6 +61,7 @@ export interface WsBinding {
 	ws_pong_timeout(input: string): string;
 	ws_lifecycle(input: string): string;
 	ws_periodic_retry(input: string): string;
+	ws_incognito_refusal(input: string): string;
 }
 
 /** Operation to binding export. */
@@ -63,6 +72,7 @@ export const WS_OPS: Readonly<Record<keyof WsUnitProtocol & string, keyof WsBind
 	pongTimeout: 'ws_pong_timeout',
 	lifecycle: 'ws_lifecycle',
 	periodicRetry: 'ws_periodic_retry',
+	incognitoRefusal: 'ws_incognito_refusal',
 });
 
 export function isWsBinding(value: unknown): value is WsBinding {

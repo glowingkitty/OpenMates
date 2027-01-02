@@ -4,6 +4,8 @@ import type { Message } from '../types/chat';
  * A read/decryption/scope failure cannot become an empty-history admission. */
 export async function prepareSavedPersonalAdmissionHistory(input: {
   chatId: string; messageId: string; currentContent: string;
+  /** The first message was edited, so an empty history is right and not a failed read. */
+  startsChatOver?: boolean;
   read: () => Promise<Message[]>;
   category: (message: Message) => Promise<string | undefined>;
   assertCurrent: () => void;
@@ -11,7 +13,8 @@ export async function prepareSavedPersonalAdmissionHistory(input: {
   input.assertCurrent();
   const messages = await input.read();
   input.assertCurrent();
-  if (!messages.some(message => message.message_id !== input.messageId)) {
+  const ownRowIsRead = messages.some(message => message.message_id === input.messageId);
+  if (!(input.startsChatOver && ownRowIsRead) && !messages.some(message => message.message_id !== input.messageId)) {
     throw new Error('Saved phased admission requires previous history.');
   }
   const ids = new Set<string>();

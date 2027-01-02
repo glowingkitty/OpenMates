@@ -19,6 +19,7 @@ from typing import Any
 
 from backend.core.api.app.services.cache import CacheService
 from backend.core.api.app.services.directus import DirectusService
+from backend.core.api.app.services.directus.items_gateway_routing import prefetch_legacy_credentials
 from backend.core.api.app.services.email_delivery_guard import (
     build_delivery_id, build_delivery_key, normalize_email_hash, send_email_once,
 )
@@ -404,7 +405,7 @@ async def _run(*, due_only: bool) -> dict[str, Any]:
                "warnings_delivered": 0, "teams_expired": 0, "periods_waived": 0,
                "teams_failed": 0}
     try:
-        await directus.ensure_auth_token()
+        await prefetch_legacy_credentials(directus)
         await secrets.initialize()
         email_service = EmailTemplateService(secrets_manager=secrets)
         period_start = _period_start_at()

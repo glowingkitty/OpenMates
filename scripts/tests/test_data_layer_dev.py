@@ -34,6 +34,11 @@ def test_rollback_flips_every_rust_switch_of_the_area_back_to_directus():
         assert all(config["directus"][key] == "directus" for key in directus_backends)
 
 
+# Routed, but not compared with Directus: the table has no schema in this repository.
+# It exists only on servers where it was added by hand, for a manual backfill script.
+UNCOMPARED_WRITE_COLLECTIONS = {"newsletter_deliveries"}
+
+
 def _parity_write_collections() -> list[str]:
     source = (helper.REPO / "backend/core/data_layer/tests/items_gateway_write_cases.py").read_text()
     assignment = next(node for node in ast.parse(source).body
@@ -48,7 +53,11 @@ def test_areas_route_only_parity_tested_write_collections():
     files = helper.AREAS["files"]["rust"]["OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS"].split(",")
     everyday = helper.AREAS["writes"]["rust"]["OPENMATES_DATA_ITEMS_WRITE_COLLECTIONS"].split(",")
     workflow = helper.AREAS["workflow-writes"]["rust"]["OPENMATES_DATA_WORKFLOW_WRITE_COLLECTIONS"].split(",")
-    assert everyday + workflow == tested
+    routed = everyday + workflow
+    assert [name for name in routed if name not in UNCOMPARED_WRITE_COLLECTIONS] == tested
+    assert UNCOMPARED_WRITE_COLLECTIONS <= set(routed)
+    schemas = "\n".join(path.read_text() for path in (helper.REPO / "backend/core/directus/schemas").glob("*.yml"))
+    assert not [name for name in UNCOMPARED_WRITE_COLLECTIONS if name in schemas], "compare it now that it has a schema"
     assert files == tested[:len(files)] and voice == tested[:len(voice)] and chat == tested[:len(chat)]
     assert len(chat) < len(voice) < len(files) < len(everyday)
     # Billing records, admin grants and /users never move with the everyday writes.
@@ -94,22 +103,21 @@ def test_voice_switch_is_refused_while_chat_is_on_directus(tmp_path, monkeypatch
         helper.switch("voice", "rust", "s1", dry_run=True)
 
 
-def test_migration_ledger_refuses_a_changed_applied_file(tmp_path, monkeypatch):
-    migrations = tmp_path / "migrations"
-    migrations.mkdir()
-    (migrations / "0001_a.sql").write_text("SELECT 1;")
-    ledger = tmp_path / "ledger.json"
+def test_apply_migrations_runs_the_schema_tool_and_reports_applied_files(monkeypatch):
     calls = []
-    monkeypatch.setattr(helper, "MIGRATIONS", migrations)
-    monkeypatch.setattr(helper, "LEDGER", ledger)
-    monkeypatch.setattr(helper, "psql", lambda sql, single_transaction=False: calls.append(sql) or "")
-    assert helper.apply_migrations() == ["0001_a.sql"]
-    assert helper.apply_migrations() == []
-    assert calls == ["SELECT 1;"]
-    (migrations / "0001_a.sql").write_text("SELECT 2;")
-    with pytest.raises(RuntimeError, match="changed after it was applied"):
-        helper.apply_migrations()
 
+    def fake(args, **kwargs):
+        calls.append((args, kwargs.get("env")))
+        if args[1] == "exec":
+            return "owner\nsecret\nopenmates"
+        return "adopted an existing database\napplied 0105_x.sql\nschema is current: 1 applied, 0 recorded\n"
+
+    monkeypatch.setattr(helper, "_docker_output", fake)
+    monkeypatch.setenv("OPENMATES_DATA_LAYER_IMAGE", "data-layer:test")
+    assert helper.apply_migrations() == ["0105_x.sql"]
+    args, env = calls[-1]
+    assert args[-2:] == ["data-layer:test", "migrate"] or args[-3:] == ["data-layer:test", "migrate"][-3:]
+    assert "secret" not in " ".join(args) and "secret" in env["OPENMATES_SCHEMA_DATABASE_URL"]
 
 def _root_env(tmp_path, monkeypatch, **switches):
     """Root env with chat fully on Rust, overridden by ``switches``."""
@@ -140,6 +148,40 @@ def test_switching_an_active_area_again_is_allowed(tmp_path, monkeypatch):
     monkeypatch.setattr(helper, "python_services", lambda: ["api"])
     helper.switch("files", "rust", "s1", dry_run=True)
     helper.switch("voice", "rust", "s1", dry_run=True)
+
+
+def test_several_areas_share_one_restart_and_one_env_write(tmp_path, monkeypatch):
+    """Each restart rebuilds every Python service, so a batch restarts once."""
+    _root_env(tmp_path, monkeypatch, OPENMATES_ACCOUNT_SESSION_LOGIN_TOKEN="t",
+              OPENMATES_SPECIFICATION_WRITE_TOKEN="t")
+    monkeypatch.setattr(helper, "python_services", lambda: ["api", "task-scheduler"])
+    monkeypatch.setattr(helper, "AREAS", {
+        **helper.AREAS,
+        "first": {"workloads": [], "rust": {"OPENMATES_FIRST_BACKEND": "rust"}, "directus": {}},
+        "second": {"workloads": [], "rust": {"OPENMATES_SECOND_BACKEND": "rust"}, "directus": {},
+                   "requires": ("first", "rust")},
+    })
+    restarts = []
+    monkeypatch.setattr(helper.subprocess, "run", lambda command, **kw: restarts.append(command))
+    helper.switch(["first", "second"], "rust", "s1", dry_run=False)
+    assert len(restarts) == 1 and restarts[0].count("--service") == 2
+    env = helper.read_env(helper.ROOT_ENV)
+    assert env["OPENMATES_FIRST_BACKEND"] == env["OPENMATES_SECOND_BACKEND"] == "rust"
+
+
+def test_a_refused_area_in_a_batch_changes_nothing(tmp_path, monkeypatch):
+    _root_env(tmp_path, monkeypatch)
+    monkeypatch.setattr(helper, "AREAS", {
+        **helper.AREAS,
+        "first": {"workloads": [], "rust": {"OPENMATES_FIRST_BACKEND": "rust"}, "directus": {}},
+        "second": {"workloads": [], "rust": {"OPENMATES_SECOND_BACKEND": "rust"}, "directus": {},
+                   "requires": ("first", "rust")},
+    })
+    monkeypatch.setattr(helper, "python_services", lambda: pytest.fail("must refuse before touching services"))
+    # The prerequisite must come first in the batch.
+    with pytest.raises(RuntimeError, match="Switch first to rust before second"):
+        helper.switch(["second", "first"], "rust", "s1", dry_run=False)
+    assert "OPENMATES_FIRST_BACKEND" not in helper.read_env(helper.ROOT_ENV)
 
 
 def test_all_reads_keep_write_lists_and_roll_back_to_files(tmp_path, monkeypatch):
@@ -224,13 +266,26 @@ def test_switch_to_rust_is_refused_while_a_migration_is_not_applied(tmp_path, mo
         helper.switch("writes", "rust", "s1", dry_run=True)
 
 
-def test_pending_migrations_lists_files_missing_from_the_ledger(tmp_path, monkeypatch):
+def test_pending_migrations_lists_files_missing_from_the_database_ledger(tmp_path, monkeypatch):
     migrations = tmp_path / "migrations"
     migrations.mkdir()
     for name in ("0001_a.sql", "0002_b.sql"):
         (migrations / name).write_text("SELECT 1;")
-    ledger = tmp_path / "ledger.json"
-    ledger.write_text('{"0001_a.sql": "x"}')
     monkeypatch.setattr(helper, "MIGRATIONS", migrations)
-    monkeypatch.setattr(helper, "LEDGER", ledger)
+    monkeypatch.setattr(helper, "psql", lambda sql, **k: "1")
     assert helper.pending_migrations() == ["0002_b.sql"]
+
+
+def test_a_database_without_the_ledger_never_names_the_missing_table_in_from(monkeypatch):
+    statements = []
+    monkeypatch.setattr(helper, "psql", lambda sql, **k: statements.append(sql) or "\n")
+    assert helper.recorded_versions() == set()
+    assert statements and all("FROM openmates_schema" not in sql for sql in statements)
+
+
+def test_area_catalog_is_current_and_lists_every_migration():
+    assert helper.catalog(write=False), "run: python3 scripts/data_layer_dev.py catalog --write"
+    built = helper.build_catalog()
+    assert built["migrations"] == sorted(built["migrations"]) and built["migrations"][0].startswith("0001_")
+    for area in built["areas"].values():
+        assert area["migration_through"] is None or area["migration_through"] in built["migrations"]

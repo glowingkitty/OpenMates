@@ -37,6 +37,17 @@ async def delete_user(
             details=details or {"timestamp": int(time.time())}
         )
         
+        if (writer := getattr(self, "_account_deletion_client", None)) is not None:
+            deleted = await writer.delete(f"/internal/v1/account-deletion/{user_id}")
+            if deleted.status_code != 204:
+                logger.error("Account deletion writer refused the delete: status=%s", deleted.status_code)
+                return False
+            from backend.core.api.app.services.project_warm_rights_epoch import bump_user_rights
+
+            await bump_user_rights(getattr(self, "cache", None), user_id)
+            logger.info("Account deleted through the account deletion writer")
+            return True
+
         # Ensure we have admin token - check auth_methods.py to see that admin_required is the parameter name
         await self.ensure_auth_token(admin_required=True)  # Changed from admin=True
         if not self.admin_token:

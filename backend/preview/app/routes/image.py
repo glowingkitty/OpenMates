@@ -23,7 +23,7 @@ from fastapi import APIRouter, Query, Response, HTTPException, Request
 
 from ..services.cache_service import cache_service
 from ..services.fetch_service import fetch_service, FetchError
-from ..services.image_service import image_service
+from ..services.image_service import IMAGE_SECURITY_HEADERS, image_service
 from ..config import settings
 
 logger = logging.getLogger(__name__)
@@ -161,7 +161,7 @@ async def get_image(
     if not refresh:
         # IMPORTANT: Use _image_cache directly with our custom cache_key
         # Don't use cache_service.get_image() as it would double-hash the key
-        cached = cache_service._image_cache.get(cache_key)
+        cached = cache_service._image_cache.get_binary(cache_key)
         if cached:
             image_bytes, content_type = cached
             etag = _generate_etag(image_bytes)
@@ -174,6 +174,7 @@ async def get_image(
                 return Response(
                     status_code=304,
                     headers={
+                        **IMAGE_SECURITY_HEADERS,
                         "Cache-Control": "public, max-age=604800, immutable",
                         "ETag": etag,
                         "X-Cache": "HIT"
@@ -185,6 +186,7 @@ async def get_image(
                 content=image_bytes,
                 media_type=content_type,
                 headers={
+                    **IMAGE_SECURITY_HEADERS,
                     "Cache-Control": "public, max-age=604800, immutable",  # 7 days, immutable
                     "ETag": etag,
                     "X-Cache": "HIT",
@@ -222,10 +224,11 @@ async def get_image(
         
         # Cache the processed result using our custom key
         # We'll store it in the image cache with the custom key
-        cache_service._image_cache.set(
-            cache_key, 
-            (processed_bytes, output_content_type),
-            expire=settings.image_cache_ttl_seconds
+        cache_service._image_cache.set_binary(
+            cache_key,
+            processed_bytes,
+            output_content_type,
+            ttl=settings.image_cache_ttl_seconds
         )
         
         # Generate ETag for the new content
@@ -235,6 +238,7 @@ async def get_image(
             content=processed_bytes,
             media_type=output_content_type,
             headers={
+                **IMAGE_SECURITY_HEADERS,
                 "Cache-Control": "public, max-age=604800, immutable",  # 7 days, immutable
                 "ETag": etag,
                 "X-Cache": "MISS",

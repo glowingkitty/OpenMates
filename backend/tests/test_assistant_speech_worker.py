@@ -1075,3 +1075,117 @@ async def test_ready_finalization_confirms_empty_conditional_update_response_bef
     assert directus.get_calls == 2
     assert record["status"] == "ready"
     assert record["generated_asset_id"] == "asset-1"
+
+
+# contract-test: supporting surface=rest_api assertions=assistant-speech.segmentation.one-file-per-segment
+@pytest.mark.asyncio
+@pytest.mark.parametrize("prior_row", [None, "error"])
+async def test_new_clause_registration_skips_its_row_read_but_keeps_the_retry_rule(prior_row) -> None:
+    reads: list[str] = []
+    manifest = {"id": "row-1", "manifest_id": None, "ordered_segment_ids": ["clause-0"],
+                "execution_version": 1, "sealed": False}
+    segments: dict[str, dict[str, object]] = {}
+    if prior_row:
+        # A failed earlier attempt left a row although membership was lost.
+        segments["clause-1"] = {"segment_id": "clause-1", "status": prior_row}
+
+    class Directus:
+        async def create_item(self, collection: str, data: dict[str, object]):
+            if collection == "assistant_speech_manifests":
+                raise AssertionError("The manifest already exists")
+            if data["segment_id"] in segments:
+                return False, None
+            segments[str(data["segment_id"])] = data
+            return True, data
+
+        async def get_items(self, collection: str, *, params: dict[str, object], no_cache: bool):
+            if collection == "assistant_speech_manifests":
+                manifest["manifest_id"] = params.get("filter[manifest_id][_eq]")
+                return [dict(manifest)]
+            identity = str(params.get("filter[segment_id][_eq]"))
+            reads.append(identity)
+            return [segments[identity]] if identity in segments else []
+
+        async def update_item_if_version(self, collection, row_id, data, expected, *, version_field, extra_filters):
+            assert expected == manifest["execution_version"] and extra_filters == {"sealed": False}
+            manifest.update(data)
+            return True
+
+    registered = await create_manifest_and_segments(
+        Directus(), user_id="owner-1", chat_id="chat-1", assistant_message_id="message-1", source_version=2,
+        voice_profile={"key": "warm_neutral", "version": 1},
+        segments=[{"segment_id": "clause-1", "sequence": 1, "source_hash": "hash-1"}],
+    )
+
+    assert manifest["ordered_segment_ids"] == ["clause-0", "clause-1"]
+    if prior_row is None:
+        # One fewer store round trip on the path to a call's first audio.
+        assert reads == [] and registered["dispatch_segment_ids"] == ["clause-1"]
+    else:
+        assert reads == ["clause-1"] and registered["dispatch_segment_ids"] == ["clause-1"]
+
+
+# contract-test: supporting surface=rest_api assertions=assistant-speech.playback.fast-call-order
+@pytest.mark.asyncio
+@pytest.mark.parametrize("other_writer", [False, True])
+async def test_call_clause_registration_starts_from_the_manifest_its_worker_wrote(monkeypatch, other_writer) -> None:
+    monkeypatch.setenv("OPENMATES_FAST_VOICE_ENABLED", "1")
+    manifests: dict[str, dict[str, object]] = {}
+    segments: dict[str, dict[str, object]] = {}
+    manifest_reads: list[int] = []
+
+    class Directus:
+        async def create_item(self, collection, data):
+            rows = manifests if collection == "assistant_speech_manifests" else segments
+            key = str(data.get("id") or data["segment_id"])
+            if key in rows:
+                return False, None
+            rows[key] = dict(data)
+            return True, dict(data)
+
+        async def get_items(self, collection, *, params, no_cache):
+            if collection == "assistant_speech_manifests":
+                manifest_reads.append(1)
+                identity = params["filter[manifest_id][_eq]"]
+                return [dict(row) for row in manifests.values() if row["manifest_id"] == identity]
+            identity = params["filter[segment_id][_eq]"]
+            return [dict(row) for row in segments.values() if row["segment_id"] == identity]
+
+        async def update_item_if_version(self, collection, row_id, data, expected, *, version_field, extra_filters):
+            row = manifests[row_id]
+            if row[version_field] != expected or row["sealed"] is not False:
+                return False
+            row.update(data)
+            return True
+
+    directus = Directus()
+    common = {
+        "user_id": "owner-1", "chat_id": "chat-1", "assistant_message_id": "message-1", "source_version": 1,
+        "voice_profile": {"key": "warm_neutral", "version": 1}, "voice_call_id": "call-1",
+    }
+    await create_manifest_and_segments(
+        directus, **common, live_track_lease_id="lease-1",
+        segments=[{"segment_id": "track-1", "kind": "voice_prose_turn", "sequence": 0, "source_hash": "hash-0"}],
+    )
+    manifest, = manifests.values()
+    if other_writer:
+        # Another worker added a clause since this worker wrote the row.
+        manifest.update(ordered_segment_ids=["track-1", "clause-x"], execution_version=1)
+    manifest_reads.clear()
+
+    registered = await create_manifest_and_segments(
+        directus, **common, segments=[{"segment_id": "clause-1", "sequence": 1, "source_hash": "hash-1"}],
+    )
+
+    expected_ids = ["track-1", "clause-x", "clause-1"] if other_writer else ["track-1", "clause-1"]
+    assert manifest["ordered_segment_ids"] == expected_ids
+    assert registered["dispatch_segment_ids"] == ["clause-1"]
+    # The first clause of a call skips the manifest read; a stale copy costs one read, never a lost clause.
+    assert len(manifest_reads) == (1 if other_writer else 0)
+
+    manifest_reads.clear()
+    repeated = await create_manifest_and_segments(
+        directus, **common, segments=[{"segment_id": "clause-1", "sequence": 1, "source_hash": "hash-1"}],
+    )
+    # "Already registered" is only concluded from a read, not from the remembered row.
+    assert repeated["dispatch_segment_ids"] == [] and len(manifest_reads) == 1

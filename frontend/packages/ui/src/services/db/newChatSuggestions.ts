@@ -416,8 +416,8 @@ export async function deleteNewChatSuggestionByText(
 
     if (!suggestionToDelete) {
       console.warn(
-        "[ChatDatabase] Suggestion not found for deletion:",
-        suggestionText,
+        "[ChatDatabase] Suggestion not found for deletion, characters:",
+        suggestionText.length,
       );
       return false;
     }

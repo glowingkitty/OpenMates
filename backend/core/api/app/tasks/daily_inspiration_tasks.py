@@ -31,6 +31,8 @@ import time
 from typing import Any, Dict, List, Optional
 from datetime import datetime, timezone
 
+from redis import exceptions as redis_exceptions
+
 from backend.core.api.app.tasks.celery_config import app
 from backend.core.api.app.tasks.base_task import BaseServiceTask
 from backend.shared.python_utils.e2e_user_detection import is_non_production_e2e_user_profile
@@ -45,6 +47,12 @@ DAILY_INSPIRATION_COUNT = DAILY_VIDEO_COUNT + DAILY_WIKI_COUNT
 # TTL: 7 days (refreshed after each daily generation run)
 _FIRST_RUN_FLAG_KEY_PREFIX = "daily_inspiration_first_run_done:"
 _FIRST_RUN_FLAG_TTL = 7 * 86400  # 7 days
+# One first-run attempt per user per day, whatever its outcome. The done flag
+# above is only set after a complete delivered set; without this claim a user
+# whose candidates keep failing review re-ran the full generation (video
+# searches, LLM review) after every chat reply.
+_FIRST_RUN_ATTEMPT_KEY_PREFIX = "daily_inspiration_first_run_attempted:"
+_FIRST_RUN_ATTEMPT_TTL = 86400
 
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -345,6 +353,22 @@ async def _is_first_run_done(cache_service: Any, user_id: str) -> bool:
         return False
 
 
+async def _claim_first_run_attempt(cache_service: Any, user_id: str, task_id: str) -> bool:
+    """Atomically claim today's single first-run attempt; skip when the cache cannot record it."""
+    try:
+        client = await cache_service.client
+        if not client:
+            logger.warning("[DailyInspiration][%s] No cache to record the first-run attempt; skipping", task_id)
+            return False
+        claimed = await client.set(
+            f"{_FIRST_RUN_ATTEMPT_KEY_PREFIX}{user_id}", "1", ex=_FIRST_RUN_ATTEMPT_TTL, nx=True,
+        )
+    except (redis_exceptions.RedisError, OSError) as exc:
+        logger.warning("[DailyInspiration][%s] First-run attempt claim failed (%s); skipping", task_id, type(exc).__name__)
+        return False
+    return bool(claimed)
+
+
 async def _load_inspiration_user_profile(
     cache_service: Any,
     user_id: str,
@@ -438,6 +462,9 @@ async def trigger_first_run_inspirations(
         logger.debug("[DailyInspiration][%s] No recent tracked activity; skipping first-run", task_id)
         return
     if await _should_skip_e2e_inspiration_user(cache_service, user_id, task_id, directus_service):
+        return
+    if not await _claim_first_run_attempt(cache_service, user_id, task_id):
+        logger.debug("[DailyInspiration][%s] First-run already attempted in the last 24h; skipping", task_id)
         return
 
     logger.info(

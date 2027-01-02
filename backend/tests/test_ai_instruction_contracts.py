@@ -144,6 +144,8 @@ def test_code_instruction_offers_self_contained_interactive_html_visuals() -> No
     assert "only inline CSS, inline JavaScript, inline SVG or canvas" in instruction
     assert "prefers-reduced-motion" in instruction
     assert "Do not add a visual to simple factual answers" in instruction
+    assert "Write one ONLY when the person explicitly asks" in instruction
+    assert 'Never add one to a plain explanatory question' in instruction
 
 
 def test_explanatory_science_questions_prefer_video_enrichment() -> None:

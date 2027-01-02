@@ -8,11 +8,11 @@
  * - Handle 4 sequential chats all working correctly across both sessions
  *
  * How it works:
- * 1. Session A and Session B both log in and stay on /chat
+ * 1. Session A and Session B both log in and stay on the timeline
  * 2. Session A creates a new chat and sends a message
  * 3. Session A waits for the AI response
- * 4. Session B discovers the new chat via the sidebar (real-time WebSocket sync)
- *    and clicks on it — exactly how a real user on a second device would see it
+ * 4. Session B gets the card of the new chat without a reload (real-time WebSocket sync)
+ *    and opens it, as a real user on a second device would
  * 5. Session B asserts the messages are decrypted correctly
  * 6. Repeat for 4 chats total
  *
@@ -36,7 +36,9 @@ const {
 	installE2EServerContentOverrideGate
 } = require('./signup-flow-helpers');
 
-const { loginToTestAccount, sendMessage } = require('./helpers/chat-test-helpers');
+const { loginToTestAccount } = require('./helpers/chat-test-helpers');
+const { expectSignedInTimeline } = require('./helpers/timeline-signup');
+const { backToTimeline, cardOf, deleteOpenChat, openConversation, readAnswer, sendAsNewCard, writeQuestion } = require('./helpers/timeline-chat');
 const { assertChatKeyInvariants } = require('./helpers/chat-key-invariants');
 
 const { email: TEST_EMAIL, password: TEST_PASSWORD, otpKey: TEST_OTP_KEY } = getTestAccount();
@@ -87,148 +89,36 @@ function attachListeners(page: any, label: string, logs: SessionLogs) {
  */
 async function loginToApp(page: any, logFn: (msg: string) => void): Promise<void> {
 	await loginToTestAccount(page, logFn);
-	logFn('Redirected to /chat — login complete.');
+	await expectSignedInTimeline(page);
+	logFn('Signed in on the timeline.');
 }
 
-// ─── Start new chat ──────────────────────────────────────────────────────────
+// ─── Ask in one session, open in the other ──────────────────────────────────
 
-async function startNewChat(page: any, logFn: (msg: string) => void): Promise<void> {
-	// Wait for page to be stable after login / previous chat
-	await page.waitForTimeout(3000);
+const CHAT_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-	const newChatButton = page.getByTestId('new-chat-button');
-	if (await newChatButton.isVisible()) {
-		logFn('Clicking New Chat button.');
-		await newChatButton.click();
-		await page.waitForTimeout(2000);
-	}
-}
-
-// ─── Send message and get chat ID ────────────────────────────────────────────
-
-async function sendMessageAndGetChatId(
-	page: any,
-	message: string,
-	logFn: (msg: string) => void
-): Promise<string> {
-	await sendMessage(page, message, logFn);
-	logFn(`Message sent: "${message}"`);
-
-	// Wait for a real UUID chat ID in the URL (not the demo-for-everyone placeholder).
-	const uuidPattern = /chat-id=[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
-	await expect(page).toHaveURL(uuidPattern, { timeout: 20000 });
-	const url = page.url();
-	const match = url.match(
-		/chat-id=([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})/i
-	);
-	const chatId = match ? match[1] : 'unknown';
-	logFn(`Chat ID: ${chatId}`);
+/** Asks a new question on the timeline, opens it and gives the id of its chat back. */
+async function askAndOpen(page: any, question: string, logFn: (msg: string) => void): Promise<string> {
+	const chatId = await sendAsNewCard(page, await writeQuestion(page, question));
+	expect(chatId, 'the question has a regular chat id').toMatch(CHAT_ID);
+	logFn(`Question sent, chat ID: ${chatId}`);
+	await openConversation(page, chatId);
 	return chatId;
 }
 
-// ─── Wait for assistant response ─────────────────────────────────────────────
-
-async function waitForAssistantResponse(
-	page: any,
-	expectedText: string,
-	logFn: (msg: string) => void,
-	timeoutMs: number = 60000
-): Promise<void> {
-	logFn(`Waiting for assistant response containing "${expectedText}"…`);
-	const assistantResponse = page.getByTestId('message-assistant');
-	await expect(assistantResponse.last()).toContainText(expectedText, { timeout: timeoutMs });
-	logFn(`Got assistant response with "${expectedText}".`);
+/** The chat has to arrive by itself: this page is neither reloaded nor sent anywhere. */
+async function openWhenItArrives(page: any, chatId: string, logFn: (msg: string) => void): Promise<void> {
+	await expect(cardOf(page, chatId), 'the chat arrives in the other session').toBeVisible({ timeout: 60000 });
+	logFn('The card arrived, opening it.');
+	await openConversation(page, chatId);
 }
 
-// ─── Wait for chat to appear in Session B's sidebar via real-time sync ───────
-
-/**
- * Waits for a chat to appear in Session B's sidebar via real-time WebSocket sync.
- * Then clicks on the chat to open it. This is how a real user on a second device
- * discovers a chat created on their first device.
- *
- * We look for the chat by waiting for the chat title to appear in the sidebar.
- * New chats get titled by the AI based on the first message content, so we match
- * on a substring of the expected title.
- */
-async function waitForChatInSidebarAndClick(
-	page: any,
-	expectedTitleFragment: string,
-	logFn: (msg: string) => void,
-	timeoutMs: number = 60000,
-	chatId?: string
-): Promise<void> {
-	// OPE-360: On viewports <=1440px (Playwright default 1280x720) the sidebar is
-	// closed by default and the Chats.svelte component is NOT mounted — so
-	// `chat-item-wrapper` elements never exist in the DOM. A real user on a
-	// second device would click the sidebar toggle to see their chats; mirror
-	// that behaviour here. Idempotent: if the sidebar is already open (e.g. on
-	// a wider viewport), the toggle click is still safe because
-	// `waitForChatInSidebarAndClick` only runs once per chat, and we click the
-	// target chat-item-wrapper immediately after.
-	try {
-		const sidebarToggle = page.getByTestId('sidebar-toggle');
-		if (await sidebarToggle.isVisible({ timeout: 2000 }).catch(() => false)) {
-			// Check whether the sidebar is already mounted — if any chat-item-wrapper
-			// is in the DOM, the sidebar is already open and we skip the toggle to
-			// avoid closing it.
-			const sidebarAlreadyOpen = await page
-				.getByTestId('chat-item-wrapper')
-				.first()
-				.isVisible({ timeout: 200 })
-				.catch(() => false);
-			if (!sidebarAlreadyOpen) {
-				logFn('Opening sidebar so chat-item-wrapper elements mount…');
-				await sidebarToggle.click();
-				// Give the Chats.svelte component time to mount and hydrate its chat list
-				await page.waitForTimeout(500);
-			}
-		}
-	} catch (err) {
-		logFn(`Sidebar toggle probe failed (continuing anyway): ${err}`);
-	}
-
-	logFn(`Waiting for chat with title containing "${expectedTitleFragment}" to appear in sidebar…`);
-
-	const chatItem = chatId
-		? page.locator(`[data-testid="chat-item-wrapper"][data-chat-id="${chatId}"]`)
-		: page.getByTestId('chat-item-wrapper').filter({
-			has: page.getByTestId('chat-title').filter({
-				hasText: new RegExp(expectedTitleFragment, 'i')
-			})
-		});
-
-	// Wait for it to appear (delivered via WebSocket real-time sync). The sidebar
-	// renders a progressive slice of recent chats, so synced chats can exist in
-	// IndexedDB but sit below the initially mounted rows when older drafts sort first.
-	const deadline = Date.now() + timeoutMs;
-	let showMoreClicks = 0;
-	while (Date.now() < deadline) {
-		if (await chatItem.first().isVisible({ timeout: 1000 }).catch(() => false)) {
-			break;
-		}
-
-		const showMoreButton = page.getByTestId('show-more-chats');
-		if (
-			await showMoreButton.isVisible({ timeout: 500 }).catch(() => false) &&
-			await showMoreButton.isEnabled().catch(() => false)
-		) {
-			showMoreClicks += 1;
-			logFn(`Target chat not in mounted sidebar slice - clicking Show more (${showMoreClicks}).`);
-			await showMoreButton.click();
-			await page.waitForTimeout(500);
-			continue;
-		}
-
-		await page.waitForTimeout(1000);
-	}
-	await expect(chatItem.first()).toBeVisible({ timeout: 1000 });
-	logFn(`Chat "${expectedTitleFragment}" appeared in sidebar - clicking to open.`);
-
-	// Click the chat to open it
-	await chatItem.first().click();
-	await page.waitForTimeout(3000); // Allow messages to load and decrypt
-	logFn(`Opened chat "${expectedTitleFragment}" in Session B.`);
+/** Back from the conversation: to the picture it was opened from, if there is one, and then to the timeline. */
+async function leaveChat(page: any): Promise<void> {
+	const opened = page.getByTestId('tl-card-screen');
+	await page.getByTestId('tl-back').click();
+	await expect(opened.and(page.locator('[data-mode="chat"]')), 'the conversation closes').toHaveCount(0);
+	if ((await opened.count()) > 0) await backToTimeline(page);
 }
 
 // ─── Assert messages visible without decryption errors ───────────────────────
@@ -241,7 +131,7 @@ async function waitForChatInSidebarAndClick(
  */
 async function assertChatDecryptedCorrectly(
 	page: any,
-	expectedAssistantText: string | RegExp,
+	expectedAssistantText: string,
 	sessionLabel: string,
 	chatId: string,
 	logs: SessionLogs,
@@ -250,19 +140,8 @@ async function assertChatDecryptedCorrectly(
 	logFn(`Asserting chat is decrypted correctly in ${sessionLabel}…`);
 
 	// 1. The last assistant message should contain the expected text
-	const assistantMsgs = page.getByTestId('message-assistant');
-	if (typeof expectedAssistantText === 'string') {
-		await expect(assistantMsgs.last()).toContainText(expectedAssistantText, { timeout: 30000 });
-	} else {
-		// Regex match — just ensure the assistant message is visible
-		await expect(assistantMsgs.last()).toBeVisible({ timeout: 30000 });
-		const text = await assistantMsgs.last().innerText();
-		if (!expectedAssistantText.test(text)) {
-			throw new Error(
-				`[${sessionLabel}] Assistant response "${text}" does not match expected pattern ${expectedAssistantText}`
-			);
-		}
-	}
+	const assistantMsgs = page.getByTestId('tl-msg-assistant');
+	await expect(assistantMsgs.last()).toContainText(expectedAssistantText, { timeout: 30000 });
 
 	// 2. No console decryption errors should have been captured for this session
 	const relevantDecryptionErrors = logs.decryptionErrors.filter((error) =>
@@ -297,26 +176,6 @@ async function assertChatDecryptedCorrectly(
 	}
 
 	logFn(`Chat decrypted correctly in ${sessionLabel} — no errors.`);
-}
-
-// ─── Delete active chat ───────────────────────────────────────────────────────
-
-async function deleteActiveChat(page: any, logFn: (msg: string) => void): Promise<void> {
-	logFn('Deleting active chat via context menu…');
-
-	const activeChatItem = page.locator('[data-testid="chat-item-wrapper"].active');
-	if (!(await activeChatItem.isVisible())) {
-		logFn('No active chat item visible — skipping delete.');
-		return;
-	}
-
-	await activeChatItem.click({ button: 'right' });
-	const deleteButton = page.getByTestId('chat-context-delete');
-	await expect(deleteButton).toBeVisible({ timeout: 5000 });
-	await deleteButton.click(); // Enter confirm mode
-	await deleteButton.click(); // Confirm deletion
-	await expect(activeChatItem).not.toBeVisible({ timeout: 10000 });
-	logFn('Chat deleted.');
 }
 
 // ─── Main test ───────────────────────────────────────────────────────────────
@@ -415,37 +274,33 @@ test('multi-session encryption: two simultaneous sessions can send and read 4 ch
 
 		// ── Steps 2–5: 4 chat rounds ──────────────────────────────────────
 		// Each round: Session A creates chat → waits for AI response →
-		// Session B discovers the chat in the sidebar via real-time sync → clicks it →
+		// Session B gets the chat by real-time sync → opens it →
 		// both sessions verify messages are decrypted correctly.
 		const chatScenarios = [
 			{
 				question: 'What is the capital of France?',
 				fixtureId: 'hidden_chats_1',
-				expectedAnswer: 'Paris' as string | RegExp,
-				expectedTitle: 'Capital'
+				expectedAnswer: 'Paris'
 			},
 			{
 				question: 'What is the speed of light?',
 				fixtureId: 'hidden_chats_2',
-				expectedAnswer: '299,792' as string | RegExp,
-				expectedTitle: 'Speed'
+				expectedAnswer: '299,792'
 			},
 			{
 				question: 'What is photosynthesis?',
 				fixtureId: 'hidden_chats_3',
-				expectedAnswer: 'Photosynthesis' as string | RegExp,
-				expectedTitle: 'photosynthesis'
+				expectedAnswer: 'Photosynthesis'
 			},
 			{
 				question: 'What is the boiling point of water?',
 				fixtureId: 'hidden_chats_4',
-				expectedAnswer: '100' as string | RegExp,
-				expectedTitle: 'Boiling'
+				expectedAnswer: '100'
 			}
 		];
 
 		for (let i = 0; i < chatScenarios.length; i++) {
-			const { question, fixtureId, expectedAnswer, expectedTitle } = chatScenarios[i];
+			const { question, fixtureId, expectedAnswer } = chatScenarios[i];
 			const chatNum = i + 1;
 
 			logA(`\n===== CHAT ${chatNum}/4 =====`);
@@ -456,21 +311,12 @@ test('multi-session encryption: two simultaneous sessions can send and read 4 ch
 			logsB.decryptionErrors = [];
 
 			// ── Session A: Start a new chat and send the message ──────────
-			await startNewChat(pageA, logA);
-			await screenshotA(pageA, `chat${chatNum}-new-chat`);
-
-			const chatId = await sendMessageAndGetChatId(pageA, withMockMarker(question, fixtureId), logA);
+			const chatId = await askAndOpen(pageA, withMockMarker(question, fixtureId), logA);
 			chatIds.push(chatId);
 
 			// ── Session A: Wait for AI response ──────────────────────────
-			if (typeof expectedAnswer === 'string') {
-				await waitForAssistantResponse(pageA, expectedAnswer, logA);
-			} else {
-				logA('Waiting for assistant response (regex match)…');
-				const assistantMsgA = pageA.getByTestId('message-assistant');
-				await expect(assistantMsgA.last()).toBeVisible({ timeout: 60000 });
-				logA('Assistant response visible in Session A.');
-			}
+			expect(await readAnswer(pageA, 60000)).toContain(expectedAnswer);
+			logA('Assistant response visible in Session A.');
 
 			await screenshotA(pageA, `chat${chatNum}-response-a`);
 
@@ -485,11 +331,9 @@ test('multi-session encryption: two simultaneous sessions can send and read 4 ch
 			);
 			await assertChatKeyInvariants(pageA, chatId, `SESSION-A-chat${chatNum}`, logA);
 
-			// ── Session B: Wait for the chat to appear in sidebar ─────────
-			// The chat should arrive via real-time WebSocket sync.
-			// We match on a fragment of the expected title (AI-generated from the question).
-			await screenshotB(pageB, `chat${chatNum}-before-sidebar-check`);
-			await waitForChatInSidebarAndClick(pageB, expectedTitle, logB, 60000, chatId);
+			// ── Session B: the chat arrives by real-time sync ─────────────
+			await openWhenItArrives(pageB, chatId, logB);
+			await expect(pageB.getByTestId('tl-msg-user').first()).toContainText(question, { timeout: 30000 });
 			await screenshotB(pageB, `chat${chatNum}-session-b-opened`);
 
 			// ── Session B: Assert messages are decrypted correctly ─────────
@@ -504,6 +348,8 @@ test('multi-session encryption: two simultaneous sessions can send and read 4 ch
 			await assertChatKeyInvariants(pageB, chatId, `SESSION-B-chat${chatNum}`, logB);
 
 			await screenshotB(pageB, `chat${chatNum}-verified-b`);
+			await leaveChat(pageA);
+			await leaveChat(pageB);
 			logA(`Chat ${chatNum} verified on both sessions — no decryption errors.`);
 		}
 
@@ -515,16 +361,11 @@ test('multi-session encryption: two simultaneous sessions can send and read 4 ch
 		logA('Cleaning up test chats…');
 		for (const chatId of chatIds) {
 			try {
-				// Click the chat in Session A's sidebar to select it, then delete
-				const chatItem = pageA.locator(
-					`[data-testid="chat-item-wrapper"][data-chat-id="${chatId}"]`
-				);
-				if (await chatItem.isVisible().catch(() => false)) {
-					await chatItem.click();
-					await pageA.waitForTimeout(1000);
-					await deleteActiveChat(pageA, logA);
+				if (await cardOf(pageA, chatId).isVisible()) {
+					await openConversation(pageA, chatId);
+					await deleteOpenChat(pageA, chatId);
 				} else {
-					logA(`Chat ${chatId} not found in sidebar — may already be cleaned up.`);
+					logA(`Chat ${chatId} has no card here, nothing to delete.`);
 				}
 			} catch (err) {
 				// Best-effort cleanup — don't fail the test on cleanup errors

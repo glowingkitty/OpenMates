@@ -6,7 +6,15 @@ This file is always loaded: keep it short. Domain rules in `.claude/rules/` load
 automatically when you read files matching their `paths:`; read one explicitly
 when a skill or this file points to it.
 
+## Hard rule: no tunnels, no unapproved external traffic (owner, 22 Dec)
+Never use Cloudflare (tunnels, Workers, DNS, CDN, `cloudflared`, `trycloudflare`) or
+any other tunnel/relay service (ngrok, localtunnel, etc.), and never send traffic to an
+external service, without Marco's explicit consent in his own words. To reach the dev
+server from outside, use DNS subdomains + Caddy, and only after Marco approves.
+`.claude/hooks/bash-guard.sh` and the host-level guard block such commands.
+
 ## Repository
+- Backend language rule (owner, 22 Dec): new backend code, tooling and orchestration are Rust; the one full text is the "Backend language" section of the shared dev-host instructions (`~/projects/openmates-dev-mcp/shared-agent-instructions.md`), enforced by a commit check on new `.py` files.
 - Web: Svelte 5/TypeScript in `frontend/apps/web_app`, `frontend/packages/ui`.
 - Backend: Python/FastAPI in `backend/apps`, `backend/core`, `backend/shared`.
 - Apple: the web app in a native shell (web mode; provisional rules in `apple/CLAUDE.md`): UI changes go to the web app, native code only for push, extensions, Watch, Siri, widgets, Keychain/passkeys, offline storage and device bridges; never port Svelte UI to SwiftUI. Code in `apple/`. Request Apple app checks through `python3 ~/projects/openmates-dev-mcp/apple_ci_queue.py request openmates`. Submit TestFlight through `scripts/mac_testflight_queue.py enqueue --app openmates --commit <sha>`. Client core, CLI/TUI and SDKs: shared Rust plus npm/Python SDKs.
@@ -78,7 +86,11 @@ when a skill or this file points to it.
    "go"/"continue" after Marco already said yes. If the process is another
    chat's active work, check that chat's state and agree with it instead.
    `agent_question.py ask` refuses such a push with the coordinator's answer.
-5. Disk cleanup is always automatic and never a question for Marco (owner, 5 Dec):
+5. Disk cleanup is always automatic and never a question for Marco (owner, 5 Dec;
+   22 Dec: test and rebuildable data, including old dev DB history, test proofs and
+   media, CI/E2B artifacts, caches, stale worktrees and rebuildable Docker images, goes
+   by policy rules and is never asked about; ask only about data that cannot be rebuilt:
+   real user data, production backups, secrets, unpushed work; disk stays below ~80%):
    one deterministic system with versioned policies (`config/disk-policy/`,
    `docs/architecture/infrastructure/disk-cleanup-policy.md`). Low on disk (dev or
    Mac): run `python3 scripts/disk_policy.py run --machine dev-host --apply` or
@@ -100,15 +112,25 @@ when a skill or this file points to it.
    finished first: deploy state, Mac queue entry, uploaded build), never ask
    whether to restart, and name the restart in the done push. Heavy work runs in
    E2B (`heavy_slot.py`), so the dev host only triggers and waits.
-6. Wait on processes (`ci_coordinator.py wait`, `sessions.py wait-deploy`), not
-   repeated sleep/poll turns. Never end a turn while your own job, deploy or
+6. Wait on processes, not repeated sleep/poll turns. Waiting goes through the
+   service (owner, 1 Jan 2027): your CI jobs are registered waits, so do not start
+   your own `ci_coordinator.py wait`; any other job (E2B run, deploy, publish) is
+   started with `devhost wake run --sh '<command>'`, which returns at once. All
+   waits of a chat are one group: you are woken at the first failure or when the
+   last one has finished. A hook refuses own background waits with this command.
+   Where the switch (`wake_jobs` in saving.json) is not on for your chat, wait
+   the old way (`ci_coordinator.py wait`, `sessions.py wait-deploy`). Never end a turn while your own job, deploy or
    script is still running unless a background waiter or a scheduled wake-up
    will re-invoke you; a Stop hook refuses the turn end when CI jobs of this
-   chat have no waiter. Waiting on another chat or an outside event: register
-   it (`python3 scripts/claude_chat_waiters.py add --on "<what>"`, the other side
-   runs `fire`); the chat lifecycle never stops a waiting chat as idle and reopens
-   it when the wait ends. A `SendMessage` to another chat waits in its mailbox
-   (shown at its next turn); start it with `URGENT:` only to wake it now.
+   chat have no waiter. Tasks are the normal way between chats: state, owner, blocker and result
+   (with commit) go into the Task, once, when they change; whoever needs them
+   waits on the Task (`python3 scripts/claude_chat_waiters.py add --task <Task
+   UUID>`) and is woken by itself when it is done. Only when there is no Task:
+   `add --on "<what>"`, the other side runs `fire`. The chat lifecycle never
+   stops a waiting chat as idle and reopens it when the wait ends.
+   `SendMessage` is only for a question the Task cannot answer or something
+   urgent (starts with `URGENT:`, wakes the other chat now; others wait in its
+   mailbox until its next turn): no results, thanks or progress.
    Report outcome, commit and verification.
 7. Root operations on the dev server: `scripts/agent_root.sh <verb>` (fixed
    allowlist: Caddy validate/reload/apply, start/status of named units,
@@ -125,11 +147,15 @@ when a skill or this file points to it.
   Marco remains, ask one question per message with `Recommendation:` (evidence-based,
   else the safest reversible default) and `Examples:`. Clear requests: just do it.
   Put a blocking question first in the reply, not at the end of a report.
-- Use the shared dev-host Discord push skill. Run `python3 ~/projects/OpenMates/scripts/agent_question.py
-  done --summary "..." --verification "..."` only after deployed proof and Task
-  completion with no waits left. Use `ask --question "..." --recommendation "..."`
-  when only Marco can unblock you, and `parked --summary "..." --why-notify "..."`
-  for a pause he needs to know about. Attach required proof with `--attach FILE`.
+- Messages to Marco are sent by the orchestration service; chats only report
+  (shared dev-host instructions, "Messages to Marco"). Run `python3
+  ~/projects/OpenMates/scripts/agent_question.py done --summary "..."
+  --verification "..."` only after deployed proof and Task completion with no
+  waits left, and `ask --question "..." --recommendation "..."` when only Marco
+  can unblock you. Attach required proof with `--attach FILE`. The gate
+  (`devhost notify`) formats, holds outside 11:00-20:00 Berlin time and refuses a
+  question without a recommendation; progress, deploy and parked notes are
+  recorded on the Task and not sent (`parked` still registers the pause).
 - Size the record to the risk: trivial → none; ordinary → inline goal + acceptance
   criteria; auth, encryption, billing, privacy, teams/sharing, permissions, sync,
   AI pipeline, provider integrations, migrations, new API routes, app skills,
@@ -181,29 +207,41 @@ when a skill or this file points to it.
 - Small test costs (a few dollars at most), including live model calls and
   protected real-inference CI, are pre-approved (owner, 3 Dec). Choose the
   safest in-scope option, run it without asking and report the choice and result.
-  For test inference, use Anthropic direct (Sonnet or Haiku) first while the
-  org has monthly credits, with OpenRouter fallback disabled. Log the actual
-  provider per call. Treat any Anthropic fallback or billing error as no
-  available credits. Use Gemini 3.8 Flash next, then Mercury 3.
+- Test models (owner, 21 Dec): every real-model test picks a tier from the one
+  setting `backend/shared/testing/real_inference_models.json`: `simple` (Claude
+  Haiku 5.5) or `complex` (Claude Sonnet 5.6, for agentic and multi-step
+  proofs), both on the Anthropic API directly. Specs use
+  `realInferenceModel('simple'|'complex')`, never a model string. Never Gemini,
+  Mercury or another model unless the test is about that provider. CI pins the
+  tiers to the Anthropic host (no OpenRouter, Bedrock, Vertex, no fallback) and
+  fails if it is missing. Details: `docs/architecture/real-inference-test-models.md`.
 - Every behavior fix/feature updates relevant E2E coverage; never weaken tests.
 - E2B and GitHub CI test runs never need owner approval (owner, 19 Dec): plenty of
   E2B credits, including private sandboxes with payment test-mode providers and a
   throwaway database. A technical per-run cap may stay as a default safety limit;
   never ask Marco about E2B/CI usage, sandboxes or caps. If test-mode provider
   keys are missing, send only the `openmates server env set <NAME>` commands.
-- OpenMates verifies on isolated GitHub CI, with E2B runners when CI is full.
-  For physical-device checks or owner-approved dev exceptions see
+- OpenMates verifies on isolated CI. For physical-device checks or owner-approved dev exceptions see
   `.claude/rules/testing.md` and `scripts/dev_server_test_guard.py`.
+- Use E2B for Linux-capable builds, Rust, unit and browser tests. For isolated
+  CI modes that support it, submit with `--runner e2b`.
+- Apple checks (fast path): `python3 ~/projects/openmates-dev-mcp/apple_ci_queue.py
+  request openmates --commit <sha> --lane <build|unit|ui> --spec <selector>`
+  (one `--spec` per affected test; add `--session <id>` for a `sessions.py
+  ci-source` candidate). Submit and keep working: every 20 minutes the queue
+  merges waiting candidates into one integration run of only the affected
+  tests, splits a failing batch to find the breaking candidate and wakes only
+  that chat; the full UI suite runs nightly. Use `ci_coordinator.py` only for
+  exact-source proof and release checks; never dispatch macOS jobs directly.
+  External TestFlight uploads go through the build Mac queue with `--external-capable`.
 - An isolated CI/E2B run that needs a provider (Anthropic, E2B, Jev/Typesafe,
   search, ...) gets the dev server's existing key as a CI secret
   (`scripts/ci_provider_secret.py sync`, never printed, logged or committed),
   then the provider is wired into the isolated stack (owner, 5 Dec). Never fall
   back to the dev server and never ask Marco for it.
-- Real-inference CI is always on (owner, 5 Dec; the 3 Dec pause is lifted):
-  Anthropic direct (dev key, Haiku/Sonnet) first, Gemini as fallback; a
-  fallback or billing error counts as no credits and moves on to the next
-  provider. Small test costs are pre-approved. Never ask Marco about enabling
-  it, its cost, or running on dev instead.
+- Real-inference CI is always on (owner, 5 Dec; the 3 Dec pause is lifted) and
+  runs the test-model tiers above. Small test costs are pre-approved. Never ask
+  Marco about enabling it, its cost, or running on dev instead.
 - Testing Projects: use clear natural-language Project names ("Kitchen
   renovation"), never timestamps or numbers (`naturalProjectName()` helper).
 - Use `python3 scripts/heavy_slot.py run -- <cmd>` for builds and bounded checks.

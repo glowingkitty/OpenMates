@@ -1196,8 +1196,8 @@ async def inspect_user(
         
         # Fetch user data
         url = f"{directus_service.base_url}/users"
-        admin_token = await directus_service.ensure_auth_token(admin_required=True)
-        headers = {"Authorization": f"Bearer {admin_token}"}
+        from backend.core.api.app.services.directus import items_gateway_routing
+        headers = await items_gateway_routing.legacy_read_headers(directus_service, url, admin_required=True)
         params = {
             "filter[hashed_email][_eq]": hashed_email,
             "fields": "*",

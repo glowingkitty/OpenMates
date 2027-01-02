@@ -108,6 +108,21 @@ pub(crate) struct GitAccess {
     pub(crate) writable: Vec<PathBuf>,
 }
 
+/// Extra limits inside the root, for commands of agent programs: paths a command
+/// may read but not change, and folders it may not rename. Empty for ordinary
+/// commands.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct KeepInPlace {
+    /// Writable folders that must keep their name, outermost first. Renaming
+    /// one would carry a protected path inside it to an unprotected name.
+    pub(crate) pinned: Vec<PathBuf>,
+    /// Paths that cannot be changed.
+    pub(crate) read_only: Vec<PathBuf>,
+    /// Refuse new `.git` entries where the sandbox can do that (Seatbelt); with
+    /// bubblewrap the caller checks for them afterwards.
+    pub(crate) no_new_git: bool,
+}
+
 /// Everything a profile is generated from; all paths are canonical.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct ConfinementPlan {
@@ -120,6 +135,8 @@ pub(crate) struct ConfinementPlan {
     pub(crate) root_read_only: bool,
     /// Git admin access for a worktree or a root inside a larger repository.
     pub(crate) git: GitAccess,
+    /// Extra limits for agent programs.
+    pub(crate) keep: KeepInPlace,
     /// Private paths, `.git/config` files and state hidden from the command.
     pub(crate) masked: Vec<MaskedPath>,
     /// Read-only system locations.
@@ -192,6 +209,14 @@ pub(crate) fn bwrap_argv(plan: &ConfinementPlan, argv: &[String]) -> Vec<OsStrin
     }
     for path in &plan.git.writable {
         push(&["--bind".as_ref(), path.as_os_str(), path.as_os_str()]);
+    }
+    // The kernel refuses to rename or remove a mount point, so a folder bound
+    // onto itself stays where it is.
+    for path in &plan.keep.pinned {
+        push(&["--bind".as_ref(), path.as_os_str(), path.as_os_str()]);
+    }
+    for path in &plan.keep.read_only {
+        push(&["--ro-bind".as_ref(), path.as_os_str(), path.as_os_str()]);
     }
     for mask in &plan.masked {
         if mask.directory {
@@ -275,6 +300,21 @@ pub(crate) fn seatbelt_profile(plan: &ConfinementPlan) -> Result<String, Unquota
             "(allow file-read* file-write* (subpath {}))\n",
             sbpl_string(path)?
         ));
+    }
+    for path in &plan.keep.pinned {
+        out.push_str(&format!(
+            "(deny file-write-unlink (literal {}))\n",
+            sbpl_string(path)?
+        ));
+    }
+    for path in &plan.keep.read_only {
+        out.push_str(&format!(
+            "(deny file-write* (subpath {}))\n",
+            sbpl_string(path)?
+        ));
+    }
+    if plan.keep.no_new_git {
+        out.push_str("(deny file-write* (regex #\"/\\.[gG][iI][tT](/|$)\"))\n");
     }
     for mask in &plan.masked {
         let filter = if mask.directory { "subpath" } else { "literal" };

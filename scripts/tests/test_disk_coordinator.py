@@ -609,17 +609,26 @@ def test_worktree_expiry_runs_with_the_24_hour_inactivity_window(tmp_path, monke
         return subprocess.CompletedProcess(command, 0, payload, "")
 
     monkeypatch.setattr(disk.subprocess, "run", fake_run)
+    hold = tmp_path / "expiry-preserve-unfinished"
+    monkeypatch.setattr(disk, "PRESERVE_UNFINISHED_FLAG", hold)
     with c.leadership():
         report = c._cleanup(str(root), "worktrees")
     expire = next(cmd for cmd in seen if "expire" in cmd)
     assert expire[expire.index("--max-age-hours") + 1] == "24"
     assert "--preserve-unfinished" not in expire
     assert "error" not in report and "reconcile_error" not in report
+    # The owner hold: worktrees with unmerged or unsaved work stay in place.
+    hold.touch()
+    seen.clear()
+    with c.leadership():
+        c._cleanup(str(root), "worktrees")
+    assert "--preserve-unfinished" in next(cmd for cmd in seen if "expire" in cmd)
 
 
 def test_below_the_cleanup_target_every_kind_runs_on_the_emergency_cadence(tmp_path, monkeypatch):
     """Cleanup acts long before the 10 GiB floor once free space drops under the target (TASK-5181)."""
     monkeypatch.setattr(budget, "CLEANUP_TARGET_FREE", 300)
+    monkeypatch.setattr(disk, "PROACTIVE_EMERGENCY_GROWTH", 50)
     c, root, now, usage = fixture(tmp_path, free=500, used=500, kinds=('host', 'docker'))
     calls = []
     def cleaner(repository, kind):
@@ -635,9 +644,34 @@ def test_below_the_cleanup_target_every_kind_runs_on_the_emergency_cadence(tmp_p
         now[0] += 1
         c.tick(cleaner=cleaner, recovery_margin=0, proactive=True)
         assert len(calls) == 4
+        usage[0] = Usage(1000, 600, 100)  # still filling: free space dropped since the last run
         now[0] += disk.PROACTIVE_EMERGENCY_INTERVAL
         c.tick(cleaner=cleaner, recovery_margin=0, proactive=True)
         assert len(calls) == 6
+
+
+def test_emergency_cleanup_backs_off_while_the_disk_is_not_filling(tmp_path, monkeypatch):
+    """Rescanning every 5 min frees nothing when space is steady; the pressure cadence applies."""
+    monkeypatch.setattr(budget, "CLEANUP_TARGET_FREE", 300)
+    monkeypatch.setattr(disk, "PROACTIVE_EMERGENCY_GROWTH", 50)
+    c, root, now, usage = fixture(tmp_path, free=200, used=800, kinds=('host',))
+    calls = []
+    def cleaner(repository, kind):
+        calls.append(kind)
+        return {'deleted': []}
+    with c.leadership():
+        c.tick(cleaner=cleaner, recovery_margin=0, proactive=True)
+        assert len(calls) == 1  # entering emergency runs at once
+        now[0] += disk.PROACTIVE_EMERGENCY_INTERVAL
+        c.tick(cleaner=cleaner, recovery_margin=0, proactive=True)
+        assert len(calls) == 1  # steady free space: no futile rescan
+        now[0] += disk.PROACTIVE_PRESSURE_INTERVAL
+        c.tick(cleaner=cleaner, recovery_margin=0, proactive=True)
+        assert len(calls) == 2  # the pressure cadence still runs it
+        usage[0] = Usage(1000, 860, 140)
+        now[0] += disk.PROACTIVE_EMERGENCY_INTERVAL
+        c.tick(cleaner=cleaner, recovery_margin=0, proactive=True)
+        assert len(calls) == 3  # filling again: back on the emergency cadence
 
 
 def test_a_full_disk_during_a_ledger_write_releases_the_reserve_and_queues_cleanup(tmp_path):
@@ -690,3 +724,36 @@ def test_a_disk_waiter_that_cannot_be_satisfied_triggers_a_cleanup_at_once(tmp_p
 def test_cleanup_target_keeps_room_for_two_concurrent_ci_sources():
     assert budget.CLEANUP_TARGET_FREE >= budget.MIN_FREE + 2 * budget.CI_SOURCE_PEAK
     assert budget.CI_SOURCE_PEAK >= int(12.1 * 1024**3)
+
+
+def test_the_service_imports_when_run_as_a_script():
+    """The unit runs scripts/disk_coordinator.py directly (fallback imports); 43dfd4e crash-looped it."""
+    import subprocess
+    import sys
+    from pathlib import Path as _Path
+    scripts_dir = _Path(disk.__file__).resolve().parent
+    result = subprocess.run(
+        [sys.executable, "-I", "-c",
+         f"import sys; sys.path.insert(0, {str(scripts_dir)!r}); import disk_coordinator as d; "
+         "d.PROACTIVE_EMERGENCY_GROWTH"],
+        capture_output=True, text=True, cwd=str(scripts_dir),
+    )
+    assert result.returncode == 0, result.stderr
+
+
+def test_proactive_cleanup_waits_for_the_night_unless_space_is_really_short(tmp_path, monkeypatch):
+    """Owner, 23 Dec: heavy cleanup only at night; by day only below the floor plus one CI source."""
+    monkeypatch.setattr(budget, "CLEANUP_TARGET_FREE", 10**12)  # every fixture disk counts as "emergency"
+    c, root, now, usage = fixture(tmp_path, free=500, used=500, kinds=('managed', 'host'))
+    now[0] = 1_798_045_200.0  # 23 Dec 2026 18:40 Berlin
+    assert not disk.maintenance_hours(now[0])
+    calls = []
+    cleaner = lambda repository, kind: calls.append(kind) or {'deleted': []}  # noqa: E731
+    monkeypatch.setattr(disk, "DAY_CLEANUP_FREE", 100)
+    with c.leadership():
+        c.tick(cleaner=cleaner, recovery_margin=0, proactive=True)
+        assert calls == [], "31 GB free by day is no reason for a full cleanup"
+        usage[0] = Usage(1000, 950, 50)
+        c.tick(cleaner=cleaner, recovery_margin=0, proactive=True)
+        assert sorted(calls) == ['host', 'managed'], "a real shortage still cleans by day"
+    assert disk.maintenance_hours(1_798_074_000.0)  # 24 Dec 02:40 Berlin

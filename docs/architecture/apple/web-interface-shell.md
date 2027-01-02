@@ -75,9 +75,15 @@ that window.
   (`svelte.config.js` `serviceWorker.register: false`). Browsers keep no web-app
   service worker (`static/sw.js` stays the unregister-only worker of the 27 May
   decision, which removed the PWA after stale cached code damaged encryption
-  metadata). It keeps the start document `/` and the files it loads, plus
-  SvelteKit `/_app/` files and `static/` files on first use: same origin, GET,
-  no query. It never touches API calls, auth requests or user data; chats stay
+  metadata). It keeps the start document `/` and the files it loads (these must
+  succeed), plus SvelteKit `/_app/` files and `static/` files on first use:
+  same origin, GET, no query. The install stays this small on purpose: it is
+  what lets a new version take over. Keeping every file of the build (about
+  2,000) made the install take minutes on a phone; the update never finished,
+  the older version kept serving pages whose lazy files the server no longer
+  had, and the iPhone app stayed blank (owner, 22 Dec, builds 126 and 127). A
+  page whose lazy file is gone reloads into the new version instead
+  (`lib/appShellCache.ts`). It never touches API calls, auth requests or user data; chats stay
   in the web app's client-side encrypted IndexedDB.
 - **Versions.** One cache per app version. The start document always comes from
   the active version's cache, so a page and its files always match. Hashed files
@@ -98,7 +104,7 @@ that window.
   shell; the kept page stays or shows and the load is retried quietly (2 s, 5 s,
   15 s, then every 30 s). In the web app, a failed load of an outdated file
   (`vite:preloadError`) or a 5xx error page reloads once quietly (at most once
-  per 30 s) before any error text shows.
+  per app version) before any error text shows.
 
 ## Cold start and its timeline (TASK-6546)
 
@@ -155,15 +161,24 @@ and a paired Watch session stays on the server that issued it.
 - Main-frame navigation loads only the app's own https origin (same host, default
   port). Other hosts open in the system browser; other schemes go to the system.
 - The WKUIDelegate grants camera and microphone requests from the main frame of
-  the app origin. The iOS permission prompt still applies. Before granting a
-  microphone request on iPhone or iPad, the shell activates the play-and-record
-  audio session. WebKit captures audio for both the composer and voice calls.
-  Voz receives samples from that stream through the bridge. File, photo and
+  the app origin. The iOS permission prompt still applies. WebKit captures
+  audio for both the composer and voice calls. Voz receives samples from that
+  stream through the bridge. File, photo and
   camera upload use WebKit's pickers. Downloads use `WKDownload` and the share
   sheet.
 - The web view fills the window. The page fits the composer to the intersection
   of the safe area and the visual viewport, so the bottom is clear of the home
   indicator and the on-screen keyboard.
+- Keyboard and iPad (build 124: Report Issue in landscape went blank). Inside the
+  app the page cannot zoom (`maximum-scale=1, user-scalable=no` in app.html), so
+  WebKit never zooms into a focused small-text field. While a docked keyboard is
+  up the container view ends the web view at the keyboard's top edge
+  (`WebShellKeyboardFrame`, following the keyboard's animation); a floating or
+  split keyboard, or a Stage Manager window above the keyboard, leaves it full
+  size. The root scroll view's offset is held at zero, so WebKit cannot scroll
+  the fixed panels away to reveal a field. In the app, an open settings panel
+  dims the chat at every width (`settings-chat-backdrop`), also in iPad
+  landscape where the panel sits beside the chat.
 
 ## Bridge
 
@@ -296,3 +311,35 @@ Tests: `WebInterfaceShellTests.testKilledWebContentProcessReloadsTheAppAtTheOpen
 kills the real content process through WebKit's test hook and checks the reload
 targets the open chat. `apple-web-interface-camera.spec.ts` proves the camera
 button and the kept photo in the web app.
+
+## Never a blank start: the start guard (owner, 22 Dec, iPhone builds 126 and 127)
+
+On Marco's iPhone the app showed the start screen picture shifted sideways,
+then, after 4 seconds, only the dark background. The picture had been taken on
+an earlier build whose page could be moved sideways, and it went on a timer
+whether or not the page had drawn; behind it the page never drew. The page's
+own files came from the app's kept older version, whose lazy files were gone
+from the server, while the new version's install took too long to take over
+(see "App shell on the device").
+
+What the app does now (`WebShellStartGuard.swift`, `WebShellStartFailedView.swift`):
+
+- **Cover**: the start screen picture goes only once the page really drew
+  (`startScreenShown` or `chatVisible` from the page, or visible content found
+  by a probe script). Each app build keeps its own picture, and a page moved
+  sideways or zoomed is never kept.
+- **Guard**: every start is watched. Nothing drawn after 8 seconds and no
+  visible content: a native screen with Reload, Reset cached app files and
+  Report issue replaces the blank page, and one report goes to
+  `/v1/settings/issues` automatically (at most one every 6 hours; flags,
+  counts and the server host only).
+- **Reset cached app files** removes the service worker, its caches and the
+  HTTP cache (`WKWebsiteDataStore` types), the kept start document and the
+  app-shell flag, then starts again from the network. IndexedDB, local storage
+  and cookies stay: they hold the login, the keys and unsent messages.
+
+Tests: `WebInterfaceShellTests.testStartThatNeverDrawsShowsTheFailureScreenOnce`,
+`testResetCachedAppFilesKeepsLoginKeysAndUnsentMessages` and
+`testLaunchCoverStaysUntilThePageReallyDrawsAndIsNeverKeptMoved`;
+`apple-web-interface-offline-start.spec.ts` checks that a version keeps only
+its start files at install, so a new version takes over quickly.

@@ -1,0 +1,96 @@
+{
+  "_doc": "Apple pre-merge selection for devhost apple-select (shared Apple test system). A change runs a compile check of the platforms it touches, its changed tests, its area's tests, related tests and these smoke tests; the full suite runs nightly and before a release. Platforms map to targets in the shared queue's project config.",
+  "limit": 12,
+  "budget_minutes": 15,
+  "everything": [
+    "^apple/project\\.yml$",
+    "^apple/OpenMates\\.xcodeproj/",
+    "^apple/[^/]+\\.xctestplan$",
+    "^apple/OpenMatesCore/",
+    "^packages/openmates-apple-bindings/",
+    "^packages/openmates-rust/(src/|Cargo\\.toml$|build\\.rs$)",
+    "^Cargo\\.(toml|lock)$",
+    "^rust-toolchain(\\.toml)?$"
+  ],
+  "platforms": {
+    "iphone": {
+      "compiles": [
+        "^apple/(OpenMates|OpenMatesShared|OpenMatesWidget|OpenMatesShareExtension|OpenMatesNotificationService|OpenMatesNotificationContent|OpenMatesBroadcastExtension|LocalModelBridge|WhistleBridge|Vendor|OpenMatesUITests|AppIcon)/",
+        "^frontend/packages/ui/src/tokens/generated/swift/",
+        "^frontend/packages/ui/src/i18n/locales/",
+        "^frontend/packages/ui/src/demo_chats/data/example_chats/",
+        "^frontend/packages/ui/static/images/mates/",
+        "^frontend/apps/web_app/static/audio/assistant-speech-pending\\.wav$",
+        "^apple/REAL_START_PREVIOUS_BUILD$",
+        "^scripts/(ci_apple\\.py|apple_real_app_start\\.sh)$"
+      ],
+      "tests_for": [
+        "^apple/(OpenMates|OpenMatesShared|OpenMatesWidget|OpenMatesShareExtension|OpenMatesNotificationService|OpenMatesNotificationContent|OpenMatesBroadcastExtension|LocalModelBridge|WhistleBridge|OpenMatesUITests)/",
+        "^frontend/packages/ui/src/tokens/generated/swift/",
+        "^apple/REAL_START_PREVIOUS_BUILD$",
+        "^scripts/apple_real_app_start\\.sh$"
+      ],
+      "sources": [
+        "^apple/(OpenMates|OpenMatesShared|OpenMatesWidget|OpenMatesShareExtension|OpenMatesNotificationService|OpenMatesNotificationContent|OpenMatesBroadcastExtension|LocalModelBridge|WhistleBridge)/"
+      ],
+      "test_files": [
+        "^apple/OpenMatesUITests/"
+      ]
+    },
+    "macos": {
+      "compiles": [
+        "^apple/(OpenMates|OpenMatesShared|OpenMatesShareExtensionMacOS|OpenMatesNotificationService|LocalModelBridge|WhistleBridge|Vendor|OpenMatesMacUITests)/",
+        "^frontend/packages/ui/src/tokens/generated/swift/"
+      ],
+      "tests_for": [
+        "^apple/(OpenMates|OpenMatesShared|OpenMatesShareExtensionMacOS|OpenMatesMacUITests)/"
+      ],
+      "sources": [
+        "^apple/(OpenMates|OpenMatesShared|OpenMatesShareExtensionMacOS)/"
+      ],
+      "test_files": [
+        "^apple/OpenMatesMacUITests/"
+      ]
+    },
+    "watch": {
+      "compiles": [
+        "^apple/(OpenMatesWatch|OpenMatesWatchExtension|OpenMatesShared|OpenMatesWatchUITests)/"
+      ],
+      "tests_for": [
+        "^apple/(OpenMatesWatch|OpenMatesWatchExtension|OpenMatesWatchUITests)/"
+      ],
+      "sources": [
+        "^apple/(OpenMatesWatch|OpenMatesWatchExtension|OpenMatesShared)/"
+      ],
+      "test_files": [
+        "^apple/OpenMatesWatchUITests/"
+      ]
+    },
+    "unit": {
+      "compiles": [
+        "^apple/OpenMatesTests/"
+      ],
+      "tests_for": [
+        "^apple/(OpenMates|OpenMatesShared|OpenMatesTests)/"
+      ],
+      "sources": [
+        "^apple/(OpenMates|OpenMatesShared)/"
+      ],
+      "test_files": [
+        "^apple/OpenMatesTests/"
+      ]
+    }
+  },
+  "smoke": {
+    "iphone": [
+      "LandingOnboardingParityUITests/testSignedOutAppStartsWithDailyInspirationExamplesAndInterestLinkBelowCards"
+    ],
+    "macos": [
+      "SettingsMacShellParityUITests/testGuestSettingsShellOpensAndNavigatesOnMacOS"
+    ],
+    "watch": [
+      "WatchWorkflowDetailUITests/testFailedDetailRetriesAndEmptyGraphHasVisibleState"
+    ]
+  },
+  "areas": []
+}

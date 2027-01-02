@@ -18,6 +18,11 @@ from backend.core.api.app.routes.handlers.websocket_handlers.sub_chat_confirmati
 )
 
 
+@pytest.fixture(autouse=True)
+def _waits_are_sealed(sealed_sub_chat_waits):
+    """Waiting chats in these tests are sealed with synthetic ciphertext."""
+
+
 class FakeCache:
     def __init__(self, context: dict[str, Any] | None) -> None:
         self.context = context

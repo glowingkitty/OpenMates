@@ -28,6 +28,7 @@ import os
 import re
 import shlex
 import signal
+import shutil
 import subprocess
 import sys
 import time
@@ -49,6 +50,7 @@ SANDBOX_CPUS = 8
 SANDBOX_MEMORY_MB = 8192
 # A run at 90% of sandbox memory, or with a kernel OOM kill, is reported to the owner.
 MEMORY_ALERT_MB = int(SANDBOX_MEMORY_MB * 0.9)
+MEMORY_LOST_MB = int(SANDBOX_MEMORY_MB * 0.8)  # a lost machine this full most likely ran out of memory
 ALERT_WEBHOOK_KEYS = ("DISCORD_WEBHOOK_DEV_NIGHTLY", "DISCORD_WEBHOOK_DAILY_MEETING")
 RUNNER_DIR = "/home/user/actions-runner"
 READY_WAIT_SECONDS = 20
@@ -120,16 +122,32 @@ def available() -> bool:
 # GitHub runner registration.
 # --------------------------------------------------------------------------
 
-def register_runner(repo: str, label: str) -> tuple[int, str, str]:
+def register_runner(repo: str, label: str, *, _retry: bool = True) -> tuple[int, str, str]:
     """Create a JIT runner; returns (runner id, runner name, encoded jit config)."""
     body = {"name": label, "runner_group_id": 1, "labels": [RUNNER_LABEL, label], "work_folder": "_work"}
     result = subprocess.run(
         ["gh", "api", "--method", "POST", f"repos/{repo}/actions/runners/generate-jitconfig", "--input", "-"],
         input=json.dumps(body), capture_output=True, text=True, timeout=60)
+    if result.returncode != 0 and _retry and "already exists" in result.stderr.lower():
+        # A start that died after registering leaves the name taken; every later try then fails and
+        # holds back the jobs behind it. The label belongs to this one job, so the leftover goes.
+        if (stale := runner_id_by_name(repo, label)) is not None:
+            delete_runner(repo, stale)
+            return register_runner(repo, label, _retry=False)
     if result.returncode != 0:
         raise RuntimeError(f"generate-jitconfig failed: {result.stderr.strip()[:300]}")
     data = json.loads(result.stdout)
     return int(data["runner"]["id"]), data["runner"]["name"], data["encoded_jit_config"]
+
+
+def runner_id_by_name(repo: str, name: str) -> int | None:
+    """The id of the registered runner with exactly this name, if any."""
+    result = subprocess.run(
+        ["gh", "api", "--paginate", f"repos/{repo}/actions/runners?per_page=100", "-q",
+         ".runners[] | select(.name == $ENV.RUNNER_NAME) | .id"],
+        capture_output=True, text=True, timeout=60, env={**os.environ, "RUNNER_NAME": name})
+    first = result.stdout.strip().splitlines()[:1]
+    return int(first[0]) if result.returncode == 0 and first and first[0].isdigit() else None
 
 
 def delete_runner(repo: str, runner_id: int) -> None:
@@ -145,9 +163,27 @@ def delete_runner(repo: str, runner_id: int) -> None:
 # Coordinator side.
 # --------------------------------------------------------------------------
 
+def launcher_argv(argv: list[str], label: str, *, which=shutil.which, environ=os.environ) -> list[str]:
+    """Run each launcher in its own systemd user scope when the user manager is reachable.
+
+    On 23 Dec 2026 sixteen launchers (about 58 MB each) inside the coordinator service's
+    256 MB cgroup got the service OOM-killed every one to two minutes, and its
+    KillMode=control-group took every launcher with it, so the dev host closed their
+    sandboxes mid-job. In their own scope launchers neither count against the service's
+    limit nor die when it restarts.
+    """
+    if not which("systemd-run") or not environ.get("XDG_RUNTIME_DIR"):
+        print("ci_e2b_runner: no systemd user manager; the launcher shares its parent's cgroup",
+              file=sys.stderr, flush=True)
+        return argv
+    return ["systemd-run", "--user", "--scope", "--quiet", "--collect",
+            f"--unit={label}-launcher", "-p", "MemoryMax=512M", *argv]
+
+
 def spawn_launcher(argv: list[str], log: Path) -> subprocess.Popen:
     with log.open("ab") as out:
-        return subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=out, stderr=out, start_new_session=True)
+        return subprocess.Popen(launcher_argv(argv, log.stem), stdin=subprocess.DEVNULL, stdout=out,
+                                stderr=out, start_new_session=True)
 
 
 def start(repo: str, token: str, timeout_minutes: int, root: Path, *, no_job_seconds: int = NO_JOB_SECONDS,
@@ -212,10 +248,30 @@ def runner_script() -> str:
 
 OOM_PROBE = "sudo -n dmesg 2>/dev/null | grep -ciE 'out of memory|oom-kill' || true"
 
+# Why a runner ended, kept beside the state file before the sandbox is destroyed:
+# the runner's exit code, the end of its own log (job start/finish lines, no step
+# output) and the free disk. GitHub keeps no log when the runner dies mid-step.
+EXIT_PROBE = ("echo exit=$(cat /home/user/runner.exit 2>/dev/null || echo none); "
+              "df -h / /var/lib/docker 2>/dev/null; tail -n 40 /home/user/runner.log 2>/dev/null; "
+              # Where the disk went, and the last step output GitHub may never
+              # have received (a full disk also stops the runner's log upload).
+              "timeout 10 docker system df 2>/dev/null; "
+              "timeout 12 du -xhd2 /home/user /tmp 2>/dev/null | sort -h | tail -n 12; "
+              "tail -n 60 \"$(ls -t /home/user/actions-runner/_diag/pages/*.log 2>/dev/null | head -1)\" "
+              "2>/dev/null || true")
+
+
+# Room for a short peak above the memory: without it a machine at 7.7 of 8 GB stopped answering
+# (25 Dec 2026, the Settings browser test on unchanged dev). At least 9.5 GB of disk stayed free
+# after the runs of that day. A machine that refuses it runs as before and says so.
+# Stopgap until the Rust replacement of this runner.
+SWAP_GB = 4
+SWAP_ON = (f"sudo -n sh -c 'fallocate -l {SWAP_GB}G /swapfile && chmod 600 /swapfile && mkswap /swapfile "
+           "&& swapon /swapfile' >/dev/null 2>&1 && echo swap-on || echo swap-off")
 
 PROBE = ("if [ -f /home/user/runner.exit ]; then echo exit; else echo run; fi; "
          "if pgrep -f '[R]unner.Worker' >/dev/null; then echo worker; else echo noworker; fi; "
-         "free -m | awk '/^Mem:/ {print $3}'")
+         "free -m | awk '/^(Mem|Swap):/ {used += $3} END {print used}'")
 
 
 def parse_probe(text: str) -> dict:
@@ -293,6 +349,8 @@ def run_launch(args: argparse.Namespace, *, create_sandbox=None, now=time.monoto
                                                          template)
         sandbox.files.write("/home/user/.jit", jit)
         del jit
+        if "swap-on" not in sandbox.commands.run(SWAP_ON, timeout=60).stdout:
+            print(f"ci_e2b_runner: {label} runs without swap", file=sys.stderr)
         docker_start = shlex.quote(ci_e2b_template.START_RUNNER_DOCKER)
         sandbox.commands.run(f"chmod 600 /home/user/.jit && sudo -n sh -c {docker_start}", timeout=60)
         sandbox.commands.run(runner_script(), background=True, timeout=0)
@@ -311,8 +369,8 @@ def run_launch(args: argparse.Namespace, *, create_sandbox=None, now=time.monoto
                 if current < deadline and current - last_probe < PROBE_TIMEOUT_GRACE_SECONDS:
                     continue
                 final = "timeout"
-                reason = "deadline passed" if current >= deadline else "runner monitoring timed out repeatedly"
-                write_state(label, reason=reason)
+                reason = "deadline passed" if current >= deadline else lost_machine_reason(peak_mb)
+                write_state(label, reason=reason, peak_memory_mb=peak_mb)
                 break
             last_probe = now()
             peak_mb = max(peak_mb, probe["used_mb"])
@@ -342,6 +400,11 @@ def run_launch(args: argparse.Namespace, *, create_sandbox=None, now=time.monoto
             except sandbox_errors() as exc:
                 print(f"ci_e2b_runner: OOM probe failed for {label}: {exc}", file=sys.stderr)
             try:
+                exit_text = sandbox.commands.run(EXIT_PROBE, timeout=30).stdout
+                state_path(label).with_suffix(".exit.txt").write_text(exit_text[-8000:])
+            except sandbox_errors() as exc:
+                print(f"ci_e2b_runner: exit probe failed for {label}: {exc}", file=sys.stderr)
+            try:
                 sandbox.kill()
             except sandbox_errors() as exc:
                 print(f"ci_e2b_runner: could not kill sandbox {sandbox.sandbox_id}: {exc}", file=sys.stderr)
@@ -354,6 +417,17 @@ def run_launch(args: argparse.Namespace, *, create_sandbox=None, now=time.monoto
                             monitor_probe_timeouts=probe_timeouts, ended=time.time())
         report_memory(label, state)
     return 0 if final == "done" else 1
+
+
+def lost_machine_reason(peak_mb: int) -> str:
+    """Why a run ended when its machine stopped answering: says how full the memory was.
+
+    A machine that runs out of memory often cannot answer the monitoring probe any more and leaves no
+    out-of-memory record, so the run ended with a bare timeout and no hint (25 Dec 2026: at least 14
+    browser runs lost at 7.1 to 7.8 of 8 GB)."""
+    cause = "probably out of memory" if peak_mb >= MEMORY_LOST_MB else "memory was not the cause"
+    return (f"machine lost: it stopped answering, memory last seen at {peak_mb} of {SANDBOX_MEMORY_MB} MB "
+            f"({cause}); a machine fault, not a test failure")
 
 
 def memory_alert(state: dict) -> str | None:
@@ -381,13 +455,47 @@ def report_memory(label: str, state: dict, *, post=None) -> bool:
     return True
 
 
+def reap_orphans(finished_labels: set[str], *, api_key=None, request=None) -> int:
+    """Kill CI runner sandboxes whose job already finished.
+
+    A launcher that dies with its caller's process group leaves its sandbox running until the
+    deadline (23 Dec 2026: 76 such sandboxes held E2B at its 100-sandbox limit). Returns the count.
+    """
+    import urllib.request
+
+    def call(method: str, path: str):
+        req = urllib.request.Request(f"https://api.e2b.app{path}", method=method,
+                                     headers={"X-API-Key": api_key or _key()})
+        with urllib.request.urlopen(req, timeout=30) as response:
+            body = response.read()
+        return json.loads(body) if body else None
+
+    def _key():
+        import heavy_remote
+        return heavy_remote.e2b_api_key()
+
+    call = request or call
+    killed = 0
+    for sandbox in call("GET", "/sandboxes") or []:
+        metadata = sandbox.get("metadata") or {}
+        if metadata.get("purpose") == "ci-runner" and metadata.get("label") in finished_labels:
+            try:
+                call("DELETE", f"/sandboxes/{sandbox['sandboxID']}")
+                killed += 1
+            except Exception as exc:  # noqa: BLE001 - one failed kill must not stop the others
+                print(f"ci_e2b_runner: could not kill orphan {sandbox.get('sandboxID')}: {type(exc).__name__}",
+                      file=sys.stderr)
+    return killed
+
+
 def create_e2b_sandbox(timeout_minutes: int, label: str, template: str = TEMPLATE_ALIAS):
     from e2b import Sandbox
 
     import heavy_remote
 
     return Sandbox.create(template=template, timeout=timeout_minutes * 60, api_key=heavy_remote.e2b_api_key(),
-                          metadata={"purpose": "ci-runner", "label": label})
+                          metadata={**heavy_remote.owner_labels("ci-runner", "OpenMates", label, timeout_minutes * 60),
+                                    "label": label})
 
 
 # --------------------------------------------------------------------------

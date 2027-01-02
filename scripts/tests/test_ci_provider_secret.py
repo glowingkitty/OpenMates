@@ -56,12 +56,15 @@ def test_sync_passes_value_only_on_stdin_and_never_prints_it(monkeypatch, capsys
     ["sync", "--provider", "anthropic", "--name", "ANTHROPIC_KEY"],
     ["sync", "--provider", "../x", "--name", "OPENMATES_REAL_X_API_KEY"],
     ["sync", "--provider", "e2b", "--name", "OPENMATES_REAL_E2B_API_KEY", "--env", "production"],
+    ["sync", "--provider", "brave", "--field", "pro_api_key", "--name", "OPENMATES_REAL_BRAVE_API_KEY"],
+    ["sync", "--provider", "brave", "--field", "paid_api_key", "--name", "OPENMATES_REAL_BRAVE_API_KEY"],
 ])
 def test_bad_names_and_environments_are_refused_before_any_call(monkeypatch, argv) -> None:
     recorder = Recorder()
     monkeypatch.setattr(tool.subprocess, "run", recorder)
     assert tool.main(argv) == 1
     assert not any(call[0][0] == "gh" for call in recorder.calls)
+    assert not any(call[0][0] == "docker" for call in recorder.calls if "_api_key" in " ".join(argv))
 
 
 # contract-test: supporting surface=cli assertions=dev-server-test-boundary.provider-keys-from-dev

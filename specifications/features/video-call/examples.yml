@@ -1,5 +1,5 @@
 schema_version: 1
-specification: feature.video-call@31
+specification: feature.video-call@35
 authenticated_playback_socket:
 - id: two-tabs-one-call
   given: Maya is signed in to two browser tabs with the same session and starts a voice call in the first tab.
@@ -192,8 +192,14 @@ background_detection:
 - id: detector-fails-during-call
   given: A connected call is using local speech detection.
   when: The detector fails or stops returning fresh results.
-  then: The same call streams unmuted audio with a signal and pauses uploads after sustained digital silence. Visible
-    pricing, existing microphone permission and isolation from late results remain in effect.
+  then: The same call streams unmuted audio with a signal, ends her turn and pauses uploads once her microphone falls
+    back to the room's noise level for about 0.8 s, and she gets a reply. Visible pricing, existing microphone
+    permission and isolation from late results remain in effect.
+- id: microphone-never-quiet
+  given: Maya calls from a noisy room on a device whose client never ends the audio stream.
+  when: She asks a question and stops speaking, while room noise keeps streaming.
+  then: About 1.1 s after the transcript stops growing the server ends her turn and the reply starts; a request to
+    hold or a thinking pause is still held by the completion check.
 automatic_idle:
 - id: quiet-pause-and-short-resume
   given: Healthy local detection is ready in Maya's unmuted call.
@@ -420,6 +426,11 @@ background_resume:
   when: The browser keeps microphone capture running.
   then: The call is not interrupted; if the connection drops it reconnects to the same chat when she returns, or shows
     a retryable message.
+- id: connection-breaks-in-front
+  given: Maya is in a live call with the page in front and her network drops for a few seconds.
+  when: The network comes back.
+  then: The call goes on in the same chat without a tap, and her next question is answered; had the server ended the call
+    itself, for example because her credits ran out, it would stay ended.
 - id: apple-app-in-background
   given: Maya is in a live call in the OpenMates iPhone app and switches to another app or locks the screen.
   when: She keeps talking and later comes back.
@@ -467,6 +478,20 @@ complete_turn:
   - video-call.chat.fast-voice-handoff
   - video-call.audio.complete-turn-admission
 audible_feedback:
+- id: the-voice-never-waits-for-the-picture
+  given: Maya asks in a call how often to water mint, and her account gets pictures.
+  when: The call model has written its last spoken word and goes on with the data of the picture.
+  then: She hears the last sentence without a pause. The conversation shows only the sentences, and the card gets its
+    picture shortly after.
+  assertion_ids:
+  - video-call.chat.answer-picture
+- id: a-follow-up-is-answered-by-the-call-itself
+  given: Maya's call wrote its start line into the chat, and she heard what the capital of Portugal is.
+  when: She asks whether it is bigger than Porto.
+  then: The call model answers this question too, with the earlier question and answer as its context. The start
+    line is not read to it as part of the conversation.
+  assertion_ids:
+  - video-call.chat.fast-voice-handoff
 - id: quick-answer-in-a-connected-call
   given: Maya is already in a call with a fast model and asks what the capital of France is.
   when: Her final voiced sound ends.
@@ -604,6 +629,14 @@ waiting_merge:
   when: She says "book a table for... hold on a second", talks to someone else, then says "okay, for four at eight".
   then: The call waits quietly after "Okay, I'm waiting." and sends one turn, "book a table for four at eight",
     after she continues.
+- id: correction-with-wait-is-answered
+  given: Jonas asked in a call for a pancake recipe for two eggs.
+  when: He says "no wait, for six eggs" and the words arrive misheard.
+  then: The call does not wait. The sentence is answered like any other.
+- id: question-to-somebody-else-keeps-the-wait
+  given: Maya said "wait please" and the call is waiting.
+  when: She asks somebody in the room "did you lock the door?".
+  then: The call keeps waiting and answers nothing until she says that she is back.
 - id: repeat-last-answer
   given: Maya missed the assistant's last spoken answer.
   when: She says "sorry, can you say that again?".
@@ -622,3 +655,9 @@ guest_speech_windows:
   given: Maya is in a guest call with free allowance remaining.
   when: She says "give me a second".
   then: The fast intent check uses the guest allowance and the client plays the ready-made acknowledgment. This request starts no chat answer or speech synthesis.
+timeline_call_bar:
+- id: mute-in-the-row
+  given: Maya is in a live call on the timeline and the bar shows plus, the big microphone and hang up.
+  when: She taps the microphone, says something, and taps it again.
+  then: While muted the bar says her microphone is off and nothing she says is sent, no audio leaves the device and no
+    glow shows. After the second tap she is heard again. If she mutes while OpenMates answers, the answer goes on.

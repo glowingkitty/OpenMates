@@ -4,11 +4,11 @@ export {};
 
 /**
  * Warm Project edit timing with real inference (TASK-4218), in the `real_inference` CI group:
- * the job's own stack, direct Anthropic Haiku and an E2B Project sandbox.
+ * the job's own stack, the simple test model (backend/shared/testing/real_inference_models.json) and an E2B Project sandbox.
  *
  * A fresh Project gets index.html from a first (cold) turn that also starts the Project
  * sandbox. With the file open in a live editor in a second tab, four warm turns each ask
- * Haiku to change the heading (typed at human speed). Per turn the spec logs one `[warm-project-edit]` JSON line
+ * the test model to change the heading (typed at human speed). Per turn the spec logs one `[warm-project-edit]` JSON line
  * (click to admission, to context sent, to the pending preview in the open editor, to the
  * durable encrypted revision, and to the reply's code card first showing the new
  * heading) plus the browser's send-preparation phases. It asserts that
@@ -35,6 +35,7 @@ const { skipWithoutCredentials } = require('./helpers/env-guard');
 const { getTestAccount } = require('./signup-flow-helpers');
 const { naturalProjectName } = require('./helpers/project-names');
 const { requireRealInference } = require('./helpers/real-inference-guard');
+const { realInferenceModel } = require('./helpers/real-inference-model');
 const { createWorkflowCliHome, removeWorkflowCliHome, loginWorkflowCliViaPair, runWorkflowCliJson, workflowApiUrl } =
 	require('./helpers/workflow-cli-e2e-helpers');
 const live = require('./helpers/live-collab');
@@ -58,7 +59,8 @@ type Sample = {
 };
 type Phase = { phase: string; afterClickMs: number };
 
-const HAIKU = /@ai-model:claude-haiku-5-5(?::anthropic)?(?=\s|$)/;
+const MODEL = realInferenceModel('simple');
+const MODEL_WIRE = new RegExp(`@ai-model:${MODEL.query}(?::${MODEL.host})?(?=\\s|$)`);
 type WarmTurn = { text: string; title?: string; quick?: boolean; natural?: boolean; afterActivation?: boolean };
 const WARM_TURNS: WarmTurn[] = [
 	...['Evening menu', 'Weekly recipes', 'Meal plan', 'Sunday dinner'].map(title =>
@@ -96,12 +98,12 @@ async function openProjectChat(page: Page, projectId: string): Promise<void> {
 	await expect(access).toHaveAttribute('data-project-access-mode', 'read_write');
 }
 
-async function sendHaiku(page: Page, text: string, quick = false): Promise<number> {
+async function sendWithTestModel(page: Page, text: string, quick = false): Promise<number> {
 	await focusMessageEditor(page.getByTestId('message-editor'));
 	await page.keyboard.press('End');
-	await page.keyboard.insertText(' @Haiku');
+	await page.keyboard.insertText(` @${MODEL.query}`);
 	const dropdown = page.getByTestId('mention-dropdown');
-	await dropdown.getByTestId('mention-result-name').filter({ hasText: 'Claude Haiku 5.5' }).first().click();
+	await dropdown.getByTestId('mention-result-name').filter({ hasText: MODEL.displayName }).first().click();
 	await expect(dropdown).not.toBeVisible();
 	// A quick follow-up is pasted and sent at once; it measures the session being free again.
 	if (quick) await page.keyboard.insertText(` ${text}`);
@@ -193,7 +195,7 @@ function joinTimeline(click: number, browser: Record<string, number | null | und
 }
 
 // contract-test: supporting surface=gui.web assertions=projects.sandbox.write-back,projects.files.hosted-ciphertext-commit,live-collab.code.hosted-project-files,projects.agentic.warm-edit-pipeline,projects.agentic.edit-latency-timeline
-test('times warm Haiku edits of an open Project file through the encrypted saved revision', async ({ page }: { page: Page }) => {
+test('times warm test-model edits of an open Project file through the encrypted saved revision', async ({ page }: { page: Page }) => {
 	// Stack setup plus one cold and six warm turns, then an activation turn and its first edit, must fit the CI job cap.
 	test.setTimeout(900_000);
 	requireRealInference('Warm Project edit timing', process.env.PLAYWRIGHT_TEST_BASE_URL);
@@ -203,8 +205,8 @@ test('times warm Haiku edits of an open Project file through the encrypted saved
 	const apiHost = new URL(apiUrl).host;
 	const projectName = naturalProjectName('Recipe planning');
 
-	// Send only direct Anthropic Haiku for these turns (no OpenRouter fallback).
-	await page.addInitScript(() => {
+	// Send only the test model's own host for these turns (no OpenRouter fallback).
+	await page.addInitScript((modelId: string) => {
 		const send = WebSocket.prototype.send;
 		WebSocket.prototype.send = function (data) {
 			if (typeof data === 'string' && data.includes('"chat_turn_admit"')) {
@@ -213,13 +215,13 @@ test('times warm Haiku edits of an open Project file through the encrypted saved
 				if (frame.type === 'chat_turn_admit' && request) {
 					const restrictions = request.model_routing_restrictions ?? {};
 					request.model_routing_restrictions = { ...restrictions, disabled_ai_servers: {
-						...restrictions.disabled_ai_servers, 'claude-haiku-5-5': ['openrouter'] } };
+						...restrictions.disabled_ai_servers, [modelId]: ['openrouter'] } };
 					return send.call(this, JSON.stringify(frame));
 				}
 			}
 			return send.call(this, data);
 		};
-	});
+	}, MODEL.query);
 	await page.addInitScript(() => sessionStorage.setItem('openmates:send-prep-timing', '1'));
 
 	const cliHome = createWorkflowCliHome('warm-project-edit');
@@ -239,7 +241,7 @@ test('times warm Haiku edits of an open Project file through the encrypted saved
 			let frame;
 			try { frame = JSON.parse(payload); } catch { return; }
 			if (frame.type === 'chat_turn_admit' && frame.payload?.chat_id && (!chatId || frame.payload.chat_id === chatId)) {
-				expect(frame.payload.inference_request?.message?.content ?? '').toMatch(HAIKU);
+				expect(frame.payload.inference_request?.message?.content ?? '').toMatch(MODEL_WIRE);
 				chatId = frame.payload.chat_id;
 				sample.wire = Date.now();
 				sample.turn = frame.payload.turn_id;
@@ -328,7 +330,7 @@ test('times warm Haiku edits of an open Project file through the encrypted saved
 
 		// Cold turn: creates index.html and starts the Project sandbox.
 		sample = { click: 0, contextSent: {}, contextAcknowledged: {} };
-		sample.click = await sendHaiku(page,
+		sample.click = await sendWithTestModel(page,
 			'Create index.html in this Project containing exactly: <h1>Recipe planning</h1>');
 		await expect.poll(() => sample?.revisionVisible, { timeout: 240_000,
 			message: 'the cold turn saves index.html as an encrypted Project revision' }).toBeTruthy()
@@ -385,7 +387,7 @@ test('times warm Haiku edits of an open Project file through the encrypted saved
 			? editor.filter({ hasText: title }).waitFor({ state: 'visible', timeout: 60_000 })
 			: expect.poll(() => editor.textContent(), { timeout: 60_000 }).not.toBe(before))
 			.then(() => Date.now(), () => null);
-		sample.click = await sendHaiku(page, turn.text, turn.quick);
+		sample.click = await sendWithTestModel(page, turn.text, turn.quick);
 		await expect.poll(() => sample?.revisionVisible, { timeout: 90_000,
 			message: `warm edit ${index} saves an encrypted Project revision` }).toBeTruthy()
 			.catch(async error => { await logStall(index); throw error; });
@@ -454,7 +456,7 @@ test('times warm Haiku edits of an open Project file through the encrypted saved
 		await openProjectChat(page, projectId);
 		chatId = '';
 		sample = { click: 0, contextSent: {}, contextAcknowledged: {} };
-		sample.click = await sendHaiku(page, 'Hello! In one sentence, say what you can help me with in this Project. Do not change any files.');
+		sample.click = await sendWithTestModel(page, 'Hello! In one sentence, say what you can help me with in this Project. Do not change any files.');
 		await waitForAssistantMessage(page, { timeout: 120_000 });
 		await expect(page.getByTestId('message-assistant').last()).toHaveAttribute('data-streaming', 'false', { timeout: 120_000 });
 		console.log('[warm-project-edit]', JSON.stringify({ index: WARM_TURNS.length + 1, activation: true,

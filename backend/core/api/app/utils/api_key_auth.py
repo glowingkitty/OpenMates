@@ -86,6 +86,11 @@ class ApiKeyAuthService:
         """
         if not api_key or not api_key.startswith('sk-api-'):
             raise ApiKeyNotFoundError("Invalid API key format")
+        if "." in api_key:
+            # The part after the dot decrypts the account's data on the client.
+            raise ApiKeyNotFoundError(
+                "Send only the part of the API key before the dot. The part after it is secret and stays on your device."
+            )
 
         try:
             # Hash the provided API key

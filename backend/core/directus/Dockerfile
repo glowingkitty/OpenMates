@@ -86,9 +86,12 @@ pm2-runtime start ecosystem.config.cjs &
 directus_pid=$!
 trap 'kill -TERM "$directus_pid" 2>/dev/null || true' INT TERM
 
+# A slow computer needs minutes for the first start. Giving up early would restart
+# the container forever, so wait as long as the health check's start period (10
+# minutes); a process that ended is noticed at once.
 endpoint_status=""
 attempt=0
-while [ "$attempt" -lt 30 ]; do
+while [ "$attempt" -lt 300 ]; do
   if ! kill -0 "$directus_pid" 2>/dev/null; then
     wait "$directus_pid"
     exit 1
@@ -276,13 +279,14 @@ index_count="$(PGCONNECT_TIMEOUT=5 PGPASSWORD="$DB_PASSWORD" psql \
         'chat_recovery_jobs_task_uq',
         'chat_recovery_jobs_assistant_message_uq',
         'chat_recovery_chat_deletion_owner_chat_uq',
+        'chat_recovery_message_deletion_owner_message_uq',
         'chat_recovery_output_producer_child_ordinal_uq',
         'chat_recovery_output_producer_child_subject_uq',
         'chat_recovery_output_producer_output_ordinal_uq',
         'chat_recovery_legacy_batch_task_uq',
         'chat_recovery_legacy_broker_task_uq'
       );")"
-test "$index_count" = "17"
+test "$index_count" = "18"
 
 workflow_index_count="$(PGCONNECT_TIMEOUT=5 PGPASSWORD="$DB_PASSWORD" psql \
   --host "$DB_HOST" --port "$DB_PORT" --username "$DB_USER" --dbname "$DB_DATABASE" \

@@ -27,7 +27,7 @@ Three-step workflow on dev (mandatory order):
     1. --dry-run [--render-to <path>]
        Render a preview; no email sent.
 
-    2. --test-to <email>
+    2. --test-to <email>   (default test address: testing@openmates.org)
        One email via Brevo to a single address (no subscriber list,
        no sent_at write).
 
@@ -136,6 +136,14 @@ from backend.shared.python_utils.events_newsletter_generator import (  # noqa: E
 )
 from backend.shared.python_utils.openmates_event_registry import load_openmates_events  # noqa: E402
 from backend.shared.python_utils.newsletter_assets import newsletter_image_url  # noqa: E402
+from backend.shared.python_utils.newsletter_designs import (  # noqa: E402
+    NEWSLETTER_DESIGNS,
+    design_context,
+    manifest_design,
+    sections_to_markdown,
+)
+from backend.shared.python_utils.repo_file_ownership import hand_back_on_exit  # noqa: E402 - imported after the sys.path setup above
+from backend.shared.python_utils.frontend_url import get_frontend_base_url  # noqa: E402 - imported after the sys.path setup above
 from backend.shared.python_utils.live_email_policy import require_live_email  # noqa: E402
 
 logging.basicConfig(
@@ -272,6 +280,11 @@ def load_body_text(manifest: Dict[str, Any], lang: str) -> Optional[str]:
         value = inline_body.get(lang)
         if isinstance(value, str) and value.strip():
             return value
+
+    # Structured issues: the classic design reads the same sections as one body.
+    sectioned_body = sections_to_markdown(manifest, lang)
+    if sectioned_body:
+        return sectioned_body
 
     # body_i18n_key = "demo_chats.<kind>_<snake_slug>.message"
     body_key = manifest.get("body_i18n_key")
@@ -415,7 +428,7 @@ def render_body_html(
     safe_alt = html.escape(video_alt_text, quote=True)
     # Hosted thumbnails keep message HTML below email-client clipping limits.
     thumbnail_html = (
-        f'<p><a href="{safe_href}" style="display:inline-block;text-decoration:none;">'
+        f'<p><a class="pic" href="{safe_href}" style="display:inline-block;text-decoration:none;">'
         f'<img src="{html.escape(thumbnail_src, quote=True)}" alt="{safe_alt}" width="900" '
         f'style="max-width:100%;height:auto;display:block;border:0;" /></a></p>'
     )
@@ -445,7 +458,7 @@ def _inject_hero_image_html(
     )
     if hero_link_url:
         safe_href = html.escape(hero_link_url, quote=True)
-        image_html = f'<a href="{safe_href}" style="display:inline-block;text-decoration:none;">{image_html}</a>'
+        image_html = f'<a class="pic" href="{safe_href}" style="display:inline-block;text-decoration:none;">{image_html}</a>'
     image_html = f'<p style="text-align:center;">{image_html}</p>'
 
     if placeholder_re.search(body_html):
@@ -465,13 +478,13 @@ def _inject_cta_html(
     safe_href = html.escape(cta_url, quote=True)
     safe_text = html.escape(cta_text)
     button_html = (
-        '<p style="text-align:center;margin:18px 0 28px 0;">'
-        f'<a href="{safe_href}" '
-        'style="background-color:#ff553b;border-radius:20px;color:#ffffff;'
-        'display:inline-block;font-family:Arial, Helvetica, sans-serif;'
-        'font-size:16px;font-weight:bold;line-height:20px;'
-        'padding:13px 22px;text-decoration:none;'
-        'box-shadow:0 4px 4px rgba(0,0,0,0.25);">'
+        '<p style="text-align:center;margin:22px 0 24px 0;">'
+        f'<a class="btn" href="{safe_href}" '
+        'style="background-color:#d2490c;border-radius:27px;color:#ffffff;'
+        'display:inline-block;font-size:17px;font-weight:600;line-height:24px;'
+        'padding:15px 28px 15px 24px;text-decoration:none;">'
+        f'<img src="{get_frontend_base_url()}/images/email/b_look.png" width="22" height="22" alt="" '
+        'style="display:inline-block;width:22px;height:22px;vertical-align:-5px;border:0;margin-right:10px;" />'
         f'{safe_text}</a></p>'
     )
 
@@ -647,8 +660,12 @@ def build_context(
     darkmode: bool,
     is_registered: bool = False,
     unsubscribe_token: Optional[str] = None,
+    design: Optional[str] = None,
 ) -> Dict[str, Any]:
-    """Assemble the Jinja2 context for the newsletter.mjml template."""
+    """Assemble the Jinja2 context for the newsletter.mjml template.
+
+    ``design`` overrides the manifest's layout for previews and test sends.
+    """
     from backend.core.api.app.utils.newsletter_unsubscribe import build_newsletter_one_click_url
 
     one_click_url = build_newsletter_one_click_url(unsubscribe_token) if unsubscribe_token else None
@@ -721,7 +738,9 @@ def build_context(
     # terms, brand-name processor). The renderer does a final string replace
     # of ``https://openmates.org`` → base_url when this key is set, so the
     # dev/prod split is honored without patching every call site.
+    selected_design = design or manifest_design(manifest)
     return {
+        **design_context(manifest, lang, selected_design, REPO_ROOT),
         "newsletter_content": body_html,
         "newsletter_title": (manifest.get("title") or {}).get(lang) or (manifest.get("title") or {}).get("en") or (manifest.get("subject") or {}).get(lang) or (manifest.get("subject") or {}).get("en"),
         "newsletter_subtitle": subtitle,
@@ -760,6 +779,8 @@ async def send_one(
     is_registered: bool = False,
     stage: Optional[str] = None,
     unsubscribe_token: Optional[str] = None,
+    design: Optional[str] = None,
+    subject_prefix: Optional[str] = None,
 ) -> bool:
     from backend.core.api.app.services.email_delivery_guard import send_email_once
 
@@ -776,13 +797,18 @@ async def send_one(
         logger.error("No body text found for en — cannot send.")
         return False
     subject = (manifest.get("subject") or {}).get(lang) or (manifest.get("subject") or {}).get("en")
+    if (design or subject_prefix) and not is_preview:
+        logger.error("Design and subject overrides are for previews only; set design in the manifest")
+        return False
+    if subject_prefix:
+        subject = f"{subject_prefix} {subject}"
     if not is_preview and not unsubscribe_token:
         logger.error("Newsletter recipient has no persistent unsubscribe token; delivery blocked")
         return False
     try:
         context = build_context(
             manifest, lang, body_md, base_url, unsubscribe_url, darkmode,
-            is_registered, unsubscribe_token,
+            is_registered, unsubscribe_token, design=design,
         )
         context["_email_audience"] = "test" if is_preview else "user"
     except ValueError:
@@ -852,6 +878,14 @@ def _print_summary(
 
 
 async def run(args: argparse.Namespace) -> int:
+    # Previews may try another layout or mark the subject; a broadcast sends
+    # exactly what the manifest says, so the admin previews match it.
+    if (args.design or args.subject_prefix) and (args.send or not (args.dry_run or args.render_to or args.test_to)):
+        logger.error(
+            "--design and --subject-prefix are for --dry-run, --render-to and --test-to only. "
+            "Set design in the issue manifest before a broadcast."
+        )
+        return 2
     if args.events_preview and not (args.send or args.test_to):
         return await run_events_preview(args)
 
@@ -909,8 +943,13 @@ async def run(args: argparse.Namespace) -> int:
             logger.error("No body text found — publish_newsletter.py must populate the i18n YAML.")
             return 2
         fake_unsub = f"{base_url}/#settings/newsletter/unsubscribe/DRY-RUN-TOKEN"
-        context = build_context(manifest, lang, body_md, base_url, fake_unsub, darkmode=False, is_registered=True)
+        context = build_context(
+            manifest, lang, body_md, base_url, fake_unsub, darkmode=False, is_registered=True,
+            design=args.design,
+        )
         subject = (manifest.get("subject") or {}).get(lang) or (manifest.get("subject") or {}).get("en")
+        if args.subject_prefix:
+            subject = f"{args.subject_prefix} {subject}"
         html_out = email_template_service.render_template("newsletter", {**context, "_subject": subject}, lang)
         if args.render_to:
             out = Path(args.render_to).expanduser().resolve()
@@ -946,7 +985,9 @@ async def run(args: argparse.Namespace) -> int:
             base_url=base_url,
             unsubscribe_url=f"{base_url}/#settings/newsletter/unsubscribe/TEST-TOKEN",
             is_registered=True,
-            stage=f"test-{lang}-{int(time.time())}",
+            stage=f"test-{lang}-{args.design or 'manifest'}-{int(time.time())}",
+            design=args.design,
+            subject_prefix=args.subject_prefix,
         )
         logger.info("Test send: %s", "OK" if success else "FAILED")
         return 0 if success else 1
@@ -1391,6 +1432,19 @@ def build_parser() -> argparse.ArgumentParser:
             "Delivery records are NOT written during simulation."
         ),
     )
+    parser.add_argument(
+        "--design",
+        type=str,
+        default=None,
+        choices=list(NEWSLETTER_DESIGNS),
+        help="Preview/test only: render with this layout instead of the manifest's design.",
+    )
+    parser.add_argument(
+        "--subject-prefix",
+        type=str,
+        default=None,
+        help='Preview/test only: prefix the subject, e.g. "[Draft A]".',
+    )
     parser.add_argument("--resend-confirm", action="store_true", help="Override the sent_at double-send guard.")
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument(
@@ -1427,6 +1481,9 @@ def programmatic_args(**overrides: Any) -> argparse.Namespace:
 
 def main() -> int:
     args = build_parser().parse_args()
+    # Run as root in the api container, files written here would stay root-owned
+    # on the host checkout and block every dev deploy (see repo_file_ownership).
+    hand_back_on_exit([ISSUES_DIR, I18N_DIR])
 
     # Back-compat placeholder for legacy --issue-dir callers.
     args.issue_dir = None

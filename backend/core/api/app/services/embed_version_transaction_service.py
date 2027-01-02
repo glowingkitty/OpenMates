@@ -7,10 +7,25 @@ import logging
 import os
 import re
 from collections.abc import Mapping
+from functools import lru_cache
 from typing import Any, TypedDict
+
+from backend.core.api.app.services.data_layer_client import LoopBoundClient, create_client
 
 logger = logging.getLogger(__name__)
 
+
+@lru_cache(maxsize=1)
+def embed_version_rust_client() -> LoopBoundClient | None:
+    """Rust data-layer client for the ported embed-version operations, or None for the extension."""
+    return create_client("OPENMATES_EMBED_VERSION_BACKEND", "OPENMATES_DATA_EMBED_VERSION_TOKEN")
+
+# Operations served by the Rust data layer (every embed-version operation; stopgap edit until the
+# Python service itself is replaced).
+RUST_OPERATIONS = frozenset({
+    "commit", "chat-diagram-revision", "legacy-embed-key-write", "legacy-embed-diff-write", "legacy-embed-write",
+    "archive-prepare", "archive-retire", "archive-copy", "archive-activate", "archive-prune",
+})
 HOSTED_PROJECT_EMBED_ID_RE = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-5[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$"
 )
@@ -105,15 +120,25 @@ class EmbedVersionTransactionService:
     def __init__(self, directus_service: Any) -> None:
         self._directus = directus_service
 
+    async def _send(self, suffix: str, token: str, body: Mapping[str, Any]) -> Any:
+        """POST one ported operation to the Rust data layer, or to the Directus extension."""
+        rust = embed_version_rust_client() if suffix in RUST_OPERATIONS else None
+        if rust is not None:
+            return await rust.post(f"/internal/v1/embed-version/{suffix}", json=body)
+        path = "" if suffix == "commit" else f"/{suffix}"
+        return await self._directus._make_api_request(
+            "POST", f"{self._directus.base_url.rstrip('/')}/embed-version-transaction{path}",
+            headers={"X-Internal-Service-Token": token}, json=body,
+        )
+
     async def write_legacy_embed_diff(self, embed_id: str, row: Mapping[str, Any], *, user_id: str) -> dict[str, Any]:
         """Internal-only history initialization, serialized with atomic edits."""
         token = os.getenv("INTERNAL_API_SHARED_TOKEN")
         if not token:
             raise RuntimeError("INTERNAL_API_SHARED_TOKEN is required for embed transactions")
-        response = await self._directus._make_api_request(
-            "POST", f"{self._directus.base_url.rstrip('/')}/embed-version-transaction/legacy-embed-diff-write",
-            headers={"X-Internal-Service-Token": token},
-            json={"embed_id": embed_id, "actor_user_hash": hashlib.sha256(user_id.encode()).hexdigest(), "row": dict(row)},
+        response = await self._send(
+            "legacy-embed-diff-write", token,
+            {"embed_id": embed_id, "actor_user_hash": hashlib.sha256(user_id.encode()).hexdigest(), "row": dict(row)},
         )
         body = response.json()
         if response.status_code != 200:
@@ -134,12 +159,8 @@ class EmbedVersionTransactionService:
         token = os.getenv("INTERNAL_API_SHARED_TOKEN")
         if not token:
             raise RuntimeError("INTERNAL_API_SHARED_TOKEN is required for embed transactions")
-        response = await self._directus._make_api_request(
-            "POST", f"{self._directus.base_url.rstrip('/')}/embed-version-transaction/legacy-embed-key-write",
-            headers={"X-Internal-Service-Token": token},
-            json={"embed_id": embed_id, "actor_user_hash": hashlib.sha256(user_id.encode()).hexdigest(),
-                  "wrapper": dict(wrapper)},
-        )
+        response = await self._send("legacy-embed-key-write", token, {"embed_id": embed_id, "actor_user_hash": hashlib.sha256(user_id.encode()).hexdigest(),
+                  "wrapper": dict(wrapper)})
         body = response.json()
         if response.status_code != 200:
             error = body.get("error") if isinstance(body, dict) else None
@@ -164,11 +185,7 @@ class EmbedVersionTransactionService:
         token = os.getenv("INTERNAL_API_SHARED_TOKEN")
         if not token:
             raise RuntimeError("INTERNAL_API_SHARED_TOKEN is required for embed transactions")
-        response = await self._directus._make_api_request(
-            "POST",
-            f"{self._directus.base_url.rstrip('/')}/embed-version-transaction/legacy-embed-write",
-            headers={"X-Internal-Service-Token": token},
-            json={
+        response = await self._send("legacy-embed-write", token, {
                 "embed_id": embed_id,
                 "actor_user_hash": hashlib.sha256(user_id.encode()).hexdigest(),
                 "payload": dict(payload),
@@ -181,8 +198,7 @@ class EmbedVersionTransactionService:
                    if authored_asset_binding is not None else {}),
                 **({"server_owned_refresh": dict(server_owned_refresh)}
                    if server_owned_refresh is not None else {}),
-            },
-        )
+            })
         try:
             body = response.json()
         except (TypeError, ValueError) as exc:
@@ -224,12 +240,7 @@ class EmbedVersionTransactionService:
         if not token:
             raise RuntimeError("INTERNAL_API_SHARED_TOKEN is required for embed revision transactions")
         body["actor_user_hash"] = hashlib.sha256(user_id.encode()).hexdigest()
-        response = await self._directus._make_api_request(
-            "POST",
-            f"{self._directus.base_url.rstrip('/')}/embed-version-transaction",
-            headers={"X-Internal-Service-Token": token},
-            json=body,
-        )
+        response = await self._send("commit", token, body)
         try:
             payload = response.json()
         except (TypeError, ValueError) as exc:
@@ -257,12 +268,7 @@ class EmbedVersionTransactionService:
             raise RuntimeError("INTERNAL_API_SHARED_TOKEN is required for embed revision transactions")
         body = dict(data)
         body["actor_user_hash"] = hashlib.sha256(user_id.encode()).hexdigest()
-        response = await self._directus._make_api_request(
-            "POST",
-            f"{self._directus.base_url.rstrip('/')}/embed-version-transaction/chat-diagram-revision",
-            headers={"X-Internal-Service-Token": token},
-            json=body,
-        )
+        response = await self._send("chat-diagram-revision", token, body)
         try:
             payload = response.json()
         except (TypeError, ValueError) as exc:

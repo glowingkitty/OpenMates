@@ -276,7 +276,7 @@ fn package_argument(args: &[String]) -> Result<&str> {
             "Provide a valid app package id such as my.events.",
         ))
 }
-fn confirm(question: &str, non_interactive: &'static str, flags: &Flags) -> Result<()> {
+pub(super) fn confirm(question: &str, non_interactive: &'static str, flags: &Flags) -> Result<()> {
     use std::io::IsTerminal;
     if boolean(flags, "json") || !std::io::stdin().is_terminal() {
         return Err(Error::Invalid(non_interactive));

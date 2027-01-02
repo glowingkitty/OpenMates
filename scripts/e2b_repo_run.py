@@ -48,7 +48,7 @@ def run(repo: Path, revision: str, command: list[str], timeout: int,
         if exhausted := e2b_dev_capacity.budget_exhausted():
             raise heavy_remote.RemoteUnavailable(exhausted)
         sandbox = Sandbox.create(template=heavy_remote.TEMPLATE_ALIAS, timeout=timeout + 180,
-                                 api_key=heavy_remote.e2b_api_key(), metadata={"purpose": "repo-tests"})
+                                 api_key=heavy_remote.e2b_api_key(), metadata=heavy_remote.owner_labels("repo-tests", str(repo), f"repo-tests {commit[:12]}", timeout))
         started = time.monotonic()
         try:
             sandbox.files.write(ARCHIVE_PATH, archive)

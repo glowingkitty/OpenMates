@@ -14,14 +14,15 @@ async function openHeader(page: Page, width: number, signedIn = false, theme = '
   await waitForComponentPreview(page);
 }
 
-async function expectGuestControlsFit(page: Page, compact = true): Promise<void> {
+// compact: true = favicon hidden (crowded layout), false = centered with favicon, null = either.
+async function expectGuestControlsFit(page: Page, compact: boolean | null = true): Promise<void> {
   const header = page.getByTestId('global-header');
   const menu = page.getByTestId('sidebar-toggle');
   const select = page.getByTestId('workspace-mobile-select');
   const cta = page.getByTestId('header-login-signup-btn');
   const logo = header.locator('.mobile-logo-icon');
-  if (compact) await expect(logo).toBeHidden();
-  else await expect(logo).toBeVisible();
+  if (compact === true) await expect(logo).toBeHidden();
+  else if (compact === false) await expect(logo).toBeVisible();
   for (const control of [menu, select, cta]) await expect(control).toBeVisible();
   const [headerBox, menuBox, selectBox, ctaBox, rightBox] = await Promise.all([
     header.boundingBox(), menu.boundingBox(), select.boundingBox(), cta.boundingBox(),
@@ -31,7 +32,7 @@ async function expectGuestControlsFit(page: Page, compact = true): Promise<void>
   expect(selectBox!.x).toBeGreaterThanOrEqual(menuBox!.x + menuBox!.width + 4);
   expect(selectBox!.x + selectBox!.width).toBeLessThanOrEqual(rightBox!.x + 1);
   expect(ctaBox!.x + ctaBox!.width).toBeLessThanOrEqual(headerBox!.x + headerBox!.width - 50);
-  if (!compact) {
+  if (compact === false) {
     const navBox = await header.locator('nav').boundingBox();
     const logoBox = await logo.boundingBox();
     expect(navBox).not.toBeNull();
@@ -266,3 +267,39 @@ test('preserves the signed-out desktop logo and workspace tabs', async ({ page }
   await expect(account).toHaveCSS('filter', 'brightness(1.12)');
   await expect(account).toHaveCSS('transform', 'matrix(1.05, 0, 0, 1.05, 0, 0)');
 });
+
+// Owner report (22 Dec): on a 390 pt iPhone, signed out, the section switcher covered the
+// left edge of Login. Check the settled layout (after transitions and web fonts) in English
+// and in German, whose labels are longer, for first-visit and returning guests.
+for (const [locale, labels] of [['en-US', { signup: 'Sign up', login: 'Login' }], ['de-DE', { signup: 'Registrieren', login: 'Einloggen' }]] as const) {
+  test.describe(`narrow phones in ${locale}`, () => {
+    test.use({ locale });
+
+    for (const returning of [false, true]) {
+      // contract-test: supporting surface=gui.web assertions=workspace-shell.nav.released-surfaces-visible
+      test(`switcher and ${returning ? 'Login' : 'Sign up'} sit side by side at 375 and 390px (${locale})`, async ({ page }: { page: Page }, testInfo) => {
+        if (returning) await page.addInitScript(() => localStorage.setItem('openmates:last-auth-method', 'email'));
+        for (const width of [375, 390]) {
+          await openHeader(page, width);
+          const cta = page.getByTestId('header-login-signup-btn');
+          await expect(cta).toHaveText(returning ? labels.login : labels.signup, { useInnerText: true });
+          await page.evaluate(() => document.fonts.ready);
+          // The switcher animates left, width and padding; judge the layout once those finite
+          // transitions settle (endless decorative animations are ignored).
+          await page.waitForFunction(() => document.getAnimations().every(animation =>
+            animation.playState !== 'running' || animation.effect?.getTiming().iterations === Infinity));
+          // Either layout is fine (centered with favicon, or compact) as long as nothing touches.
+          await expectGuestControlsFit(page, null);
+          const [selectBox, ctaBox] = await Promise.all([
+            page.getByTestId('workspace-mobile-select').boundingBox(), cta.boundingBox(),
+          ]);
+          // A visible gap between the switcher and the button, not just "not overlapping".
+          expect(ctaBox!.x - (selectBox!.x + selectBox!.width)).toBeGreaterThanOrEqual(8);
+          await testInfo.attach(`guest-header-${locale}-${returning ? 'login' : 'signup'}-${width}`, {
+            body: await page.getByTestId('global-header').screenshot(), contentType: 'image/png',
+          });
+        }
+      });
+    }
+  });
+}

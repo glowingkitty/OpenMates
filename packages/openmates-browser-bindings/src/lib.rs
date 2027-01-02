@@ -54,6 +54,7 @@ mod browser_auth;
 #[cfg(target_arch = "wasm32")] pub mod browser_deck_document;
 #[cfg(target_arch = "wasm32")] pub mod browser_memory_writes;
 #[cfg(target_arch = "wasm32")] pub mod browser_orchestration;
+#[cfg(target_arch = "wasm32")] pub mod browser_orchestrator_route;
 #[cfg(target_arch = "wasm32")]
 pub use browser_auth::*;
 

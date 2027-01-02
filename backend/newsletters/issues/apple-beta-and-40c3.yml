@@ -1,0 +1,171 @@
+slug: apple-beta-and-40c3
+kind: announcements
+category: updates_and_announcements
+demo_chat_category: news
+chat_id: null
+# Layout for the broadcast: classic, gradient or mates. Test sends can try the
+# others with send_newsletter.py --design. Set after the owner picks a design.
+design: mates
+subject:
+  en: OpenMates for iPhone and iPad (early beta), a year since ZDF, and 40C3
+  de: OpenMates für iPhone und iPad (frühe Beta), ein Jahr nach dem ZDF und 40C3
+title:
+  en: OpenMates for iPhone and iPad (early beta)
+  de: OpenMates für iPhone und iPad (frühe Beta)
+subtitle:
+  en: Early beta, a year of changes, and see you at 40C3
+  de: Frühe Beta, ein Jahr Veränderungen und bis bald auf dem 40C3
+preheader:
+  en: Try the early beta through TestFlight, look back at a year of OpenMates, and meet us in Hamburg on 29 December.
+  de: Probier die frühe Beta über TestFlight aus, blicke auf ein Jahr OpenMates zurück und triff uns am 29. Dezember in Hamburg.
+cta_url: https://testflight.apple.com/join/jbHpeV9F
+cta_text:
+  en: Try the early beta
+  de: Frühe Beta ausprobieren
+intro_markdown:
+  en: |
+    Hi there,
+
+    Marco here, with a short update before the holidays: OpenMates is getting an app for iPhone and iPad (an early beta you can try now), it's been a year since the ZDF report, and we'd love to meet you at the Chaos Communication Congress.
+  de: |
+    Hallo,
+
+    hier ist Marco mit einem kurzen Update vor den Feiertagen: OpenMates bekommt eine App für iPhone und iPad (eine frühe Beta zum Ausprobieren), der ZDF-Bericht ist ein Jahr her, und wir würden dich gern auf dem Chaos Communication Congress treffen.
+sections:
+  - id: apple_beta
+    gradient: openmates
+    eyebrow:
+      en: New · Early beta
+      de: Neu · Frühe Beta
+    title:
+      en: Try the iPhone and iPad app early
+      de: Die App für iPhone und iPad zum frühen Ausprobieren
+    body_markdown:
+      en: |
+        The OpenMates app for iPhone and iPad is open to everyone as an early public beta, and we're still fixing known problems, so it isn't polished yet. It has the same chats and settings you know from the web, plus a few things only an app can do: notifications that open the right chat, photos straight from the camera into your message, and dictation.
+
+        Open the link on your iPhone or iPad. If asked, install Apple's free TestFlight app first, then tap **Install** and sign in with your OpenMates account.
+      de: |
+        Die OpenMates App für iPhone und iPad ist für alle als frühe öffentliche Beta offen, und wir beheben noch bekannte Probleme, sie ist also noch nicht ausgereift. Sie hat dieselben Chats und Einstellungen wie im Web, dazu ein paar Dinge, die nur eine App kann: Mitteilungen, die direkt den richtigen Chat öffnen, Fotos direkt aus der Kamera in deine Nachricht und Diktieren.
+
+        Öffne den Link auf deinem iPhone oder iPad. Installiere bei Bedarf zuerst Apples kostenlose TestFlight App, tippe dann auf **Installieren** und melde dich mit deinem OpenMates Konto an.
+    cta_text:
+      en: Try the early beta
+      de: Frühe Beta ausprobieren
+    cta_url: https://testflight.apple.com/join/jbHpeV9F
+    note_markdown:
+      en: It's an early beta, so you may hit rough edges, and we'd love your feedback right from TestFlight.
+      de: Es ist eine frühe Beta, du kannst auf Ecken und Kanten stoßen, und wir freuen uns über dein Feedback direkt über TestFlight.
+  - id: year_of_changes
+    gradient: news
+    eyebrow:
+      en: One year ago
+      de: Vor einem Jahr
+    title:
+      en: A year of changes
+      de: Ein Jahr voller Veränderungen
+    body_markdown:
+      en: |
+        Almost exactly a year ago, ZDFheute reported from the 39C3 on OpenMates and on privacy-friendly alternatives to Big Tech AI. That report is how many of you found OpenMates, and your feedback since then shaped everything below. Thank you. What exists today that didn't a year ago:
+      de: |
+        Fast genau vor einem Jahr hat ZDFheute vom 39C3 über OpenMates und über datenschutzfreundliche Alternativen zu KI von Big Tech berichtet. Dadurch haben viele Menschen OpenMates gefunden, und das Feedback seitdem steckt in allem unten. Danke. Das gibt es heute, was es vor einem Jahr noch nicht gab:
+    items:
+      - icon: "📁"
+        gradient: projects
+        title:
+          en: Projects
+          de: Projekte
+        text_markdown:
+          en: Keep chats, files and results for one goal together in one place.
+          de: Chats, Dateien und Ergebnisse für ein Ziel an einem Ort.
+      - icon: "💻"
+        gradient: code
+        title:
+          en: Much stronger coding help
+          de: Deutlich stärkere Hilfe beim Programmieren
+        text_markdown:
+          en: OpenMates now takes on bigger coding tasks and works through them step by step.
+          de: OpenMates übernimmt jetzt größere Programmieraufgaben und arbeitet sie Schritt für Schritt ab.
+      - icon: "⚙️"
+        gradient: workflows
+        title:
+          en: Automation workflows
+          de: Automatisierungs-Workflows
+        text_markdown:
+          en: Set up routines once and let them run on a schedule.
+          de: Richte Abläufe einmal ein und lass sie nach Zeitplan laufen.
+      - icon: "🎙️"
+        gradient: audio
+        title:
+          en: Voice and video calls
+          de: Sprach- und Videoanrufe
+        text_markdown:
+          en: Talk to your AI teammates instead of typing, and hear answers read aloud.
+          de: Sprich mit deinen KI-Teammates statt zu tippen und lass dir Antworten vorlesen.
+      - icon: "🧩"
+        gradient: ai
+        title:
+          en: Calendar, slides and mind maps
+          de: Kalender, Folien und Mindmaps
+        text_markdown:
+          en: Connect your calendar, build slide decks and sketch ideas as mind maps.
+          de: Verbinde deinen Kalender, erstelle Folien und halte Ideen als Mindmaps fest.
+      - icon: "⌨️"
+        gradient: code
+        title:
+          en: Command line and SDKs
+          de: Kommandozeile und SDKs
+        text_markdown:
+          en: Use OpenMates from your terminal or build on it in your own code.
+          de: Nutze OpenMates im Terminal oder baue in deinem eigenen Code darauf auf.
+    cta_text:
+      en: Read the ZDFheute report
+      de: ZDFheute-Bericht lesen
+    cta_url: https://www.zdfheute.de/wirtschaft/39c3-hamburg-ki-alternativen-chatgpt-100.html
+  - id: meetup_40c3
+    gradient: events
+    eyebrow:
+      en: Meet us
+      de: Triff uns
+    title:
+      en: Come to our meetup at 40C3
+      de: Komm zu unserem Meetup auf dem 40C3
+    body_markdown:
+      en: |
+        We'll be at the 40th Chaos Communication Congress in Hamburg (27 to 30 December). Come by to talk about privacy-first AI teammates for coding, work and learning, share ideas, or try the iPhone app together.
+      de: |
+        Wir sind auf dem 40. Chaos Communication Congress in Hamburg (27. bis 30. Dezember). Komm vorbei, um über KI-Teammates mit Privatsphäre an erster Stelle für Programmieren, Arbeit und Lernen zu sprechen, Ideen zu teilen oder die iPhone App gemeinsam auszuprobieren.
+    details:
+      - label:
+          en: When
+          de: Wann
+        value:
+          en: Tuesday, 29 December, 18:45 to 19:45
+          de: Dienstag, 29. Dezember, 18:45 bis 19:45 Uhr
+      - label:
+          en: Where
+          de: Wo
+        value:
+          en: xHain assembly, 40C3, Hamburg
+          de: xHain Assembly, 40C3, Hamburg
+    cta_text:
+      en: See the meetup on the 40C3 hub
+      de: Zum Meetup im 40C3-Hub
+    cta_url: https://events.ccc.de/congress/2026/hub/event/openmates-meetup-privacy-first-ai-teammates-for-co/
+    note_markdown:
+      en: Plans can change at the Congress, so check the hub page for the latest time and place.
+      de: Auf dem Congress kann sich etwas ändern, schau daher für Zeit und Ort auf die Hub-Seite.
+outro_markdown:
+  en: |
+    Thanks for being here, and happy holidays!
+
+    Marco
+  de: |
+    Danke, dass du dabei bist, und schöne Feiertage!
+
+    Marco
+# The body comes from the sections below (no demo-chat i18n body).
+body_i18n_key: null
+video: null
+hero_image: null
+sent_at: null

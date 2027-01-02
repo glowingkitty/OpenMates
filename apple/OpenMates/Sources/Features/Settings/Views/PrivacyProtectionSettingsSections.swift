@@ -17,7 +17,6 @@ extension PrivacyProtectionCopy {
     static var cityNames: String { privacy("city_names", "City names") }
     static var cityOffHint: String { privacy("city_names_subtitle", "Off: \u{201C}Berlin\u{201D} is not personal on its own") }
     static var organisations: String { privacy("companies_and_organisations", "Companies and organisations") }
-    static var apiKeysAndSecrets: String { privacy("api_keys_and_secrets", "API keys and other secrets") }
     static var addWord: String { privacy("add_word", "Add word") }
     static var addWordPlaceholder: String { privacy("add_word_placeholder", "Type a word and press Enter") }
     static var removeWord: String { privacy("remove_word", "Remove word") }

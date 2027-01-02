@@ -155,8 +155,8 @@ async def resolve_user_by_email(
     }
     try:
         url = f"{directus_service.base_url}/users"
-        admin_token = await directus_service.ensure_auth_token(admin_required=True)
-        headers = {"Authorization": f"Bearer {admin_token}"}
+        from backend.core.api.app.services.directus import items_gateway_routing
+        headers = await items_gateway_routing.legacy_read_headers(directus_service, url, admin_required=True)
         response = await directus_service._make_api_request("GET", url, params=params, headers=headers)
         if response.status_code == 200:
             data = response.json().get("data", [])

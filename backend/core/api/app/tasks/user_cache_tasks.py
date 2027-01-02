@@ -1,7 +1,9 @@
 import logging
 import asyncio
 import hashlib
+import json
 import os
+from functools import partial
 from typing import Optional, List, Dict, Any
 
 from backend.core.api.app.tasks.celery_config import app
@@ -990,7 +992,8 @@ async def _async_warm_user_cache(user_id: str, last_opened_path_from_user_model:
         return
     
     directus_service = DirectusService()
-    await directus_service.ensure_auth_token()
+    from backend.core.api.app.services.directus import items_gateway_routing
+    await items_gateway_routing.prefetch_legacy_credentials(directus_service)
     encryption_service = EncryptionService()
 
     # Ensure the user profile in Redis cache has the latest last_opened value.
@@ -1085,6 +1088,13 @@ def warm_user_cache(self, user_id: str, last_opened_path_from_user_model: Option
         logger.info(f"TASK_FINALLY_SYNC_WRAPPER: Event loop closed for warm_user_cache task_id: {task_id}")
 
 
+# A locked account record with this category only waits for its key deletion.
+ACCOUNT_KEY_DELETION_MARK = "account_deletion"
+ACCOUNT_KEY_DELETION_ALERT_KEY = "account_key_deletion_alert"
+ACCOUNT_KEY_DELETION_ALERT_SECONDS = 24 * 60 * 60
+ACCOUNT_KEY_DELETION_RETRY_SECONDS = 15 * 60
+
+
 @app.task(name="delete_user_account", bind=True)
 def delete_user_account_task(
     self,
@@ -1140,6 +1150,147 @@ def delete_user_account_task(
         if loop:
             loop.close()
         logger.info(f"[TASK] delete_user_account completed for user {user_id}, task_id={task_id}")
+
+
+async def _lock_account_record(directus_service, user_id: str) -> bool:
+    """Mark the emptied account record as waiting for its key deletion.
+
+    The locked record is the durable reminder: it names the key, survives restarts
+    and is removed only after the key is gone.
+    """
+    try:
+        return bool(await directus_service.update_user(
+            user_id, {"status": "suspended", "safety_suspension_category": ACCOUNT_KEY_DELETION_MARK},
+        ))
+    except Exception as e:
+        # Any failure to write the reminder is repeated by account_keys.lock_record.
+        logger.error(f"[DELETE_ACCOUNT] Could not lock the record of user {user_id}: {e}", exc_info=True)
+        return False
+
+
+async def _lock_and_destroy_account_key(directus_service, encryption_service, user_id: str) -> bool:
+    if not await _lock_account_record(directus_service, user_id):
+        app.send_task(
+            "account_keys.lock_record", args=[user_id], queue="user_init",
+            countdown=ACCOUNT_KEY_DELETION_RETRY_SECONDS,
+        )
+        return False
+    return await _destroy_account_key(directus_service, encryption_service, user_id)
+
+
+async def _destroy_account_key(directus_service, encryption_service, user_id: str) -> bool:
+    fields = await directus_service.get_user_fields_direct(user_id, ["vault_key_id"], no_cache=True)
+    if fields is None:
+        logger.error(f"[DELETE_ACCOUNT] Could not read the key name for user {user_id}")
+        return False
+    vault_key_id = fields.get("vault_key_id")
+    return not vault_key_id or await encryption_service.delete_user_key(vault_key_id)
+
+
+async def _retry_account_key_deletions(directus_service, encryption_service, cache_service, alert) -> Dict[str, int]:
+    """Finish account deletions whose server key could not be destroyed yet."""
+    response = await directus_service._make_api_request(
+        "GET", f"{directus_service.base_url}/users",
+        params={
+            "filter": json.dumps({"_and": [
+                {"status": {"_eq": "suspended"}},
+                {"safety_suspension_category": {"_eq": ACCOUNT_KEY_DELETION_MARK}},
+            ]}),
+            "fields": "id", "limit": -1,
+        },
+    )
+    if response.status_code != 200:
+        raise RuntimeError(f"Could not list waiting account key deletions: {response.status_code}")
+    result = {"finished": 0, "waiting": 0}
+    for row in response.json().get("data", []):
+        user_id = row["id"]
+        try:
+            finished = await _destroy_account_key(
+                directus_service, encryption_service, user_id,
+            ) and await directus_service.delete_user(
+                user_id=user_id, deletion_type="key_deletion_retry", reason="Server key destroyed on retry",
+            )
+        except Exception as e:
+            # One account must not keep the others from being finished.
+            logger.error(f"[DELETE_ACCOUNT] Key deletion retry failed for user {user_id}: {e}", exc_info=True)
+            finished = False
+        result["finished" if finished else "waiting"] += 1
+        if finished:
+            await cache_service.increment_stat("deleted_accounts")
+    if result["waiting"]:
+        await _alert_account_key_waiting(cache_service, alert, result["waiting"])
+    return result
+
+
+async def _alert_account_key_waiting(cache_service, alert, count: int) -> None:
+    """Tell the operator at most once a day that key deletions keep failing."""
+    if await cache_service.get(ACCOUNT_KEY_DELETION_ALERT_KEY):
+        return
+    await alert(
+        f"Account deletion: the server key of {count} deleted account(s) could not be "
+        "destroyed yet. It is retried every 15 minutes. Check Vault, Directus and the API logs."
+    )
+    await cache_service.set(ACCOUNT_KEY_DELETION_ALERT_KEY, True, ttl=ACCOUNT_KEY_DELETION_ALERT_SECONDS)
+
+
+async def _retry_account_record_lock(directus_service, _encryption_service, cache_service, alert, *, user_id: str) -> bool:
+    """Lock the record that could not be locked; a record that no longer exists needs nothing."""
+    if await _lock_account_record(directus_service, user_id):
+        return True
+    response = await directus_service._make_api_request(
+        "GET", f"{directus_service.base_url}/users",
+        params={"filter": json.dumps({"id": {"_eq": user_id}}), "fields": "id", "limit": 1},
+    )
+    if response.status_code == 200 and not response.json().get("data"):
+        return True
+    await _alert_account_key_waiting(cache_service, alert, 1)
+    return False
+
+
+async def _with_account_key_services(operation):
+    from backend.shared.python_utils.image_safety.account_suspension import alert_admin
+
+    cache_service = CacheService()
+    encryption_service = EncryptionService(cache_service=cache_service)
+    directus_service = DirectusService(cache_service=cache_service, encryption_service=encryption_service)
+    try:
+        return await operation(
+            directus_service, encryption_service, cache_service,
+            partial(alert_admin, sender="Account deletion", alertname="AccountKeyDeletion"),
+        )
+    finally:
+        await cache_service.close()
+        await directus_service.close()
+
+
+@app.task(name="account_keys.retry_deletions")
+def retry_account_key_deletions() -> Dict[str, int]:
+    """Repeat failed server key deletions until each one has worked."""
+    return asyncio.run(_with_account_key_services(_retry_account_key_deletions))
+
+
+@app.task(name="account_keys.lock_record", bind=True, max_retries=None,
+          default_retry_delay=ACCOUNT_KEY_DELETION_RETRY_SECONDS)
+def lock_account_record(self, user_id: str) -> bool:
+    """Repeat the lock until it is stored; account_keys.retry_deletions does the rest."""
+    try:
+        locked = asyncio.run(_with_account_key_services(partial(_retry_account_record_lock, user_id=user_id)))
+    except Exception as e:
+        raise self.retry(exc=e)
+    if not locked:
+        raise self.retry()
+    return True
+
+
+async def _unshare_chats(directus_service: DirectusService, chat_ids: list) -> None:
+    """Clear the share flag on each chat; a failure on one chat does not stop the others."""
+    for chat_id in chat_ids:
+        try:
+            await directus_service.update_item(
+                "chats", chat_id, {"is_shared": False}
+            )
+        except Exception as e:
+            logger.error(f"[DELETE_ACCOUNT] Error unsharing chat {chat_id}: {e}")
 
 
 async def _async_delete_user_account(
@@ -1329,13 +1480,7 @@ async def _async_delete_user_account(
             )
             if shared_chats:
                 shared_chat_ids = [c.get("id") for c in shared_chats if c.get("id")]
-                for chat_id in shared_chat_ids:
-                    try:
-                        await directus_service.update_item(
-                            "chats", chat_id, {"is_shared": False}
-                        )
-                    except Exception as e:
-                        logger.error(f"[DELETE_ACCOUNT] Error unsharing chat {chat_id}: {e}")
+                await _unshare_chats(directus_service, shared_chat_ids)
                 logger.info(f"[DELETE_ACCOUNT] Unshared {len(shared_chat_ids)} chat(s) for user {user_id}")
             else:
                 logger.info(f"[DELETE_ACCOUNT] No shared chats found for user {user_id}")
@@ -2126,23 +2271,9 @@ async def _async_delete_user_account(
         #     that turns any residual ciphertext (backups, orphan S3 objects, stale
         #     cache) into random noise. Must run BEFORE Phase 4 cache cleanup so
         #     nothing re-encrypts with the dead key on its way out.
-        try:
-            user_data_for_vault = await directus_service.get_user_fields_direct(
-                user_id, ["vault_key_id"]
-            )
-            vault_key_id = (user_data_for_vault or {}).get("vault_key_id")
-            if vault_key_id:
-                success = await encryption_service.delete_user_key(vault_key_id)
-                if success:
-                    logger.info(f"[DELETE_ACCOUNT] Deleted Vault transit key '{vault_key_id}' for user {user_id}")
-                    # Clear the vault_key_id field on the user record
-                    await directus_service.update_user(user_id, {"vault_key_id": None})
-                else:
-                    logger.error(f"[DELETE_ACCOUNT] Failed to delete Vault transit key '{vault_key_id}' for user {user_id}")
-            else:
-                logger.info(f"[DELETE_ACCOUNT] No vault_key_id found for user {user_id}, skipping Vault key deletion")
-        except Exception as e:
-            logger.error(f"[DELETE_ACCOUNT] Error deleting Vault key for user {user_id}: {e}", exc_info=True)
+        #     If it fails, the account record stays locked and keeps the key's name
+        #     until account_keys.retry_deletions has destroyed the key.
+        key_destroyed = await _lock_and_destroy_account_key(directus_service, encryption_service, user_id)
 
         logger.info(f"[DELETE_ACCOUNT] Phase 3 complete for user {user_id}")
         
@@ -2206,6 +2337,9 @@ async def _async_delete_user_account(
             logger.warning(f"[DELETE_ACCOUNT] Error logging compliance event: {e}")
         
         # 18. Delete user record (final step)
+        if not key_destroyed:
+            logger.error(f"[DELETE_ACCOUNT] Account record of user {user_id} waits for its key deletion")
+            return False
         try:
             success = await directus_service.delete_user(
                 user_id=user_id,

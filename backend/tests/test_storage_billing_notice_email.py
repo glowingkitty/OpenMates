@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+from backend.core.api.app.services.email.renderer import render_mjml_template
 from backend.core.api.app.services.email_sender_profiles import sender_profile_for_template
 from pathlib import Path
-from jinja2 import Template
 import pytest
 from backend.core.api.app.services.translations import TranslationService
 
@@ -12,9 +12,8 @@ from backend.core.api.app.services.translations import TranslationService
 def _render_notice(stage: int, lang: str, context: dict) -> str:
     """Render the real MJML/Jinja source with the runtime translation substitution."""
     template_dir = Path(__file__).resolve().parents[1] / "core/api/templates/email"
-    source = (template_dir / f"storage-billing-failed-{stage}.mjml").read_text()
     translations = TranslationService().get_translations(lang, variables=context)
-    return Template(source).render(**context, t=translations)
+    return render_mjml_template(str(template_dir), f"storage-billing-failed-{stage}", {**context, "lang": lang, "t": translations})
 
 
 # contract-test: supporting surface=rest_api assertions=billing.storage.four-warning-expiry
@@ -97,9 +96,8 @@ def test_team_notice_names_the_team_allowance_all_recipients_and_frozen_unit() -
         "darkmode": False,
     }
     template_dir = Path(__file__).resolve().parents[1] / "core/api/templates/email"
-    source = (template_dir / "team-storage-billing-failed.mjml").read_text()
     translations = TranslationService().get_translations("en", variables=context)
-    rendered = Template(source).render(**context, t=translations)
+    rendered = render_mjml_template(str(template_dir), "team-storage-billing-failed", {**context, "lang": "en", "t": translations})
     assert "ci-team" in rendered
     assert "1 GiB free allowance" in rendered
     assert "2026-11-01 UTC" in rendered

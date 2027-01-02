@@ -3,7 +3,7 @@
 //! input throws the fixed `protocol` code. Served by the `ws` shared-Worker unit.
 use wasm_bindgen::prelude::*;
 
-use openmates_sdk::web_ws::{close, liveness};
+use openmates_sdk::web_ws::{close, incognito, liveness};
 
 fn js(result: Result<String, String>) -> Result<String, JsValue> {
     result.map_err(|e| JsValue::from_str(&e))
@@ -43,4 +43,10 @@ pub fn ws_lifecycle(input_json: &str) -> Result<String, JsValue> {
 #[wasm_bindgen]
 pub fn ws_periodic_retry(input_json: &str) -> Result<String, JsValue> {
     js(liveness::periodic_retry_json(input_json))
+}
+
+/// Decision for an Incognito question the server refused.
+#[wasm_bindgen]
+pub fn ws_incognito_refusal(input_json: &str) -> Result<String, JsValue> {
+    js(incognito::refusal_json(input_json))
 }

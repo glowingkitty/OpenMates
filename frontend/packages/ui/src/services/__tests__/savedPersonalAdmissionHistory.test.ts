@@ -30,6 +30,12 @@ describe('saved Personal phased admission history', () => {
     await expect(prepare({ read: async () => { throw new Error('history unavailable'); } })).rejects.toThrow('history unavailable');
   });
   // contract-test: supporting surface=gui.web assertions=chats.send.immediate-admission,chats.message.identity-idempotent
+  it('admits a question that starts the chat over, but only with its own row read', async () => {
+    const history = await prepare({ startsChatOver: true, read: async () => [rows[2]] });
+    expect(history.map(row => row.message_id)).toEqual(['u2']);
+    await expect(prepare({ startsChatOver: true, read: async () => [] })).rejects.toThrow('requires previous history');
+  });
+  // contract-test: supporting surface=gui.web assertions=chats.send.immediate-admission,chats.message.identity-idempotent
   it('rejects cross-chat and duplicate row identities', async () => {
     await expect(prepare({ read: async () => [{ ...rows[0], chat_id: 'other' }] })).rejects.toThrow('identity mismatch');
     await expect(prepare({ read: async () => [rows[0], rows[0]] })).rejects.toThrow('identity mismatch');

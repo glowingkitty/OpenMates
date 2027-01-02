@@ -9,6 +9,7 @@ from typing import Any, Dict, List, Optional
 from unittest.mock import AsyncMock
 
 import pytest
+from redis import exceptions as redis_exceptions
 
 from backend.shared.python_utils.e2e_user_detection import is_non_production_e2e_user_profile
 
@@ -28,6 +29,7 @@ def task_functions(monkeypatch):
         "_is_first_run_done", "_load_inspiration_user_profile",
         "_should_skip_e2e_inspiration_user", "trigger_first_run_inspirations",
         "_generate_daily_inspirations_async", "_first_run_inspirations_async",
+        "_claim_first_run_attempt",
     }
     nodes = [node for node in ast.parse(source.read_text()).body
              if isinstance(node, ast.AsyncFunctionDef) and node.name in names]
@@ -37,6 +39,8 @@ def task_functions(monkeypatch):
         "BaseServiceTask": Any, "logger": logging.getLogger(__name__),
         "time": time, "asyncio": SimpleNamespace(sleep=AsyncMock()),
         "DAILY_VIDEO_COUNT": 3, "_FIRST_RUN_FLAG_KEY_PREFIX": "daily_inspiration_first_run_done:",
+        "_FIRST_RUN_ATTEMPT_KEY_PREFIX": "daily_inspiration_first_run_attempted:",
+        "_FIRST_RUN_ATTEMPT_TTL": 86400, "redis_exceptions": redis_exceptions,
         "is_non_production_e2e_user_profile": is_non_production_e2e_user_profile,
         "generate_and_deliver_inspirations_for_user": AsyncMock(return_value=True),
     }
@@ -51,13 +55,21 @@ class CacheDouble:
         self.redis = SimpleNamespace(
             scan=AsyncMock(return_value=(0, [f"daily_inspiration_last_paid_request:{USER_ID}".encode()])),
             get=AsyncMock(return_value="1" if done else None),
+            set=AsyncMock(side_effect=self._set),
         )
+        self.claims: set[str] = set()
         self.get_client = AsyncMock(return_value=self.redis)
         self.get_inspiration_paid_request_data = AsyncMock(return_value=paid_data)
         self.get_viewed_inspiration_count = AsyncMock(return_value=views)
         self.get_user_by_id = AsyncMock(return_value={
             "email": "openmates-e2e@example.invalid" if e2e else "person@example.invalid",
         })
+
+    async def _set(self, key, value, ex=None, nx=False):
+        if nx and key in self.claims:
+            return None
+        self.claims.add(key)
+        return True
 
     @property
     def client(self):
@@ -150,3 +162,27 @@ def test_chat_task_enqueues_first_run_instead_of_awaiting_it():
     assert 'name="daily_inspiration.first_run"' in ask_source
     routes = (ROOT / "backend/core/api/app/tasks/celery_config.py").read_text()
     assert '"daily_inspiration.first_run": "persistence"' in routes
+
+
+# contract-test: supporting surface=rest_api assertions=daily-inspiration.first-run-bounded
+@pytest.mark.asyncio
+async def test_rejected_first_run_is_not_regenerated_after_every_reply(task_functions):
+    """A set rejected by review never sets the done flag; replies that day must not retry it."""
+    cache = CacheDouble({"last_paid_request_timestamp": NOW - 10}, views=0)
+    generate = task_functions["generate_and_deliver_inspirations_for_user"]
+    generate.return_value = False
+    for _ in range(5):
+        await task_functions["trigger_first_run_inspirations"](USER_ID, cache, object())
+    generate.assert_awaited_once()
+    assert cache.claims == {f"daily_inspiration_first_run_attempted:{USER_ID}"}
+    claim = cache.redis.set.await_args_list[0]
+    assert claim.kwargs == {"ex": 86400, "nx": True}
+
+
+# contract-test: supporting surface=rest_api assertions=daily-inspiration.first-run-bounded
+@pytest.mark.asyncio
+async def test_first_run_skips_when_attempt_cannot_be_recorded(task_functions):
+    cache = CacheDouble({"last_paid_request_timestamp": NOW - 10}, views=0)
+    cache.redis.set.side_effect = redis_exceptions.ConnectionError("cache down")
+    await task_functions["trigger_first_run_inspirations"](USER_ID, cache, object())
+    task_functions["generate_and_deliver_inspirations_for_user"].assert_not_awaited()

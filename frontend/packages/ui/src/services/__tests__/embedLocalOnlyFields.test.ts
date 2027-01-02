@@ -2,8 +2,14 @@
 // on a stored head, `server_confirmed` on a stored row; wire contract "Durability
 // markers (local only, never sent)") never reach the server through the existing
 // paths that turn a stored `embeds` row into a `store_embed` payload.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { EmbedStore } from '../embedStore';
+
+// Opening the database reads the sign-in state. The real store loads the whole interface, which takes longer than a test may.
+vi.mock('../../stores/authStore', async () => {
+	const { readable } = await import('svelte/store');
+	return { authStore: readable({ isAuthenticated: true, isInitialized: true }) };
+});
 
 const LOCAL_ONLY = ['revision_pending_version', 'server_confirmed'];
 

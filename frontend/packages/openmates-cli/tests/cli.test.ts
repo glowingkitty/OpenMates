@@ -5237,6 +5237,19 @@ describe("unauthenticated example chats", () => {
     });
   });
 
+  // contract-test: direct surface=cli assertions=pii.secrets.always-hidden
+  it("still hides secrets when anonymous chat opts out of detection", async () => {
+    await withAnonymousMockApi(async ({ apiUrl, requests, tempHome }) => {
+      await runCliAsync(
+        ["chats", "new", "Email sarah@example.com the key sk-abcdefghijklmnopqrstuvwxyz123456 please", "--json", "--api-url", apiUrl, "--no-pii-detection"],
+        { HOME: tempHome, USERPROFILE: tempHome },
+      );
+      assert.equal(requests.length, 1);
+      assert.ok(!JSON.stringify(requests[0]).includes("sk-abcdefghijklmnopqrstuvwxyz123456"));
+      assert.match(String(requests[0].plaintext_message), /^Email sarah@example\.com the key \[[A-Za-z0-9_]+\] please$/);
+    });
+  });
+
   it("keeps raw PII when anonymous chat opts out", async () => {
     await withAnonymousMockApi(async ({ apiUrl, requests, tempHome }) => {
       await runCliAsync(

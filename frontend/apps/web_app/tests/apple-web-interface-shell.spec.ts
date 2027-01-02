@@ -182,3 +182,30 @@ test('signed-out Apple login opens server choices and keeps the address on a nat
     await sheet.getByRole('button', { name: 'Cancel' }).click();
     await expect(footer).toBeFocused();
 });
+
+// A notification tap or chat link cold-starts the app with the chat in the start URL
+// (WebShellRoutes.chatFragment). Signed out, a public announcement chat must open with
+// its message, never an empty chat (real-app start check, run 51384838509).
+// contract-test: direct surface=gui.web assertions=apple-web-interface.shell.never-blank-start
+test('signed-out cold start straight into a linked public chat shows the chat', async ({ page }: { page: any }, testInfo: any) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    const consoleLines: string[] = [];
+    page.on('console', (message: any) => consoleLines.push(`${message.type()}: ${message.text()}`.slice(0, 300)));
+    await page.addInitScript(SHELL_SCRIPT);
+    await page.goto('/#chat-id=announcements-introducing-openmates-v011');
+    const title = page.getByText('Code tools, daily inspirations', { exact: false }).first();
+    // The message itself must be readable, not only the chat header (an empty chat under the header was the bug).
+    const body = page.getByText('OpenMates v0.11 is now live', { exact: false }).first();
+    try {
+        await expect(title).toBeVisible({ timeout: 30000 });
+        await expect(body).toBeVisible({ timeout: 15000 });
+        // Readable, not squashed: each line of the message keeps at least its font size in height.
+        await expect.poll(async () => body.evaluate((el: Element) => {
+            const r = el.getBoundingClientRect(); const fs = parseFloat(getComputedStyle(el).fontSize);
+            return r.height >= fs;
+        }), { timeout: 10000 }).toBe(true);
+    } finally {
+        await testInfo.attach('linked-public-chat', { body: await page.screenshot(), contentType: 'image/png' });
+        await testInfo.attach('linked-public-chat-console', { body: consoleLines.join('\n'), contentType: 'text/plain' });
+    }
+});

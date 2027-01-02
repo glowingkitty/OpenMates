@@ -24,6 +24,7 @@ def _events_args(**overrides: object) -> SimpleNamespace:
     defaults = {
         "admin_email": "admin@openmates.org",
         "base_url": "https://openmates.org",
+        "design": None,
         "dry_run": False,
         "events_preview": True,
         "lang": None,
@@ -35,6 +36,7 @@ def _events_args(**overrides: object) -> SimpleNamespace:
         "send": True,
         "simulate": True,
         "slug": None,
+        "subject_prefix": None,
         "test_to": None,
     }
     defaults.update(overrides)

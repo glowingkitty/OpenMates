@@ -203,25 +203,31 @@ async def run():
                     assert context['title'] in message['Subject']
                     assert context.get('description', context.get('summary')) in html.unescape(body)
                     assert 'Reminder notes: check the saved details.' in html.unescape(body)
-                    preview = next(item for item in markup.images if '/v1/email/reminder-preview/' in item.get('src', ''))
-                    assert context['title'] in preview.get('alt', '')
-                    assert preview['href'].endswith(destination)
-                    assert markup.links.count(preview['href']) >= 2, 'Preview and button destinations differ'
-                    image_response = api.get(urlsplit(preview['src']).path)
-                    assert image_response.status_code == 200 and image_response.headers.get('content-type') == 'image/png', (
-                    f"Actual reminder preview request failed: status={image_response.status_code}, "
-                    f"content_type={image_response.headers.get('content-type', 'missing')}"
-                )
-                    assert image_response.content.startswith(b'\x89PNG\r\n\x1a\n')
-                    captures.append({'kind': context['kind'], 'html': body, 'subject': message['Subject'],
-                        'title': context['title'], 'destination': destination, 'imageUrl': preview['src'],
-                        'image': base64.b64encode(image_response.content).decode()})
-                    path = urlsplit(preview['src']).path
-                    assert api.get(path.replace(token, 'a' * 43)).status_code == 404
-                    _data(admin.patch(f'/items/reminders/{reminder_id}', json={'notification_preview_expires_at': 1}))
-                    assert api.get(path).status_code == 404
-                    _data(admin.patch(f'/items/reminders/{reminder_id}', json={'notification_preview_expires_at': now + 3600, 'status': 'cancelled'}))
-                    assert api.get(path).status_code == 404
+                    if context['kind'] == 'chat':
+                        # An email never carries a picture of a chat, only its text and link.
+                        assert 'reminder-preview' not in body
+                        captures.append({'kind': 'chat', 'html': body, 'subject': message['Subject'],
+                            'title': context['title'], 'destination': destination, 'imageUrl': None, 'image': None})
+                    else:
+                        preview = next(item for item in markup.images if '/v1/email/reminder-preview/' in item.get('src', ''))
+                        assert context['title'] in preview.get('alt', '')
+                        assert preview['href'].endswith(destination)
+                        assert markup.links.count(preview['href']) >= 2, 'Preview and button destinations differ'
+                        image_response = api.get(urlsplit(preview['src']).path)
+                        assert image_response.status_code == 200 and image_response.headers.get('content-type') == 'image/png', (
+                        f"Actual reminder preview request failed: status={image_response.status_code}, "
+                        f"content_type={image_response.headers.get('content-type', 'missing')}"
+                    )
+                        assert image_response.content.startswith(b'\x89PNG\r\n\x1a\n')
+                        captures.append({'kind': context['kind'], 'html': body, 'subject': message['Subject'],
+                            'title': context['title'], 'destination': destination, 'imageUrl': preview['src'],
+                            'image': base64.b64encode(image_response.content).decode()})
+                        path = urlsplit(preview['src']).path
+                        assert api.get(path.replace(token, 'a' * 43)).status_code == 404
+                        _data(admin.patch(f'/items/reminders/{reminder_id}', json={'notification_preview_expires_at': 1}))
+                        assert api.get(path).status_code == 404
+                        _data(admin.patch(f'/items/reminders/{reminder_id}', json={'notification_preview_expires_at': now + 3600, 'status': 'cancelled'}))
+                        assert api.get(path).status_code == 404
                 else:
                     assert context['title'] not in body and context['description'] not in body
                     assert context['title'] not in message['Subject'] and 'reminder-preview' not in body

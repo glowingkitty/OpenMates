@@ -3,6 +3,7 @@ set -euo pipefail
 
 # Parse command-line arguments
 full_repo_mode=false
+types_only=false
 check_py=false
 check_ts=false
 check_svelte=false
@@ -17,6 +18,11 @@ while [[ $# -gt 0 ]]; do
   case "$1" in
     full_repo)
       full_repo_mode=true
+      shift
+      ;;
+    --types-only)
+      # Only the type checks of the packages with changed files (a waiting landing runs them in advance).
+      types_only=true
       shift
       ;;
     --py)
@@ -683,6 +689,64 @@ run_eslint_file() {
   fi
 }
 
+# One type check of a package. It needs several GB: on the restricted dev host it runs in
+# E2B through heavy_slot (TASK-1761), elsewhere heavy_slot runs it locally. Prints the
+# output, or "NOT-RUN: <why>" when the check did not get to its end: `finished` is the
+# text only a finished check prints.
+#
+# With OPENMATES_TYPE_CHECK_CACHE=1 (set by a landing for its clean integration checkout) a finished
+# check's output is kept under the exact content of the checkout: its Git tree with every changed and
+# new file, the package and the command. The same code then gets the same output without a second run,
+# so a landing that waited can have its check done before its turn (scripts/deploy_admission.py).
+# Other code, a check that did not finish, or a result older than six hours: the check runs.
+type_check_cache_file() {
+  [[ "${OPENMATES_TYPE_CHECK_CACHE:-}" == "1" ]] || return 1
+  local git_dir common index tree folder
+  git_dir="$(git -C "${repo_root}" rev-parse --absolute-git-dir 2>/dev/null)" || return 1
+  common="$(cd "${repo_root}" && cd "$(git rev-parse --git-common-dir)" && pwd)" || return 1
+  index="$(mktemp)" || return 1
+  cp "${git_dir}/index" "${index}" || { rm -f "${index}"; return 1; }
+  tree="$(cd "${repo_root}" && GIT_INDEX_FILE="${index}" git add -A . >/dev/null 2>&1 \
+    && GIT_INDEX_FILE="${index}" git write-tree 2>/dev/null)" || tree=""
+  rm -f "${index}"
+  [[ -n "${tree}" ]] || return 1
+  folder="${common}/openmates-type-checks"
+  mkdir -p "${folder}" || return 1
+  find "${folder}" -type f -mmin +360 -delete 2>/dev/null || true
+  printf '%s/%s\n' "${folder}" "$(printf '%s %s %s' "${tree}" "${1#"${repo_root}"/}" "$2" | sha256sum | cut -c1-40)"
+}
+
+type_check_output() {
+  local pkg="$1" finished="$2" check="$3" out rc=0 kept="" kept_lock started="${SECONDS}"
+  kept="$(type_check_cache_file "${pkg}" "${check}")" || kept=""
+  if [[ -n "${kept}" ]]; then
+    # One run per code at a time: a second asker waits here and reads the first one's result.
+    exec {kept_lock}>"${kept}.lock"
+    flock "${kept_lock}"
+    if [[ -s "${kept}" ]] && grep -q "${finished}" "${kept}"; then
+      echo "$(date -u +%FT%TZ) reused ${kept##*/} ${pkg#"${repo_root}"/} waited $(( SECONDS - started ))s" >>"${kept%/*}/log"
+      cat "${kept}"
+      return 0
+    fi
+  fi
+  if [[ -f "${repo_root}/scripts/heavy_slot.py" ]]; then
+    # The UI package needs more than node's default heap (CI uses the same 6 GB).
+    out="$(cd "${repo_root}" && NODE_OPTIONS=--max-old-space-size=6144 OPENMATES_HEAVY_REMOTE_ENV=NODE_OPTIONS \
+      timeout 600 python3 scripts/heavy_slot.py run -- bash -c "cd ${pkg} && ${check}" 2>&1)" || rc=$?
+  else
+    out="$(cd "${pkg}" && timeout 300 bash -c "${check}" 2>&1)" || rc=$?
+  fi
+  if ! grep -q "${finished}" <<<"${out}"; then
+    echo "NOT-RUN: exit ${rc}, $(grep -v '^[[:space:]]*$' <<<"${out}" | tail -1 | cut -c1-160)"
+    return 0
+  fi
+  if [[ -n "${kept}" ]]; then
+    printf '%s\n' "${out}" >"${kept}.$$" && mv "${kept}.$$" "${kept}"
+    echo "$(date -u +%FT%TZ) ran ${kept##*/} ${pkg#"${repo_root}"/} took $(( SECONDS - started ))s" >>"${kept%/*}/log"
+  fi
+  printf '%s\n' "${out}"
+}
+
 # Run TypeScript compiler type checking on packages with changed TS files
 run_tsc_check() {
   if (( ${#ts_files[@]} == 0 )); then
@@ -765,8 +829,12 @@ run_tsc_check() {
 
     if [[ "${pnpm_cmd}" == "pnpm" ]]; then
       local tsc_output
-      tsc_output="$(timeout 60 pnpm -C "${pkg}" exec tsc --noEmit 2>&1 || true)"
-      if [[ -z "${tsc_output}" ]]; then
+      tsc_output="$(type_check_output "${pkg}" "tsc finished" "pnpm exec tsc --noEmit --pretty false; echo tsc finished")"
+      if [[ "${tsc_output}" == "NOT-RUN:"* ]]; then
+        echo "TypeScript: NOT RUN for ${pkg#${repo_root}/} (${tsc_output#NOT-RUN: })" >&2
+        continue
+      fi
+      if ! grep -q "error TS" <<<"${tsc_output}"; then
         echo "TypeScript: ok ${pkg#${repo_root}/}"
       else
         # Filter to only show errors in changed files
@@ -867,21 +935,14 @@ run_svelte_check() {
     pkg_svelte_files["${pkg}"]=1
   done
 
-  # svelte-check needs several GB. On the restricted dev host it runs in E2B through
-  # heavy_slot (TASK-1761: a local run is stopped by the workload watchdog, which
-  # used to pass the gate silently). Elsewhere heavy_slot runs it locally.
   svelte_check_output() {
     local pkg="$1" pm="$2" out rc=0
-    if [[ "${pm}" == "pnpm" && -f "${repo_root}/scripts/heavy_slot.py" ]]; then
-      # The UI package needs more than node's default heap (CI uses the same 6 GB).
-      out="$(cd "${repo_root}" && NODE_OPTIONS=--max-old-space-size=6144 OPENMATES_HEAVY_REMOTE_ENV=NODE_OPTIONS \
-        timeout 600 python3 scripts/heavy_slot.py run -- bash -c \
-        "cd ${pkg} && pnpm exec svelte-kit sync 2>&1 | tail -1; pnpm exec svelte-check --tsconfig ./tsconfig.json 2>&1 | tail -400" 2>&1)" || rc=$?
-    elif [[ "${pm}" == "pnpm" ]]; then
-      out="$(cd "${pkg}" && { pnpm exec svelte-kit sync >/dev/null 2>&1; timeout 300 pnpm exec svelte-check --tsconfig ./tsconfig.json 2>&1; })" || rc=$?
-    else
-      out="$(timeout 300 npm --prefix "${pkg}" exec -- svelte-check --tsconfig "${pkg}/tsconfig.json" 2>&1)" || rc=$?
+    if [[ "${pm}" == "pnpm" ]]; then
+      type_check_output "${pkg}" "svelte-check found" \
+        "pnpm exec svelte-kit sync 2>&1 | tail -1; pnpm exec svelte-check --tsconfig ./tsconfig.json 2>&1"
+      return 0
     fi
+    out="$(timeout 300 npm --prefix "${pkg}" exec -- svelte-check --tsconfig "${pkg}/tsconfig.json" 2>&1)" || rc=$?
     if ! grep -q "svelte-check found" <<<"${out}"; then
       echo "NOT-RUN: exit ${rc}, $(grep -v '^[[:space:]]*$' <<<"${out}" | tail -1 | cut -c1-160)"
       return 0
@@ -1052,19 +1113,31 @@ run_js_lint() {
   done
 }
 
-run_yaml_lint
-run_css_lint
-run_python_lint
-run_swift_lint
-run_frontend_contract_guards
+if ! ${types_only}; then
+  run_yaml_lint
+  run_css_lint
+  run_python_lint
+  run_swift_lint
+  run_frontend_contract_guards
+fi
 
-# Run TypeScript and Svelte type checks first (these catch type errors that ESLint might miss)
-run_tsc_check
-run_svelte_check
-run_ui_token_check
-
-# Then run ESLint for linting rules
-run_js_lint
+# The slow checks mostly wait on other machines, so they run side by side. Each keeps its
+# own output and result; one that fails fails the whole lint.
+side_dir="$(mktemp -d)"
+trap 'rm -rf "${side_dir}"' EXIT
+side_pids=()
+side_checks=(run_tsc_check run_svelte_check run_ui_token_check run_js_lint)
+if ${types_only}; then side_checks=(run_tsc_check run_svelte_check); fi
+for check in "${side_checks[@]}"; do
+  ( trap - EXIT; overall_status=0; "${check}"; exit "${overall_status}" ) \
+    >"${side_dir}/${check}.out" 2>"${side_dir}/${check}.err" &
+  side_pids+=("$!")
+done
+for i in "${!side_checks[@]}"; do
+  wait "${side_pids[i]}" || overall_status=1
+  cat "${side_dir}/${side_checks[i]}.out"
+  cat "${side_dir}/${side_checks[i]}.err" >&2
+done
 
 if (( overall_status == 0 )); then
   echo "Done."

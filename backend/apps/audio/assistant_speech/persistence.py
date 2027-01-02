@@ -14,6 +14,7 @@ from typing import Any
 from uuid import NAMESPACE_URL, uuid5
 
 from backend.apps.audio.pricing import ASSISTANT_RESPONSE_SPEECH_MODEL
+from backend.shared.python_utils import turn_timeline
 from backend.shared.python_utils.fast_voice_settings import fast_voice_model
 
 MANIFEST_COLLECTION = "assistant_speech_manifests"
@@ -22,6 +23,23 @@ LEASE_TTL_SECONDS = 210
 MANIFEST_UPDATE_RETRIES = 5
 SAFE_STATUS_FIELDS = ("segment_id", "status", "generated_asset_id", "duration_seconds", "error", "retryable", "kind")
 PERSISTED_STATUS_FIELDS = SAFE_STATUS_FIELDS + ("billable_character_count",)
+# The last voice-call manifest row this worker wrote, by manifest id. It only
+# seeds the versioned membership update: a stale copy fails the version check
+# and the retry reads the row, and "nothing to add" is never decided from it.
+_WRITTEN_VOICE_MANIFESTS: dict[str, dict[str, object]] = {}
+_WRITTEN_VOICE_MANIFEST_LIMIT = 256
+
+
+def forget_written_voice_manifests() -> None:
+    """Drop every remembered manifest row (tests start from a fresh worker)."""
+    _WRITTEN_VOICE_MANIFESTS.clear()
+
+
+def _remember_voice_manifest(manifest_id: str, row: Mapping[str, object]) -> None:
+    _WRITTEN_VOICE_MANIFESTS.pop(manifest_id, None)
+    _WRITTEN_VOICE_MANIFESTS[manifest_id] = dict(row)
+    while len(_WRITTEN_VOICE_MANIFESTS) > _WRITTEN_VOICE_MANIFEST_LIMIT:
+        _WRITTEN_VOICE_MANIFESTS.pop(next(iter(_WRITTEN_VOICE_MANIFESTS)))
 
 
 def manifest_id_for(*, chat_id: str, assistant_message_id: str, source_version: int, voice_key: str, voice_version: int,
@@ -98,19 +116,47 @@ async def create_manifest_and_segments(
         # including instances whose older schema has only the primary index.
         manifest["id"] = str(uuid5(NAMESPACE_URL, f"openmates:voice-manifest:{manifest_id}"))
     manifest_query = {"filter[manifest_id][_eq]": manifest_id, "limit": 1}
-    current_rows = await _items(directus, MANIFEST_COLLECTION, manifest_query)
+    # Only a versioned update may start from a remembered row.
+    versioned = callable(getattr(directus, "update_item_if_version", None))
+    written = _WRITTEN_VOICE_MANIFESTS.get(manifest_id) if use_voice_primary_key and versioned else None
+    # Dev/CI turn timeline: which store calls a call's claim and first clause made.
+    step = "voice_claim" if live_track_lease_id else "voice_clause"
+
+    def mark(event: str) -> None:
+        if voice_call_id:
+            turn_timeline.mark(f"{step}_{event}")
+
+    if not use_voice_primary_key:
+        mark("manifest_unkeyed")
+    if written is not None:
+        mark("manifest_copy")
+        current_rows = [dict(written)]
+    else:
+        current_rows = await _items(directus, MANIFEST_COLLECTION, manifest_query)
+        mark("manifest_read")
+        if use_voice_primary_key and versioned and current_rows:
+            _remember_voice_manifest(manifest_id, current_rows[0])
     if not current_rows:
         created, stored = await directus.create_item(MANIFEST_COLLECTION, manifest)
         if created and use_voice_primary_key:
             current_rows = [stored or manifest]
+            _remember_voice_manifest(manifest_id, current_rows[0])
+            mark("manifest_created")
         elif not created:
             current_rows = await _items(directus, MANIFEST_COLLECTION, manifest_query)
             if not current_rows:
                 raise RuntimeError("Unable to persist assistant speech manifest")
 
+    # Segments this call added to the manifest have no row yet: rows are only
+    # created after their membership lands, so their existence read is skipped.
+    newly_added: set[str] = set()
     for _attempt in range(MANIFEST_UPDATE_RETRIES):
+        newly_added = set()
         if not use_voice_primary_key or _attempt:
             current_rows = await _items(directus, MANIFEST_COLLECTION, manifest_query)
+            if use_voice_primary_key and versioned and current_rows:
+                _remember_voice_manifest(manifest_id, current_rows[0])
+            mark("manifest_reread")
         if not current_rows:
             raise RuntimeError("Assistant speech manifest disappeared during update")
         current = current_rows[0]
@@ -127,7 +173,11 @@ async def create_manifest_and_segments(
             elif segment_id not in merged_ids:
                 merged_ids.append(segment_id)
         if merged_ids == current_ids:
+            if written is not None and not _attempt:
+                # Membership the remembered row already shows is confirmed by a read.
+                continue
             break
+        newly_added = set(merged_ids) - set(current_ids)
         row_id = current.get("id") or current.get("manifest_id")
         if current.get("execution_version") is None or current.get("sealed") is None:
             return {**current, "dispatch_segment_ids": []}
@@ -145,6 +195,11 @@ async def create_manifest_and_segments(
             extra_filters={"sealed": False},
         )
         if updated:
+            mark("manifest_updated")
+            if use_voice_primary_key:
+                _remember_voice_manifest(manifest_id, {
+                    **current, "ordered_segment_ids": merged_ids, "execution_version": expected_version + 1,
+                })
             break
     else:
         raise RuntimeError("Assistant speech manifest membership update conflicted repeatedly")
@@ -152,7 +207,7 @@ async def create_manifest_and_segments(
     dispatch_segment_ids: list[str] = []
     for segment in segments:
         segment_id = str(segment["segment_id"])
-        existing = await _items(
+        existing = [] if segment_id in newly_added else await _items(
             directus,
             SEGMENT_COLLECTION,
             {"filter[segment_id][_eq]": segment_id, "limit": 1},
@@ -190,12 +245,17 @@ async def create_manifest_and_segments(
                 lease_expires_at=(datetime.now(timezone.utc) + timedelta(seconds=LEASE_TTL_SECONDS)).isoformat(),
             )
         created, _ = await directus.create_item(SEGMENT_COLLECTION, record)
+        mark("segment_created")
         if not created:
             concurrent = await _items(
                 directus, SEGMENT_COLLECTION, {"filter[segment_id][_eq]": segment_id, "limit": 1},
             )
             if not concurrent:
                 raise RuntimeError("Unable to persist assistant speech segment")
+            if (segment_id in newly_added and not live_track_lease_id
+                    and str(concurrent[0].get("status") or "") in {"error", "cancelled"}):
+                # Same retry rule as a row found by the existence read.
+                dispatch_segment_ids.append(segment_id)
             continue
         dispatch_segment_ids.append(segment_id)
     return {**manifest, "dispatch_segment_ids": dispatch_segment_ids}
@@ -203,6 +263,7 @@ async def create_manifest_and_segments(
 
 async def seal_speech_manifest(directus: Any, manifest_id: str) -> bool:
     """Seal final segment membership before one aggregate billing attempt."""
+    _WRITTEN_VOICE_MANIFESTS.pop(manifest_id, None)
     for _attempt in range(MANIFEST_UPDATE_RETRIES):
         rows = await _items(directus, MANIFEST_COLLECTION, {"filter[manifest_id][_eq]": manifest_id, "limit": 1})
         if not rows:

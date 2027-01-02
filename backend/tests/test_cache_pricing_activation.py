@@ -9,6 +9,7 @@ import yaml
 
 from backend.shared.python_utils.cost_plus_pricing import load_pricing_settings
 from backend.apps.ai.processing.model_usage_tracker import build_model_usage_breakdown
+from backend.shared.python_utils import billing_utils
 from backend.shared.python_utils.billing_utils import is_cache_tariff_admissible, snapshot_model_tariff
 
 pytestmark = pytest.mark.usefixtures("tariff_review_clock")
@@ -19,7 +20,7 @@ ACTIVE = {
     "google": {"gemini-3.7-flash", "gemini-3.8-flash", "gemini-4-carbon"},
     "openai": {"gpt-6-astra", "gpt-6.1-sol", "gpt-6-luna", "gpt-5.6-terra"},
     "anthropic": {
-        "claude-fable-5-2", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5",
+        "claude-fable-5-2", "claude-opus-5-6", "claude-sonnet-5-6", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5",
         "claude-sonnet-5", "claude-sonnet-4-6",
     },
     "mistral": {"mistral-large-4", "mistral-small-latest"},
@@ -101,9 +102,19 @@ def test_existing_sonnet_tariffs_keep_their_verified_hosts_and_rates(model_id: s
 @pytest.mark.parametrize("provider,model_id", [
     (provider, model_id) for provider, model_ids in ACTIVE.items() for model_id in model_ids
 ])
-def test_active_category_prices_cover_configured_supplier_costs(provider: str, model_id: str) -> None:
+def test_active_category_prices_cover_configured_supplier_costs(provider: str, model_id: str, monkeypatch) -> None:
     catalog = yaml.safe_load((PROVIDERS / f"{provider}.yml").read_text())
     model = next(model for model in catalog["models"] if model["id"] == model_id)
+    # Each tariff is checked on its own review day, inside its own review window:
+    # catalog tariffs are reviewed on different days, so one pinned day cannot cover all.
+    reviewed = date.fromisoformat(str(model["cache_pricing"]["reviewed_on"]))
+
+    class ReviewDay(date):
+        @classmethod
+        def today(cls):
+            return reviewed
+
+    monkeypatch.setattr(billing_utils, "date", ReviewDay)
     snapshot = snapshot_model_tariff(model)
     assert snapshot["cache_pricing"]["enabled"]
 

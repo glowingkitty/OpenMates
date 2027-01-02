@@ -9,11 +9,14 @@
 //! the session keeps at most four pending, so a slow search delays the next
 //! request but never drops it.
 
+use super::agents::AgentHost;
 use super::creation_host::{self, HostState};
 use super::dispatch::{self, Handled, HostedSource};
 use super::job::driver::{DriverSource, JobDriver};
 use super::job::transport::admit;
-use crate::client::{Client, SourceHostOptions, SourceHostPoll, SourceHostSession};
+use crate::client::{
+    Client, SourceHostOptions, SourceHostPoll, SourceHostSession, SourceHostStart,
+};
 use crate::error::{Error, Result};
 use crate::session::Session;
 use std::path::PathBuf;
@@ -57,6 +60,9 @@ pub struct SourceHostRun {
     /// landed commits to the target branch's upstream (no force). Off: landing
     /// only moves the local branch.
     pub publish_landed: bool,
+    /// `--enable-agents`: personal sources offer the agent programs installed
+    /// on this computer, used with the machine owner's own sign-in there.
+    pub enable_agents: bool,
 }
 
 /// Future returned by a [`CredentialSync`] call.
@@ -183,12 +189,36 @@ async fn bind(
     };
     let start = if creation_host::creation_configured(&run.state_dir) {
         client.prepare_creation_machine(
-            bindings, options, cancel.child_token(), run.team_id.clone(), &local_machine_name(),
+            bindings,
+            options,
+            CancellationToken::new(),
+            run.team_id.clone(),
+            &local_machine_name(),
         )?
     } else {
-        client.prepare_source_host(bindings, options, cancel.child_token())?
+        client.prepare_source_host(bindings, options, CancellationToken::new())?
     };
-    start.connect().await
+    connect(start, cancel).await
+}
+
+/// Connect unless the user stops first. The session keeps a token of its own:
+/// the stop signal must not close it before its goodbye is sent, or the server
+/// counts this computer as taken until the lease runs out and refuses a restart.
+async fn connect(start: SourceHostStart, cancel: &CancellationToken) -> Result<SourceHostSession> {
+    tokio::select! {
+        biased;
+        _ = cancel.cancelled() => Err(Error::Cancelled),
+        session = start.connect() => session,
+    }
+}
+
+/// One bounded best-effort goodbye; without it the server times the lease out.
+async fn say_goodbye(
+    host: &mut SourceHostSession,
+    on_event: &mut (dyn FnMut(SourceHostEvent) + Send),
+) {
+    let _ = host.disconnect(&CancellationToken::new()).await;
+    on_event(SourceHostEvent::Disconnected);
 }
 
 fn report_notes(notes: Vec<String>, on_event: &mut (dyn FnMut(SourceHostEvent) + Send)) {
@@ -261,6 +291,7 @@ async fn step(
     hosted: &mut Vec<HostedSource>,
     pending_scan: &mut bool,
     driver: &mut Option<JobDriver>,
+    agents: &mut AgentHost,
     cancel: &CancellationToken,
     on_event: &mut (dyn FnMut(SourceHostEvent) + Send),
 ) -> Result<bool> {
@@ -274,6 +305,7 @@ async fn step(
         hosted,
         rescan_enabled,
         driver,
+        agents,
         cancel,
         on_event,
     )
@@ -327,6 +359,7 @@ pub async fn run_source_host(
     let mut driver = run
         .enable_commands
         .then(|| JobDriver::new(&run.source_session_id, Vec::new()));
+    let mut agents = AgentHost::new(run.enable_agents, &run.state_dir);
     loop {
         let error = match step(
             client,
@@ -336,6 +369,7 @@ pub async fn run_source_host(
             &mut hosted,
             &mut pending_scan,
             &mut driver,
+            &mut agents,
             &cancel,
             on_event,
         )
@@ -346,8 +380,8 @@ pub async fn run_source_host(
             Err(error) => error,
         };
         if cancel.is_cancelled() {
-            host.close();
-            on_event(SourceHostEvent::Disconnected);
+            // Stopped in the middle of a request.
+            say_goodbye(&mut host, on_event).await;
             return Ok(());
         }
         if error == Error::Expired {
@@ -381,10 +415,10 @@ pub async fn run_source_host(
                 bind(client, &run, &state, &cancel).await
             } else {
                 match client
-                    .prepare_source_host_reconnect(&mut host, cancel.child_token())
+                    .prepare_source_host_reconnect(&mut host, CancellationToken::new())
                     .await
                 {
-                    Ok(start) => start.connect().await,
+                    Ok(start) => connect(start, &cancel).await,
                     Err(error) => Err(error),
                 }
             };
@@ -413,16 +447,21 @@ pub async fn run_source_host(
 }
 
 /// Poll and answer requests on one connected session.
+// Same session state as `step`.
+#[allow(clippy::too_many_arguments)]
 async fn serve(
     client: &mut Client,
     host: &mut SourceHostSession,
     hosted: &[HostedSource],
     rescan: bool,
     driver: &mut Option<JobDriver>,
+    agents: &mut AgentHost,
     cancel: &CancellationToken,
     on_event: &mut (dyn FnMut(SourceHostEvent) + Send),
 ) -> Result<Served> {
     let started = std::time::Instant::now();
+    // Reads held for an earlier registration can no longer be answered.
+    agents.on_connected(host);
     if let Some(driver) = driver.as_mut() {
         if driver.sync_sources(driver_sources(host, hosted)) {
             driver.on_connected();
@@ -430,15 +469,16 @@ async fn serve(
     }
     loop {
         if cancel.is_cancelled() {
-            // One bounded best-effort disconnect; the server times the lease out otherwise.
-            let _ = host.disconnect(&CancellationToken::new()).await;
-            on_event(SourceHostEvent::Disconnected);
+            say_goodbye(host, on_event).await;
             return Ok(Served::Finished);
         }
         // Poll with a private token so cancellation is observed here, before
         // the session closes, and the disconnect frame can still be sent.
-        let polled = host.poll(&CancellationToken::new()).await?;
+        // The same holds for answers: one cut off half-way would end the session.
+        let whole = CancellationToken::new();
+        let polled = host.poll(&whole).await?;
         drive_jobs(driver, host, on_event).await?;
+        agents.drive(host, &whole).await?;
         let read = match polled {
             SourceHostPoll::Idle => {
                 if rescan && started.elapsed() >= RESCAN_INTERVAL {
@@ -450,9 +490,11 @@ async fn serve(
         };
         let request = client.finish_source_host_read(host, read)?;
         let (summary, created) =
-            match dispatch::handle(client, host, request, hosted, cancel).await? {
+            match dispatch::handle(client, host, request, hosted, agents, &whole).await? {
                 Handled::Answered(summary) => (summary, None),
                 Handled::Created { summary, source } => (summary, Some(source)),
+                // Answered by `agents.drive`; no line per open read.
+                Handled::Waiting => continue,
                 Handled::Discovery => ("routing_discovery ok".to_owned(), None),
                 Handled::Dropped => ("request dropped".to_owned(), None),
             };

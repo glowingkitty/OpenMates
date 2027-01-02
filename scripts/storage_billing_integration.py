@@ -902,6 +902,17 @@ def main() -> None:
             elif code in SAFE_OPERATION_FAILURE_CODES:
                 stage = SAFE_OPERATION_FAILURE_CODES[code]
         print("storage_billing_fixture_failed:" + stage, file=sys.stderr)
+        if stage == args.operation + "_failed":
+            # An unclassified failure names only its exception type and the
+            # innermost frame (file stem and line), never its message, which
+            # may carry identifiers; CI shows this line beside the code.
+            frame = exc.__traceback__
+            while frame is not None and frame.tb_next is not None:
+                frame = frame.tb_next
+            origin = (Path(frame.tb_frame.f_code.co_filename).stem, frame.tb_lineno) if frame else ("unknown", 0)
+            kind = re.sub(r"[^a-z0-9_]", "_", type(exc).__name__.lower())[:60]
+            stem = re.sub(r"[^a-z0-9_]", "_", origin[0].lower())[:80]
+            print(f"storage_billing_fixture_origin:{kind}:{stem}:{origin[1]}", file=sys.stderr)
         raise SystemExit(1) from None
 
 

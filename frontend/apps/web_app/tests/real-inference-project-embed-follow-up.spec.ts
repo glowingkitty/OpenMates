@@ -11,7 +11,7 @@ const { createWorkflowCliHome, removeWorkflowCliHome, loginWorkflowCliViaPair, r
 	require('./helpers/workflow-cli-e2e-helpers');
 
 const account = getTestAccount();
-const model = realInferenceModel();
+const model = realInferenceModel('simple');
 const modelId = model.cliId;
 
 // contract-test: direct surface=gui.web assertions=projects.items.embed-follow-up,shared-embed-fullscreen.followup

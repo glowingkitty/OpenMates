@@ -79,6 +79,14 @@ impl Account<'_> {
             .await
     }
 
+    /// POST /v1/settings/ai-model-defaults with only `default_ai_model_voice_call`;
+    /// `None` means automatic and is sent as JSON null. The other tiers stay unchanged.
+    pub async fn set_voice_call_model(&mut self, model: Option<&str>) -> Result<Value> {
+        let body = json!({ "default_ai_model_voice_call": model });
+        self.settings_call(Method::POST, "/v1/settings/ai-model-defaults", Some(body))
+            .await
+    }
+
     /// POST /v1/settings/user/consent/mates
     pub async fn record_mates_consent(&mut self) -> Result<Value> {
         self.settings_call(

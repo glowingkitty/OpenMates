@@ -14,6 +14,7 @@ import { noteChatMetadataTurn, completeChatMetadataTurn, isChatMetadataTurnCurre
 import type { ChatSynchronizationService, IndependentReplyView } from "./chatSyncService";
 import type { ChatCompressionCheckpoint, PreprocessorStepResult } from "../types/chat";
 import { aiTypingStore } from "../stores/aiTypingStore";
+import { sanitizedForLog } from "../utils/sanitizedForLog";
 import { chatDB } from "./db"; // Import chatDB
 import { incognitoChatService } from "./incognitoChatService";
 import { clearQueuedProcessing, clearQueuedProcessingForMessage, hasQueuedProcessing, recordQueuedProcessing } from "./queuedMessageLifecycle";
@@ -98,11 +99,8 @@ async function decodeToonContentSafe(
     } catch (err) {
       console.debug(
         "[ChatSyncService:AI] TOON decode failed, JSON fallback:",
-        err instanceof Error ? err.message : String(err),
-        {
-          contentLength: toonContent.length,
-          contentPreview: toonContent.substring(0, 200),
-        },
+        err instanceof Error ? err.name : typeof err,
+        { contentLength: toonContent.length },
       );
     }
   }
@@ -653,7 +651,7 @@ export function handleAITaskInitiatedImpl(
   serviceInstance: ChatSynchronizationService,
   payload: AITaskInitiatedPayload,
 ): void {
-  console.info("[ChatSyncService:AI] Received 'ai_task_initiated':", payload);
+  console.info("[ChatSyncService:AI] Received 'ai_task_initiated':", sanitizedForLog(payload));
   if (payload.independent_reply === true) {
     if (!serviceInstance.observeIndependentReply({
       chatId: payload.chat_id, taskId: payload.ai_task_id, userMessageId: payload.user_message_id,
@@ -685,16 +683,13 @@ export function handleAIThinkingChunkImpl(
 ): void {
   const messageId = payload.message_id || payload.task_id;
   const contentLength = payload.content?.length || 0;
-  const contentPreview =
-    payload.content?.substring(0, 80).replace(/\n/g, "\\n") || "(empty)";
 
   console.log(
     `[ChatSyncService:AI] 🧠 THINKING CHUNK | ` +
       `chat_id: ${payload.chat_id} | ` +
       `task_id: ${payload.task_id} | ` +
       `message_id: ${messageId} | ` +
-      `content_length: ${contentLength} chars | ` +
-      `preview: "${contentPreview}${contentLength > 80 ? "..." : ""}"`,
+      `content_length: ${contentLength} chars`,
   );
 
   // Buffer thinking content so we can persist on completion.
@@ -1000,7 +995,7 @@ export async function handleAIBackgroundResponseCompletedImpl(
 ): Promise<void> {
   console.info(
     "[ChatSyncService:AI] Received 'ai_background_response_completed' for inactive chat:",
-    payload,
+    sanitizedForLog(payload),
   );
 
   try {
@@ -1354,10 +1349,7 @@ export async function handleAITypingStartedImpl( // Changed to async
   payload: AITypingStartedPayload,
 ): Promise<void> {
   // Added Promise<void>
-  const safePayloadForLog = payload.encrypted_chat_key
-    ? { ...payload, encrypted_chat_key: "[redacted]" }
-    : payload;
-  console.debug("[ChatSyncService:AI] Received 'ai_typing_started':", safePayloadForLog);
+  console.debug("[ChatSyncService:AI] Received 'ai_typing_started':", sanitizedForLog(payload));
 
   // Update aiTypingStore first
   aiTypingStore.setTyping(
@@ -2098,7 +2090,7 @@ export function handleAITypingEndedImpl(
     terminal_failure_code?: string;
   },
 ): void {
-  console.debug("[ChatSyncService:AI] Received 'ai_typing_ended':", payload);
+  console.debug("[ChatSyncService:AI] Received 'ai_typing_ended':", sanitizedForLog(payload));
   if (finishIndependentReplyView(serviceInstance, payload.task_id || payload.message_id, "failed", undefined, payload.chat_id)) return;
   aiTypingStore.clearTyping(payload.chat_id, payload.message_id);
   if (endsTurnAsFailed(payload)) {
@@ -2130,7 +2122,7 @@ export async function handleAIMessageReadyImpl(
   serviceInstance: ChatSynchronizationService,
   payload: AIMessageReadyPayload,
 ): Promise<void> {
-  console.debug("[ChatSyncService:AI] Received 'ai_message_ready':", payload);
+  console.debug("[ChatSyncService:AI] Received 'ai_message_ready':", sanitizedForLog(payload));
   serviceInstance.dispatchEvent(
     new CustomEvent("aiMessageCompletedOnServer", { detail: payload }),
   );
@@ -2166,7 +2158,7 @@ export async function handleAITaskCancelRequestedImpl(
 ): Promise<void> {
   console.info(
     "[ChatSyncService:AI] Received 'ai_task_cancel_requested' acknowledgement:",
-    payload,
+    sanitizedForLog(payload),
   );
   serviceInstance.dispatchEvent(
     new CustomEvent("aiTaskCancellationAcknowledged", { detail: payload }),
@@ -2517,7 +2509,7 @@ export async function handleAIResponseStorageConfirmedImpl(
 ): Promise<void> {
   console.info(
     "[ChatSyncService:AI] Received 'ai_response_storage_confirmed':",
-    payload,
+    sanitizedForLog(payload),
   );
 
   // Unmark message as syncing
@@ -2658,7 +2650,7 @@ export async function handleEncryptedMetadataStoredImpl(
 ): Promise<void> {
   console.debug(
     `[ChatSyncService:AI] Received 'encrypted_metadata_stored':`,
-    payload,
+    sanitizedForLog(payload),
   );
 
   // Unmark message as syncing if message_id is provided
@@ -3018,7 +3010,7 @@ export async function handlePostProcessingCompletedImpl(
           chat.encrypted_title = encryptedUpdatedTitle;
           chat.title_v = Math.max(chat.title_v || 0, latestTitleV) + 1;
           console.info(
-            `[ChatSyncService:AI] Post-processing title update: '${payload.updated_chat_title}' (title_v: ${chat.title_v})`,
+            `[ChatSyncService:AI] Post-processing title update: ${payload.updated_chat_title.length} characters (title_v: ${chat.title_v})`,
           );
         }
       }
@@ -4082,15 +4074,11 @@ export async function handleSendEmbedDataImpl(
   if (!embedData?.embed_id) {
     console.warn(
       "[ChatSyncService:AI] Received send_embed_data payload without embed_id. Raw payload:",
-      payload,
+      sanitizedForLog(payload),
     );
     return;
   }
   // Enhanced logging for send_embed_data events (helps debug composite embed issues)
-  const contentPreview =
-    typeof embedData.content === "string"
-      ? embedData.content.substring(0, 300)
-      : "NOT_STRING";
   const hasResultsInContent =
     typeof embedData.content === "string" &&
     embedData.content.includes("results:");
@@ -4103,7 +4091,7 @@ export async function handleSendEmbedDataImpl(
       `  status=${embedData.status}, type=${embedData.type}\n` +
       `  hasResultsInContent=${hasResultsInContent}, hasEmbedIdsInContent=${hasEmbedIdsInContent}\n` +
       `  embedIdsInPayload=${JSON.stringify(embedIdsInPayload)} (count=${embedIdsInPayload?.length || 0})\n` +
-      `  contentPreview="${contentPreview}..."`,
+      `  contentLength=${typeof embedData.content === "string" ? embedData.content.length : "none"}`,
   );
 
   // DEBUG: Check if embedData contains any Promises
@@ -4246,7 +4234,7 @@ export async function handleSendEmbedDataImpl(
           {
             skill_id: embedPayload.skill_id,
             app_id: embedPayload.app_id,
-            query: queryStr?.substring(0, 30),
+            queryLength: queryStr?.length,
           },
         );
       } catch (err) {
@@ -5351,7 +5339,7 @@ export function handlePreprocessingStepImpl(
   _serviceInstance: ChatSynchronizationService,
   payload: PreprocessorStepResult,
 ): void {
-  console.debug("[ChatSyncService:AI] Received 'preprocessing_step':", payload);
+  console.debug("[ChatSyncService:AI] Received 'preprocessing_step':", sanitizedForLog(payload));
 
   // Dispatch a global custom event so ActiveChat.svelte (and any other subscriber)
   // can update the processing overlay with the new completed step card.
@@ -5469,7 +5457,7 @@ export function handleDailyInspirationImpl(
   if (!payload?.inspirations || !Array.isArray(payload.inspirations)) {
     console.error(
       "[ChatSyncService:AI] Invalid daily_inspiration payload — missing 'inspirations' array:",
-      payload,
+      sanitizedForLog(payload),
     );
     return;
   }
@@ -5810,7 +5798,7 @@ export function handleInspirationOpenedImpl(
   if (!payload?.inspiration_id) {
     console.warn(
       "[ChatSyncService:AI] inspiration_opened event missing inspiration_id — ignoring",
-      payload,
+      sanitizedForLog(payload),
     );
     return;
   }
@@ -6050,13 +6038,13 @@ export async function handleSpawnSubChatsImpl(
     }>;
   },
 ): Promise<void> {
-  console.info("[ChatSyncService:AI] Received 'spawn_sub_chats' payload:", payload);
+  console.info("[ChatSyncService:AI] Received 'spawn_sub_chats' payload:", sanitizedForLog(payload));
   try {
     const parentChatId = payload.chat_id;
     if (!parentChatId) {
       console.error(
         "[ChatSyncService:AI] spawn_sub_chats payload missing chat_id; cannot initialize sub-chats",
-        payload,
+        sanitizedForLog(payload),
       );
       return;
     }
@@ -6064,7 +6052,7 @@ export async function handleSpawnSubChatsImpl(
     if (!Array.isArray(payload.sub_chats)) {
       console.error(
         "[ChatSyncService:AI] spawn_sub_chats payload missing sub_chats array; cannot initialize sub-chats",
-        payload,
+        sanitizedForLog(payload),
       );
       return;
     }
@@ -6095,7 +6083,7 @@ export async function handleSpawnSubChatsImpl(
       if (!scId) {
         console.error(
           "[ChatSyncService:AI] Skipping malformed sub-chat payload; missing id",
-          { parentChatId, subChatPayload },
+          { parentChatId, subChat: sanitizedForLog(subChatPayload) },
         );
         continue;
       }
@@ -6310,7 +6298,7 @@ export async function handleSubChatCompletedImpl(
 
   const subChatId = payload.chat_id;
   if (!subChatId) {
-    console.error("[ChatSyncService:AI] sub_chat_completed payload missing chat_id", payload);
+    console.error("[ChatSyncService:AI] sub_chat_completed payload missing chat_id", sanitizedForLog(payload));
     return;
   }
   serviceInstance.setSubChatProcessing?.(subChatId, false);
@@ -6365,12 +6353,12 @@ export async function handleAwaitingUserInputImpl(
     question: string;
   },
 ): Promise<void> {
-  console.info("[ChatSyncService:AI] Received 'awaiting_user_input' payload:", payload);
+  console.info("[ChatSyncService:AI] Received 'awaiting_user_input' payload:", sanitizedForLog(payload));
   try {
     if (!payload.chat_id || !payload.message_id || !payload.question) {
       console.error(
         "[ChatSyncService:AI] awaiting_user_input payload missing chat_id, message_id, or question",
-        payload,
+        sanitizedForLog(payload),
       );
       return;
     }

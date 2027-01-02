@@ -38,6 +38,20 @@ def conversation_language_instruction(fallback_language: str) -> str:
     )
 
 
+# The one length and style rule for every generated chat title. A timeline card shows the
+# title on one line, so it has to be short. base_instructions.yml repeats this text for the
+# prompts that live there; backend/tests/test_chat_title_rule.py keeps the two the same.
+CHAT_TITLE_RULE = (
+    "2 to 3 words, at most 18 characters where the language allows it, the most telling word first. "
+    "Name only the topic: no filler such as 'Question about', no full stop. "
+    "For example 'Size of the moon', 'Boiled eggs', 'Heat pump', 'Bakery website'; "
+    "in German 'Mondgröße', 'Eier kochen', 'Wärmepumpe'. "
+    "Count the characters: when a long word does not fit, such as a German compound, use a shorter word or leave one out "
+    "('Kühlschrank', not 'Kühlschranktemperatur'). It reads like a natural name, not like search terms "
+    "('Dogs and grapes', not 'Dog grapes')"
+)
+
+
 # Tool field rule that complements the system prompt without naming the fallback again.
 CONVERSATION_LANGUAGE_FIELD_RULE = "Use the same language as the user's own words; never translate them."
 

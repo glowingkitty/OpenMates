@@ -31,7 +31,8 @@ logger = logging.getLogger(__name__)
 async def get_all_users_last_opened(directus_service: DirectusService):
     """Get last_opened values for all users."""
     try:
-        await directus_service.ensure_auth_token(admin_required=True)
+        from backend.core.api.app.services.directus import items_gateway_routing
+        await items_gateway_routing.prefetch_legacy_credentials(directus_service)
         if not directus_service.admin_token:
             logger.error("Failed to get admin token")
             return []
@@ -89,7 +90,7 @@ async def main():
         users = await get_all_users_last_opened(directus_service)
         
         print(f"\n{'='*80}")
-        print(f"LAST_OPENED VALUES FOR ALL USERS")
+        print("LAST_OPENED VALUES FOR ALL USERS")
         print(f"{'='*80}\n")
         
         # Count by last_opened value
@@ -116,14 +117,14 @@ async def main():
         print(f"Admin Users: {admin_count}")
         print(f"Regular Users: {len(regular_users)}\n")
         print(f"{'='*80}")
-        print(f"LAST_OPENED VALUE DISTRIBUTION")
+        print("LAST_OPENED VALUE DISTRIBUTION")
         print(f"{'='*80}\n")
         
         for value, count in last_opened_counts.most_common():
             print(f"  {value:50} : {count:3} users")
         
         print(f"\n{'='*80}")
-        print(f"COMPLETED SIGNUPS BREAKDOWN")
+        print("COMPLETED SIGNUPS BREAKDOWN")
         print(f"{'='*80}\n")
         
         completed = sum(count for value, count in last_opened_counts.items() 

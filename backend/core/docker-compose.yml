@@ -17,7 +17,6 @@ services:
       MONITORING_URL: http://openobserve:5080
       DRAGONFLY_PASSWORD: ${DRAGONFLY_PASSWORD}
       INTERNAL_API_SHARED_TOKEN: ${INTERNAL_API_SHARED_TOKEN}
-      TUNNEL_TRIGGER_SECRET: ${TUNNEL_TRIGGER_SECRET}
       SERVER_ENVIRONMENT: ${SERVER_ENVIRONMENT}
       CELERY_INTERACTIVE_SPEECH: ${CELERY_INTERACTIVE_SPEECH:-1}
       OPENMATES_CLOUD_OVERLAY_ENABLED: ${OPENMATES_CLOUD_OVERLAY_ENABLED:-false}
@@ -44,7 +43,6 @@ services:
       - ../../backend/config:/config
       - ../../.cursor:/app/.cursor
       - ../../test-results:/app/test-results
-      - /home/superdev/.local/bin/cloudflared:/usr/local/bin/cloudflared:ro
     networks:
       - openmates
     depends_on:
@@ -52,10 +50,15 @@ services:
         condition: service_healthy
       cms:
         condition: service_healthy
+        required: false
       vault-setup:
         condition: service_completed_successfully
       cms-setup:
         condition: service_completed_successfully
+        required: false
+      schema:
+        condition: service_completed_successfully
+        required: false
     healthcheck:
       test:
         - CMD
@@ -254,10 +257,15 @@ services:
         condition: service_healthy
       cms:
         condition: service_healthy
+        required: false
       vault-setup:
         condition: service_completed_successfully
       cms-setup:
         condition: service_completed_successfully
+        required: false
+      schema:
+        condition: service_completed_successfully
+        required: false
     container_name: task-worker
     command:
       - sh
@@ -1438,6 +1446,56 @@ services:
         VITE_API_URL: ${VITE_API_URL:-http://localhost:8000}
         VITE_ENV: ${VITE_ENV:-self_hosted}
         VITE_UPLOAD_URL: ${VITE_UPLOAD_URL:-}
+  schema:
+    container_name: schema
+    image: ${OPENMATES_IMAGE_REGISTRY:-ghcr.io/glowingkitty}/openmates-data-layer:${OPENMATES_IMAGE_TAG:-v0.37.0}
+    profiles:
+      - selfhost-schema
+    entrypoint:
+      - /usr/local/bin/openmates-schema
+    command:
+      - migrate
+    environment:
+      OPENMATES_SCHEMA_DATABASE_HOST: cms-database
+      OPENMATES_SCHEMA_DATABASE_USER: ${DATABASE_USERNAME}
+      OPENMATES_SCHEMA_DATABASE_PASSWORD: ${DATABASE_PASSWORD}
+      OPENMATES_SCHEMA_DATABASE_NAME: ${DATABASE_NAME}
+      SELF_HOST_SIGNUP_MODE: ${SELF_HOST_SIGNUP_MODE:-invite_only}
+      SELF_HOST_FIRST_INVITE_CODE: ${SELF_HOST_FIRST_INVITE_CODE:-}
+    depends_on:
+      cms-database:
+        condition: service_healthy
+    networks:
+      - openmates
+    restart: 'no'
+  data-layer:
+    container_name: data-layer
+    image: ${OPENMATES_IMAGE_REGISTRY:-ghcr.io/glowingkitty}/openmates-data-layer:${OPENMATES_IMAGE_TAG:-v0.37.0}
+    profiles:
+      - rust-data-layer
+    env_file:
+      - path: ${OPENMATES_DATA_ENV_FILE:-../../.data-layer.env}
+        required: false
+    environment:
+      OPENMATES_DATA_BIND: 0.0.0.0:8073
+      OPENMATES_DEPLOYMENT_MODE: ${OPENMATES_DEPLOYMENT_MODE:-self_host}
+      OPENMATES_CLOUD_OVERLAY_ENABLED: ${OPENMATES_CLOUD_OVERLAY_ENABLED:-false}
+      OPENMATES_CLOUD_OVERLAY_PACKAGE: ${OPENMATES_CLOUD_OVERLAY_PACKAGE:-}
+      TEAM_STORAGE_BILLING_ENABLED: ${TEAM_STORAGE_BILLING_ENABLED:-}
+    depends_on:
+      cms-database:
+        condition: service_healthy
+      schema:
+        condition: service_completed_successfully
+        required: false
+    networks:
+      - openmates
+    read_only: true
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    restart: unless-stopped
   app-packages-runner:
     image: python:3.13-slim
     container_name: app-packages-runner

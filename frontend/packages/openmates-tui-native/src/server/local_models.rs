@@ -37,6 +37,14 @@ fn read(path: &Path) -> Result<Overlay> {
     }
     Ok(overlay)
 }
+/// True when at least one local model is set up for this installation.
+pub(super) fn configured(c: &Configuration) -> Result<bool> {
+    Ok(read(&path(c))?.0["providers"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|p| p["models"].as_array().is_some_and(|m| !m.is_empty())))
+}
 fn write(path: &Path, value: &Overlay) -> Result<()> {
     let bytes = Zeroizing::new(serde_json::to_vec_pretty(&value.0)?);
     fs::write(path, &bytes, 0o600)

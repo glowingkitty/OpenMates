@@ -13,6 +13,7 @@ enum WebShellRoutes {
     enum Route: Equatable {
         case chat(chatID: String, embedID: String?)
         case page(URL)
+        case runningChats
         case unsupported
     }
 
@@ -80,6 +81,10 @@ enum WebShellRoutes {
             guard url.host()?.lowercased() == appOrigin.host()?.lowercased(), url.user == nil,
                   url.password == nil, url.port == nil else { return .unsupported }
             return .page(url)
+        }
+        if scheme == "openmates", url.host == "running-chats", url.path.isEmpty, url.query == nil,
+           url.fragment == nil, url.user == nil, url.password == nil, url.port == nil {
+            return .runningChats
         }
         guard scheme == "openmates", url.host?.lowercased() == "chat" else { return .unsupported }
         guard let chatID = url.pathComponents.last(where: { $0 != "/" }), !chatID.isEmpty else { return .unsupported }

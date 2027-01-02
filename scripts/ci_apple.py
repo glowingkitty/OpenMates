@@ -88,6 +88,13 @@ LIVE_GUEST_SEND_SPEC = (
 IPAD_TYPED_SEND_SPEC = (
     "OpenMatesUITests/MessageInputAudioRecordingUITests/testTypedTextEnablesSendAndAppearsOnceOnIPad"
 )
+# The opened notification shows its reply field only with a target in the shared Keychain group.
+NOTIFICATION_PICTURE_SPEC = "OpenMatesUITests/NotificationPictureUITests"
+# Everything in the opened notification has to fit above the keyboard of the smallest supported
+# iPhone. XCUITest cannot switch the system's own screens to dark, so this device starts dark.
+SMALL_DARK_IPHONE_SPEC = f"{NOTIFICATION_PICTURE_SPEC}/testOnTheSmallestIPhoneInDarkAppearance"
+SMALL_IPHONE_NAME = "OpenMates smallest iPhone"
+SMALL_IPHONE_TYPE = "com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation"
 # UI tests that run on the iPad simulator: their own lane, never mixed with
 # iPhone specs. The web card parity fixture lays cards out at web's 600 pt
 # reference width, which only fits the iPad screen.
@@ -95,6 +102,7 @@ IPAD_UI_SPECS = (
     IPAD_TYPED_SEND_SPEC,
     "OpenMatesUITests/WebCardRendererParityUITests",
     "OpenMatesUITests/ChatFlowRealAccountUITests/testSplitViewLaunchLeavesRecentChatClosedUntilTapped",
+    f"{NOTIFICATION_PICTURE_SPEC}/testOnIPad",
 )
 
 
@@ -133,9 +141,15 @@ MAC_STARTUP_BENCHMARK_SPECS = {
 MAC_LAUNCH_NAVIGATION_SPEC = (
     "OpenMatesMacUITests/ChatFlowRealAccountUITests/testSplitViewLaunchLeavesRecentChatClosedUntilTapped"
 )
+MAC_WEB_SHELL_SPEC = (
+    "OpenMatesMacUITests/WebShellMacUITests/testMacShowsTheWebAppAndTakesClicksScrollingAndKeys"
+)
 MAC_UI_SPECS = (
     MAC_LAUNCH_NAVIGATION_SPEC,
     "OpenMatesMacUITests/NotificationServicePackagingTests/testMacAppEmbedsNotificationService",
+    MAC_WEB_SHELL_SPEC,
+    # The queue adds this Mac test whenever Mac sources change (its selection config "keep"/targets).
+    "OpenMatesMacUITests/SettingsMacShellParityUITests/testGuestSettingsShellOpensAndNavigatesOnMacOS",
 )
 REALISTIC_CHAT_OPEN_BENCHMARK = "OpenMatesUITests/RealisticChatOpenBenchUITests"
 PERSONAL_CREDENTIAL_KEYS = tuple(
@@ -421,7 +435,7 @@ def xcode_plan(
     signed_ui = {LIVE_GUEST_SEND_SPEC, LIVE_DEV_VOICE_SPEC, ISOLATED_VOICE_SPEC,
                  LIVE_DEV_WATCH_SPEC, LIVE_DEV_WATCH_PHONE_SPEC}
     keychain_test = not signed_ui.isdisjoint(only) or any(
-        spec in {UNIT_TARGET, KEYCHAIN_SHARING_SPEC} or spec.startswith(f"{KEYCHAIN_SHARING_SPEC}/")
+        spec == UNIT_TARGET or spec.split("/")[:2] in (KEYCHAIN_SHARING_SPEC.split("/"), NOTIFICATION_PICTURE_SPEC.split("/"))
         for spec in only
     )
     signing = (
@@ -1160,10 +1174,43 @@ def run(root: Path, results: list[dict], mode: str, specs: list[str]) -> None:
 
 
 
-def run_batch(root: Path, results: list[dict], mode: str, devices: list[dict]) -> None:
+def batch_device_specs(device: dict, selectors: list[str]) -> list[str]:
+    """Keep requested tests on their eligible destination."""
+    name = device["name"]
+    targets = {device.get("unit"), device.get("ui")} - {None}
+    specs = []
+    for spec in selectors:
+        target = spec.split("/", 1)[0]
+        if target not in targets:
+            continue
+        if name in {"iphone", "ipad"} and target == "OpenMatesUITests":
+            if is_ipad_ui([spec]) != (name == "ipad"):
+                continue
+        specs.append(spec)
+    return specs
+
+
+def run_batch(
+    root: Path, results: list[dict], mode: str, devices: list[dict], selectors: list[str] | None = None,
+) -> None:
     """Run the connector's device list on one hosted runner using the existing Xcode plans."""
     if mode not in XCODE_MODES or not devices:
         raise ValueError("Apple batch requires a build, unit or UI lane and configured devices")
+    selected = None
+    if selectors is not None:
+        if not isinstance(selectors, list) or not all(isinstance(spec, str) for spec in selectors):
+            raise ValueError("Invalid Apple batch test selectors")
+        for spec in selectors:
+            if spec == UNIT_TARGET or UNIT_SPEC.fullmatch(spec):
+                continue
+            validate_specs("apple-ui", [spec])
+            if (spec in {*SERVER_TALKING_SPECS, LIVE_DEV_VOICE_SPEC, ISOLATED_VOICE_SPEC,
+                         LIVE_DEV_WATCH_SPEC, LIVE_DEV_WATCH_PHONE_SPEC} or startup_benchmark_platform([spec])
+                    or spec == REALISTIC_CHAT_OPEN_BENCHMARK or spec.startswith(REALISTIC_CHAT_OPEN_BENCHMARK + "/")):
+                raise ValueError(f"{spec} requires an exact Apple CI job")
+        selected = {device["name"]: batch_device_specs(device, selectors) for device in devices}
+        if set(selectors) != {spec for specs in selected.values() for spec in specs}:
+            raise ValueError("Apple batch contains selectors without a configured destination")
     output = root / "test-results" / mode
     built = {}
     failed = set()
@@ -1177,6 +1224,9 @@ def run_batch(root: Path, results: list[dict], mode: str, devices: list[dict]) -
         # iPhone and iPad share the same built simulator products.
         platform = destination.split(",", 1)[0]
         build_key = (scheme, platform)
+        chosen = selected[name] if selected is not None else None
+        if chosen is not None:
+            platform_mode = mode if chosen else "apple-build"
         if build_key in failed or (platform_mode == "apple-build" and build_key in built):
             continue
         build_out = built.get(build_key, output / name)
@@ -1192,8 +1242,8 @@ def run_batch(root: Path, results: list[dict], mode: str, devices: list[dict]) -
             if not simulator:
                 raise ValueError(f"Required Watch simulator unavailable: {destination}")
             destination = f"{platform},id={simulator}"
-        specs = [target or ALL]
-        if mode == "apple-ui" and device.get("unit"):
+        specs = (chosen or [ALL]) if chosen is not None else [target or ALL]
+        if chosen is None and mode == "apple-ui" and device.get("unit"):
             specs.append(device["unit"])
         plan = xcode_plan(platform_mode, build_out, specs, scheme_override=scheme,
                           destination_override=destination, batch=True)
@@ -1201,6 +1251,16 @@ def run_batch(root: Path, results: list[dict], mode: str, devices: list[dict]) -
         preparation_steps = plan[:2]
         build_step = plan[2:3]
         tests = plan[3:]
+        if selected is not None and build_key not in built:
+            platform_specs = list(dict.fromkeys(
+                spec for sibling in devices
+                if sibling["scheme"] == scheme and sibling["destination"].split(",", 1)[0] == platform
+                for spec in selected[sibling["name"]]
+            ))
+            if platform_specs != chosen:
+                # The shared build needs signing settings for tests on either simulator.
+                build_step = xcode_plan(mode, build_out, platform_specs, scheme_override=scheme,
+                                        destination_override=destination, batch=True)[2:3]
         if not prepared:
             if execute(root, out, results, mode, specs, preparation_steps, False, {}):
                 return
@@ -1216,15 +1276,45 @@ def run_batch(root: Path, results: list[dict], mode: str, devices: list[dict]) -
         if tests:
             test = tests[-1][1]
             test[test.index("-resultBundlePath") + 1] = str(out / RESULT_BUNDLES[mode])
-            if mode == "apple-ui":
+            if mode == "apple-ui" and target:
                 # Ordinary hosted runs use fixture state. Explicit private runs
                 # continue to own real accounts, paired Watch and performance proof.
-                skips = [*SERVER_TALKING_SPECS, LIVE_DEV_VOICE_SPEC, LIVE_DEV_WATCH_SPEC,
+                skips = [*SERVER_TALKING_SPECS, LIVE_DEV_VOICE_SPEC, ISOLATED_VOICE_SPEC, LIVE_DEV_WATCH_SPEC,
                          LIVE_DEV_WATCH_PHONE_SPEC, *STARTUP_BENCHMARK_SPECS, *MAC_STARTUP_BENCHMARK_SPECS]
                 if name == "iphone":
-                    skips.extend(IPAD_UI_SPECS)
+                    skips.extend((*IPAD_UI_SPECS, SMALL_DARK_IPHONE_SPEC))
                 test.extend(f"-skip-testing:{spec}" for spec in sorted(skips) if spec.startswith(target + "/"))
             execute(root, out, results, mode, specs, tests, False, {})
+            if mode == "apple-ui" and name == "iphone" and runs_on_small_iphone(specs):
+                small = output / "iphone-small"
+                (small / "rows").mkdir(parents=True, exist_ok=True)
+                os.environ["RUST_CI_RESULTS"] = str(small / "rows")
+                execute(root, small, results, mode, [SMALL_DARK_IPHONE_SPEC],
+                        small_iphone_plan(tests[-1][1], small), False, {})
+
+
+def runs_on_small_iphone(specs: list[str]) -> bool:
+    """True when the requested tests contain the one for the smallest iPhone."""
+    return any(spec == ALL or SMALL_DARK_IPHONE_SPEC == spec or SMALL_DARK_IPHONE_SPEC.startswith(spec + "/")
+               for spec in specs)
+
+
+def small_iphone_plan(test: list[str], out: Path) -> list[Step]:
+    """The products already built, tested once more on a small iPhone in dark appearance."""
+    command, skip = [], False
+    for part in test:
+        if skip or part.startswith("-skip-testing:") or part.startswith("-only-testing:"):
+            skip = False
+        elif part == "-only-testing":
+            skip = True
+        else:
+            command.append(part)
+    command[command.index("-destination") + 1] = f"platform=iOS Simulator,name={SMALL_IPHONE_NAME}"
+    command[command.index("-resultBundlePath") + 1] = str(out / RESULT_BUNDLES["apple-ui"])
+    prepare = (f"id=$(xcrun simctl create '{SMALL_IPHONE_NAME}' {SMALL_IPHONE_TYPE}) && "
+               'xcrun simctl bootstatus "$id" -b && xcrun simctl ui "$id" appearance dark')
+    return [("start the smallest iPhone", ["bash", "-c", prepare], {}, ""),
+            (f"xcodebuild test {SMALL_DARK_IPHONE_SPEC}", [*command, f"-only-testing:{SMALL_DARK_IPHONE_SPEC}"], {}, "")]
 
 
 def execute(
@@ -1317,9 +1407,9 @@ def main() -> None:
     try:
         selection = json.loads(os.environ["CI_SPECS_JSON"])
         if isinstance(selection, dict):
-            if set(selection) != {"devices"} or os.environ.get("CI_APPLE_PROOF_PROFILE"):
+            if set(selection) not in ({"devices"}, {"devices", "selectors"}) or os.environ.get("CI_APPLE_PROOF_PROFILE"):
                 raise ValueError("Invalid shared Apple CI device selection")
-            run_batch(root, results, mode, selection["devices"])
+            run_batch(root, results, mode, selection["devices"], selection.get("selectors"))
         else:
             run(root, results, mode, selection)
     except (ValueError, OSError, subprocess.SubprocessError) as exc:

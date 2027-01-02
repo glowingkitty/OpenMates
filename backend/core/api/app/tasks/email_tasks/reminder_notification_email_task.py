@@ -239,7 +239,7 @@ def build_reminder_email_context(
     summary = text(context.get("summary"), 500)
     return {
         "darkmode": darkmode, "is_new_chat": is_new_chat,
-        "notification_icon_url": f"{base_url}/images/email/reminder-notification.png",
+        "notification_icon_url": f"{base_url}/images/email/bell.png",
         "reminder_prompt": html(prompt, 4000), "reminder_excerpt": excerpt,
         "trigger_time": html(trigger_time, 200), "chat_title": html(title, 200),
         "target_title": html(title, 200), "target_kind": kind,

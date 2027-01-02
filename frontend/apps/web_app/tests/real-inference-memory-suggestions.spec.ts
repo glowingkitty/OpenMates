@@ -20,7 +20,7 @@ export {};
 const { test, expect } = require('./console-monitor');
 const { requireRealInference } = require('./helpers/real-inference-guard');
 const { realInferenceModel } = require('./helpers/real-inference-model');
-const MODEL = realInferenceModel();
+const MODEL = realInferenceModel('simple');
 const { createSignupLogger, createStepScreenshotter, getTestAccount } = require('./signup-flow-helpers');
 const {
 	deleteActiveChat,

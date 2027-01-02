@@ -43,12 +43,16 @@ pub(crate) fn security_metadata_router(pool: PgPool, token: Zeroizing<String>) -
 }
 
 #[derive(Clone)]
-struct AccountWriter {
-    workload: Workload,
-    statement: &'static str,
+pub(crate) struct AccountWriter {
+    pub(crate) workload: Workload,
+    pub(crate) statement: &'static str,
 }
 
-fn workload(pool: PgPool, token: Zeroizing<String>, statement: &'static str) -> AccountWriter {
+pub(crate) fn workload(
+    pool: PgPool,
+    token: Zeroizing<String>,
+    statement: &'static str,
+) -> AccountWriter {
     AccountWriter {
         workload: Workload {
             pool,
@@ -59,7 +63,7 @@ fn workload(pool: PgPool, token: Zeroizing<String>, statement: &'static str) -> 
     }
 }
 
-async fn update(
+pub(crate) async fn update(
     State(AccountWriter {
         workload,
         statement,
@@ -85,21 +89,23 @@ async fn update(
         REQUEST_TIMEOUT,
         sqlx::query_scalar::<_, bool>(statement)
             .bind(id)
-            .bind(changes.get())
+            // Directus parses the body with JSON.parse, so nested 3.0 arrives as 3; store
+            // and audit the same values by printing every number as JavaScript would.
+            .bind(crate::js_number::js_normalize_number_tokens(changes.get()).as_ref())
             .fetch_one(&workload.pool),
     )
     .await
     .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?
     .map_err(|failure| {
-        if failure
+        match failure
             .as_database_error()
             .and_then(|error| error.code())
             .as_deref()
-            == Some("42501")
         {
-            StatusCode::FORBIDDEN
-        } else {
-            database_error(failure)
+            Some("42501") => StatusCode::FORBIDDEN,
+            // The settings writer reports a field that is no account column.
+            Some("22023") => StatusCode::BAD_REQUEST,
+            _ => database_error(failure),
         }
     })?;
     if saved {

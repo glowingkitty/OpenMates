@@ -12,7 +12,7 @@ test.describe('Workflow authoring transaction on disposable Directus', () => {
 
   // contract-test: supporting surface=rest_api assertions=workflows.authoring.atomic-update
   test('commits two targets once and rolls back stale and guarded undo batches', () => {
-    test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted'
+    test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.OPENMATES_CI_ISOLATED !== '1'
       || process.env.CI_TEST_MODE !== 'e2e',
       'Requires the runner-local isolated product stack');
     expect(existsSync(composeFile)).toBe(true);
@@ -26,7 +26,7 @@ test.describe('Workflow authoring transaction on disposable Directus', () => {
 
   // contract-test: supporting surface=rest_api assertions=workflows.authoring.provisional-validation,workflows.authoring.atomic-update,billing.credits.idempotent-charge
   test('persists bounded Mercury/Gemini recovery and disabled accepted prefixes without duplicates', () => {
-    test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted'
+    test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.OPENMATES_CI_ISOLATED !== '1'
       || process.env.CI_TEST_MODE !== 'e2e',
       'Requires the runner-local isolated product stack');
     expect(existsSync(composeFile)).toBe(true);

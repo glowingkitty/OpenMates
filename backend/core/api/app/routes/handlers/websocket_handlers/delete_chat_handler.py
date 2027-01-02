@@ -246,12 +246,11 @@ async def handle_delete_chat(
             # 3. Saved chats require durable deletion in the persistence worker.
             # Draft-only shells have no chat row; their draft is deleted through
             # delete_draft, and the worker would reject their missing fence.
-            try:
-                if not local_only_chat:
-                    _queue_delete_chat_task(user_id, chat_id, remove_project_embeds)
-                    logger.info(f"Successfully queued Celery task persist_delete_chat for chat {chat_id}, initiated by user {user_id}, to queue 'persistence'.")
-            except Exception as celery_e:
-                logger.error(f"Failed to queue Celery task for chat deletion {chat_id}, user {user_id}: {celery_e}", exc_info=True)
+            # A failure ends in the error answer below: chat_deleted is a
+            # confirmation, and the device stops sending the deletion after it.
+            if not local_only_chat:
+                _queue_delete_chat_task(user_id, chat_id, remove_project_embeds)
+                logger.info(f"Successfully queued Celery task persist_delete_chat for chat {chat_id}, initiated by user {user_id}, to queue 'persistence'.")
 
             # 4. Log compliance event
             ComplianceService.log_chat_deletion(

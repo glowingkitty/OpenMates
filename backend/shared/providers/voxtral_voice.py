@@ -31,6 +31,11 @@ STREAM_ACK_TIMEOUT = 4.0
 STREAM_RECEIVE_TIMEOUT = 35.0
 STREAM_CLOSE_TIMEOUT = 2.0
 WARM_WINDOW_MAX_IDLE_SECONDS = 8.0
+# A failed speech window is replaced in-call; repeated failures end the call
+# with a clear error instead of retrying forever.
+MAX_WINDOW_RECOVERIES = 3
+WINDOW_RECOVERY_PERIOD_SECONDS = 60.0
+_WINDOW_FAILURES = (RuntimeError, aiohttp.ClientError, OSError, ValueError)
 logger = logging.getLogger(__name__)
 
 
@@ -73,6 +78,20 @@ class VoxtralVoiceSession:
         self._sent_frames = 0
         self._retiring: deque[asyncio.Task[None]] = deque()
         self._context_bias: list[str] = []
+        self._recoveries: deque[float] = deque()
+
+    def _allow_recovery(self, stage: str, error: BaseException) -> bool:
+        """Count a window failure; False once the call keeps failing."""
+        now = monotonic()
+        while self._recoveries and now - self._recoveries[0] > WINDOW_RECOVERY_PERIOD_SECONDS:
+            self._recoveries.popleft()
+        if self._closing or len(self._recoveries) >= MAX_WINDOW_RECOVERIES:
+            return False
+        self._recoveries.append(now)
+        # Category only: never audio or transcript text.
+        logger.warning("Voxtral speech window failed stage=%s category=%s recovery=%d",
+                       stage, type(error).__name__, len(self._recoveries))
+        return True
 
     async def set_context_bias(self, terms: list[str]) -> None:
         """Keep caller terms in memory and apply them to the next speech window."""
@@ -165,7 +184,17 @@ class VoxtralVoiceSession:
                     self._active = await self._open_window()
                 self._windows.append(self._active)
                 self._available.set()
-            await self._active.socket.send_json({"type": "input_audio.append", "audio": encoded_pcm})
+            try:
+                await self._active.socket.send_json({"type": "input_audio.append", "audio": encoded_pcm})
+            except _WINDOW_FAILURES as error:
+                if not self._allow_recovery("send", error):
+                    raise
+                # The broken window stays queued so receive() drains what it
+                # already heard, then retires it. The frame goes to a new window.
+                self._active.finishing = True
+                self._active = await self._open_window()
+                self._windows.append(self._active)
+                await self._active.socket.send_json({"type": "input_audio.append", "audio": encoded_pcm})
             self._sent_frames += 1
             self._active.last_input_frame = self._sent_frames
 
@@ -238,10 +267,15 @@ class VoxtralVoiceSession:
                 await self._retire(window)
                 return {"type": "turn.end"}
             except VoxtralVoiceError as error:
-                if error.provider_category != "idle_timeout":
+                if error.provider_category != "idle_timeout" and not self._allow_recovery("receive", error):
                     raise
                 await self._retire(window)
-                return {"type": "turn.end"}
+                return self._recovered_turn_end(window, error)
+            except _WINDOW_FAILURES as error:
+                if not self._allow_recovery("receive", error):
+                    raise
+                await self._retire(window)
+                return self._recovered_turn_end(window, error)
             kind = event["type"]
             if kind == "session.updated":
                 continue
@@ -269,6 +303,13 @@ class VoxtralVoiceSession:
             # Frame identities belong to the local audio writer.
             event.pop("drained_input_frame", None)
             return event
+
+    def _recovered_turn_end(self, window: _SpeechWindow, error: BaseException) -> dict[str, Any]:
+        """End the turn on the words already heard; the next speech opens a fresh window."""
+        self._warm_next_window()
+        if isinstance(error, VoxtralVoiceError) and error.provider_category == "idle_timeout":
+            return {"type": "turn.end"}
+        return {"type": "turn.end", "drained_input_frame": window.last_input_frame, "recovered": True}
 
     async def close(self) -> None:
         """Release all upstream resources when the first-party call ends."""

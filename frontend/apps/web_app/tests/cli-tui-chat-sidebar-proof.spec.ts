@@ -173,7 +173,7 @@ const proofContract = {
 test('records web-matched chat sidebar, nested folders, draft and deep history in the real terminal',
 	async ({page}: {page: any}, testInfo: any) => {
 		test.setTimeout(300_000);
-		test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted' || process.env.CI_TEST_MODE !== 'e2e', 'Requires isolated GitHub product stack');
+		test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.OPENMATES_CI_ISOLATED !== '1' || process.env.CI_TEST_MODE !== 'e2e', 'Requires isolated GitHub product stack');
 		skipWithoutCredentials(test, email, password, otpKey);
 		const candidateCli = requireIsolatedCliBuild();
 		installRecorderDeps();

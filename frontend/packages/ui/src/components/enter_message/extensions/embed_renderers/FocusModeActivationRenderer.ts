@@ -21,6 +21,7 @@ import type { EmbedRenderer, EmbedRenderContext } from "./types";
 import type { EmbedNodeAttributes } from "../../../../message_parsing/types";
 import { mount, unmount, disposeEmbedTree } from "./mountedEmbedLifecycle";
 import FocusModeActivationEmbed from "../../../embeds/focus_mode/FocusModeActivationEmbed.svelte";
+import { setCleanHtml } from "../../../../utils/cleanHtml";
 import { activeChatStore } from "../../../../stores/activeChatStore";
 import { chatMetadataCache } from "../../../../services/chatMetadataCache";
 import { chatDB } from "../../../../services/db";
@@ -286,7 +287,7 @@ export class FocusModeActivationRenderer implements EmbedRenderer {
         e,
       );
       disposeEmbedTree(content, false);
-      content.innerHTML = `<span style="color: var(--color-grey-50); font-size: 12px;">Focus mode: ${focusModeName}</span>`;
+      setCleanHtml(content, `<span style="color: var(--color-grey-50); font-size: 12px;">Focus mode: ${focusModeName}</span>`);
     }
   }
 

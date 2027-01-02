@@ -166,6 +166,24 @@ def verify_web_search(api_url: str, api_key: str) -> dict[str, Any]:
     }
 
 
+def monitor_probe_token() -> str:
+    """Status-monitor probe token (Vault status_monitor.probe_token) when the run has it.
+
+    Production never charges a request that carries it against the free
+    allowance, so the hourly check cannot use up what visitors need. Without it
+    the request is an ordinary signed-out turn.
+    """
+    return os.environ.get("OPENMATES_MONITOR_PROBE_TOKEN", "").strip()
+
+
+def guest_headers() -> dict[str, str]:
+    headers = {"Content-Type": "application/json", "Accept": "application/json", "Origin": GUEST_ORIGIN}
+    token = monitor_probe_token()
+    if token:
+        headers["X-OpenMates-Monitor-Token"] = token
+    return headers
+
+
 def verify_guest_chat(api_url: str, _api_key: str) -> dict[str, Any]:
     """Send one signed-out chat and require a completed assistant reply."""
     started = time.time()
@@ -180,13 +198,20 @@ def verify_guest_chat(api_url: str, _api_key: str) -> dict[str, Any]:
         f"{api_url.rstrip('/')}/v1/anonymous/chat/stream",
         data=body,
         method="POST",
-        headers={"Content-Type": "application/json", "Accept": "application/json", "Origin": GUEST_ORIGIN},
+        headers=guest_headers(),
     )
     try:
         with urllib.request.urlopen(request, timeout=GUEST_CHAT_TIMEOUT_SECONDS) as response:
             result = json.loads(response.read().decode())
     except urllib.error.HTTPError as exc:
         detail = exc.read().decode(errors="replace")[:300]
+        if exc.code == 429 and "anonymous_usage_limit" in detail:
+            # Not a broken chat: the shared free allowance refused the turn, so
+            # signed-out visitors are refused too. Say so in the alert (TASK-2070).
+            raise RuntimeError(
+                "Free allowance used up: signed-out visitors get the sign-up message instead of an answer "
+                f"(HTTP 429 anonymous_usage_limit; monitor token sent: {bool(monitor_probe_token())})"
+            ) from exc
         raise RuntimeError(f"Guest chat returned HTTP {exc.code}: {detail}") from exc
     assistant = str(result.get("assistant") or "")
     if GUEST_CHAT_EXPECTED not in assistant.upper():

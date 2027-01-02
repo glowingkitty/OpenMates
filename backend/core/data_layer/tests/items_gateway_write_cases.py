@@ -51,6 +51,13 @@ WRITE_COLLECTIONS = (
     "workspace_change_archives",
     # Daily signup funnel counters and workflow chat deliveries.
     "signup_funnel_daily", "workflow_chat_deliveries", "daily_inspiration_defaults",
+    # Migration 0097: the last everyday tables written through Directus REST.
+    "account_imports", "browser_runs", "cold_archive_manifests", "cold_archive_parts", "embed_diffs",
+    "live_item_snapshots", "team_data_exports", "user_task_archives",
+    # Migration 0107: invite codes, newsletters, safety audit log. Its fourth table,
+    # newsletter_deliveries, has no schema in this repository (it exists only where it was
+    # added by hand, for a manual backfill script), so a fresh Directus cannot be compared.
+    "invite_codes", "newsletter_subscribers", "safety_audit_log",
     # Workflow repository and notification outbox item mutations.
     "workflow_assistant_proposals", "workflow_chat_notifications", "workflow_encrypted_blobs", "workflow_input_events",
     "workflow_input_mutations", "workflow_input_sessions", "workflow_runs",
@@ -103,7 +110,10 @@ def normalise(text: str, tag: str) -> str:
 def scenarios(collection: str, fields: dict[str, dict], tag: str) -> list[tuple[str, list[tuple[str, str, dict]]]]:
     """Named request sequences ``(method, path, kwargs)``; ``{id}`` is filled from the first created row."""
     base = f"/items/{collection}"
-    row = lambda i=0, **o: minimal_row(fields, tag, i, **o)  # noqa: E731
+    # Rows these scenarios leave behind stay valid for the global storage reference
+    # inventory: an upload record without an object-shaped files_metadata makes it ambiguous.
+    valid_defaults = {"files_metadata": {}} if collection == "upload_files" else {}
+    row = lambda i=0, **o: minimal_row(fields, tag, i, **{**valid_defaults, **o})  # noqa: E731
     text_field = next((n for n, f in fields.items() if f["type"] == "string" and not (f.get("schema") or {}).get("is_nullable", True)
                        and not (f.get("schema") or {}).get("is_primary_key")), None)
     update = {text_field: f"changed-{tag}"} if text_field else {}

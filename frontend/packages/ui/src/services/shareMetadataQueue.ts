@@ -48,6 +48,9 @@ class ShareMetadataQueueService {
   private retryInterval: NodeJS.Timeout | null = null;
   private readonly RETRY_INTERVAL = 10000; // Retry every 10 seconds when offline
   private isRetrying = false;
+  /** Chats whose sharing was stopped or is being stopped; nothing is sent for them. */
+  private heldChatIds = new Set<string>();
+  private chatUpdateInFlight: Promise<boolean> | null = null;
   private unsubscribeWebSocketStatus: (() => void) | null = null;
   private wasConnected = false; // Track previous connection state to detect reconnection
 
@@ -126,6 +129,7 @@ class ShareMetadataQueueService {
     sharePii?: boolean,
     shareHighlights?: boolean,
   ): Promise<void> {
+    this.releaseChat(chatId);
     try {
       const update: PendingOGMetadataUpdate = await decideShareState("queueChatRecord", {
         update_id: crypto.randomUUID(),
@@ -202,6 +206,24 @@ class ShareMetadataQueueService {
         error,
       );
       throw error;
+    }
+  }
+
+  /** Send nothing more for this chat, and wait for an update already on its way. */
+  async holdChat(chatId: string): Promise<void> {
+    this.heldChatIds.add(chatId);
+    await this.chatUpdateInFlight;
+  }
+
+  /** Allow updates for this chat again (it was shared anew, or is still shared). */
+  releaseChat(chatId: string): void {
+    this.heldChatIds.delete(chatId);
+  }
+
+  /** Forget the waiting updates of a chat that is no longer shared. */
+  async dropChatUpdates(chatId: string): Promise<void> {
+    for (const update of await this.getPendingUpdates()) {
+      if (update.chat_id === chatId) await this.deletePendingUpdate(update.update_id);
     }
   }
 
@@ -302,6 +324,7 @@ class ShareMetadataQueueService {
 
       // Retry each update
       for (const update of pendingUpdates) {
+        if (this.heldChatIds.has(update.chat_id)) continue;
         try {
           // Check if we've exceeded max retry count
           if ((await decideShareState("queueRetryDecision", { retry_count: update.retry_count })) === "drop") {
@@ -312,8 +335,10 @@ class ShareMetadataQueueService {
             continue;
           }
 
+          // Sharing may have been stopped while the decision above was made.
+          if (this.heldChatIds.has(update.chat_id)) continue;
           // Attempt to send the update (always include is_shared=true for retries)
-          const success = await this.sendOGMetadataUpdate(
+          const sending = this.sendOGMetadataUpdate(
             update.chat_id,
             update.title,
             update.summary,
@@ -323,6 +348,9 @@ class ShareMetadataQueueService {
             update.share_pii,
             update.share_highlights,
           );
+          this.chatUpdateInFlight = sending;
+          const success = await sending;
+          if (this.heldChatIds.has(update.chat_id)) continue;
 
           const outcome = await decideShareState("queueAttemptOutcome", {
             success, retry_count: update.retry_count,

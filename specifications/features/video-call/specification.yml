@@ -1,6 +1,6 @@
 schema_version: 1
 id: feature.video-call
-version: 31
+version: 35
 status: draft
 title: Chat-bound Voice And Video Calls
 summary: Voxtral transcription and AssemblyAI TTS-1 speech with ElevenLabs fallback connect authenticated web and supported Apple calls to the existing encrypted chat pre/main/post
@@ -18,7 +18,8 @@ scope:
     deterministic hangup.'
   - 'Phase 1: composer recording and independent message playback are unavailable while the call owns shared speech playback.'
   - Background-loaded web speech detection preserves immediate call startup and automatically suspends microphone uploads
-    after a short audio tail, with a conservative digital-silence fallback.
+    after a short audio tail, with an energy fallback (adaptive noise floor and a turn timeout) and a server-side
+    end of turn when the transcript stops growing.
   - Inline, scroll-fixed and detached-pill call controls follow the approved call-strip design, with real audio bars,
     an active-duration counter and encrypted call-start/end history events.
   - 'Phase 2: shared Jev-backed capability discovery, authorized app skill execution, submitted-file processing and normal
@@ -121,6 +122,9 @@ assertions:
     ordinary chat reasoning provider.
     A targeted call metadata refresh verifies the exact saved chat and its encrypted key wrapper
     without submitting the chat as part of a bulk inventory reconciliation.
+    When the app's connection is missing or replaced before the server has confirmed that chat, the start waits
+    up to ten seconds in total for the next connection and sends the same request with the same chat ID again;
+    a refusal by the server is never repeated. One tap never starts two calls.
   depends_on:
   - examples.launch
 - id: video-call.chat.fixed-binding
@@ -273,7 +277,8 @@ assertions:
     `device`, billing basis `chat_usage` and zero transcription rates, and no transcription is charged. A device
     final ends the turn without the trailing-text grace. Server-transcribed calls refuse `device_transcript`. The
     Apple app uses server transcription while the on-device model is not yet downloaded, for languages the model
-    does not cover, and when the user turned on Cloud transcription in Privacy settings.
+    does not cover, and when the user turned on Cloud transcription in Privacy settings. One chooser picks the
+    recognizer of a call; the web has none on the device yet and uses server transcription.
   depends_on:
   - examples.privacy
 - id: video-call.guest-calls
@@ -363,6 +368,9 @@ assertions:
     before the speech transcript is final. Mercury 3 goes first and Haiku 5.5 can take over when no Mercury token
     arrives within about 500 ms, subject to the caller's provider restrictions. A provisional draft is discarded
     unless its input matches both the final transcript and the canonically admitted message exactly.
+    When the final transcript differs from the provisional one only in casing, spacing or punctuation, the call
+    keeps the early draft text but runs the opening's Jev check again on the exact final text before it can be used.
+    Any changed word discards the draft.
     A complete, valid opening sentence can enter Jev before the provider's terminal event. For an opening that
     ends with a period, the model's explicit end marker distinguishes sentence completion from a streamed
     filename or other identifier containing a dot.
@@ -376,8 +384,12 @@ assertions:
     The authenticated call prepares its scoped encryption context, credit reservation, Mate catalogue and
     synthesis connections before using the fast route. Its provider order is AssemblyAI TTS-1 then ElevenLabs by
     default. Call startup can prepare connections for the general Mate, the current chat's Mate and the coding
-    Mate for a Project call. It uses a prepared connection only for the selected Mate voice and reply language, and no
-    speech text is sent before the playback gates pass. A completed spoken utterance can use the current
+    Mate for a Project call. When the call answers a question itself, it also prepares the voice of the Mate chosen
+    for that question as soon as the choice is known, which can be while the person still speaks. It uses a prepared connection only for the selected Mate voice and reply language, and no
+    speech text is sent before the playback gates pass. A prepared connection stays ready for as long as the call
+    lasts, also after a long pause between two questions. Holding it ready sends no speech text, a lost
+    connection is replaced before the next answer needs it, and all of them close with the call.
+    A completed spoken utterance can use the current
     call's authorization only when its matching encrypted turn carries the same account, chat, key and source
     version. The opener can use only the utterance, and it cannot authorize chat processing, tools, or playback.
     A fast signed-in call can negotiate transient 24 kHz mono signed PCM16 little-endian for its direct reply
@@ -385,7 +397,66 @@ assertions:
     the whole turn, including provider fallback. The general chat socket cannot relay negotiated PCM.
     The encrypted turn's admission and the opening's Jev checks run concurrently. The call starts its
     ordered speech track only when Jev passes and the same turn's encrypted admission receipt confirms
-    its committed version. For an eligible first-party Personal voice turn, the live call receives that
+    its committed version. With OPENMATES_FAST_VOICE_EARLY_OPENING set to 1, only the short opening may
+    play before that receipt. Jev on its exact text, the live call's permission and the funded credit check
+    still pass first. The heard sentence is recorded for the turn at once, so the turn's worker keeps it as
+    the start of its one message and never drafts or speaks a second opening; a failed record is retried.
+    If the turn's save never confirms, the sentence was heard but is absent from the chat, and no broken or
+    duplicated message results. The main answer keeps its normal admission and saving.
+    A call can also answer a simple question itself behind its own operator switch,
+    OPENMATES_FAST_VOICE_DIRECT_ACCOUNTS for listed accounts or OPENMATES_FAST_VOICE_DIRECT_ANSWER set to 1.
+    The API marks such a call, and the turn's worker follows that mark instead of its own setting, so
+    processes with different settings never both answer or bill one turn. An engine that gives no verdict within
+    three seconds loses the turn to the ordinary path, and the rest of the call no longer asks it. The time limit
+    and the engine's claim on a turn exclude each other, so only one voice speaks.
+    One engine process per call holds the prompt, the complete authorized history and open model connections
+    in memory only. It may start the ordinary answer model on unfinished words and discards that text when
+    the final words differ in meaning. When the microphone confirms a pause, the engine is told so and prepares
+    the answer and the Mate for the last words at once, also after a long question. A pause alone never causes
+    speech. Words that arrive while the check whether the person is done still runs start that same check again
+    for the new words immediately, within its one time limit; the outdated check decides nothing. Words shaped like an address, phone or account number are never sent
+    to it early; such a turn takes the ordinary path, where the device replaces private details first.
+    Jev decides on the exact final text whether the question is simple and needs no tools, current facts,
+    personal data, Focus, preview or stronger model. Well-known facts that change slowly (how many people live
+    somewhere, a height, a size, a distance, the age of a well-known person or building) count as known and are
+    answered at once, rounded and said as what they are, such as "about 550,000"; a fact the model is not sure of
+    is not guessed. Weather, prices, news, results, opening hours, who holds an office, title or record now and
+    the person's own data always go to a look-up. The place of a question in the call makes no difference, so one
+    that names its subject only by "there" or "it" takes the same way as the full question when the call itself
+    says what is meant. In a call a wish of the routing for a picture or result card beside such a fact does not
+    delay the spoken answer, as long as nothing has to be looked up or made. A question of medium difficulty counts as simple only when a
+    second question finds that it needs no reasoning in steps, such as which of two well-known cities is bigger. When it is not simple, or the call carries a Focus, a
+    Project, Memories, an explicit model choice or a partly heard answer, the call never answers it itself. It
+    hands the question to the chat's worker and its normal model, and says so at once. When the decision
+    hands over, it says one ready-made sentence at once, without waiting for the model. When the call model itself
+    hands a question over, it writes one short, honest sentence about what is being started, never a result. If it
+    then has no such sentence, fails or has nothing ready 900 ms after the decision, the call also says the
+    ready-made sentence in the language of the turn. An unsupported language gets no ready-made sentence and takes the
+    ordinary opening. This also holds for a question spoken over an answer. The engine hears of it only when its
+    words are finished and they really interrupted the answer, never for an echo or a listener cue. Either sentence passes the same admission, safety check, credit check and sealed copy as
+    an answer. It stays the first paragraph of the one assistant message, the worker's answer follows it, and it
+    is not billed as an answer. A question that needs a support card, or has no decision, is never handed over
+    this way. The call uses the account's call model, GPT-6 Luna by default, within the account's provider limits,
+    and the other call model when the first one cannot answer. The first clause is spoken only after the admission of
+    exactly this message in this chat, that decision, the safety check of its exact text, the call's
+    permission and the funded credit check, and after its sealed copy has claimed the turn. When the call
+    gives a turn back before it was heard, its voice and its credit hold for that turn are released, and the
+    ordinary path speaks the turn with a fresh voice. An answer of the call's own looked nothing up, so it
+    links or names a website as its source only when that address already stands in the conversation. Once the admission,
+    the decision and the credit for the answer are there, the server may have this clause voiced while its
+    safety check still runs. That sound stays on the server and is not billed. It is used only when every check has passed for
+    exactly the same words, Mate and language, and is thrown away unheard otherwise. The clause may precede the
+    encrypted save, which still follows. A sentence that is sorted into another chat is never admitted here.
+    Its prepared text is neither spoken, saved nor billed, and is discarded after 10 seconds, with the next
+    sentence or at the end of the call. A turn that never saves stops the speech and the client shows the
+    failure. The turn's worker adopts the sealed answer, saves and bills it once as the one assistant
+    message, and no clause is spoken twice. Every later clause passes the safety check of the text up to its end
+    before it is heard or saved. A refused one ends the spoken answer, and the worker continues after the last
+    approved clause. The app's own lines about a call in the chat, such as its start, are not part of the
+    dialogue and do not keep a later question of the call from being answered this way; any other system
+    message does. If the history is not provably complete, the engine is missing or
+    fails, or no clause is ready in time, the ordinary opening and worker answer apply.
+    For an eligible first-party Personal voice turn, the live call receives that
     durable receipt while the ordinary path binds its context and sends the client acknowledgement.
     The ordinary worker retains its authorization and encryption checks. One internal durable transaction
     verifies the current recovery protocol, admission pause, account and chat fences, existing wrapped key,
@@ -440,8 +511,12 @@ assertions:
     is ready and healthy, unmuted audio streams normally to the selected provider. Detection attaches to the existing
     capture without a second microphone permission request or a new paid call. Assets are served by OpenMates, loaded
     only when calling is used and reused from a versioned cache when available. Detector failure, stalling or overload
-    preserves buffered speech and passes audio with a signal. Only sustained digital silence pauses uploads in this
-    fallback. Detector work must not block the call
+    preserves buffered speech and passes audio with a signal. A short main-thread stall or result backlog resynchronizes
+    the detector instead of disabling it; a detector failure is logged with a reason code. In the fallback an adaptive
+    noise floor (about 0.8 s of audio near the room level after speech) ends the turn and pauses uploads, and a turn
+    that never quiets ends after about 30 s. Independently, the server ends a turn whose transcript gains no words for
+    about 1.1 s while it has no endpoint (the completion check still holds thinking pauses and requests to hold), so a
+    client that never ends its stream still gets a reply. Detector work must not block the call
     UI; stale initialization and callbacks cannot affect another call.
   depends_on:
   - examples.background_detection
@@ -468,6 +543,16 @@ assertions:
     each write checks the current call scope before it can send. Closing the writer rejects pending writes.
   depends_on:
   - examples.startup_audio
+- id: video-call.chat.answer-picture
+  type: behavior
+  must: When the account gets pictures, the call model writes the data of its answer's picture after the last spoken word.
+    The voice says the last words as soon as the answer's own text is complete and never waits for the picture. The data is
+    never spoken, shown or saved as text, also when it breaks off or more words follow it. What it shows passes the safety check together with the
+    answer before it is handed over, and it is handed over before the final copy of the answer. A sentence that only hands
+    the question over has no picture. Data that is not complete within eight seconds after it began, or that breaks off, is
+    given up, and the spoken answer stays complete and is saved. Without the data, the picture is made as for any other answer.
+  depends_on:
+  - examples.audible_feedback
 - id: video-call.chat.activity-status
   type: behavior
   must: Call-strip audio bars reflect real microphone capture or currently playing assistant audio, rather than decorative
@@ -485,7 +570,9 @@ assertions:
   type: invariant
   must: One admitted call retains its identity and active-duration counter until hangup or terminal connection failure.
     STT usage already accepted by the provider is settled idempotently, including disconnects; ordinary main-model and
-    TTS usage retain their existing independent settlement. Revoked or unpaid calls stop safely. Terminal failures visibly
+    TTS usage retain their existing independent settlement. A failed speech-to-text window (dropped or erroring provider
+    stream) is replaced within the call; the words already heard still end the turn and the next speech opens a fresh
+    window; only repeated failures (more than 3 within 60 seconds) end the call. Revoked or unpaid calls stop safely. Terminal failures visibly
     end the call, retain encrypted completed content and never silently start another paid call. Silence never warns or
     ends a connected call on web, including guest calls within their existing
     cap and allowance. Quiet listening and connection pings accrue zero transcription credits.
@@ -600,13 +687,25 @@ assertions:
   must: The first recognized words of real user speech over the assistant stop playback immediately.
     In a call using shared active-work routing, record what the caller heard and leave running work available
     for the submitted follow-up to address. Speaking over an answer grants no execution cancellation.
+    A client that can hold its playback (`resumable_interruption`) is told to hold it at those first words, keeping
+    what was not heard yet. The answer is ended only when the words are judged a request, a stop or a hold, or are
+    submitted. When they turn out to be an echo, a listener cue or no recognisable request, or when nothing follows
+    them for 2.5 seconds, the answer goes on where it stopped, so a sound picked up by the microphone never leaves a
+    call silent. After two such false alarms in one utterance only a judged request silences the answer. Words kept
+    without a recognisable request are submitted after the answer, never into it, and are dropped when most of them
+    repeat in order what was being said.
     A pause in playback requires no resume button. Brief listener cues, including stretched or hyphenated variants
     such as hmm, hmmmm, mhm, mhmm, mm-hmm, uh-huh, okay, yeahhh or right, leave speech and generation uninterrupted
     and do not become a new request or unrelated consent; a cue that answers a pending assistant question is an answer.
     Reject stale audio after interruption. Resolve a correction against the active artifact.
-    Stop an execution only after an explicit request identifies its authorized target. An utterance heard during playback that is only a verbatim run of three or more words of
-    the assistant's own speech is microphone recapture; it never interrupts and never becomes a message, unless intent
-    classification judges it a deliberate quote or answer. Keep listening after an initial acknowledgement so okay but show Berlin instead becomes a
+    Stop an execution only after an explicit request identifies its authorized target. An utterance heard during playback that is only a verbatim run of
+    the assistant's own words, also one or two of them, is microphone recapture; it never interrupts and never becomes a
+    message, whatever intent classification says. Excepted are stop words, listener cues, and up to four words taken from
+    the question the assistant asks at its end, which may be the answer to it. Repeated
+    words count as a request when the person adds a word of their own or says them after the speech has ended. Before any recognition, the client compares the loudness
+    of its microphone with what it plays itself; while nothing louder than that echo comes in, the microphone stays closed, so
+    the call never recognises or answers its own voice, and a person who speaks over it is let in with their first syllable.
+    A new call starts with nothing of the call before. Keep listening after an initial acknowledgement so okay but show Berlin instead becomes a
     correction. Use bounded intent classification and preserve substantive finalized requests on classifier failure;
     never discard them silently. Already committed actions are neither undone nor automatically repeated.
 - id: video-call.audio.spoken-rich-response
@@ -691,7 +790,10 @@ assertions:
     marking it failed, an inaudible audio session and lock-screen controls keep the page running, and on return it
     restores capture and reconnects a lost call connection to the same chat without a second consent or duplicate chat,
     waits for the server to release the previous connection, preserves the conversation and unsent turn writes, and
-    resumes listening. When a kept call cannot be restored it ends with an explicit retryable message, never silently.
+    resumes listening. A connection that breaks without a closing message while the page is in front is resumed in the
+    same way, with the same sign-in, consent and credit checks; a call the server ended is never reopened, and a
+    connection that breaks again within ten seconds of a resume ends the call. When a kept call cannot be restored it
+    ends with an explicit retryable message, never silently.
     The supported native Apple apps keep the call running in the background and with the screen locked; microphone
     capture, the call connection, assistant speech and the call timer continue. They end it, with the same clean ending
     and notice, only when the system takes the microphone away and does not give it back (an interruption that does not
@@ -736,7 +838,25 @@ assertions:
     is submitted after about 0.5 s, 2 s or up to 6 s of further silence for finished, still thinking and unsure, and not automatically for a request to hold (the turn stays open and the call reacts to the intent). The same call returns an
     intent of none, wait, resume or repeat for a request to hold, a return, or a repeat of the last answer. A low-confidence
     or unknown answer is unsure and none; a timeout or outage fails open like a finished turn and never blocks it.
+    Words that clearly carry a complete request, addition or correction with an unsure ending ("no, wait, for six
+    eggs") wait about 2 s instead of 6 s, so the caller can still go on. A spoken self-correction that already names
+    what is meant instead ("Spain, no, I mean Portugal?") counts as finished; one that stops before naming it ("Spain,
+    no, I mean") counts as still thinking. Each verdict is logged by category, never
+    with the caller's words.
     When the user starts speaking again the assistant's speech stops at once.
+  depends_on:
+  - examples.complete_turn
+- id: video-call.audio.continued-sentence
+  type: behavior
+  must: >-
+    Only while the server switch `timeline_continued_speech` is on for the account (off by default; off, no such
+    check runs and no turn waits longer): when the user speaks again within 8 seconds of a finished sentence, a second bounded check beside the pause
+    check judges by meaning whether the new words correct, narrow, complete or take back that sentence. If they
+    do, the turn waits up to one further second once, so that a correction spoken in several short parts stays
+    one message, and its final transcript names the message it belongs to in `continues_message_id`. A client
+    that sorts spoken sentences into chats keeps such a message with the named one. Every message keeps exactly
+    the spoken words. A request of its own, a low-confidence answer, a timeout or an outage is not linked and
+    does not wait longer.
   depends_on:
   - examples.complete_turn
 - id: video-call.sounds.ambient-skill-loop
@@ -761,6 +881,20 @@ assertions:
     the assistant or into the assistant speech playback.
   depends_on:
   - examples.call_activity
+- id: video-call.timeline.call-bar-row
+  type: behavior
+  must: >-
+    On the timeline the call bar's row is, from left to right, a plus button (behind it the camera, and only what
+    works during a call), the big round microphone in the centre and hang up. One tap on the microphone mutes and the
+    next unmutes; the button shows the call engine's own muted state, also when it changes elsewhere, and is labelled
+    Mute or Unmute with a pressed state. While muted no audio leaves the device (the engine stops sending and ends a
+    half-spoken sentence once) and the bar says "Your microphone is off" and "Nothing you say is sent." without the
+    coloured glow, at the height of the transcript. While OpenMates speaks, its words and colours stay and its answer
+    is not interrupted. Mute stays on when the conversation is pulled up, a chat opens or the camera changes; a new
+    call starts unmuted. The tap that started the call never mutes or hangs up. With the timeline scrolled the row is
+    one small row without the words, and the muted button stays visible.
+  depends_on:
+  - examples.timeline_call_bar
 - id: video-call.waiting.spoken-intent-and-merge
   type: invariant
   must: The call bar's call controls are mute and end call; it has no hold or pause button. Waiting starts only from the
@@ -771,7 +905,11 @@ assertions:
     inference or paid synthesis. The guest fast check is reserved and settled against the shared allowance. While waiting the assistant stays quiet and any current speech stops. A spoken
     request to wait comes from the completion decision's intent field (none, wait, resume, repeat), never
     from keyword lists, and a hard signal always wins. What the caller said before waiting and what they say after it
-    are sent as one turn. The intent "repeat" replays the stored last answer's audio and text without new inference
+    are sent as one turn. A sentence that can be answered is never a wait, also when a word such as "wait" introduces a
+    correction in it or was misheard. Only the bare wish, also with what the caller does meanwhile ("let me check"), or a
+    request that breaks off holds the call. A question or request during a wait does not end it, since it may be meant for
+    somebody else in the room; only the caller's return or a hard signal does. During a wait the intent is judged with
+    the hold as context, so a plain "I'm back" ends it, alone or with a request that follows. The intent "repeat" replays the stored last answer's audio and text without new inference
     and without credits.
     Categorized web feedback uses a matching Mate's prerecorded wait clip when the current voice and supported language
     are known. A playing clip cannot become user input or trigger a completion or hold decision. Confirmed independent

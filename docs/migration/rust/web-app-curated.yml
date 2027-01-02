@@ -454,3 +454,18 @@ units:
     rust_paths:
     - packages/openmates-rust/src/client/live/*.rs
     - packages/openmates-browser-bindings/src/browser_live_item.rs
+  localAgents:
+    specs:
+    - local-agent-web-chat.spec.ts
+    vectors: []
+    open_gaps:
+    - A run with the real Codex is open until a signed-in Codex or a test key for it exists.
+    spec_assertions:
+    - projects.local-agents.events
+    - projects.local-agents.picture
+    - projects.local-agents.regular-chat
+    spec_gaps: []
+    rust_paths:
+    - packages/openmates-rust/src/local_agents.rs
+    - packages/openmates-rust/src/local_agents/*.rs
+    - packages/openmates-browser-bindings/src/browser_local_agents.rs

@@ -159,21 +159,20 @@ async def handle_delete_message(
                     except Exception as embed_cache_err:
                         logger.warning(f"Failed to remove embed {embed_id} from cache: {embed_cache_err}")
 
-            # 3. Queue Celery task to delete message (and embeds) from Directus
-            try:
-                app.send_task(
-                    name='app.tasks.persistence_tasks.persist_delete_message',
-                    kwargs={
-                        'user_id': user_id,
-                        'chat_id': chat_id,
-                        'client_message_id': message_id,
-                        'embed_ids_to_delete': embed_ids_to_delete,
-                    },
-                    queue='persistence'
-                )
-                logger.info(f"Queued Celery task persist_delete_message for message {message_id} in chat {chat_id}")
-            except Exception as celery_e:
-                logger.error(f"Failed to queue Celery task for message deletion {message_id}: {celery_e}", exc_info=True)
+            # 3. Queue Celery task to delete message (and embeds) from Directus.
+            # A failure ends in the error answer below: message_deleted is a
+            # confirmation, and the device stops sending the deletion after it.
+            app.send_task(
+                name='app.tasks.persistence_tasks.persist_delete_message',
+                kwargs={
+                    'user_id': user_id,
+                    'chat_id': chat_id,
+                    'client_message_id': message_id,
+                    'embed_ids_to_delete': embed_ids_to_delete,
+                },
+                queue='persistence'
+            )
+            logger.info(f"Queued Celery task persist_delete_message for message {message_id} in chat {chat_id}")
 
             # 4. Broadcast deletion confirmation to all user's devices
             # Include embed_ids_to_delete so other devices can clean up IndexedDB

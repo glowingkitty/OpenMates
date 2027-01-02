@@ -29,6 +29,56 @@ _RECOVERY_STATUS = frozenset({"get_finished_turn", "has_pending_chat_outputs"})
 _QUEUE_READS = frozenset({
     "list_pending_queued_messages", "get_queued_revision_state", "get_sealed_job_receipt",
 })
+_QUEUE_DISPATCH = frozenset({
+    "mark_queued_message_pending", "mark_queued_message_paused", "mark_queued_message_started",
+    "restore_queued_message_pending",
+})
+_QUEUE_REVISION = frozenset({
+    "revise_queued_message_ciphertext", "commit_queued_message_revision",
+    "abort_queued_message_revision", "pause_consumed_steers_for_task",
+})
+_RECOVERY_JOBS = frozenset({
+    "list_available_jobs", "lease_job", "renew_lease", "lookup_chat_deletion_fences",
+    "disqualify_call_cleanup_owner", "persist_call_lifecycle", "get_cutover_state", "set_sends_paused",
+})
+_RECOVERY_PRODUCERS = frozenset({
+    "register_output_producer", "register_legacy_output_producer", "verify_volatile_output_actor",
+    "register_authorized_rerender", "register_authorized_direct_skill",
+    "complete_authorized_direct_skill", "complete_authorized_standalone_asset",
+    "complete_authorized_rerender", "complete_authorized_direct_by_embed",
+    "claim_authorized_direct_producer", "verify_claimed_output_producer",
+    "reconcile_authorized_direct_completions", "resolve_output_producer",
+    "register_output_producer_child", "close_output_producer",
+    "classify_untagged_output_producer", "get_producer_output",
+})
+# Stopgap until the Rust replacement: these sets route ported transaction operations to the
+# Rust data layer when their area switch is on; every other operation stays on Directus.
+_RECOVERY_LEGACY = frozenset({
+    "cleanup_expired", "acknowledge_failure_alert", "admit_legacy_inference",
+    "bind_ordinary_legacy_dispatch", "claim_legacy_inference_start", "prepare_legacy_batch",
+    "claim_legacy_batch", "mark_legacy_inference_completed", "acknowledge_legacy_persistence",
+    "authorize_legacy_completion", "release_legacy_inference", "activate_protocol_epoch",
+})
+_OUTPUT_READS = frozenset({
+    "list_pending_outputs", "get_pending_output", "get_output_status", "get_replay_output",
+    "get_replay_outputs", "register_legacy_output_asset_references", "get_legacy_output_asset_binding",
+    "inspect_output_asset_references", "release_output_asset_references",
+})
+_TURN_ADMISSION = frozenset({
+    "prepare_preflight", "prepare_personal_voice_preflight", "admit_first_personal",
+    "admit_saved_personal", "enqueue_inference", "verify_routing_admission",
+    "create_sealed_job", "invalidate_deletion", "invalidate_rewind",
+})
+_OUTPUT_WRITES = frozenset({
+    "create_sealed_output", "prepare_sealed_output", "create_sealed_outputs", "persist_output_message",
+    "persist_output_summary", "persist_terminal", "acknowledge_output_checkpoint",
+    "mark_child_result_delivered", "mark_child_parent_consumed", "mark_child_canonical_acknowledged",
+    "acknowledge_output_embed",
+})
+_METADATA_RECOVERY = frozenset({
+    "create_metadata_job", "list_metadata_jobs", "metadata_job_admitted",
+    "claim_metadata_job", "persist_metadata_job",
+})
 
 
 @lru_cache(maxsize=1)
@@ -42,6 +92,51 @@ def _queue_reader() -> LoopBoundClient | None:
 
 
 @lru_cache(maxsize=1)
+def _queue_dispatch_writer() -> LoopBoundClient | None:
+    return create_client("OPENMATES_CHAT_QUEUE_DISPATCH_BACKEND", "OPENMATES_DATA_CHAT_QUEUE_DISPATCH_TOKEN")
+
+
+@lru_cache(maxsize=1)
+def _queue_revision_writer() -> LoopBoundClient | None:
+    return create_client("OPENMATES_CHAT_QUEUE_REVISION_BACKEND", "OPENMATES_DATA_CHAT_QUEUE_REVISION_TOKEN")
+
+
+@lru_cache(maxsize=1)
+def _recovery_jobs_writer() -> LoopBoundClient | None:
+    return create_client("OPENMATES_CHAT_RECOVERY_JOBS_BACKEND", "OPENMATES_DATA_CHAT_RECOVERY_JOBS_TOKEN")
+
+
+@lru_cache(maxsize=1)
+def _metadata_recovery_writer() -> LoopBoundClient | None:
+    return create_client("OPENMATES_CHAT_METADATA_RECOVERY_BACKEND", "OPENMATES_DATA_CHAT_METADATA_RECOVERY_TOKEN")
+
+
+@lru_cache(maxsize=1)
+def _recovery_producers_writer() -> LoopBoundClient | None:
+    return create_client("OPENMATES_CHAT_RECOVERY_PRODUCERS_BACKEND", "OPENMATES_DATA_CHAT_RECOVERY_PRODUCERS_TOKEN")
+
+
+@lru_cache(maxsize=1)
+def _recovery_legacy_writer() -> LoopBoundClient | None:
+    return create_client("OPENMATES_CHAT_RECOVERY_LEGACY_BACKEND", "OPENMATES_DATA_CHAT_RECOVERY_LEGACY_TOKEN")
+
+
+@lru_cache(maxsize=1)
+def _output_reads_writer() -> LoopBoundClient | None:
+    return create_client("OPENMATES_CHAT_RECOVERY_OUTPUT_READS_BACKEND", "OPENMATES_DATA_CHAT_RECOVERY_OUTPUT_READS_TOKEN")
+
+
+@lru_cache(maxsize=1)
+def _output_writes_writer() -> LoopBoundClient | None:
+    return create_client("OPENMATES_CHAT_RECOVERY_OUTPUTS_BACKEND", "OPENMATES_DATA_CHAT_RECOVERY_OUTPUTS_TOKEN")
+
+
+@lru_cache(maxsize=1)
+def _turn_admission_writer() -> LoopBoundClient | None:
+    return create_client("OPENMATES_CHAT_TURN_ADMISSION_BACKEND", "OPENMATES_DATA_CHAT_TURN_ADMISSION_TOKEN")
+
+
+@lru_cache(maxsize=1)
 def _message_version_writer() -> LoopBoundClient | None:
     return create_client("OPENMATES_CHAT_MESSAGE_VERSION_BACKEND", "OPENMATES_DATA_CHAT_MESSAGE_VERSION_TOKEN")
 
@@ -50,6 +145,25 @@ def _message_version_writer() -> LoopBoundClient | None:
 def _inference_dispatch_writer() -> LoopBoundClient | None:
     return create_client(
         "OPENMATES_INFERENCE_DISPATCH_RECEIPT_BACKEND", "OPENMATES_DATA_INFERENCE_DISPATCH_RECEIPT_TOKEN",
+    )
+
+
+@lru_cache(maxsize=1)
+def _outbox_release_writer() -> LoopBoundClient | None:
+    return create_client("OPENMATES_INFERENCE_OUTBOX_RELEASE_BACKEND", "OPENMATES_DATA_INFERENCE_OUTBOX_RELEASE_TOKEN")
+
+
+_INFERENCE_LIFECYCLE = frozenset({
+    "claim_inference", "pause_inference_for_skill", "resume_inference_for_skill",
+    "mark_inference_failed",
+    "verify_committed_team_message",
+})
+
+
+@lru_cache(maxsize=1)
+def _inference_lifecycle_writer() -> LoopBoundClient | None:
+    return create_client(
+        "OPENMATES_CHAT_INFERENCE_LIFECYCLE_BACKEND", "OPENMATES_DATA_CHAT_INFERENCE_LIFECYCLE_TOKEN",
     )
 
 
@@ -499,10 +613,36 @@ class ChatRecoveryService:
             response = await status_reader.post(f"/internal/v1/chat-recovery-status/{operation}", json=dict(data))
         elif operation in _QUEUE_READS and (queue_reader := _queue_reader()) is not None:
             response = await queue_reader.post(f"/internal/v1/chat-queue-reads/{operation}", json=dict(data))
+        elif operation in _QUEUE_DISPATCH and (queue_writer := _queue_dispatch_writer()) is not None:
+            response = await queue_writer.post(f"/internal/v1/chat-queue-dispatch/{operation}", json=dict(data))
+        elif operation in _QUEUE_REVISION and (revision_writer := _queue_revision_writer()) is not None:
+            response = await revision_writer.post(f"/internal/v1/chat-queue-revision/{operation}", json=dict(data))
+        elif operation in _RECOVERY_JOBS and (jobs_writer := _recovery_jobs_writer()) is not None:
+            response = await jobs_writer.post(f"/internal/v1/chat-recovery-jobs/{operation}", json=dict(data))
+        elif operation in _METADATA_RECOVERY and (metadata_writer := _metadata_recovery_writer()) is not None:
+            response = await metadata_writer.post(f"/internal/v1/chat-metadata-recovery/{operation}", json=dict(data))
+        elif operation in _RECOVERY_PRODUCERS and (producers_writer := _recovery_producers_writer()) is not None:
+            response = await producers_writer.post(
+                f"/internal/v1/chat-recovery-producers/{operation}", json=dict(data),
+            )
+        elif operation in _RECOVERY_LEGACY and (legacy_writer := _recovery_legacy_writer()) is not None:
+            response = await legacy_writer.post(f"/internal/v1/chat-recovery-legacy/{operation}", json=dict(data))
+        elif operation in _OUTPUT_READS and (reads_writer := _output_reads_writer()) is not None:
+            response = await reads_writer.post(f"/internal/v1/chat-recovery-output-reads/{operation}", json=dict(data))
+        elif operation in _OUTPUT_WRITES and (outputs_writer := _output_writes_writer()) is not None:
+            response = await outputs_writer.post(f"/internal/v1/chat-recovery-outputs/{operation}", json=dict(data))
+        elif operation in _TURN_ADMISSION and (admission_writer := _turn_admission_writer()) is not None:
+            response = await admission_writer.post(f"/internal/v1/chat-turn-admission/{operation}", json=dict(data))
         elif operation == "advance_user_message_version" and (version_writer := _message_version_writer()) is not None:
             response = await version_writer.post("/internal/v1/chat-message-version", json=dict(data))
         elif operation == "mark_outbox_dispatched" and (dispatch_writer := _inference_dispatch_writer()) is not None:
             response = await dispatch_writer.post("/internal/v1/inference-dispatch-receipt", json=dict(data))
+        elif operation in _INFERENCE_LIFECYCLE and (lifecycle_writer := _inference_lifecycle_writer()) is not None:
+            response = await lifecycle_writer.post(
+                f"/internal/v1/chat-inference-lifecycle/{operation}", json=dict(data),
+            )
+        elif operation == "release_inference_outbox" and (release_writer := _outbox_release_writer()) is not None:
+            response = await release_writer.post("/internal/v1/inference-outbox-release", json=dict(data))
         elif (
             isinstance(cleanup_writer, (httpx.AsyncClient, LoopBoundClient))
             and operation == "update_call_cleanup_candidate"

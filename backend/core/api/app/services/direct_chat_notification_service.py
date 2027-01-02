@@ -12,6 +12,7 @@ from typing import Any
 from urllib.parse import quote
 
 from backend.core.api.app.services.notification_event_service import NotificationEvent, NotificationEventService
+from backend.core.api.app.services.notification_email_preferences import quiet_hours_hold_push
 from backend.core.api.app.services.directus.team_methods import hash_id
 
 logger = logging.getLogger(__name__)
@@ -78,6 +79,10 @@ async def notify_new_direct_chat(app: Any, *, recipient_id: str, team_id: str, c
     if not isinstance(subscription, str) or not subscription:
         return
     if _preference_map(recipient.get("push_notification_preferences")).get("aiResponses", True) is False:
+        return
+    if await quiet_hours_hold_push(
+        recipient.get("push_notification_preferences"), recipient_id, profile=recipient, directus=directus,
+    ):
         return
     from backend.core.api.app.tasks.celery_config import app as celery_app
     try:

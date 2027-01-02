@@ -735,7 +735,7 @@ assertions:
   - examples.project_document_creation
 - id: projects.items.quick-create
   type: behavior
-  must: Visiting /new opens a file creation overlay in Projects. Sign-in or signup resumes the overlay. A signed-in user
+  must: The addresses /new and /new/<type> lead to the start page. In the file creation overlay of Projects a signed-in user
     chooses a supported file type and a writable Personal or Team Project, with the most recently used writable Project
     selected by default. A user with no Projects can create their first file in a private Inbox. An optional name overrides
     the default filename. The new file uses the usual owner and Project encryption wrappers and opens immediately in the
@@ -750,6 +750,17 @@ assertions:
     chat list. Composer search suggestions show decrypted embed names and the type and Project when available.
   depends_on:
   - examples.project_embed_follow_up
+- id: projects.items.chat-links
+  type: privacy
+  must: A signed-in first-party client can read which chats belong to which Projects of one owner in a single answer, paged
+    for very large accounts, instead of one request per Project. The answer holds only pairs of the hashed Project id and the
+    hashed chat id, each pair once, for the user's own Projects or for one Team in which the user has a role that may read
+    Projects. It never holds names, content, other item types or links of another user or Team. Signed-out requests and API
+    keys are refused. An account without the feature switch is told that the feature is off, and a failed read is reported as
+    a failure, never as an empty answer. An unusable cursor is refused, so the client can start again from the first page.
+  depends_on:
+  - models.ProjectItemLink
+  - examples.project_chat_links
 - id: projects.surface.semantic-parity
   type: parity
   must: REST, CLI, SDK, and web preserve explicit context, encrypted CRUD, wrappers, item links, object ownership, destructive
@@ -853,6 +864,128 @@ assertions:
     confirming user can complete the creation.
   depends_on:
   - examples.project_machine_creation
+- id: projects.local-agents.switch
+  type: security
+  must: Using Claude Code or Codex on a paired computer is off by default in two places. The server refuses it
+    unless an operator switched on platform:local-agents, and a computer refuses it unless its owner started remote access
+    there with --enable-agents. Either refusal starts no program, creates no worktree and delivers nothing.
+  depends_on:
+  - examples.project_local_agents
+- id: projects.local-agents.personal-only
+  type: security
+  must: Agents serve only the personal Projects of the person whose computer it is, and only an explicit action
+    of that person. A Team Project is refused by the server and again by the computer, because a Team member would use
+    the owner's own subscription. An OpenMates model can neither start nor answer an agent.
+  depends_on:
+  - examples.project_local_agents
+- id: projects.local-agents.sign-in
+  type: privacy
+  must: The person signs in with the official program itself. OpenMates never asks for, reads, stores or
+    forwards that sign-in, starts the installed unmodified program, and does not pass API keys or tokens of the shell to
+    it. Whether someone is signed in there is shown only as the yes or no that the program itself reports, never with
+    account details; without such a report nothing is said. A program that is not signed in is shown as such. Work done by the person's own subscription uses no OpenMates
+    credits.
+  depends_on:
+  - examples.project_local_agents
+- id: projects.local-agents.events
+  type: behavior
+  must: The answer streams as text pieces, tool steps with their state, questions and an end. The computer keeps
+    the events of a run in memory, and every client reads them by position, so a reconnect or a second device shows the
+    same run without loss or repetition. Messages, answers, paths and file contents cross the server only end to end
+    encrypted, and it keeps nothing of a run besides the encrypted messages and step lines of its chat. Sending the same command
+    twice acts once. Following a run stays below the server's request limits, and a press on a question is not lost while
+    the client is busy. It is sent again with the same id.
+  depends_on:
+  - examples.project_local_agents
+- id: projects.local-agents.resume
+  type: behavior
+  must: A later message continues the same session of the agent, also after its program ended or crashed and after
+    remote access was started again. For that the computer keeps the ids of its runs in a private file, never what was
+    said. Stop ends the current turn, settles its open question as not allowed, and the session can go on. A message
+    written while the computer is not reachable waits encrypted in its chat, also after a reload, and is sent once, in
+    order, when the computer is back and the chat's owner has OpenMates open.
+  depends_on:
+  - examples.project_local_agents
+- id: projects.local-agents.approval
+  type: security
+  must: Before an agent writes, its question with the wanted paths is shown and only the person's yes lets it
+    write. No answer, a stop, an unknown kind of question or an error means no. Nothing is ever allowed automatically, no
+    permission-skipping mode of a program is used, and a program that does not confirm its limits is stopped before the
+    first message.
+  depends_on:
+  - examples.project_local_agents
+- id: projects.local-agents.folder
+  type: invariant
+  must: An agent reads and writes only inside the connected folder or the chat's own working copy of it.
+    Outside paths, links leading outside, the Git folder and private files such as .env are refused without asking and
+    cannot be allowed. The person's own extra tools of the agent program stay switched off in these runs.
+  depends_on:
+  - examples.project_local_agents
+- id: projects.local-agents.commands
+  type: security
+  must: An agent runs a command only after the person's yes to exactly this command, shown in full, and each yes counts
+    once. A command that is too long or holds hidden characters is refused without asking. It runs in a sandbox that can
+    write only the connected folder, sees private files as empty, and has no network, home folder, sign-in or shell
+    variables. Git data stays unchanged, a new Git folder is renamed so that its hooks never run, and a private file that
+    lost its place ends the run. Without a working sandbox the agent gets no commands. Nothing a command started outlives
+    it, and Stop ends it.
+  depends_on:
+  - examples.project_local_agents
+- id: projects.local-agents.model
+  type: behavior
+  must: A run names the model that answers exactly as the agent program reports it. Without such a report no model is
+    shown, and it is never guessed from a setting or a default.
+  depends_on:
+  - examples.project_local_agents
+- id: projects.local-agents.picture
+  type: security
+  must: An agent is asked to write the data of the chat's picture into its own answer, right after the short answer; longer
+    details may follow it and are shown. The computer takes that data out of the text, so no client shows it as text, also
+    while the answer is still being written. The data is untrusted and never run, and a client shows a picture only after
+    the same strict check as for every other picture. An unfinished, failed or stopped answer has none. When a finished
+    answer has no usable data, the picture service for ordinary chats is asked once, with its privacy check, private details
+    replaced on the device first and its limits. It gets only the question and the final answer, never steps, commands,
+    their output or file contents read by the agent. The client counts on the device how often that was needed.
+  depends_on:
+  - examples.project_local_agents
+- id: projects.local-agents.regular-chat
+  type: behavior
+  must: A chat answered by an agent is an ordinary encrypted chat with the same bubbles, title, card, step lines and model
+    name under the answer, which reads "<reported model> via Claude Code" or "via Codex". The model menu offers, for a new
+    chat, only programs that a connected computer says are installed and that passed a test with a real subscription (Claude
+    Code; Codex is not offered yet), under the computer's own name; one line above the
+    words names computer and folder, and a tap changes the folder. The closed step line reads "Worked on 3 steps". Questions and finished
+    answers are stored once under lasting ids, encrypted with the chat key, also after a reload or from a second device. The
+    server accepts such a message only from the owner of a personal chat, with the switch on and after the question it
+    answers, and asks no OpenMates model for it. Besides the messages the chat shows only the open permission question as an
+    ordinary answer bubble with the computer, the folder, the whole command or paths, one yes and "No", a stop while the
+    agent works, no place for a picture before there is one, messages that wait, and why it cannot go on. There is no yes to everything. Files and results cannot be sent along to an agent.
+  depends_on:
+  - examples.project_local_agents
+- id: projects.local-agents.settings
+  type: security
+  must: While the server switch is on, the AI page of Settings shows the model for calls and the person's own
+    subscription; while it is off or unknown, neither the groups nor their pages are shown or found. Claude Code is shown with
+    the computer's own name, that it is connected, the sign-in only as the program reports it, each connected folder, that it
+    asks before each command and uses the person's own plan. "Disconnect this computer" ends everything that runs in those
+    folders, removes their connections so that the server refuses every further request, and leaves the files alone; when that
+    fails it says so and the computer stays listed. With no computer connected the page shows the steps with the command to
+    copy. Codex is announced as "Coming" with nothing to press. The model for calls is one of those that passed the call
+    tests, and the choice is stored once for all devices; it is shown only to an account whose calls really use it, as the
+    server says.
+  depends_on:
+  - examples.project_local_agents
+- id: projects.local-agents.limits
+  type: behavior
+  must: A reached limit of the person's own subscription, a busy provider, a missing sign-in, a missing program
+    and a computer that is offline are each shown as their own clear state, with the reset time when the program gives
+    one. That nothing was changed is said only when it is certain. At a used-up plan the person can let the computer go on
+    by itself at the reset time, or let OpenMates do it in the same chat. Only that press lets an OpenMates model answer
+    and costs credits; before it an appointment on the computer is cancelled. OpenMates never does it by itself. A
+    question that nothing answered yet then still stands in the chat once. When the question cannot be sent to
+    OpenMates, the chat stays with the agent and both ways to go on are still offered.
+  depends_on:
+  - examples.project_local_agents
 - id: projects.files.application-single-source
   type: invariant
   must: Each file of an application created in a Project chat is stored as exactly one encrypted embed that is both a
@@ -1095,6 +1228,14 @@ assertions:
     values and never stores or logs it.
   depends_on:
   - examples.project_presentation
+- id: projects.presentation.colour-family
+  type: behavior
+  must: Every Project has one of eight colour families (blue, berry, green, amber, violet, teal, orange, slate). A stored
+    word is kept only encrypted with the Project key. A Project without a stored word, or with any other stored text,
+    has the family nearest to the gradient of its category, blue without a category; reading it writes nothing. Two
+    Projects may share a family, so a colour never stands without the Project's name.
+  depends_on:
+  - examples.project_presentation
 - id: projects.presentation.normalised
   type: invariant
   must: A proposed description is one line of at most 140 characters, cut at a word boundary; an icon is a kebab-case
@@ -1275,5 +1416,6 @@ examples:
   - project_application_files
   - project_commits
   - project_chat_worktrees
+  - project_local_agents
   - project_surface_parity
   - focus_auto_selection

@@ -344,3 +344,78 @@ def test_finalization_rebuilds_and_reruns_gates_before_detached_push(monkeypatch
     assert fast_forwarded == ["commit-two"]
     assert releases == ["", "commit-two"]
     assert removed == ["integration-second"]
+
+
+# A landing that was killed gives its place free at once; one that still works never does.
+LOCK = "vercel_deploy"
+
+
+@pytest.fixture
+def sessions():
+    return load_sessions_module()
+
+
+@pytest.fixture
+def lock_store(sessions, monkeypatch, tmp_path):
+    store = tmp_path / "sessions.json"
+    store.write_text(json.dumps({"sessions": {}, "locks": {}}))
+    monkeypatch.setattr(sessions, "SESSIONS_FILE", store)
+    return store
+
+
+@pytest.fixture
+def landing():
+    """A process that stands for another landing."""
+    process = subprocess.Popen(["sleep", "60"])
+    yield process
+    process.kill()
+    process.wait()
+
+
+def held_by(sessions, process) -> dict:
+    return {**sessions._lock_holder(), "pid": process.pid, "start": sessions._process_start(process.pid)}
+
+
+def lock_of(store) -> dict:
+    return json.loads(store.read_text())["locks"][LOCK]
+
+
+def test_a_landing_at_work_keeps_its_place(sessions, lock_store, landing):
+    sessions._acquire_session_lock(LOCK, "aaaa", holder=held_by(sessions, landing))
+    with pytest.raises(RuntimeError, match="held by aaaa"):
+        sessions._wait_and_acquire_session_lock(LOCK, "bbbb", timeout=0)
+    assert lock_of(lock_store)["claimed_by"] == "aaaa"
+
+
+@pytest.mark.parametrize("collected", [True, False])
+def test_a_killed_landing_gives_its_place_free_at_once(sessions, lock_store, landing, collected):
+    sessions._acquire_session_lock(LOCK, "aaaa", holder=held_by(sessions, landing))
+    landing.kill()
+    if collected:
+        landing.wait()
+    else:
+        # Ended, but its parent has not asked for the result yet.
+        while sessions._process_start(landing.pid):
+            pass
+    assert sessions._wait_and_acquire_session_lock(LOCK, "bbbb", timeout=0) is True
+    assert lock_of(lock_store)["claimed_by"] == "bbbb"
+    assert lock_of(lock_store)["holder"] == sessions._lock_holder()
+
+
+def test_another_process_with_the_same_number_is_not_the_landing(sessions, lock_store, landing):
+    sessions._acquire_session_lock(LOCK, "aaaa", holder={**held_by(sessions, landing), "start": "1"})
+    assert sessions._wait_and_acquire_session_lock(LOCK, "bbbb", timeout=0) is True
+
+
+def test_a_process_that_cannot_be_judged_from_here_keeps_its_place(sessions, lock_store, landing):
+    holder = {**held_by(sessions, landing), "pid_space": "pid:[1]", "start": "1"}
+    sessions._acquire_session_lock(LOCK, "aaaa", holder=holder)
+    with pytest.raises(RuntimeError, match="held by aaaa"):
+        sessions._wait_and_acquire_session_lock(LOCK, "bbbb", timeout=0)
+
+
+def test_a_lock_taken_by_hand_outlives_its_command(sessions, lock_store):
+    sessions._acquire_session_lock(LOCK, "aaaa", phase="manual")
+    assert "holder" not in lock_of(lock_store)
+    with pytest.raises(RuntimeError, match="held by aaaa"):
+        sessions._wait_and_acquire_session_lock(LOCK, "bbbb", timeout=0)

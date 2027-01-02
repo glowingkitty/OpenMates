@@ -17,7 +17,7 @@ import { OwnedSendOperation } from "./sendOperation";
 import { consumeWorkerMasterKey } from "./workerCredentials";
 import { checkFirstSession } from "./workerFirstSession";
 import { runOwnedCacheRead } from "./workerOwnedCacheRead";
-import { clearSocketQueue,drainPendingSocketFrames,enqueueSocketFrames,mergeDrainedSummary } from "./workerSocketQueue";
+import { clearSocketQueue,drainPendingSocketFrames,enqueueSocketFrames,markSocketFed,mergeDrainedSummary } from "./workerSocketQueue";
 import type { WorkerRuntimeState } from "./workerRuntimeState";
 import { clearClient,dispose,noOwnedDriver,ownedCacheReply,project,retainOriginalClient,retireCacheMonitor,retireOriginalClient,retireRecoveryPort,runClientPhase } from "./workerRuntimeState";
 import type { CacheMonitorSlot,PreparedProfile,RustCacheMonitor,RustCachePublication,RustClient,RustFirstSessionDataHandle,RustPreparedFirstSessionData,RustRecoveryRestoredClient } from "./workerRuntimeTypes";
@@ -139,6 +139,7 @@ export const dispatch = async (rt: WorkerRuntimeState, input: unknown) => {
         const status=project(rt, rt.client.status(input.handle,input.generation));
         if(status.localReadOnly===true){fail('local_profile_read_only');return;}
         if(!enqueueSocketFrames(rt,input.handle,input.generation,input.frames)){fail('unavailable');return;}
+        markSocketFed(rt.client);
         rt.endpoint.postMessage({version:1,id,ok:true,status,socketIngest:{queued:input.frames.length,appliedSeq:null,changedChats:[],ignored:0}});
       }catch{clearSocketQueue(rt);fail('session_expired');}
       return;
@@ -677,6 +678,7 @@ export const dispatch = async (rt: WorkerRuntimeState, input: unknown) => {
           throw error;
         } finally { rt.reading = null; retireOriginalClient(rt, owned); }
         if (rt.disposed) return;
+        markSocketFed(owned);
         if (typeof encoded !== "string" || encoded.length > 64 * 1024) throw new Error("unavailable");
         const decoded: unknown = JSON.parse(encoded);
         const status = project(rt, owned.status(input.handle, input.generation));

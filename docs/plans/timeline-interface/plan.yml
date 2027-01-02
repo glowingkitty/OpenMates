@@ -1,0 +1,47 @@
+schema_version: 2
+profile: concise
+id: timeline-interface
+title: Timeline interface back end - card details, work state, orchestrator conversation
+status: implementing
+goal: >-
+  Give the new timeline interface (/dev/timeline, approved design of 24 Dec 2026) its back end:
+  client-encrypted card details per chat, a plaintext work state, and one orchestrator conversation
+  for all projects with a one-time, revocable consent. Nothing weakened, everything additive, off by
+  default and ignored by the current app.
+specifications:
+  - feature.timeline-card-details
+  - feature.chat-awareness
+  - feature.chat-orchestration
+scope:
+  in:
+    - Wire contract for chats A, C and D (docs/plans/timeline-interface/wire-contract.md).
+    - Migration 0110 (add-only, agreed with the data-layer chat) adding chats.encrypted_card_meta and the per-user orchestrator consent record; data layer field lists carry the new field.
+    - Python stopgap pass-through of encrypted_card_meta in the existing sync and post-processing handlers until their Rust replacements exist (backend language rule point 4).
+    - METADATA_FIELDS gains card_meta in Python, TypeScript and Rust so the sealed generated-metadata job carries it.
+    - Switch feature_flags.timeline_card_details plus allowlist; test account first, then the owner's account on dev.
+    - Consent calls orchestrator_consent_get / orchestrator_consent_set and the server-side gate for orchestrator chat records and writes.
+    - Device-side ranking of chat records in the Rust client core (to be built; no ranking exists in the code today), at most eight records.
+    - Thin timeline readers lib/data/cardMeta.ts and lib/data/consent.svelte.ts.
+  out:
+    - New cryptography, server-held chat keys, server-readable card content at rest.
+    - Changes to the current app's screens or behaviour.
+    - Production deployment (the owner decides after trying the preview).
+decisions:
+  - The state is a plaintext enum (running, needs_you, done) with a timestamp and no content; the server already knows it.
+  - Release hold - no migration and no back end code of this plan lands on dev before the 24 December release is merged, because a release takes dev as a whole and the update applies migrations by itself. Until then the work is built and tested in isolated CI only.
+  - Accounts off the allowlist get payloads without the new keys (never null); the sync feed selects the column only on an explicit request option.
+  - Card details reuse the summary's chat-key encryption and the post-processing write path; no second path.
+  - Consent is stored server-side per user (hashed user id, orchestrator chat id, decision, time), valid only for turns in that chat id.
+  - Orchestrator records travel in the turn's routing context frame, which is already sealed for replay.
+night-chats: >-
+  New chats while no device is online (plan only). Preferred: reuse the workflow chat delivery
+  (workflows.chat-delivery.pending-private): the server runs the work, keeps the result only as Vault
+  ciphertext, and the first owner device creates the chat key and saves the chat. Alternative: each device
+  registers a small stock (for example five) of unused chat ids, each with a chat key wrapped by the user's
+  master key and a recovery public key; a chat started at night takes one id and seals its results to that
+  recovery key. The server never gets a chat key in either variant. Build only after the card details and the
+  orchestrator are deployed and tested.
+checks:
+  - python3 scripts/specifications.py validate passes with the three Specifications.
+  - Data layer and Python unit tests for the new field and the consent gate pass in isolated CI on E2B.
+  - A real signed-in test account in isolated CI stores and reads encrypted_card_meta through the WebSocket path, and an account off the allowlist receives payloads with exactly the keys it had before.

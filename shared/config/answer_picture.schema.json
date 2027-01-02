@@ -1,0 +1,621 @@
+{
+	"$schema": "https://json-schema.org/draft/2020-12/schema",
+	"title": "Answer picture",
+	"version": 2,
+	"description": "Data for the picture of an answer. A model fills the fields of one form; the app does all drawing. Fields marked readOnly are set by the server and never offered to a model. A form has the name and the fields of the template that draws it.",
+	"rules": [
+		"Only facts and numbers that the answer states. Leave out an optional field instead of guessing.",
+		"Few words: labels, not sentences, within the length limits. It is read on a small card on a phone.",
+		"Take a short everyday word instead of a long compound: no word over 14 letters if there is a shorter one.",
+		"Write in the language of the answer.",
+		"Always give the `emoji`, one that shows this very subject.",
+		"Never name a colour, a style or a position; the app draws.",
+		"Health and safety: the verdict first, and what to do.",
+		"Pick the form by what the person asked, not by how long the answer is: one short thing (a name, a place, a year) is `fact`; one amount is `number`; may I, is it true, is it safe is `yesno`; how to do something is `steps`. `explanation` is only for an answer that several things carry together."
+	],
+	"kinds": [
+		{
+			"name": "fact",
+			"description": "One short answer: a name, a place, a year, a word",
+			"forms": [
+				"fact"
+			]
+		},
+		{
+			"name": "number",
+			"description": "One number: how much, many, far, long or old",
+			"forms": [
+				"number"
+			]
+		},
+		{
+			"name": "yesno",
+			"description": "May I, can I, should I, is it true or safe",
+			"forms": [
+				"yesno"
+			]
+		},
+		{
+			"name": "steps",
+			"description": "How to do, cook, repair or arrange something",
+			"forms": [
+				"steps"
+			]
+		},
+		{
+			"name": "explanation",
+			"description": "What something is, why, how it works, news, or several ideas",
+			"forms": [
+				"explanation"
+			]
+		}
+	],
+	"oneOf": [
+		{
+			"title": "fact",
+			"description": "A question with one short answer: a name, a place, a year, a word",
+			"type": "object",
+			"additionalProperties": false,
+			"required": [
+				"template",
+				"lang",
+				"answer"
+			],
+			"properties": {
+				"template": {
+					"const": "fact"
+				},
+				"lang": {
+					"type": "string",
+					"pattern": "^[a-z]{2,3}(-[A-Za-z]{2,4})?$",
+					"readOnly": true,
+					"description": "Language of the answer, set by the server"
+				},
+				"about": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 34,
+					"description": "What was asked, e.g. Capital of Australia"
+				},
+				"answer": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 28,
+					"description": "The answer itself, shown huge, e.g. Canberra"
+				},
+				"text": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 80,
+					"description": "One thing worth knowing about it, in at most eight words"
+				},
+				"emoji": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 8,
+					"pattern": "^[^A-Za-z0-9<>&]+$",
+					"description": "One emoji that shows this very subject. For a real person a thing they are known for, never a face"
+				},
+				"ground": {
+					"enum": [
+						"light",
+						"strong",
+						"dark",
+						"bright"
+					],
+					"description": "Which of four colours is the background. Vary it; never name a real colour"
+				},
+				"more": {
+					"type": "array",
+					"minItems": 1,
+					"maxItems": 3,
+					"description": "Only for the large picture, below the rest: up to three further facts: first those the answer states; for the picture of a short fact or number, otherwise only well-established, uncontroversial general knowledge about the same subject. Never for personal, medical, legal, financial, current or uncertain things, never an invented number; if unsure, leave them out",
+					"items": {
+						"type": "object",
+						"additionalProperties": false,
+						"required": [
+							"kind",
+							"title",
+							"text"
+						],
+						"properties": {
+							"kind": {
+								"const": "note"
+							},
+							"title": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 30,
+								"description": "What it is about"
+							},
+							"text": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 110,
+								"description": "The fact in one short sentence"
+							},
+							"emoji": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 8,
+								"pattern": "^[^A-Za-z0-9<>&]+$",
+								"description": "One emoji that shows this very subject. For a real person a thing they are known for, never a face"
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"title": "number",
+			"description": "The answer is one number: how much, how many, how far, how long, how old. Optionally compared with others",
+			"type": "object",
+			"additionalProperties": false,
+			"required": [
+				"template",
+				"lang",
+				"title",
+				"value"
+			],
+			"properties": {
+				"template": {
+					"const": "number"
+				},
+				"lang": {
+					"type": "string",
+					"pattern": "^[a-z]{2,3}(-[A-Za-z]{2,4})?$",
+					"readOnly": true,
+					"description": "Language of the answer, set by the server"
+				},
+				"title": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 40,
+					"description": "What the number is for, so that both read as one sentence, e.g. for 1 cup of white rice or Distance to the Moon"
+				},
+				"value": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 16,
+					"description": "The number with its unit as people say it, small words included, shown huge, e.g. 2 cups of water, 1½ cups of water or 384,400 km; halves and quarters of a kitchen measure as ½ and ¼; it may use the whole length"
+				},
+				"text": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 80,
+					"description": "What makes the number easy to grasp"
+				},
+				"emoji": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 8,
+					"pattern": "^[^A-Za-z0-9<>&]+$",
+					"description": "One emoji that shows this very subject. For a real person a thing they are known for, never a face"
+				},
+				"compared": {
+					"type": "array",
+					"minItems": 2,
+					"maxItems": 4,
+					"description": "The number and others of the same unit, drawn as bars. One of them has the number of `value`, written the same way; that one is highlighted. Points in time stand in the order of time, anything else with the highlighted one first. Only if the answer states them",
+					"items": {
+						"type": "object",
+						"additionalProperties": false,
+						"required": [
+							"name",
+							"text",
+							"v"
+						],
+						"properties": {
+							"name": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 22,
+								"description": "What it is"
+							},
+							"text": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 12,
+								"description": "Its number with unit"
+							},
+							"v": {
+								"type": "number",
+								"minimum": 0,
+								"maximum": 1000000000000000.0,
+								"description": "The number alone; all in the same unit"
+							}
+						}
+					}
+				},
+				"ground": {
+					"enum": [
+						"light",
+						"strong",
+						"dark",
+						"bright"
+					],
+					"description": "Which of four colours is the background. Vary it; never name a real colour"
+				},
+				"more": {
+					"type": "array",
+					"minItems": 1,
+					"maxItems": 3,
+					"description": "Only for the large picture, below the rest: up to three further facts: first those the answer states; for the picture of a short fact or number, otherwise only well-established, uncontroversial general knowledge about the same subject. Never for personal, medical, legal, financial, current or uncertain things, never an invented number; if unsure, leave them out",
+					"items": {
+						"type": "object",
+						"additionalProperties": false,
+						"required": [
+							"kind",
+							"title",
+							"text"
+						],
+						"properties": {
+							"kind": {
+								"const": "note"
+							},
+							"title": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 30,
+								"description": "What it is about"
+							},
+							"text": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 110,
+								"description": "The fact in one short sentence"
+							},
+							"emoji": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 8,
+								"pattern": "^[^A-Za-z0-9<>&]+$",
+								"description": "One emoji that shows this very subject. For a real person a thing they are known for, never a face"
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"title": "yesno",
+			"description": "May I, can I, should I, is it true, is it safe: the verdict and why",
+			"type": "object",
+			"additionalProperties": false,
+			"required": [
+				"template",
+				"lang",
+				"answer",
+				"reason"
+			],
+			"properties": {
+				"template": {
+					"const": "yesno"
+				},
+				"lang": {
+					"type": "string",
+					"pattern": "^[a-z]{2,3}(-[A-Za-z]{2,4})?$",
+					"readOnly": true,
+					"description": "Language of the answer, set by the server"
+				},
+				"answer": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 14,
+					"description": "Only Yes or No, in the language of the answer; everything else belongs in `reason`"
+				},
+				"reason": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 48,
+					"description": "Why, or under which condition, in at most six words"
+				},
+				"emoji": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 8,
+					"pattern": "^[^A-Za-z0-9<>&]+$",
+					"description": "One emoji that shows this very subject. For a real person a thing they are known for, never a face"
+				},
+				"ground": {
+					"enum": [
+						"light",
+						"strong",
+						"dark",
+						"bright"
+					],
+					"description": "Which of four colours is the background. Vary it; never name a real colour"
+				},
+				"more": {
+					"type": "array",
+					"minItems": 1,
+					"maxItems": 3,
+					"description": "Only for the large picture, below the rest: up to three further facts: first those the answer states; for the picture of a short fact or number, otherwise only well-established, uncontroversial general knowledge about the same subject. Never for personal, medical, legal, financial, current or uncertain things, never an invented number; if unsure, leave them out",
+					"items": {
+						"type": "object",
+						"additionalProperties": false,
+						"required": [
+							"kind",
+							"title",
+							"text"
+						],
+						"properties": {
+							"kind": {
+								"const": "note"
+							},
+							"title": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 30,
+								"description": "What it is about"
+							},
+							"text": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 110,
+								"description": "The fact in one short sentence"
+							},
+							"emoji": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 8,
+								"pattern": "^[^A-Za-z0-9<>&]+$",
+								"description": "One emoji that shows this very subject. For a real person a thing they are known for, never a face"
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"title": "steps",
+			"description": "How to do, cook, repair or arrange something: what to do, one step after the other",
+			"type": "object",
+			"additionalProperties": false,
+			"required": [
+				"template",
+				"lang",
+				"title",
+				"steps"
+			],
+			"properties": {
+				"template": {
+					"const": "steps"
+				},
+				"lang": {
+					"type": "string",
+					"pattern": "^[a-z]{2,3}(-[A-Za-z]{2,4})?$",
+					"readOnly": true,
+					"description": "Language of the answer, set by the server"
+				},
+				"title": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 40,
+					"description": "The way in a few words, more than the task alone, e.g. New tube in, wheel back on"
+				},
+				"text": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 40,
+					"description": "What it is for, or how long it takes"
+				},
+				"emoji": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 8,
+					"pattern": "^[^A-Za-z0-9<>&]+$",
+					"description": "One emoji that shows this very subject. For a real person a thing they are known for, never a face"
+				},
+				"steps": {
+					"type": "array",
+					"minItems": 2,
+					"maxItems": 8,
+					"description": "In their order",
+					"items": {
+						"type": "object",
+						"additionalProperties": false,
+						"required": [
+							"title"
+						],
+						"properties": {
+							"title": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 30,
+								"description": "What to do, a few words"
+							},
+							"text": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 80,
+								"description": "What to mind"
+							},
+							"emoji": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 8,
+								"pattern": "^[^A-Za-z0-9<>&]+$",
+								"description": "One emoji that shows this very subject. For a real person a thing they are known for, never a face"
+							}
+						}
+					}
+				},
+				"ground": {
+					"enum": [
+						"light",
+						"strong",
+						"dark",
+						"bright"
+					],
+					"description": "Which of four colours is the background. Vary it; never name a real colour"
+				},
+				"more": {
+					"type": "array",
+					"minItems": 1,
+					"maxItems": 3,
+					"description": "Only for the large picture, below the rest: up to three further facts: first those the answer states; for the picture of a short fact or number, otherwise only well-established, uncontroversial general knowledge about the same subject. Never for personal, medical, legal, financial, current or uncertain things, never an invented number; if unsure, leave them out",
+					"items": {
+						"type": "object",
+						"additionalProperties": false,
+						"required": [
+							"kind",
+							"title",
+							"text"
+						],
+						"properties": {
+							"kind": {
+								"const": "note"
+							},
+							"title": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 30,
+								"description": "What it is about"
+							},
+							"text": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 110,
+								"description": "The fact in one short sentence"
+							},
+							"emoji": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 8,
+								"pattern": "^[^A-Za-z0-9<>&]+$",
+								"description": "One emoji that shows this very subject. For a real person a thing they are known for, never a face"
+							}
+						}
+					}
+				}
+			}
+		},
+		{
+			"title": "explanation",
+			"description": "What something is, why it is so, how it works, what is new, or several ideas: the gist and its two or three parts",
+			"type": "object",
+			"additionalProperties": false,
+			"required": [
+				"template",
+				"lang",
+				"title",
+				"short",
+				"parts"
+			],
+			"properties": {
+				"template": {
+					"const": "explanation"
+				},
+				"lang": {
+					"type": "string",
+					"pattern": "^[a-z]{2,3}(-[A-Za-z]{2,4})?$",
+					"readOnly": true,
+					"description": "Language of the answer, set by the server"
+				},
+				"title": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 30,
+					"description": "The answer itself in a few words, never the subject or the question. Asked why the sky is blue: Air scatters blue light"
+				},
+				"short": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 90,
+					"description": "What to know besides, in one short sentence; never the title in other words"
+				},
+				"emoji": {
+					"type": "string",
+					"minLength": 1,
+					"maxLength": 8,
+					"pattern": "^[^A-Za-z0-9<>&]+$",
+					"description": "One emoji that shows this very subject. For a real person a thing they are known for, never a face"
+				},
+				"parts": {
+					"type": "array",
+					"minItems": 2,
+					"maxItems": 3,
+					"description": "The two or three things that matter most",
+					"items": {
+						"type": "object",
+						"additionalProperties": false,
+						"required": [
+							"title",
+							"text"
+						],
+						"properties": {
+							"title": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 20,
+								"description": "One or two words"
+							},
+							"text": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 60,
+								"description": "A few words about it"
+							},
+							"emoji": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 8,
+								"pattern": "^[^A-Za-z0-9<>&]+$",
+								"description": "One emoji that shows this very subject. For a real person a thing they are known for, never a face"
+							}
+						}
+					}
+				},
+				"ground": {
+					"enum": [
+						"light",
+						"strong",
+						"dark",
+						"bright"
+					],
+					"description": "Which of four colours is the background. Vary it; never name a real colour"
+				},
+				"more": {
+					"type": "array",
+					"minItems": 1,
+					"maxItems": 3,
+					"description": "Only for the large picture, below the rest: up to three further facts: first those the answer states; for the picture of a short fact or number, otherwise only well-established, uncontroversial general knowledge about the same subject. Never for personal, medical, legal, financial, current or uncertain things, never an invented number; if unsure, leave them out",
+					"items": {
+						"type": "object",
+						"additionalProperties": false,
+						"required": [
+							"kind",
+							"title",
+							"text"
+						],
+						"properties": {
+							"kind": {
+								"const": "note"
+							},
+							"title": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 30,
+								"description": "What it is about"
+							},
+							"text": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 110,
+								"description": "The fact in one short sentence"
+							},
+							"emoji": {
+								"type": "string",
+								"minLength": 1,
+								"maxLength": 8,
+								"pattern": "^[^A-Za-z0-9<>&]+$",
+								"description": "One emoji that shows this very subject. For a real person a thing they are known for, never a face"
+							}
+						}
+					}
+				}
+			}
+		}
+	]
+}

@@ -1,0 +1,13 @@
+import sys,os
+from playwright.sync_api import sync_playwright as P
+open('full.html','w').write('<!doctype html><meta charset=utf-8><meta name=viewport content="width=device-width">'+open('timeline.html').read())
+with P() as p:
+    b=p.chromium.launch();g=b.new_page(viewport={'width':1304,'height':920},device_scale_factor=2);er=[];g.on('pageerror',lambda e:er.append(str(e)));g.goto('file://'+os.getcwd()+'/full.html');g.wait_for_timeout(400)
+    g.evaluate("document.querySelector('#stage').style.background='transparent';document.body.style.background='transparent'")
+    L=g.evaluate("PT.VV.map(v=>v.n)")
+    for a in sys.argv[1:]:
+        n,k,js,sc=(a.split('|')+['',''])[:4]
+        g.evaluate("([k,j])=>{const S=PT.S;Object.assign(S,{ed:0,wr:0,imm:0,apc:0,dlm:0,saved:0,tlo:0,mk:0,tp:0,ti:'',dark:0,pen:0,dev:'phone',ov:'trip',mode:'chat',sk:1});PT.VF(PT.VV[k]);eval(j);PT.draw()}",[L.index(k),js]);g.wait_for_timeout(450)
+        if sc: g.evaluate("s=>{const c=document.querySelector('.skfv .sc');c.style.scrollBehavior='auto';c.scrollTop=s}",int(sc));g.wait_for_timeout(150)
+        g.locator('#dv').screenshot(path=f'sh/{n}.png',omit_background=True)
+    print(er[:3])

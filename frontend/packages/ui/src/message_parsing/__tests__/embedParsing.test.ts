@@ -29,6 +29,17 @@ describe("parseEmbedNodes", () => {
     }
   });
 
+  // contract-test: direct surface=gui.web assertions=chats.rendering.assistant-document-convergence
+  it('keeps the text of a short fence the server left in a reply (a run output)', () => {
+    const markdown = 'The output of the code is:\n\n```\n5050\n```\n\nThis uses the formula.';
+    const [embed] = parseEmbedNodes(markdown, 'read');
+    expect(embed).toMatchObject({ type: 'code-code', code: '5050', lineCount: 1 });
+    const doc = enhanceDocumentWithEmbeds({ type: 'doc', content: [{
+      type: 'codeBlock', attrs: { language: null }, content: [{ type: 'text', text: '5050' }],
+    }] }, [embed], 'read');
+    expect(doc.content?.[0].content?.[0].attrs).toMatchObject({ type: 'code-code', code: '5050' });
+  });
+
   // contract-test: supporting surface=gui.web assertions=chats.rendering.assistant-document-convergence
   it('keeps an SVG within an HTML document as a code embed', () => {
     const [embed] = parseEmbedNodes('```html\n<html><body><svg/></body></html>\n```', 'read');

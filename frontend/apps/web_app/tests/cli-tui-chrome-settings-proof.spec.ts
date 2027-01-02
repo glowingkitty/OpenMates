@@ -111,7 +111,7 @@ function nestedInfo(testInfo:any,label:string,canonical=false):any {
 // contract-test: supporting surface=cli assertions=terminal-chrome.navigation.origin-preserved,terminal-chrome.actions.contextual-and-functional,terminal-chrome.share.explicit-and-private,terminal-settings.shell.responsive-and-restorable,terminal-settings.navigation.web-hierarchy-and-capabilities,terminal-settings.operations.validated-and-owner-scoped,terminal-pointer.viewport-coherent
 test('records real fullscreen header and Settings clicks on an owner-encrypted chat',async({page}:{page:any},testInfo:any)=>{
 	test.setTimeout(420_000);
-	test.skip(process.env.GITHUB_ACTIONS!=='true'||process.env.RUNNER_ENVIRONMENT!=='github-hosted'||process.env.CI_TEST_MODE!=='e2e',
+	test.skip(process.env.GITHUB_ACTIONS!=='true'||process.env.OPENMATES_CI_ISOLATED !== '1'||process.env.CI_TEST_MODE!=='e2e',
 		'Requires isolated GitHub product stack and real graphical terminal');
 	skipWithoutCredentials(test,email,password,otpKey);
 	const cli=requireIsolatedCliBuild();installRecorderDeps();

@@ -11,9 +11,12 @@ import type { Locator, Page, TestInfo } from '@playwright/test';
 const { expect } = require('@playwright/test');
 const { focusMessageEditor, startNewChat, waitForAssistantMessage, deleteActiveChat } = require('./chat-test-helpers');
 const { openInProjectControl } = require('./open-in-project');
+const { realInferenceModel } = require('./real-inference-model');
 
-export const MODEL_QUERY = 'claude-haiku-5-5';
-export const MODEL_NAME = 'Claude Haiku 5.5';
+/** Agentic multi-file coding: the complex test tier (backend/shared/testing/real_inference_models.json). */
+const MODEL = realInferenceModel('complex');
+export const MODEL_QUERY: string = MODEL.query;
+export const MODEL_NAME: string = MODEL.displayName;
 const TURN_TIMEOUT = 600_000;
 const ROW_TOLERANCE_PX = 4;
 
@@ -34,7 +37,7 @@ export class LookRun {
 
 	constructor(readonly page: Page, readonly testInfo: TestInfo) {}
 
-	/** Socket tracking, browser send diagnostics, and direct Anthropic Haiku (no OpenRouter fallback). */
+	/** Socket tracking, browser send diagnostics, and the test model's own host only (no OpenRouter fallback). */
 	async install(): Promise<void> {
 		const { page } = this;
 		page.on('websocket', () => { this.lastSocketOpen = Date.now(); });
@@ -46,7 +49,7 @@ export class LookRun {
 				console.log(`[agentic-look console ${message.type()}] ${text.slice(0, 400)}`);
 			}
 		});
-		await page.addInitScript(() => {
+		await page.addInitScript((modelId: string) => {
 			const send = WebSocket.prototype.send;
 			WebSocket.prototype.send = function (data) {
 				if (typeof data === 'string' && data.includes('"chat_turn_admit"')) {
@@ -55,13 +58,13 @@ export class LookRun {
 					if (frame.type === 'chat_turn_admit' && request) {
 						const restrictions = request.model_routing_restrictions ?? {};
 						request.model_routing_restrictions = { ...restrictions, disabled_ai_servers: {
-							...restrictions.disabled_ai_servers, 'claude-haiku-5-5': ['openrouter'] } };
+							...restrictions.disabled_ai_servers, [modelId]: ['openrouter'] } };
 						return send.call(this, JSON.stringify(frame));
 					}
 				}
 				return send.call(this, data);
 			};
-		});
+		}, MODEL_QUERY);
 	}
 
 	async shot(name: string): Promise<void> {
@@ -77,7 +80,7 @@ export class LookRun {
 	}
 
 	/** Sends once no new WebSocket opened for 5 s: capability installs force reconnects after login. */
-	async sendHaiku(prompt: string): Promise<void> {
+	async sendWithTestModel(prompt: string): Promise<void> {
 		const { page } = this;
 		await expect.poll(() => Date.now() - this.lastSocketOpen, {
 			timeout: 60_000, message: 'the WebSocket settles after capability reconnects',
@@ -167,7 +170,7 @@ export class LookRun {
 		});
 		const generatedBy = lastAssistant(page).getByTestId('generated-by');
 		await expect(generatedBy).toBeVisible({ timeout: 120_000 });
-		await expect(generatedBy, 'the persisted assistant model is the selected Haiku').toContainText(MODEL_NAME);
+		await expect(generatedBy, 'the persisted assistant model is the selected test model').toContainText(MODEL_NAME);
 		return observed;
 	}
 
@@ -195,7 +198,7 @@ export class LookRun {
 		await expect(page.getByTestId('message-editor')).toBeVisible({ timeout: 60_000 });
 		await startNewChat(page);
 		expect(PROMPT_EDIT, 'the edit request does not name the Project').not.toContain(projectName);
-		await this.sendHaiku(PROMPT_EDIT);
+		await this.sendWithTestModel(PROMPT_EDIT);
 		const chatId = await this.recordChat();
 
 		await expectFocusActivation(page, projectName);

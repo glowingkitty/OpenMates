@@ -768,10 +768,17 @@ async def verify_apple_transaction(
     """
     user_id = current_user.id
 
+    from backend.core.api.app.services.payment.apple_iap_service import (
+        AppleIAPService,
+        apple_iap_refusal,
+    )
+
+    refusal = apple_iap_refusal(user_id, tx_data.environment)
+    if refusal:
+        logger.warning(f"Apple IAP refused before verification: {refusal}")
+        raise HTTPException(status_code=403, detail="In-app purchases are not available.")
+
     try:
-        from backend.core.api.app.services.payment.apple_iap_service import (
-            AppleIAPService,
-        )
 
         # Load Apple API credentials from Vault
         apple_secrets_path = "kv/data/providers/apple_iap"
@@ -3884,8 +3891,10 @@ async def payment_webhook(
                                         encrypted_restored, _ = await encryption_service.encrypt_with_user_key(
                                             str(restored_credits), refund_fail_vault_key_id
                                         )
+                                        # The balance column is encrypted_credit_balance; the old key had no
+                                        # column, so the restore lived only in the cache until it expired.
                                         await directus_service.update_user(refund_fail_user_id, {
-                                            "encrypted_credits": encrypted_restored
+                                            "encrypted_credit_balance": encrypted_restored
                                         })
 
                                         # Update in cache

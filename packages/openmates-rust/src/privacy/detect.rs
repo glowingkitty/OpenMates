@@ -2,13 +2,18 @@
 //! Project-file privacy layer (`file_privacy`). Lifted verbatim out of
 //! `prepare_internal` so there is exactly one detector; it mirrors `detectPII`
 //! in `piiDetectionService.ts`. Spec: specifications/features/pii-protection.
-use super::{PiiExclusions, Range, RangeIndex, category, patterns, ranges_for, regex, valid};
+use super::{
+    PiiExclusions, Range, RangeIndex, category, is_secret_category, patterns, ranges_for, regex,
+    valid,
+};
 use crate::error::{Error, Result};
 use regex::Regex;
 use serde_json::Value;
 use std::collections::HashSet;
 
 /// Reads the privacy settings memory: `(masterEnabled, disabled categories)`.
+/// Secret categories are never reported as disabled: a stored `false` for them
+/// has no effect.
 pub(super) fn detection_settings(memories: &[Value]) -> (bool, HashSet<String>) {
     let settings = memories
         .iter()
@@ -23,7 +28,7 @@ pub(super) fn detection_settings(memories: &[Value]) -> (bool, HashSet<String>) 
         .and_then(Value::as_object)
         .map(|m| {
             m.iter()
-                .filter(|(_, v)| v.as_bool() == Some(false))
+                .filter(|(k, v)| v.as_bool() == Some(false) && !is_secret_category(k))
                 .map(|(k, _)| k.clone())
                 .collect()
         })
@@ -33,9 +38,12 @@ pub(super) fn detection_settings(memories: &[Value]) -> (bool, HashSet<String>) 
 
 /// Appends pattern and personal-entry matches to `ranges`, skipping anything
 /// overlapping `token_index` (placeholders, embed refs) or `accepted` ranges.
+/// With `master_enabled` false only secret categories are detected and
+/// personal-data entries are skipped.
 pub(super) fn detect_into(
     text: &str,
     memories: &[Value],
+    master_enabled: bool,
     disabled: &HashSet<&str>,
     exclusions: &PiiExclusions,
     token_index: &RangeIndex,
@@ -53,7 +61,8 @@ pub(super) fn detect_into(
     let identifier_index = RangeIndex::from_ranges(&identifiers);
     if text.encode_utf16().count() >= 6 {
         for pattern in patterns() {
-            if disabled.contains(category(pattern.kind)) {
+            let cat = category(pattern.kind);
+            if !is_secret_category(cat) && (!master_enabled || disabled.contains(cat)) {
                 continue;
             }
             for matched in pattern.regex.find_iter(text) {
@@ -82,6 +91,7 @@ pub(super) fn detect_into(
     for memory in memories
         .iter()
         .filter(|m| m["app_id"] == "privacy" && m["item_type"] == "personal_data_entry")
+        .filter(|_| master_enabled)
     {
         let data = &memory["data"];
         if data["enabled"] != true
@@ -143,19 +153,19 @@ fn in_version_component(text: &str, start: usize) -> bool {
 }
 
 /// Detected `(start, end, kind)` byte ranges of `text` that overlap neither
-/// `shields` nor `existing`; honours masterEnabled, disabled categories and
+/// `shields` nor `existing`; honours masterEnabled (secrets are always detected),
+/// disabled categories and
 /// personal-data entries of `memories`. Used by `FilePrivacy::redact_text`.
 pub(crate) fn detect_ranges(
     text: &str,
     memories: &[Value],
+    shell_enabled: bool,
     exclusions: &PiiExclusions,
     shields: &[(usize, usize)],
     existing: &[(usize, usize)],
 ) -> Result<Vec<(usize, usize, String)>> {
-    let (enabled, disabled) = detection_settings(memories);
-    if !enabled {
-        return Ok(Vec::new());
-    }
+    let (stored_enabled, disabled) = detection_settings(memories);
+    let enabled = stored_enabled && shell_enabled;
     let disabled: HashSet<&str> = disabled.iter().map(String::as_str).collect();
     let mut token_index = RangeIndex::default();
     for (s, e) in shields {
@@ -176,6 +186,7 @@ pub(crate) fn detect_ranges(
     detect_into(
         text,
         memories,
+        enabled,
         &disabled,
         exclusions,
         &token_index,

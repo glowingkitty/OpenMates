@@ -308,39 +308,29 @@ function textFromNodes(nodes: any[]): string {
 export function preprocessMarkdown(markdownText: string, preserveUserLineBreaks = false): string {
   markdownText = rewriteSettingsMarkdownLinks(markdownText);
 
-  // Normalise embed ```json fences so markdown-it sees them at column 0.
-  //
-  // LLMs occasionally emit embed references in two broken forms:
-  //
-  // 1. Indented inside a list item (e.g. 4 leading spaces):
-  //      The indented ``` line causes markdown-it to misparse the whole block,
-  //      swallowing subsequent content as code text.
-  //
-  // 2. Prefixed with a stray punctuation character (e.g. a bare colon):
-  //      `:```json` is not a valid fence opener — markdown-it treats the whole
-  //      line as a paragraph, rendering the raw fence syntax as visible text.
-  //
-  // Fix: strip any leading whitespace-or-single-punctuation prefix from ```json
-  // fences whose single content line contains "embed_id". Regular JSON code blocks
-  // (no "embed_id") are left untouched.
-  //
-  // Pattern breakdown:
-  //   ^            — line start (multiline mode)
-  //   (?:[^\S\n]*[^`\w\s][^\S\n]*|[ \t]+)  — either:
-  //                   a) optional spaces, one punctuation char, optional spaces, OR
-  //                   b) one-or-more spaces/tabs (pure indentation)
-  //   (```json)    — captured fence opener
-  //   \n(...)      — single JSON content line containing "embed_id"
-  //   \n[ \t]*(```) — closing fence (with optional leading whitespace)
-  markdownText = markdownText.replace(
-    /^(?:[^\S\n]*[^`\w\s][^\S\n]*|[ \t]+)(```json)\n([ \t]*\{[^\n]*"embed_id"[^\n]*\})\n[ \t]*(```)/gm,
-    "$1\n$2\n$3",
-  );
+  // Recover malformed embed fences without moving valid list continuations
+  // to the document level.
+  const legacyEmbedFence = /^([ \t]*[^`\w\s][ \t]*|[ \t]+)(```json)\n([ \t]*\{[^\n]*"embed_id"[^\n]*\})\n[ \t]*(```)/gm;
+  if (legacyEmbedFence.test(markdownText)) {
+    const fenceEnds = new Map<number, number>();
+    const lineOffsets = [0];
+    for (const match of markdownText.matchAll(/\n/g)) lineOffsets.push(match.index + 1);
+    lineOffsets.push(markdownText.length);
+    for (const token of md.parse(markdownText, {})) {
+      if (token.type === "fence" && token.map) {
+        fenceEnds.set(lineOffsets[token.map[0]], lineOffsets[token.map[1]]);
+      }
+    }
+    markdownText = markdownText.replace(legacyEmbedFence, (original, prefix, opening, body, closing, start) => {
+      const end = fenceEnds.get(start);
+      if (end === undefined) return `${opening}\n${body}\n${closing}`;
+      if (end >= start + original.length || prefix.trim()) return original;
+      // The reference body lost its indentation and prematurely ended a list fence.
+      return `${prefix}${opening}\n${prefix}${body.trimStart()}\n${prefix}${closing}`;
+    });
+  }
 
-  // 3. Preceded by inline text on the same line, e.g. a model mention that a
-  //    client prefixed with only a space: `@ai-model:x:y ```json`. Messages
-  //    sent that way before TASK-1610 still render their file as an embed:
-  //    the text stays, the fence moves to its own block.
+  // Older clients sometimes appended a fence on the same line as a mention.
   markdownText = repairInlineEmbedFences(markdownText);
 
   // Fix LLM hallucination: writing both an https:// URL and a bare (embed:ref)
@@ -361,60 +351,9 @@ export function preprocessMarkdown(markdownText: string, preserveUserLineBreaks 
   mathFormulas.clear();
   formulas.forEach((value, key) => mathFormulas.set(key, value));
 
-  if (preserveUserLineBreaks) {
-    return preserveUserBlankLines(textWithMathExtracted);
-  }
-
-  // Split the text by double newlines and process each section.
-  //
-  // IMPORTANT: splitting on \n\n can split inside a fenced code block if the block
-  // contains blank lines. Inserting <!-- EMPTY_PARAGRAPH --> inside a fence causes
-  // markdown-it to render it as literal text (not an HTML comment), which then appears
-  // visibly in the UI. We therefore track fence open/close state across sections and
-  // only insert the marker when we are NOT inside an open fence.
-  const sections = textWithMathExtracted.split(/\n\n+/);
-  const processedSections: string[] = [];
-
-  // Track whether we are currently inside an open code fence.
-  // A fence is opened by a line starting with ``` (with optional leading
-  // whitespace and/or language tag) and closed by a subsequent ``` line.
-  //
-  // IMPORTANT: the leading-whitespace allowance is critical — AI responses
-  // often nest fenced JSON blocks inside list items, producing indented
-  // fence markers like "    ```json". Without matching indentation the
-  // fence toggle desyncs and <!-- EMPTY_PARAGRAPH --> gets injected inside
-  // the block, surfacing as literal text in the rendered message (OPE-380).
-  const fenceLineRegex = /^[ \t]*```/;
-  let insideFence = false;
-
-  for (let i = 0; i < sections.length; i++) {
-    // Do NOT trim the section before counting fence lines — trimming can
-    // strip the trailing "```" newline context we need. We trim only for
-    // the empty-check and push.
-    const rawSection = sections[i];
-    const section = rawSection.trim();
-    if (section) {
-      processedSections.push(section);
-
-      // Update fence tracking by scanning every line of the raw section
-      // (pre-trim) so indented fences are detected consistently.
-      const fenceLines = rawSection.split("\n");
-      for (const line of fenceLines) {
-        if (fenceLineRegex.test(line)) {
-          insideFence = !insideFence;
-        }
-      }
-    }
-
-    // Only insert the empty-paragraph marker between sections when we are not
-    // inside an open code fence. Inside a fence, the marker would be rendered as
-    // literal text rather than an HTML comment node, corrupting the output.
-    if (i < sections.length - 1 && !insideFence) {
-      processedSections.push("<!-- EMPTY_PARAGRAPH -->");
-    }
-  }
-
-  return processedSections.join("\n\n");
+  // Keep the existing paragraph spacing without interrupting Markdown
+  // containers by inserting a top-level marker in the middle of a list.
+  return preserveUserBlankLines(textWithMathExtracted, preserveUserLineBreaks ? Infinity : 1);
 }
 
 // Helper function to convert HTML to TipTap JSON
@@ -1148,27 +1087,16 @@ function convertNodeToTiptap(node: Node): any {
       for (const item of content) {
         if (!item) continue;
 
-        if (item.type === "bulletList" || item.type === "orderedList") {
-          // If we have accumulated paragraph content, wrap it in a paragraph first
+        if (
+          item.type === "bulletList" || item.type === "orderedList" ||
+          item.type === "paragraph" || item.type === "blockquote" ||
+          item.type === "codeBlock" || item.type === "table" ||
+          item.type === "horizontalRule" || item.type === "interactiveQuestion"
+        ) {
           if (currentParagraphContent.length > 0) {
-            listItemContent.push({
-              type: "paragraph",
-              content: currentParagraphContent,
-            });
+            listItemContent.push({ type: "paragraph", content: currentParagraphContent });
             currentParagraphContent = [];
           }
-          // Add the nested list
-          listItemContent.push(item);
-        } else if (item.type === "paragraph") {
-          // If we have accumulated paragraph content, wrap it first
-          if (currentParagraphContent.length > 0) {
-            listItemContent.push({
-              type: "paragraph",
-              content: currentParagraphContent,
-            });
-            currentParagraphContent = [];
-          }
-          // Add the paragraph
           listItemContent.push(item);
         } else if (item.type === "heading") {
           // Headers inside list items should be converted to bold text
@@ -1178,32 +1106,6 @@ function convertNodeToTiptap(node: Node): any {
               marks: [...(textItem.marks || []), { type: "bold" }],
             }));
             currentParagraphContent.push(...boldContent);
-          }
-        } else if (item.type === "blockquote") {
-          // Preserve blockquotes as block-level nodes inside list items.
-          // This is required so read-mode source quote detection can convert
-          // `> [text](embed:ref)` patterns to SourceQuote blocks even when
-          // they appear under bullet/numbered lists.
-          if (currentParagraphContent.length > 0) {
-            listItemContent.push({
-              type: "paragraph",
-              content: currentParagraphContent,
-            });
-            currentParagraphContent = [];
-          }
-          listItemContent.push(item);
-        } else if (
-          item.type === "codeBlock" ||
-          item.type === "table" ||
-          item.type === "horizontalRule"
-        ) {
-          // Other block-level elements should not be inside list items in TipTap
-          // Convert them to paragraph content or skip
-          if (item.content && Array.isArray(item.content)) {
-            currentParagraphContent.push(...item.content);
-          } else if (item.type === "horizontalRule") {
-            // Skip horizontal rules inside list items
-            continue;
           }
         } else {
           // Text nodes and inline elements
@@ -1219,14 +1121,11 @@ function convertNodeToTiptap(node: Node): any {
         });
       }
 
-      return {
-        type: "listItem",
-        // Empty list items should have an empty paragraph, not a paragraph with an empty text node
-        content:
-          listItemContent.length > 0
-            ? listItemContent
-            : [{ type: "paragraph", content: [] }],
-      };
+      // TipTap requires a paragraph before any other block in a list item.
+      if (listItemContent[0]?.type !== "paragraph") {
+        listItemContent.unshift({ type: "paragraph", content: [] });
+      }
+      return { type: "listItem", content: listItemContent };
 
     case "blockquote":
       return {

@@ -41,6 +41,19 @@ fn publish_landed_is_accepted_as_a_boolean_flag() {
     assert_eq!(code(valued), "invalid_publish_landed");
 }
 
+// contract-test: supporting surface=cli assertions=projects.local-agents.switch,projects.local-agents.personal-only
+#[test]
+fn agents_are_an_explicit_flag_for_personal_projects_only() {
+    assert!(preflight(&invocation(&[("enable-agents", json!(true))], &[])).is_none());
+    let valued = preflight(&invocation(&[("enable-agents", json!("yes"))], &[]));
+    assert_eq!(code(valued), "invalid_enable_agents");
+    let team = [("enable-agents", json!(true)), ("team", json!("acme"))];
+    assert_eq!(
+        code(preflight(&invocation(&team, &[]))),
+        "agents_personal_only"
+    );
+}
+
 #[test]
 fn task_cache_is_an_explicit_gap() {
     let result = preflight(&invocation(&[("task-cache", json!("/tmp/cache"))], &[]));

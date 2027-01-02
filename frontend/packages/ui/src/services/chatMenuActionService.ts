@@ -80,15 +80,16 @@ async function deleteChat(chat: Chat): Promise<ChatMenuActionResult> {
   // Mirrors Chat.svelte handleDeleteChat: optimistic local delete, then server.
   const descendants = await chatDB.getChatDescendantIds(chat.chat_id);
   const allIds = [chat.chat_id, ...descendants];
+  const { addPendingChatDeletion } = await import('./pendingChatDeletions');
+  // Noted first: a page that is closed before the request went out sends it next time.
+  for (const id of allIds) addPendingChatDeletion(id);
   for (const id of allIds) {
     await chatDB.deleteChat(id);
     chatSyncService.dispatchEvent(new CustomEvent('chatDeleted', { detail: { chat_id: id } }));
     try {
       await chatSyncService.sendDeleteChat(id);
     } catch (sendError) {
-      console.warn('[ChatMenuAction] Failed to send delete to server, queueing for reconnect:', id, sendError);
-      const { addPendingChatDeletion } = await import('./pendingChatDeletions');
-      addPendingChatDeletion(id);
+      console.warn('[ChatMenuAction] Failed to send delete to server, kept for reconnect:', id, sendError);
     }
   }
   notificationStore.success('Chat deleted');

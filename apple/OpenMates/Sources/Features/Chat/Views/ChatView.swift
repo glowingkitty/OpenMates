@@ -5448,7 +5448,7 @@ struct ChatView: View {
         let visible = ComposerPIIDecorations.visibleText(document: composerSession.controller.document)
         piiExcludedValues = piiExcludedValues.filter { visible.contains($0) }
         piiDetectionCoordinator.submit(text: visible, options: piiPrivacySettingsStore.detectionOptions(),
-            context: piiComposerContext, enabled: piiPrivacySettingsStore.settings.masterEnabled,
+            context: piiComposerContext, enabled: true,
             foreground: piiComposerForeground)
     }
     private func applyPIIPublication(_ publication: ComposerPIIDetectionPublication?) {

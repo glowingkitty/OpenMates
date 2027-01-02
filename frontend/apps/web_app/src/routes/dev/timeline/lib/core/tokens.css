@@ -1,0 +1,129 @@
+/*
+ * Timeline interface tokens. Values are the prototype's (docs/design-concepts/timeline-2026-12,
+ * `.dv`, `.dv.dark`, `.dv.eve` in source/src.html). Scoped to `.tl-root`, so the current app is
+ * untouched. Components use only these variables; no hex values in component styles.
+ */
+.tl-root {
+	--bg: #fbfbfd;
+	--card: #fff;
+	/* behind see-through pictures, light and dark alike: the fabric of a finished embroidery */
+	--ground: #f4f1ea;
+	--ink: #17191e;
+	--mut: #5a5f6a;
+	--line: #dfe3ec;
+	--btn: #e6ebfb;
+	--bi: #3753b4;
+	--ask: #fff0e3;
+	--askb: #f08a3c;
+	--askt: #8f3a05;
+	/* message bubbles of the opened chat (design version 13, additions 1.5 and 1.6) */
+	--me: #d9e2fc;
+	--src: #3450b8;
+	--bub-sh: 0 1px 0 #e3e6f0, 0 4px 18px rgba(38, 52, 110, 0.09);
+	--ok: #13734a;
+	--okb: #dcf2e6;
+	--sh: 0 12px 34px rgba(38, 52, 110, 0.17), 0 1px 3px rgba(38, 52, 110, 0.1);
+	--main-a: #4867cd;
+	--main-b: #6f95f5;
+	--dot: #4f73e0;
+	/* call bar and conversation (prototype .cb, .glow, .talk) */
+	--end: #d93d24;
+	--on-end: #fff;
+	--qm: #c84a12;
+	--on-qm: #fff;
+	--on-pic: #fff;
+	--veil: rgba(20, 26, 50, 0.35);
+	/* delete and other destructive words (prototype red text) */
+	--del: light-dark(#c2331d, #ff9a86);
+	--g-its-1: #c7a3ee;
+	--g-its-2: #80c8f5;
+	--g-its-3: #6f95f5;
+	--g-its-4: #ff8fa3;
+	--g-its-5: #ffcc73;
+	--g-mine-1: #8b7cf0;
+	--g-mine-2: #5a85eb;
+	--g-mine-3: #4867cd;
+	--g-calm: #8fa8ee;
+	--tl-font: var(--font-primary, 'Lexend Deca Variable', 'Lexend Deca', system-ui, sans-serif);
+	--tl-move: 0.55s;
+	color-scheme: light;
+	background: var(--bg);
+	color: var(--ink);
+	font: 400 16px/1.35 var(--tl-font);
+}
+.tl-root.dark {
+	--bg: #111318;
+	--card: #1f232c;
+	--ink: #f3f4f7;
+	--mut: #a9afbc;
+	--line: #2e3440;
+	--btn: #272f47;
+	--bi: #b1c3ff;
+	--ask: #39271b;
+	--askb: #e8813a;
+	--askt: #ffbd8d;
+	--me: #2b3a6b;
+	--src: var(--bi);
+	--bub-sh: none;
+	--ok: #7adba9;
+	--okb: #1b3a2c;
+	--sh: 0 12px 36px rgba(0, 0, 0, 0.5);
+	color-scheme: dark;
+}
+/* Evening look: dusk colours in light and dark mode (prototype `.dv.eve`); the shell owns the rest. */
+.tl-root.eve {
+	--bg: #1a2040;
+	--card: #2a3158;
+	--line: #3a4270;
+	--btn: #343d6b;
+}
+.tl-root *,
+.tl-root *::before,
+.tl-root *::after {
+	box-sizing: border-box;
+	min-width: 0;
+}
+/* The app styles every bare `button` (shadow, fixed height, margin, orange
+   hover). `html .tl-root button` outweighs that whatever the load order and
+   still loses to any component class, so components keep full control. */
+html .tl-root button {
+	font: inherit;
+	color: inherit;
+	background: none;
+	border: 0;
+	border-radius: 0;
+	padding: 0;
+	margin: 0;
+	height: auto;
+	min-width: 0;
+	filter: none;
+	justify-content: normal;
+	cursor: pointer;
+	text-align: left;
+}
+/* The app colours bare headings grey. Weight 0,0,2: above the app's tag rule,
+   below every component style, so a heading takes its container's colour
+   unless its component says otherwise. */
+html :where(.tl-root) :is(h1, h2, h3, h4) {
+	color: inherit;
+}
+html :where(.tl-root) button:hover,
+html :where(.tl-root) button:active {
+	background-color: transparent;
+	scale: none;
+	filter: none;
+}
+.tl-root button:focus-visible,
+.tl-root input:focus-visible,
+.tl-root textarea:focus-visible {
+	outline: 3px solid var(--main-a);
+	outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+	.tl-root *,
+	.tl-root *::before,
+	.tl-root *::after {
+		animation: none !important;
+		transition: none !important;
+	}
+}

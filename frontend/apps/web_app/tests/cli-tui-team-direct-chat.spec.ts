@@ -35,7 +35,7 @@ test('opens a CLI-created Team DM on web and reads a web-created Team DM in CLI 
 ) => {
 	test.setTimeout(300_000);
 	const scenarioTag = Array.from(randomBytes(12), byte => String.fromCharCode(97 + byte % 26)).join('');
-	test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted' ||
+	test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.OPENMATES_CI_ISOLATED !== '1' ||
 		process.env.CI_TEST_MODE !== 'e2e', 'Requires isolated GitHub product stack');
 	const accounts = [getTestAccount(1), getTestAccount(2), getTestAccount(3)];
 	test.skip(accounts.some(account => !account.email || !account.password) ||

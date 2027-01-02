@@ -26,6 +26,7 @@ import { SHARE_STATE_ASYNC_EXPORTS } from './shareStateOps';
 import { WORK_ASYNC_EXPORTS } from './workOps';
 import { MEMORY_ASYNC_EXPORTS } from './memoryOps';
 import { ORCHESTRATION_ASYNC_EXPORTS } from './orchestrationOps';
+import { ORCHESTRATOR_ROUTE_ASYNC_EXPORTS } from './orchestratorRouteOps';
 import type { UnitInstaller } from '../host/sharedWorkerProtocol';
 
 type Fn = (...args: unknown[]) => unknown;
@@ -51,6 +52,7 @@ const ASYNC_EXPORTS: Partial<Record<WebCryptoOp, string>> = {
   ...WORK_ASYNC_EXPORTS,
   ...MEMORY_ASYNC_EXPORTS,
   ...ORCHESTRATION_ASYNC_EXPORTS,
+  ...ORCHESTRATOR_ROUTE_ASYNC_EXPORTS,
 };
 
 const REQUIRED = [

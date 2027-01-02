@@ -20,6 +20,9 @@
  *   for a new worker in the background on every launch.
  * - Hashed files (`/_app/immutable/...`) never change, so a kept copy is used
  *   first; any version's copy is good. A file not kept yet is fetched and kept.
+ * - A new version keeps only its start files while it installs, so the install
+ *   is quick and the new version can take over at the next launch; a page whose
+ *   lazy file is gone from the server reloads into it (lib/appShellCache.ts).
  * - A new version installs in the background and waits; it takes over at the
  *   next launch or when the page asks for it at a safe moment (never in the
  *   middle of a session). The previous version's cache is kept, so a page of
@@ -55,7 +58,12 @@ sw.addEventListener('install', (event) => {
 			const start = await fetch(START_DOCUMENT, { cache: 'reload', credentials: 'same-origin' });
 			if (!start.ok) throw new Error(`start document answered ${start.status}`);
 			await cache.put(START_DOCUMENT, start.clone());
-			// The files the start document loads; lazy screens are kept on first use.
+			// Only the files the start document loads; lazy screens are kept on first use.
+			// The install must stay small and quick: it is what lets a new version take
+			// over. Keeping every file of the build (about 2,000) took minutes on a
+			// phone, so the update never finished, the older version kept serving pages
+			// whose lazy files the server no longer had, and the iPhone app stayed blank
+			// (owner, 22 Dec, builds 126 and 127).
 			await cache.addAll([...new Set(referencedFiles(await start.text()))]);
 		})()
 	);

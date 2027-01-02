@@ -70,6 +70,7 @@ const binding: SyncBinding = {
 	sync_deletion_plan: () => '[]',
 	sync_stale_draft_probe: () => JSON.stringify({ wire: [], probe: [] }),
 	sync_stale_draft_plan: () => '[]',
+	sync_message_deletion_plan: () => JSON.stringify({ remove: [], cursor: null, more: false }),
 	sync_message_preview: (input) => {
 		const request = JSON.parse(input);
 		const c = updateVectors.preview.find((v: { input: unknown }) => key(v.input) === key(request.content === null ? {} : request));

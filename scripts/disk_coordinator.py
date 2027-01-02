@@ -45,6 +45,7 @@ try:
         PROACTIVE_PRESSURE_INTERVAL,
         PROACTIVE_PERCENT,
         PROACTIVE_EMERGENCY_INTERVAL,
+        PROACTIVE_EMERGENCY_GROWTH,
         STATE_RESERVE_BYTES,
         STATE_RESERVE_NAME,
         PARKED_READY_REASON,
@@ -71,6 +72,7 @@ except ModuleNotFoundError:
         PROACTIVE_PRESSURE_INTERVAL,
         PROACTIVE_PERCENT,
         PROACTIVE_EMERGENCY_INTERVAL,
+        PROACTIVE_EMERGENCY_GROWTH,
         STATE_RESERVE_BYTES,
         STATE_RESERVE_NAME,
         PARKED_READY_REASON,
@@ -100,11 +102,27 @@ __all__ = [
 # Inactivity window applied to queued worktree expiry (24 hours, as documented
 # in CLAUDE.md and sessions.WORKTREE_INACTIVE_EXPIRY_HOURS).
 WORKTREE_EXPIRY_HOURS = 24
+PRESERVE_UNFINISHED_FLAG = Path.home() / ".local/state/openmates/expiry-preserve-unfinished"
 # Structured cleanup reports are parsed for counts only. The worktree reconcile
 # report lists every worktree and exceeded the earlier 2 MiB bound on a host
 # with ~80 worktrees, so every pass was recorded as an error.
 REPORT_LIMIT_BYTES = 32 * 1024 * 1024
 SERVICE_UNIT = "openmates-disk-coordinator.service"
+# Proactive (unrequested) cleanup runs in these Berlin hours; by day only below DAY_CLEANUP_FREE.
+# 23 Dec 16:30-16:50 UTC a daytime host cleanup (`git log -p --binary`, 2-3 GB) ran during an overload
+# because 31 GB free counted as "emergency" against the 45 GB cleanup target.
+MAINTENANCE_HOURS_BERLIN = range(0, 7)
+DAY_CLEANUP_FREE = budget.MIN_FREE + budget.CI_SOURCE_PEAK
+
+
+def maintenance_hours(now: float) -> bool:
+    """Whether `now` lies in the nightly maintenance window (Europe/Berlin)."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+
+    return datetime.fromtimestamp(now, ZoneInfo("Europe/Berlin")).hour in MAINTENANCE_HOURS_BERLIN
+
+
 FOREGROUND_ENV = "OPENMATES_DISK_COORDINATOR_FOREGROUND"
 LEADER_WAIT_LOG_SECONDS = 600
 
@@ -235,6 +253,11 @@ class Coordinator(CoordinatorState):
                 str(WORKTREE_EXPIRY_HOURS),
                 "--format",
                 "json",
+                # Owner hold (25 Dec 2026, "never delete unmerged work"): while this file
+                # exists, worktrees with unmerged or unsaved work stay in place and only
+                # those with nothing to lose are removed. Remove the file to return to
+                # archive-then-remove for inactive worktrees.
+                *(["--preserve-unfinished"] if PRESERVE_UNFINISHED_FLAG.exists() else []),
             ]
         )
         environment = {
@@ -395,15 +418,22 @@ class Coordinator(CoordinatorState):
             usage = self.usage(repository)
             percent = 100 * usage.used / usage.total if usage.total else 100
             emergency = usage.free < budget.CLEANUP_TARGET_FREE
-            interval = (PROACTIVE_EMERGENCY_INTERVAL if emergency
-                        else PROACTIVE_PRESSURE_INTERVAL if percent >= PROACTIVE_PERCENT
+            last_run, was_emergency, free_at_run = last.get(repository, (float("-inf"), False, None))
+            # The short emergency cadence only pays while the disk is still filling.
+            filling = free_at_run is None or usage.free <= free_at_run - PROACTIVE_EMERGENCY_GROWTH
+            interval = (PROACTIVE_EMERGENCY_INTERVAL if emergency and filling
+                        else PROACTIVE_PRESSURE_INTERVAL if emergency or percent >= PROACTIVE_PERCENT
                         else PROACTIVE_INTERVAL)
-            last_run, was_emergency = last.get(repository, (float("-inf"), False))
+            # Owner, 23 Dec: heavy cleanup runs at night. By day only a real shortage (below the
+            # floor plus one CI source) starts it; waiting disk requests still trigger it at once.
+            if not maintenance_hours(now) and usage.free >= DAY_CLEANUP_FREE:
+                last[repository] = (last_run, emergency, free_at_run)
+                continue
             if (emergency and not was_emergency) or now - last_run >= interval:
-                last_run = now
+                last_run, free_at_run = now, usage.free
                 # Reclaim host caches before the more expensive Git inventory.
                 jobs.extend((repository, kind) for kind in sorted(kinds, key=lambda kind: kind != "host"))
-            last[repository] = (last_run, emergency)
+            last[repository] = (last_run, emergency, free_at_run)
         return jobs
 
     def unsatisfied_waiters(self, repository):

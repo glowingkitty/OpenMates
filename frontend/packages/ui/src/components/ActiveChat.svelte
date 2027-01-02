@@ -198,7 +198,8 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
     import PushNotificationBanner from './PushNotificationBanner.svelte'; // Import push notification banner component
     import { shouldShowPushBanner } from '../stores/pushNotificationStore'; // Import push notification store for banner visibility
     import StartScreenChatCard, { type StartScreenCardGestures } from './welcome/StartScreenChatCard.svelte';
-    import StartScreenUpcomingEntry from './welcome/StartScreenUpcomingEntry.svelte';
+    import StartScreenUpcomingSlot from './welcome/StartScreenUpcomingSlot.svelte';
+    import type { StartSlotUpcoming } from '../utils/startScreenSlot';
     import StartScreenRowActions, { type StartScreenRowAction } from './welcome/StartScreenRowActions.svelte';
     import StartScreenChatSuggestions from './welcome/StartScreenChatSuggestions.svelte';
     import { interleaveStartRow, leadWithNewestStartChat, newestStartChatFirst, selectChatRowInspirations, type StartRowEntry } from '../utils/startScreenRow';
@@ -373,6 +374,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
     };
 
     type MessageInputFieldRef = {
+        insertUploadedFileReference: (file: UploadedFileSearchResult) => void;
         beginQueuedEdit: (message: ChatMessageModel) => Promise<void>;
         sendPublicQuestion: (question: string, article: WikipediaArticleIdentity, targetChatId: string | null) => Promise<boolean>;
         setDraftContent: (chatId: string | null, content: Content | null, version: number, isRemote: boolean) => void;
@@ -1695,7 +1697,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         const verb = action === 'stopped' ? 'Stopped' : 'Rejected';
         const messageText = `${verb} ${displayName} focus mode.`;
         
-        console.debug('[ActiveChat] Adding focus mode system message:', messageText);
+        console.debug('[ActiveChat] Adding focus mode system message, characters:', messageText.length);
         
         try {
             const { encryptWithChatKey } = await import('../services/cryptoService');
@@ -1818,7 +1820,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
             && !currentChat.is_shared_by_others ? currentChat.chat_id : null;
         wikiFullscreenHasChatContext = !!wikiOriginChatId;
         showWikiFullscreen = true;
-        console.debug('[ActiveChat] Opening Wikipedia fullscreen for:', detail.wikiTitle);
+        console.debug('[ActiveChat] Opening Wikipedia fullscreen');
     }
 
     async function sendWikiQuestion(question: string, article: WikipediaArticleIdentity): Promise<boolean> {
@@ -2619,7 +2621,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
     // Handler for suggestion click - copies suggestion to message input.
     // App skill routing is handled by preprocessing from natural-language text.
     function handleSuggestionClick(suggestion: string) {
-        console.debug('[ActiveChat] Suggestion clicked:', suggestion);
+        console.debug('[ActiveChat] Suggestion clicked, characters:', suggestion.length);
         if (messageInputFieldRef) {
             messageInputFieldRef.setSuggestionText(suggestion);
             messageInputFieldRef.focus();
@@ -2627,7 +2629,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
     }
 
     async function handleFollowUpSuggestionClick(suggestion: string, testMockMarker?: string) {
-        console.debug('[ActiveChat] Follow-up suggestion quick-send:', suggestion);
+        console.debug('[ActiveChat] Follow-up suggestion quick-send, characters:', suggestion.length);
         dismissedFollowUpSuggestionsKey = followUpSuggestionsKey;
 
         if (!$authStore.isAuthenticated && currentChat?.chat_id && isPublicChat(currentChat.chat_id)) {
@@ -2818,7 +2820,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
     function handleSetRetryMessage(event: Event) {
         const detail = (event as CustomEvent<{ text: string }>).detail;
         if (detail?.text && messageInputFieldRef) {
-            console.debug('[ActiveChat] Setting retry message from dislike button:', detail.text);
+            console.debug('[ActiveChat] Setting retry message from dislike button, characters:', detail.text?.length);
             messageInputFieldRef.setSuggestionText(detail.text);
             messageInputFieldRef.focus();
         }
@@ -3516,9 +3518,8 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
     );
 
     // One compact upcoming entry below the row: a saved event/appointment for signed-in users,
-    // the next OpenMates event for guests.
-    type StartUpcomingEntry = { title: string; timeLabel: string; appId: string; icon: string | null; category: string | null; onActivate: () => void };
-    let startUpcomingEntry = $derived.by((): StartUpcomingEntry | null => {
+    // the next OpenMates event for guests. It shares one slot with the app beta card.
+    let startUpcomingEntry = $derived.by((): StartSlotUpcoming | null => {
         if ($authStore.isAuthenticated) {
             const item = upcomingEmbedItem;
             if (!item) return null;
@@ -3528,6 +3529,8 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
                 appId: item.appId,
                 icon: item.icon,
                 category: item.category,
+                // An ongoing item is due now; its priority timestamp is its end.
+                startsAt: item.priority.reason === 'ongoing_saved_item' ? Date.now() : item.priority.timestamp,
                 onActivate: () => void handleOpenPriorityEmbed(item),
             };
         }
@@ -3540,6 +3543,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
             appId: 'events',
             icon: 'calendar',
             category: null,
+            startsAt: Number.isNaN(new Date(event.date_start).getTime()) ? null : new Date(event.date_start).getTime(),
             onActivate: () => openOpenMatesEventEmbed(event),
         };
     });
@@ -4190,7 +4194,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
             resumeChatImageBubbles = imageBubbles;
             resumeChatIsCreditsError = false;
             resumeChatUserMessagePreview = null;
-            console.info(`[ActiveChat] Resume chat loaded: "${displayTitle}" (${chat.chat_id}), category: ${displayCategory}, icon: ${displayIcon}`);
+            console.info(`[ActiveChat] Resume chat loaded: ${chat.chat_id}, category: ${displayCategory}, icon: ${displayIcon}`);
             return true;
         } catch (error) {
             console.warn('[ActiveChat] Error loading resume chat from IndexedDB:', error);
@@ -4319,7 +4323,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
             resumeChatImageBubbles = null;
             resumeChatIsCreditsError = false;
             resumeChatUserMessagePreview = null;
-            console.info(`[ActiveChat] Resume chat synced from phasedSyncState: "${syncState.resumeChatTitle}" (${syncState.resumeChatData.chat_id})`);
+            console.info(`[ActiveChat] Resume chat synced from phasedSyncState: ${syncState.resumeChatData.chat_id}`);
         }
     });
 
@@ -5551,7 +5555,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
 
      // Start-screen suggestions above the composer: only while the start row itself is shown
      // (not in the guest "all examples" view, nor while keyboard or call hide the welcome).
-     let startScreenSuggestionsVisible = $derived(
+     let startScreenSuggestionsVisible = $derived.by(() =>
         showWelcome && startRowEntries.length > 0 && !hideWelcomeContent &&
         !(guestAllExamplesVisible && !$authStore.isAuthenticated)
      );
@@ -5620,7 +5624,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
             console.error('[ActiveChat] Could not park dismissed unsent draft:', error);
         }
      }
-     let firstTurnSourceReason = $derived(classifyFirstTurnComposerContext({
+     let firstTurnSourceReason = $derived.by(() => classifyFirstTurnComposerContext({
          chat: currentChat,
          temporaryChatId,
          draftChatId: $draftEditorUIState.currentChatId,
@@ -5853,7 +5857,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
     );
     // While a call transcript fills the composer, it is the only visible content:
     // no New chat button beside it and no Cancel pill below it.
-    let callTranscriptComposerActive = $derived(
+    let callTranscriptComposerActive = $derived.by(() =>
         !!callState.liveTranscript &&
         (callState.status === 'live' || callState.status === 'connecting')
     );
@@ -6170,9 +6174,9 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
     );
     let ActiveGuestInputIcon = $derived.by(() => getLucideIcon(guestInputLinkIndex === 0 ? 'lock-keyhole' : 'blocks'));
     let activeGuestAllExamplesLinkKey = $derived(
-        activeGuestSurface === 'projects'
+        (activeGuestSurface as string) === 'projects'
             ? 'chat.welcome.show_all_projects'
-            : activeGuestSurface === 'workflows'
+            : (activeGuestSurface as string) === 'workflows'
                 ? 'chat.welcome.show_all_workflows'
                 : 'chat.welcome.show_all_chats'
     );
@@ -7447,7 +7451,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         }
 
         if (isNewChat && !isDraftForUnsentNewChat) {
-            console.debug("[ActiveChat] New chat created from draft, dispatching chatSelected:", chat);
+            console.debug("[ActiveChat] New chat created from draft, dispatching chatSelected:", chat?.chat_id);
             dispatch('chatSelected', { chat }); // Dispatch to parent (e.g. a component that embeds ActiveChat and Chats)
                                                 // This might need to be a window event if Chats.svelte is not a direct parent
                                                 // For now, let's assume a parent might handle this or we adjust Chats.svelte to listen to window.
@@ -7533,7 +7537,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         // Edit mode: truncate currentMessages to remove messages from the edit point
         if (isEditSend && editCreatedAt !== undefined && currentChat?.chat_id) {
             currentMessages = currentMessages.filter(
-                m => (m.original_message?.created_at ?? m.created_at ?? 0) < editCreatedAt
+                m => ((m as { original_message?: { created_at?: number } }).original_message?.created_at ?? m.created_at ?? 0) < editCreatedAt
             );
             console.debug('[ActiveChat] Edit mode: truncated messages before edit point, remaining:', currentMessages.length);
         }
@@ -7566,7 +7570,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         // This must also run when we're currently in welcome/new-chat state (currentChat is null),
         // even if sendHandlers didn't include `newChat` (e.g., when a draft chat shell existed in DB).
         if (newChat || !currentChat?.chat_id) {
-            console.info("[ActiveChat] handleSendMessage: New chat detected, setting currentChat and initializing messages.", newChat);
+            console.info("[ActiveChat] handleSendMessage: New chat detected, setting currentChat and initializing messages.", newChat?.chat_id);
             
             // CRITICAL: Close any open fullscreen views when creating a new chat
             // This ensures fullscreen views don't persist when a new chat is created
@@ -9091,7 +9095,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
                             || metadataTurnKey !== getChatMetadataTurnKey(incomingChatId)) return;
                         if (decryptedSummary) {
                             activeChatDecryptedSummary = decryptedSummary;
-                            console.debug('[ActiveChat] Chat header summary updated:', decryptedSummary.substring(0, 60) + '...');
+                            console.debug('[ActiveChat] Chat header summary updated, characters:', decryptedSummary.length);
                         }
                     }
                     // OPE-265: Decrypt updated title if post-processing detected conversation drift
@@ -9101,7 +9105,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
                             || metadataTurnKey !== getChatMetadataTurnKey(incomingChatId)) return;
                         if (decryptedTitle) {
                             activeChatDecryptedTitle = decryptedTitle;
-                            console.debug('[ActiveChat] Chat header title updated from post-processing:', decryptedTitle);
+                            console.debug('[ActiveChat] Chat header title updated from post-processing, characters:', decryptedTitle.length);
                         }
                     }
                 }
@@ -9357,7 +9361,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
             ? message.message_id
             : message?.user_message_id;
         if (
-            (status === 'failed' || status === 'cancelled' || status === 'waiting_for_user')
+            (status === 'failed' || (status as string) === 'cancelled' || status === 'waiting_for_user')
             && relatedUserMessageId === processingFeedbackTurn?.userMessageId
         ) {
             clearProcessingFeedback(chatId, relatedUserMessageId, true);
@@ -9854,7 +9858,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         const generation = ++loadChatGeneration;
         warmComposerChatId = chatId;
         // The previous chat's ownership result must not briefly enable B's editor.
-        chatOwnershipResolved = !!selected.chat.user_id && selected.chat.user_id === $userProfile.user_id;
+        chatOwnershipResolved = !!(selected.chat as Chat).user_id && (selected.chat as Chat).user_id === $userProfile.user_id;
         if (currentChat?.chat_id) clearProcessingFeedback(currentChat.chat_id);
         clearProcessingPhase();
         resetChatHeaderState();
@@ -13616,7 +13620,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
             if (currentChat?.chat_id !== readyChatId) return;
 
             // OPE-314: Re-decrypt pending messages
-            if (currentMessages.some((m: Record<string, unknown>) => m._decryptionPending)) {
+            if (currentMessages.some(m => (m as { _decryptionPending?: unknown })._decryptionPending)) {
                 console.info(`[ActiveChat] Key ready for chat ${readyChatId}, re-decrypting pending messages`);
                 try {
                     const messageWindow = await chatDB.getMessageWindowForChat(readyChatId, { direction: 'latest' });
@@ -14329,20 +14333,8 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
                                     <StartScreenRowActions testId="start-row-actions" actions={startRowActions} />
                                 </div>
                             {/if}
-                            {#if startUpcomingEntry}
-                                {@const upcoming = startUpcomingEntry}
-                                <div class="start-upcoming-row">
-                                    <StartScreenUpcomingEntry
-                                        title={upcoming.title}
-                                        timeLabel={upcoming.timeLabel}
-                                        appId={upcoming.appId}
-                                        icon={upcoming.icon}
-                                        category={upcoming.category}
-                                        variant="pill"
-                                        onActivate={upcoming.onActivate}
-                                    />
-                                </div>
-                            {/if}
+                            <!-- One slot: the Apple app beta card or the next event/appointment (TASK-8596). -->
+                            <StartScreenUpcomingSlot upcoming={startUpcomingEntry} />
                             {/if}
                         </div>
 
@@ -14937,12 +14929,12 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
                     onTranscriptChange={handleRecordingTranscriptChange}
                     onAttrsChange={(embedId, changedAttrs) => {
                         handleRecordingAttrsChange(embedId, changedAttrs);
-                        if (changedAttrs.transcript !== undefined) recordingFullscreenData.transcript = changedAttrs.transcript;
-                        if (changedAttrs.title !== undefined) recordingFullscreenData.title = changedAttrs.title;
-                        if (changedAttrs.transcriptOriginal !== undefined) recordingFullscreenData.transcriptOriginal = changedAttrs.transcriptOriginal;
-                        if (changedAttrs.transcriptCorrected !== undefined) recordingFullscreenData.transcriptCorrected = changedAttrs.transcriptCorrected;
-                        if (changedAttrs.useCorrected !== undefined) recordingFullscreenData.useCorrected = changedAttrs.useCorrected;
-                        if (changedAttrs.correctionModel !== undefined) recordingFullscreenData.correctionModel = changedAttrs.correctionModel;
+                        if (changedAttrs.transcript !== undefined) recordingFullscreenData.transcript = changedAttrs.transcript as string;
+                        if (changedAttrs.title !== undefined) recordingFullscreenData.title = changedAttrs.title as string;
+                        if (changedAttrs.transcriptOriginal !== undefined) recordingFullscreenData.transcriptOriginal = changedAttrs.transcriptOriginal as string;
+                        if (changedAttrs.transcriptCorrected !== undefined) recordingFullscreenData.transcriptCorrected = changedAttrs.transcriptCorrected as string;
+                        if (changedAttrs.useCorrected !== undefined) recordingFullscreenData.useCorrected = changedAttrs.useCorrected as boolean;
+                        if (changedAttrs.correctionModel !== undefined) recordingFullscreenData.correctionModel = changedAttrs.correctionModel as string;
                     }}
                     onClose={handleCloseRecordingFullscreen}
                 />
@@ -15009,7 +15001,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
                         data={{
                             decodedContent: registryContent,
                             attrs: fullscreenData.attrs,
-                            embedData: fullscreenData.embedData,
+                            embedData: fullscreenData.embedData as unknown as Record<string, unknown>,
                             focusChildEmbedId: fullscreenData.focusChildEmbedId,
                             restoreFromPip: fullscreenData.restoreFromPip,
                             highlightQuoteText: fullscreenData.highlightQuoteText,
@@ -15841,14 +15833,6 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         flex-shrink: 0;
     }
 
-    .start-upcoming-row {
-        display: flex;
-        justify-content: center;
-        width: 100%;
-        padding: 0 var(--spacing-8);
-        box-sizing: border-box;
-        pointer-events: auto;
-    }
 
     /* Read-only indicator for shared chats */
     .read-only-indicator {

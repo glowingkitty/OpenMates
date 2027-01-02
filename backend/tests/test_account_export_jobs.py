@@ -10,9 +10,12 @@ Run: python3 -m pytest backend/tests/test_account_export_jobs.py
 from __future__ import annotations
 
 import hashlib
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
 import pytest
 
+from backend.core.api.app.services import sub_chat_orchestration_service
 from backend.core.api.app.services.account_export_service import (
     AccountExportFilterError,
     AccountExportService,
@@ -321,3 +324,24 @@ async def test_download_chunks_never_emit_forbidden_secret_fields() -> None:
         "usage-ciphertext",
     ):
         assert forbidden not in serialized
+
+
+# contract-test: direct surface=rest_api assertions=chat-awareness.consent.no-implicit-discovery,storage.export.persisted-bounded-complete
+@pytest.mark.asyncio
+async def test_profile_export_carries_the_stored_consent_and_fails_when_it_cannot_be_read(monkeypatch) -> None:
+    service = AccountExportService(directus_service=SimpleNamespace(
+        get_user=AsyncMock(return_value={"id": "user-1", "username": "alice"})))
+    consent = {"state": "declined", "orchestrator_chat_id": "44444444-4444-4444-8444-444444444444", "decided_at": 1}
+    post = AsyncMock(return_value=SimpleNamespace(status_code=200, json=lambda: consent))
+    monkeypatch.setattr(sub_chat_orchestration_service, "_orchestration_backend", lambda: SimpleNamespace(post=post))
+    assert (await service._safe_profile_payload(user_id="user-1"))["orchestrator_consent"] == consent
+    # Asked with the part switched off: a stored decision is still the person's own data.
+    assert post.await_args.kwargs["json"] == {
+        "enabled": False, "user_id": "user-1", "operation": {"name": "export_consent"}}
+
+    post.return_value = SimpleNamespace(status_code=200, json=lambda: None)
+    assert "orchestrator_consent" not in await service._safe_profile_payload(user_id="user-1")
+
+    post.return_value = SimpleNamespace(status_code=503)
+    with pytest.raises(RuntimeError):
+        await service._safe_profile_payload(user_id="user-1")

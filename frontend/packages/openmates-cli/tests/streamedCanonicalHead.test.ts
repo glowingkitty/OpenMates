@@ -1,4 +1,4 @@
-import { after, describe, it } from "node:test";
+import { after, describe, it, mock } from "node:test";
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -354,6 +354,29 @@ describe("CLI streamed canonical heads", () => {
     await assert.rejects(state.run({ message_id: undefined }), /no matching canonical head/);
     assert.deepEqual(state.frames.map(frame => frame.type), ["store_embed", "store_embed"]);
   });
+
+  for (const arrives of [true, false]) {
+    // contract-test: direct surface=cli assertions=chats.completion.recovery-takeover,chats.persistence.client-encrypted
+    it(arrives ? "waits for the key wrappers another client is still storing" : "stays denied when the other client never stores its key wrappers", async () => {
+      const state = await fixture();
+      const http = state.client.http as { get: (path: string) => Promise<unknown> };
+      const stored = http.get;
+      let attempts = 0;
+      http.get = async (path) => {
+        attempts += 1;
+        return arrives && attempts === 3 ? stored(path) : { ok: false, status: 404 };
+      };
+      const clock = mock.method(globalThis, "setTimeout", ((done: () => void) => setImmediate(done)) as never);
+      try {
+        if (arrives) await state.run();
+        else await assert.rejects(state.run(), /no matching canonical head\. Canonical read HTTP 404/);
+      } finally {
+        clock.mock.restore();
+      }
+      assert.equal(attempts, arrives ? 3 : 20);
+      assert.deepEqual(state.frames.map(frame => frame.type), ["store_embed"]);
+    });
+  }
 
   for (const mismatch of ["owner", "chat", "team", "parent", "version", "message", "task", "children", "app", "skill", "type", "content", "wrapper"] as const) {
     for (const code of ["embed_write_denied", "embed_revision_conflict"]) {

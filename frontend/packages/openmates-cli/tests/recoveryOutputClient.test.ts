@@ -390,6 +390,9 @@ describe("CLI typed recovery replay", () => {
     try {
       const client = Object.create(OpenMatesClient.prototype) as Record<string, unknown>;
       client.resolveTeamContext = () => null;
+      // Object.create skips the constructor, so its per-connection fields are made here.
+      client.metadataRecoveryCaches = new WeakMap();
+      client.metadataRecoveryBySocket = new WeakMap();
       client.session = { sessionId: "fixture", hashedEmail: "fixture", activeTeamId: null, apiUrl: "http://fixture.invalid", createdAt: 1, masterKeyExportedB64: "fixture" };
     client.getMasterKeyBytes = () => new Uint8Array(32);
       client.getChatWrappingKey = async () => new Uint8Array(32);

@@ -959,9 +959,10 @@ phase_3:
       operational health, onboarding feedback and anonymous analytics through
       their switched Python adapters. Retain the terminal recording.
   opt_in_compose:
-    source: backend/core/docker-compose.data-layer.yml
+    source: backend/core/docker-compose.selfhost.yml
     procedure: >-
-      Extend the existing core or self-host Compose file with the Rust profile.
+      The self-host Compose file defines the data-layer service under the
+      rust-data-layer profile (the earlier separate overlay was retired).
       Keep its endpoint on the core network and attach the matching credential
       file for enabled workloads. The consumer switches resolve the service at
       http://data-layer:8073. Existing installs continue using their current

@@ -14,7 +14,7 @@ const live = require('./live-collab');
 const BASE_URL = process.env.PLAYWRIGHT_TEST_BASE_URL || 'http://localhost:5173';
 const { realInferenceModel } = require('./real-inference-model');
 
-const MODEL = realInferenceModel();
+const MODEL = realInferenceModel('simple');
 const MODEL_NAME = MODEL.generatedBy;
 export const TURN_TIMEOUT = 240_000;
 

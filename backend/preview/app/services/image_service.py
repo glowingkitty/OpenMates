@@ -32,6 +32,14 @@ class ImageDimensions:
     max_height: Optional[int] = None
 
 
+# Sent with every image. SVG passes through unprocessed, so a directly opened one
+# must not run scripts or load anything.
+IMAGE_SECURITY_HEADERS = {
+    "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+    "X-Content-Type-Options": "nosniff",
+}
+
+
 class ImageService:
     """
     Service for processing and optimizing images.

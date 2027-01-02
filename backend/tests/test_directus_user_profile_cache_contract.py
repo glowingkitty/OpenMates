@@ -102,6 +102,26 @@ async def test_missing_raw_column_is_not_synthesized_as_known_null():
     assert service._make_api_request.await_count == 2
 
 
+_QUIET = {"newMessages": True, "quietHours": {
+    "on": True, "from": "22:30", "until": "07:30", "days": [0, 1, 2, 3, 4, 5, 6], "allow": ["reminders"],
+}}
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("stored, expected", [
+    (_QUIET, _QUIET), (json.dumps(_QUIET), _QUIET), ({"newMessages": True}, None), (None, None),
+])
+# contract-test: supporting surface=rest_api assertions=notifications.quiet-hours.push-held
+async def test_profile_carries_push_preferences_only_with_saved_quiet_hours(stored, expected):
+    service = _service(_Cache(), {"push_notification_preferences": stored})
+
+    success, profile, _ = await get_user_profile(service, "user-1")
+
+    assert success is True
+    assert profile.get("push_notification_preferences") == expected
+    assert ("push_notification_preferences" in profile) is (expected is not None)
+
+
 @pytest.mark.asyncio
 @pytest.mark.parametrize("envelope, expected_success", [(None, False), ("email-ciphertext", True)])
 # contract-test: direct surface=rest_api assertions=auth.passkey.origin-prf-bound

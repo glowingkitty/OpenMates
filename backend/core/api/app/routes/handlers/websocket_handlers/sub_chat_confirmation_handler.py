@@ -19,6 +19,8 @@ from backend.apps.ai.sub_chat_orchestration import (
     create_and_dispatch_sub_chats,
     create_sub_chat_records,
     dispatch_sub_chat_task,
+    store_sub_chat_wait,
+    sub_chat_pending_key,
     validate_sub_chat_capacity,
 )
 from backend.core.api.app.routes.connection_manager import ConnectionManager
@@ -227,8 +229,8 @@ async def handle_sub_chat_confirmation(
 
         if any(sc.get("wait_for_completion", True) for sc in approved_sub_chats):
             if execution_mode == "sequential":
-                await cache_service.set(
-                    f"sub_chat_pending:{chat_id}",
+                await store_sub_chat_wait(
+                    cache_service, sub_chat_pending_key(chat_id),
                     {
                         "parent_task_id": task_id,
                         "parent_request_data": request_data.model_dump(mode="json"),
@@ -245,7 +247,6 @@ async def handle_sub_chat_confirmation(
                         "dispatch_tokens": dispatch_tokens,
                         "created_at": pending_context.get("created_at"),
                     },
-                    ttl=60 * 60 * 24,
                 )
                 await _publish_to_parent_stream(cache_service, chat_id, {
                     "type": "sub_chat_progress",

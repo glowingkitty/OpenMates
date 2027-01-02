@@ -6,6 +6,7 @@
   that colorful container is reserved for new content after product discussion.
 -->
 <script lang="ts">
+  import { htmlToPlainText } from '../utils/htmlToPlainText';
   import { fade } from 'svelte/transition';
 
   const VISIBLE_SUGGESTION_COUNT = 4;
@@ -42,24 +43,6 @@
     body: string;
   }
 
-  /**
-   * Strip HTML tags from text to display as plain text.
-   * Converts HTML like "<strong><mark>Open</mark>Mates</strong>" to "OpenMates".
-   * Uses DOM in the browser; falls back to a simple regex during SSR prerender
-   * where `document` is not available.
-   */
-  function stripHtmlTags(html: string): string {
-    if (!html) return '';
-    if (typeof document !== 'undefined') {
-      // Browser: use DOM for accurate HTML parsing
-      const tmp = document.createElement('div');
-      tmp.innerHTML = html;
-      return tmp.textContent || tmp.innerText || '';
-    }
-    // SSR fallback: strip tags with a simple regex
-    return html.replace(/<[^>]+>/g, '');
-  }
-
   function stripLegacySuggestionPrefix(text: string): string {
     return text.replace(/^\s*\[[^\]]+\]\s*/, '').trim();
   }
@@ -69,7 +52,7 @@
   let fullSuggestions = $derived(
     Array.from(new Set(suggestions))
       .map(s => {
-        const body = plainText ? s : stripLegacySuggestionPrefix(stripHtmlTags(s));
+        const body = plainText ? s : stripLegacySuggestionPrefix(htmlToPlainText(s));
         return { raw: body, body };
       })
       .filter(s => s.body.length > 0)

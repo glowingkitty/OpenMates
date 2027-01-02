@@ -498,7 +498,7 @@ class ProjectMethods:
         team_id: str | None = None,
     ) -> Optional[Dict[str, Any]]:
         """Refresh only trusted source capabilities without replacing ciphertext or identity."""
-        allowed = {"read", "search", "import", "write_request", "run_command", "create_source"}
+        allowed = {"read", "search", "import", "write_request", "run_command", "create_source", "agent"}
         normalized = list(dict.fromkeys(capabilities))
         if not normalized or len(normalized) != len(capabilities) or not set(normalized).issubset(allowed):
             return None

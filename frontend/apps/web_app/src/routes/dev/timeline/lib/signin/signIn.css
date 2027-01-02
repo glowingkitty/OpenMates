@@ -1,0 +1,275 @@
+/*
+ * Sign-up and login in the new look (values: owner, 26 Dec). Everything here is scoped to the frame
+ * (`.tl-login`), so the same components look as before everywhere else. The app's colour variables get
+ * the frame's values once, at the top; below only what a variable cannot reach is dressed.
+ */
+.tl-login {
+	--card: #fff;
+	--ink: #17191e;
+	--mut: #5a5f6a;
+	--soft: #e6ebfb;
+	--soft-ink: #3450b8;
+	--line: #d6dbe8;
+	--field: #f3f5fb;
+	--main: #d2490c;
+	--ok: #1d8a52;
+	--bad-line: #c8371d;
+	--bad: #fdeeea;
+	--bad-ink: #b32c13;
+	--off: #b9bfcd;
+	--mark: #3f63cf;
+	--title: #1d2145;
+	position: fixed;
+	inset: 0;
+	overflow: hidden;
+	color: var(--ink);
+	font: 400 16px/1.4 var(--font-primary, 'Lexend Deca Variable', 'Lexend Deca', system-ui, sans-serif);
+	background: #b9d3f7;
+	color-scheme: light;
+}
+.tl-login.dark {
+	--card: #1d2029;
+	--ink: #eef0f6;
+	--mut: #a3a9b8;
+	--soft: #262d47;
+	--soft-ink: #b9c8ff;
+	--line: #3a4052;
+	--field: #272b37;
+	--bad: #3a211d;
+	--bad-ink: #ff9f8a;
+	--off: #4a5064;
+	--ok: #4cc38a;
+	--title: #fff;
+	background: #0f1638;
+	color-scheme: dark;
+}
+.tl-login .si-town { position: absolute; inset: 0; overflow: hidden; }
+.tl-login .world { position: absolute; left: 0; top: 0; width: 406px; height: 876px; transform-origin: 0 0; will-change: transform; }
+.tl-login .si-name { position: absolute; left: 20px; top: max(16px, env(safe-area-inset-top)); height: 44px; display: flex; align-items: center; gap: 9px; color: var(--title); font-size: 22px; font-weight: 700; letter-spacing: -0.2px; }
+.tl-login.away .si-name { left: 76px; }
+.tl-login .si-name img { border-radius: 9px; }
+.tl-login .si-name b { font-weight: inherit; color: #4867cd; }
+.tl-login.dark .si-name b { color: #9db4ff; }
+
+.tl-login .si-sheet {
+	--color-grey-0: var(--field);
+	--color-grey-10: var(--field);
+	--color-grey-20: var(--field);
+	--color-grey-25: var(--line);
+	--color-grey-30: var(--line);
+	--color-grey-40: var(--line);
+	--color-grey-50: var(--mut);
+	--color-grey-60: var(--mut);
+	--color-grey-70: var(--mut);
+	--color-grey-80: var(--ink);
+	--color-grey-90: var(--ink);
+	--color-grey-100: var(--ink);
+	--color-text: var(--ink);
+	--color-font-primary: var(--ink);
+	--color-font-secondary: var(--mut);
+	--color-font-tertiary: var(--mut);
+	--color-font-button: #fff;
+	--color-primary: linear-gradient(var(--soft-ink), var(--soft-ink));
+	--color-primary-start: var(--soft-ink);
+	--color-primary-end: var(--soft-ink);
+	--color-button-primary: var(--main);
+	--color-button-primary-hover: #be410a;
+	--color-button-primary-pressed: #a93908;
+	--color-button-secondary: var(--soft);
+	--color-button-secondary-hover: var(--soft);
+	--color-button-secondary-pressed: var(--soft);
+	--color-error: var(--bad-ink);
+	--color-error-light: var(--bad);
+	--color-warning: var(--bad-ink);
+	--color-warning-bg: var(--bad);
+	position: absolute;
+	left: 10px;
+	right: 10px;
+	bottom: calc(max(10px, env(safe-area-inset-bottom)) + var(--covered, 0px));
+	max-height: calc(100dvh - 84px - env(safe-area-inset-top) - env(safe-area-inset-bottom) - var(--covered, 0px));
+	box-sizing: border-box;
+	overflow: hidden auto;
+	overscroll-behavior: contain;
+	scrollbar-width: thin;
+	padding: 24px 20px 20px;
+	border-radius: 34px;
+	background: var(--card);
+	box-shadow: 0 14px 44px rgba(14, 24, 64, 0.28);
+	user-select: text;
+}
+@media (min-width: 700px) {
+	.tl-login .si-name { left: 26px; top: 18px; }
+	.tl-login.away .si-name { left: 84px; }
+	.tl-login .si-sheet { left: 50%; right: auto; width: 460px; margin-left: -230px; bottom: calc(5vh + var(--covered, 0px)); padding: 28px 26px 24px; }
+}
+@media (min-width: 1000px) {
+	/* Centred by its margins: a transform would catch the fixed back and report buttons. */
+	.tl-login .si-sheet { left: auto; right: 7vw; width: 430px; margin: 0; margin-block: auto; top: 24px; bottom: 24px; height: fit-content; max-height: calc(100dvh - 48px); }
+}
+
+/* The first card, and the shape every button of the frame has. */
+.tl-login .hello { display: flex; flex-direction: column; gap: 11px; }
+.tl-login .si-sheet h1, .tl-login .si-sheet .signup-menu-title, .tl-login .si-sheet .tfa-setup-header h3 { margin: 0 0 11px; font-size: 25px; line-height: 1.2; font-weight: 700; letter-spacing: -0.3px; text-align: left; color: var(--ink); }
+.tl-login .si-sheet mark { background: none; color: inherit; -webkit-text-fill-color: currentcolor; }
+.tl-login .si-sheet a { color: var(--soft-ink); text-decoration: none; }
+.tl-login .si-sheet a mark { color: var(--soft-ink); }
+.tl-login .si-sheet button { filter: none; scale: none; box-shadow: none; font-family: inherit; }
+.tl-login .si-sheet :is(button, a, input, [tabindex]):focus-visible { outline: 3px solid var(--mark); outline-offset: 2px; }
+.tl-login .si-sheet :is(.main, .second, .login-button, .signup-button, .action-button, .passkey-button, .passkey-alternative-button, .retry-button, .secondary-button, .primary-button, .reset-button, .buy-button, .complete-button) {
+	box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 10px;
+	width: 100%; max-width: none; min-width: 0; min-height: 54px; height: auto; margin: 0; padding: 12px 20px;
+	border: 0; border-radius: 27px; font-size: 17px; line-height: 1.25; font-weight: 600; text-align: center; white-space: normal; cursor: pointer; opacity: 1;
+}
+.tl-login .si-sheet :is(.main, .login-button, .signup-button, .action-button, .retry-button, .primary-button, .reset-button, .buy-button, .complete-button) { background: var(--main); color: #fff; -webkit-text-fill-color: #fff; }
+.tl-login .si-sheet :is(.second, .passkey-button, .passkey-alternative-button, .secondary-button) { background: var(--soft); -webkit-background-clip: border-box; background-clip: border-box; color: var(--soft-ink); -webkit-text-fill-color: var(--soft-ink); }
+.tl-login .si-sheet :is(.main, .login-button, .signup-button, .action-button, .primary-button, .reset-button, .buy-button, .complete-button):disabled { opacity: 0.42; cursor: default; }
+.tl-login .si-sheet :is(.main, .second, .login-button, .signup-button)::before { content: ''; flex: none; width: 22px; height: 22px; background: currentcolor; -webkit-mask: var(--sign) center / contain no-repeat; mask: var(--sign) center / contain no-repeat; }
+.tl-login .si-sheet :is(.main, .login-button, .signup-button) { --sign: url('@openmates/ui/static/icons/user.svg'); }
+.tl-login .si-sheet .second.key { --sign: url('@openmates/ui/static/icons/passkey.svg'); }
+.tl-login .si-sheet .second.look { --sign: url('@openmates/ui/static/icons/search.svg'); }
+.tl-login .si-sheet .login-button:has(.loading-spinner)::before { display: none; }
+
+/* The app's login box lies flat in the card. */
+.tl-login .si-sheet .login-container, .tl-login .si-sheet .login-content, .tl-login .si-sheet .login-box, .tl-login .si-sheet .login-box.payment-step { display: block; width: 100% !important; min-width: 0; max-width: none; height: auto; min-height: 0; margin: 0 !important; padding: 0; overflow: visible; background: none; text-align: left; }
+.tl-login .si-sheet :is(.icon-grid, .mobile-grid-fixed, .help-wrapper) { display: none !important; }
+.tl-login .si-sheet .content-area > h2 { display: none; }
+.tl-login .si-sheet .content-area { display: block; }
+.tl-login .si-sheet .form-container { margin: 0; }
+.tl-login .si-sheet .signup-content { min-height: 0; }
+.tl-login .si-sheet .login-tabs { gap: 4px; margin: 0 0 18px; padding: 4px; border-radius: 26px; background: var(--field); }
+.tl-login .si-sheet .tab-button { min-height: 44px; padding: 0 12px; box-sizing: border-box; display: flex; align-items: center; justify-content: center; border-radius: 22px; font-size: 16px; font-weight: 600; color: var(--mut); }
+.tl-login .si-sheet .tab-button.active { background: var(--card); color: var(--soft-ink); box-shadow: 0 2px 8px rgba(14, 24, 64, 0.14); }
+
+/* Back, skip and the report button stand on the picture, not in the card. */
+.tl-login .si-sheet .nav-area { position: static; height: 0; margin: 0; padding: 0; }
+.tl-login .si-sheet .nav-area .nav-button { position: fixed; z-index: 3; top: max(16px, env(safe-area-inset-top)); box-sizing: border-box; height: 44px; border-radius: 22px; background: var(--card); color: var(--ink); box-shadow: 0 4px 14px rgba(14, 24, 64, 0.2); animation: tl-sign-in-soon 0.2s 0.5s both; justify-content: center; }
+.tl-login .si-sheet .nav-area .nav-button:first-child { left: 20px; width: 44px; font-size: 0; gap: 0; }
+.tl-login .si-sheet .nav-area .nav-button:not(:first-child) { right: 74px; padding: 0 16px; font-size: 15px; font-weight: 600; }
+.tl-login .si-sheet .nav-area .nav-button .clickable-icon { width: 20px; height: 20px; margin: 0; background: var(--ink); }
+.tl-login .si-sheet .nav-area .admin-button { position: static; transform: none; height: 40px; margin: 0 auto 14px; box-shadow: none; border-radius: 20px; background: var(--soft); color: var(--soft-ink); }
+.tl-login .si-sheet .nav-area:has(.admin-button) { height: auto; }
+.tl-login .si-sheet .admin-button .admin-text { color: inherit; }
+.tl-login .si-sheet .admin-button .clickable-icon { background: currentcolor; }
+.tl-login .si-sheet .report-issue-button-wrapper { position: fixed; z-index: 3; left: auto; right: 20px; top: max(16px, env(safe-area-inset-top)); animation: tl-sign-in-soon 0.2s 0.5s both; }
+.tl-login .si-sheet .report-issue-button-wrapper button { box-sizing: border-box; width: 44px; height: 44px; min-width: 0; padding: 0; margin: 0; border: 0; border-radius: 22px; background: var(--card); color: var(--ink); box-shadow: 0 4px 14px rgba(14, 24, 64, 0.2); justify-content: center; }
+.tl-login .si-sheet .report-issue-button-wrapper button > :not(:first-child) { display: none; }
+.tl-login .si-sheet .report-issue-button-wrapper button .clickable-icon { margin: 0; background: var(--ink); }
+@keyframes tl-sign-in-soon { from { opacity: 0; } }
+@media (min-width: 700px) {
+	.tl-login .si-sheet .nav-area .nav-button, .tl-login .si-sheet .report-issue-button-wrapper { top: 18px; }
+	.tl-login .si-sheet .nav-area .nav-button:first-child { left: 26px; }
+	.tl-login .si-sheet .report-issue-button-wrapper { right: 26px; }
+	.tl-login .si-sheet .nav-area .nav-button:not(:first-child) { right: 82px; }
+}
+
+/* Fields: the words of the empty field stay above the value (fields.ts writes them). */
+.tl-login .si-sheet .input-group { margin: 0 0 11px; max-width: none; width: 100%; }
+.tl-login .si-sheet .input-wrapper { max-width: none; margin: 0; flex-wrap: wrap; }
+.tl-login .si-sheet .input-wrapper input:not([type='checkbox']) { box-sizing: border-box; width: 100%; max-width: none; height: 58px; margin: 0; padding: 22px 46px 6px 50px; border: 1.5px solid var(--line); border-radius: 18px; background: var(--field); color: var(--ink); font-size: 16.5px; line-height: 1.3; box-shadow: none; text-align: left; }
+.tl-login .si-sheet .input-wrapper input[inputmode='numeric']::placeholder, .tl-login .si-sheet .input-wrapper[data-label] input:not([type='checkbox'])::placeholder { color: transparent; }
+.tl-login .si-sheet .input-wrapper[data-label]::before { content: attr(data-label); position: absolute; z-index: 1; left: 51.5px; right: 46px; top: 9px; font-size: 12.5px; line-height: 16px; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+.tl-login .si-sheet .input-wrapper input:not([type='checkbox']):focus { border-color: var(--mark); box-shadow: 0 0 0 1px var(--mark); outline: none; }
+.tl-login .si-sheet .input-wrapper input.error:not([type='checkbox']) { border-color: var(--bad-line); }
+.tl-login .si-sheet .input-wrapper > .clickable-icon { top: 18px; left: 16px; width: 22px; height: 22px; margin: 0; background: var(--mut); }
+.tl-login .si-sheet .input-wrapper:has(> input[type='email']:required:valid:not(:placeholder-shown, .error))::after,
+.tl-login .si-sheet .input-wrapper:has(> input[type='text']:required:valid:not(:placeholder-shown, .error))::after { content: ''; position: absolute; right: 16px; top: 18px; width: 22px; height: 22px; background: var(--ok); -webkit-mask: url('@openmates/ui/static/icons/check.svg') center / contain no-repeat; mask: url('@openmates/ui/static/icons/check.svg') center / contain no-repeat; }
+.tl-login .si-sheet .input-wrapper .warning { position: static; order: 9; transform: none; max-width: none; text-align: left; white-space: normal; z-index: auto; box-shadow: none; }
+.tl-login .si-sheet .warning .arrow { display: none; }
+.tl-login .si-sheet :is(.warning, .error-message, .field-error, .error-text, .rate-limit-message, .violation-message, .error) :is(a, mark) { color: inherit; }
+.tl-login .si-sheet :is(.input-wrapper .warning, .error-message, .field-error, .error-text, .rate-limit-message, .violation-message), .tl-login .si-sheet > .error { display: block; box-sizing: border-box; width: 100%; margin: 8px 0 11px; padding: 11px 14px; border: 1.5px solid var(--bad-line); border-radius: 16px; background: var(--bad); color: var(--bad-ink); font-size: 15px; line-height: 1.4; font-weight: 500; text-align: left; }
+
+/* A six-digit code: one field, drawn as six boxes. The digits stand one box apart. */
+.tl-login .si-sheet .input-wrapper:has(input[inputmode='numeric']) { display: block; padding-top: 24px; --box: 46px; --step: 53px; }
+.tl-login .si-sheet .input-wrapper:has(input[inputmode='numeric'])::before { left: 0; right: 0; top: 0; font-size: 14px; }
+.tl-login .si-sheet .input-wrapper:has(input[inputmode='numeric']) > .clickable-icon { display: none; }
+.tl-login .si-sheet .overlay-container { width: 100%; }
+.tl-login .si-sheet .input-wrapper input[inputmode='numeric']:not([type='checkbox']) {
+	--now: calc(var(--typed, 0) * var(--step));
+	width: calc(var(--step) * 6 + 30px); max-width: none; margin-right: -60px; height: 56px; border: 0; border-radius: 0; padding: 0 0 0 calc((var(--box) - 1ch) / 2);
+	font: 600 25px/56px ui-monospace, 'SF Mono', Menlo, 'DejaVu Sans Mono', monospace; letter-spacing: calc(var(--step) - 1ch); box-shadow: none; text-overflow: clip;
+	background: var(--now-box) var(--now) 0 / var(--box) 56px no-repeat, var(--boxes) 0 0 / calc(var(--step) * 6) 56px no-repeat;
+}
+@media (max-width: 370px) { .tl-login .si-sheet .input-wrapper:has(input[inputmode='numeric']) { --box: 38px; --step: 43px; } }
+@media (min-width: 700px) { .tl-login .si-sheet .input-wrapper:has(input[inputmode='numeric']) { --box: 54px; --step: 62px; } }
+.tl-login { --boxes: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 372 56' preserveAspectRatio='none'%3E%3Crect x='0.75' y='.75' width='52.5' height='54.5' rx='15' fill='%23f3f5fb' stroke='%23d6dbe8' stroke-width='1.5'/%3E%3Crect x='62.75' y='.75' width='52.5' height='54.5' rx='15' fill='%23f3f5fb' stroke='%23d6dbe8' stroke-width='1.5'/%3E%3Crect x='124.75' y='.75' width='52.5' height='54.5' rx='15' fill='%23f3f5fb' stroke='%23d6dbe8' stroke-width='1.5'/%3E%3Crect x='186.75' y='.75' width='52.5' height='54.5' rx='15' fill='%23f3f5fb' stroke='%23d6dbe8' stroke-width='1.5'/%3E%3Crect x='248.75' y='.75' width='52.5' height='54.5' rx='15' fill='%23f3f5fb' stroke='%23d6dbe8' stroke-width='1.5'/%3E%3Crect x='310.75' y='.75' width='52.5' height='54.5' rx='15' fill='%23f3f5fb' stroke='%23d6dbe8' stroke-width='1.5'/%3E%3C/svg%3E"); --now-box: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 54 56' preserveAspectRatio='none'%3E%3Crect x='1.25' y='1.25' width='51.5' height='53.5' rx='15' fill='none' stroke='%233f63cf' stroke-width='2.5'/%3E%3C/svg%3E"); }
+.tl-login.dark { --boxes: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 372 56' preserveAspectRatio='none'%3E%3Crect x='0.75' y='.75' width='52.5' height='54.5' rx='15' fill='%23272b37' stroke='%233a4052' stroke-width='1.5'/%3E%3Crect x='62.75' y='.75' width='52.5' height='54.5' rx='15' fill='%23272b37' stroke='%233a4052' stroke-width='1.5'/%3E%3Crect x='124.75' y='.75' width='52.5' height='54.5' rx='15' fill='%23272b37' stroke='%233a4052' stroke-width='1.5'/%3E%3Crect x='186.75' y='.75' width='52.5' height='54.5' rx='15' fill='%23272b37' stroke='%233a4052' stroke-width='1.5'/%3E%3Crect x='248.75' y='.75' width='52.5' height='54.5' rx='15' fill='%23272b37' stroke='%233a4052' stroke-width='1.5'/%3E%3Crect x='310.75' y='.75' width='52.5' height='54.5' rx='15' fill='%23272b37' stroke='%233a4052' stroke-width='1.5'/%3E%3C/svg%3E"); }
+.tl-login:has(input[inputmode='numeric'].error) { --boxes: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 372 56' preserveAspectRatio='none'%3E%3Crect x='0.75' y='.75' width='52.5' height='54.5' rx='15' fill='none' stroke='%23c8371d' stroke-width='1.5'/%3E%3Crect x='62.75' y='.75' width='52.5' height='54.5' rx='15' fill='none' stroke='%23c8371d' stroke-width='1.5'/%3E%3Crect x='124.75' y='.75' width='52.5' height='54.5' rx='15' fill='none' stroke='%23c8371d' stroke-width='1.5'/%3E%3Crect x='186.75' y='.75' width='52.5' height='54.5' rx='15' fill='none' stroke='%23c8371d' stroke-width='1.5'/%3E%3Crect x='248.75' y='.75' width='52.5' height='54.5' rx='15' fill='none' stroke='%23c8371d' stroke-width='1.5'/%3E%3Crect x='310.75' y='.75' width='52.5' height='54.5' rx='15' fill='none' stroke='%23c8371d' stroke-width='1.5'/%3E%3C/svg%3E"); }
+
+/* Switches: the words left, the switch right. */
+.tl-login .si-sheet :is(.toggle-group, .agreement-row, .confirmation-row, .toggle-row) { display: flex; flex-direction: row-reverse; align-items: center; justify-content: space-between; gap: 14px; width: 100%; max-width: none; min-height: 44px; margin: 0; }
+.tl-login .si-sheet :is(.agreement-text, .confirmation-text, .toggle-label) { flex: 1; margin: 0; text-align: left; font-size: 15.5px; line-height: 1.35; color: var(--ink); }
+.tl-login .si-sheet .toggle { width: 50px; min-width: 50px; height: 30px; }
+.tl-login .si-sheet .toggle .slider { background: var(--off); box-shadow: none; }
+.tl-login .si-sheet .toggle .slider::before { width: 24px; height: 24px; left: 3px; bottom: 3px; }
+.tl-login .si-sheet .toggle input:checked + .slider { background: var(--mark); }
+.tl-login .si-sheet .toggle input:focus-visible + .slider { outline: 3px solid var(--mark); outline-offset: 2px; }
+
+/* Logging in. */
+.tl-login .si-sheet .email-lookup form, .tl-login .si-sheet .password-tfa-login form { display: flex; flex-direction: column; gap: 11px; }
+.tl-login .si-sheet .email-lookup .input-group, .tl-login .si-sheet .password-tfa-login .input-group { margin: 0; }
+.tl-login .si-sheet .email-lookup .toggle-group { order: 9; }
+.tl-login .si-sheet :is(.passkey-button, .passkey-alternative-button) .clickable-icon { width: 22px; height: 22px; margin: 0; background: currentcolor; }
+.tl-login .si-sheet .divider { margin: 0; font-size: 14px; }
+.tl-login .si-sheet .last-used-badge-wrapper, .tl-login .si-sheet .last-used-badge-wrapper.email-last-used { margin: 0 0 -4px; }
+.tl-login .si-sheet .last-used-badge { background: var(--mark); box-shadow: none; }
+.tl-login .si-sheet .clear-last-used-button { order: 10; margin: 0 auto; padding: 8px; text-decoration: none; font-size: 14px; }
+.tl-login .si-sheet .email-display { margin: 0; text-align: left; font-size: 16px; color: var(--mut); }
+.tl-login .si-sheet .check-2fa-container .check-2fa-text { text-align: left; font-size: 15px; color: var(--mut); }
+.tl-login .si-sheet .login-options-container { width: 100%; align-self: stretch; margin-top: 14px; gap: 9px; }
+.tl-login .si-sheet .login-option-button { box-sizing: border-box; width: 100%; min-width: 0; min-height: 62px; height: auto; margin: 0; padding: 10px 16px 10px 10px; gap: 12px; justify-content: flex-start; border-radius: 18px; background: var(--field); color: var(--ink); font-size: 16.5px; line-height: 1.3; text-align: left; }
+.tl-login .si-sheet .login-option-button mark { flex: 1; }
+.tl-login .si-sheet .login-option-button .clickable-icon { flex: none; width: 42px; height: 42px; margin: 0; border-radius: 14px; background: var(--soft-ink); -webkit-mask-size: 22px; mask-size: 22px; }
+.tl-login .si-sheet .login-option-button::after { content: ''; flex: none; width: 16px; height: 16px; background: var(--mut); scale: -1 1; -webkit-mask: url('@openmates/ui/static/icons/back.svg') center / contain no-repeat; mask: url('@openmates/ui/static/icons/back.svg') center / contain no-repeat; }
+.tl-login .si-sheet .cant-login-divider { display: none; }
+.tl-login .si-sheet .cant-login-button { color: var(--bad-ink); }
+.tl-login .si-sheet .cant-login-button .clickable-icon { background: var(--bad-ink); }
+.tl-login .si-sheet .passkey-loading-screen { padding: 10px 0 0; min-height: 0; }
+.tl-login .si-sheet .passkey-loading-actions { gap: 11px; }
+.tl-login .si-sheet .checking-auth, .tl-login .si-sheet .connection-error { position: static; min-height: 150px; padding: 0; background: none; }
+
+/* Signing up: one step below the other, as tall as it is. */
+.tl-login .si-sheet .advantages-list { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; width: 100%; margin: 0 0 16px; }
+.tl-login .si-sheet .advantage-item { gap: 8px; align-items: flex-start; }
+.tl-login .si-sheet .advantage-text { font-size: 14.5px; font-weight: 500; }
+.tl-login .si-sheet :is(.advantage-check-icon, .check-icon) { width: 18px; height: 18px; background-color: var(--ok); }
+.tl-login .si-sheet .action-button-container { margin-top: 11px; }
+.tl-login .si-sheet .step-layout { gap: 14px; }
+.tl-login .si-sheet :is(.top-content-wrapper, .bottom-content-wrapper, .top-content-wrapper.expanded, .top-content-wrapper.expanded.payment-step) { height: auto; }
+.tl-login .si-sheet .bottom-content-wrapper.reduced { height: 0; }
+.tl-login .si-sheet .top-content { height: auto; overflow: visible; border-radius: 0; background: none; box-shadow: none; }
+.tl-login .si-sheet .content-slider { height: auto; min-height: 0; display: grid; overflow: clip; overflow-clip-margin: 4px; }
+.tl-login .si-sheet .slide { position: relative; grid-area: 1 / 1; min-width: 0; }
+.tl-login .si-sheet .slide :is(.content, .bottom-content, .main-content, .options-container, .recovery-content, .main-container) { height: auto; min-height: 0; padding: 0; margin-left: 0; margin-right: 0; max-width: none; }
+.tl-login .si-sheet .signup-header { display: flex; align-items: center; justify-content: flex-start; gap: 12px; margin: 0 0 12px; padding: 0; }
+.tl-login .si-sheet .signup-header .signup-menu-title { margin: 0; }
+.tl-login .si-sheet .signup-header .icon.header_size { width: 42px; height: 42px; border-radius: 14px; margin: 0; }
+.tl-login .si-sheet .slide :is(.instruction-text, .prevent-access-text, .description-text, .save-instruction, .text-block, .advice-text, .password-manager-text, .info-text, .loading-text) { font-size: 16px; line-height: 1.45; color: var(--mut); text-align: left; }
+.tl-login .si-sheet .bottom-content-wrapper .slide > div { text-align: left; }
+
+/* Starting over without the login. */
+.tl-login .si-sheet .account-recovery { box-sizing: border-box; max-width: none; margin: 0; padding: 0; }
+.tl-login .si-sheet .account-recovery .info-text { margin: 0; font-size: 16px; line-height: 1.45; color: var(--mut); text-align: left; }
+.tl-login .si-sheet .account-recovery .confirmation-section { box-sizing: border-box; width: 100%; padding: 14px 16px; border-radius: 18px; background: var(--field); }
+.tl-login .si-sheet .account-recovery .resend-button { min-height: 44px; margin: 0; color: var(--soft-ink); font-size: 16px; font-weight: 600; text-decoration: none; }
+
+/* The two ways to log in. */
+.tl-login .si-sheet .options-container { gap: 14px; }
+.tl-login .si-sheet .option-button { box-sizing: border-box; width: 100%; padding: 16px; border: 2px solid transparent !important; border-radius: 22px; background: var(--field) !important; color: var(--ink); text-align: left; }
+.tl-login .si-sheet .option-button.selected, .tl-login .si-sheet .option-wrapper .option-button { border-color: var(--mark) !important; }
+.tl-login .si-sheet .option-button .option-icon { flex: none; width: 62px; height: 62px; border-radius: 18px; background: var(--soft); }
+.tl-login .si-sheet .option-button .option-icon .clickable-icon { background: var(--soft-ink); }
+.tl-login .si-sheet .recommended-badge { top: -11px; z-index: 2; background: var(--mark); box-shadow: none; }
+
+/* Rows of small actions. */
+.tl-login .si-sheet .action-buttons { width: 100%; margin: 0; gap: 9px; }
+.tl-login .si-sheet .button-row { width: 100%; }
+.tl-login .si-sheet .or-text { display: none; }
+.tl-login .si-sheet .text-button.with-icon, .tl-login .si-sheet a.text-button { box-sizing: border-box; display: flex; align-items: center; justify-content: center; gap: 10px; width: 100%; min-height: 54px; margin: 0; padding: 10px 18px; border-radius: 27px; background: var(--soft); -webkit-background-clip: border-box; background-clip: border-box; color: var(--soft-ink); -webkit-text-fill-color: var(--soft-ink); font-size: 16px; font-weight: 600; text-align: center; }
+.tl-login .si-sheet .save-button { border: 0; border-radius: 18px; background: var(--field); color: var(--ink); }
+.tl-login .si-sheet .save-button.used { background: var(--soft); }
+.tl-login .si-sheet .qr-code { padding: 10px; border-radius: 18px; background: #fff; }
+.tl-login .si-sheet .gift-card-toggle { color: var(--soft-ink); }
+
+/* Paying: the head and the form in one flow; the card scrolls. */
+.tl-login .si-sheet .payment-step .container { min-height: 0; height: auto; }
+.tl-login .si-sheet .payment-step :is(.top-container, .bottom-container) { position: relative !important; top: auto !important; bottom: auto !important; height: auto; }

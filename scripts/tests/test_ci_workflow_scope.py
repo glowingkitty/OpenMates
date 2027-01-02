@@ -224,6 +224,20 @@ def test_schema_publisher_verifies_the_exact_local_carrier_before_push() -> None
     assert "ci_schema_bundle.py verify-image openmates-ci-database:local" in schema_section
 
 
+def test_loaded_image_archives_leave_the_runner_disk() -> None:
+    workflow = yaml.safe_load((ROOT / ".github/workflows/isolated-tests.yml").read_text(encoding="utf-8"))
+    script = next(step["run"] for job in workflow["jobs"].values() for step in job.get("steps", [])
+                  if step.get("name") == "Reuse compatible published runtime images")
+    prepared = script.split('steps.artifacts.outputs.prepared', 1)[1].split("\nelse\n", 1)[0]
+    assert prepared.index("--manifest") < prepared.index("rm -f test-results/ci-preparation-download/images/*.tar")
+
+
+def test_a_dev_push_lets_the_running_image_build_finish() -> None:
+    workflow = yaml.safe_load(
+        (ROOT / ".github/workflows/publish-selfhost-images.yml").read_text(encoding="utf-8"))
+    assert workflow["concurrency"]["cancel-in-progress"] == "${{ github.ref != 'refs/heads/dev' }}"
+
+
 def test_publish_workflows_skip_the_dev_release_pr_copy() -> None:
     """The dev->main PR must not rebuild what the dev push run already builds."""
     guard = "github.event_name != 'pull_request' || github.head_ref != 'dev'"

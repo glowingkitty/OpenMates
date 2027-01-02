@@ -1,0 +1,255 @@
+schema_version: 1
+id: feature.conversation-routing
+version: 1
+status: draft
+title: Which Card a Sentence Belongs To
+summary: 'In the timeline interface the user talks or types to one conversation and never picks a card. Each sentence
+  goes to the card it belongs to: the one in Now, an earlier one it names, or a new one. The small decision model
+  answers questions about the sentence, and the client core on the sending device turns the answers into a route. A
+  guess never writes into an existing card.
+
+  '
+scope:
+  includes:
+  - Everything typed or dictated while no card is open.
+  - One question per sentence to the decision model, with the card in Now, at most eight cards and project names.
+  - Splitting one sentence into at most two requests, and corrections of the sentence before.
+  - Doing nothing at all without the user's consent, or while the server part is switched off or does not answer.
+  excludes:
+  - Choosing the up to eight cards; feature.chat-awareness owns them and the consent for them.
+  - Any choice, label or picker for the user.
+  - Words typed or dictated in an open card; its own chat receives them.
+  - Reading the whole answer of a target card aloud in a call, and taking a wrongly placed sentence out of its card; later steps.
+relationships:
+  related_specifications:
+  - feature.chat-awareness
+  - feature.chat-orchestration
+  - feature.timeline-card-details
+  - feature.pii-protection
+actors:
+- id: chat_owner
+  role: Authenticated user who talks or types to the one conversation.
+- id: sending_device
+  role: The device the sentence was typed on. It alone asks, decides and sends.
+- id: server
+  role: Reads the stored consent, writes the questions, asks the decision model and returns its raw answers.
+models:
+  RouteQuestion:
+    sentence:
+      type: decrypted_text
+      required: true
+      constraints:
+        max_chars: 2000
+        personal_data: replaced on the device before it leaves, like in a sent message
+    open_card:
+      type: object
+      required: false
+      constraints:
+        fields: title and project name, personal data replaced like in the sentence; the line stays empty
+    cards:
+      type: list
+      required: true
+      constraints:
+        maximum: 8
+        fields: title and project name, personal data replaced like in the sentence; the line stays empty
+    projects:
+      type: list
+      required: true
+      constraints:
+        maximum: 40
+        fields: name
+    splits:
+      type: list
+      required: true
+      constraints:
+        maximum: 3
+        empty_when: personal data was replaced in the sentence
+  SpokenTurn:
+    turn_id:
+      type: id
+      required: true
+      constraints:
+        repeated: gets the first result again; after a failure only what did not go out is sent
+    result:
+      type: enum
+      values:
+      - call
+      - placed
+      - ask
+      required: true
+  Route:
+    kind:
+      type: enum
+      values:
+      - send
+      - ask
+      required: true
+    parts:
+      type: list
+      required: false
+      constraints:
+        maximum: 2
+        fields: own words, target (card, new, conversation), card id, project id, change (stays, moves, started, corrected)
+assertions:
+- id: conversation-routing.target.belongs
+  type: behavior
+  must: A follow-up stays in the card in Now. A sentence that clearly means an earlier card goes to that card, and a
+    different subject starts a new card. The card receives the user's own words unchanged. Thanks and questions about
+    the cards themselves are answered by the conversation and start no card.
+  depends_on:
+  - models.Route
+  - examples.target
+- id: conversation-routing.target.no-guess-writes
+  type: invariant
+  must: An answer below its confidence limit, an unknown option, a misshapen answer or no answer never selects an
+    existing card; without any answer only a clear follow-up stays in the card in Now. An earlier card that the model
+    calls named is taken only when the sentence says a word of its title, and a sentence that names
+    hidden people or places of which the card in Now has none does not stay there, unless it changes the request just
+    made. The device checks both with the real words. When a wrong choice would change existing work, the conversation asks one
+    short question and nothing is sent to a card. Otherwise the sentence starts a new card.
+  depends_on:
+  - models.Route
+  - examples.no_guess
+- id: conversation-routing.target.amends-last
+  type: behavior
+  must: A sentence that only changes, completes or takes back the request just made ("no, for four people") goes to the
+    card of that request and starts no new one. It never overrules a sentence that clearly names another card, or one
+    that says the request went to the wrong card. The answer is a separate one of the decision model with its own
+    confidence limit, asked only while a card is in Now.
+  depends_on:
+  - models.Route
+  - examples.target
+- id: conversation-routing.target.open-card
+  type: behavior
+  must: With a card open its chat receives exactly what is typed or dictated there, also when the words name another
+    card. No question is asked, the words are not changed, the card stays open and no other card changes.
+  depends_on:
+  - models.Route
+  - examples.open_card
+- id: conversation-routing.target.two-requests
+  type: behavior
+  must: A sentence that clearly holds two requests for two different places is sent as two parts in the order they
+    were said, at most two. When the second part fails, sending the same words again sends only what is missing.
+  depends_on:
+  - models.Route
+  - examples.two_requests
+- id: conversation-routing.call.interim-card
+  type: behavior
+  must: Without the user's stored yes nothing said in a call is sorted. A call started from the timeline then gets a new
+    chat with a card of its own, and the card appears together with the first question. A call without a word leaves no
+    card. A call started from the opened conversation stays in that conversation. Neither the earlier conversation nor
+    the stored consent changes.
+  depends_on:
+  - examples.call
+- id: conversation-routing.call.sorted
+  type: behavior
+  must: With the stored yes a call runs in the one conversation, and each finished sentence is sorted like a typed one. A
+    different subject starts a new card while the first is still being worked on, a follow-up goes to its earlier card, and a
+    correction changes the last request. The user hears at once that they can go on speaking. A sentence that was
+    placed on a card is not written into the conversation as well, and it is never sent twice. A sentence said about a
+    picture of the call's camera stays in the call.
+  depends_on:
+  - models.Route
+  - examples.call_sorted
+- id: conversation-routing.call.once
+  type: invariant
+  must: Sentences of a call are placed one after the other. A repeated turn gets the result of the first try and is never
+    sent twice, also while the first try is running. After a failure only the part that did not go out is sent.
+  depends_on:
+  - models.SpokenTurn
+  - examples.call_sorted
+- id: conversation-routing.call.ready
+  type: behavior
+  must: When the answer to a sentence of the running call is complete on its card, the call says so once and briefly, with
+    the name of the card, at a moment when nobody is speaking. After a correction only the corrected answer is
+    announced. Name and text have personal data replaced before they leave the device. Without the stored yes for this
+    conversation, without a running call in it, or while the server part is switched off, the server says and keeps nothing.
+  depends_on:
+  - examples.call_ready
+- id: conversation-routing.call.unsure
+  type: behavior
+  must: When it is not clear which of two cards a spoken sentence belongs to, the call asks one short question that names
+    both, or an open one when no card can be named. The sentence is sent to neither until the user has said which one.
+  depends_on:
+  - examples.call_unsure
+- id: conversation-routing.project.default
+  type: behavior
+  must: New work is filed in the project the sentence names, else in the project the user picked. A question of general
+    knowledge is filed in no project.
+  depends_on:
+  - models.Route
+  - examples.project
+- id: conversation-routing.cards.chosen-on-device
+  type: privacy
+  must: The user's device chooses the at most eight cards a question may name. It compares the sentence with the titles
+    and summaries it decrypted itself; a word of the title counts more than one of the summary, then come chats that
+    wait for the user or are working, then the ones used last. A summary only helps to find a chat and never leaves the
+    device, also not as the short line. Team, incognito, hidden and sub-chats and chats without a title are never among
+    them. Without a yes given on this very device and still stored on the server nothing is chosen, read or sent.
+  depends_on:
+  - models.RouteQuestion
+  - examples.cards
+- id: conversation-routing.privacy.question
+  type: privacy
+  must: The question holds only the sentence, title and project name of the card in Now and of at most eight cards, and
+    project names. Personal data is replaced on the device in every one of these texts, in one check together with the
+    sentence. A detail replaced in one of them is replaced in all of them, always by the same stand-in,
+    and the stand-ins are numbered afresh for every question. When a hidden name fits two cards equally well, one
+    short question is asked. When that check
+    is not ready or fails, no question leaves the device. The cards' lines stay on the device.
+    It holds no ids and no message of any chat. Without the user's
+    clear stored consent for this conversation no question leaves the device, and the words go into the conversation as
+    without this feature. The server reads the stored consent for every question and refuses it when the consent is
+    missing, withdrawn or cannot be read. A withdrawn consent counts at once, and signing out takes the yes off the
+    device. Our server asks one provider only, with no second one as a fallback, and neither stores nor logs anything
+    of it.
+  depends_on:
+  - models.RouteQuestion
+  - examples.privacy
+- id: conversation-routing.switch.calm
+  type: invariant
+  must: While the server part is off for the account no question is sent and sending works as without this feature.
+    When a server never answers such questions, the device asks once per connection, shows no error and sends the words
+    where they were going. The server puts at most 500 questions per account and UTC day to the decision model. After
+    that, and when an answer takes longer than two seconds, it answers with nothing, and the words go where they were
+    going.
+  depends_on:
+  - examples.switch
+applies_to:
+  rest_api:
+    required: true
+    role: First-party WebSocket question only; no public or developer API.
+  cli:
+    required: false
+    parity: semantic
+    role: The rules live in the shared Rust client core; the CLI has no single conversation yet.
+  sdks:
+    required: false
+    parity: semantic
+    implementations:
+      npm:
+        required: false
+      pip:
+        required: false
+  gui:
+    required: true
+    parity: semantic
+    implementations:
+      web:
+        required: true
+        role: The timeline interface under /dev/timeline.
+      apple:
+        required: false
+        role: Runs the web timeline in the web shell.
+examples:
+  file: examples.yml
+  required_groups:
+  - cards
+  - target
+  - no_guess
+  - open_card
+  - two_requests
+  - project
+  - call
+  - privacy
+  - switch

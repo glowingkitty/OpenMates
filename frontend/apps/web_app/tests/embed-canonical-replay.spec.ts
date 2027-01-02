@@ -16,7 +16,7 @@ const path = require('node:path');
 function prepareCanonicalRecoveryEpoch(): Record<string, unknown> {
 	const root = path.resolve(__dirname, '../../../..');
 	const compose = path.join(root, 'test-results/ci-private/compose.json');
-	if (process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted'
+	if (process.env.GITHUB_ACTIONS !== 'true' || process.env.OPENMATES_CI_ISOLATED !== '1'
 		|| process.env.CI !== 'true' || process.env.OPENMATES_CI_ISOLATED !== '1'
 		|| process.env.PLAYWRIGHT_TEST_API_URL !== 'http://localhost:8000'
 		|| process.env.PLAYWRIGHT_TEST_BASE_URL !== 'http://localhost:5173' || !fs.existsSync(compose)) {

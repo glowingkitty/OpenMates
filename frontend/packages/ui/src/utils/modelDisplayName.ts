@@ -64,6 +64,9 @@ function getModelsById(): Record<string, AIModelMetadata> {
  * getModelDisplayName("Claude Sonnet 4.5")          // "Claude Sonnet 4.5" (passthrough)
  */
 export function getModelDisplayName(modelNameOrId: string): string {
+  // "<model> via Claude Code": a program on the person's own computer answered.
+  const via = modelNameOrId.indexOf(" via ");
+  if (via > 0) return `${getModelDisplayName(modelNameOrId.slice(0, via))}${modelNameOrId.slice(via)}`;
   if (modelLookupCandidates(modelNameOrId).includes("gemini-3.8-live")) {
     return "Gemini 3.8 Live";
   }

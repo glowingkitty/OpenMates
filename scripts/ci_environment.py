@@ -66,6 +66,17 @@ DIRECT_CHAT_SPECS = frozenset(
 )
 
 
+def configure_written_pictures(profile: dict, selected: list[str]) -> None:
+    """Name the address where the spec's stand-in for the timeline service will listen."""
+    if not selected or not WRITTEN_PICTURE_SPECS.issuperset(selected):
+        return
+    token = secrets.token_hex(32)
+    for name in ("api", "ai-worker"):
+        profile["services"][name]["environment"].update(
+            OPENMATES_TIMELINE_SERVICE_URL="http://api:8095", OPENMATES_TIMELINE_SERVICE_TOKEN=token,
+        )
+
+
 def configure_formula_sheet_worker(profile: dict, selected: list[str]) -> None:
     """Run the real restricted evaluator for the exact signed-authoring proof."""
     if selected != ["formula-sheet-editing.spec.ts"]:
@@ -345,13 +356,32 @@ SCOPED_WEB_VOICE_PHASES = frozenset({
     "sign_in_started", "signed_in", "second_tab_open", "capture_ready",
     "microphone_adapter_ready", "chat_ready", "model_saved", "call_start_clicked",
     "privacy_prompt_seen", "privacy_prompt_accepted", "listening", "mic_injection_started",
-    "mic_injection_complete", "final_transcript_visible", "reply_visible", "reply_identity_verified",
+    "mic_injection_complete", "audio_stream_end_sent", "final_transcript_visible",
+    "model_first_token", "model_error_reply", "model_reply_final", "first_speech_audio_frame",
+    "voice_call_error", "voice_call_server_ended", "reply_absent", "reply_without_expected_text",
+    "reply_visible", "reply_identity_verified",
     "pcm_input_measured", "pcm_owned_prose_start", "pcm_owned_prose_chunk",
     "pcm_owned_media_append", "pcm_owned_non_silent_playback", "pcm_observer_error", "pcm_owned_prose_error",
-    "pcm_verified", "call_ended", "typed_sent", "typed_reply_visible",
+    "pcm_verified", "call_ended", "typed_sent",
+    "typed_model_first_token", "typed_model_error_reply", "typed_model_reply_final",
+    "typed_reply_absent", "typed_reply_without_expected_text", "typed_reply_received",
+    "typed_user_message_verified", "typed_model_name_verified", "typed_same_chat_link_verified",
+    "typed_reply_visible", "encrypted_rows_http_error", "encrypted_rows_row_count_mismatch",
+    "encrypted_rows_identity_mismatch", "encrypted_rows_not_encrypted", "reloaded_chat_ready",
+    "reloaded_identities_verified", "reloaded_spoken_turn_verified",
+    "reloaded_voice_question_missing", "reloaded_voice_question_duplicated", "reloaded_voice_answer_missing", "reloaded_voice_answer_duplicated", "reloaded_typed_question_missing", "reloaded_typed_question_duplicated", "reloaded_typed_answer_missing", "reloaded_typed_answer_duplicated",
     "encrypted_rows_verified", "reloaded_chat_verified", "timing_written", "mux_started",
     "mux_finished", "passed",
 })
+# Optional per-step latency in the web voice receipt: measured audio durations
+# (fixed names) and server turn-timeline stage marks as offsets from the test
+# start (names by rule, the spec filters with the same pattern).
+SCOPED_WEB_VOICE_MEASURES = frozenset({"last_voiced_to_cue_ms", "last_voiced_to_answer_audio_ms"})
+SCOPED_WEB_VOICE_SERVER_PHASE = re.compile(
+    r"^((voice|api|worker|model|stream|warm|speculative)_[a-z0-9_]{1,52}"
+    r"|preprocessing_start|preprocess_prefetch_started)$"
+)
+SCOPED_WEB_VOICE_MAX_SERVER_PHASES = 192
 SCOPED_PROOF_FILES = {
     "real-inference-tui-chat-processing.spec.ts": (
         "rust-terminal-real-chat-processing/raw-terminal.mp4",
@@ -364,10 +394,13 @@ SCOPED_PROOF_FILES = {
 }
 CODEX_WEB_VOICE_PROVIDERS = {
     "assemblyai": ("api_key", "OPENMATES_CODEX_WEB_VOICE_ASSEMBLYAI_API_KEY"),
-    "inception_labs": ("api_key", "OPENMATES_CODEX_WEB_VOICE_INCEPTION_LABS_API_KEY"),
+    # The `simple` test-model tier (Claude Haiku on the Anthropic API directly).
+    "anthropic": ("api_key", "OPENMATES_CODEX_WEB_VOICE_ANTHROPIC_API_KEY"),
     "typesafe": ("api_key", "OPENMATES_CODEX_WEB_VOICE_TYPESAFE_API_KEY"),
     "mistral_ai": ("api_key", "OPENMATES_CODEX_WEB_VOICE_MISTRAL_AI_API_KEY"),
     "elevenlabs": ("api_key", "OPENMATES_CODEX_WEB_VOICE_ELEVENLABS_API_KEY"),
+    # The default model of voice calls (GPT-6 Luna), only asked by the voice engine cases.
+    "openai": ("api_key", "OPENMATES_CODEX_WEB_VOICE_OPENAI_API_KEY"),
 }
 CODEX_WEB_VOICE_POLICY = "codex-web-voice"
 CODEX_WEB_VOICE_PROFILE = "codex-real-web-voice"
@@ -414,6 +447,13 @@ PRIVATE_CLOUD_OVERLAY_ENV = {
     "OPENMATES_CLOUD_OVERLAY_ENABLED": "true",
     "OPENMATES_DEPLOYMENT_MODE": "official_cloud",
 }
+# Dev and production (official cloud) run signed-in calls on the fast voice
+# path; the self-hosted CI stack would otherwise time the legacy path. The
+# opening route uses the simple test-model tier, never another provider.
+REAL_WEB_VOICE_FAST_PATH = {
+    "OPENMATES_FAST_VOICE_ENABLED": "1", "OPENMATES_FAST_VOICE_MODEL": "haiku",
+    "OPENMATES_FAST_VOICE_EARLY_OPENING": "1",
+}
 PRIVATE_CLOUD_FRONTEND_URLS = "http://localhost:5173,https://app.dev.openmates.org"
 PROVIDER_KEY_ALIASES = frozenset(
     {
@@ -428,6 +468,12 @@ BILLING_LIVE_INFERENCE_SPECS = frozenset({"real-inference-release-usage-token-br
 REAL_INFERENCE_AI_QUEUES = "app_ai,app_ai_routing"
 # Image skills and Code Run sandbox jobs: both are awaited by a paused AI turn.
 REAL_INFERENCE_IMAGE_QUEUES = "app_images,app_code"
+# Typed questions whose model also writes the data of its picture. The spec starts a stand-in for the
+# timeline service inside the API's container, so no picture is ever made or paid here.
+WRITTEN_PICTURE_SPECS = frozenset({
+    "real-inference-timeline-answer-visuals.spec.ts",
+    "real-inference-timeline-typed-answer.spec.ts",
+})
 CATALOG_SOURCE_SPEC = "real-inference-release-catalog-sources.spec.ts"
 STACK_START_RETRY_DELAYS = (5, 15)
 
@@ -1588,6 +1634,8 @@ def compose_profile(
         },
         "PYTHONPATH": "/app",
         "BACKEND_CONFIG_FILE": "/app/backend/config/backend_config.dev.yml",
+        # Off on every real server; the isolated stack tests it with fake agents.
+        "OPENMATES_ENABLED_FEATURES": "platform:local-agents",
         "BUILD_COMMIT_SHA": source_hash,
         "PYTHONDONTWRITEBYTECODE": "1",
         "CMS_URL": "http://cms:8055",
@@ -1602,6 +1650,9 @@ def compose_profile(
         "SERVER_ENVIRONMENT": "development",
         "OPENMATES_DEPLOYMENT_MODE": "self_host",
         "MOCK_EXTERNAL_APIS": "true",
+        # Hard per-run cap on real Brave answers (the stack's cache is per run);
+        # only real-inference lanes carry a Brave key, and never a paid one.
+        "BRAVE_DAILY_REQUEST_LIMIT": "40",
         "SIGNUP_TEST_EMAIL_DOMAINS": "example.com",
         "SELF_HOST_SIGNUP_MODE": "invite_only",
         "TRANSLATIONS_DIR": "/translations",
@@ -2122,6 +2173,7 @@ def compose_profile(
             for service in (api, services["ai-worker"], speech):
                 service["environment"].update(
                     CI="true", OPENMATES_CI_ISOLATED="1", OPENMATES_CI_REAL_WEB_VOICE="1",
+                    **REAL_WEB_VOICE_FAST_PATH,
                 )
         elif codex_web_voice:
             speech_worker = deepcopy(ai_worker)
@@ -2136,7 +2188,17 @@ def compose_profile(
             for service in (api, speech_worker, services["ai-worker"]):
                 service["environment"].update(
                     CI="true", OPENMATES_CI_ISOLATED="1", OPENMATES_CI_REAL_WEB_VOICE="1",
+                    **REAL_WEB_VOICE_FAST_PATH,
                 )
+                if os.environ.get("CI_CASE_TITLE") in benchmark.PRODUCTION_PATH_CASES:
+                    service["environment"]["OPENMATES_DEV_WARM_PROJECT_TRANSPORT"] = "false"
+                if os.environ.get("CI_CASE_TITLE") in benchmark.VOICE_ENGINE_CASES:
+                    service["environment"]["OPENMATES_FAST_VOICE_DIRECT_ANSWER"] = "1"
+                    # The case starts a stand-in there, so the call model also writes pictures.
+                    service["environment"].update(
+                        OPENMATES_TIMELINE_SERVICE_URL="http://127.0.0.1:8095",
+                        OPENMATES_TIMELINE_SERVICE_TOKEN=secrets.token_hex(32),
+                    )
         elif not codex_real_inference:
             # Image skills and Code Run jobs (a Project turn's test run) run on
             # a separate worker so the AI worker can wait for their same-turn
@@ -2159,6 +2221,9 @@ def compose_profile(
         for service in provider_services:
             service["environment"]["HTTPS_PROXY"] = "http://runner-gateway:3128"
             service["environment"]["OPENMATES_CI_REAL_INFERENCE"] = "1"
+            # Same test-model tiers as the specs (backend/shared/testing/real_inference_models.json):
+            # the backend pins them to their host; an empty override means the file.
+            service["environment"]["OPENMATES_TEST_MODELS"] = "${OPENMATES_TEST_MODELS:-}"
             if not (codex_real_inference or codex_web_voice):
                 # Resolved from the start step by name, like the provider keys.
                 service["environment"]["E2B_PROJECT_SANDBOX_TEMPLATE"] = (
@@ -2223,7 +2288,10 @@ def compose_profile(
         ]
         scheduler = deepcopy(worker)
         scheduler["command"] = ["python", "-c", WORKFLOW_SCHEDULER]
-        scheduler["mem_limit"] = 128 * MIB
+        # Celery beat imports celery_config and the task modules (the worker needs
+        # ~360 MiB); 128 MiB was OOM-killed seconds after a restart with the Rust
+        # data layer environment, which surfaced as "private service is missing".
+        scheduler["mem_limit"] = 384 * MIB
         services["workflow-scheduler"] = scheduler
     services["fixture-init"] = {
         "image": "openmates-ci-api:local",
@@ -2423,7 +2491,7 @@ def record_container_memory(path: Path) -> None:
     path.write_text(json.dumps({"services": services}, indent=2, sort_keys=True), encoding="utf-8")
 
 
-def compose(*args, capture=False, timeout=90):
+def compose(*args, capture=False, timeout=90, input_text=None):
     require_runner()
     scoped = scoped_codex_run()
     command = ["docker", "compose"]
@@ -2439,6 +2507,36 @@ def compose(*args, capture=False, timeout=90):
         text=True,
         capture_output=capture or scoped,
         timeout=timeout,
+        input=input_text,
+    )
+
+
+def data_layer_sql(sql: str, single_transaction: bool) -> str:
+    """Run SQL from stdin as the database owner of the isolated stack."""
+    flags = ["--single-transaction"] if single_transaction else []
+    return compose(
+        "exec", "-T", "cms-database", "psql", "-X", "-At", "-v", "ON_ERROR_STOP=1",
+        *flags, "-U", "openmates", "-d", "openmates", "-f", "-",
+        capture=True, timeout=300, input_text=sql,
+    ).stdout
+
+
+def load_data_layer_module():
+    try:
+        from scripts import ci_data_layer
+    except ModuleNotFoundError:
+        import ci_data_layer
+    return ci_data_layer
+
+
+def enable_data_layer() -> None:
+    """Opt-in: route the isolated backend's data access to the Rust data layer."""
+    ci_data_layer = load_data_layer_module()
+    ci_data_layer.enable(
+        json.loads(COMPOSE_PATH.read_text()), SOURCE,
+        compose=compose,
+        write_profile=lambda profile: (COMPOSE_PATH.write_text(json.dumps(profile)), COMPOSE_PATH.chmod(0o600)),
+        run_sql=data_layer_sql, environ=os.environ,
     )
 
 
@@ -2738,8 +2836,8 @@ def validate_ai_worker_queues(
 def verify_codex_provider_egress(*, web_voice: bool = False) -> None:
     """Confirm the running narrow gateway rejects broader provider authorities."""
     forbidden = (
-        "generativelanguage.googleapis.com", "api.search.brave.com", "api.openai.com",
-        *(("openrouter.ai",) if web_voice else ("api.mistral.ai", "api.elevenlabs.io")),
+        "generativelanguage.googleapis.com", "api.search.brave.com",
+        *(("openrouter.ai",) if web_voice else ("api.openai.com", "api.mistral.ai", "api.elevenlabs.io")),
     )
     compose(
         "exec", "-T", "api", "python", "-c",
@@ -2785,7 +2883,7 @@ def inspect_speech_worker_queues(container: str) -> list[str]:
     return queues
 
 
-def _bounded_scoped_receipt(receipt: Path) -> dict:
+def _bounded_scoped_receipt(receipt: Path, max_bytes: int = 2048) -> dict:
     def unique_object(pairs):
         result = dict(pairs)
         if len(result) != len(pairs):
@@ -2793,8 +2891,8 @@ def _bounded_scoped_receipt(receipt: Path) -> dict:
         return result
 
     with receipt.open("rb") as handle:
-        content = handle.read(2049)
-    if len(content) > 2048:
+        content = handle.read(max_bytes + 1)
+    if len(content) > max_bytes:
         raise ValueError("Scoped receipt exceeds its size bound")
     values = json.loads(content, object_pairs_hook=unique_object)
     if not isinstance(values, dict):
@@ -2812,6 +2910,9 @@ def verify_scoped_timing(receipt: Path, source_commit: str, mode: str | None = N
         "lastVoicedToFinalTranscriptMs", "lastVoicedToAdmissionMs",
         "lastVoicedToAdmissionAckMs", "lastVoicedToProseStartMs",
         "lastVoicedToMatchingAudioBytesMs", "lastVoicedToPlaybackMs",
+        # Browser playback milestones the speech proof records when observed.
+        "lastVoicedToVerifiedSilenceMs", "lastVoicedToMediaAppendMs",
+        "lastVoicedToMediaPlayingMs", "lastVoicedToPlaybackEndMs",
     }
     if mode:
         required |= {"workerProfile", "concurrentTextFirstTokenMs", "followUpFirstTokenMs", "requests", "errors"}
@@ -2883,6 +2984,76 @@ def _scoped_proof_file(cases: list[Path], name: str, *, allow_missing: bool = Fa
     return case, path
 
 
+QUALITY_ANSWERS = "quality-answers.json"
+QUALITY_ANSWER_FIELDS = {"id": 40, "path": 16, "heard": 600, "firstSpoken": 2000, "answer": 6000, "model": 200}
+CREDENTIAL_SHAPE = re.compile(r"sk-|sk_|Bearer |eyJ|hvs\.|AKIA|gh[pousr]_|-----BEGIN|[A-Za-z0-9+_=]{40,}")
+
+
+def verify_quality_answers(path: Path, source: Path) -> None:
+    """Admit answers to the fixed synthetic questions only: known ids, bounded text, nothing shaped like a key."""
+    asked = json.loads((source / "scripts/fixtures/quality-questions/questions.json").read_text())["questions"]
+    known = {question["id"] for question in asked if question["testable"] == "yes"}
+    values = _bounded_scoped_receipt(path, 262_144)
+    rows = values.get("answers")
+    if values.keys() != {"schemaVersion", "answers"} or values["schemaVersion"] != 1 or not isinstance(rows, list):
+        raise ValueError("Quality answers have an invalid shape")
+    if not 0 < len(rows) <= len(known):
+        raise ValueError("Quality answers have an invalid count")
+    for row in rows:
+        if (
+            not isinstance(row, dict) or row.keys() != QUALITY_ANSWER_FIELDS.keys() or row["id"] not in known
+            or row["path"] not in ("engine", "handed over", "ordinary", "typed")
+        ):
+            raise ValueError("Quality answer has an invalid identity")
+        for field, limit in QUALITY_ANSWER_FIELDS.items():
+            text = row[field]
+            if text is None and field in ("firstSpoken", "model"):
+                continue
+            if not isinstance(text, str) or len(text) > limit or CREDENTIAL_SHAPE.search(text):
+                raise ValueError("Quality answer has an invalid field")
+
+
+CONVERSATIONS_RECORD = "voice-conversations.json"
+CONVERSATION_TURN_FIELDS = {"scene": 80, "turn": 2, "question": 300, "heard": 600, "answer": 6000,
+                            "firstSoundMs": None, "substantiveMs": None, "stored": None, "charges": None, "ok": None,
+                            "path": 11, "left": 60, "answerMs": None}
+TURN_MARK = re.compile(r"[a-z][a-z0-9_]{0,79}")
+# The server keeps at most this many of one turn (MAX_MARKS in turn_timeline.py, and the one that exceeds it).
+TURN_MARKS = 225
+
+
+def verify_voice_conversations(path: Path) -> None:
+    """Admit the synthetic questions, what was heard and the answers of the conversation scenes: bounded, nothing shaped like a key."""
+    values = _bounded_scoped_receipt(path, 262_144)
+    turns, failures = values.get("turns"), values.get("failures")
+    if values.keys() != {"schemaVersion", "turns", "failures"} or values["schemaVersion"] != 1 \
+            or not isinstance(turns, list) or not 0 < len(turns) <= 64 or not isinstance(failures, list) or len(failures) > 16:
+        raise ValueError("Voice conversations have an invalid shape")
+    for text in failures:
+        if not isinstance(text, str) or len(text) > 600 or CREDENTIAL_SHAPE.search(text):
+            raise ValueError("Voice conversations have an invalid failure text")
+    for row in turns:
+        if not isinstance(row, dict) or row.keys() != {*CONVERSATION_TURN_FIELDS, "marks"}:
+            raise ValueError("Voice conversation turn has an invalid shape")
+        marks = row["marks"]
+        if not isinstance(marks, dict) or len(marks) > TURN_MARKS:
+            raise ValueError("Voice conversation turn has too many server marks")
+        if not all(TURN_MARK.fullmatch(mark) for mark in marks):
+            raise ValueError("Voice conversation turn has an invalid name of a server mark")
+        if not all(type(at) is int and abs(at) <= 3_600_000 for at in marks.values()):
+            raise ValueError("Voice conversation turn has an invalid time of a server mark")
+        for field, limit in CONVERSATION_TURN_FIELDS.items():
+            value = row[field]
+            if limit is None:
+                if value is not None and (type(value) is not int or not -1 <= value <= 3_600_000):
+                    raise ValueError(f"Voice conversation turn has an invalid number: {field}")
+            elif field == "turn":
+                if type(value) is not int or not 1 <= value <= 12:
+                    raise ValueError(f"Voice conversation turn has an invalid number: {field}")
+            elif not isinstance(value, str) or len(value) > limit or CREDENTIAL_SHAPE.search(value):
+                raise ValueError(f"Voice conversation turn has an invalid text: {field}")
+
+
 def scoped_proof_paths(source: Path, spec: str, source_commit: str) -> list[Path]:
     """Find the exact approved files in the sole successful Playwright case."""
     cases = _scoped_playwright_cases(source)
@@ -2890,10 +3061,20 @@ def scoped_proof_paths(source: Path, spec: str, source_commit: str) -> list[Path
     case_dirs = set()
     text_mode = benchmark.TEXT_CASES.get(os.environ.get("CI_CASE_TITLE", ""))
     proof_files = ("worker-text.webm", "worker-text-timing.json") if text_mode else SCOPED_PROOF_FILES[spec]
+    title = os.environ.get("CI_CASE_TITLE", "")
+    if spec == CODEX_WEB_VOICE_SPEC and title in benchmark.QUALITY_CASES:
+        proof_files = (QUALITY_ANSWERS,) if title == benchmark.QUALITY_TYPED_CASE else (*proof_files, QUALITY_ANSWERS)
+    if spec == CODEX_WEB_VOICE_SPEC and title in benchmark.CONVERSATION_CASES:
+        # Safari's engine is measured at the loudspeaker in the page; its recording has no sound track.
+        proof_files = (("safari-calls.webm",) if title == benchmark.SAFARI_CASE else proof_files) + (CONVERSATIONS_RECORD,)
     for name in proof_files:
         case, path = _scoped_proof_file(cases, name)
         if name == "worker-text-timing.json":
             benchmark.verify_text_measurements(_bounded_scoped_receipt(path), source_commit, text_mode)
+        elif name == QUALITY_ANSWERS:
+            verify_quality_answers(path, source)
+        elif name == CONVERSATIONS_RECORD:
+            verify_voice_conversations(path)
         elif path.suffix == ".json":
             verify_scoped_timing(path, source_commit, selected_worker_benchmark(os.environ))
         paths.append(path.relative_to(source))
@@ -2906,16 +3087,32 @@ def scoped_proof_paths(source: Path, spec: str, source_commit: str) -> list[Path
 def _scoped_phase_progress_path(
     source: Path, file_name: str, allowed_phases: frozenset[str], error: str,
     *, required: bool, max_elapsed_ms: int = 3_600_000, require_zero_origin: bool = False,
+    measures: frozenset[str] = frozenset(), server_phase: re.Pattern[str] | None = None,
 ) -> Path | None:
     """Return only a closed phase receipt, including when its test failed."""
     cases = _scoped_playwright_cases(source, allow_missing=not required)
     _, receipt = _scoped_proof_file(cases, file_name, allow_missing=not required)
     if receipt is None:
         return None
-    values = _bounded_scoped_receipt(receipt)
+    # Server stage marks make the web voice receipt larger than a phase list.
+    values = _bounded_scoped_receipt(receipt, 12_288 if server_phase is not None else 2048)
     phases = values.get("phases")
+    optional = {"measures"} if measures else set()
+    if server_phase is not None:
+        optional.add("serverPhases")
+
+    def bounded(values: object, names) -> bool:
+        return isinstance(values, dict) and bool(values) and all(
+            names(name) and type(ms) is int and 0 <= ms <= max_elapsed_ms for name, ms in values.items()
+        )
+
     if (
-        values.keys() != {"schemaVersion", "phases"}
+        not {"schemaVersion", "phases"} <= values.keys() <= {"schemaVersion", "phases", *optional}
+        or ("measures" in values and not bounded(values["measures"], measures.__contains__))
+        or ("serverPhases" in values and (
+            not bounded(values["serverPhases"], lambda name: bool(server_phase.fullmatch(name)))
+            or len(values["serverPhases"]) > SCOPED_WEB_VOICE_MAX_SERVER_PHASES
+        ))
         or type(values["schemaVersion"]) is not int or values["schemaVersion"] != 1
         or not isinstance(phases, dict) or "started" not in phases
         or (require_zero_origin and phases["started"] != 0)
@@ -2938,6 +3135,7 @@ def scoped_web_voice_progress_path(source: Path, *, required: bool) -> Path | No
         source, SCOPED_WEB_VOICE_PROGRESS, SCOPED_WEB_VOICE_PHASES,
         "Scoped web voice progress receipt has an invalid phase or timing",
         required=required, max_elapsed_ms=180_000, require_zero_origin=True,
+        measures=SCOPED_WEB_VOICE_MEASURES, server_phase=SCOPED_WEB_VOICE_SERVER_PHASE,
     )
 
 
@@ -3162,6 +3360,7 @@ def run_action(action: str):
             ),
         )
         configure_formula_sheet_worker(data, selected)
+        configure_written_pictures(data, selected)
         if os.environ.get("GITHUB_OUTPUT"):
             with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:
                 output.write(f"uploads={'true' if needs_uploads else 'false'}\n")
@@ -3250,6 +3449,17 @@ def run_action(action: str):
             output.write("OPENMATES_SCOPED_PROOF\n")
     elif action in {"seed", "start"} and os.environ.get("CI_PRIVATE_CLOUD") == "1":
         profile = json.loads(COMPOSE_PATH.read_text())
+        full_rust = action == "start" and os.environ.get("CI_DATA_LAYER") == "rust"
+        if full_rust:
+            # The prepared profile carries the billing-only Rust workloads; the full
+            # data layer replaces them after startup (enable_data_layer below).
+            if __package__:
+                from .ci_rust_billing import remove_rust_billing
+            else:
+                from ci_rust_billing import remove_rust_billing
+            remove_rust_billing(profile["services"])
+            COMPOSE_PATH.write_text(json.dumps(profile))
+            COMPOSE_PATH.chmod(0o600)
         if (
             profile["services"]["api"]["environment"].get("OPENMATES_CI_PRIVATE_CLOUD") != "1"
             or any(
@@ -3293,6 +3503,8 @@ def run_action(action: str):
             if "data-layer" in profile["services"]:
                 compose("build", "data-layer", timeout=600)
             start_with_evidence({name: {} for name in seeded["providers"]})
+            if full_rust:
+                enable_data_layer()
     elif action in {"seed", "start"}:
         scoped = scoped_codex_run()
         if action == "seed" and not scoped:
@@ -3322,6 +3534,8 @@ def run_action(action: str):
         else:
             # Compose's wait limit may not bound one-shot dependency startup.
             start_with_evidence()
+        if action == "start" and os.environ.get("CI_DATA_LAYER") == "rust":
+            enable_data_layer()
     elif action == "verify":
         import socket
         import urllib.request
@@ -3364,6 +3578,12 @@ def run_action(action: str):
                 "Voice camera fixture requires independent AI and speech workers"
             )
         required = ["api", "core-worker", "cms", "cms-database", "cache", "vault"]
+        if os.environ.get("CI_DATA_LAYER") == "rust":
+            ci_data_layer = load_data_layer_module()
+            ci_data_layer.verify(compose)
+            # Directus is stopped on purpose in this run (verify refuses it
+            # running); the Rust data layer is the required store instead.
+            required = [name for name in required if name != "cms"] + [ci_data_layer.SERVICE]
         worker_benchmark = selected_worker_benchmark(os.environ)
         benchmark_workers = benchmark.layout(worker_benchmark) if worker_benchmark else {}
         if worker_benchmark:
@@ -3955,9 +4175,12 @@ def main():
             for alias in PROVIDER_KEY_ALIASES:
                 os.environ.pop(alias, None)
         run_action(action)
-    except Exception:
+    except Exception as error:
         if action == "proof":
             print("Scoped CI proof requires its approved recordings and timing receipt.", file=sys.stderr)
+            # These sentences are fixed in verify_voice_conversations and carry nothing from the record.
+            if type(error) is ValueError and str(error).startswith("Voice conversation"):
+                print(error, file=sys.stderr)
         elif action == "recipe-progress":
             print("Scoped CI recipe progress receipt is missing or invalid.", file=sys.stderr)
         elif action == "web-voice-progress":

@@ -12,6 +12,8 @@ type ProseWireObservation = {
   started?: true;
   chunked?: true;
   failed?: true;
+  /** Start of each spoken word in ms after the first sound, as the player receives it. */
+  words?: [number, number][];
 };
 
 export const VOICE_PCM_PHASES = [
@@ -36,7 +38,15 @@ type VoiceMilestones = {
 export interface RealVoicePlayback {
   playQuestion(): Promise<void>;
   playInterruption?(): Promise<void>;
+  /** Another utterance in the same call (a follow-up or a question over the answer). Resolves to the audio clock frame it starts at. */
+  playClip?(encoded: string): Promise<number>;
+  /** Breaks the running call connection the way a lost network does: no goodbye, close code 1006. */
+  breakCall?(): boolean;
   snapshot(): {
+    /** The audio clock frame now. */
+    frame?: number;
+    /** Stretches of answer sound heard, gaps under a quarter second joined (frames on the same clock as the input). */
+    bursts?: { first: number; last: number }[];
     sampleRate: number; input: Signal | null; output: OutputSignal[];
     inputEndEpochMs?: number;
     turns: { callId: string; messageId: string }[];
@@ -77,8 +87,16 @@ registerProcessor('openmates-voice-proof-meter', class extends AudioWorkletProce
 `;
 
 /** Both the microphone and playback use the same browser audio sample clock. */
-export async function installRealVoicePlayback(page: Page, utterance: Buffer, interruption?: Buffer): Promise<void> {
-  await page.addInitScript(({ encodedFixture, interruptionFixture, meterSource }) => {
+/**
+ * `roomNoise` keeps a steady low noise floor on the synthetic microphone before,
+ * during and after the utterance, as a real microphone has. The call's end of
+ * turn then cannot come from digital silence. Peaks stay below the proof
+ * meter's voice threshold, so the measured last voiced sample is unchanged.
+ */
+export async function installRealVoicePlayback(
+  page: Page, utterance: Buffer, interruption?: Buffer, options: { roomNoise?: boolean } = {},
+): Promise<void> {
+  await page.addInitScript(({ encodedFixture, interruptionFixture, meterSource, roomNoise }) => {
     const decode = (encoded: string) => Uint8Array.from(atob(encoded), char => char.charCodeAt(0));
     const audio = new AudioContext();
     const silent = audio.createGain();
@@ -87,6 +105,14 @@ export async function installRealVoicePlayback(page: Page, utterance: Buffer, in
     let observerErrorCount = 0;
     let input: Signal | null = null;
     const output = new Map<string, OutputSignal>();
+    const bursts: { first: number; last: number }[] = [];
+    const nativeOutputSet = output.set.bind(output);
+    output.set = (key, value) => {
+      const open = bursts[bursts.length - 1];
+      if (open && value.last - open.last <= audio.sampleRate / 4) open.last = Math.max(open.last, value.last);
+      else if (bursts.length < 256) bursts.push({ first: value.last, last: value.last });
+      return nativeOutputSet(key, value);
+    };
     const cueSources: ReturnType<RealVoicePlayback['snapshot']>['cueSources'] = [];
     const turns: ReturnType<RealVoicePlayback['snapshot']>['turns'] = [];
     const stt: ReturnType<RealVoicePlayback['snapshot']>['stt'] = [];
@@ -156,6 +182,21 @@ export async function installRealVoicePlayback(page: Page, utterance: Buffer, in
       await meterReady;
       await audio.resume();
       microphone = audio.createMediaStreamDestination();
+      if (roomNoise) {
+        // Deterministic white noise, peak 0.004 (about -53 dBFS RMS): a quiet room.
+        const noise = audio.createBuffer(1, audio.sampleRate * 2, audio.sampleRate);
+        const samples = noise.getChannelData(0);
+        let seed = 0x2f6b1d;
+        for (let i = 0; i < samples.length; i++) {
+          seed = (seed * 1_103_515_245 + 12_345) >>> 0;
+          samples[i] = ((seed / 0xffffffff) * 2 - 1) * 0.004;
+        }
+        const floor = audio.createBufferSource();
+        floor.buffer = noise;
+        floor.loop = true;
+        floor.connect(microphone);
+        floor.start();
+      }
       for (const track of microphone.stream.getAudioTracks()) attach(track, (samples) => {
         if (!played || interrupted) return;
         input = input ? { ...input, last: samples.last, samples: input.samples + samples.samples } : samples;
@@ -254,11 +295,13 @@ export async function installRealVoicePlayback(page: Page, utterance: Buffer, in
       return url.origin === location.origin && url.pathname.startsWith('/audio/assistant-acknowledgements/')
         ? url.pathname : null;
     };
+    let callSocket: WebSocket | null = null;
     const NativeSocket = window.WebSocket;
     window.WebSocket = new Proxy(NativeSocket, { construct(Target, args) {
       const socket: WebSocket = Reflect.construct(Target, args);
       const path = new URL(String(args[0]), location.href).pathname;
       if (path !== '/v1/voice-call' && path !== '/v1/ws') return socket;
+      if (path === '/v1/voice-call') callSocket = socket;
       let voiceChatId: string | undefined;
       let voiceCallId: string | undefined;
       const pending = new Map<string, AdmissionMark>();
@@ -354,6 +397,10 @@ export async function installRealVoicePlayback(page: Page, utterance: Buffer, in
               && starts.has(key) && finishedPcmTurns.size < 32) finishedPcmTurns.add(key);
           if (statusError || frame.phase === 'error') observeProse(key, identity, 'failed');
           if (statusError) return;
+          if (frame.phase === 'words' && Array.isArray(frame.word_starts)) {
+            const entry = proseWire.get(key);
+            if (entry && (entry.words?.length ?? 0) < 512) entry.words = [...(entry.words ?? []), ...frame.word_starts];
+          }
           if (frame.phase === 'start') {
             observeProse(key, identity, 'started');
             if (!starts.has(key)) starts.set(key, clockFrame());
@@ -431,7 +478,25 @@ export async function installRealVoicePlayback(page: Page, utterance: Buffer, in
         clip.start();
     }
 
+    async function playFollowUp(fixture: string) {
+      if (!microphone || audio.state !== 'running') throw new Error('Microphone is not ready for this utterance');
+      const clip = audio.createBufferSource();
+      clip.buffer = await audio.decodeAudioData(decode(fixture).buffer);
+      clip.connect(microphone);
+      clip.connect(audio.destination);
+      played = true;
+      interrupted = false;
+      clip.start();
+      return clockFrame();
+    }
+
     const probe: RealVoicePlayback = {
+      playClip: playFollowUp,
+      breakCall() {
+        if (callSocket?.readyState !== NativeSocket.OPEN) return false;
+        callSocket.dispatchEvent(new CloseEvent('close', { code: 1006, wasClean: false }));
+        return true;
+      },
       playQuestion: () => playSyntheticSpeech(encodedFixture, false),
       ...(interruptionFixture ? { playInterruption: () => playSyntheticSpeech(interruptionFixture, true) } : {}),
       snapshot() {
@@ -454,13 +519,14 @@ export async function installRealVoicePlayback(page: Page, utterance: Buffer, in
           - (clockFrame() - input.last) * 1000 / audio.sampleRate);
         const observedOutput = [...output.values()].map(segment => pcmPlaybackStillOpen.has(segment.source)
           ? { ...segment, ended: undefined } : segment);
-        return { sampleRate: audio.sampleRate, input, inputEndEpochMs, output: observedOutput, turns, cueSources,
+        return { frame: clockFrame(), bursts: bursts.map(burst => ({ ...burst })), sampleRate: audio.sampleRate, input, inputEndEpochMs, output: observedOutput, turns, cueSources,
           proseSources, proseWire: [...proseWire.values()], transcriptFrames, admissionFrames, deliveryFrames, verifiedSilenceFrames,
           stt, observerErrorCount };
       },
     };
     Object.assign(window, { __omRealVoicePlayback: probe });
-  }, { encodedFixture: utterance.toString('base64'), interruptionFixture: interruption?.toString('base64'), meterSource: METER_SOURCE });
+  }, { encodedFixture: utterance.toString('base64'), interruptionFixture: interruption?.toString('base64'), meterSource: METER_SOURCE,
+    roomNoise: options.roomNoise === true });
 }
 
 /** Fixed receipt labels only. This diagnosis does not certify or alter playback proof. */

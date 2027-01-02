@@ -1,3 +1,4 @@
+<!-- figma-visual-proof: not-required. Not made from a Figma file; only the example sentence of the Figma skill names it. -->
 <script lang="ts">
 	// Import UI styles
 	import '@repo/ui/src/styles/buttons.css';
@@ -37,7 +38,7 @@
 	const startupSpinnerTimer = browser ? setTimeout(() => (startupSlow = true), STARTUP_SPINNER_DELAY_MS) : undefined;
 	let { children } = $props();
 	let isSeoRoute = $derived(
-		['/landing', '/example', '/intro', '/legal', '/events', '/announcements', '/tips'].some((path) =>
+		['/landing', '/example', '/intro', '/legal', '/events', '/announcements', '/tips', '/docs'].some((path) =>
 			page.url.pathname === path || page.url.pathname.startsWith(`${path}/`)
 		) || /^\/(?:de\/)?(?:news|blog|social)(?:\/|$)/.test(page.url.pathname)
 	);

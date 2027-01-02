@@ -1,0 +1,74 @@
+#!/bin/sh
+# Fake Claude Code for automatic tests: speaks the recorded JSON lines of
+# 2.1.348 without any model, network or sign-in. The user's words pick the
+# scenario: command, unasked, swapped, write, outside, hook, limit, short-limit, slow, crash, signed-out, picture, else an answer.
+say() { printf '%s\n' "$1"; }
+[ "$1 $2" = 'auth status' ] && { say '{"loggedIn":true}'; exit 0; }
+session=fake-claude-session; resumed=no; tool=; server=
+while [ $# -gt 0 ]; do
+  case "$1" in --resume) session=$2; resumed=yes; shift;; --mcp-config) tool=',"mcp__openmates__run_command"'; server='{"name":"openmates","status":"connected","source":"sdk"}'; shift;; --dangerously-skip-permissions|bypassPermissions|acceptEdits) exit 9;; esac
+  shift
+done
+turn=0
+init() { say "{\"type\":\"system\",\"subtype\":\"init\",\"session_id\":\"$session\",\"tools\":[\"Edit\",\"Glob\",\"Grep\",\"Read\",\"Write\"$tool],\"mcp_servers\":[$server],\"permissionMode\":\"default\"}"; }
+words() {
+  say "{\"type\":\"stream_event\",\"parent_tool_use_id\":null,\"event\":{\"type\":\"message_start\",\"message\":{\"id\":\"m$turn-$2\",\"model\":\"fake-model-1\"}}}"
+  for w in $1; do say "{\"type\":\"stream_event\",\"parent_tool_use_id\":null,\"event\":{\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"text_delta\",\"text\":\"$w \"}}}"; sleep 0.03; done
+}
+done_ok() { say '{"type":"result","subtype":"success","is_error":false,"result":"ok"}'; }
+ask() { # path
+  say "{\"type\":\"assistant\",\"parent_tool_use_id\":null,\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t$turn\",\"name\":\"Write\",\"input\":{\"file_path\":\"$1\",\"content\":\"hello from the agent\"}}]}}"
+  say "{\"type\":\"control_request\",\"request_id\":\"q$turn\",\"request\":{\"subtype\":\"can_use_tool\",\"tool_name\":\"Write\",\"input\":{\"file_path\":\"$1\",\"content\":\"hello from the agent\"}}}"
+  read -r reply || exit 0
+  case "$reply" in
+    *'"behavior":"allow"'*) printf 'hello from the agent\n' > "$1"; err=false; meta=accept; text="Done, I wrote the file.";;
+    *) err=true; meta=reject; text="Okay, I did not write the file.";;
+  esac
+  say "{\"type\":\"user\",\"parent_tool_use_id\":null,\"message\":{\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"t$turn\",\"is_error\":$err}]},\"tool_result_meta\":[{\"id\":\"t$turn\",\"permission_decision\":{\"decision\":\"$meta\"}}]}"
+  case "$reply" in *'"subtype":"interrupt"'*) say '{"type":"result","subtype":"error_during_execution","is_error":true}'; return;; esac
+  words "$text" b; done_ok
+}
+command() { # command to ask for, command to call; an empty first one asks nothing
+  say "{\"type\":\"assistant\",\"parent_tool_use_id\":null,\"message\":{\"content\":[{\"type\":\"tool_use\",\"id\":\"t$turn\",\"name\":\"mcp__openmates__run_command\",\"input\":{\"command\":\"$2\"}}]}}"
+  if [ -n "$1" ]; then
+    say "{\"type\":\"control_request\",\"request_id\":\"q$turn\",\"request\":{\"subtype\":\"can_use_tool\",\"tool_name\":\"mcp__openmates__run_command\",\"input\":{\"command\":\"$1\"}}}"
+    read -r reply || exit 0
+    case "$reply" in *'"behavior":"allow"'*) ;; *) words "Okay, I did not run it." b; done_ok; return;; esac
+  fi
+  say "{\"type\":\"control_request\",\"request_id\":\"c$turn\",\"request\":{\"subtype\":\"mcp_message\",\"server_name\":\"openmates\",\"message\":{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/call\",\"params\":{\"name\":\"run_command\",\"arguments\":{\"command\":\"$2\"}}}}}"
+  read -r reply || exit 0
+  case "$reply" in *'"subtype":"interrupt"'*) read -r reply; say '{"type":"result","subtype":"error_during_execution","is_error":true}'; return;; esac
+  case "$reply" in *'"isError":false'*) err=false;; *) err=true;; esac
+  say "{\"type\":\"user\",\"parent_tool_use_id\":null,\"message\":{\"content\":[{\"type\":\"tool_result\",\"tool_use_id\":\"t$turn\",\"is_error\":$err}]}}"
+  case "$reply" in *'did not allow'*) words "The host refused." b;; *'Exit code 0'*) words "It ran." b;; *) words "It failed: $(printf '%s' "$reply" | tr -d '"\\')" b;; esac
+  done_ok
+}
+while read -r line; do
+  case "$line" in
+    *'"subtype":"interrupt"'*) say '{"type":"result","subtype":"error_during_execution","is_error":true}'; continue;;
+    *'"type":"user"'*) ;;
+    *) continue;;
+  esac
+  turn=$((turn + 1)); init
+  case "$line" in
+    *long-command*) command "sleep 30" "sleep 30";;
+    *command*) command "echo built > out.txt" "echo built > out.txt";;
+    *unasked*) command "" "echo built > out.txt";;
+    *swapped*) command "true" "echo built > out.txt";;
+    *outside*) words "I want to write outside." a; ask /tmp/openmates-fake-outside.txt;;
+    *hook*) ask "$PWD/.git/hooks/post-commit";;
+    *write*) words "I will write a file." a; ask "$PWD/hello.txt";;
+    *short-limit*) say "{\"type\":\"rate_limit_event\",\"rate_limit_info\":{\"status\":\"rejected\",\"resetsAt\":$(($(date +%s) + 45))}}"
+             say '{"type":"result","subtype":"success","is_error":true,"api_error_status":429,"result":"Usage limit reached"}';;
+    *limit*) say '{"type":"rate_limit_event","rate_limit_info":{"status":"rejected","resetsAt":1900000000}}'
+             say '{"type":"result","subtype":"success","is_error":true,"api_error_status":429,"result":"Usage limit reached"}';;
+    *signed-out*) say '{"type":"result","subtype":"success","is_error":true,"api_error_status":401,"result":"Please sign in"}';;
+    *slow*) words "Working on it" a;;
+    *crash*) words "About to" a; exit 1;;
+    *env-names*) words "$(env | cut -d= -f1 | tr '\n' ' ')" a; done_ok;;
+    *picture*) words "The capital is Canberra." a
+               say '{"type":"stream_event","parent_tool_use_id":null,"event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"\n\n```answer_"}}}'
+               say '{"type":"stream_event","parent_tool_use_id":null,"event":{"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"picture\n{\"template\":\"fact\",\"answer\":\"Canberra\",\"emoji\":\"🇦🇺\"}\n```"}}}'; done_ok;;
+    *) words "Hello from your own computer. Turn $turn, continued: $resumed." a; done_ok;;
+  esac
+done

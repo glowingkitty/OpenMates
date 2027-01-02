@@ -12,8 +12,14 @@ import fakeredis.aioredis
 import pytest
 
 from backend.apps.ai.skills.ask_skill import AskSkillRequest
+from backend.apps.ai.sub_chat_orchestration import load_sub_chat_wait
 from backend.apps.ai.tasks import ask_skill_task, stream_consumer
 from backend.shared.python_utils.chat_recovery_context import RequiredRecoveryOutputError
+
+
+@pytest.fixture(autouse=True)
+def _waits_are_sealed(sealed_sub_chat_waits):
+    """Waiting chats in these tests are sealed with synthetic ciphertext."""
 
 
 def _id(n):
@@ -118,7 +124,7 @@ async def final_research_dispatch(monkeypatch):
     assert not await stream_consumer._dispatch_sub_chat_parent_continuation(cache_service=cache,
         pending_context=initial, parent_chat_id=request.chat_id, durable_batch_id=_id(31), log_prefix="[test]")
     broker.assert_not_called()
-    verifier = await cache.get(stream_consumer._sub_chat_pending_key(request.chat_id))
+    verifier = await load_sub_chat_wait(cache, stream_consumer._sub_chat_pending_key(request.chat_id))
     assert verifier["research_continuation_task_id"] == research_task
     assert verifier["research_context"]["completed"] == initial["completed"]
     verifier["completed"] = {children[3]: report(children[3])}

@@ -1,191 +1,123 @@
-import { expect, test } from './helpers/cookie-audit';
-import { loginToTestAccount, startNewChat, sendMessage, deleteActiveChat, waitForChatReady, fillMessageEditor } from './helpers/chat-test-helpers';
-import { dismissComposerFocus } from './helpers/composer-focus';
-import { returnToChatWorkspace } from './helpers/workspace-navigation';
-import { withMockMarker, installE2EServerContentOverrideGate } from './signup-flow-helpers';
+/* eslint-disable @typescript-eslint/no-require-imports -- Playwright specs share CommonJS helpers. */
+// proof-audio: not_required reason=reading an article, no sound is played or recorded
+/**
+ * Learning from a Wikipedia article about a person, in the chat of the timeline: the interest is
+ * stored once and encrypted, a picked question goes into the same chat with the person's name
+ * readable, and words that were typed but not sent stay in the field.
+ * The page of the article itself is covered by timeline/timeline-article.spec.ts, a question that
+ * could not be sent by the unit tests of the article (full/article.test.ts).
+ */
+export {};
+import type { Page, Request, Route, TestInfo } from '@playwright/test';
 
-// Synthetic replay covers real encryption, WebSocket submission, persistence and memory sync.
-// The public question mock carries the replay marker; no provider inference runs in CI.
-const title = 'Ada Lovelace';
-const sourceUrl = 'https://en.wikipedia.org/wiki/Ada_Lovelace';
-const question = 'How did Ada Lovelace contribute to computing?';
-const draft = 'My unfinished comparison of Ada Lovelace and Charles Babbage.';
-const captured = new WeakMap<object, {
-  entries: Record<string, unknown>[];
-  submissions: { chatId: string; preserveDraft: boolean }[];
-  draftEvents: Record<string, unknown>[];
-}>();
-const summaries: Record<string, Record<string, string>> = {
-  'Ada Lovelace': { title, extract: 'Ada Lovelace explored symbolic computation.', description: 'English mathematician' },
-  'Charles Babbage': { title: 'Charles Babbage', extract: 'Charles Babbage designed the analytical engine.', description: 'Mathematician and inventor' },
-};
+const { test, expect } = require('./helpers/cookie-audit');
+const { loginToTestAccount } = require('./helpers/chat-test-helpers');
+const { getTestAccount, installE2EServerContentOverrideGate, withMockMarker } = require('./signup-flow-helpers');
+const { skipWithoutCredentials } = require('./helpers/env-guard');
 
-async function recordDraftCheckpoint(page: import('@playwright/test').Page, stage: string): Promise<void> {
-  const state = await page.evaluate(expectedDraft => {
-    const hook = (window as unknown as { __openmatesE2EDraftState?: () => Record<string, unknown> }).__openmatesE2EDraftState;
-    const state = hook?.();
-    const input = document.querySelector('[data-action="message-input"]');
-    const editor = Array.from(document.querySelectorAll('[data-testid="message-editor"]')).at(-1);
-    return {
-      inputChatId: input?.getAttribute('data-current-chat-id'),
-      currentChatId: state?.currentChatId,
-      version: state?.currentUserDraftVersion,
-      hasUnsavedChanges: state?.hasUnsavedChanges,
-      isSaveInProgress: state?.isSaveInProgress,
-      isSwitchingContext: state?.isSwitchingContext,
-      savedTextMatches: state?.lastSavedContentMarkdown === expectedDraft,
-      savedTextLength: typeof state?.lastSavedContentMarkdown === 'string' ? state.lastSavedContentMarkdown.length : null,
-      visibleTextMatches: editor?.textContent === expectedDraft,
-      restoreEvents: (window as unknown as { __openmatesMessageInputDraftDiagnostics?: Record<string, unknown>[] }).__openmatesMessageInputDraftDiagnostics,
-    };
-  }, draft);
-  console.info('Wiki draft checkpoint', JSON.stringify({ stage, state, events: captured.get(page)!.draftEvents }));
+const { email, password, otpKey } = getTestAccount();
+const TITLE = 'Ada Lovelace';
+const QUESTION = 'How did Ada Lovelace contribute to computing?';
+const DRAFT = 'My unfinished comparison of two engines';
+
+/** The isolated stack cannot reach the encyclopedia, so the app's own two addresses answer with fixed words. */
+async function answerForWikipedia(page: Page): Promise<void> {
+	await page.route(/\/v1\/wikipedia\/summary\?/, (route: Route) =>
+		route.fulfill({
+			json: { title: TITLE, canonical_title: 'Ada_Lovelace', language: 'en', description: 'English mathematician', extract: 'Ada Lovelace explored symbolic computation.' }
+		})
+	);
+	await page.route(/\/v1\/wikipedia\/learning\?/, (route: Route) =>
+		route.fulfill({
+			json: {
+				canonical_title: TITLE, language: 'en', source_url: 'https://en.wikipedia.org/wiki/Ada_Lovelace', expires_in_seconds: 60,
+				questions: [withMockMarker(QUESTION, 'wiki_learning_flow')], related_articles: []
+			}
+		})
+	);
 }
 
-test.beforeEach(async ({ page }, testInfo) => {
-  test.setTimeout(180000);
-  await installE2EServerContentOverrideGate(page, 'wiki-learning-flow');
-  if (testInfo.title.includes('local admission rejects')) {
-    await page.route('**/v1/settings/server-status', async route => {
-      const response = await route.fetch();
-      const data = await response.json();
-      await route.fulfill({ json: { ...data, is_self_hosted: true, ai_models_configured: false } });
-    });
-  }
-  const frames = { entries: [] as Record<string, unknown>[], submissions: [] as { chatId: string; preserveDraft: boolean }[], draftEvents: [] as Record<string, unknown>[] };
-  captured.set(page, frames);
-  page.on('request', request => {
-    if (request.method() !== 'POST' || !request.url().includes('/v1/settings/encrypted-account')) return;
-    try { frames.entries.push(JSON.parse(request.postData() ?? '{}')); } catch { /* Non-JSON bodies carry no encrypted settings. */ }
-  });
-  page.on('websocket', socket => {
-    for (const direction of ['framesent', 'framereceived'] as const) socket.on(direction, frame => {
-      try {
-        const message = JSON.parse(String(frame.payload));
-        if (['update_draft', 'delete_draft', 'chat_draft_updated', 'chat_draft_deleted'].includes(message.type)) {
-          frames.draftEvents.push({ direction, type: message.type, chatId: message.payload?.chat_id,
-            version: message.payload?.draft_v ?? message.payload?.versions?.draft_v,
-            hasEncryptedDraft: !!(message.payload?.encrypted_draft_md ?? message.payload?.data?.encrypted_draft_md) });
-        }
-      } catch { /* Non-JSON frames contain no relevant draft metadata. */ }
-    });
-    socket.on('framesent', frame => {
-    try {
-      const message = JSON.parse(String(frame.payload));
-      if (message.type === 'chat_message_added') frames.submissions.push({ chatId: message.payload.chat_id, preserveDraft: message.payload.preserve_draft === true });
-    } catch { /* Other transports are outside this assertion. */ }
-    });
-  });
-  await page.route('**/v1/wikipedia/summary?**', route => {
-    const requested = new URL(route.request().url()).searchParams.get('title')!.replaceAll('_', ' ');
-    return route.fulfill({ json: summaries[requested] });
-  });
-  await page.route('**/v1/wikipedia/learning?**', route => {
-    const url = new URL(route.request().url());
-    const canonical = url.searchParams.get('title')!.replaceAll('_', ' ');
-    return route.fulfill({ json: {
-      canonical_title: canonical, language: url.searchParams.get('language'), source_url: sourceUrl,
-      expires_in_seconds: 86400,
-      questions: [withMockMarker(question, 'wiki_learning_flow')],
-      related_articles: canonical === title ? [{ title: 'Charles Babbage', canonical_title: 'Charles Babbage', language: 'en', description: 'Mathematician and inventor' }] : [],
-    } });
-  });
-  await loginToTestAccount(page);
-  await waitForChatReady(page);
-});
-
-// contract-test: direct surface=gui.web assertions=wikipedia-mentions.learning.chat-and-memory,wikipedia-mentions.surfaces.semantic-parity
-test('wiki actions save one encrypted Study interest and submit in the same chat while retaining its draft', async ({ page }) => {
-  const { entries: storedEntries, submissions } = captured.get(page)!;
-  await startNewChat(page);
-  await sendMessage(page, withMockMarker('Help me explore Ada Lovelace.', 'wiki_learning_flow'), message => console.info(message));
-  await expect(page.getByTestId('message-assistant').last()).toContainText('symbolic computation');
-  const originalUrl = page.url();
-  const originalChatId = originalUrl.match(/chat-id=([a-zA-Z0-9-]+)/)?.[1];
-  expect(originalChatId).toBeTruthy();
-  const editor = page.getByTestId('message-editor').last();
-  await fillMessageEditor(page, editor, draft);
-  await dismissComposerFocus(page);
-  await expect(editor).toContainText(draft);
-  await recordDraftCheckpoint(page, 'typed-and-dismissed');
-  await page.getByTestId('message-assistant').last().getByRole('link', { name: title, exact: true }).click();
-  await expect(page.getByTestId('wiki-fullscreen-title')).toHaveText(title);
-  await expect(page.getByTestId('wiki-learning')).toContainText('in this chat');
-  const savesBefore = storedEntries.length;
-  await page.getByTestId('wiki-save-interest').click();
-  await expect(page.getByTestId('wiki-interest-saved')).toBeVisible();
-  expect(storedEntries.length - savesBefore).toBe(1);
-  await page.getByTestId('wiki-related-article').click();
-  await expect(page.getByTestId('wiki-fullscreen-title')).toHaveText('Charles Babbage');
-  await page.getByTestId('embed-minimize').click();
-  await page.getByTestId('message-assistant').last().getByRole('link', { name: title, exact: true }).click();
-  await expect(page.getByTestId('wiki-interest-saved')).toBeVisible();
-  await expect(page.getByTestId('wiki-save-interest')).toHaveCount(0);
-  await recordDraftCheckpoint(page, 'related-article-round-trip');
-  await page.getByRole('button', { name: 'Edit learning goal', exact: true }).click();
-  await expect(page.getByTestId('rule-title')).toHaveValue(`Study interest: ${title}`);
-  await recordDraftCheckpoint(page, 'study-editor-open');
-  await expect(page.getByTestId('rule-body')).toHaveText(new RegExp(sourceUrl));
-  await page.getByTestId('memory-delete').click();
-  // Delete returns to the Memories list, which no longer shows the study memory.
-  await expect(page.getByTestId('memories-editor')).toHaveAttribute('data-page', 'list');
-  await expect(page.getByTestId('memory-row').filter({ hasText: `Study interest: ${title}` })).toHaveCount(0);
-  await recordDraftCheckpoint(page, 'study-editor-cleanup');
-  await returnToChatWorkspace(page, originalUrl);
-  await recordDraftCheckpoint(page, 'chat-reopened');
-  await expect(page.getByTestId('message-editor').last()).toContainText(draft);
-  await page.getByTestId('message-assistant').last().getByRole('link', { name: title, exact: true }).click();
-  const userCount = await page.getByTestId('message-user').count();
-  await page.getByTestId('wiki-questions').getByTestId('follow-up-suggestion-item').first().click();
-  await expect(page.getByTestId('wiki-fullscreen-content')).toHaveCount(0);
-  await expect(page).toHaveURL(originalUrl);
-  await expect(page.getByTestId('message-user')).toHaveCount(userCount + 1);
-  await expect(page.getByTestId('message-user').last()).toContainText(question);
-  await expect(page.getByTestId('message-editor').last()).toContainText(draft);
-  await expect(page.getByTestId('message-assistant')).toHaveCount(2);
-  await expect(page.getByTestId('message-assistant').last()).toContainText('symbolic computation');
-  await page.reload();
-  await expect(page.getByTestId('message-editor').last()).toContainText(draft, { timeout: 30000 });
-  const savedSettings = storedEntries[savesBefore];
-  expect(savedSettings.encrypted_settings).toBeTruthy();
-  expect(JSON.stringify(savedSettings)).not.toContain(title);
-  expect(submissions.at(-1)).toEqual({ chatId: originalChatId, preserveDraft: true });
-  await deleteActiveChat(page);
-});
-
 // contract-test: direct surface=gui.web assertions=wikipedia-mentions.learning.chat-and-memory
-test('an article opened without chat context starts a new chat after its question is accepted', async ({ page }) => {
-  await startNewChat(page);
-  await page.evaluate(() => document.dispatchEvent(new CustomEvent('wikifullscreen', {
-    detail: { wikiTitle: 'Ada_Lovelace', displayText: 'Ada Lovelace', language: 'en', hasChatContext: false },
-  })));
-  await expect(page.getByTestId('wiki-fullscreen-title')).toHaveText(title);
-  await expect(page.getByTestId('wiki-learning')).toContainText('start a new learning chat');
-  await page.getByTestId('wiki-questions').getByTestId('follow-up-suggestion-item').first().click();
-  await expect(page.getByTestId('wiki-fullscreen-content')).toHaveCount(0);
-  await expect(page).toHaveURL(/chat-id=/);
-  await expect(page.getByTestId('message-user').last()).toContainText(question);
-  await expect(page.getByTestId('message-assistant').last()).toContainText('symbolic computation');
-  await deleteActiveChat(page);
-});
+test('an interest is stored encrypted, and a question about a person goes into the same chat while the draft stays', async (
+	{ page }: { page: Page },
+	testInfo: TestInfo
+) => {
+	test.setTimeout(300_000);
+	skipWithoutCredentials(test, email, password, otpKey);
+	const stored: string[] = [];
+	page.on('request', (request: Request) => {
+		if (request.method() === 'POST' && request.url().includes('/v1/settings/encrypted-account')) stored.push(request.postData() ?? '');
+	});
+	const shot = async (name: string): Promise<void> => testInfo.attach(`${name}.png`, { body: await page.screenshot(), contentType: 'image/png' });
+	await answerForWikipedia(page);
+	await installE2EServerContentOverrideGate(page, 'wiki-learning-flow');
+	await loginToTestAccount(page);
 
-// contract-test: direct surface=gui.web assertions=wikipedia-mentions.learning.chat-and-memory
-test('the article and draft remain when local admission rejects a question', async ({ page }) => {
-  await startNewChat(page);
-  const editor = page.getByTestId('message-editor').last();
-  await fillMessageEditor(page, editor, draft);
-  await expect(editor).toContainText(draft);
-  await expect(page).toHaveURL(/chat-id=/);
-  const originalUrl = page.url();
-  await page.evaluate(() => document.dispatchEvent(new CustomEvent('wikifullscreen', {
-    detail: { wikiTitle: 'Ada_Lovelace', displayText: 'Ada Lovelace', language: 'en', hasChatContext: false },
-  })));
-  await expect(page.getByTestId('wiki-fullscreen-title')).toHaveText(title);
-  await page.getByTestId('wiki-questions').getByTestId('follow-up-suggestion-item').first().click();
-  await expect(page.getByTestId('wiki-learning').getByRole('alert')).toBeVisible();
-  await expect(page.getByTestId('wiki-fullscreen-content')).toBeVisible();
-  await expect(page.getByTestId('wiki-questions').getByTestId('follow-up-suggestion-item').first()).toBeEnabled();
-  await expect(page).toHaveURL(originalUrl);
-  await page.getByTestId('embed-minimize').click();
-  await expect(page.getByTestId('message-editor').last()).toContainText(draft);
+	const field = page.getByTestId('tl-field');
+	const mine = page.getByTestId('tl-msg-user');
+	const answers = page.getByTestId('tl-msg-assistant');
+	const article = page.getByTestId('tl-article');
+	const openArticle = async (): Promise<void> => {
+		await answers.first().getByTestId('wiki-inline-link').filter({ hasText: TITLE }).click({ timeout: 30_000 });
+		await expect(article.getByTestId('tl-page-title')).toHaveText(TITLE);
+	};
+
+	await page.goto('/?day=day');
+	await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
+	await page.getByTestId('tl-type').click();
+	await expect(field).toBeFocused();
+	await page.keyboard.insertText(withMockMarker('Help me explore Ada Lovelace.', 'wiki_learning_flow'));
+	await page.getByTestId('tl-send').click();
+	const card = page.locator('[data-testid="tl-card"][data-hero="true"]').filter({ hasText: TITLE });
+	await expect(card).toHaveAttribute('data-state', 'done', { timeout: 90_000 });
+	const chat = `/?card=${await card.getAttribute('data-card-id')}&mode=chat`;
+	await page.goto(chat);
+	await expect(answers).toHaveCount(1, { timeout: 30_000 });
+
+	await test.step('the interest is stored once, and the server cannot read it', async () => {
+		await openArticle();
+		const before = stored.length;
+		await article.getByTestId('tl-article-save').click();
+		await expect(article.getByTestId('tl-article-saved')).toBeVisible({ timeout: 30_000 });
+		const sent = stored.slice(before);
+		expect(sent).toHaveLength(1);
+		expect(JSON.parse(sent[0]).encrypted_settings).toBeTruthy();
+		expect(sent[0]).not.toMatch(/Lovelace/);
+		await shot('saved');
+		await article.getByTestId('tl-full-back').click();
+		await openArticle();
+		await expect(article.getByTestId('tl-article-saved'), 'it is still saved when the article opens again').toBeVisible();
+		await expect(article.getByTestId('tl-article-save')).toHaveCount(0);
+		await article.getByTestId('tl-full-back').click();
+		await expect(article).toHaveCount(0);
+	});
+
+	await test.step('the question goes into this chat with the name readable, and the draft stays', async () => {
+		await page.getByTestId('tl-type').click();
+		await expect(field).toBeFocused();
+		await page.keyboard.insertText(DRAFT);
+		await expect(field).toContainText(DRAFT);
+		await openArticle();
+		await article.getByTestId('tl-article-question').first().click();
+		await expect(article).toHaveCount(0, { timeout: 60_000 });
+		await expect(mine).toHaveCount(2);
+		await expect(mine.last()).toContainText(QUESTION);
+		await expect(mine.last().getByTestId('wiki-inline-link'), 'the article is named in clear words').toHaveText(TITLE);
+		await expect(mine.last(), 'no stand-in for a name').not.toContainText('PERSON');
+		await expect(answers).toHaveCount(2, { timeout: 90_000 });
+		await expect(answers.last()).toContainText('symbolic computation');
+		if (!(await field.isVisible())) await page.getByTestId('tl-type').click();
+		await expect(field).toContainText(DRAFT);
+		await shot('question-and-draft');
+	});
+
+	await test.step('after loading the page again both questions stand there in clear words', async () => {
+		await page.goto(chat);
+		await expect(mine).toHaveCount(2, { timeout: 30_000 });
+		await expect(mine.last()).toContainText(QUESTION);
+		await expect(mine.last().getByTestId('wiki-inline-link'), 'the article is named in clear words').toHaveText(TITLE);
+		await expect(mine.last(), 'no stand-in for a name').not.toContainText('PERSON');
+		await expect(answers).toHaveCount(2);
+		await shot('after-loading-again');
+	});
 });

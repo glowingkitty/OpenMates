@@ -80,3 +80,19 @@ def test_test_run_card_shows_its_command_and_closes() -> None:
     failed, failed_content = build_command_parent_content(parent, {"status": "failed", "exit_code": 1})
     assert failed == "error" and failed_content["exit_code"] == 1
     assert test_run_parent_payload({**payload, "parent_embed_id": None}) is None
+
+
+# contract-test: direct surface=rest_api assertions=code-run.execution.stream-status-visible
+def test_plain_run_card_names_the_file_and_only_plain_runs_get_it() -> None:
+    # TASK-4933: a plain assistant run's "Run" card was never closed by the worker.
+    from backend.apps.code.tasks.command_parent_embed import inline_run_parent_payload
+
+    payload = {"parent_embed_id": "card-1", "target_embed_id": "code-embed", "target_path": "src/main.py"}
+    parent = inline_run_parent_payload(payload)
+    assert parent is not None
+    assert parent["command_run"] == {"argv": ["python", "src/main.py"], "cwd": ".", "parent_embed_id": "card-1"}
+    assert parent["target_embed_id"] == "code-embed"
+    assert inline_run_parent_payload({**payload, "target_path": "app.ts"})["command_run"]["argv"] == ["tsx", "app.ts"]
+    assert inline_run_parent_payload({**payload, "parent_embed_id": None}) is None
+    assert inline_run_parent_payload({**payload, "test_run": {"test_command": {"argv": ["pytest"]}}}) is None
+    assert inline_run_parent_payload({**payload, "command_run": {"argv": ["ls"]}}) is None

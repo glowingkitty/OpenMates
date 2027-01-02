@@ -196,6 +196,17 @@ impl PairBundle {
     }
 }
 
+/// The PIN without the separators and lower case a person may type.
+fn typed_pin(typed: &str) -> Zeroizing<String> {
+    Zeroizing::new(
+        typed
+            .chars()
+            .filter(|c| !c.is_whitespace() && *c != '-')
+            .map(|c| c.to_ascii_uppercase())
+            .collect(),
+    )
+}
+
 /// Single-use receiver: each attempted step consumes the previous state, even on error.
 pub struct PairReceiver {
     context: String,
@@ -208,8 +219,15 @@ pub struct PairReceiver {
 }
 
 impl PairReceiver {
+    /// Start the login with the PIN the person read off the approving device.
+    /// That device shows it as `ABC 346`, so spaces, dashes and lower case are
+    /// accepted; the PIN itself is always the six upper-case characters.
+    ///
+    /// # Errors
+    /// `Error::Crypto` for an invalid context or anything but a six-character PIN.
     pub fn new(context: &str, pin: &str) -> Result<Self> {
         let fields = validate_context(context)?;
+        let pin = typed_pin(pin);
         if pin.len() != 6 || !pin.bytes().all(|c| PIN_ALPHABET.contains(&c)) {
             return Err(Error::Crypto);
         }
@@ -218,7 +236,7 @@ impl PairReceiver {
         Ok(Self {
             context: context.to_owned(),
             fields,
-            password: Some(Zeroizing::new(pin.to_owned())),
+            password: Some(pin),
             state: Some(started.state),
             key: None,
             request: URL_SAFE_NO_PAD.encode(started.message.serialize()),

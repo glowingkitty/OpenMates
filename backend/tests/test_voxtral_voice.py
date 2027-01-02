@@ -299,3 +299,57 @@ async def test_voxtral_speech_uses_the_scoped_proxy_without_changing_destination
         assert http.connections[0]["proxy"] == "http://runner-gateway:3128"
     finally:
         await session.close()
+
+
+class BrokenSendSocket(Socket):
+    async def send_json(self, event):
+        if event.get("type") == "input_audio.append":
+            raise ConnectionResetError("transport reset")
+        self.sent.append(event)
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.provider.boundary,video-call.lifecycle.recovery-and-billing
+async def test_failed_speech_window_is_replaced_and_the_call_continues(monkeypatch, caplog):
+    first = speech_window({"type": "transcription.text.delta", "text": "Hello"},
+                          {"type": "error", "error": {"code": 5000, "message": "PRIVATE"}})
+    second = speech_window({"type": "turn.start"})
+    session, http = open_transport(monkeypatch, first, second)
+    await session.open()
+    await session.send_audio("heard")
+    assert await session.receive() == {"type": "transcription.text.delta", "text": "Hello"}
+    # The words already heard still end the turn; the call is not torn down.
+    assert await session.receive() == {"type": "turn.end", "drained_input_frame": 1, "recovered": True}
+    await session.send_audio("next")
+    assert await session.receive() == {"type": "turn.start"}
+    assert len(http.connections) == 2
+    assert "PRIVATE" not in caplog.text and "Hello" not in caplog.text
+    # The failed window closes in the background; close() awaits those tasks.
+    await session.close()
+    assert first.closed and second.closed
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.provider.boundary,video-call.lifecycle.recovery-and-billing
+async def test_broken_send_moves_the_frame_to_a_fresh_window(monkeypatch):
+    broken = Socket({"type": "session.created"}, {"type": "session.updated"})
+    broken.__class__ = BrokenSendSocket
+    fresh = speech_window({"type": "turn.start"})
+    session, http = open_transport(monkeypatch, broken, fresh)
+    await session.open()
+    await session.send_audio("frame")
+    assert fresh.sent[-1] == {"type": "input_audio.append", "audio": "frame"}
+    assert len(http.connections) == 2
+    await session.close()
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.provider.boundary,video-call.lifecycle.recovery-and-billing
+async def test_repeated_window_failures_end_the_call_with_an_error(monkeypatch):
+    monkeypatch.setattr(provider, "MAX_WINDOW_RECOVERIES", 1)
+    failing = [speech_window({"type": "error", "error": {"code": 5000}}) for _ in range(2)]
+    session, _ = open_transport(monkeypatch, *failing)
+    await session.open()
+    await session.send_audio("one")
+    assert (await session.receive())["recovered"] is True
+    await session.send_audio("two")
+    with pytest.raises(provider.VoxtralVoiceError):
+        await session.receive()
+    await session.close()

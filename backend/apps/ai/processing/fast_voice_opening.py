@@ -29,6 +29,16 @@ MERCURY_OPENING_FIRST_TOKEN_SECONDS = 0.5
 _JOIN_TIMEOUT = 0.8
 _SAFETY_TIMEOUT = 0.7
 _MAX_UTTERANCE_CHARS = 2048
+# Haiku 5.5 thinks by default, and those hidden tokens count against the 48 of
+# this one spoken line: most openings then ended without a single visible word.
+_HAIKU_THINKING = {"type": "disabled"}
+# Given the bare question, Haiku answers it or explains itself before the three lines.
+_HAIKU_REQUEST = (
+    "The caller said:\n<caller_words>\n{}\n</caller_words>\n"
+    "Write the opening in the three-line format. Do not answer the caller and write nothing before the first line."
+)
+# The model is asked for eight words; a sentence slightly over that is still short to hear.
+_MAX_OPENING_WORDS = 12
 _SPOKEN_SENTENCE = re.compile(r"(?:[^\[\]<>\x00-\x1f.!?。！？]|(?<=\w)\.(?=\w))+[.!?。！？]")
 _OUTLINE = (
     "Write one spoken line of at most eight words in the caller's language for an OpenMates voice call. "
@@ -88,6 +98,7 @@ class VoiceOpening:
     text: str
     alone: bool
     model: str
+    answer: dict[str, Any] | None = None  # State and usage of a complete answer.
 
 
 def _parse_draft(raw: str, model: str) -> VoiceOpening | None:
@@ -97,7 +108,7 @@ def _parse_draft(raw: str, model: str) -> VoiceOpening | None:
     if len(lines) != 2 or lines[0] not in {"ALONE", "HANDOFF"}:
         return None
     sentence = lines[1].strip()
-    if (not 1 <= len(sentence.split()) <= 8 or not 1 <= len(sentence) <= 100
+    if (not 1 <= len(sentence.split()) <= _MAX_OPENING_WORDS or not 1 <= len(sentence) <= 100
             or not _SPOKEN_SENTENCE.fullmatch(sentence)
             or "://" in sentence):
         return None
@@ -194,6 +205,7 @@ class VoiceOpeningConnections:
                             # text here never contains any call or account data.
                             await client.messages.create(
                                 model=model, max_tokens=1, system=_haiku_system_prompt(),
+                                thinking=_HAIKU_THINKING,
                                 messages=[{"role": "user", "content": "Hello"}],
                             )
                         except anthropic.APIError as error:
@@ -297,7 +309,8 @@ async def _draft_direct(provider: str, model: str, utterance: str, secrets: Any,
                 turn_timeline.mark("voice_opening_model_request")
                 async with client.messages.stream(
                     model=model, max_tokens=48, system=_haiku_system_prompt(),
-                    messages=[{"role": "user", "content": utterance}],
+                    thinking=_HAIKU_THINKING,
+                    messages=[{"role": "user", "content": _HAIKU_REQUEST.format(utterance)}],
                 ) as stream:
                     prefix = ""
                     words_marked = False

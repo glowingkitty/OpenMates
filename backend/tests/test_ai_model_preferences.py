@@ -90,3 +90,57 @@ async def test_tier_default_writes_reject_retired_and_non_chat_models_before_sto
         assert response.success
         directus.update_user.assert_awaited_with("owner", {"default_ai_model_simple": model})
         cache.update_user.assert_awaited_with("owner", {"default_ai_model_simple": model})
+
+
+# contract-test: direct surface=rest_api assertions=ai-model-routing.preferences.voice-call-model
+async def test_voice_call_model_accepts_call_models_and_rejects_others() -> None:
+    """Only null or a model that passed the call questions is stored; omitting keeps it."""
+
+    import inspect
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+
+    import pytest
+    from fastapi import HTTPException
+    from backend.core.api.app.routes import settings
+    from backend.shared.python_utils.fast_voice_settings import CALL_MODELS
+
+    directus = SimpleNamespace(update_user=AsyncMock(return_value=True))
+    cache = SimpleNamespace(update_user=AsyncMock(return_value=True))
+    handler = inspect.unwrap(settings.update_ai_model_defaults)
+
+    async def call(**fields):
+        return await handler(
+            request=SimpleNamespace(), request_data=AiModelDefaultsRequest(**fields),
+            current_user=SimpleNamespace(id="owner"), directus_service=directus, cache_service=cache,
+        )
+
+    for model in (*CALL_MODELS, None):
+        assert (await call(default_ai_model_voice_call=model)).success
+        directus.update_user.assert_awaited_with("owner", {"default_ai_model_voice_call": model})
+        cache.update_user.assert_awaited_with("owner", {"default_ai_model_voice_call": model})
+
+    directus.update_user.reset_mock()
+    cache.update_user.reset_mock()
+    with pytest.raises(HTTPException) as error:
+        await call(default_ai_model_voice_call="openai/gpt-5-chat-latest")
+    assert error.value.status_code == 400
+    directus.update_user.assert_not_awaited()
+    cache.update_user.assert_not_awaited()
+
+    # A request without the field never touches the stored voice-call model.
+    assert "default_ai_model_voice_call" not in AiModelDefaultsRequest(default_ai_model_simple=None).model_fields_set
+    await call(default_ai_model_simple=None)
+    directus.update_user.assert_awaited_with("owner", {"default_ai_model_simple": None})
+
+
+# contract-test: direct surface=rest_api assertions=ai-model-routing.preferences.voice-call-model
+def test_call_model_candidates_put_the_choice_first_and_ignore_unknown() -> None:
+    """The chosen model leads, the rest follow in order; unknown or empty gives the default order."""
+
+    from backend.shared.python_utils.fast_voice_settings import CALL_MODELS, call_model_candidates
+
+    assert call_model_candidates(None) == list(CALL_MODELS)
+    assert call_model_candidates("unknown/model") == list(CALL_MODELS)
+    assert call_model_candidates(CALL_MODELS[0]) == list(CALL_MODELS)
+    assert call_model_candidates(CALL_MODELS[1]) == [CALL_MODELS[1], CALL_MODELS[0]]

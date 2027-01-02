@@ -148,6 +148,10 @@ promises:
         what: Account deletion destroys account-controlled keys; residual ciphertext protected only by those keys becomes unreadable while other authorized owners may retain shared content
     tests:
       - kind: unit
+        path: backend/tests/test_account_deletion_storage_lifecycle.py
+        marker: cryptographic-erasure
+        assertion: "The server key no longer exists after the deletion; a failed deletion is repeated until it has worked"
+      - kind: unit
         path: backend/tests/test_privacy_promises.py
         marker: cryptographic-erasure
         assertion: "Static source check: asserts key-deletion phase precedes content deletion by inspecting user_cache_tasks.py for phase order"

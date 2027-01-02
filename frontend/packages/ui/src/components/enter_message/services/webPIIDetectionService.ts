@@ -87,6 +87,15 @@ function installPreferenceLifecycle(): void {
   synchronizePreferences();
 }
 
+/**
+ * What the model said about windows that were scanned before their text was needed, by the labels it
+ * was asked for and the exact words. In memory only; gone with every reset.
+ */
+const scannedAhead = new Map<string, Promise<WebPIIEntity[]>>();
+/** Windows kept: about 3,000 words. */
+const MOST_AHEAD = 400;
+const aheadKey = (words: string, labels: string[]): string => JSON.stringify([labels, words]);
+
 function failWorker(expectedGeneration = generation, failureCode?: WebPIIBrokerFailure): void {
   if (expectedGeneration !== generation) return;
   const error = new Error('Enhanced private data detection is unavailable. Basic protection remains active.');
@@ -94,6 +103,7 @@ function failWorker(expectedGeneration = generation, failureCode?: WebPIIBrokerF
   failure = error;
   broker?.dispose(); broker = undefined; brokerReady = undefined;
   worker?.terminate(); worker = undefined; ready = undefined;
+  scannedAhead.clear();
   for (const scan of queue.splice(0)) scan.reject(error);
   for (const item of pending.values()) { clearTimeout(item.timer); item.reject(error); }
   pending.clear();
@@ -143,7 +153,7 @@ function watchPreviewStall(watchGeneration: number): void {
   }, WEB_PII_PREVIEW_STALL_MS);
 }
 
-function request(kind: 'load' | 'scan', text?: string): Promise<WebPIIEntity[]> {
+function request(kind: 'load' | 'scan', text?: string, labels?: string[]): Promise<WebPIIEntity[]> {
   const requestGeneration = generation;
   return new Promise((resolve, reject) => {
     try {
@@ -153,7 +163,7 @@ function request(kind: 'load' | 'scan', text?: string): Promise<WebPIIEntity[]> 
       pending.set(id, { resolve, reject, timer: setTimeout(() => failWorker(requestGeneration), kind === 'load' ? 180_000 : 60_000) });
       void brokerReady!.then(() => {
         if (requestGeneration === generation && worker === target && !failure && isWebPIIModelEnabled()) {
-          target.postMessage({ id, kind, ...(text === undefined ? {} : { text, labels: currentWebPIIModelLabels() }) });
+          target.postMessage({ id, kind, ...(text === undefined ? {} : { text, labels: labels ?? currentWebPIIModelLabels() }) });
         }
       }).catch((error: unknown) => {
         console.error('[webPII] Scan could not be handed to the detector:', (error as Error)?.name ?? 'unknown');
@@ -214,7 +224,8 @@ async function scanWindows(scan: Scan, scanGeneration: number): Promise<{ entiti
       break;
     }
     const startedAt = Date.now();
-    const items = await request('scan', scan.text.slice(window.start, window.end));
+    const words = scan.text.slice(window.start, window.end);
+    const items = await (scannedAhead.get(aheadKey(words, currentWebPIIModelLabels())) ?? request('scan', words));
     if (scanGeneration !== generation) break;
     if (Date.now() >= scan.deadline) {
       if (windowsDone === 0 && scan.purpose === 'preview') {
@@ -283,6 +294,49 @@ async function continueInBackground(text: string, rest: { start: number; end: nu
 const queue: Scan[] = [];
 let scanning = false;
 let activeScan: Scan | undefined;
+
+let aheadNext: { whole: string[]; growing: string } | undefined;
+let aheadRuns = false;
+/**
+ * Scans text that will soon be checked in full, while it is still being written: all of `whole`, and
+ * the windows of `growing` that more words at its end cannot change (all but the last). A full check
+ * still looks at every window and takes these answers for exactly the same words. Works only while the
+ * loaded model has nothing else to do, one window at a time, and goes on with the newest text.
+ */
+export async function checkWindowsAhead(whole: string[], growing: string): Promise<void> {
+  aheadNext = { whole, growing };
+  if (aheadRuns) return;
+  aheadRuns = true;
+  // A reset (sign-out, another account, protection off) ends this for good, even if a new model is ready at once.
+  const mine = generation;
+  const idle = () => mine === generation && isWebPIIModelEnabled() && get(state).status === 'ready' && !failure && !activeScan && queue.length === 0;
+  try {
+    while (aheadNext && idle()) {
+      const { whole, growing } = aheadNext;
+      aheadNext = undefined;
+      const windows: string[] = [];
+      for (const text of [...whole, growing]) {
+        if (!text) continue;
+        const cut = import.meta.env.VITE_OPENMATES_RUST_CORE === "1"
+          ? await (await import('./rustComposerPII')).rustBuildWebPIIWindows(text)
+          : buildWebPIIWindows(text);
+        for (const { start, end } of text === growing ? cut.slice(0, -1) : cut) windows.push(text.slice(start, end));
+      }
+      for (const words of windows) {
+        if (aheadNext || !idle()) break;
+        const labels = currentWebPIIModelLabels();
+        const key = aheadKey(words, labels);
+        if (scannedAhead.has(key)) continue;
+        const answer = request('scan', words, labels);
+        scannedAhead.set(key, answer);
+        if (scannedAhead.size > MOST_AHEAD) scannedAhead.delete([...scannedAhead.keys()][0]);
+        await answer;
+      }
+    }
+  } catch {
+    // The model stopped or was reset, which also emptied what was scanned; the full check starts it again.
+  } finally { aheadRuns = false; aheadNext = undefined; }
+}
 async function drain(): Promise<void> {
   if (scanning) return;
   scanning = true;
@@ -295,11 +349,11 @@ async function drain(): Promise<void> {
         scan.phase = 'loading';
         await preloadWebPIIDetector();
         if (isScanDone(scan)) continue;
-        if (scanGeneration !== generation) throw new Error('Private data detection was reset');
+        if (scanGeneration !== generation) throw new WebPIIResetError();
         if (expireScan(scan)) continue;
         scan.phase = 'inference';
         const { entities, windowsDone, continued } = await scanWindows(scan, scanGeneration);
-        if (scanGeneration !== generation) throw new Error('Private data detection was reset');
+        if (scanGeneration !== generation) throw new WebPIIResetError();
         // Nothing arrived in time: basic result for this scan. A preview whose late answer
         // continues in the background is 'partial' (the model works), not 'timeout'.
         if (windowsDone === 0 && expireScan(scan, continued ? 'partial' : 'timeout')) continue;
@@ -336,6 +390,7 @@ export async function detectPIIForWeb(text: string, options: PIIDetectionOptions
     disabledCategories: options.disabledCategories ? new Set(options.disabledCategories) : undefined,
     personalDataEntries: options.personalDataEntries?.map(entry => ({ ...entry, additionalTexts: entry.additionalTexts ? [...entry.additionalTexts] : undefined })),
     neverFlag: options.neverFlag ? [...options.neverFlag] : undefined,
+    knownPeopleStayVisible: options.knownPeopleStayVisible,
   };
   // Capture the complete existing detector result with the same options before
   // asynchronous model work. If basic detection itself fails, propagate it.
@@ -413,7 +468,7 @@ export async function detectPIIForWeb(text: string, options: PIIDetectionOptions
       queue.push(scan);
       void drain();
     });
-    if (operationGeneration !== generation) throw new Error('Private data detection was reset');
+    if (operationGeneration !== generation) throw new WebPIIResetError();
     return matches;
   } catch (error) {
     // Logout, disabling protection and reset/retry invalidate ownership. Never
@@ -431,6 +486,7 @@ export function resetWebPIIDetector(): void {
   // Diagnostic without content: a reset drops running scans, so it must be visible in logs.
   console.info('[webPII] Detector reset; running scans:', pending.size + queue.length);
   generation++; failure = undefined; fullPreviewScan = undefined;
+  scannedAhead.clear();
   broker?.dispose(); broker = undefined; brokerReady = undefined;
   worker?.terminate(); worker = undefined; ready = undefined;
   const error = new WebPIIResetError();

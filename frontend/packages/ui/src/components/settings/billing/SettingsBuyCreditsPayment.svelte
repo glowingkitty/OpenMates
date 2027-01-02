@@ -33,7 +33,7 @@ Supports both saved payment methods and new payment form
     import Toggle from '../../Toggle.svelte';
     import { getApiEndpoint, apiEndpoints } from '../../../config/api';
     import * as cryptoService from '../../../services/cryptoService';
-    import { loadStripe } from '@stripe/stripe-js';
+    import { loadStripe } from '@stripe/stripe-js/pure';
     import PaymentAuth from './PaymentAuth.svelte';
     import { webSocketService } from '../../../services/websocketService';
     import { pendingInvoiceStore } from '../../../stores/pendingInvoiceStore';

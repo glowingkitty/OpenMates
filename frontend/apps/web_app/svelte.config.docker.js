@@ -20,7 +20,12 @@ const config = {
 			fallback: 'index.html', // SPA fallback for client-side routing
 			precompress: process.env.OPENMATES_CI_PRECOMPRESS !== '0',
 			strict: true
-		})
+		}),
+		prerender: {
+			// Links into the app (/#chat-id=…, /#new-message=…) are read by the app and are no
+			// marks on the page, as in svelte.config.js.
+			handleMissingId: 'ignore'
+		}
 	}
 };
 

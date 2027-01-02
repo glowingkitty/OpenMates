@@ -7,6 +7,7 @@
  * WebSocket events like 'open', 'close', 'error', and 'message'.
  */
 import { forwardSocketFrame } from "./rustCore/socketFrameForwarder";
+import { createIncognitoSessionRetry, INCOGNITO_SESSION_REFUSED } from "./incognitoSessionRetry";
 import { getWebSocketUrl } from "../config/api";
 import { getWebSocketRoutingId } from "../utils/websocketRoutingId";
 import { getWebSocketToken } from "../utils/cookies"; // Use getWebSocketToken instead of getAuthRefreshToken
@@ -233,6 +234,11 @@ class WebSocketService extends EventTarget {
   private readonly ownedEmbedProtocolRequests = new Map<string, MessageHandler>();
   /** Turn ids whose caller reports the outcome itself (see ownTurnErrors). */
   private readonly ownedTurnErrors = new Map<string, number>();
+  private readonly incognitoRetry = createIncognitoSessionRetry({
+    renewConnection: () => this.forceReconnect("incognito_session_refused"),
+    send: (payload) => this.sendMessage("chat_message_added", payload),
+    tell: () => notificationStore.error("Your message could not be sent. Please try again."),
+  });
   private earlyMessagesByType: Map<string, unknown[]> = new Map();
   private phasedSyncHandlerQueue: Promise<void> = Promise.resolve();
   private connectionPromise: Promise<void> | null = null;
@@ -512,6 +518,11 @@ class WebSocketService extends EventTarget {
       // instead of a "Server error: Embed not found" notice (issue JP9NV).
       if (isRecord(payload) && payload.code === "embed_not_found") {
         console.warn("[WebSocketService] Embed read refused as not found:", payload.embed_id);
+        return;
+      }
+      if (isRecord(payload) && payload.code === INCOGNITO_SESSION_REFUSED) {
+        console.warn("[WebSocketService] Incognito question refused for want of a live session");
+        void this.incognitoRetry.refused(payload);
         return;
       }
       if (isRetryableRecoveryProtocolError(payload)) {
@@ -886,8 +897,10 @@ class WebSocketService extends EventTarget {
                 }
 
                 const executeHandlers = async () => {
-                  for (let index = 0; index < handlers.length; index++) {
-                    const handler = handlers[index];
+                  // A handler may take itself off while it runs, which shortens the live
+                  // list: walk a copy, so the handler after it is not skipped.
+                  for (const [index, handler] of [...handlers].entries()) {
+                    if (!handlers.includes(handler)) continue;
                     try {
                       if (messageType !== "ping" && messageType !== "pong") {
                         console.debug(
@@ -1050,6 +1063,7 @@ class WebSocketService extends EventTarget {
 
   public disconnect(): void {
     this.connectionGeneration++;
+    this.incognitoRetry.drop();
     this.preparationPromise = null;
     if (this.ws) {
       console.info("[WebSocketService] Disconnecting...");
@@ -1283,10 +1297,9 @@ class WebSocketService extends EventTarget {
     const message: WebSocketMessage = { type, payload };
     const voiceCallBootstrap = type === "voice_call_chat_prepare" && payload !== null && typeof payload === "object"
       && (payload as Record<string, unknown>).voice_call_bootstrap === true;
-    // Optional metadata contains the call transcript before client encryption.
-    // Admin/debug console forwarding must never retain that payload.
-    const logMessage = voiceCallBootstrap || type.startsWith("task_update_job_") ? { type } : type.startsWith("voice_metadata_")
-      ? summarizeIncomingMessageForLogging(message) : message;
+    // A frame can hold a person's own words before they are encrypted. The console is collected and can be
+    // forwarded, so a line about a frame names its type and counts, never its payload.
+    const logMessage = summarizeIncomingMessageForLogging(message);
     if (!this.isConnected()) {
       if (type !== "ping") {
         console.warn(
@@ -1337,7 +1350,7 @@ class WebSocketService extends EventTarget {
               // their data with an unbound _traceparent field.
               if (!voiceCallBootstrap && !["chat_turn_preflight", "chat_turn_admit", "chat_turn_context_ready",
                 "chat_turn_context_failed", "personal_send_context_snapshot",
-                "voice_metadata_request", "voice_metadata_commit", "delete_empty_call_chat"].includes(type)) {
+                "voice_metadata_request", "voice_metadata_commit", "delete_empty_call_chat", "timeline_card_get"].includes(type)) {
                 tracing.injectTraceparent(message.payload as Record<string, unknown>);
               }
               if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
@@ -1345,6 +1358,7 @@ class WebSocketService extends EventTarget {
               }
               assertExpectedConnection();
               this.ws.send(JSON.stringify(message));
+              this.incognitoRetry.sent(type, payload);
             });
             return;
           }
@@ -1355,6 +1369,7 @@ class WebSocketService extends EventTarget {
         }
         assertExpectedConnection();
         this.ws.send(JSON.stringify(message));
+        this.incognitoRetry.sent(type, payload);
       } catch (error) {
         if (type !== "ping") {
           // A replaced socket is an expected reconnect race, not a failure of this client.

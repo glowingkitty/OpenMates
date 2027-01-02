@@ -12,6 +12,7 @@
 use serde_json::Value;
 
 pub mod close;
+pub mod incognito;
 pub mod liveness;
 
 /// Stable error code of every malformed-input refusal (the unit's only code).

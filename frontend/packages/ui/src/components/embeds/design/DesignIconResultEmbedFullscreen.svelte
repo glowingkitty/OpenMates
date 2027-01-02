@@ -15,11 +15,13 @@
   import ResultEmbedInfo from '../ResultEmbedInfo.svelte';
   import EmbedHeaderCtaButton from '../EmbedHeaderCtaButton.svelte';
   import { getApiEndpoint } from '../../../config/api';
+  import { cleanSvg } from '../../../utils/cleanHtml';
   import type { EmbedFullscreenRawData } from '../../../types/embedFullscreen';
   import { copyToClipboard } from '../../../utils/clipboardUtils';
   import { notificationStore } from '../../../stores/notificationStore';
 
   const ICONIFY_ICON_PAGE_PREFIX = 'https://icon-sets.iconify.design';
+  const ICON_PATH_PATTERN = /^\/[a-z0-9][a-z0-9/._-]*\.svg$/i;
   const ICONIFY_PREFIX_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/;
   const ICONIFY_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,127}$/;
 
@@ -153,14 +155,15 @@
   let height = $derived(asNumber(content.height));
   let isPalette = $derived(content.palette === true);
   let svgPath = $derived(asString(content.svg_path));
-  let iconSrc = $derived(svgPath ? getApiEndpoint(svgPath) : '');
+  // Only a path on our own API: anything else could point to another server.
+  let iconSrc = $derived(ICON_PATH_PATTERN.test(svgPath) ? getApiEndpoint(svgPath) : '');
   let failedImage = $state<string>();
   let color = $state('#111827');
   let pngSize = $state(256);
   let canRecolor = $derived(!isPalette);
   let rawSvg = $state('');
   let rawSvgIconSrc = $state('');
-  let preparedSvg = $derived(rawSvg && rawSvgIconSrc === iconSrc ? (canRecolor ? applyIconColor(rawSvg, color) : rawSvg) : '');
+  let preparedSvg = $derived(rawSvg && rawSvgIconSrc === iconSrc ? cleanSvg(canRecolor ? applyIconColor(rawSvg, color) : rawSvg) : '');
   let svgDownloadHref = $derived(preparedSvg ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(preparedSvg)}` : '');
   let pngDownloadHref = $state('');
   let pngDownloadFilename = $derived(filenameFor('png'));
@@ -251,7 +254,7 @@
       <div class="icon-stage">
         {#if preparedSvg}
           <div class="icon-svg" aria-label={title} role="img" data-content-zoom>
-            <!-- eslint-disable-next-line svelte/no-at-html-tags -- SVG is validated and sanitized by the OpenMates Design icon route. -->
+            <!-- eslint-disable-next-line svelte/no-at-html-tags -- cleaned by cleanSvg -->
             {@html preparedSvg}
           </div>
         {:else if iconSrc && failedImage !== iconSrc}

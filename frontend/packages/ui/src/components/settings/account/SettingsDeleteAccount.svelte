@@ -4,6 +4,7 @@ Uses SecurityAuth component for passkey/2FA verification.
 -->
 
 <script lang="ts">
+    import { forgetOpenDeletions } from '../../../services/pendingChatDeletions';
     import { onMount } from 'svelte';
     import { text, activeChatStore } from '@repo/ui';
     import { getApiEndpoint, apiEndpoints } from '../../../config/api';
@@ -129,6 +130,8 @@ Uses SecurityAuth component for passkey/2FA verification.
             // For authenticated users, perform full logout
             // For guest users, the above cleanup is sufficient
             if ($authStore.isAuthenticated) {
+                // Nothing of this account is left on the server to delete.
+                forgetOpenDeletions();
                 authStore.logout();
             }
             

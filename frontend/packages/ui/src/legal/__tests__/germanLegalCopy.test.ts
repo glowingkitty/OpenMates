@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required (legal copy test, no visual change)
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import YAML from "yaml";
@@ -15,7 +16,7 @@ const sharedNames = new Set([
   "Wikimedia Foundation (Wikipedia)", "ExampleClinicA (EU)", "Edamam", "Figma", "Details", "Hetzner", "Mistral AI",
   "OpenAI", "Google Gemini", "Google Calendar",
   "OpenRegister", "Companies House", "Annuaire des Entreprises", "Hetzner Inference (EU)", "Baseten",
-  "SEC EDGAR", "Open-Meteo", "Bright Sky", "JobTech JobSearch", "ExampleJobsD",
+  "SEC EDGAR", "Gmail (Google)", "Cerebras (US)", "Anthropic (US)", "Open-Meteo", "Bright Sky", "JobTech JobSearch", "ExampleJobsD",
 ]);
 
 const placeholders = (value: string) => [...value.matchAll(/\{[^{}]+\}/g)].map(([match]) => match).sort();

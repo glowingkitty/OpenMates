@@ -102,8 +102,7 @@ struct RootView: View {
     private var interfaceContent: some View {
         #if os(iOS)
         if interfaceSettings.mode == .web && !isExternalDisplayScene {
-            WebShellHostView()
-                .ignoresSafeArea()
+            WebShellGuardedHostView()
         } else {
             rootContent
         }

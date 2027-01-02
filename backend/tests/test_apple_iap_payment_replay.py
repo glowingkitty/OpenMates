@@ -158,3 +158,107 @@ async def test_payment_settlement_user_data_falls_back_to_directus_for_partial_c
         "vault-key",
     )
     cache_service.set_user.assert_awaited_once()
+
+
+# contract-test: direct surface=rest_api assertions=billing.purchase.apple-in-app-gate
+@pytest.mark.parametrize(
+    ("server", "enabled", "environment", "allowed_ids", "user_id", "expected"),
+    [
+        ("production", "", "Production", "", "user-1", "disabled"),
+        ("production", "false", "Sandbox", "", "user-1", "disabled"),
+        ("production", "true", "Sandbox", "", "user-1", "sandbox_on_production"),
+        ("production", "true", "Sandbox", "other-user", "user-1", "sandbox_on_production"),
+        ("production", "true", "Sandbox", "user-1", "user-1", None),
+        ("production", "true", "Production", "", "user-1", None),
+        ("production", "true", "Xcode", "", "user-1", "environment"),
+        ("development", "true", "Production", "", "user-1", "production_on_test_server"),
+        ("development", "true", "Sandbox", "", "user-1", None),
+    ],
+)
+def test_apple_iap_refusal_keeps_sandbox_and_production_apart(
+    monkeypatch, server, enabled, environment, allowed_ids, user_id, expected
+):
+    from backend.core.api.app.services.payment.apple_iap_service import apple_iap_refusal
+
+    monkeypatch.setenv("SERVER_ENVIRONMENT", server)
+    monkeypatch.setenv("APPLE_IAP_ENABLED", enabled)
+    monkeypatch.setenv("APPLE_IAP_SANDBOX_ALLOWED_USER_IDS", allowed_ids)
+
+    assert apple_iap_refusal(user_id, environment) == expected
+
+
+# contract-test: direct surface=rest_api assertions=billing.purchase.apple-in-app-gate
+@pytest.mark.anyio
+async def test_apple_verify_route_refuses_before_any_vault_or_apple_call(monkeypatch):
+    from backend.core.api.app.routes.payments import (
+        AppleVerifyTransactionRequest,
+        verify_apple_transaction,
+    )
+
+    monkeypatch.setenv("SERVER_ENVIRONMENT", "production")
+    monkeypatch.setenv("APPLE_IAP_ENABLED", "true")
+    monkeypatch.delenv("APPLE_IAP_SANDBOX_ALLOWED_USER_IDS", raising=False)
+    secrets_manager = AsyncMock()
+    directus_service = AsyncMock()
+
+    with pytest.raises(HTTPException) as refused:
+        await verify_apple_transaction.__wrapped__(
+            request=types.SimpleNamespace(),
+            tx_data=AppleVerifyTransactionRequest(
+                transaction_id="tx-sandbox",
+                original_transaction_id="tx-sandbox",
+                product_id="org.openmates.credits.1000",
+                credits=1_000,
+                environment="Sandbox",
+            ),
+            current_user=types.SimpleNamespace(id="user-1"),
+            cache_service=AsyncMock(),
+            directus_service=directus_service,
+            encryption_service=AsyncMock(),
+            secrets_manager=secrets_manager,
+            tier_service=AsyncMock(),
+        )
+
+    assert refused.value.status_code == 403
+    secrets_manager.get_secret.assert_not_called()
+    directus_service.apple_iap_transactions.get_by_transaction_id.assert_not_called()
+
+
+# contract-test: direct surface=rest_api assertions=billing.purchase.apple-in-app-gate
+@pytest.mark.anyio
+async def test_apple_production_lookup_is_never_retried_in_sandbox(monkeypatch):
+    from backend.core.api.app.services.payment import apple_iap_service as service_module
+
+    requested_urls = []
+
+    class FakeResponse:
+        status_code = 404
+
+    class FakeClient:
+        def __init__(self, *args, **kwargs):
+            pass
+
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *args):
+            return False
+
+        async def get(self, url, headers):
+            requested_urls.append(url)
+            return FakeResponse()
+
+    monkeypatch.setattr(service_module.httpx, "AsyncClient", FakeClient)
+    service = service_module.AppleIAPService("org.openmates.app", "issuer", "key", "private")
+    monkeypatch.setattr(service, "_generate_api_token", lambda: "token")
+
+    verified = await service.verify_transaction(
+        transaction_id="tx-1",
+        original_transaction_id="tx-1",
+        product_id="org.openmates.credits.1000",
+        claimed_credits=1_000,
+        environment="Production",
+    )
+
+    assert verified.is_valid is False
+    assert requested_urls == [f"{service_module.APPLE_PRODUCTION_URL}/inApps/v1/transactions/tx-1"]

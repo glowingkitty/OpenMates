@@ -10,7 +10,11 @@ use super::{BoundedAcquire, BoundedAcquireOwned, Busy, PERMIT_WAIT};
 #[tokio::test(start_paused = true)]
 async fn waits_for_a_permit_freed_during_a_burst() {
     let permits = Arc::new(Semaphore::new(1));
-    let held = permits.clone().acquire_owned().await.expect("open semaphore");
+    let held = permits
+        .clone()
+        .acquire_owned()
+        .await
+        .expect("open semaphore");
     let release = tokio::spawn(async move {
         tokio::time::sleep(Duration::from_millis(200)).await;
         drop(held);
@@ -33,7 +37,11 @@ async fn refuses_when_the_workload_stays_saturated() {
 #[tokio::test(start_paused = true)]
 async fn owned_permits_wait_the_same_way() {
     let permits = Arc::new(Semaphore::new(1));
-    let held = permits.clone().acquire_owned().await.expect("open semaphore");
+    let held = permits
+        .clone()
+        .acquire_owned()
+        .await
+        .expect("open semaphore");
     assert_eq!(permits.acquire_owned_bounded().await.err(), Some(Busy));
     drop(held);
     assert!(permits.acquire_owned_bounded().await.is_ok());

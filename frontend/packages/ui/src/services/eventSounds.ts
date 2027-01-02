@@ -7,6 +7,7 @@
  *   dropped, never queued or delayed.
  * - Silent mode (device-local) turns off cues and vibrations.
  * - The first cue ever played shows a one-time notice with a one-click opt-out.
+ *   An error cue leaves it to the next one, so the notice never covers an error.
  *
  * Platform feedback only: no protocol, sync or retry logic lives here.
  */
@@ -161,7 +162,8 @@ export function playEventCue(cue: EventCue): EventCueOutcome {
   if (!gate.admit(cue, Date.now())) return report(cue, "quiet_window");
   schedule(audio, cue);
   if (typeof navigator !== "undefined" && navigator.vibrate) navigator.vibrate(CUE_VIBRATION_MS[cue]);
-  if (!readFlag(EVENT_SOUND_NOTICE_STORAGE_KEY)) {
+  // The newest notice lies in front: next to an error it would hide what went wrong.
+  if (cue !== "error" && !readFlag(EVENT_SOUND_NOTICE_STORAGE_KEY)) {
     writeFlag(EVENT_SOUND_NOTICE_STORAGE_KEY, true);
     noticeHandler?.();
   }

@@ -19,6 +19,7 @@ const {
 	getTestAccount,
 	getE2EDebugUrl
 } = require('../signup-flow-helpers');
+const { passWelcomeCard } = require('./welcome-card');
 
 /** No-op screenshot function for when screenshots aren't needed */
 const noopScreenshot = async (_page: any, _label: string): Promise<void> => {};
@@ -329,6 +330,9 @@ async function waitForDraftSaveIdleBeforeSyntheticSend(
 		)
 		.toBe(true);
 }
+
+/** The old page marks itself as signed in; the timeline is ready only behind its login. */
+const SIGNED_IN = '[data-authenticated="true"], [data-testid="tl-ready"]';
 
 async function waitForAuthenticatedUi(page: any, authSignal: any, timeout = 20000): Promise<boolean> {
 	const authDom = authSignal.waitFor({ state: 'visible', timeout })
@@ -679,7 +683,7 @@ async function loginToTestAccount(
 
 	// The intro banner on the home page hides the header login button and shows its own.
 	if (options.preserveCurrentUrl) {
-		await expect(page.getByTestId('tab-login')).toBeVisible({ timeout: 30000 });
+		await passWelcomeCard(page);
 	} else {
 		await openSignupInterface(page, 30000);
 	}
@@ -725,7 +729,7 @@ async function loginToTestAccount(
 		if (options.preserveCurrentUrl) await page.reload();
 		else await page.goto(getE2EDebugUrl('/'));
 		await page.waitForLoadState('load');
-		if (options.preserveCurrentUrl) await expect(page.getByTestId('tab-login')).toBeVisible({ timeout: 30000 });
+		if (options.preserveCurrentUrl) await passWelcomeCard(page);
 		else await openSignupInterface(page, 30000);
 		const retryLoginTab = page.getByTestId('tab-login');
 		await expect(retryLoginTab).toBeVisible({ timeout: 10000 });
@@ -764,7 +768,7 @@ async function loginToTestAccount(
 		// container div when authStore.isAuthenticated becomes true. This is the most
 		// reliable login success detector because it's driven directly by the canonical
 		// auth state, not by UI visibility heuristics (which can race with animations).
-		const authSignal = page.locator('[data-authenticated="true"]');
+		const authSignal = page.locator(SIGNED_IN).first();
 		const otpInput = page.getByTestId('login-otp-input');
 
 		// Race: either OTP field appears (2FA required) or login succeeds immediately
@@ -892,9 +896,10 @@ async function loginToTestAccount(
 			// PasswordAndTfaOtp.svelte handleSuccessfulLogin Phase 1/Phase 2 split).
 			await page.waitForTimeout(1000);
 			const messageEditor = page.getByTestId('message-editor');
-			await expect(messageEditor).toBeVisible({ timeout: 20000 });
+			// The timeline has no message field until a person wants to write.
+			await expect(messageEditor.or(page.getByTestId('tl-ready')).first()).toBeVisible({ timeout: 20000 });
 			await refreshStaleAppShellIfPrompted(page, logCheckpoint);
-			logCheckpoint('Chat interface loaded - message editor visible.');
+			logCheckpoint('Chat interface loaded.');
 		} else {
 			logCheckpoint('Login complete (skipping editor wait).');
 			await page.waitForTimeout(1000);
@@ -933,7 +938,7 @@ async function submitPasswordAndHandleOtp(
 		await submitBtn.click();
 		log('Submitted password — waiting for 2FA prompt or direct login.');
 
-		const authSignal = page.locator('[data-authenticated="true"]');
+		const authSignal = page.locator(SIGNED_IN).first();
 		const otpInput = page.getByTestId('login-otp-input');
 
 		const otpOrAuth = await waitForOtpOrAuthenticated(
@@ -1597,9 +1602,9 @@ async function waitForAssistantResponse(page: any, timeout = 60000): Promise<any
  * is then rehydrated and lost).
  *
  * Preconditions checked:
- *  1. `data-authenticated="true"` marker is present (set by ActiveChat.svelte
- *     when authStore.isAuthenticated flips to true).
- *  2. `message-editor` is visible.
+ *  1. The person is signed in: the timeline's cards are there and the server confirmed
+ *     the sign-in (`tl-ready`), or `data-authenticated="true"` of ActiveChat.svelte.
+ *  2. A message can be written: the timeline's button or field to type, or `message-editor`.
  *  3. Dev-only E2E hook reports the browser online and chat WebSocket ready,
  *     with Personal cache primed or the active Team's phased sync complete.
  *
@@ -1620,9 +1625,14 @@ async function waitForChatReady(
 	const start = Date.now();
 	const budget = () => Math.max(1000, timeout - (Date.now() - start));
 
-	await expect(page.locator('[data-authenticated="true"]')).toBeVisible({ timeout: budget() });
-	await expect(page.getByTestId('message-editor')).toBeVisible({ timeout: budget() });
-	await expect(page.locator('[data-hash-router-ready="true"]')).toBeVisible({ timeout: budget() });
+	const timeline = page.locator('[data-testid="tl-ready"][data-phase="signedIn"][data-confirmed="true"]');
+	await expect(timeline.or(page.locator('[data-authenticated="true"]')).first()).toBeVisible({ timeout: budget() });
+	if (await timeline.count()) {
+		await expect(page.getByTestId('tl-type').or(page.getByTestId('tl-field')).first()).toBeVisible({ timeout: budget() });
+	} else {
+		await expect(page.getByTestId('message-editor')).toBeVisible({ timeout: budget() });
+		await expect(page.locator('[data-hash-router-ready="true"]')).toBeVisible({ timeout: budget() });
+	}
 
 	let lastConnectionState: Record<string, unknown> | null = null;
 	try {
@@ -1654,7 +1664,7 @@ async function waitForChatReady(
 		throw new Error(`Chat transport not ready: ${JSON.stringify(lastConnectionState)}. Original: ${error}`);
 	}
 
-	logCheckpoint('Chat UI ready: authenticated + editor + hash router + transport ready.', lastConnectionState ?? undefined);
+	logCheckpoint('Chat UI ready: signed in + field to write + transport ready.', lastConnectionState ?? undefined);
 }
 
 async function dismissSecurityReminderIfPresent(
@@ -1810,15 +1820,24 @@ async function openSignupInterface(page: any, timeout = 15000): Promise<void> {
 		const bannerBtn = page.getByTestId('banner-signup-button');
 		const headerBtn = page.getByTestId('header-login-signup-btn');
 		const authDialogOpen = page.getByTestId('tab-login');
+		const welcome = page.getByTestId('tl-welcome-login');
+		// Where free questions are offered a visitor sees the first screen; the profile picture leads to the login.
+		const visiting = page.locator('[data-testid="tl-ready"][data-phase="visiting"]');
 		try {
 			// A reload keeps an already opened login dialog on top of the header,
 			// so the header button is covered; the dialog itself is the goal.
-			if (await authDialogOpen.isVisible({ timeout: 1000 }).catch(() => false)) return;
+			if (await authDialogOpen.or(welcome).first().isVisible({ timeout: 1000 }).catch(() => false)) return await passWelcomeCard(page, timeout);
 			if (await bannerBtn.isVisible({ timeout: Math.min(timeout, 8000) }).catch(() => false)) {
 				await bannerBtn.click({ timeout });
 				return;
 			}
-			await headerBtn.waitFor({ state: 'visible', timeout });
+			// On the timeline the welcome card or the login stands on the page itself, without a button before it.
+			await headerBtn.or(authDialogOpen).or(welcome).or(visiting).first().waitFor({ state: 'visible', timeout });
+			if (await visiting.isVisible()) {
+				await page.getByTestId('tl-profile').click({ timeout });
+				return await passWelcomeCard(page, timeout);
+			}
+			if (await authDialogOpen.or(welcome).first().isVisible()) return await passWelcomeCard(page, timeout);
 			await headerBtn.click({ timeout });
 			return;
 		} catch (e) {

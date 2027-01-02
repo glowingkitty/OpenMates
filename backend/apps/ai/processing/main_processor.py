@@ -25,6 +25,7 @@ from backend.apps.ai.processing.diffable_embed_prompt import (
     _has_diffable_embeds_for_prompt, _message_content,
 )
 from backend.shared.app_packages.billing import is_installed_only_group
+from backend.shared.providers.brave.brave_search import SEARCH_QUOTA_USED_UP
 from backend.shared.python_utils import turn_timeline
 from backend.apps.ai.processing.prelude_concurrency import (
     await_prelude_read, decrypt_entries_concurrently, start_prelude_read,
@@ -37,7 +38,9 @@ from backend.shared.python_utils.voice_call_admission import paused_voice_delive
 from backend.apps.ai.skills.ask_skill import AskSkillRequest
 from backend.core.api.app.schemas.chat import AIHistoryMessage
 from backend.apps.ai.processing.specialised_skill_preference import (
+    SEARCH_QUOTA_NOTE,
     empty_specialised_result_note,
+    without_quota_searches,
     require_web_search_fallback,
     specialised_first_instruction,
 )
@@ -291,6 +294,8 @@ from backend.apps.ai.sub_chat_orchestration import (
     is_sub_chat_continuation,
     resolve_sub_chat_depth,
     store_pending_sub_chat_confirmation,
+    store_sub_chat_wait,
+    sub_chat_pending_key,
     validate_sub_chat_capacity,
 )
 # Import skill executor
@@ -1105,6 +1110,12 @@ COMPOSER_FOLLOWUP_OUTPUT_REMINDER = (
     "<<suggested_followup_message>>\nThe user's possible next message\n<</suggested_followup_message>>"
 )
 
+FAST_VOICE_DELIVERY_INSTRUCTION = (
+    "For long or code-heavy results, keep all requested content in the usual chat cards and artifacts. "
+    "Start your prose with the verified outcome and any next action in at most two short sentences, "
+    "so those sentences serve as the spoken summary. Put expanded material in the cards. "
+    "Begin directly with useful information and omit greetings and progress statements."
+)
 FOLLOW_UP_SUGGESTIONS_DISABLED_INSTRUCTION = (
     "The user has turned off follow-up suggestions. Answer the request directly and avoid ending "
     "with optional next-step questions, suggested prompts, or phrases like 'Would you like me to...' "
@@ -5952,12 +5963,7 @@ async def handle_main_processing(
     if voice_main_instruction:
         prompt_parts.append(voice_main_instruction)
     if fast_voice_call and getattr(request_data, "voice_mode", False):
-        prompt_parts.append(
-            "For long or code-heavy results, keep all requested content in the usual chat cards and artifacts. "
-            "Start your prose with the verified outcome and any next action in at most two short sentences, "
-            "so those sentences serve as the spoken summary. Put expanded material in the cards. "
-            "Begin directly with useful information and omit greetings and progress statements."
-        )
+        prompt_parts.append(FAST_VOICE_DELIVERY_INSTRUCTION)
     prompt_parts.extend(volatile_prompt_tail)
     full_system_prompt = "\n\n".join(filter(None, prompt_parts))
     answer_recovery_system_prompt = "\n\n".join(
@@ -7196,6 +7202,7 @@ async def handle_main_processing(
     # Set once the search budget is spent while other app skills remain: later rounds keep
     # those skills (for example design-author after a guideline search) and drop only search.
     search_tools_spent = False
+    search_quota_used_up = False  # The search provider refused this turn: its searches stay away
     # Specialised skills that found nothing and web-search runs of this turn: the next iteration
     # must call web-search as the fallback unless web search already ran.
     empty_specialised_skills: set[str] = set()
@@ -7719,6 +7726,8 @@ async def handle_main_processing(
         iteration_tools = available_tools_for_llm if not force_no_tools else None
         if iteration_tools and search_tools_spent:
             iteration_tools = _without_answer_search_tools(iteration_tools)
+        if iteration_tools and search_quota_used_up:
+            iteration_tools = without_quota_searches(iteration_tools)
         if not force_no_tools:
             iteration_tools, current_tool_choice = delegated_primary_read.select_tools(
                 iteration_tools, current_tool_choice, HARD_LIMIT_SKILL_CALLS - total_skill_calls,
@@ -8440,6 +8449,10 @@ async def handle_main_processing(
         iteration_native_output: Optional[NativeCacheProviderOutput] = None
         native_terminal_ready = False
         turn_timeline.mark("worker_pre_model_stream")
+        # Where a turn with a look-up spends its time: each of its first model steps on its own.
+        timed_step = f"worker_model_{iteration + 1}" if iteration < 3 else None
+        if timed_step:
+            turn_timeline.mark(f"{timed_step}_start")
         project_inference_started = time.monotonic() if active_project_focus else None
         project_model_timing = ProjectModelTiming() if active_project_focus else None
         if warm_optimistic and warm_held is None and llm_stream is not None:
@@ -8482,6 +8495,10 @@ async def handle_main_processing(
                 # neither a product stream event nor a debug/usage payload.
                 iteration_native_output = chunk
                 continue
+            if timed_step and isinstance(chunk, (str, ParsedMistralToolCall, ParsedGoogleToolCall, ParsedAnthropicToolCall,
+                                                 ParsedBedrockToolCall, ParsedOpenAIToolCall)) and chunk:
+                turn_timeline.mark(f"{timed_step}_first_{'text' if isinstance(chunk, str) else 'tool'}")
+                timed_step = None
             if isinstance(chunk, GoogleStreamFinishMetadata):
                 provider_output_limit_reached = chunk.finish_reason == "MAX_TOKENS"
                 continue
@@ -11243,8 +11260,8 @@ async def handle_main_processing(
                                     await cache_service.set_active_ai_task(spawned_sub_chats[0]["id"], active_task_id)
 
                             if cache_service:
-                                await cache_service.set(
-                                    f"sub_chat_pending:{request_data.chat_id}",
+                                await store_sub_chat_wait(
+                                    cache_service, sub_chat_pending_key(request_data.chat_id),
                                     {
                                         "parent_task_id": task_id,
                                         "parent_request_data": request_data.model_dump(mode="json"),
@@ -11261,7 +11278,6 @@ async def handle_main_processing(
                                         "dispatch_tokens": dispatch_tokens,
                                         "created_at": int(time.time()),
                                     },
-                                    ttl=60 * 60 * 24,
                                 )
 
                             current_message_history.append({
@@ -12452,8 +12468,10 @@ async def handle_main_processing(
                     for result in provider_result_data
                 ):
                     single_execution_error = str(provider_result_data[0].get("error") or "Skill execution failed. Please try again.")
+                quota_refused_all = not results and SEARCH_QUOTA_USED_UP in str((first_response or {}).get("error"))
+                search_quota_used_up = search_quota_used_up or quota_refused_all
                 terminal_skill_error = single_execution_error or (
-                    "Skill requests failed. Please try again."
+                    SEARCH_QUOTA_USED_UP if quota_refused_all else "Skill requests failed. Please try again."
                     if grouped_results and all(
                         group.get("status") == "error" or is_request_group_failure(app_id, skill_id, group)
                         for group in grouped_results
@@ -12784,6 +12802,8 @@ async def handle_main_processing(
                             # Flattening enables TOON to use tabular format for uniform objects
                             flattened_results = [_flatten_for_toon_tabular(result) for result in filtered_results_with_refs]
                             toon_wrapper: Dict[str, Any] = {"results": flattened_results, "count": len(filtered_results_with_refs)}
+                            if quota_refused_all:
+                                toon_wrapper["error"] = f"{SEARCH_QUOTA_USED_UP} {SEARCH_QUOTA_NOTE}"
                             if _fallback_note:
                                 toon_wrapper["fallback_hint"] = _fallback_note
                             if shopping_visual_metadata:

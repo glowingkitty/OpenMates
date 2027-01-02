@@ -53,15 +53,11 @@ const { resolveProofTarget } = require('./helpers/proof-target');
 const { requireRealInference } = require('./helpers/real-inference-guard');
 const { baseUrl: BASE_URL, apiUrl: API_BASE_URL } = resolveProofTarget();
 const TURN_TIMEOUT = 900_000;
-/**
- * Model order (owner, 5 Dec, replaces the 30 Nov Gemini-only rule): Anthropic Haiku direct
- * first, Gemini as lane-wide fallback, chosen by helpers/real-inference-model.ts.
- * OPENMATES_PROOF_PROMO_MODEL_QUERY/_NAME still pin one model on purpose (e.g. Mercury 3).
- */
+/** Agentic proof: the complex test tier (owner, 21 Dec; backend/shared/testing/real_inference_models.json). */
 const { realInferenceModel } = require('./helpers/real-inference-model');
-const LANE_MODEL = realInferenceModel();
-const MODEL_QUERY = process.env.OPENMATES_PROOF_PROMO_MODEL_QUERY || LANE_MODEL.query;
-const MODEL_NAME = process.env.OPENMATES_PROOF_PROMO_MODEL_NAME || LANE_MODEL.displayName;
+const LANE_MODEL = realInferenceModel('complex');
+const MODEL_QUERY = LANE_MODEL.query;
+const MODEL_NAME = LANE_MODEL.displayName;
 /** The models that answered, in order, written to promo-models.json for the storyboard. */
 const answeredBy: string[] = [];
 const SIZE = { width: 1920, height: 1080 };

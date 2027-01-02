@@ -5,7 +5,7 @@ export {};
 
 /**
  * How agentic coding looks in a chat for a machine-folder Project, with real inference in the
- * `real_inference` CI group: the job's own stack and direct Anthropic Haiku (no OpenRouter).
+ * `real_inference` CI group: the job's own stack and the complex test model on its own host (no OpenRouter).
  *
  * The runner plays the user's machine: a folder holding a small workout web app is connected with
  * `openmates remote-access` (CLI paired to the browser's account) as a new Read & Write Project.

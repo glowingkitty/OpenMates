@@ -109,8 +109,12 @@ verify_vault_token() {
 # wait_for_cms — poll CMS (Directus) ping endpoint until it responds 200.
 # Prevents the API from starting before CMS is ready, which would cause
 # DNS resolution failures and empty cache entries during container restarts.
+# Skipped once the server runs the Rust data layer (OPENMATES_DATA_ITEMS_BACKEND=rust).
 # ---------------------------------------------------------------------------
 wait_for_cms() {
+    if [ "${OPENMATES_DATA_ITEMS_BACKEND:-directus}" = "rust" ]; then
+        return 0
+    fi
     CMS_URL="${CMS_URL:-http://cms:8055}"
     CMS_MAX_ATTEMPTS=30  # 60 seconds (2s each)
     CMS_ATTEMPT=0

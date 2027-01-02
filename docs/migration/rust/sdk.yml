@@ -577,9 +577,9 @@ capabilities:
   has_fixture: false
   rust:
     status: partial
-    api_symbols: 632
+    api_symbols: 729
     conformance: false
-    gaps: 6
+    gaps: 7
   npm:
     status: partial
     api_symbols: 46

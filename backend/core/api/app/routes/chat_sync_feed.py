@@ -6,6 +6,8 @@ API surface classification:
   live Team role check, rate limited, no credits. Caddy routes /v1/chats/* to
   FastAPI, which enforces session auth; developer API keys cannot reach it.
   Returns encrypted metadata only, never messages, embeds or plaintext.
+- GET /v1/chats/message-deletions: same access as /v1/chats/changes, for the caller's
+  own personal chats only. Chat ids and message id hashes of deleted messages.
 - POST /internal/chat-sync/changed: internal-only hints from Directus, authorized
   by the shared service token. The /rust twin uses a separate workload token.
   Both receive content-free scope/revision pairs.
@@ -60,6 +62,23 @@ async def get_chat_changes(
     except ChatSyncFeedError as exc:
         raise HTTPException(status_code=_STATUS.get(exc.code, 503), detail=exc.code) from exc
     return {**page, "team_id": team}
+
+
+@router.get("/chats/message-deletions")
+@limiter.limit("120/minute")
+async def get_message_deletions(
+    request: Request,
+    response: Response,
+    cursor: str | None = Query(default=None, max_length=64),
+    limit: int = Query(default=MAX_LIMIT, ge=1, le=MAX_LIMIT),
+    current_user: User = Depends(get_current_user),
+) -> dict[str, Any]:
+    """What the caller deleted while this device was away, oldest first."""
+    response.headers["Cache-Control"] = "private, no-store"
+    try:
+        return await _feed(request).message_deletions(current_user.id, cursor, limit)
+    except ChatSyncFeedError as exc:
+        raise HTTPException(status_code=_STATUS.get(exc.code, 503), detail=exc.code) from exc
 
 
 @router.get("/chats/startup-opened")

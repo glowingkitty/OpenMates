@@ -22,6 +22,10 @@ shell:
   - id: offline-start-uses-cache
     given: {network: offline, previously_opened: true}
     expect: {retried_from_cache: true, local_chats_visible: true}
+  - id: cold-start-cover-fits
+    given: An iPhone with a saved start-screen picture at the current viewport size.
+    when: Open the app after quitting it.
+    then: The first visible picture fills both sides of the viewport with no horizontal shift.
 
 server_choice:
   - id: signed-out-footer

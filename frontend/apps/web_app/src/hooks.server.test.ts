@@ -14,9 +14,31 @@ describe('microphone permission for voice calls', () => {
 			resolve: async () => new Response(''),
 		});
 		expect(response.headers.get('Permissions-Policy')).toBe(
-			`geolocation=(), microphone=${microphone}, camera=(), interest-cohort=()`
+			`geolocation=(), microphone=${microphone}, camera=${microphone}, interest-cohort=()`
 		);
 		expect(response.headers.get('X-Frame-Options')).toBe('DENY');
+	});
+});
+
+describe('microphone and camera for the timeline', () => {
+	// contract-test: tooling
+	it.each([
+		['https://app.openmates.org/', '(self)'],
+		['https://app.dev.openmates.org/?theme=dark', '(self)'],
+		['https://app.openmates.org/dev/timeline', '(self)'],
+		['http://localhost:5173/dev/timeline', '(self)'],
+		['https://app.dev.openmates.org/dev/timelines', '()'],
+		['https://app.dev.openmates.org/dev/timeline/pictures', '()'],
+		['https://app.dev.openmates.org/dev/preview/timeline', '()'],
+	])('allows both only on the timeline address (%s)', async (address, both) => {
+		const url = new URL(address);
+		const response = await handle({
+			event: { request: new Request(url), url } as Parameters<typeof handle>[0]['event'],
+			resolve: async () => new Response(''),
+		});
+		expect(response.headers.get('Permissions-Policy')).toBe(
+			`geolocation=(), microphone=${both}, camera=${both}, interest-cohort=()`
+		);
 	});
 });
 

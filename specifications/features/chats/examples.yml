@@ -330,6 +330,15 @@ assistant_rendering:
   given: Alice can already read a complete response paragraph.
   when: The stream ends temporarily inside an internal tool or embed marker.
   then: That partial protocol stays hidden and the complete paragraph remains visible.
+embed_prose_flow:
+- id: numbered-instructions-around-email
+  given: The first step in an assistant answer contains a reminder link, an email draft preview and a sentence asking the reader to review it.
+  when: The reader opens the answer on a phone or desktop.
+  then: Step 1 starts with the text and inline reminder link. The preview sits below them and above the review sentence, and step 2 follows with its own number.
+- id: email-before-numbered-list
+  given: An assistant answer shows an email draft preview followed by a numbered list of next steps.
+  when: The reader opens the answer and moves the pointer over the preview.
+  then: The preview keeps its space and both numbered steps remain readable below it.
 inline_entities:
 - id: embed-inline-link-opens-authored-target
   input:
@@ -495,6 +504,26 @@ immediate_admission:
   given: Alice submits a personal web or TUI message while account discovery or private Project context is still loading.
   when: The network accepts her admission and later context arrives, or the device reconnects and retries the same turn.
   then: The user row appeared once and the composer cleared immediately; processing uses correlated authorized context without duplicate inference or billing and missing context cannot be mistaken for empty context.
+- id: ordinary-question-is-answered-while-it-is-checked
+  assertion_ids: [chats.send.early-typed-answer]
+  given: Alice has credit, and her server prepares answers to ordinary typed questions.
+  when: She asks how much water one cup of rice needs, and then what the weather is today.
+  then: The first answer appears as soon as the checks of the question have passed and is charged once. For the second the prepared writer leaves without a word, and the ordinary answer looks the weather up.
+- id: prepared-answer-does-not-fit
+  assertion_ids: [chats.send.early-typed-answer]
+  given: An answer is being prepared for Alice's question.
+  when: The question cannot be saved, a check refuses it, or the worker selects another model, Mate, language or a tool.
+  then: Alice sees and pays nothing of the prepared words. An accepted question gets its ordinary answer.
+- id: picture-data-stands-inside-the-typed-answer
+  assertion_ids: [chats.send.typed-answer-picture]
+  given: Alice's account gets pictures, and her server lets the model of an early answer write their data.
+  when: She asks how to descale a kettle.
+  then: She reads the short answer first, then the steps, and never the data between them. When the answer has ended, its picture is there without a second request to a model. Had the data been broken, every word would be the same and the picture would be made separately.
+- id: timeline-question-leaves-in-one-frame
+  assertion_ids: [chats.send.immediate-admission]
+  given: Alice types a question on the timeline, and the server offers the single admission that keeps a draft.
+  when: She sends it.
+  then: One encrypted admission leaves the browser, no preflight and second message precede the answer, and a draft of the same chat stays on her other devices. Without that offer the question goes through the preflight as before.
 - id: ready-context-travels-with-ordinary-send
   assertion_ids: [chats.send.immediate-admission]
   given: Alice submits a Personal web message after the browser has collected routing and selection context without an active Project focus.
@@ -542,6 +571,17 @@ october_apple_response:
   given: A saved conversation is opened on an Apple phone, tablet or Mac using the current rendered web response as its reference.
   when: History appears, later text streams and the workspace width changes, including with reduced motion enabled.
   then: Canonical content, preview actions and existing paragraph identities remain usable; initial-history and new-chunk presentation do not repeatedly animate earlier content, and reduced motion shows content immediately.
+short_chat_title:
+- id: question-becomes-short-title
+  assertion_ids: [chats.title.short]
+  given: The user asks "How large is the moon?" in a new chat, and "Wie funktioniert eine Wärmepumpe?" in another.
+  when: The generated titles arrive.
+  then: The chats are called for example "Size of the moon" and "Wärmepumpe", not "Question about the size of the moon."
+- id: renamed-chat-keeps-its-title
+  assertion_ids: [chats.title.person-wins]
+  given: The user renames a chat to "Mum's birthday" on the phone, and the chat was about cake recipes.
+  when: The user asks about train tickets in the same chat on the laptop.
+  then: The chat is still called "Mum's birthday" on both devices. A chat that was never renamed may get a new title.
 first_message_title:
 - id: pending-title-shows-first-message
   assertion_ids: [chats.titles.first-message-fallback]

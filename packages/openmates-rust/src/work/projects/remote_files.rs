@@ -10,6 +10,8 @@ use crate::remote_access_crypto::{
 
 const PROTOCOL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(45);
 const POLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(250);
+const SLOW_POLL_AFTER: std::time::Duration = std::time::Duration::from_secs(2);
+const SLOW_POLL_INTERVAL: std::time::Duration = std::time::Duration::from_millis(500);
 const MAX_RESULT_BYTES: usize = 200 * 1024;
 
 /// A read-only source operation.
@@ -145,6 +147,9 @@ fn request_body(
     if let Some(chat) = chat {
         body["chat_id"] = json!(chat);
     }
+    if super::local_agent_requests::user_operation(operation) {
+        body["user_initiated"] = json!(true);
+    }
     if let Some((operation_id, digest)) = approval {
         body["operation_id"] = json!(operation_id);
         body["proposal_digest"] = json!(digest);
@@ -208,7 +213,8 @@ impl Projects<'_> {
             &format!("/{request}"),
             &[("requesting_client_id".into(), client_id.into())],
         )?;
-        let deadline = crate::platform::time::Instant::now() + timeout;
+        let started = crate::platform::time::Instant::now();
+        let deadline = started + timeout;
         while crate::platform::time::Instant::now() < deadline {
             if self.operation_cancel.is_cancelled() {
                 return Err(Error::Cancelled.into());
@@ -219,7 +225,15 @@ impl Projects<'_> {
                 Err(Error::Invalid("The requested item is unavailable.")) => {}
                 Err(error) => return Err(error.into()),
             }
-            crate::platform::time::sleep(POLL_INTERVAL).await;
+            // Short waits answer fast; a long one (an open agent read) slows down
+            // to stay below the relay's 180 result checks per minute.
+            let waited = started.elapsed();
+            let pause = if waited < SLOW_POLL_AFTER {
+                POLL_INTERVAL
+            } else {
+                SLOW_POLL_INTERVAL
+            };
+            crate::platform::time::sleep(pause).await;
         }
         Err(remote(
             "protocol_timeout",
@@ -286,10 +300,23 @@ impl Projects<'_> {
         timeout: std::time::Duration,
     ) -> std::result::Result<(String, String, Value), ProjectRequesterError> {
         self.scope()?;
-        let project = self.resolve(selector).await?;
-        let project_id = string(&project.raw, "project_id")?.to_owned();
-        let sources = self.list_sources_raw(&project_id).await?;
-        let source = select_source(&sources, requested_source)?;
+        // Only reading an agent's news comes often enough to remember the place.
+        let follows = call.name == "agent_events";
+        let known = follows
+            .then(|| self.take_agent_place(selector, requested_source))
+            .flatten();
+        let place = match known {
+            Some(place) => place,
+            None => {
+                let project = self.resolve(selector).await?;
+                let project_id = string(&project.raw, "project_id")?.to_owned();
+                let sources = self.list_sources_raw(&project_id).await?;
+                let source = select_source(&sources, requested_source)?;
+                super::AgentPlace::new(selector, requested_source, project_id, project.key, source)
+            }
+        };
+        let (project, project_id, source) =
+            (&place, place.project_id.clone(), place.record.clone());
         let source_id = string(&source, "source_id")?.to_owned();
         // A placeholder awaiting folder creation is routable for exactly the
         // creation operation (the backend rejects every other operation on it).
@@ -428,6 +455,10 @@ impl Projects<'_> {
                 "The Project source session changed. Retry the request.",
             ));
         }
+        if follows {
+            // The computer is never that quick; asking at once is a wasted check.
+            crate::platform::time::sleep(POLL_INTERVAL).await;
+        }
         let result = self
             .poll_result(&project_id, &source_id, &request_id, &client_id, timeout)
             .await?;
@@ -475,6 +506,10 @@ impl Projects<'_> {
                 code: code.into(),
                 message: remote_error_message(code),
             });
+        }
+        // Any refusal above forgets the place, so the next read looks it up again.
+        if follows {
+            self.keep_agent_place(place);
         }
         Ok((project_id, source_id, response["result"].clone()))
     }

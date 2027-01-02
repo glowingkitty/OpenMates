@@ -105,3 +105,18 @@ def test_shell_status_is_labelled_as_a_running_command():
 def lc_iso(ts):
     from datetime import datetime, timezone
     return datetime.fromtimestamp(ts, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def test_other_project_named_in_saving_json_is_resumed_and_the_note_names_the_oom_kill(h, tmp_path, monkeypatch):
+    rules = tmp_path / "saving.json"
+    rules.write_text(json.dumps({"crash_resume": ["onesie-patterns"], "keep_today": ["kept1234"]}))
+    monkeypatch.setattr(crash, "SAVING", rules)
+    kills = {"now": 0}
+    monkeypatch.setattr(crash, "oom_kills", lambda sid: kills["now"])
+    h.run([chat("seam", cwd="/home/x/projects/onesie-patterns"),
+           chat("kept1234", cwd="/home/x/projects/onesie-patterns"),
+           chat("else", cwd="/home/x/projects/other")], NOW)
+    kills["now"] = 1  # the kernel killed them meanwhile
+    h.run([], NOW + 60)
+    resumed = {r[0]: r[1] for r in h.resumed}
+    assert list(resumed) == ["seam"] and "out-of-memory killer" in resumed["seam"] and "Agents that ran" in resumed["seam"]

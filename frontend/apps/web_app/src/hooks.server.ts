@@ -21,6 +21,11 @@ function isSeoRoute(pathname: string): boolean {
 		|| /^\/(?:de\/)?(?:news|blog|social)(?:\/|$)/.test(pathname);
 }
 
+/** The timeline lives at `/`: it starts calls with voice and camera from its own address. `/dev/timeline` only leads there. */
+function allowsTimelineDevices(url: URL): boolean {
+	return url.pathname === '/' || url.pathname === '/dev/timeline';
+}
+
 function stripDefaultSeoTags(html: string): string {
 	return html.replace(
 		/\n?\t*<!-- openmates-default-seo:start -->[\s\S]*?<!-- openmates-default-seo:end -->/,
@@ -49,10 +54,11 @@ export const handle: Handle = async ({ event, resolve }) => {
 	response.headers.set('X-Frame-Options', frameableByOwnOrigin ? 'SAMEORIGIN' : 'DENY');
 	response.headers.set('X-Content-Type-Options', 'nosniff');
 	response.headers.set('Referrer-Policy', 'strict-origin-when-cross-origin');
+	const timelineDevices = allowsTimelineDevices(event.url);
 	response.headers.set(
 		'Permissions-Policy',
-		// The chat and call UI lives at / (chat IDs are URL fragments).
-		`geolocation=(), microphone=${event.url.pathname === '/' ? '(self)' : '()'}, camera=(), interest-cohort=()`
+		// The timeline (chats, calls) lives at / (chat IDs are URL fragments).
+		`geolocation=(), microphone=${timelineDevices ? '(self)' : '()'}, camera=${timelineDevices ? '(self)' : '()'}, interest-cohort=()`
 	);
 	response.headers.set(
 		'Content-Security-Policy',

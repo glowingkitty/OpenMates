@@ -85,6 +85,23 @@ city_names:
     when: A user types "Same question. Your take?" after a model mention chip and sends it.
     then: The word "Same" is not highlighted and the message is sent unchanged. Next to a surname ("Same Smith") the name stays protected.
 
+known_people:
+  - id: question-about-a-well-known-person
+    assertion_ids: [pii.composer.known-people-not-private]
+    given: Privacy protection is on in the timeline and the on-device model recognizes "Albert" and "Einstein" as a name.
+    when: A user sends "When was Albert Einstein born?" or "Wann wurde Albert Einstein geboren?".
+    then: Nothing is highlighted and the message is sent unchanged. In every other composer the name is highlighted and replaced as before.
+  - id: private-person-with-a-well-known-name
+    assertion_ids: [pii.composer.known-people-not-private]
+    given: Privacy protection is on in the timeline.
+    when: A user types "Call my doctor Albert Einstein tomorrow" or "Albert Einstein, 0151 23456789".
+    then: The name is highlighted and replaced; in the second message the phone number is too.
+  - id: private-names-stay-protected
+    assertion_ids: [pii.composer.known-people-not-private]
+    given: Privacy protection is on in the timeline.
+    when: A user types "Sabine Koch, 0151 23456789" or "Müller hat angerufen".
+    then: Sabine Koch and the phone number are highlighted and replaced, and so is the surname Müller on its own.
+
 mention_labels:
   - id: project-name-with-number
     assertion_ids: [pii.composer.mention-labels-not-scanned]
@@ -162,6 +179,16 @@ apple_enhanced_detection:
     expect: {basic_detection_available: true, enhanced_coverage_claimed: false, per_keystroke_reload: false, private_diagnostics: false}
 
 category_choices:
+  - id: secrets-without-a-switch
+    assertion_ids: [pii.secrets.always-hidden]
+    given: Privacy protection is off, and an old saved setting has the secret categories switched off.
+    when: A user types "key sk-abcdefghijklmnopqrstuvwxyz123456 to jane.doe@example.org".
+    then: The key is highlighted and replaced with a placeholder when sent; the email address is sent unchanged.
+  - id: secrets-in-a-message-without-detection
+    assertion_ids: [pii.secrets.always-hidden]
+    given: A user sends a message from the command line with --no-pii-detection.
+    when: The message is "Email jane.doe@example.org the key sk-abcdefghijklmnopqrstuvwxyz123456 please".
+    then: The key is replaced with a placeholder; the email address is sent as typed.
   - id: landmark-and-street-without-number
     assertion_ids: [pii.composer.city-not-personal, pii.composer.category-choices]
     given: Privacy protection is on with default choices.
@@ -212,3 +239,40 @@ nothing_replaced_unseen:
     given: The on-device check of the draft has not finished.
     when: The user presses send.
     then: The send waits for the check, and anything it finds is highlighted before any text leaves the device.
+
+timeline_quiet_marks:
+  - id: timeline-marks-and-line
+    assertion_ids: [pii.composer.timeline-quiet-marks]
+    given: The person types a name, an email address and a phone number into the text field of the timeline.
+    when: The check has found them.
+    then: The three are marked in the text and the line under it says "3 private details hidden from the AI"; one press sends the message with all three replaced by placeholders.
+  - id: timeline-found-at-send
+    assertion_ids: [pii.composer.timeline-quiet-marks]
+    given: The person presses send before a phone number in the text was marked.
+    when: The check finds the number while the message is being sent.
+    then: The number is replaced by a placeholder and the message goes out without a second press.
+  - id: timeline-check-starts-over
+    assertion_ids: [pii.composer.timeline-quiet-marks]
+    given: The person types a name and an email address right after opening the timeline, and the on-device model starts over during the check.
+    when: Nothing more is typed.
+    then: The check is made again and both are marked, without a change of the words.
+  - id: timeline-model-never-answers
+    assertion_ids: [pii.composer.timeline-quiet-marks]
+    given: The on-device model never answers; the text holds a name and an email address.
+    when: The tries while typing are used up, and the person presses send.
+    then: The email address stays marked and no line gives a number. The message does not go out, the words stay in the field and the person is told.
+  - id: timeline-sent-bubble
+    assertion_ids: [pii.composer.timeline-quiet-marks]
+    given: A question with a name, an email address and a phone number was sent from the timeline, all three hidden.
+    when: The person opens its chat.
+    then: The question shows the three as they were typed, softly marked; pressing a mark does nothing.
+  - id: timeline-share-this-time
+    assertion_ids: [pii.composer.timeline-quiet-marks]
+    given: The name Jana Wolff is marked in the timeline's text field.
+    when: The person taps it, chooses Share this time and sends.
+    then: The message contains Jana Wolff unchanged and hides everything else that was found; the next message marks the name again.
+  - id: timeline-famous-name-not-marked
+    assertion_ids: [pii.composer.timeline-quiet-marks, pii.composer.known-people-not-private]
+    given: The person types "Jana Wolff asks about Albert Einstein" into the text field of the timeline.
+    when: The check has finished.
+    then: Only Jana Wolff is marked and the line says "1 private detail hidden from the AI"; "When was Albert Einstein born?" gets no mark and no line. During a live call famous names are marked and hidden like every other name.

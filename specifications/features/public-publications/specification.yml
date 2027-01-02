@@ -1,6 +1,6 @@
 schema_version: 1
 id: feature.public-publications
-version: 3
+version: 4
 status: draft
 title: Public News, Blog, Press, and Social Publications
 summary: 'OpenMates publishes localized, crawlable news and blog archives with durable detail pages, external press
@@ -188,16 +188,18 @@ assertions:
   - examples.media_delivery
 - id: public-publications.controls.consistent-navigation
   type: behavior
-  must: News and Blog text links appear in the shared publication header with active opacity 1 and inactive opacity
-    0.5. Public News and Blog indexes and detail pages omit the hamburger and archive sidebar entirely, including
-    their web-app compatibility routes. The archive also omits a duplicate Blog or Newsroom title block, colored
-    square and its spacer. Search and cards remain available in the main content. Search, press-kit download, press
-    inquiries, show more and newsletter controls use visible native SVG glyphs with accessible labels. Blog social
-    destinations use clickable native platform-icon buttons consistent with social detail controls. Article and
-    social detail close controls are fixed at the top right, translucent, and match the web-app fullscreen embed
-    close geometry and color transition after scrolling below the banner, including navigation from social to article
-    without remounting. External press cards use verified original publisher titles translated naturally per locale
-    and reviewed locally served article header assets rather than publisher hotlinks.
+  must: The website shows releases, posts, social posts and press mentions in one list titled What is new, grouped by
+    month, newest first and large. Filters for everything, releases, blog, social media and in the press narrow it at
+    once and have their own addresses (/news, /news?show=release, /blog, /news?show=social, /news?show=press), so they
+    also work without JavaScript. Press entries open the original publisher in a new tab with verified titles
+    translated per locale and locally served images. The newsletter sign-up stands below the list and a link leads to
+    the press contact on the newest version release. A post, release or social post shows its kind, title, date,
+    picture or film, text and further reading; on wide screens the contents of a long text stand at the left edge and
+    mark the part being read. Wherever the drawing in docs/design-concepts/timeline-2026-12/website shows such a page,
+    it looks the same. Legal pages and the newsletter confirmation share the header, footer, type and spacing. There is
+    no hamburger or archive sidebar. The web-app compatibility routes keep the earlier archive with text links for News
+    and Blog at opacity 1 and 0.5, search, native SVG controls with accessible labels and a fixed translucent close
+    control that matches fullscreen embeds.
   depends_on:
   - examples.publication_controls
 applies_to:

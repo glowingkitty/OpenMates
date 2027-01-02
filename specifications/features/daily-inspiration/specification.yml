@@ -268,6 +268,13 @@ assertions:
   depends_on:
   - models.DailyInspirationState
   - examples.personalized_priority
+- id: daily-inspiration.first-run-bounded
+  type: invariant
+  must: First-run generation after a chat reply runs at most once per user per UTC-day window (24 hours),
+    whatever its outcome; a set rejected by review or delivered incomplete is not regenerated after the
+    user's next replies, and when the attempt cannot be recorded no generation runs.
+  depends_on:
+  - models.AuthenticatedDailySet
 - id: daily-inspiration.guest-isolated
   type: invariant
   must: Signed-out visitors see ordinary public-safe Daily Inspirations from the public default endpoint

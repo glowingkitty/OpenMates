@@ -15,6 +15,8 @@ produce noise.
 /* eslint-disable @typescript-eslint/no-require-imports */
 export {};
 const { test, expect } = require('../helpers/cookie-audit');
+const { openTimelineLogin } = require('../helpers/timeline-signup');
+const { expectTimelineShell } = require('../helpers/timeline-settings');
 // PLAYWRIGHT_TEST_BASE_URL is wired by the hourly dev runner to the dev server
 // (e.g. https://app.dev.openmates.org). A missing value would silently let the
 // spec hit localhost — fail loudly so misconfigured cron jobs surface immediately.
@@ -25,22 +27,22 @@ test.beforeAll(() => {
 	}
 });
 
-test('dev reachability: root page loads with login/signup header button', async ({ page }: { page: any }) => {
+// contract-test: infrastructure
+test('dev reachability: root page loads with a way to login and signup', async ({ page }: { page: any }) => {
 	const response = await page.goto('/');
 	expect(response, 'Navigation to / must return a response').toBeTruthy();
 	expect(response!.ok(), `Expected 2xx for ${DEV_BASE_URL}/, got ${response!.status()}`).toBe(true);
 
-	// Top-right header always shows the login/signup button when logged out;
-	// its presence doubles as proof the SvelteKit shell hydrated.
-	const loginSignupButton = page.getByTestId('header-login-signup-btn');
-	await expect(loginSignupButton).toBeVisible({ timeout: 15000 });
+	// The way to login and signup works for a visitor; that it reacts doubles as
+	// proof the SvelteKit shell hydrated.
+	await expectTimelineShell(page);
+	await openTimelineLogin(page);
 });
 
+// contract-test: infrastructure
 test('dev reachability: signup entry renders the login/signup tabs', async ({ page }: { page: any }) => {
 	await page.goto('/');
-	const headerButton = page.getByTestId('header-login-signup-btn');
-	await expect(headerButton).toBeVisible({ timeout: 15000 });
-	await headerButton.click();
+	await openTimelineLogin(page);
 
 	// login-tabs is a stable data-testid rendered by the signup interface —
 	// its absence means the dialog failed to mount (critical signup regression).
@@ -51,11 +53,10 @@ test('dev reachability: signup entry renders the login/signup tabs', async ({ pa
 	await expect(loginTabs.getByRole('button', { name: /sign up/i })).toBeVisible();
 });
 
+// contract-test: infrastructure
 test('dev reachability: login tab shows email input', async ({ page }: { page: any }) => {
 	await page.goto('/');
-	const headerButton = page.getByTestId('header-login-signup-btn');
-	await expect(headerButton).toBeVisible({ timeout: 15000 });
-	await headerButton.click();
+	await openTimelineLogin(page);
 
 	const loginTab = page.getByTestId('tab-login');
 	await expect(loginTab).toBeVisible({ timeout: 10000 });

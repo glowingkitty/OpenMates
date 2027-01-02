@@ -6,17 +6,17 @@
  *
  *   1. Initial login → send message → confirm AI response
  *   2. Console warn/error capture → save to file if any occurred
- *   3. `window.inspectChat` client-side data check (messages, title, category)
- *   4. Sidebar + message health check (initial state — sidebar opened explicitly)
- *   4.5. Navigate to "new chat" → open sidebar → verify just-created chat is most recent
- *   4.6. Send from that explicit new-chat screen → verify a second chat is created
+ *   3. `window.debug.chat` client-side data check (messages, title, category)
+ *   4. Opened chat + message health check (title, category, icon, summary)
+ *   4.5. Back to the timeline → the just-created chat is a card there with its title
+ *   4.6. Ask again from the timeline → verify a second chat is created
  *   5. Tab reload → verify chat still decrypts correctly (no encryption errors)
  *   6. Logout → login again → verify chat still decrypts correctly
  *   7. Delete chat
  *
- * IMPORTANT: The sidebar defaults to CLOSED. Every sidebar interaction explicitly
- * opens it first, then closes it afterwards. This mirrors the real user experience
- * and catches bugs where stores assume the sidebar component is mounted.
+ * Runs on the timeline, the app's page at "/". Its cards take the place of the old chat list, and
+ * window.debug.chat reads what is stored and decrypted on the device. A missing tool is a
+ * failure, never a skipped check.
  *
  * Any console warn/error logs captured during phases 2–5 are saved to
  * playwright-artifacts/console-warnings-{chatId}.json for offline diagnosis.
@@ -97,16 +97,12 @@ const {
 const { injectOtelCapture, collectOtelSpans, saveOtelTimeline } = require('./helpers/otel-capture');
 const { assertChatKeyInvariants } = require('./helpers/chat-key-invariants');
 const { createVideoProofRuntime, defineVideoProof } = require('./helpers/video-proof');
-const { dismissVisibleNotifications } = require('./helpers/embed-test-helpers');
+const { expectTimelineShell, openTimelineSettings } = require('./helpers/timeline-settings');
+const { expectSignedOutTimeline, openTimelineLogin } = require('./helpers/timeline-signup');
+const { backToTimeline, cardOf, deleteOpenChat, openConversation, sendAsNewCard, writeQuestion } = require('./helpers/timeline-chat');
 
 const { email: TEST_EMAIL, password: TEST_PASSWORD, otpKey: TEST_OTP_KEY } = getTestAccount();
-const {
-	isSignupInterfaceVisible,
-	openSignupInterface,
-	submitPasswordAndHandleOtp,
-	startNewChat,
-	deleteActiveChat
-} = require('./helpers/chat-test-helpers');
+const { submitPasswordAndHandleOtp, waitForChatReady } = require('./helpers/chat-test-helpers');
 
 const CHAT_RESPONSE_MARKER = 'Open source conference recommendations test';
 const CHAT_RESPONSE_SMOKE_TIMEOUT_MS = 90000;
@@ -128,7 +124,7 @@ const CHAT_STREAMING_PHONE_PROOF = defineVideoProof({
 		},
 		{
 			id: 'processing',
-			text: 'The outer side rainbow remains active without covering thinking or message content.',
+			text: 'The chat says that it is working, without covering the message.',
 			checkpoint: 'processing-visible',
 			devices: ['web-phone']
 		},
@@ -140,7 +136,7 @@ const CHAT_STREAMING_PHONE_PROOF = defineVideoProof({
 		},
 		{
 			id: 'complete',
-			text: 'The same card grows into the completed response while the side rainbow clears.',
+			text: 'The same card grows into the completed response and the working line goes away.',
 			checkpoint: 'response-complete',
 			devices: ['web-phone']
 		}
@@ -153,9 +149,9 @@ const CHAT_STREAMING_PHONE_PROOF = defineVideoProof({
 			devices: ['web-phone']
 		},
 		{
-			id: 'chat.processing_rainbow',
+			id: 'chat.processing_line',
 			checkpoint: 'processing-visible',
-			visual: 'The rainbow is confined to the outer chat border and remains separate from thinking content.',
+			visual: 'The working line stands below the messages and covers none of them.',
 			devices: ['web-phone']
 		},
 		{
@@ -173,7 +169,7 @@ const CHAT_STREAMING_PHONE_PROOF = defineVideoProof({
 		{
 			id: 'chat.response_complete',
 			checkpoint: 'response-complete',
-			visual: 'The completed assistant card is left-aligned, uses the available width, and appears once.',
+			visual: 'The completed assistant card is left-aligned and appears once.',
 			devices: ['web-phone']
 		}
 	],
@@ -228,28 +224,32 @@ function saveWarnErrorLogs(chatId: string, phase: string): void {
 }
 
 /**
- * Call window.inspectChat(chatId) inside the browser and return parsed data.
- * Returns null if the utility is not available or the chat has no data.
+ * The report of the app's own debug tool for this chat. It starts a moment after the sign-in.
+ * `silent` keeps the report, which names the key, out of the console and so out of the saved logs.
  */
-async function inspectChatClientSide(
-	page: any,
-	chatId: string
-): Promise<Record<string, any> | null> {
-	return await page.evaluate(async (id: string) => {
-		const inspectChat = (window as any).inspectChat;
-		if (typeof inspectChat !== 'function') return null;
-		try {
-			const report = await inspectChat(id);
-			// report is a formatted string — parse key fields from it
-			return { raw: report };
-		} catch (err: any) {
-			return { error: String(err) };
-		}
-	}, chatId);
+async function inspectChatClientSide(page: any, chatId: string): Promise<string> {
+	await page.waitForFunction(() => typeof (window as any).debug?.chat === 'function', undefined, { timeout: 30000 });
+	const report = await page.evaluate((id: string) => (window as any).debug.chat(id, { silent: true, hideKeys: true }), chatId);
+	expect(typeof report, 'the debug tool gives its report').toBe('string');
+	return report;
+}
+
+/** Question and answer are stored on the device and decrypt with the chat's key. Gives the key's fingerprint back. */
+async function assertStoredOnDevice(page: any, chatId: string, phase: string, logCheckpoint: (...args: any[]) => void): Promise<string> {
+	const report = await inspectChatClientSide(page, chatId);
+	expect(report).toContain(chatId);
+	// One row per message: number, role, date, state, id.
+	const rows = report.split('\n').filter((line) => /^\s+\d+\s+(user|assistant)\s/.test(line));
+	logCheckpoint(`[${phase}] Messages in the report: ${rows.length}`);
+	expect(rows.length).toBeGreaterThanOrEqual(2);
+	expect(rows.filter((row) => row.includes('FAIL')), `[${phase}] every stored message decrypts`).toEqual([]);
+	const fingerprint = extractKeyFingerprint(report);
+	expect(fingerprint, `[${phase}] the chat has its key on the device`).toBeTruthy();
+	return fingerprint as string;
 }
 
 /**
- * Extract the chat key fingerprint from an inspectChat report string.
+ * Extract the chat key fingerprint from a debug.chat report string.
  * The report line looks like: "Key: abcdef1234567890 (16 bytes, source: cache)"
  * or "Key: abcdef1234567890 [pass hideKeys:false to show full key]"
  * Returns the fingerprint (first 8-16 hex chars) or null if not found.
@@ -258,7 +258,7 @@ function extractKeyFingerprint(inspectReport: string): string | null {
 	const keyLine = inspectReport.split('\n').find(l => l.startsWith('Key:'));
 	if (!keyLine) return null;
 	// Extract the hex fingerprint after "Key: "
-	const match = keyLine.match(/^Key:\s+([0-9a-f]+)/i);
+	const match = keyLine.match(/^Key:\s+([0-9a-f]{8,})/i);
 	return match ? match[1] : null;
 }
 
@@ -317,198 +317,78 @@ function assertNoEncryptionErrors(
 	logCheckpoint(`[${phase}] ✅ No encryption errors detected.`);
 }
 
+/** A bad answer can be reported from the answer itself. Nothing is sent here. */
 async function assertAssistantFeedbackReportIssueFlow(
 	page: any,
 	logCheckpoint: (...args: any[]) => void,
 	takeStepScreenshot: (...args: any[]) => Promise<void>
 ): Promise<void> {
-	const feedback = page.getByTestId('assistant-response-feedback');
-	await expect(feedback).toBeVisible({ timeout: 30000 });
-	await expect(feedback).toContainText('Rate assistant response:', { timeout: 10000 });
-	logCheckpoint('Assistant response feedback is visible.');
+	const badAnswer = page.getByTestId('tl-msg-bad');
+	await expect(badAnswer).toBeVisible({ timeout: 30000 });
+	await expect(badAnswer).toHaveAccessibleName('Bad answer');
+	await takeStepScreenshot(page, '04b-bad-answer-ready');
 
-	await page.getByTestId('assistant-feedback-star-3').click();
-	const feedbackSubmit = page.getByTestId('assistant-feedback-submit');
-	await expect(feedbackSubmit).toBeVisible({ timeout: 5000 });
-	await expect(feedbackSubmit).toContainText(/Report Issue/i);
-	await takeStepScreenshot(page, '04b-assistant-feedback-report-issue-ready');
+	await badAnswer.click();
+	const report = page.getByTestId('tl-report-sheet');
+	await expect(report.getByTestId('report-issue-form')).toBeVisible({ timeout: 15000 });
+	await expect(report.getByTestId('report-issue-title')).toHaveValue('Bad response quality', { timeout: 10000 });
+	logCheckpoint('Bad answer opened report issue with prefilled title.');
+	await takeStepScreenshot(page, '04c-bad-answer-report-prefilled');
 
-	await feedbackSubmit.click();
-	await expect(page.getByTestId('assistant-feedback-thanks')).toContainText('Thanks for the feedback!', { timeout: 10000 });
-	await expect(page.getByTestId('report-issue-form')).toBeVisible({ timeout: 15000 });
-	await expect(page.getByTestId('report-issue-title')).toHaveValue('Assistant response quality bad:', { timeout: 10000 });
-	logCheckpoint('Low assistant response rating opened report issue with prefilled title.');
-	await takeStepScreenshot(page, '04c-assistant-feedback-report-issue-prefilled');
+	await page.getByTestId('tl-report-close').click();
+	await expect(report).toHaveCount(0, { timeout: 10000 });
+	await expect(page.getByTestId('tl-card-screen')).toHaveAttribute('data-mode', 'chat');
+}
 
-	const closeSettings = page.getByTestId('icon-button-close');
-	if (await closeSettings.isVisible().catch(() => false)) {
-		await closeSettings.click();
-		await expect(page.getByTestId('settings-menu')).not.toHaveClass(/visible/, { timeout: 10000 });
-	}
-
-	await expect(page.getByTestId('assistant-feedback-thanks')).not.toBeVisible({ timeout: 6000 });
-	await expect(page.getByTestId('assistant-feedback-star-3')).not.toBeVisible();
-	await expect(page.getByTestId('chat-history-request-feature')).toBeVisible();
+/** A name the chat was given, not an empty or waiting one. */
+async function assertRealTitle(title: any): Promise<string> {
+	await expect(async () => {
+		const text = ((await title.textContent()) || '').trim();
+		expect(text).toBeTruthy();
+		expect(text.toLowerCase()).not.toContain('untitled');
+		expect(text.toLowerCase()).not.toContain('processing');
+	}).toPass({ timeout: 45000 });
+	return ((await title.textContent()) || '').trim();
 }
 
 /**
- * Ensure the sidebar (chats panel) is open.
- * The sidebar defaults to CLOSED — this helper clicks the menu toggle to open it
- * and waits for the Chats component to mount and render.
- *
- * The sidebar DOM structure (from +page.svelte):
- *   <div class="sidebar" class:closed={!isOpen}>
- *     {#if isOpen}
- *       <div class="sidebar-content">
- *         <Chats /> <!-- renders .activity-history-wrapper -->
- *       </div>
- *     {/if}
- *   </div>
- *
- * The Chats component is conditionally rendered — it only mounts when the panel
- * is open. So `.activity-history-wrapper` is the reliable indicator that the
- * sidebar is fully rendered and ready for interaction.
- */
-async function ensureSidebarOpen(
-	page: any,
-	logCheckpoint: (...args: any[]) => void
-): Promise<void> {
-	// Check if sidebar is already open by looking for the Chats component's wrapper
-	const activityHistory = page.getByTestId('activity-history-wrapper');
-	const isSidebarVisible = await activityHistory.isVisible().catch(() => false);
-	if (isSidebarVisible) {
-		logCheckpoint('[Sidebar] Already open.');
-		return;
-	}
-
-	// Click the menu toggle button in the header to open the sidebar
-	await dismissVisibleNotifications(page);
-	const menuToggle = page.getByTestId('sidebar-toggle');
-	await expect(menuToggle).toBeVisible({ timeout: 5000 });
-	await menuToggle.click();
-	logCheckpoint('[Sidebar] Clicked menu toggle to open sidebar.');
-
-	// Wait for the Chats component to mount and render
-	await expect(activityHistory).toBeVisible({ timeout: 10000 });
-	// Give the component time to load from DB and render chat items
-	await page.waitForTimeout(2000);
-}
-
-/**
- * Ensure the sidebar (chats panel) is closed.
- * The sidebar defaults to CLOSED — this helper clicks the menu toggle to close it
- * if it's currently open.
- */
-async function ensureSidebarClosed(
-	page: any,
-	logCheckpoint: (...args: any[]) => void
-): Promise<void> {
-	const activityHistory = page.getByTestId('activity-history-wrapper');
-	const isSidebarVisible = await activityHistory.isVisible().catch(() => false);
-	if (!isSidebarVisible) {
-		await expect(activityHistory).not.toBeVisible();
-		logCheckpoint('[Sidebar] Already closed.');
-		return;
-	}
-
-	const closeButton = activityHistory.getByRole('button', { name: /close/i });
-	await expect(closeButton).toBeVisible({ timeout: 5000 });
-	await closeButton.click();
-	logCheckpoint('[Sidebar] Clicked sidebar close button.');
-	await expect(activityHistory).not.toBeVisible({ timeout: 10000 });
-}
-
-/**
- * Assert that the active chat item in the sidebar shows real, decrypted metadata:
- * - Title is not a placeholder (not "untitled chat", not "processing", not empty)
- * - Category circle exists and is NOT the grey "missing-category" fallback
- *
- * Also checks that visible message wrappers do NOT show the error-state inline style
- * (opacity 0.7 + border: 1px solid var(--color-error)) that appears on failed messages.
- *
- * IMPORTANT: This function opens the sidebar explicitly (default is closed), performs
- * assertions, and then closes it again to restore the default state.
+ * Assert that the opened chat shows real, decrypted content:
+ * - Its title is not a placeholder and its icon is drawn
+ * - Title, category, icon and summary are stored and could be decrypted with the chat's key
+ * - Question and answer are readable, and no message or chat is shown as failed
  */
 async function assertChatDecryptedCorrectly(
 	page: any,
 	logCheckpoint: (...args: any[]) => void,
 	phase: string,
-	chatId?: string
+	chatId: string
 ): Promise<void> {
 	logCheckpoint(`[${phase}] Asserting chat decryption health...`);
+	const opened = page.getByTestId('tl-card-screen');
+	await expect(opened).toHaveAttribute('data-card-id', chatId, { timeout: 10000 });
 
-	// ── Open sidebar explicitly ─────────────────────────────────────────────
-	await ensureSidebarOpen(page, logCheckpoint);
-
-	const activeChatItem = chatId
-		? page.locator(`[data-testid="chat-item-wrapper"][data-chat-id="${chatId}"]`)
-		: page.locator('[data-testid="chat-item-wrapper"].active');
-	await expect(activeChatItem).toBeVisible({ timeout: 10000 });
-
-	// Title must be real — not a placeholder and not empty
-	const chatTitle = activeChatItem.getByTestId('chat-title');
-	await expect(chatTitle).toBeVisible({ timeout: 15000 });
-	await expect(async () => {
-		// Must not still be in "processing" loading state
-		await expect(chatTitle).not.toHaveClass(/processing-title/, { timeout: 1000 });
-		const currentTitleText = (await chatTitle.textContent())?.trim() || '';
-		expect(currentTitleText).toBeTruthy();
-		expect(currentTitleText.toLowerCase()).not.toContain('untitled chat');
-		expect(currentTitleText.toLowerCase()).not.toContain('processing');
-
-		const missingCategoryVisible = await activeChatItem
-			.locator('[data-testid="category-circle"].missing-category')
-			.isVisible({ timeout: 1000 })
-			.catch(() => false);
-		expect(missingCategoryVisible).toBe(false);
-	}).toPass({ timeout: 45000 });
-	const titleText = await chatTitle.textContent();
+	const titleText = await assertRealTitle(page.getByTestId('tl-card-title'));
 	logCheckpoint(`[${phase}] Chat title: "${titleText}"`);
+	await expect(opened.locator('header .ic svg').first()).toBeVisible({ timeout: 10000 });
 
-	// Category circle must exist and must NOT be the grey "missing-category" fallback
-	const categoryCircle = activeChatItem.getByTestId('category-circle');
-	await expect(categoryCircle).toBeVisible({ timeout: 10000 });
-	const missingCategory = activeChatItem.locator('[data-testid="category-circle"].missing-category');
-	await expect(missingCategory).not.toBeVisible();
+	// The page never shows the summary and draws a fallback for a missing category, so the stored fields are read.
+	await expect(async () => {
+		const report = await inspectChatClientSide(page, chatId);
+		for (const field of ['Title', 'Category', 'Icon', 'Summary']) {
+			expect(report, `${field} is stored and decrypted`).toMatch(new RegExp(`🟢 ${field}\\s+"[^"]`));
+		}
+		expect(report).not.toContain('DECRYPT FAILED');
+	}).toPass({ timeout: 45000 });
+	logCheckpoint(`[${phase}] Title, category, icon and summary are decrypted.`);
 
-	logCheckpoint(`[${phase}] Sidebar: title and category look healthy.`);
-
-	// ── Close sidebar to restore default state ──────────────────────────────
-	await ensureSidebarClosed(page, logCheckpoint);
-
-	// ── Message area assertions ─────────────────────────────────────────────
-	// Verify the user message and the assistant message are visible.
-	const userMsg = page.getByTestId('message-user').first();
-	const assistantMsg = page.getByTestId('message-assistant').last();
-	await expect(userMsg).toBeVisible({ timeout: 10000 });
+	await expect(page.getByTestId('tl-msg-user').first()).toBeVisible({ timeout: 10000 });
+	const assistantMsg = page.getByTestId('tl-msg-assistant').last();
 	await expect(assistantMsg).toBeVisible({ timeout: 10000 });
-
-	// Confirm assistant response still decrypted.
 	await expect(assistantMsg).toContainText(CHAT_RESPONSE_MARKER, { timeout: 15000 });
 	logCheckpoint(`[${phase}] Messages: user + assistant visible and contain expected content.`);
 
-	// Check for error-state inline styles: opacity 0.7 + error border.
-	// This is the only indicator that a message failed to decrypt/process.
-	const errorMessages = await page.evaluate(() => {
-		const wrappers = Array.from(document.querySelectorAll('[data-testid="message-user"], [data-testid="message-assistant"]'));
-		return wrappers
-			.filter((el: any) => {
-				const style = el.getAttribute('style') || '';
-				return style.includes('opacity: 0.7') || style.includes('color-error');
-			})
-			.map((el: any) => ({
-				role: el.getAttribute('data-testid') === 'message-user' ? 'user' : 'assistant',
-				style: el.getAttribute('style')
-			}));
-	});
-
-	if (errorMessages.length > 0) {
-		console.error(
-			`[${phase}] Found ${errorMessages.length} message(s) in error state:`,
-			errorMessages
-		);
-	}
-	expect(errorMessages.length).toBe(0);
+	await expect(page.getByTestId('tl-msg-refused'), 'no message is shown as not sent').toHaveCount(0);
+	await expect(page.getByTestId('tl-chat-error'), 'the chat is not shown as failed').toHaveCount(0);
 	logCheckpoint(`[${phase}] No messages in error state.`);
 }
 
@@ -525,7 +405,9 @@ async function performLogin(
 	await page.goto(getE2EDebugUrl(startRoute));
 	await takeStepScreenshot(page, `${screenshotPrefix}-home`);
 
-	await openSignupInterface(page);
+	// Once per journey start: this is the timeline, not another page.
+	await expectTimelineShell(page);
+	await openTimelineLogin(page);
 	await takeStepScreenshot(page, `${screenshotPrefix}-login-dialog`);
 
 	// Click Login tab to switch from signup to login view
@@ -567,8 +449,10 @@ async function performLogin(
 
 	await submitPasswordAndHandleOtp(page, TEST_OTP_KEY, logCheckpoint);
 
-	await expect(page.getByTestId('message-editor')).toBeVisible({ timeout: 30000 });
-	logCheckpoint('Authenticated chat interface is visible.');
+	// Attached, not visible: a link to a chat opens that chat over the timeline.
+	await expect(page.locator('[data-phase="signedIn"][data-confirmed="true"]')).toBeAttached({ timeout: 60000 });
+	await expect(page.getByTestId('tl-signed-out')).toHaveCount(0);
+	logCheckpoint('Signed in on the timeline.');
 	// Wait for phased sync to complete
 	await page.waitForTimeout(5000);
 }
@@ -675,54 +559,14 @@ test('logs in and sends a chat message', async ({ page }: { page: any }, testInf
 		logChatCheckpoint('Database initialized and sync progressed past phase 1.');
 	}
 
-	// Open sidebar and verify the "most recent chats" section has loaded
-	await ensureSidebarOpen(page, logChatCheckpoint);
-
-	// Verify at least one chat group (time-grouped section like "Today") is visible.
-	// The .chat-group container with .group-title is the time-grouped section header.
-	const chatGroups = page.getByTestId('chat-group');
-	const chatGroupCount = await chatGroups.count().catch(() => 0);
-	logChatCheckpoint(`Found ${chatGroupCount} chat group section(s) in sidebar.`);
-
-	// Verify at least one real chat item is visible (not just demo/empty state)
-	const chatItems = page.getByTestId('chat-item-wrapper');
-	const chatItemCount = await chatItems.count().catch(() => 0);
-	logChatCheckpoint(`Found ${chatItemCount} chat item(s) in sidebar.`);
-
-	// The test account should have existing chats from previous test runs
-	// If the sidebar shows zero chat items, sync failed to load data
-	if (chatItemCount === 0) {
-		// Check if we see the empty state indicator
-		const noChats = page.getByTestId('no-chats-indicator');
-		const hasNoChats = await noChats.isVisible().catch(() => false);
-		if (hasNoChats) {
-			logChatCheckpoint(
-				'CRITICAL: Sidebar shows "no chats" indicator — sync failed to load any data.'
-			);
-		}
-	}
-
-	// Verify syncing indicator is NOT stuck (it should disappear after sync completes)
-	const syncingIndicator = page.getByTestId('syncing-indicator');
-	try {
-		// Wait up to 20s for the syncing indicator to disappear (sync should complete)
-		await expect(syncingIndicator).not.toBeVisible({ timeout: 20000 });
-		logChatCheckpoint('Sync completed — syncing indicator is gone.');
-	} catch {
-		logChatCheckpoint(
-			'WARNING: Syncing indicator still visible after 20s — sync may be stuck.'
-		);
-	}
-
-	// Assert: the sidebar must have at least 1 chat group with real chats
-	expect(chatItemCount).toBeGreaterThan(0);
-	logChatCheckpoint(`Phase 1a passed: ${chatItemCount} chats loaded in sidebar.`);
-
-	// Take screenshot showing loaded sidebar with chats
-	await takeStepScreenshot(page, '01a-sidebar-chats-loaded');
-
-	// Close sidebar to restore default state
-	await ensureSidebarClosed(page, logChatCheckpoint);
+	// The syncing indicator of the page before had to go away; here the connection says that it is ready.
+	await waitForChatReady(page, logChatCheckpoint, 60000);
+	// A new account has the first screen, any other one its cards.
+	const cards = page.locator('[data-testid="tl-card"][data-card-id]');
+	const firstScreen = page.getByTestId('tl-first');
+	await expect(cards.first().or(firstScreen).first()).toBeVisible({ timeout: 20000 });
+	logChatCheckpoint(`Phase 1a passed: ${await cards.count()} cards on the timeline.`);
+	await takeStepScreenshot(page, '01a-timeline-loaded');
 
 	// Verify no "Database is being deleted" errors in console
 	const deletionErrors = consoleLogs.filter(
@@ -738,51 +582,21 @@ test('logs in and sends a chat message', async ({ page }: { page: any }, testInf
 	expect(deletionErrors.length).toBe(0);
 	logChatCheckpoint('No database deletion errors detected in console.');
 
-	// Click "New Chat" button for a fresh start (visible in the main chat area)
-	const newChatButton = page.getByTestId('new-chat-button');
-	if (
-		await newChatButton
-			.first()
-			.isVisible({ timeout: 3000 })
-			.catch(() => false)
-	) {
-		logChatCheckpoint('New Chat button visible, clicking it to start a fresh chat.');
-		await newChatButton.first().click();
-		await page.waitForTimeout(2000);
-	}
-
-	// Send message
-	const messageEditor = page.getByTestId('message-editor');
-	await expect(messageEditor).toBeVisible();
-	await messageEditor.click();
+	// Send message. Every question typed on the timeline starts a new chat.
 	const firstMessage = `First write the exact phrase "${CHAT_RESPONSE_MARKER}", then write exactly this sentence: A conference plan should balance talks, hallway time, and rest.`;
 	const markedFirstMessage = withMockMarker(firstMessage, 'chat_recommendations');
-	const testMockMarker = markedFirstMessage.match(/<<<TEST_MOCK:[^>]+>>>$/)?.[0] ?? null;
-	await page.keyboard.type(testMockMarker ? firstMessage : markedFirstMessage);
+	const sendButton = await writeQuestion(page, markedFirstMessage);
 	await takeStepScreenshot(page, '02-message-filled');
-
-	// The send button only appears when the editor has content (hasContent reactive state).
-	// Use data-action for a stable selector; wait up to 15s for Svelte reactivity + fly-in animation.
-	const sendButton = page.locator('[data-action="send-message"]');
-	await expect(sendButton).toBeVisible({ timeout: 15000 });
-	await expect(sendButton).toBeEnabled({ timeout: 5000 });
 	const messageSendStartedAt = Date.now();
-	if (testMockMarker) {
-		await messageEditor.evaluate((editor: HTMLElement, marker: string) => {
-			editor.dispatchEvent(new CustomEvent('custom-send-message', {
-				bubbles: true,
-				detail: { testMockMarker: marker }
-			}));
-		}, testMockMarker);
-	} else {
-		await sendButton.click();
-	}
-	logChatCheckpoint(`Sent message: "${firstMessage}"`);
+	const chatId: string = await sendAsNewCard(page, sendButton);
+	logChatCheckpoint(`Sent message: "${firstMessage}"`, { chatId });
+	await openConversation(page, chatId);
 	await takeStepScreenshot(page, '03-message-sent');
-	const sentUserMessage = page.getByTestId('message-user').last();
+	const sentUserMessage = page.getByTestId('tl-msg-user').last();
 	await expect(sentUserMessage).toBeVisible({ timeout: 15000 });
+	await expect(sentUserMessage).toContainText(CHAT_RESPONSE_MARKER);
 	await expect(sentUserMessage).not.toContainText('<<<TEST_MOCK');
-	await expect(sentUserMessage.getByText('Sending...')).not.toBeVisible({ timeout: 15000 });
+	await expect(page.getByTestId('tl-msg-refused')).toHaveCount(0);
 	if (proof) {
 		await proof.assert('chat.request_visible', async () => {
 			await expect(sentUserMessage).toBeVisible();
@@ -790,39 +604,34 @@ test('logs in and sends a chat message', async ({ page }: { page: any }, testInf
 		await proof.checkpoint('request-visible');
 	}
 
-	const activeChat = page.getByTestId('active-chat-container');
-	const assistantResponse = page.getByTestId('message-assistant');
+	const working = page.getByTestId('tl-chat-working');
+	const assistantResponse = page.getByTestId('tl-msg-assistant');
 	let firstChunkText = '';
 	if (proof) {
-		await expect(activeChat).toHaveAttribute('data-processing', 'true', { timeout: 30000 });
-		await proof.assert('chat.processing_rainbow', async () => {
-			await expect(activeChat).toHaveAttribute('data-processing', 'true');
+		await expect(working).toBeVisible({ timeout: 30000 });
+		await proof.assert('chat.processing_line', async () => {
+			await expect(working).toBeVisible();
 		});
 		await proof.assert('chat.composer_shell', async () => {
-			await expect(page.getByTestId('message-input-wrapper')).toBeVisible();
+			await expect(page.getByTestId('tl-bottom')).toBeVisible();
 		});
 		await proof.checkpoint('processing-visible');
 
 		// Capture before OTel collection can consume the fixture's observable chunk interval.
 		const streamingAssistant = assistantResponse.last();
 		await expect(streamingAssistant).toBeVisible({ timeout: 60000 });
-		const streamingCard = page.getByTestId('mate-message-content').last();
+		const streamingCard = assistantResponse.last();
 		await expect(streamingCard).toContainText(CHAT_RESPONSE_MARKER, { timeout: 60000 });
 		firstChunkText = ((await streamingCard.textContent()) || '').trim();
 		await proof.assert('chat.progressive_response', async () => {
 			expect(firstChunkText.length).toBeGreaterThan(0);
-			await expect(activeChat).toHaveAttribute('data-processing', 'true');
+			await expect(working).toBeVisible();
 		});
 		await proof.checkpoint('first-chunk-visible');
 	}
 
-	// Wait for chat ID in URL
-	logChatCheckpoint('Waiting for Chat ID to appear in URL...');
-	await expect(page).toHaveURL(/chat-id=[a-zA-Z0-9-]+/, { timeout: 15000 });
-	const urlAfterSend = page.url();
-	const chatIdMatch = urlAfterSend.match(/chat-id=([a-zA-Z0-9-]+)/);
-	const chatId = chatIdMatch ? chatIdMatch[1] : 'unknown';
-	logChatCheckpoint(`Chat ID detected: ${chatId}`, { chatId });
+	// The address names the opened chat, so a reload comes back to it.
+	await expect.poll(() => new URL(page.url()).searchParams.get('card'), { timeout: 15000 }).toBe(chatId);
 
 	// Collect OTel spans — force-flushes the BatchSpanProcessor and reads
 	// captured message.send.* spans. Done BEFORE AI response assertion so
@@ -850,22 +659,23 @@ test('logs in and sends a chat message', async ({ page }: { page: any }, testInf
 	console.log(`[PERF] chat_flow_message_response_ms=${messageResponseMs}`);
 	logChatCheckpoint(`Message response latency: ${messageResponseMs}ms`, { messageResponseMs });
 	expect(messageResponseMs, 'Chat response should arrive within the E2E smoke timeout').toBeLessThan(CHAT_RESPONSE_SMOKE_TIMEOUT_MS);
-	await expect(page.getByTestId('stop-processing-button')).not.toBeVisible({ timeout: 180000 });
+	await expect(working).toHaveCount(0, { timeout: 180000 });
+	await expect(assistantResponse.last()).not.toHaveAttribute('data-streaming', 'true', { timeout: 30000 });
 	logChatCheckpoint('Assistant response finished streaming.');
 	if (proof) {
 		await proof.assert('chat.response_complete', async () => {
-			const completedCard = page.getByTestId('mate-message-content').last();
+			const completedCard = assistantResponse.last();
 			const completedText = ((await completedCard.textContent()) || '').trim();
 			const [cardBox, historyBox] = await Promise.all([
-				completedCard.boundingBox(),
-				page.getByTestId('chat-history-container').boundingBox()
+				page.getByTestId('tl-answer-bubble').last().boundingBox(),
+				page.getByTestId('tl-chat-thread').boundingBox()
 			]);
 			expect(completedText.length).toBeGreaterThan(firstChunkText.length);
 			expect(cardBox).not.toBeNull();
 			expect(historyBox).not.toBeNull();
 			expect(cardBox!.x).toBeLessThanOrEqual(historyBox!.x + 24);
-			expect(cardBox!.width).toBeGreaterThanOrEqual(historyBox!.width - 48);
-			await expect(activeChat).toHaveAttribute('data-processing', 'false');
+			expect(cardBox!.x + cardBox!.width).toBeLessThanOrEqual(historyBox!.x + historyBox!.width);
+			await expect(working).toHaveCount(0);
 			await expect(assistantResponse).toHaveCount(1);
 		});
 		await proof.checkpoint('response-complete');
@@ -880,8 +690,8 @@ test('logs in and sends a chat message', async ({ page }: { page: any }, testInf
 
 	// CRITICAL: Verify exactly 2 messages in the DOM (1 user + 1 assistant).
 	// This catches public-chat message bleed-through into a newly created chat.
-	const userMessages = page.getByTestId('message-user');
-	const assistantMessages = page.getByTestId('message-assistant');
+	const userMessages = page.getByTestId('tl-msg-user');
+	const assistantMessages = page.getByTestId('tl-msg-assistant');
 	const userCount = await userMessages.count();
 	const assistantCount = await assistantMessages.count();
 	logChatCheckpoint(`Message count: ${userCount} user, ${assistantCount} assistant`);
@@ -911,65 +721,17 @@ test('logs in and sends a chat message', async ({ page }: { page: any }, testInf
 	}
 
 	// =========================================================================
-	// PHASE 3: Client-side data check via window.inspectChat
+	// PHASE 3: Client-side data check via window.debug.chat
 	// =========================================================================
-	logChatCheckpoint('Phase 3: Inspecting client-side data via window.inspectChat...');
-	// Track key fingerprint across phases to detect key corruption
-	let initialKeyFingerprint: string | null = null;
-	const inspectResult = await inspectChatClientSide(page, chatId);
-	if (inspectResult) {
-		if (inspectResult.error) {
-			logChatCheckpoint(`inspectChat error: ${inspectResult.error}`);
-		} else {
-			const rawReport = inspectResult.raw as string;
-			logChatCheckpoint('window.inspectChat result (truncated):');
-			// Log first 1000 chars to keep output readable
-			console.log(rawReport?.substring(0, 1000));
-
-			// Assert that the report contains key indicators of a valid chat
-			expect(rawReport).toContain(chatId);
-			// The inspectChat report uses [assistant] and [user     ] labels (not "role:" keys).
-			// Count message role entries by matching those labels.
-			const messageMatches = (rawReport.match(/\[(assistant|user\s*)\]/g) || []).length;
-			logChatCheckpoint(`Message count in inspectChat report: ${messageMatches}`);
-			expect(messageMatches).toBeGreaterThanOrEqual(2);
-
-			// Capture key fingerprint for cross-phase consistency check
-			initialKeyFingerprint = extractKeyFingerprint(rawReport);
-			logChatCheckpoint(`Key fingerprint (initial): ${initialKeyFingerprint}`);
-			expect(initialKeyFingerprint).toBeTruthy();
-			expect(initialKeyFingerprint).not.toBe('N/A');
-		}
-	} else {
-		logChatCheckpoint('window.inspectChat not available — skipping client-side data check.');
-	}
+	logChatCheckpoint('Phase 3: Inspecting client-side data via window.debug.chat...');
+	// The key fingerprint is compared across phases to detect key corruption
+	const initialKeyFingerprint = await assertStoredOnDevice(page, chatId, 'initial', logChatCheckpoint);
 	await assertChatKeyInvariants(page, chatId, 'initial', logChatCheckpoint);
 
 	// =========================================================================
-	// PHASE 4: Sidebar + message health check (initial state)
+	// PHASE 4: Opened chat + message health check (initial state)
 	// =========================================================================
-	// NOTE: assertChatDecryptedCorrectly opens the sidebar, checks it, then closes it.
 	await assertChatDecryptedCorrectly(page, logChatCheckpoint, 'initial', chatId);
-
-	// Verify ChatHeader is fully loaded with title, summary, and icon.
-	// These are populated by the AI after processing the first message.
-	const chatHeaderTitle = page.getByTestId('chat-header-title');
-	let headerTitleText = '';
-	await expect(chatHeaderTitle).toBeVisible({ timeout: 15000 });
-	headerTitleText = (await chatHeaderTitle.textContent())?.trim() || '';
-	logChatCheckpoint(`ChatHeader title: "${headerTitleText}"`);
-	expect(headerTitleText).toBeTruthy();
-	expect(headerTitleText.toLowerCase()).not.toContain('untitled');
-
-	const chatHeaderIcon = page.getByTestId('chat-header-icon');
-	await expect(chatHeaderIcon).toBeVisible({ timeout: 10000 });
-	logChatCheckpoint('ChatHeader icon visible.');
-
-	const chatHeaderSummary = page.getByTestId('chat-header-summary');
-	await expect(chatHeaderSummary).toBeVisible({ timeout: 10000 });
-	const summaryText = (await chatHeaderSummary.textContent())?.trim() || '';
-	logChatCheckpoint(`ChatHeader summary: "${summaryText}"`);
-	expect(summaryText).toBeTruthy();
 
 	// Verify no missing translations on the chat page
 	await assertNoMissingTranslations(page);
@@ -978,121 +740,33 @@ test('logs in and sends a chat message', async ({ page }: { page: any }, testInf
 	await takeStepScreenshot(page, '05-initial-state-verified');
 
 	// =========================================================================
-	// PHASE 4.5: Navigate to "new chat" → verify just-created chat is most recent
+	// PHASE 4.5: Back to the timeline → the just-created chat is there without a reload
 	// =========================================================================
-	// This phase verifies a critical user flow:
-	// 1. User created a chat (Phase 1) and got a response
-	// 2. User navigates to "new chat" screen (sidebar closes / stays closed)
-	// 3. User opens the sidebar → the just-created chat should be the first (most recent) chat
-	//
-	// This catches the bug where chatListCache serves stale data after the sidebar
-	// was unmounted during chat creation, because event listeners were removed on destroy.
-	logChatCheckpoint(
-		'Phase 4.5: Verifying recently created chat appears after navigating to new chat...'
-	);
-	await expect(page).toHaveTitle(/.+ \| OpenMates$/, { timeout: 15000 });
-
-	// Click the "New Chat" button to navigate away from the current chat
-	const newChatCta = page.getByTestId('new-chat-button');
-	if (
-		await newChatCta
-			.first()
-			.isVisible({ timeout: 5000 })
-			.catch(() => false)
-	) {
-		await newChatCta.first().click();
-		logChatCheckpoint('Clicked "New Chat" to navigate to new chat screen.');
-		await page.waitForTimeout(2000);
-	} else {
-		logChatCheckpoint('New Chat button not visible — skipping Phase 4.5.');
-	}
-
-	// Verify we're on the new chat screen (no active chat in URL)
-	const urlAfterNewChat = page.url();
-	logChatCheckpoint(`URL after new chat: ${urlAfterNewChat}`);
-	await expect(page).toHaveTitle('OpenMates', { timeout: 5000 });
-
-	// Now open the sidebar — this is the critical test. The sidebar was closed (default)
-	// during the entire chat creation flow. On mount, Chats.svelte should read fresh data
-	// from IndexedDB (not stale cache) and show the just-created chat.
-	await ensureSidebarOpen(page, logChatCheckpoint);
-	await takeStepScreenshot(page, '05a-sidebar-after-new-chat');
-
-	// Draft-only rows can sort above completed chats, so assert the created chat
-	// by ID instead of assuming the first visible row has title metadata.
-	const createdChatItem = page.locator(`[data-testid="chat-item-wrapper"][data-chat-id="${chatId}"]`);
-	await expect(createdChatItem).toBeVisible({ timeout: 30000 });
-
-	// Verify the created chat has a real title (not a placeholder)
-	const firstChatTitle = createdChatItem.getByTestId('chat-title');
-	await expect(firstChatTitle).toBeVisible({ timeout: 15000 });
-	await expect(firstChatTitle).not.toHaveClass(/processing-title/, { timeout: 5000 });
-	const firstChatTitleText = (await firstChatTitle.textContent())?.trim() || '';
-	logChatCheckpoint(`First chat in sidebar title: "${firstChatTitleText}"`);
-
-	// The title should not be empty or a placeholder
-	expect(firstChatTitleText).toBeTruthy();
-	expect(firstChatTitleText.toLowerCase()).not.toContain('untitled chat');
-	expect(firstChatTitleText.toLowerCase()).not.toContain('processing');
-
-	// Note: we intentionally do NOT assert firstChatTitleText === headerTitleText.
-	// The post-processor runs a real LLM call (not mocked — see backend/apps/ai/testing/mock_replay.py)
-	// and may emit an `updated_chat_title` after the initial preprocessing title. The sidebar (sourced
-	// from IndexedDB via localChatListChanged) and the ChatHeader (captured earlier in-memory) can
-	// legitimately diverge when that happens.
-
-	// Verify the created chat has a category circle (not the grey "missing" fallback)
-	const firstChatCategory = createdChatItem.getByTestId('category-circle');
-	await expect(firstChatCategory).toBeVisible({ timeout: 5000 });
-	const firstChatMissingCategory = createdChatItem.locator('[data-testid="category-circle"].missing-category');
-	await expect(firstChatMissingCategory).not.toBeVisible();
-	logChatCheckpoint('Created chat in sidebar has valid title and category — Phase 4.5 passed.');
-
-	// Close sidebar to restore default state
-	await ensureSidebarClosed(page, logChatCheckpoint);
+	logChatCheckpoint('Phase 4.5: Verifying the created chat is a card on the timeline...');
+	await backToTimeline(page);
+	const createdCard = cardOf(page, chatId);
+	await expect(createdCard).toBeVisible({ timeout: 30000 });
+	await expect(createdCard).toHaveAttribute('data-state', 'done', { timeout: 30000 });
+	const cardTitle = await assertRealTitle(createdCard.locator('h3'));
+	logChatCheckpoint(`Card title: "${cardTitle}" — Phase 4.5 passed.`);
+	await takeStepScreenshot(page, '05a-card-on-timeline');
 
 	// =========================================================================
-	// PHASE 4.6: Send from explicit new-chat screen
+	// PHASE 4.6: A second question from the timeline is a chat of its own
 	// =========================================================================
-	// Regression guard for temporary draft chat IDs: clicking New Chat pre-allocates
-	// a draft chat ID before IndexedDB has a chat/key. Sending from that state must
-	// create the chat and key before saving the first encrypted message.
-	logChatCheckpoint('Phase 4.6: Sending from explicit new-chat screen...');
-	const baseUrl = process.env.PLAYWRIGHT_TEST_BASE_URL ?? 'https://app.dev.openmates.org';
-	await startNewChat(page, logChatCheckpoint);
-	await expect(page).not.toHaveURL(/chat-id=/, { timeout: 10000 });
-	const explicitNewChatInput = page.locator('[data-action="message-input"]').last();
-	await expect(async () => {
-		const inputChatId = await explicitNewChatInput.getAttribute('data-current-chat-id');
-		expect(inputChatId).toBeTruthy();
-		expect(inputChatId).not.toBe(chatId);
-	}).toPass({ timeout: 10000 });
-	const newChatMessageEditor = page.getByTestId('message-editor');
-	await expect(newChatMessageEditor).toBeVisible({ timeout: 10000 });
-	await newChatMessageEditor.click();
+	logChatCheckpoint('Phase 4.6: Asking again from the timeline...');
 	const secondChatMessage = 'Reply with only: explicit new chat works';
-	await page.keyboard.insertText(secondChatMessage);
-	await expect(newChatMessageEditor).toContainText(secondChatMessage, { timeout: 5000 });
+	const secondChatId: string = await sendAsNewCard(page, await writeQuestion(page, secondChatMessage));
+	expect(secondChatId, 'A question from the timeline should create a different chat').not.toBe(chatId);
+	await openConversation(page, secondChatId);
+	await expect(page.getByTestId('tl-msg-user')).toHaveCount(1);
+	await expect(page.getByTestId('tl-msg-user').last()).toContainText(secondChatMessage, { timeout: 15000 });
+	logChatCheckpoint(`The second question created chat ${secondChatId}.`);
+	await takeStepScreenshot(page, '05b-second-chat');
+	await deleteOpenChat(page, secondChatId, (label: string) => takeStepScreenshot(page, `cleanup-second-chat-${label}`));
 
-	const secondSendButton = page.locator('[data-action="send-message"]');
-	await expect(secondSendButton).toBeVisible({ timeout: 15000 });
-	await expect(secondSendButton).toBeEnabled({ timeout: 5000 });
-	await secondSendButton.click();
-	await expect(page).toHaveURL(/chat-id=[a-zA-Z0-9-]+/, { timeout: 15000 });
-	const secondChatIdMatch = page.url().match(/chat-id=([a-zA-Z0-9-]+)/);
-	const secondChatId = secondChatIdMatch ? secondChatIdMatch[1] : 'unknown';
-	expect(secondChatId, 'Explicit new-chat send should create a different chat ID').not.toBe(chatId);
-	await expect(page.getByTestId('message-user').last()).toContainText(secondChatMessage, {
-		timeout: 15000
-	});
-	logChatCheckpoint(`Explicit new-chat send created chat ${secondChatId}.`);
-	await takeStepScreenshot(page, '05b-explicit-new-chat-send');
-
-	await deleteActiveChat(page, logChatCheckpoint, takeStepScreenshot, 'cleanup-explicit-new-chat');
-
-	// Navigate back to the test chat for subsequent phases
-	await page.goto(`${baseUrl}/#chat-id=${chatId}`);
-	await page.waitForTimeout(3000);
+	// Back to the test chat for the next phases
+	await openConversation(page, chatId);
 
 	// =========================================================================
 	// PHASE 5: Tab reload — verify chat still loads without encryption errors
@@ -1103,46 +777,24 @@ test('logs in and sends a chat message', async ({ page }: { page: any }, testInf
 	// Capture log offset — encryption assertions should only check logs from THIS phase
 	const phase5LogStart = consoleLogs.length;
 
-	// Navigate to the chat URL and reload to ensure a fresh startup with the hash.
-	// After Phase 4.5 we're on the home page; a plain reload would reload `/`
-	// which doesn't include the chat hash. So we set the URL first, then reload.
-	await page.goto(`${baseUrl}/#chat-id=${chatId}`);
 	// The app keeps a WebSocket and periodic telemetry requests open, so the network never goes
-	// idle; readiness is asserted below on the rendered messages and header instead.
+	// idle; readiness is asserted below on the rendered messages and title instead.
 	await page.reload({ waitUntil: 'domcontentloaded' });
-	logChatCheckpoint('Page reloaded with chat hash. Waiting for messages...');
-
-	// Wait for the chat messages to render (key derivation + sync after reload)
-	const userMsgAfterReload = page.getByTestId('message-user').first();
-	await expect(userMsgAfterReload).toBeVisible({ timeout: 30000 });
-	const reloadedHeaderTitle = page.getByTestId('chat-header-title');
-	await expect(reloadedHeaderTitle).toBeVisible({ timeout: 30000 });
-	await expect(reloadedHeaderTitle).not.toContainText(/untitled|creating new chat/i);
-	await expect(page.getByTestId('chat-header-icon')).toBeVisible({ timeout: 30000 });
-	await expect(page.getByTestId('chat-header-summary')).not.toHaveText('', { timeout: 30000 });
+	logChatCheckpoint('Page reloaded with the chat open. Waiting for messages...');
+	const reopened = page.getByTestId('tl-card-screen');
+	await expect(reopened).toHaveAttribute('data-card-id', chatId, { timeout: 60000 });
+	await expect(reopened).toHaveAttribute('data-mode', 'chat');
+	await expect(page.getByTestId('tl-msg-user').first()).toBeVisible({ timeout: 30000 });
 
 	logChatCheckpoint('Verifying chat after tab reload...');
 	// Re-assert full decryption health
 	await assertChatDecryptedCorrectly(page, logChatCheckpoint, 'after_reload', chatId);
 	await takeStepScreenshot(page, '06-after-reload');
 
-	// Run inspectChat again to confirm client-side data survived the reload
-	logChatCheckpoint('Running inspectChat after reload...');
-	const inspectAfterReload = await inspectChatClientSide(page, chatId);
-	if (inspectAfterReload && !inspectAfterReload.error) {
-		const rawReport = inspectAfterReload.raw as string;
-		const messageMatches = (rawReport.match(/\[(assistant|user\s*)\]/g) || []).length;
-		logChatCheckpoint(`Message count in inspectChat after reload: ${messageMatches}`);
-		expect(messageMatches).toBeGreaterThanOrEqual(2);
-
-		// Key fingerprint must match the initial phase — reload must not change the key
-		const reloadFingerprint = extractKeyFingerprint(rawReport);
-		logChatCheckpoint(`Key fingerprint (after reload): ${reloadFingerprint}`);
-		if (initialKeyFingerprint && reloadFingerprint) {
-			expect(reloadFingerprint).toBe(initialKeyFingerprint);
-			logChatCheckpoint('✅ Key fingerprint matches initial phase after reload.');
-		}
-	}
+	// Run debug.chat again to confirm client-side data survived the reload
+	logChatCheckpoint('Running debug.chat after reload...');
+	// Reload must not change the key
+	expect(await assertStoredOnDevice(page, chatId, 'after_reload', logChatCheckpoint)).toBe(initialKeyFingerprint);
 	await assertChatKeyInvariants(page, chatId, 'after_reload', logChatCheckpoint);
 
 	// Assert no encryption errors during the reload phase (only logs from Phase 5 onward)
@@ -1167,24 +819,11 @@ test('logs in and sends a chat message', async ({ page }: { page: any }, testInf
 	// Reset warn/error buffer for the relogin phase
 	warnErrorLogs.length = 0;
 
-	// Open the settings menu (the gear/profile toggle button)
-	const openSettingsBtn = page.locator('#settings-menu-toggle');
-	await expect(openSettingsBtn).toBeVisible({ timeout: 10000 });
-	await openSettingsBtn.click();
-	await page.waitForTimeout(500);
-
-	// Click the Logout menu item (role=menuitem with text "Logout")
-	const logoutItem = page.getByRole('menuitem', { name: /logout/i });
-	await expect(logoutItem).toBeVisible({ timeout: 5000 });
-	await logoutItem.click();
+	await backToTimeline(page);
+	await openTimelineSettings(page);
+	await page.getByTestId('tl-set-logout').click();
 	logChatCheckpoint('Clicked Logout.');
-
-	// After logout: the app stays on the same SPA page but shows the "Login / Sign up" button
-	// The logged-out shell clears the chat hash.
-	await page.waitForTimeout(3000);
-	await expect(async () => {
-		expect(await isSignupInterfaceVisible(page, 1000)).toBe(true);
-	}).toPass({ timeout: 15000 });
+	await expectSignedOutTimeline(page, 60000);
 	logChatCheckpoint('Logout confirmed — login/signup interface visible.');
 	await takeStepScreenshot(page, '07-logged-out');
 
@@ -1215,65 +854,30 @@ test('logs in and sends a chat message', async ({ page }: { page: any }, testInf
 	logChatCheckpoint('Waiting for Phase 1b chat content sync after re-login...');
 	const contentSyncCompleted = await contentSyncCompletedPromise;
 	logChatCheckpoint(`Phase 1b content sync signal detected: ${contentSyncCompleted}`);
-	// Give the hashchange handler time to process and load the chat
-	await page.waitForTimeout(3000);
-
-	// If the chat didn't load fully via hashchange (e.g., activeChatStore already
-	// had a different chat), use the same user path as recovery: open the sidebar
-	// and click the target chat row. Avoid a full reload here because it restarts
-	// sync/key restoration and can observe metadata-only state again.
-	let userMsgAfterRelogin = page.getByTestId('message-user').first();
-	const assistantMsgAfterRelogin = page.getByTestId('message-assistant').last();
-	const userMessageLoaded = await userMsgAfterRelogin.isVisible({ timeout: 5000 }).catch(() => false);
-	const assistantMessageLoaded = await assistantMsgAfterRelogin
-		.textContent({ timeout: 15000 })
-		.then((text: string | null) => (text || '').includes(CHAT_RESPONSE_MARKER))
-		.catch(() => false);
-	const chatLoaded = userMessageLoaded && assistantMessageLoaded;
-	if (!chatLoaded) {
-		logChatCheckpoint('Chat not fully loaded via hashchange, opening target chat from sidebar...');
-		await ensureSidebarOpen(page, logChatCheckpoint);
-		const targetChatRow = page.locator(`[data-testid="chat-item-wrapper"][data-chat-id="${chatId}"]`).first();
-		await expect(targetChatRow).toBeVisible({ timeout: 30000 });
-		await targetChatRow.click();
-		logChatCheckpoint('Clicked target chat row after re-login. Waiting for messages...');
-		await ensureSidebarClosed(page, logChatCheckpoint);
+	// The link to the chat should have opened it. If not, a person taps its card.
+	const relinked = await expect(page.getByTestId('tl-card-screen'))
+		.toHaveAttribute('data-card-id', chatId, { timeout: 15000 })
+		.then(() => true, () => false);
+	logChatCheckpoint(`The link opened the chat after the login: ${relinked}`);
+	if (!relinked) {
+		await expect(cardOf(page, chatId)).toBeVisible({ timeout: 30000 });
+		await openConversation(page, chatId);
 	}
 
-	// Wait for the chat to actually load — the user message must be visible.
 	// This can take longer after a fresh login (key derivation + phased sync).
-	userMsgAfterRelogin = page.getByTestId('message-user').first();
-	await expect(userMsgAfterRelogin).toBeVisible({ timeout: 30000 });
-	await expect(page.getByTestId('message-assistant').last()).toContainText(
-		CHAT_RESPONSE_MARKER,
-		{ timeout: 60000 }
-	);
+	await expect(page.getByTestId('tl-msg-user').first()).toBeVisible({ timeout: 30000 });
+	await expect(page.getByTestId('tl-msg-assistant').last()).toContainText(CHAT_RESPONSE_MARKER, { timeout: 60000 });
 
 	await takeStepScreenshot(page, '09-after-relogin');
 
 	logChatCheckpoint('Verifying chat after re-login...');
 	await assertChatDecryptedCorrectly(page, logChatCheckpoint, 'after_relogin', chatId);
 
-	// Run inspectChat a third time to confirm data is intact after full logout/login cycle
-	logChatCheckpoint('Running inspectChat after re-login...');
-	const inspectAfterRelogin = await inspectChatClientSide(page, chatId);
-	if (inspectAfterRelogin && !inspectAfterRelogin.error) {
-		const rawReport = inspectAfterRelogin.raw as string;
-		const messageMatches = (rawReport.match(/\[(assistant|user\s*)\]/g) || []).length;
-		logChatCheckpoint(`Message count in inspectChat after re-login: ${messageMatches}`);
-		expect(messageMatches).toBeGreaterThanOrEqual(2);
-
-		// CRITICAL: Key fingerprint must be identical after logout/login cycle.
-		// If this fails, the sync created a new key and corrupted the chat.
-		const reloginFingerprint = extractKeyFingerprint(rawReport);
-		logChatCheckpoint(`Key fingerprint (after re-login): ${reloginFingerprint}`);
-		if (initialKeyFingerprint && reloginFingerprint) {
-			expect(reloginFingerprint).toBe(initialKeyFingerprint);
-			logChatCheckpoint(
-				'✅ Key fingerprint matches initial phase after logout/login — no key corruption.'
-			);
-		}
-	}
+	// Run debug.chat a third time to confirm data is intact after full logout/login cycle
+	logChatCheckpoint('Running debug.chat after re-login...');
+	// CRITICAL: Key fingerprint must be identical after logout/login cycle.
+	// If this fails, the sync created a new key and corrupted the chat.
+	expect(await assertStoredOnDevice(page, chatId, 'after_relogin', logChatCheckpoint)).toBe(initialKeyFingerprint);
 	await assertChatKeyInvariants(page, chatId, 'after_relogin', logChatCheckpoint);
 
 	// CRITICAL: Assert no encryption errors after re-login (only logs from Phase 7 onward).
@@ -1300,34 +904,9 @@ test('logs in and sends a chat message', async ({ page }: { page: any }, testInf
 	await takeStepScreenshot(page, '10-relogin-state-verified');
 
 	// =========================================================================
-	// PHASE 8: Delete the chat via context menu
+	// PHASE 8: Delete the chat in its menu
 	// =========================================================================
 	logChatCheckpoint('Phase 8: Deleting test chat...');
-
-	// Ensure sidebar is open for the delete operation (it's closed by default)
-	await ensureSidebarOpen(page, logChatCheckpoint);
-
-	const activeChatItem = page.locator('[data-testid="chat-item-wrapper"].active');
-	await expect(activeChatItem).toBeVisible({ timeout: 10000 });
-
-	// Right-click to open context menu
-	await activeChatItem.click({ button: 'right' });
-	await takeStepScreenshot(page, '11-context-menu-open');
-	logChatCheckpoint('Opened chat context menu.');
-
-	// Click delete (first click = confirm mode, second click = confirm deletion)
-	const deleteButton = page.getByTestId('chat-context-delete');
-	await expect(deleteButton).toBeVisible();
-	await deleteButton.click();
-	await takeStepScreenshot(page, '12-delete-confirm-mode');
-	logChatCheckpoint('Clicked delete — now in confirm mode.');
-
-	await deleteButton.click();
-	logChatCheckpoint('Confirmed chat deletion.');
-
-	// Verify chat is removed
-	await expect(activeChatItem).not.toBeVisible({ timeout: 10000 });
-	await expect(page).toHaveTitle('OpenMates', { timeout: 5000 });
-	await takeStepScreenshot(page, '13-chat-deleted');
+	await deleteOpenChat(page, chatId, (label: string) => takeStepScreenshot(page, `11-${label}`));
 	logChatCheckpoint('Chat deleted successfully. Test complete.');
 });

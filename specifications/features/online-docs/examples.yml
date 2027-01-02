@@ -1,0 +1,46 @@
+schema_version: 1
+specification: feature.online-docs@1
+
+pages:
+  - id: install-page-on-a-phone
+    given: A phone 390 pixels wide in the dark theme.
+    when: Open /docs/own/install.
+    then: The picture, the title, the commands and all steps fit the width, and the page ends with links to the code and the day of the last check.
+  - id: old-address
+    given: A bookmark to an address of the old documentation.
+    when: Open it.
+    then: The new page about the same subject opens.
+
+numbers:
+  - id: price-changes
+    given: The price of a skill changes in its app.yml.
+    when: The documentation is built without renewing the marked numbers.
+    then: The build stops and names the page.
+
+search:
+  - id: incognito-by-keyboard
+    given: The search is open on a phone.
+    when: Type "incognito" and press Enter.
+    then: The page about chats that are not saved opens.
+
+copy:
+  - id: install-command
+    given: The page about installing an own server.
+    when: Press the copy button of the commands.
+    then: Both commands are in the clipboard without a prompt sign, and the button shows that they were copied.
+
+directory:
+  - id: find-weather
+    given: The directory of apps and skills.
+    when: Type "weather" and open the first app.
+    then: The page of the Weather app shows its skills and their price in credits.
+
+models:
+  - id: unfold-one-model
+    given: The page about AI models on a phone.
+    when: Open the first model.
+    then: It shows how many tokens 1 credit pays for, for reading and for writing.
+  - id: only-in-the-eu
+    given: DeepSeek V4.1 Flash, which runs in France and steps over to the USA.
+    when: Open it, then choose "Only in the EU".
+    then: It names the USA as the place that steps in, and it is gone from the list.

@@ -90,6 +90,7 @@ impl MediaExecutor {
             cwd: workspace.0.clone(),
             root_read_only: true,
             git: GitAccess::default(),
+            keep: Default::default(),
             masked: Vec::new(),
             system,
             scratch: PathBuf::new(),

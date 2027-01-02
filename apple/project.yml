@@ -16,7 +16,7 @@ options:
 settings:
   base:
     SWIFT_VERSION: "6.0"
-    MARKETING_VERSION: "0.36.0"
+    MARKETING_VERSION: "0.37.0"
     CURRENT_PROJECT_VERSION: 13
     DEVELOPMENT_TEAM: Z9B2YFKN2X
     CODE_SIGN_STYLE: Automatic
@@ -162,6 +162,8 @@ targets:
       - path: OpenMates/Resources/modelsMetadata.json
         buildPhase: resources
       - path: OpenMates/Resources/PrivacyInfo.xcprivacy
+        buildPhase: resources
+      - path: OpenMates/Resources/Localizable.xcstrings
         buildPhase: resources
       - path: OpenMatesWatch/Resources/watch-whisper-tiny.json
         buildPhase: resources
@@ -682,6 +684,10 @@ targets:
       - path: OpenMatesWidget
         excludes: [MacInfo.plist]
       - path: OpenMates/Sources/Core/LiveActivities/OpenMatesLiveActivityAttributes.swift
+      - path: OpenMates/Sources/Core/LiveActivities/ChatLiveActivityAttributes.swift
+      - path: OpenMates/Sources/Core/LiveActivities/ChatLiveActivityPresentation.swift
+      - path: OpenMates/Sources/Core/Crypto/KeychainHelper.swift
+      - path: OpenMates/Sources/Shared/Components/Icon.swift
       - path: OpenMates/Sources/Core/LiveActivities/NativeVoiceCallActivityAttributes.swift
       - path: OpenMates/Sources/Core/LiveActivities/UpcomingMemoryActivityNavigation.swift
       - path: OpenMates/Sources/Core/LiveActivities/UpcomingMemorySmallActivityView.swift
@@ -700,9 +706,13 @@ targets:
       - path: ../frontend/packages/ui/src/tokens/generated/swift/TypographyTokens.generated.swift
       - path: ../frontend/packages/ui/src/tokens/generated/swift/Assets.xcassets
         buildPhase: resources
+      - path: ../frontend/packages/ui/src/tokens/generated/swift/Icons.xcassets
+        buildPhase: resources
       - path: ../frontend/packages/ui/src/i18n/locales
         type: folder
         buildPhase: resources
+    dependencies:
+      - package: LucideIcons
     settings:
       base:
         INFOPLIST_FILE: OpenMatesWidget/Info.plist

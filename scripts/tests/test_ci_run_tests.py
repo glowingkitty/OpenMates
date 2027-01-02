@@ -9,6 +9,7 @@ See docs/architecture/isolated-github-tests.md.
 
 import json
 import sys
+from pathlib import Path
 from types import SimpleNamespace
 import pytest
 from scripts import ci_environment
@@ -656,3 +657,49 @@ def test_failure_diagnostics_are_separate_and_do_not_run_an_application(tmp_path
     assert options["env"]["CI_DIAGNOSTIC_LABEL"] == "spec-2"
     assert options["timeout"] == 90
     assert options["capture_output"] is True
+
+
+def test_rust_data_layer_fixtures_never_touch_directus(monkeypatch):
+    """The step environment lacks CI_DATA_LAYER; the profile alone selects the route."""
+    monkeypatch.setitem(sys.modules, "ci_environment", ci_environment)
+    monkeypatch.delenv("CI_DATA_LAYER", raising=False)
+    from scripts import ci_data_layer
+    from scripts import ci_run_tests as runner
+
+    profile = ci_environment.compose_profile("a" * 40)
+    ci_data_layer.apply_profile(profile, ci_data_layer.build_plan(), "/src")
+    tokens = profile["services"]["data-layer"]["environment"]
+    calls = []
+    monkeypatch.setattr(runner, "request", lambda url, data=None, token=None: calls.append((url, data, token)) or {"data": []})
+    monkeypatch.setattr(runner, "cms_admin_token", lambda _: pytest.fail("Directus login started"))
+    store = runner.FixtureStore(profile)
+    store.request("/items/invite_codes", {"code": "SYNTHETIC"})
+    store.request("/items/gift_cards", {"code": "SYNTHETIC"})
+    store.request("/users?limit=2")
+    assert calls == [
+        ("http://localhost:8073/items/invite_codes", {"code": "SYNTHETIC"}, tokens["OPENMATES_DATA_ITEMS_WRITE_TOKEN"]),
+        ("http://localhost:8073/internal/v1/billing-items/gift_cards", {"code": "SYNTHETIC"},
+         tokens["OPENMATES_DATA_BILLING_ITEMS_WRITE_TOKEN"]),
+        ("http://localhost:8073/users?limit=2", None, tokens["OPENMATES_DATA_ITEMS_TOKEN"]),
+    ]
+
+
+def test_billing_only_data_layer_keeps_fixtures_on_directus(monkeypatch):
+    """Private-cloud Directus runs carry a billing-only data layer; Directus still runs."""
+    monkeypatch.setitem(sys.modules, "ci_environment", ci_environment)
+    from scripts import ci_data_layer
+    from scripts import ci_run_tests as runner
+    from scripts.ci_rust_billing import configure_rust_billing, remove_rust_billing
+
+    profile = ci_environment.compose_profile("a" * 40)
+    configure_rust_billing(profile["services"], Path(runner.__file__).resolve().parents[1], "synthetic-password")
+    assert "data-layer" in profile["services"]
+    monkeypatch.setattr(runner, "cms_admin_token", lambda _: "synthetic-admin")
+    calls = []
+    monkeypatch.setattr(runner, "request", lambda url, data=None, token=None: calls.append((url, data, token)) or {"data": []})
+    runner.FixtureStore(profile).request("/items/invite_codes", {"code": "SYNTHETIC"})
+    assert calls == [("http://localhost:8055/items/invite_codes", {"code": "SYNTHETIC"}, "synthetic-admin")]
+
+    remove_rust_billing(profile["services"])
+    ci_data_layer.apply_profile(profile, ci_data_layer.build_plan(), "/src")
+    assert runner.rust_data_layer(profile) is True

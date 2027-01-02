@@ -31,7 +31,7 @@ import { VoiceCallCuePlayer, type VoiceCallCue } from './voiceCallCues';
 import { isWaitingLine, playWaitingLine, replayLastAnswer, waitingLineText } from './voiceCallWaiting';
 import { ensureVoiceCallPrivacyAcknowledgement } from './voiceCallPrivacy';
 import { VoiceCallCamera, type VoiceCallCameraFacing, type VoiceCallVisualSource } from './voiceCallCamera';
-import { onDeviceTranscriptionActive, reportOnDeviceTranscriptionFailure } from './nativeSpeech';
+import { chooseCallSpeechRecognizer, type CallSpeechRecognizer } from './callSpeechRecognition';
 import { VoiceCallDeviceTranscriber } from './voiceCallDeviceTranscription';
 import type { VoiceHeardBoundary } from '../types/chat';
 import type { ChatSynchronizationService } from './chatSyncService';
@@ -117,6 +117,9 @@ export const initialVoiceCallState: VoiceCallState = {
   cameraAvailable: false, cameraEnabled: false, cameraPending: false, cameraStream: null,
   cameraFacing: 'environment', cameraError: null, screenSharing: false, mediaExpanded: false, mediaItems: [], mediaIndex: 0, displayedMedia: null,
   liveTranscript: null,
+  // Everything a call can set: what is missing here would be carried over from the call before.
+  assistantMessageId: null, assistantGenerating: false, connection: null, waiting: false, waitingLine: null,
+  mateCategory: undefined, mateName: undefined, modelName: undefined,
 };
 
 const NUMBER_FIELDS: (keyof VoiceCallUsage)[] = [
@@ -208,6 +211,10 @@ export const VOICE_CALL_SERVER_SILENCE_MS = 15_000;
 export const VOICE_CALL_RESUME_WINDOW_MS = 90_000;
 const RESUME_RETRY_DELAYS_MS = [500, 1_000, 2_000, 3_000, 5_000];
 const RESUME_ATTEMPT_TIMEOUT_MS = 15_000;
+/** The browser's code for a socket that closed without a closing message. */
+const NETWORK_BROKEN_CLOSE_CODE = 1006;
+/** A connection that breaks again sooner than this after a resume ends the call instead of looping. */
+const RESUME_SETTLE_MS = 10_000;
 const TURN_WRITE_RETRY_DELAYS_MS = [1_500, 4_000, 8_000];
 const TURN_ERROR_OWNERSHIP_GRACE_MS = 5_000;
 const CALL_PROMPT_SPEECH_PREFIX = 'call-prompt:';
@@ -255,6 +262,8 @@ export class VoiceCallController implements VoiceCallControllerLike {
   private background: VoiceCallBackground | null = null;
   private resumeWaiter: ((outcome: 'ready' | 'retry') => void) | null = null;
   private reconnecting = false;
+  /** When a broken connection was last resumed in this call. */
+  private resumedAt: number | null = null;
   private startedAt = 0;
   private clockUpdatedAt = 0;
   private activeMillis = 0;
@@ -295,6 +304,7 @@ export class VoiceCallController implements VoiceCallControllerLike {
   /** Special terms for speech recognition; sent when live and again after a resume. */
   private specialTerms: string[] | null = null;
   /** Apple app: the phone transcribes the caller; only text goes to the call server. */
+  private speechRecognizer: CallSpeechRecognizer | null = null;
   private deviceTranscriber: VoiceCallDeviceTranscriber | null = null;
   private pendingTyped = new Map<string, {
     callId: string; chatId: string; resolve: (accepted: boolean) => void;
@@ -470,7 +480,10 @@ export class VoiceCallController implements VoiceCallControllerLike {
     // The browser's audio activation must occur in the click handler. The mic is
     // captured but never transmitted until the server acknowledges readiness.
     const current = () => generation === this.generation;
-    const transcriber = onDeviceTranscriptionActive() ? new VoiceCallDeviceTranscriber(
+    const recognizer = chooseCallSpeechRecognizer();
+    this.speechRecognizer = recognizer;
+    const transcriber = recognizer ? new VoiceCallDeviceTranscriber(
+      recognizer,
       (message) => {
         if (!current() || this.state.status !== 'live' || this.reconnecting) return false;
         const sent = this.send({ ...message });
@@ -518,7 +531,7 @@ export class VoiceCallController implements VoiceCallControllerLike {
         if (!current()) return;
         this.micLevels = { at: performance.now(), levels: voicePcmEnvelope(data) };
         this.animateWaveform();
-        gate.push(data);
+        gate.push(data, audio.hearsOnlyItself);
       },
       () => {}, // Shared assistant speech is the sole playback owner. Capture never changes it.
     );
@@ -648,6 +661,7 @@ export class VoiceCallController implements VoiceCallControllerLike {
       this.send({ type: 'start', chat_id: chatId, startup_audio_allowance_ms: 10_000,
         instant_feedback: true,
         playback_on_call_socket: true,
+        resumable_interruption: true,
         ...(this.audio?.playbackAudioTime != null ? { voice_playback_pcm24: true } : {}),
         ...openingRouting,
         ...(cleanupAttemptId ? { cleanup_attempt_id: cleanupAttemptId } : {}),
@@ -663,8 +677,11 @@ export class VoiceCallController implements VoiceCallControllerLike {
       try { this.handleMessage(JSON.parse(event.data) as Record<string, unknown>); }
       catch { this.fail('invalid_response'); }
     };
-    socket.onerror = () => { if (this.socket === socket) this.socketLost(generation); };
-    socket.onclose = () => { if (this.socket === socket) this.socketLost(generation); };
+    socket.onerror = () => {
+      // A close with its code always follows; only that tells a broken network from an ended call.
+      if (this.socket === socket && (this.state.status !== 'live' || this.background?.awayRecently)) this.socketLost(generation);
+    };
+    socket.onclose = (event?: CloseEvent) => { if (this.socket === socket) this.socketLost(generation, event?.code); };
     return socket;
   }
 
@@ -759,16 +776,20 @@ export class VoiceCallController implements VoiceCallControllerLike {
   private fallBackToServerTranscription(generation: number, error: Error): void {
     if (generation !== this.generation || !this.deviceTranscriber) return;
     console.warn('[VoiceCall] On-device transcription failed; resuming with server transcription', error.name);
-    reportOnDeviceTranscriptionFailure('call');
+    this.speechRecognizer?.reportFailure();
     this.deviceTranscriber.cancel();
     this.deviceTranscriber = null;
     if (this.state.status === 'live' && !this.reconnecting) void this.reconnect(generation);
     else if (this.state.status === 'connecting') this.fail('connection_failed');
   }
 
-  private socketLost(generation: number): void {
+  private socketLost(generation: number, code?: number): void {
     if (generation !== this.generation || this.reconnecting) return;
-    if (this.state.status === 'live' && this.background?.awayRecently) {
+    // The server ends a call with a message and a proper close, and that stands. A connection
+    // that breaks without a goodbye is resumed, unless it breaks again right after a resume.
+    const broken = code === NETWORK_BROKEN_CLOSE_CODE
+      && (this.resumedAt === null || performance.now() - this.resumedAt > RESUME_SETTLE_MS);
+    if (this.state.status === 'live' && (this.background?.awayRecently || broken)) {
       void this.reconnect(generation);
       return;
     }
@@ -814,7 +835,7 @@ export class VoiceCallController implements VoiceCallControllerLike {
       });
       this.resumeWaiter = null;
       if (generation !== this.generation) return;
-      if (outcome === 'ready') { this.reconnecting = false; return; }
+      if (outcome === 'ready') { this.reconnecting = false; this.resumedAt = performance.now(); return; }
       const failed = this.socket;
       this.socket = null;
       if (failed) { failed.onopen = failed.onmessage = failed.onerror = failed.onclose = null; if (failed.readyState < WebSocket.CLOSING) failed.close(); }
@@ -957,6 +978,16 @@ export class VoiceCallController implements VoiceCallControllerLike {
         this.update({ cameraError: 'camera_failed' });
         if (message.enabled === false) void this.setCameraEnabled(false);
         return;
+      case 'audio.held':
+        if (this.state.status !== 'live' || message.call_id !== this.state.callId) return;
+        if (typeof message.clip_audio_url === 'string') {
+          assistantSpeechController.interruptCallClip(message.clip_audio_url);
+        }
+        assistantSpeechController.holdCallSpeech();
+        return;
+      case 'audio.released':
+        if (message.call_id === this.state.callId) assistantSpeechController.releaseCallSpeech();
+        return;
       case 'audio.interrupted': {
         if (this.state.status !== 'live' || message.call_id !== this.state.callId) return;
         const chatId = this.state.chatId;
@@ -968,7 +999,7 @@ export class VoiceCallController implements VoiceCallControllerLike {
         if (typeof message.clip_audio_url === 'string') {
           assistantSpeechController.interruptCallClip(message.clip_audio_url);
         }
-        if (!sameMessage && !sameTask) return;
+        if (!sameMessage && !sameTask) { assistantSpeechController.releaseCallSpeech(); return; }
         const boundary = assistantSpeechController.playbackBoundary;
         if (boundary && boundary.assistant_message_id === this.assistantMessageId) this.pendingHeardBoundary = boundary;
         if (message.scope === 'playback' && chatId) {
@@ -977,9 +1008,11 @@ export class VoiceCallController implements VoiceCallControllerLike {
           if (sameTask && taskId) this.interruptedSpeechTasks.add(taskId);
           const replyId = sameMessage ? this.assistantMessageId : taskId;
           if (replyId) assistantSpeechController.interruptCallReply(chatId, replyId);
+          assistantSpeechController.releaseCallSpeech();
           return;
         }
         void assistantSpeechController.stop();
+        assistantSpeechController.releaseCallSpeech();
         if (sameTask && taskId && chatId) void this.canonicalService?.sendCancelAiTask(taskId, chatId).catch(() => {});
         return;
       }
@@ -1525,6 +1558,7 @@ export class VoiceCallController implements VoiceCallControllerLike {
     this.background = null;
     this.resumeWaiter = null;
     this.reconnecting = false;
+    this.resumedAt = null;
     this.audio?.stop();
     this.audio = null;
     const socket = this.socket;

@@ -140,15 +140,19 @@ paths:
   dev restarts never wait for a test. Use disposable Projects and isolated CLI
   state. Fail if the persisted assistant
   model differs from the selected model. Log the actual provider per call.
-  Follow this order unless the test explicitly targets a specific model or
-  the user names one (owner, 3 Dec):
-  1. Anthropic direct (Sonnet or Haiku) while the org has monthly credits and
-     the environment supports direct calls with dev-only credentials. Disable
-     OpenRouter fallback for Anthropic test calls. Treat any Anthropic
-     fallback or billing error as no credits.
-  2. Gemini 3.8 Flash (`@Gemini-3.8-Flash`) when direct Anthropic is unavailable
-     or has no credits.
-  3. Mercury 3 when Gemini is capped or unavailable.
+  Test models (owner, 21 Dec): one setting,
+  `backend/shared/testing/real_inference_models.json`, two tiers with model and
+  host: `simple` = Claude Haiku 5.5, `complex` = Claude Sonnet 5.6 (agentic and
+  multi-step proofs), both on the Anthropic API directly. Every real-model
+  spec picks a tier with `realInferenceModel('simple'|'complex')`
+  (`tests/helpers/real-inference-model.ts`); backend tests use
+  `backend/shared/testing/real_inference_models.py`. `OPENMATES_TEST_MODELS`
+  (JSON) overrides the file for one run; the CI repository variable of that
+  name overrides it for every job. In the real-inference stack the backend
+  pins the tiers to their host: no OpenRouter, Bedrock, Vertex or other host
+  and no fallback; a missing host fails the run. Never Gemini, Mercury or
+  another model unless the test is about that provider. A billing error means
+  the credits are used up: report it, do not switch models.
 
   Small test costs (a few dollars at most), including live calls and protected
   real-inference CI, are pre-approved. Choose the safest in-scope option and
@@ -189,11 +193,9 @@ paths:
   `REAL_INFERENCE_PROVIDERS` (`ci_environment.py`), its hosts to
   `REAL_INFERENCE_HOSTS` (`ci_tcp_gateway.py`) and the secret to the "Start
   isolated backend" step of `isolated-tests.yml`.
-- Real-inference CI is always on (owner, 5 Dec; the 3 Dec pause is lifted):
-  Anthropic direct (dev key, Haiku/Sonnet) first, Gemini as fallback; a
-  fallback or billing error counts as no credits and moves on to the next
-  provider. Small test costs are pre-approved. Never ask Marco about enabling
-  it, its cost, or running on dev instead.
+- Real-inference CI is always on (owner, 5 Dec; the 3 Dec pause is lifted) and
+  runs the test-model tiers above. Small test costs are pre-approved. Never ask
+  Marco about enabling it, its cost, or running on dev instead.
 - `scripts/dev_server_test_guard.py` (run by `.claude/hooks/bash-guard.sh`)
   refuses test, proof and benchmark commands that point at
   `*.dev.openmates.org`, the dev-host harnesses (`*_real_test.py`,

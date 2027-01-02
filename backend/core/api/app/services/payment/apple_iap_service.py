@@ -3,6 +3,7 @@
 # Uses JWS (JSON Web Signature) verification with Apple's root certificate chain.
 
 import logging
+import os
 import httpx
 import jwt
 import time
@@ -25,6 +26,41 @@ APPLE_PRODUCT_CREDITS = {
     "org.openmates.credits.21000": 21_000,
     "org.openmates.credits.54000": 54_000,
 }
+
+
+APPLE_IAP_ENABLED_ENV = "APPLE_IAP_ENABLED"
+APPLE_IAP_SANDBOX_ALLOWED_USER_IDS_ENV = "APPLE_IAP_SANDBOX_ALLOWED_USER_IDS"
+
+
+def apple_iap_refusal(user_id: str, environment: str) -> Optional[str]:
+    """Decide whether this server may credit an Apple transaction at all.
+
+    Owner decision (23 Dec 2026): credits are sold only on the web until the app
+    is in the App Store, and one server switch turns in-app purchases on later.
+    A production server never credits an Apple sandbox transaction (TestFlight
+    and Xcode purchases are never paid), except for the accounts listed in
+    APPLE_IAP_SANDBOX_ALLOWED_USER_IDS (the owner's test accounts and Apple's
+    review account; empty by default). Any other server credits only sandbox
+    transactions, so sandbox and production stay apart.
+
+    Returns None when allowed, otherwise the reason it is refused.
+    """
+    if os.getenv(APPLE_IAP_ENABLED_ENV, "").strip().lower() not in ("1", "true", "yes"):
+        return "disabled"
+    is_production_server = os.getenv("SERVER_ENVIRONMENT", "development").strip().lower() == "production"
+    if environment not in ("Production", "Sandbox"):
+        return "environment"
+    if is_production_server and environment == "Sandbox":
+        allowed = {
+            entry.strip()
+            for entry in os.getenv(APPLE_IAP_SANDBOX_ALLOWED_USER_IDS_ENV, "").split(",")
+            if entry.strip()
+        }
+        if user_id not in allowed:
+            return "sandbox_on_production"
+    if not is_production_server and environment == "Production":
+        return "production_on_test_server"
+    return None
 
 
 @dataclass
@@ -194,6 +230,19 @@ class AppleIAPService:
                         error=f"Product ID mismatch: {apple_product_id} != {product_id}",
                     )
 
+                if tx_payload.get("environment") != environment:
+                    return VerifiedAppleTransaction(
+                        transaction_id=transaction_id,
+                        original_transaction_id=original_transaction_id,
+                        product_id=product_id,
+                        credits=expected_credits,
+                        environment=environment,
+                        purchase_date=signed_date or "",
+                        storefront=storefront or "",
+                        is_valid=False,
+                        error="Environment mismatch",
+                    )
+
                 if revocation_date:
                     return VerifiedAppleTransaction(
                         transaction_id=transaction_id,
@@ -224,21 +273,8 @@ class AppleIAPService:
                 )
 
             elif response.status_code == 404:
-                # Transaction not found — could be sandbox vs production mismatch
-                if environment != "Sandbox":
-                    logger.info(
-                        f"Transaction {transaction_id} not found in production, trying sandbox..."
-                    )
-                    return await self.verify_transaction(
-                        transaction_id=transaction_id,
-                        original_transaction_id=original_transaction_id,
-                        product_id=product_id,
-                        claimed_credits=claimed_credits,
-                        environment="Sandbox",
-                        signed_date=signed_date,
-                        storefront=storefront,
-                    )
-
+                # Never retried against the other environment: sandbox and
+                # production stay apart (see apple_iap_refusal).
                 return VerifiedAppleTransaction(
                     transaction_id=transaction_id,
                     original_transaction_id=original_transaction_id,

@@ -18,6 +18,7 @@ on:
       - frontend/packages/openmates-cli/**
       - frontend/packages/ui/src/demo_chats/**
       - frontend/packages/ui/src/i18n/locales/en.json
+      - packages/openmates-answer-picture/**
       - packages/openmates-rust/**
       - packages/openmates-session-bindings/**
       - packages/third_party/**
@@ -33,6 +34,8 @@ on:
       - scripts/tests/test_ci_impact.py
       - scripts/tests/test_ci_workflow_scope.py
       - scripts/tests/test_prepare_cli_publish_version.mjs
+      - shared/config/answer_picture.schema.json
+      - shared/config/answer_picture_run.json
       - shared/config/product_version.json
   push:
     branches: [main, dev]
@@ -43,6 +46,7 @@ on:
       - frontend/packages/openmates-cli/**
       - frontend/packages/ui/src/demo_chats/**
       - frontend/packages/ui/src/i18n/locales/en.json
+      - packages/openmates-answer-picture/**
       - packages/openmates-rust/**
       - packages/openmates-session-bindings/**
       - packages/third_party/**
@@ -58,6 +62,8 @@ on:
       - scripts/tests/test_ci_impact.py
       - scripts/tests/test_ci_workflow_scope.py
       - scripts/tests/test_prepare_cli_publish_version.mjs
+      - shared/config/answer_picture.schema.json
+      - shared/config/answer_picture_run.json
       - shared/config/product_version.json
   workflow_dispatch: {}
 

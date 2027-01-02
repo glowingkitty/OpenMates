@@ -106,7 +106,8 @@ final class WatchPairLoginRuntimeTests: XCTestCase {
         let production = ServerProfile.production
         XCTAssertEqual(production.id, "production")
         XCTAssertEqual(production.displayDomain, "openmates.org")
-        XCTAssertEqual(production.webBaseURL.absoluteString, "https://openmates.org")
+        XCTAssertEqual(production.webBaseURL.absoluteString, "https://app.openmates.org")
+        // The web app, not the public website on openmates.org.
         XCTAssertEqual(production.apiBaseURL.absoluteString, "https://api.openmates.org")
         XCTAssertEqual(production.webSocketBaseURL.absoluteString, "wss://api.openmates.org/v1/ws")
 

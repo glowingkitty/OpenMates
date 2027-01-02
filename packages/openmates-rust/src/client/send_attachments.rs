@@ -337,8 +337,7 @@ pub(crate) async fn encrypted_bundle(
 /// The privacy preparation of a turn's `text` (already carrying attachment
 /// references): with detection, the history `existing` mappings plus the
 /// shell's own mappings, honouring the user's exclusions; without detection,
-/// the text unchanged plus only the shell's mappings (which still have to be
-/// stored so its placeholders restore).
+/// only secrets are replaced (they are hidden in every message).
 ///
 /// # Errors
 /// `Invalid` from `privacy::prepare_excluding` (conflicting mappings, limits).
@@ -356,10 +355,9 @@ pub(crate) fn prepare_turn_privacy(
             .collect::<Vec<Value>>(),
     );
     if !options.pii_detection {
-        return Ok(crate::privacy::PreparedPrivacy {
-            text: text.into(),
-            mappings: caller.into_inner(),
-        });
+        let mut combined = super::plaintext::Plain::new(existing.to_vec());
+        combined.extend(caller.into_inner());
+        return crate::privacy::prepare_secrets_only(text, &combined, &options.pii_exclusions);
     }
     if caller.is_empty() {
         return crate::privacy::prepare_excluding(

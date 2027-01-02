@@ -3,6 +3,7 @@ import hashlib
 import hmac
 import logging
 import secrets
+from collections import OrderedDict
 from fastapi import WebSocket
 from starlette.websockets import WebSocketDisconnect, WebSocketState
 from typing import Awaitable, Callable, Dict, Tuple, Optional
@@ -10,6 +11,7 @@ from typing import Awaitable, Callable, Dict, Tuple, Optional
 logger = logging.getLogger(__name__)
 VOLATILE_AI_LIVE_PREFIX = "volatile_ai_live:v1:"
 VOLATILE_AI_LIVE_TTL_SECONDS = 90
+MAX_INCOGNITO_CHATS = 2000
 
 
 def volatile_ai_live_key(session_nonce: str) -> str:
@@ -97,7 +99,7 @@ def _ws_is_live(websocket: WebSocket) -> bool:
         return False
 
 
-def _is_closed_ws_error(exc: BaseException) -> bool:
+def is_closed_ws_error(exc: BaseException) -> bool:
     """
     Identifies the benign race where a broadcast reached a ws that was
     already closed (grace-period remnant). Logged at DEBUG — not an error.
@@ -121,6 +123,24 @@ def _ws_error_metadata(exc: BaseException) -> dict[str, str | int]:
     if isinstance(exc, WebSocketDisconnect) and isinstance(exc.code, int):
         metadata["close_code"] = exc.code
     return metadata
+
+
+# Stores of ConnectionManager that hold what the socket serving a route can do.
+ROUTE_CAPABILITY_STORES = (
+    "task_update_job_capability",
+    "chat_metadata_recovery_capability",
+    "project_file_job_capability",
+    "project_create_capability",
+    "project_create_location_capability",
+    "plan_create_capability",
+    "remote_command_job_capability",
+    "memory_write_job_capability",
+    "chat_orchestration_job_capability",
+    "storage_archive_capability",
+    "canonical_embed_receipt_capability",
+    "typed_recovery_output_capability",
+    "empty_call_cleanup_capability",
+)
 
 
 class ConnectionManager:
@@ -203,6 +223,47 @@ class ConnectionManager:
         # over the route immediately instead of a 30 s grace-period gap.
         self.standby_connections: Dict[Tuple[str, str], list[WebSocket]] = {}
         self.standby_lookup: Dict[int, Tuple[str, str]] = {}
+        # (user_id, chat_id) of an Incognito chat -> the connection that asks in it.
+        # In memory only and bounded: an Incognito chat is written down nowhere.
+        self.incognito_connection_by_chat: OrderedDict[Tuple[str, str], str] = OrderedDict()
+        # What each open socket declared when it connected, by capability store name.
+        # A route has the capabilities of the socket that serves it, so a socket
+        # that takes the route over brings its own back.
+        self.capabilities_by_ws: Dict[int, Dict[str, bool]] = {}
+
+    def note_chat_sender(
+        self, user_id: str, chat_id: object, device_fingerprint_hash: str, *, is_incognito: bool,
+    ) -> None:
+        """Remember which connection asks in an Incognito chat; an ordinary question clears the mark."""
+        if not isinstance(chat_id, str) or not chat_id:
+            return
+        key = (user_id, chat_id)
+        self.incognito_connection_by_chat.pop(key, None)
+        if is_incognito:
+            self.incognito_connection_by_chat[key] = device_fingerprint_hash
+            while len(self.incognito_connection_by_chat) > MAX_INCOGNITO_CHATS:
+                self.incognito_connection_by_chat.popitem(last=False)
+
+    def _belongs_to_other_incognito_connection(
+        self, user_id: str, device_fingerprint_hash: str, message: object,
+    ) -> bool:
+        """Whether a message of an Incognito chat is meant for another, still open connection.
+
+        If the asking connection is gone, every connection gets the message as
+        before: its client may have come back under a new id, and clients that do
+        not hold the chat discard it.
+        """
+        if not self.incognito_connection_by_chat or not isinstance(message, dict):
+            return False
+        payload = message.get("payload")
+        chat_id = (payload.get("chat_id") if isinstance(payload, dict) else None) or message.get("chat_id")
+        if not isinstance(chat_id, str):
+            return False
+        asking = self.incognito_connection_by_chat.get((user_id, chat_id))
+        if asking is None or asking == device_fingerprint_hash:
+            return False
+        websocket = self.active_connections.get(user_id, {}).get(asking)
+        return websocket is not None and _ws_is_live(websocket)
 
     def empty_call_cleanup_gate(self, user_id: str) -> asyncio.Lock:
         # Keep lock identity stable even when the final socket disconnects.
@@ -240,31 +301,20 @@ class ConnectionManager:
             task.cancel()
             logger.debug(f"Reconnected: User {user_id}, Device {device_fingerprint_hash}. Pending disconnect cancelled.")
 
-        # Clean up old websocket's reverse lookup if this is a replacement
-        if user_id in self.active_connections and device_fingerprint_hash in self.active_connections[user_id]:
-            old_websocket = self.active_connections[user_id][device_fingerprint_hash]
-            old_ws_id = id(old_websocket)
-            if old_ws_id != new_ws_id:
-                try:
-                    await self.revoke_volatile_session(old_websocket)
-                except Exception:
-                    # The old nonce remains bounded by its Redis TTL and workers
-                    # fail closed while Redis is unavailable. Do not strand
-                    # ordinary saved-chat WebSocket access during that outage.
-                    logger.warning(
-                        "Could not revoke replaced volatile AI live session",
-                        exc_info=True,
-                    )
-            if old_ws_id != new_ws_id and old_ws_id in self.reverse_lookup:
-                del self.reverse_lookup[old_ws_id]
-                logger.debug(f"Cleaned up reverse_lookup for old ws_id {old_ws_id} during connect.")
-                if _ws_is_live(old_websocket):
-                    self.standby_connections.setdefault(connection_key, []).append(old_websocket)
-                    self.standby_lookup[old_ws_id] = connection_key
-        
         async with self.empty_call_cleanup_gate(user_id):
             if user_id not in self.active_connections:
                 self.active_connections[user_id] = {}
+            # Read the replaced socket only here, with no await before the new one is
+            # stored: of several sockets registering at once none may drop another
+            # that is still open, or its page would get no answer any more.
+            replaced = self.active_connections[user_id].get(device_fingerprint_hash)
+            if replaced is websocket:
+                replaced = None
+            if replaced is not None and self.reverse_lookup.pop(id(replaced), None) is not None:
+                logger.debug(f"Cleaned up reverse_lookup for old ws_id {id(replaced)} during connect.")
+                if _ws_is_live(replaced):
+                    self.standby_connections.setdefault(connection_key, []).append(replaced)
+                    self.standby_lookup[id(replaced)] = connection_key
             self.empty_call_cleanup_capability[connection_key] = supports_empty_call_cleanup
             self.active_connections[user_id][device_fingerprint_hash] = websocket
             self.reverse_lookup[new_ws_id] = connection_key
@@ -292,10 +342,25 @@ class ConnectionManager:
         self.storage_archive_capability[connection_key] = supports_storage_archive
         self.canonical_embed_receipt_capability[connection_key] = supports_canonical_embed_receipts
         self.typed_recovery_output_capability[connection_key] = supports_typed_recovery_outputs
+        self.capabilities_by_ws[new_ws_id] = {
+            name: getattr(self, name)[connection_key] for name in ROUTE_CAPABILITY_STORES
+        }
         session_nonce = secrets.token_urlsafe(32)
         self.volatile_session_nonce_by_ws[new_ws_id] = session_nonce
         if volatile_session_revoker is not None:
             self.volatile_session_revoker_by_ws[new_ws_id] = volatile_session_revoker
+        if replaced is not None:
+            # It lost its route above, so it can no longer confirm its nonce.
+            try:
+                await self.revoke_volatile_session(replaced)
+            except Exception:
+                # The old nonce remains bounded by its Redis TTL and workers
+                # fail closed while Redis is unavailable. Do not strand
+                # ordinary saved-chat WebSocket access during that outage.
+                logger.warning(
+                    "Could not revoke replaced volatile AI live session",
+                    exc_info=True,
+                )
         return session_nonce
 
     def confirm_volatile_session(self, websocket: WebSocket, session_nonce: str) -> bool:
@@ -356,6 +421,7 @@ class ConnectionManager:
             task = asyncio.create_task(revoker(nonce))
             task.add_done_callback(self._log_volatile_revoke_result)
         ws_id = id(websocket)
+        self.capabilities_by_ws.pop(ws_id, None)
         standby_key = self.standby_lookup.pop(ws_id, None)
         if standby_key is not None:
             remaining = [ws for ws in self.standby_connections.get(standby_key, []) if ws is not websocket]
@@ -391,8 +457,9 @@ class ConnectionManager:
         """Hand the route to the newest still-open standby socket, if any.
 
         Only the registered socket of a route can trigger this. Closed standby
-        entries are discarded. Route state (active chat, foreground, client
-        capabilities) belongs to the route and stays as it is.
+        entries are discarded. The active chat and the foreground state belong to
+        the route and stay as they are. The capabilities are those the successor
+        declared: the closing socket overwrote them when it registered.
         """
         user_id, device_fingerprint_hash = connection_key
         if self.active_connections.get(user_id, {}).get(device_fingerprint_hash) is not closing:
@@ -412,6 +479,8 @@ class ConnectionManager:
         self.reverse_lookup.pop(id(closing), None)
         self.active_connections[user_id][device_fingerprint_hash] = successor
         self.reverse_lookup[id(successor)] = connection_key
+        for name, supported in self.capabilities_by_ws.get(id(successor), {}).items():
+            getattr(self, name)[connection_key] = supported
         logger.info(
             "WebSocket route %s/%s moved from closed ws_id %s to open standby ws_id %s",
             user_id, device_fingerprint_hash[:8], id(closing), id(successor),
@@ -523,6 +592,8 @@ class ConnectionManager:
         self, message: dict, user_id: str, device_fingerprint_hash: str,
         *, expected_websocket: WebSocket | None = None,
     ) -> bool:
+        if self._belongs_to_other_incognito_connection(user_id, device_fingerprint_hash, message):
+            return False
         # Snapshot once. A bound producer may write only its original live
         # connection, never whatever replacement now occupies the same route.
         websocket = self.active_connections.get(user_id, {}).get(device_fingerprint_hash)
@@ -551,12 +622,12 @@ class ConnectionManager:
                 return True
             except Exception as e: # Catch any exception during send
                 if isinstance(message, dict) and message.get("type") == "assistant_speech_audio":
-                    log_send_failure = logger.debug if _is_closed_ws_error(e) else logger.error
+                    log_send_failure = logger.debug if is_closed_ws_error(e) else logger.error
                     log_send_failure(
                         "WebSocket send failed category=transient_speech_audio exception_type=%s",
                         type(e).__name__, extra=_ws_error_metadata(e),
                     )
-                elif _is_closed_ws_error(e):
+                elif is_closed_ws_error(e):
                     logger.debug(
                         f"Send raced with close for {user_id}/{device_fingerprint_hash} "
                         f"(ws_id: {id(websocket)}): {e}. Disconnecting.",
@@ -591,7 +662,7 @@ class ConnectionManager:
         try:
             await websocket.send_json(message)
         except (RuntimeError, WebSocketDisconnect) as exc:
-            if not _is_closed_ws_error(exc):
+            if not is_closed_ws_error(exc):
                 raise
             self.disconnect(websocket, reason="standby closed while sending request receipt")
             return False
@@ -608,6 +679,8 @@ class ConnectionManager:
             # Iterate safely over a copy of items in case disconnect modifies the dict
             for device_hash, websocket in list(self.active_connections[user_id].items()):
                 if device_hash == exclude_device_hash:
+                    continue
+                if self._belongs_to_other_incognito_connection(user_id, device_hash, message):
                     continue
                 outbound = message
                 if (message.get("type") == "chat_deleted"
@@ -648,7 +721,7 @@ class ConnectionManager:
                              if ru_user_id == user_id:
                                  failed_device_hash_lookup = ru_device_hash
 
-                        if _is_closed_ws_error(result):
+                        if is_closed_ws_error(result):
                             logger.debug(
                                 f"Broadcast raced with close for User {user_id}, Device "
                                 f"{failed_device_hash_lookup} (WS ID: {ws_id}): {result}. Disconnecting.",
@@ -704,6 +777,8 @@ class ConnectionManager:
             for device_hash, websocket in list(self.active_connections[user_id].items()):
                 if device_hash == exclude_device_hash:
                     continue
+                if self._belongs_to_other_incognito_connection(user_id, device_hash, message):
+                    continue
                 if target_logical_session_id or exclude_logical_session_id:
                     bound_session = self.logical_session_per_connection.get((user_id, device_hash))
                     if (not bound_session
@@ -742,7 +817,7 @@ class ConnectionManager:
                              ru_user_id, ru_device_hash = self.reverse_lookup[ws_id]
                              if ru_user_id == user_id:
                                  failed_device_hash_lookup = ru_device_hash
-                        if _is_closed_ws_error(result):
+                        if is_closed_ws_error(result):
                             logger.debug(
                                 f"Event broadcast raced with close ('{event_name}') for User {user_id}, "
                                 f"Device {failed_device_hash_lookup} (WS ID: {ws_id}): {result}. Disconnecting.",
@@ -785,6 +860,15 @@ class ConnectionManager:
         if not is_connected_or_grace:
             return False
         return self.connection_foreground_state.get(connection_key, True)
+
+    def is_connection_open(self, user_id: str, device_fingerprint_hash: str) -> bool:
+        """True only while a device's socket is really open; a closed one in its grace period is not."""
+        grace_task = self.grace_period_tasks.get((user_id, device_fingerprint_hash))
+        if grace_task is not None and not grace_task.done():
+            return False
+        websocket = self.active_connections.get(user_id, {}).get(device_fingerprint_hash)
+        return websocket is not None and _ws_is_live(websocket) and (
+            getattr(websocket, "client_state", None) != WebSocketState.DISCONNECTED)
 
     def supports_chat_metadata_recovery(self, user_id: str, device_fingerprint_hash: str) -> bool:
         return self.chat_metadata_recovery_capability.get((user_id, device_fingerprint_hash), False)

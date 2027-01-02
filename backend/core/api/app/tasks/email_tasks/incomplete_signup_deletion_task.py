@@ -486,6 +486,7 @@ def _reminder_context(stage: str, username: str, account_id: str, lang: str) -> 
     }
     subject = _email_text(f"{key_prefix}.subject_{key_suffix}", lang, context)
     context.update({
+        "deletion_stage": key_suffix,
         "subject": subject,
         "headline": _email_text(f"{key_prefix}.headline_{key_suffix}", lang, context),
         "reminder_info": "" if key_suffix == "1d" else _email_text(f"{key_prefix}.reminder_info_{key_suffix}", lang, context),

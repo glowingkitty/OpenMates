@@ -47,3 +47,27 @@ generate.description:
   sv: Create songs, instrumentals, loops, and background music.
   he: Create songs, instrumentals, loops, and background music.
   verified_by_human: [en, de]
+generate.start:
+  context: Beginning of a message about this skill. The person finishes the sentence, so it ends open
+  en: "Make a song about"
+  de: "Mach ein Lied über"
+  zh: "创作一首歌，关于"
+  es: "Haz una canción sobre"
+  fr: "Fais une chanson sur"
+  pt: "Faz uma canção sobre"
+  ru: "Сочини песню о"
+  ja: "歌を作って。テーマ："
+  ko: "노래를 만들어 줘. 주제:"
+  it: "Fai una canzone su"
+  tr: "Şunun hakkında bir şarkı yap:"
+  vi: "Tạo một bài hát về"
+  id: "Buat lagu tentang"
+  pl: "Zrób piosenkę o"
+  nl: "Maak een liedje over"
+  ar: "ألّف أغنية عن"
+  hi: "इस पर एक गाना बनाओ:"
+  th: "แต่งเพลงเกี่ยวกับ"
+  cs: "Udělej písničku o"
+  sv: "Gör en låt om"
+  he: "צרו שיר על"
+  verified_by_human: []

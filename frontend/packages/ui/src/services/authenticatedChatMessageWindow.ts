@@ -5,6 +5,7 @@ import { chatDB } from './db';
 import { getApiEndpoint, storageArchiveFetch } from '../config/api';
 import { activeTeamId } from '../stores/teamStore';
 import { getWorkspaceCacheEpoch } from './workspaceCacheLifecycle';
+import { withoutDeletedMessages } from './deletedMessages';
 
 function isChatInActiveTeamContext(chat: Chat, teamId: string | null): boolean {
   return teamId ? chat.team_id === teamId : !chat.team_id;
@@ -88,10 +89,11 @@ export async function fetchAuthenticatedChatMessageWindow(chatId: string, option
     if (scopeEpoch !== getWorkspaceCacheEpoch() || get(activeTeamId) !== teamScope) {
         throw new Error('Chat message window arrived after workspace switch');
     }
-    const parsedMessages = (payload.messages || []).flatMap((raw) => {
+    // A message deleted a moment ago can still be in the server's answer.
+    const parsedMessages = withoutDeletedMessages((payload.messages || []).flatMap((raw) => {
         const normalized = normalizeServerMessage(raw, chatId);
         return normalized ? [normalized] : [];
-    });
+    }));
     if (payload.oversized_message_cursor) {
         const selectedId = payload.oversized_message_cursor.message_id;
         const exactParams = new URLSearchParams();

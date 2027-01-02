@@ -59,6 +59,7 @@ impl Projects<'_> {
                 ProjectSourceCapability::RunCommand => &[Op::RunCommand],
                 // Placeholder bindings serve only the creation operation.
                 ProjectSourceCapability::CreateSource => &[Op::CreateSource],
+                ProjectSourceCapability::Agent => &[Op::AgentCommand, Op::AgentEvents],
                 ProjectSourceCapability::Import => &[],
             };
             if !operations.iter().all(|op| adapter.supports_operation(*op)) {

@@ -50,8 +50,9 @@ capability; Apple is verified first on GitHub macOS CI (`apple-core`/`apple-unit
 and the Mac is used only for TestFlight, physical device/APNs, real-account tests
 and XCUITest. Remove superseded
 client code only after reliable verification and explicit agent plus user
-acceptance. Backend Rust migration begins only after every client and accepted
-cleanup are complete; backend implementation is outside this migration.
+acceptance. The backend Rust migration runs separately under
+`docs/plans/backend-rust-migration/plan.yml` (owner, 22-23 Dec); backend
+implementation is outside this migration.
 
 The primary CLI distribution is the single crates.io crate `openmates` through
 `cargo install`: its binary is the CLI and its library is the Rust SDK

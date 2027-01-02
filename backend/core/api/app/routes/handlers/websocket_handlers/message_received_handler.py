@@ -212,6 +212,7 @@ AI_USER_PREFERENCE_FIELDS = [
     "language",
     "default_ai_model_simple",
     "default_ai_model_complex",
+    "default_ai_model_voice_call",
     "default_app_skill_models",
     "follow_up_suggestions_enabled",
     "recommendations_enabled",
@@ -2641,6 +2642,9 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
             if default_model_simple:
                 user_preferences_dict["default_ai_model_simple"] = default_model_simple
                 logger.debug(f"Including default simple model '{default_model_simple}' in AI request for user {user_id}")
+            default_model_voice_call = user_data_for_prefs.get("default_ai_model_voice_call")
+            if default_model_voice_call:
+                user_preferences_dict["default_ai_model_voice_call"] = default_model_voice_call
             default_model_complex = user_data_for_prefs.get("default_ai_model_complex")
             if default_model_complex:
                 user_preferences_dict["default_ai_model_complex"] = default_model_complex
@@ -3292,21 +3296,24 @@ async def handle_message_received( # Renamed from handle_new_message, logic move
                         device_fingerprint_hash=device_fingerprint_hash,
                         known_not_dispatched=True,
                     )
-                error_code = (
-                    "client_update_required"
-                    if exc.code == "client_update_required"
-                    else "inference_temporarily_paused"
-                )
+                if exc.code == "client_update_required":
+                    error_code = "client_update_required"
+                    error_message = ChatRecoveryCutoverController.UPDATE_REQUIRED_MESSAGE
+                elif exc.code == "producer_chat_deleted":
+                    # Another device deleted the chat: no retry into it can ever succeed.
+                    error_code = "chat_deleted"
+                    error_message = "This chat was deleted. Please send your message in a new chat."
+                else:
+                    error_code = "inference_temporarily_paused"
+                    error_message = "Saved-chat sending is temporarily paused. Please retry shortly."
                 await manager.send_personal_message(
                     {
                         "type": "error",
                         "payload": {
                             "code": error_code,
-                            "message": (
-                                ChatRecoveryCutoverController.UPDATE_REQUIRED_MESSAGE
-                                if error_code == "client_update_required"
-                                else "Saved-chat sending is temporarily paused. Please retry shortly."
-                            ),
+                            "message": error_message,
+                            "chat_id": chat_id,
+                            "message_id": message_id,
                         },
                     },
                     user_id,

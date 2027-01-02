@@ -30,7 +30,9 @@ from backend.apps.audio.pricing import (
 from backend.apps.ai.processing.fast_voice_opening import (
     MERCURY_OPENING_FIRST_TOKEN_SECONDS, VoiceOpening, VoiceOpeningConnections,
 )
-from backend.apps.ai.processing.voice_opening_handoff import prepare_call_opening, transfer_call_opening
+from backend.apps.ai.processing.voice_opening_handoff import (
+    prepare_call_opening, reapprove_call_opening, same_spoken_words, transfer_call_opening,
+)
 from backend.apps.ai.assistant_speech.warm_call import CallSpeechIdentity, WarmCallSpeech
 from backend.core.api.app.schemas.ai_skill_schemas import ModelRoutingRestrictions
 from backend.core.api.app.routes.audio_realtime import _browser_request_is_allowed
@@ -40,7 +42,8 @@ from backend.core.api.app.models.user import User
 from backend.core.api.app.services.directus import DirectusService
 from backend.core.api.app.services.cache import CacheService
 from backend.shared.python_utils import turn_timeline
-from backend.shared.python_utils.voice_call_pasted import mark_pasted
+from backend.shared.python_utils.chat_orchestration_safety import timeline_switch_on
+from backend.shared.python_utils.voice_call_pasted import clear_continues, mark_continues, mark_pasted
 from backend.core.api.app.services.limiter import limiter
 from backend.core.api.app.routes.voice_call_support import (
     LOCK_RENEW_SECONDS, _acquire_lock, _authoritative_credits, _billing,
@@ -54,7 +57,7 @@ from backend.shared.providers.voxtral_voice import (
     VOXTRAL_VOICE_MODEL, VoxtralVoiceSession,
 )
 from backend.shared.python_utils.voice_pause_decision import (
-    PAUSE_WAIT_SECONDS, PauseDecision, as_pause_decision, classify_voice_pause,
+    PAUSE_WAIT_SECONDS, PauseDecision, as_pause_decision, classify_voice_pause, continues_previous_speech,
     instant_feedback_enabled, voice_feedback_key,
 )
 from backend.shared.python_utils.voice_call_intent import is_prerecorded_clip_echo
@@ -65,7 +68,7 @@ from backend.shared.python_utils.voice_call_registry import (
     ACTIVE_TTL_SECONDS, finalize_active_call, issue_message_id, register_active_call, renew_active_call,
 )
 from backend.shared.python_utils.assistant_speech_audio import CallPlaybackSocket, call_playback_sockets
-from backend.shared.python_utils.fast_voice_settings import fast_voice_model
+from backend.shared.python_utils.fast_voice_settings import call_engine_program, fast_voice_model
 from backend.core.api.app.routes.voice_call_orchestration import CallInterpretationGate
 from backend.core.api.app.routes.voice_call_waiting import VoiceWaiting
 from backend.shared.testing.voice_call_fixture import (
@@ -98,6 +101,10 @@ MAX_TEXT_IDENTITIES = 2048
 UNCERTAIN_SILENCE_FALLBACK_SECONDS = PAUSE_WAIT_SECONDS["unsure"]
 # A "still thinking" verdict submits after this much further silence.
 STILL_THINKING_SILENCE_SECONDS = PAUSE_WAIT_SECONDS["still_thinking"]
+# Speech this soon after a finished sentence may still belong to it.
+CONTINUED_SPEECH_WINDOW_SECONDS = 8.0
+# People correct themselves in several short parts; only such a part waits this much longer.
+CONTINUED_SPEECH_SILENCE_SECONDS = 1.0
 # Hard overall deadline of the "done talking?" check after turn.end. A miss or
 # provider outage counts as complete (logged), so the check cannot block a turn.
 COMPLETION_CHECK_DEADLINE_SECONDS = 0.6  # transport budget; the model call itself targets 0.25s
@@ -105,6 +112,16 @@ COMPLETION_CHECK_DEADLINE_SECONDS = 0.6  # transport budget; the model call itse
 COMPLETION_RECHECK_MIN_BUDGET_SECONDS = 0.15
 # Wait for streamed trailing words after the local VAD has sent its quiet tail.
 LOCAL_ENDPOINT_TRANSCRIPT_GRACE_SECONDS = LOCAL_TRANSCRIPT_GRACE_SECONDS
+# Server end of turn, independent of client and provider endpointing: a turn
+# whose transcript gets no new words for this long while it has no endpoint is
+# endpointed here. The "done talking?" check still holds real thinking pauses.
+# Covers clients that never end their stream (no local speech model, a real
+# microphone that never goes digitally silent).
+TRANSCRIPT_STALL_ENDPOINT_SECONDS = 1.1
+# An answer that was silenced by first words goes on when nothing follows them for this long.
+HELD_SPEECH_SECONDS = 2.5
+# After this many false alarms within one utterance only a judged request silences the answer.
+MAX_SPEECH_RELEASES = 2
 MESSAGE_ID = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
 PROCESSING_ACK_FIELD = "voice_processing_ack_v3_at"
 PROCESSING_ACK_VERSION = 3
@@ -292,6 +309,19 @@ def _bounded_transcript(value: str) -> str:
     return value
 
 
+def _split_long_turn(text: str) -> tuple[str, str]:
+    """What fits one turn, cut after a sentence, else between words, and the rest."""
+    if len(text) <= MAX_TEXT_CHARS:
+        return text, ""
+    window = text[:MAX_TEXT_CHARS]
+    cut = max(window.rfind(end) for end in (". ", "! ", "? ")) + 1
+    if cut < MAX_TEXT_CHARS // 2:
+        cut = window.rfind(" ")
+    if cut <= 0:
+        cut = MAX_TEXT_CHARS
+    return text[:cut].rstrip(), text[cut:].lstrip()
+
+
 class SpeechUsageLedger:
     """Bill actual accepted PCM duration, cumulatively rounded once per call."""
     def __init__(self) -> None:
@@ -474,6 +504,10 @@ class _SpeechTurn:
     classifier_text: str = ""
     verdict: str = "uncertain"
     interrupted: bool = False
+    # The answer is silent because of these words, and goes on if they turn out to be no request.
+    holding: bool = False
+    # How often the answer went on after such words.
+    releases: int = 0
     completion: asyncio.Task[str] | None = None
     completion_text: str = ""
     separate_next_delta: bool = False
@@ -487,6 +521,20 @@ class _SpeechTurn:
     # A likely end was hinted to the browser, which may prepare the send for it.
     likely_end_sent: bool = False
     opening_mercury_deadline: float | None = None
+    # Monotonic time of the latest transcript words, for the stall endpoint.
+    last_text_at: float = 0.0
+    stall_endpointed: bool = False
+    # The user asked to hold: never endpointed by the stall timer.
+    held: bool = False
+    # What the words carry besides a hold or return, as the last decision judged them.
+    content: str = ""
+    # The turn this one goes on from, closed at the length limit in the middle of speech.
+    continues_from: str | None = None
+    # The sentence finished just before, and whether these words correct or continue it.
+    previous: tuple[str, str] | None = None
+    relation: asyncio.Task[bool] | None = None
+    continued_wait: bool = False
+    continues_message_id: str | None = None
 
 
 async def _classify(text: str, assistant_text: str, websocket: WebSocket, language: str,
@@ -510,7 +558,8 @@ def _material_change(checked: str, current: str) -> bool:
 
 
 async def _complete(text: str, websocket: WebSocket, timeout: float = COMPLETION_CHECK_DEADLINE_SECONDS,
-                    *, with_feedback: bool = False, playback_control: bool = False) -> PauseDecision:
+                    *, with_feedback: bool = False, playback_control: bool = False,
+                    on_hold: bool = False) -> PauseDecision:
     """Separate, bounded completion gate; never run ordinary preprocessing here."""
     try:
         if isolated_voice_fixture_enabled():
@@ -530,6 +579,8 @@ async def _complete(text: str, websocket: WebSocket, timeout: float = COMPLETION
         options = {"with_feedback": True} if with_feedback else {}
         if playback_control:
             options["playback_control"] = True
+        if on_hold:
+            options["on_hold"] = True
         return await asyncio.wait_for(classify_voice_pause(
             text, websocket.app.state.secrets_manager, timeout, **options), timeout=timeout + 0.05)
     except TimeoutError:
@@ -538,6 +589,13 @@ async def _complete(text: str, websocket: WebSocket, timeout: float = COMPLETION
     except Exception as exc:
         logger.warning("VOICE_COMPLETION_CHECK unavailable category=%s", type(exc).__name__)
         return as_pause_decision("unavailable")
+
+
+async def _continues(text: str, previous: str, websocket: WebSocket) -> bool:
+    """Judge, beside the completion gate, whether the words belong to the sentence before."""
+    if isolated_voice_fixture_enabled():
+        return False
+    return await continues_previous_speech(text, previous, websocket.app.state.secrets_manager)
 
 
 async def _prewarm_completion() -> None:
@@ -599,6 +657,10 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
     await websocket.accept()
     opening_model = fast_voice_model()
     fast_voice = bool(opening_model)
+    long_turns = timeline_switch_on(
+        getattr(websocket.app.state, "config_manager", None), user_id, "timeline_long_voice_turns")
+    continued_speech = timeline_switch_on(
+        getattr(websocket.app.state, "config_manager", None), user_id, "timeline_continued_speech")
     call_id = uuid.uuid4().hex
     user_hash = hashlib.sha256(user_id.encode()).hexdigest()
     chat_id = ""
@@ -634,6 +696,8 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
     opening_drafts: dict[str, tuple[str, asyncio.Task[VoiceOpening | None]]] = {}
     opening_jobs: set[asyncio.Task[Any]] = set()
     current: _SpeechTurn | None = None
+    # Identity, words and time of the latest finished spoken turn.
+    last_finished: tuple[str, str, float] | None = None
     local_endpoint_bytes: int | None = None
     verified_quiet_frame: int | None = None
     closed_local_turn = False
@@ -656,6 +720,7 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
     gate: CallInterpretationGate | None = None
     waiting = VoiceWaiting()
     playback_only_barge_in = False
+    resumable_interruption = False
 
     async def send(event: dict[str, Any]) -> None:
         nonlocal recent_clip_text, recent_clip_until
@@ -739,17 +804,44 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                            assistant["text"], bool(assistant["speaking"] or assistant["generating"]),
                            assistant_task_id=assistant["assistant_task_id"],
                            assistant_speaking=bool(assistant["speaking"]), clip_text=clip_text or echo_reference())
+        # Without a sentence before, a turn gets neither the extra check nor the longer wait.
+        if continued_speech and last_finished is not None and time.monotonic() - last_finished[2] <= CONTINUED_SPEECH_WINDOW_SECONDS:
+            turn.previous = last_finished[:2]
         turns[message_id] = turn
         return turn
+
+    async def settle_continued(turn: _SpeechTurn) -> None:
+        """No words follow the turn before this one: it is complete as it stands."""
+        if turn.continues_from is not None:
+            closed, turn.continues_from = turn.continues_from, None
+            await clear_continues(websocket.app.state.cache_service, call_id, closed)
+
+    async def close_long_turn(turn: _SpeechTurn, kept: str, rest: str) -> _SpeechTurn:
+        """Publish a turn that reached the length limit and go on listening in the next one."""
+        turn.text = kept
+        invalidate_completion(turn)
+        if turn.classifier is not None:
+            turn.classifier.cancel()
+            turn.classifier = None
+        await mark_continues(websocket.app.state.cache_service, call_id, turn.message_id)
+        await interrupt(turn)
+        await transcript(turn, final=True)
+        turns.pop(turn.message_id)
+        following = await new_turn()
+        following.text, following.continues_from = rest, turn.message_id
+        return following
 
     async def interrupt(turn: _SpeechTurn, reason: str = "completed_turn") -> None:
         if turn.interrupted or not turn.assistant_active:
             return
         if turn.assistant_task_id is not None and assistant["assistant_task_id"] != turn.assistant_task_id:
+            await release(turn, "newer_answer")
             return
         if turn.assistant_id is not None and assistant["assistant_message_id"] != turn.assistant_id:
+            await release(turn, "newer_answer")
             return  # A delayed decision cannot cancel a newer canonical answer.
         turn.interrupted = True
+        turn.holding = False
         interruption_key = (f"task:{turn.assistant_task_id}" if turn.assistant_task_id else
                             f"message:{turn.assistant_id}" if turn.assistant_id else None)
         if interruption_key in interrupted_ids:
@@ -765,6 +857,24 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                     "user_message_id": turn.message_id,
                     **({"clip_audio_url": assistant["clip_url"]} if turn.clip_text and assistant["clip_url"] else {})})
 
+    async def hold(turn: _SpeechTurn) -> None:
+        """Silence the answer at the first words, without ending it: they may be its own echo or a noise."""
+        if turn.holding or turn.releases >= MAX_SPEECH_RELEASES:
+            return
+        turn.holding = True
+        logger.info("Voice speech held call_id=%s user_message_id=%s", call_id, turn.message_id)
+        await send({"type": "audio.held", "call_id": call_id, "user_message_id": turn.message_id,
+                    **({"clip_audio_url": assistant["clip_url"]} if turn.clip_text and assistant["clip_url"] else {})})
+
+    async def release(turn: _SpeechTurn, reason: str) -> None:
+        """The words were no request: the answer goes on where it stopped."""
+        if not turn.holding:
+            return
+        turn.holding = False
+        turn.releases += 1
+        logger.info("Voice speech released call_id=%s user_message_id=%s reason=%s", call_id, turn.message_id, reason)
+        await send({"type": "audio.released", "call_id": call_id, "user_message_id": turn.message_id})
+
     async def settle_cleanup() -> None:
         task, cleanup_task[0] = cleanup_task[0], None
         if task is not None:
@@ -774,6 +884,18 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
         opening_jobs.add(job)
         job.add_done_callback(opening_jobs.discard)
         job.add_done_callback(lambda task: task.cancelled() or task.exception())
+
+    def tell_engine(turn: _SpeechTurn, *, final: bool = False, drop: bool = False) -> None:
+        """Let the voice engine prepare an ordinary question; every other turn stays with the present path."""
+        if warm_speech is not None:
+            drop = drop or turn.continues_from is not None or is_prerecorded_clip_echo(turn.text, turn.clip_text)
+            if turn.assistant_active and not drop:
+                if not final:
+                    return  # Speech over an answer may still be an echo or a listener cue.
+                drop = not turn.interrupted
+            warm_speech.tell_engine("drop" if drop else "finished" if final else "heard", turn=turn.message_id,
+                                    **({} if drop else {"text": turn.text}),
+                                    **({"quiet": True} if verified_quiet_frame is not None and not drop and not final else {}))
 
     def discard_opening(turn: _SpeechTurn) -> None:
         draft = opening_drafts.pop(turn.message_id, None)
@@ -803,6 +925,23 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
     def transfer_opening(turn: _SpeechTurn) -> None:
         previous = opening_drafts.get(turn.message_id)
         if previous is not None and previous[0] != turn.text:
+            if warm_speech is not None and same_spoken_words(previous[0], turn.text):
+                # Formatting-only change: keep the draft, re-run Jev on the exact final text.
+                turn_timeline.mark("voice_provisional_reused_normalized", turn_id=turn.message_id, user_id=user_id)
+                early = opening_drafts.pop(turn.message_id)
+                approval = asyncio.create_task(reapprove_call_opening(
+                    early[1], turn.text.strip(), websocket.app.state.secrets_manager, turn.message_id,
+                ))
+                track_opening(approval)
+                warm_speech.final_transcript(turn.message_id, turn.text, approval)
+                # Hand the worker this same opening, approved on the exact final
+                # text, so it waits for it and never drafts a second opening.
+                track_opening(asyncio.create_task(transfer_call_opening(
+                    task=approval, provisional=turn.text, final=turn.text, owner=user_id,
+                    call_id=call_id, chat_id=chat_id, message_id=turn.message_id,
+                    cache=websocket.app.state.cache_service, encryption=websocket.app.state.encryption_service,
+                )))
+                return
             turn_timeline.mark("voice_provisional_replaced_at_final", turn_id=turn.message_id, user_id=user_id)
             discard_opening(turn)
         start_opening(turn, exact_final=True)
@@ -815,6 +954,9 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                 call_id=call_id, chat_id=chat_id, message_id=turn.message_id,
                 cache=websocket.app.state.cache_service, encryption=websocket.app.state.encryption_service,
             )))
+        elif warm_speech is not None and turn.interrupted:
+            # No opening is drafted over an answer; the engine still says at once that it goes on.
+            warm_speech.final_transcript(turn.message_id, turn.text, None)
 
     async def transcript(
         turn: _SpeechTurn, *, final: bool, feedback: Awaitable[dict[str, object] | None] | None = None,
@@ -846,12 +988,15 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                             "data": frame.data, "captured_at": frame.captured_at,
                             "created_at": turn.created_at, "source": frame.source})
         if final and spoken:
+            tell_engine(turn, final=True)
             transfer_opening(turn)
             turn_timeline.mark("voice_transcript_publish", turn_id=turn.message_id, user_id=user_id)
         await send({"type": "transcript", "role": "user", "call_id": call_id,
                     "message_id": turn.message_id, "user_message_id": turn.message_id,
                     "turn_id": turn.message_id, "created_at": turn.created_at,
-                    "text": turn.text, "final": final, "interrupted": False})
+                    "text": turn.text, "final": final, "interrupted": False,
+                    **({"continues_message_id": turn.continues_message_id}
+                       if final and turn.continues_message_id is not None else {})})
         if final:
             await settle_cleanup()
 
@@ -919,7 +1064,10 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
             turn.assistant_speaking = bool(assistant["speaking"])
         if turn.assistant_active and is_immediate_barge_in(
                 turn.text, turn.assistant_text, assistant_speaking=turn.assistant_speaking):
-            await interrupt(turn, "barge_in")
+            if resumable_interruption:
+                await hold(turn)
+            else:
+                await interrupt(turn, "barge_in")
 
     async def offer_likely_end(turn: _SpeechTurn) -> None:
         # Private drafting grants no chat or playback rights. The browser may
@@ -950,6 +1098,9 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
             # A cancelled decision never settled this text revision. A later
             # stable endpoint may retry it even when STT added no new words.
             turn.completion_text = ""
+        if turn.relation is not None:
+            turn.relation.cancel()
+            turn.relation = None
         # Resumed speech revokes a silence fallback and earns a fresh retry.
         turn.submit_on_silence = False
         turn.completion_retried = False
@@ -960,6 +1111,8 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
         turn.completion_started = turn.completion_started or time.monotonic()
         if playback_only_barge_in and turn.assistant_active and not waiting.active:
             check = _complete(text, websocket, timeout, playback_control=True)
+        elif waiting.active:
+            check = _complete(text, websocket, timeout, with_feedback=feedback_enabled, on_hold=True)
         elif feedback_enabled:
             check = _complete(text, websocket, timeout, with_feedback=True)
         elif timeout == COMPLETION_CHECK_DEADLINE_SECONDS:
@@ -971,6 +1124,21 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
         turn.completion = asyncio.create_task(check)
         completion_tasks.add(turn.completion)
         turn.completion.add_done_callback(lambda task: completion_finished(task, timeline))
+        if turn.previous is not None and turn.continues_from is None:
+            if turn.relation is not None:
+                turn.relation.cancel()
+            turn.relation = asyncio.create_task(_continues(text, turn.previous[1], websocket))
+            turn.relation.add_done_callback(lambda task: task.cancelled() or task.exception())
+
+    def recheck_completion(turn: _SpeechTurn) -> None:
+        """Ask about the new words at once: the running check can only answer for the old ones."""
+        text = turn.text.strip()
+        remaining = COMPLETION_CHECK_DEADLINE_SECONDS - (time.monotonic() - turn.completion_started)
+        if (turn.completion is None or remaining < COMPLETION_RECHECK_MIN_BUDGET_SECONDS
+                or not _material_change(turn.completion_text, text)):
+            return
+        turn.completion.cancel()
+        start_completion(turn, text, remaining)
 
     def schedule_endpoint(turn: _SpeechTurn, now: float, *, local: bool, drained: bool = False) -> None:
         if local and (turn.deadline is not None or turn.submit_on_silence):
@@ -999,17 +1167,25 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
             turn_timeline.mark("voice_pause_check_end", **timeline)
 
     async def finish_ready_turns(now: float) -> None:
-        nonlocal current, closed_local_turn
+        nonlocal current, closed_local_turn, last_finished
         from backend.shared.python_utils.voice_call_intent import (
-            assistant_question_pending, is_explicit_voice_stop, is_listener_acknowledgement, is_microphone_recapture)
+            assistant_question_pending, is_explicit_voice_stop, is_listener_acknowledgement, is_microphone_recapture,
+            is_own_speech, is_probable_recapture)
         for turn in list(turns.values()):
             if turn.classifier is not None:
                 if not turn.classifier.done():
                     continue
                 turn.verdict = turn.classifier.result()
                 turn.classifier = None
-                if turn.verdict == "interrupt":
+                if turn.verdict == "interrupt" and turn.assistant_speaking and is_own_speech(turn.text, turn.assistant_text):
+                    turn.verdict = "uncertain"  # Only the assistant's own words so far: no request in them.
+                    await release(turn, "echo")
+                elif turn.verdict == "interrupt":
                     await interrupt(turn, "intent")
+                elif turn.verdict in {"echo", "backchannel"}:
+                    await release(turn, turn.verdict)
+            if turn.holding and now - turn.last_text_at >= HELD_SPEECH_SECONDS:
+                await release(turn, "no_request")
             if turn.deadline is None or now < turn.deadline:
                 continue
             text = turn.text.strip()
@@ -1028,6 +1204,10 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                 # A model-supported echo verdict is tied to playback of this
                 # exact answer. Never let late results suppress real new speech.
                 reason = "echo"
+            elif turn.assistant_speaking and is_own_speech(text, turn.assistant_text + "\n" + (
+                    assistant["text"] if turn.assistant_id == assistant["assistant_message_id"] else "")):
+                # The assistant's own words and nothing else: also when a model took them for a request.
+                reason = "echo"
             elif turn.verdict != "interrupt" and turn.assistant_speaking and (
                     is_microphone_recapture(text, turn.assistant_text) or (
                         turn.assistant_id is not None and turn.assistant_id == assistant["assistant_message_id"]
@@ -1036,6 +1216,15 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                 # speech: microphone recapture, which also never barges in. A
                 # deliberate quote is an interrupt verdict and stays a turn.
                 reason = "echo"
+            elif turn.releases and turn.verdict != "interrupt" and is_probable_recapture(
+                    text, turn.assistant_text + " " + assistant["text"]):
+                # Already judged once to ask nothing, and close to what was being said: misheard echo.
+                reason = "echo"
+            elif (turn.releases and turn.verdict != "interrupt" and assistant["speaking"]
+                    and turn.submit_on_silence and turn.completion is None and turn.completion_text == text):
+                # Words without a recognisable request are kept, but never cut off the answer that went on.
+                turn.deadline = now + STILL_THINKING_SILENCE_SECONDS
+                continue
             elif turn.assistant_active and (turn.verdict == "backchannel" or (turn.verdict == "uncertain" and is_listener_acknowledgement(text)
                     and not assistant_question_pending(turn.assistant_text))):
                 reason = "backchannel"
@@ -1053,10 +1242,15 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                         if turn.completion_text != text:
                             start_completion(turn, text)
                         continue
-                    if not turn.completion.done():
+                    if not turn.completion.done() or (turn.relation is not None and not turn.relation.done()):
                         continue
                     decision = as_pause_decision(turn.completion.result())
                     verdict = decision.completion
+                    # Fixed categories only, never a word of the caller: they explain a long silence.
+                    logger.info("Voice pause verdict call_id=%s message_id=%s verdict=%s intent=%s content=%s "
+                                "on_hold=%s intent_seen=%s",
+                                call_id, turn.message_id, decision.verdict, decision.intent, decision.content or "none",
+                                waiting.active, decision.intent_seen or "none")
                     turn.completion = None
                     if turn.completion_text != text and _material_change(turn.completion_text, text):
                         # Words arrived after the check started: its verdict is
@@ -1072,6 +1266,8 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                 # The model-judged intent (hold, back, repeat) is acted on by the
                 # waiting state below, whatever the verdict.
                 intent = decision.intent if decision is not None else "none"
+                if decision is not None:
+                    turn.content = decision.content
                 if explicit_stop and intent not in {"wait", "pause_playback"}:
                     await interrupt(turn, "explicit_stop")
                     intent = "stop"
@@ -1084,17 +1280,30 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                         # The user asked to hold: no automatic submission; the
                         # turn stays open until speech continues it.
                         turn.deadline = None
+                        turn.held = True
                     elif verdict == "incomplete":
                         turn.submit_on_silence = True
                         turn.deadline = now + STILL_THINKING_SILENCE_SECONDS
                     else:
                         turn.submit_on_silence = True
                         turn.deadline = now + UNCERTAIN_SILENCE_FALLBACK_SECONDS
+                    if decision is not None and decision.verdict == "unsure" and decision.content not in {
+                            "request", "unfinished"}:
+                        await release(turn, "no_request")
                     await send({"type": "transcript.pending", "call_id": call_id,
                                 "message_id": turn.message_id,
                                 "reason": "incomplete" if verdict == "incomplete" or (
                                     decision is not None and decision.verdict == "wait") else "uncertain"})
                     continue
+                if turn.relation is not None and intent == "none" and turn.previous is not None:
+                    relation, turn.relation = turn.relation, None
+                    related = (relation.done() and not relation.cancelled() and relation.exception() is None
+                               and relation.result())
+                    turn.continues_message_id = turn.previous[0] if related else None
+                    if related and decision is not None and not turn.continued_wait:
+                        turn.continued_wait = turn.submit_on_silence = True
+                        turn.deadline = now + CONTINUED_SPEECH_SILENCE_SECONDS
+                        continue
                 if intent == "wait" and turn.assistant_active:
                     await interrupt(turn, "waiting")
                 clip = None
@@ -1114,7 +1323,7 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                         from backend.apps.audio.assistant_speech.acknowledgements import build_waiting_line_clip
                         clip = build_waiting_line_clip(line="waiting_start", language=decision.feedback_language)
                 reason, text = await waiting.route(text, intent, send=send, call_id=call_id, clip=clip,
-                                                   categorized=feedback_enabled)
+                                                   categorized=feedback_enabled, content=turn.content)
                 if reason in {"waiting", "pause_playback"} and turn.assistant_active:
                     await interrupt(turn, "waiting")
                 if reason is None:
@@ -1122,13 +1331,17 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                     turn.text = text
                     feedback = prepare_voice_feedback(turn, decision) if feedback_enabled else None
                     await transcript(turn, final=True, feedback=feedback)
+                    last_finished = (turn.message_id, turn.text, time.monotonic())
             if reason is not None:
                 discard_opening(turn)
+                tell_engine(turn, drop=True)
                 # No transcript text is logged; the reason makes discards diagnosable.
                 logger.info("Voice transcript discarded call_id=%s message_id=%s reason=%s",
                             call_id, turn.message_id, reason)
                 await send({"type": "transcript.discarded", "call_id": call_id,
                             "message_id": turn.message_id, "reason": reason})
+                await settle_continued(turn)
+            await release(turn, reason or "submitted")
             invalidate_completion(turn)
             turns.pop(turn.message_id)
             if current is turn:
@@ -1149,8 +1362,10 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
         state_cues = start_options.get("voice_state_cues", False)
         playback_on_call_socket = start_options.get("playback_on_call_socket", False)
         raw_pcm_playback = start_options.get("voice_playback_pcm24", False)
+        resumable_interruption = start_options.get("resumable_interruption", False)
         if not all(isinstance(value, bool) for value in (
             playback_only_barge_in, state_cues, playback_on_call_socket, raw_pcm_playback,
+            resumable_interruption,
         )):
             raise ValueError("Invalid voice call capability")
         if fast_voice and playback_on_call_socket and "opening_model_routing_restrictions" in start_options:
@@ -1216,7 +1431,13 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                     account_language=user_data.get("language") or "en", selected_context=selected_voice_context,
                     send=send, mate_category=start_options.get("mate_category"), raw_pcm=raw_pcm_playback,
                 )
-                track_opening(asyncio.create_task(warm_speech.open()))
+                async def open_speech(speech: WarmCallSpeech) -> None:
+                    await speech.open()
+                    if opening_preferences is not None:
+                        await speech.open_engine(call_engine_program(user_id), config=state.config_manager,
+                                                 restrictions=opening_preferences)
+
+                track_opening(asyncio.create_task(open_speech(warm_speech)))
         # Updates from chats this chat started are spoken at quiet moments.
         gate = CallInterpretationGate(
             cache_service=websocket.app.state.cache_service, directus_service=websocket.app.state.directus_service,
@@ -1416,6 +1637,8 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                                 await offer_likely_end(current)
                         local_endpoint_bytes = audio.queued_bytes
                         verified_quiet_frame = audio.queued_frames
+                        if current is not None:
+                            tell_engine(current)
                 elif kind == "assistant_state":
                     speaking, generating = event.get("speaking"), event.get("generating", False)
                     text, identity = event.get("text", ""), event.get("assistant_message_id")
@@ -1520,12 +1743,21 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                             # Late delta after turn.end: keep the check in flight;
                             # the verdict is reconciled against the new text.
                             current.submit_on_silence = False
+                            recheck = fast_voice
                         else:
+                            recheck = False
                             invalidate_completion(current)
                         separator = " " if (current.separate_next_delta and current.text
                             and not current.text[-1].isspace() and not delta[0].isspace()) else ""
                         current.separate_next_delta = False
-                        current.text = _bounded_transcript(current.text + separator + delta)
+                        spoken_text = current.text + separator + delta
+                        while long_turns and len(spoken_text) > MAX_TEXT_CHARS:
+                            kept, spoken_text = _split_long_turn(spoken_text)
+                            current = await close_long_turn(current, kept, spoken_text)
+                        current.text = _bounded_transcript(spoken_text)
+                        current.last_text_at = time.monotonic()
+                        current.stall_endpointed = False
+                        current.held = False
                         language = event.get("language") if isinstance(event.get("language"), str) and len(event["language"]) <= 32 else language
                         if not current.clip_text:
                             current.clip_text = echo_reference()
@@ -1534,9 +1766,14 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                                 gate.user_spoke()
                             await transcript(current, final=False)
                             await barge_in(current)
+                            tell_engine(current)
                             await classify_latest(current)
+                        if recheck:
+                            recheck_completion(current)
                 elif kind == "transcription.text.revision" and fast_voice:
-                    if current is not None:
+                    # A revision covers the whole utterance. After a split its start is already
+                    # published, so the words stay as they were heard.
+                    if current is not None and current.continues_from is None:
                         previous, revised = event.get("previous_text"), event.get("text")
                         if not isinstance(previous, str) or not previous or not isinstance(revised, str):
                             raise ValueError("Invalid final transcription revision")
@@ -1550,7 +1787,10 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                         current.deadline = None
                         if current.text.endswith(previous):
                             current.text = _bounded_transcript(current.text[:-len(previous)] + revised)
+                            current.last_text_at = time.monotonic()
+                            current.stall_endpointed = False
                             await transcript(current, final=False)
+                            tell_engine(current)
                             await classify_latest(current)
                             turn_timeline.mark("voice_stt_revision", turn_id=current.message_id, user_id=user_id)
                         else:
@@ -1561,6 +1801,11 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                             turns.pop(current.message_id, None)
                             current = None
                 elif kind == "turn.end":
+                    if event.get("recovered") is True:
+                        # A failed transcription window was replaced in-call.
+                        logger.warning("Voice transcription window recovered call_id=%s", call_id)
+                        turn_timeline.mark("voice_stt_window_recovered", turn_id=current.message_id if current else None,
+                                           user_id=user_id)
                     if current is not None:
                         # Every word in this exact quiet capture window has arrived.
                         # Keep the semantic decision; only its trailing-word timer
@@ -1604,6 +1849,17 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                 schedule_endpoint(current, now, local=True)
                 if fast_voice:
                     await offer_likely_end(current)
+            if (current is not None and current.deadline is None and not current.submit_on_silence
+                    and not current.held and not current.stall_endpointed and current.last_text_at
+                    and now - current.last_text_at >= TRANSCRIPT_STALL_ENDPOINT_SECONDS
+                    and current.text.strip()):
+                current.stall_endpointed = True
+                # Count only: no transcript text is logged.
+                logger.info("Voice transcript stall endpoint call_id=%s message_id=%s", call_id, current.message_id)
+                turn_timeline.mark("voice_transcript_stall_endpoint", turn_id=current.message_id, user_id=user_id)
+                schedule_endpoint(current, now, local=False)
+                if fast_voice:
+                    await offer_likely_end(current)
             await finish_ready_turns(now)
             await gate.tick(assistant_active=bool(assistant["speaking"] or assistant["generating"]),
                             speech_pending=current is not None or bool(turns))
@@ -1633,6 +1889,11 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
     finally:
         call_playback_sockets.pop(call_id, None)
         visuals.close()
+        for turn in turns.values():
+            try:
+                await settle_continued(turn)
+            except (RedisError, RuntimeError, OSError) as exc:
+                logger.warning("Voice continued turn not settled call_id=%s category=%s", call_id, type(exc).__name__)
         if audio is not None and drain_audio:
             # Frames the client sent before the end still reach the provider in order.
             try:

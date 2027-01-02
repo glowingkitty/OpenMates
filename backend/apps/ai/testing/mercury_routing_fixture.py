@@ -144,7 +144,8 @@ def jev_response(state: Any, questions: Mapping[str, Mapping[str, Any]], model: 
             # Routing itself must fail closed if its approved classifier changes.
             if question_id == "complexity" and chosen not in criteria:
                 return None
-            chosen = chosen if chosen in criteria else next(iter(criteria))
+            # Safety questions list "none" last; an unknown question is answered as harmless.
+            chosen = chosen if chosen in criteria else ("none" if "none" in criteria else next(iter(criteria)))
             answers[question_id] = {"type": kind, "choice": chosen, "confidence": (0.0 if question_id == "reasoning_level"
                                                    and recommendation is None else 1.0),
                                     "probabilities": {str(key): float(key == chosen) for key in criteria}}

@@ -36,11 +36,11 @@ def test_implicit_fable_chat_is_told_to_stop_and_ask(state, model):
     assert out["hookEventName"] == "SessionStart"
     assert f"this chat runs on {model}" in out["additionalContext"]
     assert "do no work and no tool calls" in out["additionalContext"]
-    assert "/model claude-opus-5-5" in out["additionalContext"]
+    assert "/model claude-opus-5-6" in out["additionalContext"]
     assert (state / SESSION).exists()
 
 
-@pytest.mark.parametrize("model", ["claude-opus-5-5", "opus[1m]", "claude-sonnet-5-5", "haiku", ""])
+@pytest.mark.parametrize("model", ["claude-opus-5-6", "opus[1m]", "claude-sonnet-5-5", "haiku", ""])
 def test_other_models_are_untouched(state, model):
     assert guard.handle(_start(model), {}) == ""
     assert not list(state.iterdir())
@@ -78,7 +78,7 @@ def test_hook_script_runs_end_to_end(tmp_path):
     result = subprocess.run(["bash", str(HOOK)], input=json.dumps(_start("claude-fable-5-2")), text=True,
                             capture_output=True, env=env, check=True)
     assert "FABLE GUARD" in json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
-    clean = subprocess.run(["bash", str(HOOK)], input=json.dumps(_start("claude-opus-5-5")), text=True,
+    clean = subprocess.run(["bash", str(HOOK)], input=json.dumps(_start("claude-opus-5-6")), text=True,
                            capture_output=True, env=env, check=True)
     assert clean.stdout == ""
 

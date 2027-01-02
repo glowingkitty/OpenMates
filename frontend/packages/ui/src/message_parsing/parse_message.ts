@@ -601,7 +601,11 @@ function _hoistEmbeds(nodes: any[]): any[] {
       Array.isArray(node.content) &&
       node.content.length > 0
     ) {
-      result.push({ ...node, content: _hoistEmbeds(node.content) });
+      const content = _hoistEmbeds(node.content);
+      if (node.type === "listItem" && content[0]?.type !== "paragraph") {
+        content.unshift({ type: "paragraph", content: [] });
+      }
+      result.push({ ...node, content });
       continue;
     }
 

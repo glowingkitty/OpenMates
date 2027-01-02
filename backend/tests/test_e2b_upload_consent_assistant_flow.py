@@ -167,6 +167,25 @@ async def test_allow_records_allowed_queues_continuation_and_gate_proceeds(queue
     assert (await _gate(cache, directus)).kind == "allowed"
 
 
+@pytest.mark.anyio
+# contract-test: direct surface=rest_api assertions=code-run.e2b.upload-consent
+async def test_allowed_continuation_inherits_the_paused_turns_legacy_admission(queued):
+    """A web turn admitted under the legacy cutover identity pauses for consent;
+    the continuation must carry that admission as its root admission, or the AI
+    worker refuses it ("Saved AI task lacks durable admission authority")."""
+    cache, directus, manager = FakeCache(), FakeDirectus(), FakeManager()
+    admitted = SimpleNamespace(**vars(REQUEST), legacy_cutover_task_id="legacy-identity-1")
+    gate = await pending.gate_e2b_upload_before_skill(
+        request_data=admitted, cache_service=cache, encryption_service=FakeEncryption(),
+        directus_service=directus, user_vault_key_id="vault-1", task_id="legacy-identity-1",
+    )
+    await _answer(cache, directus, manager, request_id=gate.request_id, choice="allow")
+    request = queued[0]["kwargs"]["request_data_dict"]
+    assert request["root_legacy_cutover_task_id"] == "legacy-identity-1"
+    # Only the original task claims the turn: the continuation never re-claims it.
+    assert "legacy_cutover_task_id" not in request and "recovery_task_id" not in request
+
+
 @pytest.mark.parametrize("choice", ["not_now", "own_machine"])
 @pytest.mark.anyio
 # contract-test: direct surface=rest_api assertions=code-run.e2b.upload-consent

@@ -58,6 +58,11 @@ async def _api_key(secrets_manager: Optional[SecretsManager]) -> str:
     return key
 
 
+async def resolve_api_key(secrets_manager: Optional[SecretsManager]) -> str:
+    """The configured Hetzner inference key; raises ``HetznerError`` when absent."""
+    return await _api_key(secrets_manager)
+
+
 def _http_error(status_code: int) -> HetznerError:
     # Error bodies may be plain text and may echo request content: report the status only.
     detail = " (rate limit or monthly token spend cap reached)" if status_code == 429 else ""

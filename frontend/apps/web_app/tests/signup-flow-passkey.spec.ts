@@ -46,7 +46,14 @@ const {
 	assertNoMissingTranslations,
 	getE2EDebugUrl
 } = require('./signup-flow-helpers');
-const { openSignupInterface } = require('./helpers/chat-test-helpers');
+const {
+	openTimelineLogin,
+	expectSignedInTimeline,
+	expectSignedOutTimeline,
+	openDeleteAccount,
+	askFirstQuestion
+} = require('./helpers/timeline-signup');
+const { watchQuestionFrames } = require('./helpers/timeline-question-frames');
 
 /**
  * Passkey signup flow test (email verification + passkey registration + purchase).
@@ -129,6 +136,8 @@ test(`completes passkey signup and account deletion with stay logged in ${stayLo
 	page: any;
 	context: any;
 }) => {
+	const frames = watchQuestionFrames(page);
+
 	// Listen for console logs
 	page.on('console', (msg: any) => {
 		const timestamp = new Date().toISOString();
@@ -193,7 +202,7 @@ test(`completes passkey signup and account deletion with stay logged in ${stayLo
 		logSignupCheckpoint('Initialized passkey signup identity.', { signupEmail });
 
 		// Open the login/signup dialog from the header.
-		await openSignupInterface(page);
+		await openTimelineLogin(page);
 		await takeStepScreenshot(page, 'login-dialog');
 		logSignupCheckpoint('Opened login dialog.');
 
@@ -296,7 +305,7 @@ test(`completes passkey signup and account deletion with stay logged in ${stayLo
 		logSignupCheckpoint('Selected passkey signup path.');
 
 		// Signup now finishes immediately after account creation; security and billing setup live in Settings.
-		await expect(page.getByTestId('profile-container')).toBeVisible({ timeout: 30000 });
+		await expectSignedInTimeline(page);
 		await takeStepScreenshot(page, 'chat');
 		logSignupCheckpoint('Arrived in chat after passkey signup.');
 
@@ -304,17 +313,14 @@ test(`completes passkey signup and account deletion with stay logged in ${stayLo
 		await assertNoMissingTranslations(page);
 		logSignupCheckpoint('No missing translations detected.');
 
-		// Open settings to delete the test account.
-		const settingsMenuButton = page.getByTestId('profile-container');
-		await settingsMenuButton.click();
-		await expect(page.locator('[data-testid="settings-menu"].visible')).toBeVisible();
-		await takeStepScreenshot(page, 'settings-menu-open');
-		logSignupCheckpoint('Opened settings menu for account deletion.');
+		// A new person can ask right away; who stays logged in finds the question again after a reload.
+		await askFirstQuestion(page, 'How do I keep fresh basil alive in the kitchen?', { reload: stayLoggedIn, frames });
+		await takeStepScreenshot(page, 'first-question');
+		logSignupCheckpoint('Asked the first question of the new account.');
 
+		// Open settings to delete the test account.
 		// Navigate to Account settings and open delete account flow.
-		await page.getByRole('menuitem', { name: /account/i }).click();
-		await expect(page.getByRole('menuitem', { name: /delete/i })).toBeVisible();
-		await page.getByRole('menuitem', { name: /delete/i }).click();
+		await openDeleteAccount(page);
 		await expect(page.getByTestId('delete-account-container')).toBeVisible();
 		await takeStepScreenshot(page, 'delete-account');
 		logSignupCheckpoint('Opened delete account settings.');
@@ -364,29 +370,19 @@ test(`completes passkey signup and account deletion with stay logged in ${stayLo
 		// message is observable. The 200 API response above is the deletion proof;
 		// wait for either UI acknowledgement or the post-delete logged-out state.
 		const successMessage = page.getByTestId('delete-account-container').getByTestId('success-message');
-		const loginButton = page.getByRole('button', { name: /login/i });
+		const signedIn = page.locator('[data-phase="signedIn"]');
 		await expect(async () => {
 			const successVisible = await successMessage.isVisible().catch(() => false);
-			const loggedOutVisible = await loginButton.isVisible().catch(() => false);
+			const loggedOutVisible = (await signedIn.count()) === 0;
 			expect(successVisible || loggedOutVisible).toBe(true);
 		}).toPass({ timeout: 30000 });
 		await takeStepScreenshot(page, 'delete-account-success');
 		logSignupCheckpoint('Account deletion confirmed via passkey.');
 
-		// Confirm logout after deletion. Logged-out home now clears the chat hash instead of
-		// forcing a public-chat hash. The settings/profile button remains visible
-		// as guest chrome, so the Login CTA is the unauthenticated-shell proof.
-		await expect(page.getByRole('button', { name: /login/i })).toBeVisible({ timeout: 30000 });
-		await expect(page.getByTestId('profile-container')).toBeVisible({ timeout: 30000 });
-		const settingsMenu = page.getByTestId('settings-menu');
-		await expect(settingsMenu).not.toHaveClass(/visible/, { timeout: 10000 });
-		await expect(settingsMenu).toHaveAttribute('data-active-view', 'main');
-		// Signed-out Chats shows the same start row as signed-in users (no Daily Inspiration banner).
-		await expect(page.getByTestId('chat-welcome-heading')).toBeVisible({ timeout: 15000 });
-		await expect(page.getByTestId('recent-chats-scroll-container')).toBeVisible({ timeout: 15000 });
+		// After the deletion nobody is signed in, Settings is closed and the login can be reached.
+		await expectSignedOutTimeline(page);
 		await expect(page.getByTestId('daily-inspiration-banner')).toHaveCount(0);
 		await expect(page.getByTestId('landing-intro-expanded')).toHaveCount(0);
-		await expect(page.getByTestId('message-editor')).toBeVisible();
 		logSignupCheckpoint('Returned to logged-out home after account deletion.');
 	} finally {
 		await teardownVirtualPasskeyAuthenticator(client, authenticatorId);

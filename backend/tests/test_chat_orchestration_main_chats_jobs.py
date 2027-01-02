@@ -6,9 +6,17 @@ Run: python3 -m pytest backend/tests/test_chat_orchestration_main_chats_jobs.py 
 
 import asyncio
 import json
+import logging
+from types import SimpleNamespace
+from unittest.mock import AsyncMock
 
+import httpx
 import pytest
 
+from backend.core.api.app.routes.handlers.websocket_handlers import chat_orchestration_job_handlers as handlers
+from backend.core.api.app.services import sub_chat_orchestration_service
+from backend.shared.providers.typesafe.client import DecisionProviderUnavailable
+from backend.shared.providers.typesafe.models import DecisionResponse
 from backend.shared.python_utils import chat_orchestration_jobs as jobs
 
 USER = "user-1"
@@ -244,3 +252,202 @@ def test_event_message_id_is_deterministic_and_error_codes_validated():
     with pytest.raises(ValueError):
         jobs.OrchestrationError("not-a-code")
     assert jobs.OrchestrationError("device_offline").code == "device_offline"
+
+
+REQUEST_ID = "33333333-3333-4333-8333-333333333333"
+ROUTE = {"sentence": "Zebracorn, how large is the moon?", "open_card": None, "cards": [], "projects": [], "splits": []}
+QUESTION = {"state": {"open_card": None, "messages": []}, "questions": {"target": {"type": "choice"}}}
+ANSWERS = {"target": {"type": "choice", "choice": "new", "probabilities": {"new": 0.9, "unclear": 0.1}, "confidence": 0.8},
+           "correction": {"type": "noul", "noul": 0.1}}
+
+
+def ask_where(monkeypatch, *, on=True, status=200, body=None, error=None, decide=None, request_id=REQUEST_ID):
+    """One question through the real handler; only the data layer and the decision model are stand-ins."""
+    backend = SimpleNamespace(post=AsyncMock(side_effect=error, return_value=SimpleNamespace(
+        status_code=status, json=lambda: QUESTION if body is None else body)))
+    model = AsyncMock(side_effect=decide, return_value=DecisionResponse(model="decider", answers=ANSWERS))
+    monkeypatch.setattr(handlers, "_orchestration_backend", lambda: backend)
+    monkeypatch.setattr(handlers.JevDecisionClient, "evaluate", model)
+    monkeypatch.setattr(handlers, "ROUTE_SECONDS", 0.05)
+    flags = {"timeline_orchestrator": on, "timeline_card_details_allowlist": ["*"]}
+    manager = SimpleNamespace(send_personal_message=AsyncMock())
+    asyncio.run(handlers.handle_orchestrator_route(
+        manager=manager, config_manager=SimpleNamespace(get_backend_config=lambda: {"feature_flags": flags}),
+        secrets_manager=None, user_id=USER, device_fingerprint_hash="device-1",
+        payload={"request_id": request_id, "chat_id": CREATOR, "route": ROUTE}))
+    return backend.post, model, manager.send_personal_message
+
+
+# contract-test: direct surface=rest_api assertions=conversation-routing.switch.calm
+def test_switched_off_no_question_leaves_the_api(monkeypatch):
+    asked, model, sent = ask_where(monkeypatch, on=False)
+    asked.assert_not_awaited()
+    model.assert_not_awaited()
+    sent.assert_awaited_once_with(
+        {"type": "orchestrator_route", "payload": {"request_id": REQUEST_ID, "answers": None}}, USER, "device-1")
+
+
+# contract-test: direct surface=rest_api assertions=conversation-routing.privacy.question
+def test_answers_come_back_unread_and_nothing_of_the_question_is_logged(monkeypatch, caplog):
+    caplog.set_level(logging.DEBUG)
+    asked, model, sent = ask_where(monkeypatch)
+    asked.assert_awaited_once_with("/internal/v1/orchestrator-questions", json={
+        "enabled": True, "user_id": USER, "chat_id": CREATOR, "route": ROUTE})
+    model.assert_awaited_once_with(state=QUESTION["state"], questions=QUESTION["questions"])
+    assert sent.await_args.args[0] == {
+        "type": "orchestrator_route", "payload": {"request_id": REQUEST_ID, "answers": ANSWERS}}
+    assert "outcome=answered" in caplog.text
+    assert "Zebracorn" not in caplog.text and "unclear" not in caplog.text and USER not in caplog.text
+
+
+async def _too_slow(**_):
+    await asyncio.sleep(5)
+
+
+# contract-test: direct surface=rest_api assertions=conversation-routing.privacy.question,conversation-routing.switch.calm
+@pytest.mark.parametrize(("options", "model_asked"), [
+    ({"status": 403, "body": {"error": {"code": "no_consent"}}}, False),
+    ({"status": 429, "body": {"error": {"code": "daily_limit"}}}, False),
+    ({"status": 503, "body": {"error": {"code": "consent_unreadable"}}}, False),
+    ({"error": httpx.ConnectError("down")}, False),
+    ({"decide": DecisionProviderUnavailable("down")}, True),
+    ({"decide": _too_slow}, True),
+])
+def test_every_refusal_error_and_late_answer_is_null(monkeypatch, options, model_asked):
+    _, model, sent = ask_where(monkeypatch, **options)
+    assert bool(model.await_count) is model_asked
+    assert sent.await_args.args[0]["payload"] == {"request_id": REQUEST_ID, "answers": None}
+
+
+# contract-test: direct surface=rest_api assertions=conversation-routing.privacy.question
+def test_a_failing_provider_is_never_replaced_by_another_one(monkeypatch):
+    asked = []
+
+    async def down(_self, _http, provider, *_):
+        asked.append(provider)
+        raise DecisionProviderUnavailable("down")
+
+    question = {"state": {}, "questions": {"correction": {"type": "noul", "instructions": "Is it a correction?"}}}
+    monkeypatch.setattr(handlers, "_orchestration_backend", lambda: SimpleNamespace(
+        post=AsyncMock(return_value=SimpleNamespace(status_code=200, json=lambda: question))))
+    monkeypatch.setattr(handlers.JevDecisionClient, "_evaluate_provider", down)
+    with pytest.raises(DecisionProviderUnavailable):
+        asyncio.run(handlers._route_answers(None, USER, {"chat_id": CREATOR, "route": ROUTE}))
+    assert asked == ["typesafe"]
+
+
+# contract-test: supporting surface=rest_api assertions=conversation-routing.switch.calm
+@pytest.mark.parametrize("request_id", [None, 7, "", "not-a-uuid"])
+def test_a_question_without_a_proper_id_does_nothing(monkeypatch, request_id):
+    for call in ask_where(monkeypatch, request_id=request_id):
+        call.assert_not_awaited()
+
+
+CONVERSATION = "44444444-4444-4444-8444-444444444444"
+STORED = {"state": "granted", "orchestrator_chat_id": CONVERSATION, "decided_at": 1766700000000}
+UNAVAILABLE = {"state": "unavailable", "orchestrator_chat_id": None, "decided_at": None}
+
+
+def ask_consent(monkeypatch, message_type, payload=None, *, on=True, status=200, body=None, error=None, backend=True):
+    """One consent message through the real handler; only the data layer is a stand-in."""
+    post = AsyncMock(side_effect=error, return_value=SimpleNamespace(status_code=status, json=lambda: body))
+
+    def connect():
+        if isinstance(backend, Exception):
+            raise backend
+        return SimpleNamespace(post=post) if backend else None
+
+    monkeypatch.setattr(sub_chat_orchestration_service, "_orchestration_backend", connect)
+    flags = {"timeline_orchestrator": on, "timeline_card_details_allowlist": ["*"]}
+    manager = SimpleNamespace(send_personal_message=AsyncMock(), broadcast_to_user=AsyncMock())
+    asyncio.run(handlers.handle_orchestrator_message(
+        manager=manager, config_manager=SimpleNamespace(get_backend_config=lambda: {"feature_flags": flags}),
+        user_id=USER, device_fingerprint_hash="device-1", message_type=message_type, payload=payload))
+    manager.send_personal_message.assert_awaited_once()
+    assert manager.send_personal_message.await_args.args[1:] == (USER, "device-1")
+    return post, manager.send_personal_message.await_args.args[0], manager.broadcast_to_user
+
+
+# contract-test: direct surface=rest_api assertions=chat-awareness.consent.no-implicit-discovery
+def test_a_decision_is_stored_for_the_signed_in_person_only_and_told_to_the_other_devices(monkeypatch):
+    post, answer, told = ask_consent(monkeypatch, "orchestrator_consent_set", {
+        "decision": "granted", "orchestrator_chat_id": CONVERSATION, "user_id": "someone-else"}, body=STORED)
+    assert post.await_args.args == ("/internal/v1/orchestrator-conversation",)
+    assert post.await_args.kwargs["json"] == {"enabled": True, "user_id": USER, "operation": {
+        "name": "store_consent", "decision": "granted", "orchestrator_chat_id": CONVERSATION}}
+    assert answer == {"type": "orchestrator_consent", "payload": STORED}
+    told.assert_awaited_once_with(answer, USER, exclude_device_hash="device-1")
+
+
+# contract-test: direct surface=rest_api assertions=chat-awareness.consent.no-implicit-discovery
+@pytest.mark.parametrize("message_type", ["orchestrator_consent_get", "orchestrator_consent_set"])
+@pytest.mark.parametrize("options", [
+    {"backend": False},
+    {"backend": ValueError("wrong setting")},
+    {"error": httpx.ConnectError("down")},
+    {"error": httpx.ReadTimeout("late")},
+    {"status": 400}, {"status": 403}, {"status": 503},
+])
+def test_without_the_data_layer_a_consent_message_is_answered_but_never_as_saved(monkeypatch, message_type, options):
+    _, answer, told = ask_consent(monkeypatch, message_type, "not an object", **options)
+    assert answer == {"type": "orchestrator_consent", "payload": UNAVAILABLE}
+    told.assert_not_awaited()
+
+
+# contract-test: direct surface=rest_api assertions=chat-awareness.consent.no-implicit-discovery
+@pytest.mark.parametrize(("options", "shown"), [
+    ({"body": {"enabled": True}}, True), ({"body": {"enabled": False}}, False), ({"body": {"enabled": "yes"}}, False),
+    ({"status": 503}, False), ({"backend": False}, False),
+])
+def test_the_part_shows_only_after_a_clear_yes_of_the_data_layer(monkeypatch, options, shown):
+    post, answer, _ = ask_consent(monkeypatch, "timeline_capabilities_get", {}, on=False, **options)
+    assert answer == {"type": "timeline_capabilities", "payload": {"card_details": False, "orchestrator": shown}}
+    assert not post.await_count or post.await_args.kwargs["json"]["enabled"] is False
+
+
+NEWS = {"creator_chat_id": CONVERSATION, "spawned_chat_id": SPAWNED, "event_message_id": REQUEST_ID,
+        "title": SECRET_TITLE, "text": "Four portions, 25 minutes."}
+
+
+def tell_call(monkeypatch, payload, *, on=True, consent=STORED, call="call-1"):
+    """One piece of news through the real handler; returns what was queued for speaking."""
+    queue, reset = AsyncMock(return_value=True), AsyncMock()
+    monkeypatch.setattr(handlers, "conversation_rules", AsyncMock(return_value=consent))
+    monkeypatch.setattr(handlers.interpretation, "bound_call", AsyncMock(return_value=call))
+    monkeypatch.setattr(handlers.interpretation, "reset_streak", reset)
+    monkeypatch.setattr(handlers.interpretation, "queue_event", queue)
+    flags = {"timeline_orchestrator": on, "timeline_card_details_allowlist": ["*"]}
+    said = asyncio.run(handlers.handle_orchestrator_call_news(
+        cache_service=None, encryption_service=None, user_id=USER, payload=payload,
+        config_manager=SimpleNamespace(get_backend_config=lambda: {"feature_flags": flags})))
+    return said, queue, reset
+
+
+# contract-test: direct surface=rest_api assertions=conversation-routing.call.ready
+def test_a_running_call_is_told_which_answer_is_ready(monkeypatch):
+    said, queue, reset = tell_call(monkeypatch, NEWS | {"action": "user_wrote", "user_id": "someone-else"})
+    assert said is True
+    sent = queue.await_args.kwargs
+    assert sent["user_id"] == USER and sent["debounce"] is False
+    assert {k: v for k, v in sent["payload"].items() if k != "created_at"} == NEWS | {"action": "report"}
+    reset.assert_awaited_once()
+
+
+@pytest.mark.parametrize(("payload", "options"), [
+    (NEWS, {"on": False}),
+    (NEWS, {"consent": None}),
+    (NEWS, {"consent": STORED | {"state": "declined"}}),
+    (NEWS, {"consent": STORED | {"orchestrator_chat_id": CREATOR}}),
+    (NEWS, {"call": None}),
+    (NEWS | {"spawned_chat_id": "x"}, {}),
+    (NEWS | {"event_message_id": None}, {}),
+    (NEWS | {"text": ""}, {}),
+    (NEWS | {"text": "a" * 801}, {}),
+    (NEWS | {"title": "a" * 201}, {}),
+    ("not an object", {}),
+])
+# contract-test: direct surface=rest_api assertions=conversation-routing.call.ready,conversation-routing.privacy.question
+def test_nothing_is_said_without_the_yes_a_call_and_proper_news(monkeypatch, payload, options):
+    said, queue, _ = tell_call(monkeypatch, payload, **options)
+    assert said is False
+    queue.assert_not_awaited()

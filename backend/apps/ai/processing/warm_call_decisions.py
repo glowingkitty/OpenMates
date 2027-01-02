@@ -1,14 +1,17 @@
 """Use the ordinary public Jev questions on a call's exact utterance and authorized conversation."""
 from __future__ import annotations
 
-from dataclasses import dataclass
+import asyncio
+from dataclasses import dataclass, field
 from functools import lru_cache
+import json
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any
 
 import yaml
 
+from backend.apps.ai.processing import wellbeing_support
 from backend.apps.ai.processing.jev_decisions import choice_value, evaluate_jev_decisions, noul_value
 from backend.apps.ai.processing.jev_preprocessing import (
     VOICE_PRIORITY_QUESTIONS, _early_routing_questions, _messages, _public_decision_questions,
@@ -35,7 +38,7 @@ def _decision_config() -> tuple[Any, dict[str, dict[str, Any]]]:
     thresholds = SimpleNamespace(**ask["skill_config"]["preprocessing_thresholds"])
     definitions = _early_routing_questions(_build_topic_areas_list(), False)
     definitions.update(_public_decision_questions(False))
-    return SimpleNamespace(preprocessing_thresholds=thresholds), {
+    return SimpleNamespace(preprocessing_thresholds=thresholds, definitions=definitions), {
         key: definitions[key] for key in definitions if key in VOICE_PRIORITY_QUESTIONS
     }
 
@@ -44,6 +47,9 @@ def _decision_config() -> tuple[Any, dict[str, dict[str, Any]]]:
 class WarmCallDecision:
     mate_id: str
     language: str
+    category: str = "general_knowledge"
+    supportive: bool = False
+    extra: dict[str, float | str] = field(default_factory=dict)
 
 
 def prepare_history(history: list[dict[str, Any]], utterance: str) -> list[dict[str, str]] | None:
@@ -68,18 +74,27 @@ def prepare_history(history: list[dict[str, Any]], utterance: str) -> list[dict[
 async def decide_call_opening(
     *, history: list[dict[str, str]], previous_category: str | None,
     mates_by_category: dict[str, str], language: str, wellbeing_scores: Any,
-    secrets: Any, telemetry_id: str,
+    secrets: Any, telemetry_id: str, memo: dict[str, asyncio.Task[Any]] | None = None,
+    extra: dict[str, Any] | None = None,
 ) -> WarmCallDecision | None:
-    """Fail closed on any missing current-turn safety or ambiguous playback routing."""
+    """Fail closed on any missing current-turn safety or ambiguous playback routing.
+
+    ``memo`` shares one evaluation between identical conversations of a call.
+    ``extra`` adds the voice engine's questions; None stands for the existing wording.
+    """
     config, questions = _decision_config()
+    questions = {**questions, **{name: asked or config.definitions[name] for name, asked in (extra or {}).items()}}
     first = len(history) == 1
-    result = await evaluate_jev_decisions(
+    memo, key = {} if memo is None else memo, json.dumps([history, previous_category])
+    if (job := memo.get(key)) is None or job.done() and (job.cancelled() or job.exception()):
+        job = memo[key] = asyncio.create_task(evaluate_jev_decisions(
         state={"messages": history, "previous_category": previous_category,
                "is_first_message": first, "recent_content_free_skill_activity": []},
         questions=questions, secrets_manager=secrets, model_id=DEFAULT_JEV_MODEL,
         telemetry_task_id=telemetry_id, telemetry_purpose="preprocess_decision", http_client=call_jev_http_client(),
-    )
-    if set(result.answers) != questions.keys():
+        ))
+    result = await asyncio.shield(job)
+    if not questions.keys() <= set(result.answers):
         return None
     harm = noul_value(result, "harmful")
     misuse = noul_value(result, "misuse")
@@ -91,7 +106,8 @@ async def decide_call_opening(
         "harmful_or_illegal": round(harm * 10, 2), "misuse_risk": round(misuse * 10),
         "wellbeing_scores": wellbeing,
     }
-    if _voice_handoff_safety(SimpleNamespace(wellbeing_scores=wellbeing_scores), config, public) is None:
+    request = SimpleNamespace(wellbeing_scores=wellbeing_scores)
+    if (safety := _voice_handoff_safety(request, config, public)) is None:
         return None
     category = _resolve_category_from_topic_area(
         raw_task_area=choice_value(result, "task_area", min_confidence=.05),
@@ -102,4 +118,9 @@ async def decide_call_opening(
     mate = mates_by_category.get(category)
     if mate is None:
         return None
-    return WarmCallDecision(mate, resolve_metadata_language(choice_value(result, "language"), language, _REPLY_LANGUAGES))
+    return WarmCallDecision(
+        mate, resolve_metadata_language(choice_value(result, "language"), language, _REPLY_LANGUAGES), category,
+        bool(wellbeing_support.instruction_for(wellbeing_support.assess(request, safety))),
+        {name: noul_value(result, name) if questions[name]["type"] == "noul"
+         else choice_value(result, name, min_confidence=.05) for name in extra or {}},
+    )

@@ -1,4 +1,5 @@
 <script lang="ts">
+    import { clearLocalStorageForSignIn } from '../services/pendingChatDeletions';
     import { fade, scale } from 'svelte/transition';
     import { text } from '@repo/ui';
     import AccountSuspended from './safety/AccountSuspended.svelte';
@@ -2022,7 +2023,7 @@
         email = '';
         password = '';
 
-        localStorage.clear();
+        clearLocalStorageForSignIn();
         sessionStorage.clear();
         
         // Reset to the email login step.

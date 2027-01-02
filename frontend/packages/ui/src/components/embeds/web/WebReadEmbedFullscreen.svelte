@@ -314,7 +314,7 @@
             const proxiedSrc = proxyImageUrl(originalSrc);
             if (proxiedSrc !== originalSrc) {
               node.setAttribute('src', proxiedSrc);
-              console.debug(`[WebReadEmbedFullscreen] Proxied image: ${originalSrc.substring(0, 50)}...`);
+              console.debug(`[WebReadEmbedFullscreen] Proxied image, characters of its address: ${originalSrc.length}`);
             }
             // Enable service worker caching for cross-origin images
             node.setAttribute('crossorigin', 'anonymous');

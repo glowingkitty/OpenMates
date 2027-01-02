@@ -144,3 +144,51 @@ create_draft.description:
   en: Save an email draft in your connected Gmail account. Nothing is sent.
   de: Speichere einen E-Mail-Entwurf in deinem verbundenen Gmail-Konto. Es wird nichts gesendet.
   verified_by_human: []
+read_thread.start:
+  context: Beginning of a message about this skill. The person finishes the sentence, so it ends open
+  en: "Find the email about"
+  de: "Finde die E-Mail über"
+  zh: "找到这封邮件，关于"
+  es: "Busca el correo sobre"
+  fr: "Trouve l'e-mail à propos de"
+  pt: "Encontra o e-mail sobre"
+  ru: "Найди письмо о"
+  ja: "このメールを探して："
+  ko: "이 이메일을 찾아 줘:"
+  it: "Trova l'email su"
+  tr: "Şu konudaki e-postayı bul:"
+  vi: "Tìm email về"
+  id: "Cari email tentang"
+  pl: "Znajdź e-mail o"
+  nl: "Zoek de e-mail over"
+  ar: "ابحث عن البريد الإلكتروني حول"
+  hi: "इस बारे में ईमेल खोजो:"
+  th: "หาอีเมลเรื่อง"
+  cs: "Najdi e-mail o"
+  sv: "Hitta mejlet om"
+  he: "מצאו את המייל על"
+  verified_by_human: []
+create_draft.start:
+  context: Beginning of a message about this skill. The person finishes the sentence, so it ends open
+  en: "Draft an email to"
+  de: "Entwirf eine E-Mail an"
+  zh: "起草一封邮件给"
+  es: "Prepara un correo para"
+  fr: "Prépare un e-mail pour"
+  pt: "Prepara um e-mail para"
+  ru: "Составь письмо для"
+  ja: "メールの下書きを作って。宛先："
+  ko: "이메일 초안을 써 줘. 받는 사람:"
+  it: "Prepara un'email per"
+  tr: "Şu kişiye e-posta taslağı yaz:"
+  vi: "Soạn email gửi"
+  id: "Buat draf email untuk"
+  pl: "Przygotuj e-mail do"
+  nl: "Schrijf een concept-e-mail aan"
+  ar: "اكتب مسودة بريد إلى"
+  hi: "इनके लिए ईमेल का मसौदा लिखो:"
+  th: "ร่างอีเมลถึง"
+  cs: "Připrav e-mail pro"
+  sv: "Skriv ett mejlutkast till"
+  he: "הכינו טיוטת מייל אל"
+  verified_by_human: []

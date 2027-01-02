@@ -441,6 +441,7 @@ struct OpenMatesWidgetBundle: WidgetBundle {
         #if os(iOS)
         if #available(iOS 16.2, *) { registeredLiveActivity }
         if #available(iOS 16.2, *) { OpenMatesCallLiveActivity() }
+        ChatLiveActivityWidget()
         #endif
     }
     #if os(iOS)

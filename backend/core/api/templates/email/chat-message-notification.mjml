@@ -1,24 +1,19 @@
+<mj-include path="./components/blocks.mjml" />
 <mjml>
   <mj-head>
     <mj-title>{{ notification_text }}</mj-title>
-    <mj-attributes>
-      <mj-all font-family="Arial, Helvetica, sans-serif" font-size="16px" align="left" line-height="1.4" />
-    </mj-attributes>
-    <mj-include path="./components/email-styles.mjml" />
+    <mj-include path="./components/look.mjml" />
   </mj-head>
-  <mj-body css-class="{% if darkmode %}dark-mode{% else %}light-mode{% endif %}">
-    <mj-include path="./components/header.mjml" />
-    <mj-wrapper css-class="content-box" padding="20px">
-      <mj-section><mj-column>
-        <mj-text>{{ notification_text }}</mj-text>
-{% if chat_title_in_body %}<mj-text>{{ chat_title }}</mj-text>{% endif %}
-        {% if response_preview %}
-        <mj-text>{{ response_preview | safe }}</mj-text>
-        {% endif %}
-        <mj-text><a href="{{ settings_url }}">{{ t.email.workflow_digest.settings.text }}</a></mj-text>
-        <mj-button href="{{ chat_url }}">{{ t.email.ai_response_notification.open_chat_button.text }}</mj-button>
-      </mj-column></mj-section>
-    </mj-wrapper>
-    <mj-include path="./components/footer.mjml" />
+  <mj-body>
+    <mj-raw>
+      {% set from_chat = t.email.look.from_your_chat.text if chat_title else '' %}
+      {{ mail_open() }}
+      {% if response_preview %}{% call mail_top() %}{{ say_card(response_preview, from_chat) }}{% endcall %}{% endif %}
+      {% call mail_body(t.email.look.answer_ready.text, notification_text) %}
+        {% if chat_title_in_body and not response_preview %}{{ para(from_chat) }}{% endif %}
+        {{ button(chat_url, t.email.look.open_chat.text, 'chat') }}
+      {% endcall %}
+      {{ mail_close(t.email.look.why_notifications.text) }}
+    </mj-raw>
   </mj-body>
 </mjml>

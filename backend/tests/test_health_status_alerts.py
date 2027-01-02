@@ -111,7 +111,7 @@ async def test_dispatch_health_status_alerts_sends_discord_without_email_by_defa
         calls.append({"discord": content, "webhook_url": webhook_url})
 
     monkeypatch.setenv("SERVER_OWNER_EMAIL", "owner@example.org")
-    monkeypatch.setenv("SERVER_ENVIRONMENT", "development")
+    monkeypatch.setenv("SERVER_ENVIRONMENT", "production")
     monkeypatch.setattr(hct, "app", FakeCeleryApp())
     monkeypatch.setattr(hct, "select_degraded_report_webhook_url", lambda _environment: "https://example.test/discord")
     monkeypatch.setattr(hct, "send_discord_degraded_report", fake_discord)
@@ -240,6 +240,7 @@ async def test_record_health_event_queues_alert_after_persisted_transition(monke
     cache_module = types.ModuleType("backend.core.api.app.services.cache")
     cache_module.CacheService = FakeCacheService
 
+    monkeypatch.setenv("SERVER_ENVIRONMENT", "production")
     monkeypatch.setenv("SERVER_OWNER_EMAIL", "owner@example.org")
     monkeypatch.setitem(sys.modules, "backend.core.api.app.services.directus", directus_module)
     monkeypatch.setitem(sys.modules, "backend.core.api.app.services.cache", cache_module)
@@ -301,6 +302,52 @@ async def test_unkeyed_baseten_is_not_configured_without_error_logs(monkeypatch,
     assert not [r for r in caplog.records if r.levelname in {"ERROR", "CRITICAL"}]
 
 
+@pytest.mark.asyncio
+async def test_unkeyed_hetzner_is_not_configured_without_error_logs(monkeypatch, caplog):
+    from backend.apps.ai.llm_providers import hetzner_client
+
+    class Secrets:
+        async def initialize(self):
+            return None
+
+        async def get_secret(self, **_kwargs):
+            return None
+
+    monkeypatch.delenv(hetzner_client.HETZNER_ENV_KEY, raising=False)
+    monkeypatch.setattr(hct, "SecretsManager", Secrets)
+    with caplog.at_level("DEBUG"):
+        result = await hct._check_provider_health("hetzner")
+    assert result["status"] == "not_configured"
+    assert not [r for r in caplog.records if r.levelname in {"ERROR", "CRITICAL", "WARNING"}]
+
+
+@pytest.mark.asyncio
+async def test_official_cloud_does_not_probe_the_openmates_cloud_server(monkeypatch, caplog):
+    monkeypatch.setenv("OPENMATES_DEPLOYMENT_MODE", "official_cloud")
+    with caplog.at_level("DEBUG"):
+        result = await hct._check_provider_health("openmates")
+    assert result["status"] == "not_configured"
+    assert not [r for r in caplog.records if r.levelname in {"ERROR", "CRITICAL", "WARNING"}]
+
+
+@pytest.mark.asyncio
+async def test_self_host_without_openmates_key_is_not_configured(monkeypatch):
+    from backend.shared.providers.openmates_cloud import client as cloud
+
+    class Secrets:
+        async def initialize(self):
+            return None
+
+    async def no_key(_manager):
+        return None
+
+    monkeypatch.setenv("OPENMATES_DEPLOYMENT_MODE", "self_host")
+    monkeypatch.setattr(cloud, "get_cloud_api_key", no_key)
+    monkeypatch.setattr(hct, "SecretsManager", Secrets)
+    result = await hct._check_provider_health("openmates")
+    assert result["status"] == "not_configured"
+
+
 def test_degraded_report_has_no_baseten_rows_when_not_configured():
     from backend.core.api.app.services.degraded_services_report import build_degraded_issue_report
 
@@ -333,6 +380,7 @@ async def test_dispatch_health_status_alerts_respects_delegation_flag(
     async def fake_discord(content: str, webhook_url: str) -> None:
         calls.append("discord")
 
+    monkeypatch.setenv("SERVER_ENVIRONMENT", "production")
     monkeypatch.setenv("OPENMATES_HEALTH_ALERTS_DELEGATED", delegated)
     monkeypatch.setenv("OPENMATES_HEALTH_ALERT_EMAIL_ENABLED", "true")
     monkeypatch.setenv("SERVER_OWNER_EMAIL", "owner@example.org")
@@ -352,3 +400,11 @@ async def test_dispatch_health_status_alerts_respects_delegation_flag(
     )
 
     assert len(calls) == expected_calls
+
+
+def test_development_health_transitions_do_not_reach_the_owner(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(hct, "select_degraded_report_webhook_url", lambda _environment: "https://example.test/discord")
+
+    assert hct._get_health_alert_discord_webhook("development") is None
+    assert hct._get_health_alert_discord_webhook("production") == "https://example.test/discord"
+    assert hct._get_health_alert_discord_webhook("self_host") == "https://example.test/discord"

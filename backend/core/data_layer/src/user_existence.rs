@@ -50,7 +50,8 @@ async fn exists(
     let Json(lookup) = body.map_err(|rejection| rejection.status())?;
     let _permit = state
         .permits
-        .acquire_bounded().await
+        .acquire_bounded()
+        .await
         .map_err(|_| StatusCode::SERVICE_UNAVAILABLE)?;
     let exists = tokio::time::timeout(
         REQUEST_TIMEOUT,

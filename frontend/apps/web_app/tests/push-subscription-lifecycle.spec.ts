@@ -23,7 +23,7 @@ type PersistedOwner = { owner_id: string; targets: Array<Record<string, unknown>
 function readIsolatedPushTargets(emails: string[], deviceId: string): PersistedOwner[] {
 	const root = path.resolve(__dirname, '../../../..');
 	const compose = path.join(root, 'test-results/ci-private/compose.json');
-	if (process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted'
+	if (process.env.GITHUB_ACTIONS !== 'true' || process.env.OPENMATES_CI_ISOLATED !== '1'
 		|| process.env.CI_TEST_MODE !== 'e2e' || !existsSync(compose)
 		|| !deviceId.startsWith('e2e-installation-')) {
 		throw new Error('Push persistence inspection requires the disposable GitHub E2E stack');
@@ -76,7 +76,7 @@ asyncio.run(main())
 // contract-test: supporting surface=rest_api assertions=apple-notifications.registration.lifecycle,apple-notifications.payload.privacy-safe,apple-notifications.action.direct-reply
 test('push routes register and unregister browser and native targets', async ({ page, browser }: { page: any; browser: any }) => {
 	test.setTimeout(240_000);
-	test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted'
+	test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.OPENMATES_CI_ISOLATED !== '1'
 		|| process.env.CI_TEST_MODE !== 'e2e', 'Requires the disposable isolated product stack');
 	const primary = getTestAccount(1);
 	const secondary = getTestAccount(2);

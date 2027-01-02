@@ -67,7 +67,7 @@ function sdkProcess(apiUrl: string, home: string, program: string): any {
 // contract-test: direct surface=rest_api assertions=auth.session.lifecycle
 test('persists a refresh cookie rotated by an ordinary Projects response', async ({page}: {page: any}) => {
 	test.setTimeout(120_000);
-	test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.RUNNER_ENVIRONMENT !== 'github-hosted' ||
+	test.skip(process.env.GITHUB_ACTIONS !== 'true' || process.env.OPENMATES_CI_ISOLATED !== '1' ||
 		process.env.OPENMATES_CI_ISOLATED !== '1', 'Requires the disposable isolated GitHub CI stack.');
 	const {email, password, otpKey} = getTestAccount();
 	skipWithoutCredentials(test, email, password, otpKey);

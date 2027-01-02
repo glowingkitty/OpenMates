@@ -530,6 +530,9 @@
           "3": {
             "text": "ช่วยเขียนอีเมลอย่างมืออาชีพถึงหัวหน้าเรื่องการขอขึ้นเงินเดือน"
           }
+        },
+        "start": {
+          "text": "อธิบายให้ฉันฟังเรื่อง"
         }
       },
       "decide": {
@@ -544,6 +547,9 @@
           "2": {
             "text": "เลือกหมวดหมู่การสนับสนุนสำหรับคำขอนี้: การเรียกเก็บเงิน เทคนิค หรือบัญชี"
           }
+        },
+        "start": {
+          "text": "ช่วยฉันเลือกระหว่าง"
         }
       }
     },
@@ -625,6 +631,9 @@
           "3": {
             "text": "Generate a warm two-second transition whoosh for the app"
           }
+        },
+        "start": {
+          "text": "สร้างเสียงสั้น ๆ ของ"
         }
       },
       "speak": {
@@ -642,6 +651,9 @@
           "3": {
             "text": "Make this product tip a brief friendly voice clip"
           }
+        },
+        "start": {
+          "text": "อ่านออกเสียงข้อความนี้:"
         }
       }
     },
@@ -669,6 +681,9 @@
         "text": "Get company financials",
         "description": {
           "text": "Look up revenue, profit, balance-sheet data, and filing sources from SEC EDGAR."
+        },
+        "start": {
+          "text": "ปีที่แล้วบริษัทนี้มีรายได้เท่าไร:"
         }
       },
       "search_trademarks": {
@@ -687,6 +702,9 @@
         "text": "ความเป็นเจ้าของบริษัท",
         "description": {
           "text": "ค้นหาว่าใครเป็นเจ้าของหรือบริหารบริษัท หรือบุคคลหนึ่งถือหุ้นบริษัทใดบ้าง จากทะเบียนทางการของเยอรมนี สหราชอาณาจักร และฝรั่งเศส"
+        },
+        "start": {
+          "text": "ใครบริหารบริษัทฝรั่งเศส"
         }
       }
     },
@@ -695,30 +713,45 @@
         "text": "แสดงรายการปฏิทิน",
         "description": {
           "text": "แสดงปฏิทิน เขตเวลา และสิทธิ์การเข้าถึงในบัญชีที่เชื่อมต่อ"
+        },
+        "start": {
+          "text": "ปฏิทินไหนของฉัน"
         }
       },
       "get_events": {
         "text": "ค้นหา",
         "description": {
           "text": "อ่านกิจกรรม กำหนดการ เวลาว่าง และรายละเอียดกิจกรรมจากปฏิทินที่เชื่อมต่อ"
+        },
+        "start": {
+          "text": "ในปฏิทินของฉันมีอะไรวันที่"
         }
       },
       "create_event": {
         "text": "สร้างกิจกรรม",
         "description": {
           "text": "สร้างกิจกรรมในปฏิทินหลังจากคุณอนุมัติรายละเอียดที่เสนอ"
+        },
+        "start": {
+          "text": "เพิ่มสิ่งนี้ในปฏิทินของฉัน:"
         }
       },
       "update_event": {
         "text": "อัปเดตกิจกรรม",
         "description": {
           "text": "อัปเดตกิจกรรมปฏิทินที่มีอยู่หลังจากตรวจสอบสิทธิ์"
+        },
+        "start": {
+          "text": "เลื่อนกิจกรรมนี้ในปฏิทินของฉัน:"
         }
       },
       "delete_event": {
         "text": "ลบกิจกรรม",
         "description": {
           "text": "ลบกิจกรรมในปฏิทินเฉพาะหลังจากได้รับอนุญาตอย่างชัดเจนหรือมีกฎอัตโนมัติที่อนุญาต"
+        },
+        "start": {
+          "text": "ลบกิจกรรมนี้ออกจากปฏิทินของฉัน:"
         }
       }
     },
@@ -738,6 +771,9 @@
           "3": {
             "text": "แนวทางปฏิบัติที่ดีที่สุดสำหรับการจัดการข้อผิดพลาดใน FastAPI คืออะไร?"
           }
+        },
+        "start": {
+          "text": "ดูในเอกสารล่าสุดว่าจะ"
         }
       },
       "run": {
@@ -861,6 +897,9 @@
         },
         "cancelling": {
           "text": "กำลังหยุดการรันโค้ด..."
+        },
+        "start": {
+          "text": "เขียนและรันโปรแกรมเล็ก ๆ ที่"
         }
       },
       "run_code": {
@@ -881,6 +920,9 @@
           "3": {
             "text": "Turn this website mockup into clean **HTML and CSS** I can inspect fullscreen."
           }
+        },
+        "start": {
+          "text": "เปลี่ยนรูปของฉันเป็นหน้าเว็บที่มี"
         }
       },
       "preview_show": {
@@ -916,6 +958,9 @@
           "3": {
             "text": "ค้นหา repo Rust web server ยอดนิยม"
           }
+        },
+        "start": {
+          "text": "หาโปรเจกต์โอเพนซอร์สสำหรับ"
         }
       },
       "clean_repo": {
@@ -954,24 +999,36 @@
         "text": "ค้นหาไอคอน",
         "description": {
           "text": "ค้นหาไอคอน SVG แบบโอเพนซอร์สจากคอลเลกชัน Iconify"
+        },
+        "start": {
+          "text": "หาไอคอนสำหรับ"
         }
       },
       "embroidery": {
         "text": "งานปัก",
         "description": {
           "text": "แปลงกราฟิกเวกเตอร์เป็นไฟล์สำหรับเครื่องปักพร้อมตัวอย่างฝีเข็ม"
+        },
+        "start": {
+          "text": "ทำไฟล์ปักจากภาพของฉันสำหรับ"
         }
       },
       "get_design": {
         "text": "ดึงข้อมูลดีไซน์",
         "description": {
           "text": "อ่านดีไซน์ Figma และรับโครงสร้าง สไตล์ และข้อมูลส่งต่อโค้ด"
+        },
+        "start": {
+          "text": "อ่านดีไซน์ Figma นี้:"
         }
       },
       "author": {
         "text": "สร้างดีไซน์",
         "description": {
           "text": "สร้างใบปลิว โพสต์ หรือแบบจำลองที่แก้ไขได้"
+        },
+        "start": {
+          "text": "ออกแบบใบปลิวสำหรับ"
         }
       }
     },
@@ -1013,6 +1070,9 @@
         },
         "pricing_note": {
           "text": "การค้นหากิจกรรมทั่วไปใช้ประมาณ 15–25 เครดิต: 10 เครดิตสำหรับการค้นหาเว็บ บวกกับโทเค็นที่ Mercury 3 ใช้อ่านหน้าสาธารณะได้สูงสุดห้าหน้า การค้นหาที่ตอบได้ด้วยตารางงานประชุมอย่างเป็นทางการเท่านั้นใช้ 1 เครดิต การค้นหาที่ล้มเหลวหรือไม่พบผลลัพธ์ไม่มีค่าใช้จ่าย"
+        },
+        "start": {
+          "text": "หาการบรรยายเกี่ยวกับ"
         }
       }
     },
@@ -1021,6 +1081,9 @@
         "text": "Check accounts",
         "description": {
           "text": "Read connected accounts and CSV statements to summarize balances, spending, and projections."
+        },
+        "start": {
+          "text": "เดือนนี้ฉันใช้เงินไปเท่าไรกับ"
         }
       }
     },
@@ -1192,6 +1255,9 @@
           "3": {
             "text": "สร้างมุมอ่านหนังสือที่อบอุ่นพร้อมแสงไฟอบอุ่นและชั้นหนังสือ"
           }
+        },
+        "start": {
+          "text": "สร้างรูปของ"
         }
       },
       "generate_draft": {
@@ -1209,6 +1275,9 @@
           "3": {
             "text": "ร่างภาพประกอบง่ายๆ ของต้นไม้ในสี่ฤดูกาล"
           }
+        },
+        "start": {
+          "text": "ร่างรูปเร็ว ๆ ของ"
         }
       },
       "vectorize": {
@@ -1226,6 +1295,9 @@
           "3": {
             "text": "แปลงไอคอน PNG นี้เป็น SVG เพื่อให้ดูคมชัดในทุกขนาด"
           }
+        },
+        "start": {
+          "text": "แปลงรูปของฉันเป็นไฟล์เวกเตอร์สำหรับ"
         }
       },
       "modify": {
@@ -1243,12 +1315,18 @@
           "3": {
             "text": "ครอบตัดรูปนี้เป็นสี่เหลี่ยมจัตุรัสรอบประภาคารและทำให้สีอุ่นขึ้นเล็กน้อย"
           }
+        },
+        "start": {
+          "text": "แก้รูปของฉันแบบนี้:"
         }
       },
       "search": {
         "text": "ค้นหา",
         "description": {
           "text": "ค้นหารูปภาพด้วยข้อความหรือค้นหารูปภาพที่คล้ายกัน"
+        },
+        "start": {
+          "text": "หารูปของ"
         }
       }
     },
@@ -1260,11 +1338,14 @@
         },
         "how_to_use": {
           "1": {
-            "text": "Find climate policy jobs in Berlin posted this month."
+            "text": "ค้นหางานด้านนโยบายสภาพภูมิอากาศในสตอกโฮล์มที่ประกาศในเดือนนี้"
           },
           "2": {
             "text": "Find software engineering jobs in Stockholm that work on clean energy."
           }
+        },
+        "start": {
+          "text": "หางานในสวีเดนตำแหน่ง"
         }
       }
     },
@@ -1285,6 +1366,16 @@
             "text": "แสดงอีเมลที่ยังไม่ได้อ่านจากวันนี้"
           }
         }
+      },
+      "read_thread": {
+        "start": {
+          "text": "หาอีเมลเรื่อง"
+        }
+      },
+      "create_draft": {
+        "start": {
+          "text": "ร่างอีเมลถึง"
+        }
       }
     },
     "maps": {
@@ -1303,6 +1394,9 @@
           "3": {
             "text": "ค้นหาร้านขายยาที่เปิดอยู่ใกล้ฉัน"
           }
+        },
+        "start": {
+          "text": "หาสถานที่ใกล้ฉันสำหรับ"
         }
       }
     },
@@ -1322,6 +1416,9 @@
           "3": {
             "text": "อินทิกรัลของ 1/(1 + x²) คืออะไร?"
           }
+        },
+        "start": {
+          "text": "คำนวณ"
         }
       }
     },
@@ -1344,6 +1441,9 @@
         "text": "Generate",
         "description": {
           "text": "Create songs, instrumentals, loops, and background music."
+        },
+        "start": {
+          "text": "แต่งเพลงเกี่ยวกับ"
         }
       }
     },
@@ -1363,6 +1463,9 @@
           "3": {
             "text": "วันนี้มีอะไรเกิดขึ้นในอุตสาหกรรมเทคโนโลยี?"
           }
+        },
+        "start": {
+          "text": "ข่าวล่าสุดเกี่ยวกับ"
         }
       }
     },
@@ -1382,6 +1485,9 @@
           "3": {
             "text": "แสดงไอเดียขนมหวานปราศจากกลูเตน"
           }
+        },
+        "start": {
+          "text": "ฉันทำอาหารอะไรได้จาก"
         }
       }
     },
@@ -1403,7 +1509,10 @@
       "view": {
         "text": "PDF",
         "skill_name": {
-          "text": "ดู"
+          "text": "ดู",
+          "start": {
+            "text": "ดู PDF ของฉันและอธิบายภาพในหน้า"
+          }
         },
         "description": {
           "text": "PDF ที่อัปโหลด"
@@ -1451,6 +1560,9 @@
           "3": {
             "text": "อ่านบทนำของ PDF"
           }
+        },
+        "start": {
+          "text": "อ่าน PDF ของฉันแล้วบอกว่า"
         }
       },
       "search": {
@@ -1471,6 +1583,9 @@
           "3": {
             "text": "ค้นหาทุกการอ้างอิงถึง \"งบประมาณ\" ในรายงานนี้"
           }
+        },
+        "start": {
+          "text": "หาใน PDF ของฉันตรงที่พูดถึง"
         }
       }
     },
@@ -1674,12 +1789,18 @@
         "text": "ดึงโพสต์",
         "description": {
           "text": "ดึงโพสต์และความคิดเห็นล่าสุดจากหน้าโซเชียลมีเดีย"
+        },
+        "start": {
+          "text": "แสดงโพสต์ล่าสุดของ"
         }
       },
       "search": {
         "text": "ค้นหา",
         "description": {
           "text": "ค้นหาโพสต์โซเชียลมีเดียล่าสุดเกี่ยวกับหัวข้อหนึ่ง"
+        },
+        "start": {
+          "text": "คนในอินเทอร์เน็ตเขียนอะไรเกี่ยวกับ"
         }
       }
     },
@@ -1760,6 +1881,9 @@
         },
         "pricing_note": {
           "text": "คลิปที่สร้าง: 35 (360p), 105 (720p), 160 (1080p) หรือ 315 (4K) เครดิตต่อวินาที วิดีโอที่ประกอบขึ้น: โทเคนที่โมเดลผู้เขียนใช้ บวก 10 เครดิตต่อทุกนาทีของการเรนเดอร์ที่เริ่มต้น การแก้ไขคิดค่าบริการเฉพาะส่วนที่เพิ่มเข้ามา หากไม่มีการส่งมอบวิดีโอ จะไม่มีการเรียกเก็บเงิน เสียงในวิดีโอที่ประกอบขึ้น: เสียงบรรยาย 2 เครดิตต่อวินาที เอฟเฟกต์เสียง 15 เครดิตต่อวินาที และเพลงประกอบ 120 เครดิตต่อเพลง คิดค่าบริการเฉพาะคลิปที่สร้างใหม่สำหรับเวอร์ชันนั้น"
+        },
+        "start": {
+          "text": "สร้างวิดีโอสั้น ๆ ของ"
         }
       },
       "create": {
@@ -1822,14 +1946,17 @@
         },
         "how_to_use": {
           "1": {
-            "text": "รับสำเนาของวิดีโอ YouTube นี้: https://youtube.com/watch?v=..."
+            "text": "**ดึงบทถอดความ**ของการบรรยายนี้บน media.ccc.de"
           },
           "2": {
-            "text": "ถอดเสียงการบรรยายนี้และเน้นประเด็นสำคัญ"
+            "text": "**สรุป**การบรรยายนี้บน media.ccc.de เป็นห้าประเด็น"
           },
           "3": {
-            "text": "รับสำเนาและสรุปสิ่งที่พวกเขาพูดเกี่ยวกับการเปลี่ยนแปลงสภาพภูมิอากาศ"
+            "text": "ดึงบทถอดความของการบรรยายนี้บน media.ccc.de และ**หา**ว่ามีการพูดถึงการเปลี่ยนแปลงสภาพภูมิอากาศว่าอย่างไร"
           }
+        },
+        "start": {
+          "text": "สรุปการบรรยายนี้จาก media.ccc.de:"
         }
       },
       "search": {
@@ -1847,6 +1974,29 @@
           "3": {
             "text": "ค้นหาวิดีโอทำอาหารสำหรับพาสต้าทำเอง"
           }
+        },
+        "start": {
+          "text": "หาวิดีโอที่สอนวิธี"
+        }
+      }
+    },
+    "weather": {
+      "forecast": {
+        "text": "พยากรณ์",
+        "description": {
+          "text": "รับพยากรณ์อากาศรายวันและรายชั่วโมง"
+        },
+        "start": {
+          "text": "อากาศเป็นอย่างไรที่"
+        }
+      },
+      "rain_radar": {
+        "text": "Rain radar",
+        "description": {
+          "text": "Show nearby rain radar with an interactive timeline."
+        },
+        "start": {
+          "text": "ฝนจะตกเมื่อไรที่"
         }
       }
     },
@@ -1866,12 +2016,15 @@
           "3": {
             "text": "ค้นหาไอเดียเตรียมอาหารเพื่อสุขภาพสำหรับมือใหม่"
           }
+        },
+        "start": {
+          "text": "ค้นหาในเว็บเรื่อง"
         }
       },
       "read": {
         "text": "อ่าน",
         "description": {
-          "text": "เรียกดูเว็บไซต์ วิจัยหัวข้อ"
+          "text": "อ่านหน้าเว็บแล้วตอบจากเนื้อหานั้น"
         },
         "how_to_use": {
           "1": {
@@ -1883,6 +2036,9 @@
           "3": {
             "text": "อ่านหน้าวิกิพีเดียเกี่ยวกับจักรวรรดิโรมันและบอกข้อเท็จจริงสำคัญ"
           }
+        },
+        "start": {
+          "text": "อ่านหน้าเว็บนี้แล้วบอกว่ามีอะไร:"
         }
       },
       "browse": {
@@ -1952,13 +2108,13 @@
     "business": {
       "text": "Business",
       "description": {
-        "text": "Research companies and public business data."
+        "text": "ค้นหาบริษัทและตัวเลขของบริษัท"
       }
     },
     "calendar": {
       "text": "ปฏิทิน",
       "description": {
-        "text": "เชื่อมต่อปฏิทินของคุณเพื่อให้ mates อ่าน สร้าง อัปเดต และลบกิจกรรมได้เมื่อคุณอนุญาต"
+        "text": "อ่านและวางแผนกิจกรรมของคุณ"
       }
     },
     "social_media": {
@@ -1984,7 +2140,7 @@
     "web": {
       "text": "เว็บ",
       "description": {
-        "text": "เรียกดูเว็บไซต์ วิจัยหัวข้อ"
+        "text": "ค้นหาบนเว็บและอ่านหน้าเว็บ"
       },
       "skills": {
         "search": {
@@ -2010,7 +2166,7 @@
     "audio": {
       "text": "เสียง",
       "description": {
-        "text": "บันทึกโน้ตเสียงและรับข้อความถอดเสียง"
+        "text": "สร้างเสียงพูดและเสียงต่าง ๆ จากข้อความ"
       }
     },
     "videos": {
@@ -2064,7 +2220,7 @@
     "images": {
       "text": "รูปภาพ",
       "description": {
-        "text": "สร้างภาพจากคำอธิบาย"
+        "text": "ค้นหา สร้าง และแก้ไขรูปภาพ"
       },
       "skills": {
         "generate": {
@@ -2180,7 +2336,7 @@
     "events": {
       "text": "กิจกรรม",
       "description": {
-        "text": "เก็บข้อมูลกิจกรรมที่บันทึกไว้"
+        "text": "ค้นหามีตอัป การบรรยาย และคอนเสิร์ต"
       },
       "search": {
         "text": "ค้นหา",
@@ -2300,7 +2456,7 @@
     "jobs": {
       "text": "งาน",
       "description": {
-        "text": "รับข้อมูลเชิงลึกด้านอาชีพและคำแนะนำในการทำงาน"
+        "text": "ค้นหาตำแหน่งงานที่เปิดรับ"
       }
     },
     "pdf": {
@@ -3947,6 +4103,17 @@
       "review_chat": {
         "text": "ตรวจสอบแชท"
       }
+    },
+    "start_app_card": {
+      "title": {
+        "text": "รับแอป"
+      },
+      "hint": {
+        "text": "เบต้าสำหรับ Apple"
+      },
+      "dismiss": {
+        "text": "ซ่อนคำแนะนำแอป"
+      }
     }
   },
   "checks": {},
@@ -4650,6 +4817,212 @@
     }
   },
   "email": {
+    "look": {
+      "legal_notice": {
+        "text": "ข้อมูลผู้จัดพิมพ์"
+      },
+      "terms": {
+        "text": "ข้อกำหนดและเงื่อนไข"
+      },
+      "confirm_email": {
+        "text": "ยืนยันอีเมลของคุณ"
+      },
+      "confirm_email_enter_code": {
+        "text": "ป้อนรหัสนี้ใน OpenMates แล้วเริ่มใช้งานได้เลย"
+      },
+      "one_time_code": {
+        "text": "รหัสใช้ครั้งเดียว"
+      },
+      "did_not_request": {
+        "text": "คุณไม่ได้ขออีเมลนี้ใช่ไหม <a href='{block_list_url}'>บล็อกอีเมลในอนาคต</a>"
+      },
+      "sent_by": {
+        "text": "ส่งโดย OpenMates"
+      },
+      "made_in_eu": {
+        "text": "พัฒนาในสหภาพยุโรป"
+      },
+      "new_login": {
+        "text": "การเข้าสู่ระบบใหม่"
+      },
+      "device": {
+        "text": "อุปกรณ์"
+      },
+      "about_here": {
+        "text": "บริเวณนี้โดยประมาณ"
+      },
+      "time": {
+        "text": "เวลา"
+      },
+      "was_this_you": {
+        "text": "เป็นคุณใช่ไหม ถ้าใช่ ไม่ต้องสนใจอีเมลนี้"
+      },
+      "not_you_warning": {
+        "text": "<b>ไม่ใช่คุณใช่ไหม</b> ดำเนินการทันที เพื่อไม่ให้ผู้อื่นใช้บัญชีของคุณได้"
+      },
+      "this_was_not_me": {
+        "text": "ไม่ใช่ฉัน"
+      },
+      "place_is_estimate": {
+        "text": "สถานที่นี้ประเมินจากที่อยู่อินเทอร์เน็ต หากใช้ VPN อาจแสดงเป็นที่อื่น"
+      },
+      "thank_you": {
+        "text": "ขอบคุณ"
+      },
+      "purchase_of": {
+        "text": "การซื้อของคุณเมื่อ {date} ใบแจ้งหนี้ {invoice_id}"
+      },
+      "purchase_of_confirmation": {
+        "text": "การซื้อของคุณเมื่อ {date} การยืนยัน {invoice_id}"
+      },
+      "credits": {
+        "text": "เครดิต"
+      },
+      "paid": {
+        "text": "ชำระแล้ว"
+      },
+      "paid_with": {
+        "text": "ชำระด้วย"
+      },
+      "invoice_attached": {
+        "text": "แนบใบแจ้งหนี้มาแล้ว และดูได้ใน OpenMates ที่การเรียกเก็บเงิน"
+      },
+      "want_refund": {
+        "text": "ต้องการเงินคืนไหม <a href='{refund_link}'>ขอเงินคืน</a>สำหรับเครดิตที่ยังไม่ได้ใช้ภายใน 14 วันหลังการซื้อ"
+      },
+      "welcome_title": {
+        "text": "ยินดีต้อนรับสู่ OpenMates"
+      },
+      "welcome_intro": {
+        "text": "บัญชีของคุณพร้อมแล้ว สามสิ่งที่ช่วยให้บัญชีปลอดภัย:"
+      },
+      "save_recovery_key": {
+        "text": "บันทึกคีย์กู้คืนของคุณ"
+      },
+      "save_recovery_key_why": {
+        "text": "เพื่อไม่ให้แชทของคุณหายไป"
+      },
+      "second_login": {
+        "text": "เพิ่มวิธีเข้าสู่ระบบที่สอง"
+      },
+      "second_login_how": {
+        "text": "<a href='{passkeys_settings_url}'>พาสคีย์</a> หรือ<a href='{twofa_settings_url}'>รหัสผ่านพร้อมการยืนยันขั้นที่สอง</a>"
+      },
+      "export_once": {
+        "text": "ส่งออกข้อมูลของคุณสักครั้ง"
+      },
+      "export_once_why": {
+        "text": "การมีสำเนาเก็บไว้ที่บ้านเป็นความคิดที่ดีเสมอ"
+      },
+      "backup_code_used": {
+        "text": "มีการใช้รหัสสำรอง"
+      },
+      "backup_code_intro": {
+        "text": "มีคนเข้าสู่ระบบด้วยอีเมล รหัสผ่าน และรหัสสำรองของคุณ รหัสนี้ใช้ไม่ได้อีกแล้ว:"
+      },
+      "used_on": {
+        "text": "ใช้เมื่อ {date} {time}"
+      },
+      "reset_2fa": {
+        "text": "เข้าถึงแอป 2FA ไม่ได้ใช่ไหม <a href='{twofa_settings_url}'>รีเซ็ตได้ในการตั้งค่า</a>"
+      },
+      "answer_ready": {
+        "text": "คำตอบของคุณพร้อมแล้ว"
+      },
+      "from_your_chat": {
+        "text": "จากแชท “{chat_title}” ของคุณ"
+      },
+      "open_chat": {
+        "text": "เปิดแชท"
+      },
+      "why_notifications": {
+        "text": "คุณได้รับอีเมลนี้เพราะเปิดการแจ้งเตือนทางอีเมลไว้ <a href='{settings_url}'>เปลี่ยน</a>"
+      },
+      "reminder_for": {
+        "text": "การเตือนของคุณสำหรับ {trigger_time}"
+      },
+      "workflows_today": {
+        "text": "เวิร์กโฟลว์ของคุณวันนี้"
+      },
+      "workflows_all_worked": {
+        "text": "ทำงาน {run_count} ครั้ง สำเร็จทั้งหมด"
+      },
+      "open_workflows": {
+        "text": "เปิดเวิร์กโฟลว์"
+      },
+      "change_emails": {
+        "text": "<a href='{settings_url}'>เปลี่ยนการตั้งค่าอีเมลเหล่านี้</a>"
+      },
+      "gift_title": {
+        "text": "บัตรของขวัญของคุณ"
+      },
+      "gift_credits": {
+        "text": "{gift_card_credits} เครดิต"
+      },
+      "redeem_yourself": {
+        "text": "แลกใช้เอง"
+      },
+      "refund_title": {
+        "text": "เงินคืนของคุณกำลังมา"
+      },
+      "refund": {
+        "text": "เงินคืน"
+      },
+      "refund_days": {
+        "text": "5 ถึง 10 วันทำการ"
+      },
+      "until_it_arrives": {
+        "text": "จนกว่าจะได้รับ"
+      },
+      "transfer_title": {
+        "text": "การโอนเงินผ่านธนาคารของคุณ"
+      },
+      "reference_once": {
+        "text": "หมายเลขอ้างอิง สำหรับการโอนครั้งนี้เท่านั้น"
+      },
+      "transfer_exact": {
+        "text": "โปรดใช้จำนวนเงินและหมายเลขอ้างอิงนี้ให้ตรงกัน การซื้อครั้งถัดไปคุณจะได้หมายเลขใหม่"
+      },
+      "storage_title": {
+        "text": "ยังไม่ได้ชำระค่าพื้นที่จัดเก็บของคุณ"
+      },
+      "storage_notice": {
+        "text": "การแจ้งครั้งที่ {number} จาก 4"
+      },
+      "credits_open": {
+        "text": "เครดิตค้างชำระ"
+      },
+      "earliest_removal": {
+        "text": "วันที่ลบเร็วที่สุด"
+      },
+      "deleted_in_14d": {
+        "text": "บัญชีของคุณจะถูกลบใน 14 วัน"
+      },
+      "deleted_in_7d": {
+        "text": "บัญชีของคุณจะถูกลบใน 7 วัน"
+      },
+      "deleted_in_1d": {
+        "text": "บัญชีของคุณจะถูกลบพรุ่งนี้"
+      },
+      "backup_title": {
+        "text": "ได้เวลาสำรองข้อมูล"
+      },
+      "last_export": {
+        "text": "ส่งออกล่าสุด"
+      },
+      "never": {
+        "text": "ยังไม่เคย"
+      },
+      "backup_text": {
+        "text": "แชท การตั้งค่า และไฟล์ของคุณถูกเข้ารหัสและจัดเก็บอย่างปลอดภัย แต่การมีสำเนาไว้ที่บ้านก็ยังเป็นความคิดที่ดี"
+      },
+      "stop_reminders": {
+        "text": "<a href='{notifications_settings_url}'>หยุดการเตือนเหล่านี้</a>"
+      },
+      "newsletter_why": {
+        "text": "คุณสมัครรับจดหมายข่าวนี้"
+      }
+    },
     "workflow_completion": {
       "subject": {
         "text": "เวิร์กโฟลว์ที่ตั้งเวลาไว้ของคุณเสร็จสมบูรณ์แล้ว"
@@ -5714,6 +6087,33 @@
         "text": "เปิดแชท"
       }
     },
+    "team_role_changed_notification": {
+      "subject": {
+        "text": "บทบาทของคุณในทีมเปลี่ยนไปแล้ว"
+      },
+      "header": {
+        "text": "บทบาทของคุณในทีมเปลี่ยนไปแล้ว"
+      },
+      "description": {
+        "text": "ผู้ดูแลได้เปลี่ยนบทบาทของคุณในทีม เปิด OpenMates เพื่อดูสิทธิ์การเข้าถึงปัจจุบันของคุณ"
+      }
+    },
+    "team_removed_notification": {
+      "subject": {
+        "text": "สิทธิ์เข้าถึงทีมของคุณสิ้นสุดแล้ว"
+      },
+      "header": {
+        "text": "สิทธิ์เข้าถึงทีมของคุณสิ้นสุดแล้ว"
+      },
+      "description": {
+        "text": "ผู้ดูแลได้นำคุณออกจากทีม สิทธิ์เข้าถึงเนื้อหาที่แชร์ของคุณสิ้นสุดแล้ว"
+      }
+    },
+    "team_membership_notification": {
+      "open_button": {
+        "text": "เปิด OpenMates"
+      }
+    },
     "team_member_mention_notification": {
       "subject": {
         "text": "มีการกล่าวถึงคุณในแชททีม"
@@ -5916,6 +6316,92 @@
     },
     "bank_transfer_reminder_footer": {
       "text": "มีคำถาม? ตอบกลับอีเมลนี้หรือเยี่ยมชมหน้าสนับสนุนของเรา"
+    },
+    "workflow_digest": {
+      "subject": {
+        "text": "การทำงานของเวิร์กโฟลว์ประจำวันของคุณ"
+      },
+      "period": {
+        "text": "ช่วงเวลา"
+      },
+      "runs": {
+        "text": "จำนวนการทำงาน"
+      },
+      "completed": {
+        "text": "เสร็จสิ้น"
+      },
+      "failed": {
+        "text": "ล้มเหลว"
+      },
+      "queued": {
+        "text": "อยู่ในคิว"
+      },
+      "running": {
+        "text": "กำลังทำงาน"
+      },
+      "waiting": {
+        "text": "กำลังรอ"
+      },
+      "cancellation_requested": {
+        "text": "ขอยกเลิกแล้ว"
+      },
+      "cancelled": {
+        "text": "ยกเลิกแล้ว"
+      },
+      "skipped": {
+        "text": "ข้ามแล้ว"
+      },
+      "planned": {
+        "text": "วางแผนไว้"
+      },
+      "unknown": {
+        "text": "ไม่ทราบ"
+      },
+      "accepted": {
+        "text": "ยอมรับแล้ว"
+      },
+      "pending": {
+        "text": "รอส่งไปยังอุปกรณ์"
+      },
+      "acknowledged": {
+        "text": "ส่งถึงอุปกรณ์แล้ว"
+      },
+      "delivery_heading": {
+        "text": "การส่งข้อความแชต"
+      },
+      "expired": {
+        "text": "หมดอายุ"
+      },
+      "delivery_note": {
+        "text": "สถานะการทำงานและการส่งข้อความแชตจะบันทึกแยกกัน"
+      },
+      "settings": {
+        "text": "จัดการการแจ้งเตือนทางอีเมล"
+      },
+      "message_preview": {
+        "text": "ตัวอย่างข้อความ"
+      },
+      "workflows": {
+        "text": "เวิร์กโฟลว์"
+      },
+      "workflow": {
+        "text": "เวิร์กโฟลว์"
+      },
+      "view_workflow": {
+        "text": "ดูเวิร์กโฟลว์"
+      },
+      "view_latest_run": {
+        "text": "ดูการทำงานล่าสุด"
+      },
+      "last_activity": {
+        "text": "กิจกรรมล่าสุด"
+      },
+      "more_workflows": {
+        "text": "เวิร์กโฟลว์อื่นในช่วงเวลานี้"
+      },
+      "attention": {
+        "text": "ต้องตรวจสอบ"
+      }
     },
     "storage_billing_notice_date_policy": {
       "text": "This is the earliest removal date, not a scheduled deletion. Later notices may move it later. We will not remove affected storage before the latest date we notified."
@@ -9278,6 +9764,11 @@
       "microphone_blocked": {
         "text": "ไมโครโฟนถูกบล็อก — เปิดใช้งานในการตั้งค่าเบราว์เซอร์"
       }
+    },
+    "starter": {
+      "finish_sentence": {
+        "text": "เขียนประโยคให้จบ หรือแตะไมโครโฟนแล้วพูด"
+      }
     }
   },
   "example_chats": {
@@ -9494,25 +9985,28 @@
         "text": "คืนนี้ฉันอยู่ใน Berlin Mitte และต้องการร้านอาหารที่สามารถนั่งทำงานได้สักชั่วโมง ช่วยหาสถานที่ใกล้ๆ ที่มีเครื่องปรับอากาศและ Wi-Fi ฟรีจริงๆ ให้หน่อยได้ไหม และช่วยระบุให้ชัดเจนด้วยว่าข้อมูลไหนยืนยันแล้วหรือยังไม่ทราบแน่ชัด?"
       },
       "message_2": {
-        "text": "[!](embed:3f0be98b-77d2-4616-9523-89d1a0277ceb)\n\n[!](embed:e92237bd-e2e8-445a-9adb-cb1a0d595e6a)\n\nการหาที่นั่งในย่าน Berlin Mitte ที่รับประกันว่ามี**ทั้ง**เครื่องปรับอากาศและ Wi-Fi ฟรีอาจเป็นเรื่องยาก เนื่องจากชุดข้อมูลสาธารณะ (เช่น OpenStreetMap) และแพลตฟอร์มแผนที่มาตรฐานมักระบุสถานะ Wi-Fi และระบบควบคุมอุณหภูมิภายในอาคารว่าเป็น **ไม่ทราบข้อมูล (unknown)** แทนที่จะเป็นการยืนยันอย่างเป็นทางการ \n\nนี่คือสถานที่ยอดนิยมบางแห่งในย่าน Mitte ที่ผู้คนมักจะไปทำงานหรืออ่านหนังสือ มาดูกันว่าข้อมูลใดที่ได้รับการยืนยันแล้วและข้อมูลใดที่ยังไม่ทราบแน่ชัดสำหรับสถานที่เหล่านี้:\n\n### 1. [St. Oberholz](embed:st-oberholz-gBh)\n* **สถานที่:** Rosenthaler Str. 72A\n* **ยืนยันแล้ว:** สถานะเปิดให้บริการ, ทำเลใจกลางเมืองที่เป็นที่รู้จักในฐานะศูนย์กลางการทำงานทางไกล/คาเฟ่ที่เป็นแลนด์มาร์คของเบอร์ลิน และเปิดจนถึงช่วงดึก (21:00 น.)\n* **ไม่ทราบข้อมูล / ยังไม่ยืนยัน:** สถานะเครื่องปรับอากาศไม่ได้รับการยืนยันอย่างเป็นทางการในข้อมูลเมตาของแผนที่ และแม้ว่าโดยปกติแล้วที่นี่จะมี Wi-Fi ฟรีให้บริการ แต่เสถียรภาพหรือนโยบายเครือข่ายอาจแตกต่างกันไป\n\n### 2. [19grams Alex – Coffee Roastery](embed:19grams-alex-coffee-DAf)\n* **สถานที่:** Karl-Liebknecht-Str. 13\n* **ยืนยันแล้ว:** โรงคั่วกาแฟพิเศษคุณภาพสูงใกล้กับ Alexanderplatz เปิดให้บริการจนถึง 17:00 น. / 18:00 น.\n* **ไม่ทราบข้อมูล / ยังไม่ยืนยัน:** การมีเครื่องปรับอากาศและ Wi-Fi ยังไม่ได้รับการยืนยันจากแท็กสถานที่อย่างเป็นทางการ\n\n### 3. [Coffee Fellows (Rosa-Luxemburg-Straße)](embed:coffee-fellows-06g)\n* **สถานที่:** Rosa-Luxemburg-Straße 2\n* **ยืนยันแล้ว:** รูปแบบคาเฟ่แฟรนไชส์ที่มักจะมี Wi-Fi สำหรับลูกค้าและที่นั่งในร้าน เปิดให้บริการจนถึง 20:30 น.\n* **ไม่ทราบข้อมูล / ยังไม่ยืนยัน:** ไม่มีการยืนยันเรื่องเครื่องปรับอากาศ และนโยบายการเข้าถึง Wi-Fi ของแฟรนไชส์บางครั้งอาจจำกัดการใช้แล็ปท็อปหรือจำกัดเวลา\n\n***\n\n### สิ่งที่คุณควรพิจารณาต่อไป:\nเนื่องจากสถานะเครื่องปรับอากาศแบบเรียลไทม์แทบจะไม่ได้รับการรับประกันในคาเฟ่ที่เบอร์ลิน (อาคารเก่าหลายแห่งใช้พัดลมหรือการเปิดหน้าต่างแทนเครื่องปรับอากาศส่วนกลาง) คุณต้องการตรวจสอบพื้นที่โคเวิร์กกิ้งสเปซ (coworking spaces) โดยเฉพาะในบริเวณใกล้เคียงที่รับประกันว่ามีเครื่องปรับอากาศและอินเทอร์เน็ตความเร็วสูงที่เชื่อถือได้หรือไม่?\n\n```embeds_map_view\ntitle: Mapped results\nembeds: st-oberholz-gBh, 19grams-alex-coffee-DAf, coffee-fellows-06g\n```"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"52f201e5-4b65-4881-84a7-70f29b329284\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"d40e77ef-6041-4dde-ac30-f9df5c8b5343\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"650161e3-5abd-4b55-bf5a-6659ce6300c9\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"fc559720-1c9a-4fe5-a803-3bce13bef550\",\"app_id\":\"web\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"f7637ca5-9a1f-46f2-a4bd-9b5bfd897cea\",\"app_id\":\"web\",\"skill_id\":\"search\"}\n```\n\nFinding an independent restaurant in [Berlin](wiki:Berlin) [Mitte](wiki:Mitte_(locality)) that combines late evening hours, confirmed air conditioning, and verified free Wi-Fi is challenging, as most local laptop-friendly spots close early and rarely specify AC.\n\nMitte cafes and work spots\n\n### What is verified vs. unknown\n\n* **Opening hours tonight:** Most independent cafés known for remote work—such as [St. Oberholz](embed:st-oberholz-lH4) (closes 8:00 PM), [Cappuccino Grand Café](embed:cappuccino-grand-caf-C1g), and [LAP COFFEE](embed:lap-coffee-PVg)—close between 5:00 PM and 8:00 PM. They are **not open late night**.\n* **Air conditioning:** **Unknown / unverified** across standard independent restaurants in the area. Air conditioning is generally rare in pre-war Mitte buildings.\n* **Wi-Fi:** [St. Oberholz](embed:st-oberholz-lH4) is established as a hybrid coworking café with reliable Wi-Fi, but standard dinner restaurants in Mitte generally do not guarantee public Wi-Fi or laptop-friendly policies during evening dining service.\n\n### Recommended alternative for tonight\n\nIf you need a workspace later in the evening with both climate control and internet access, head to a **hotel lobby lounge or hotel restaurant** around [Alexanderplatz](wiki:Alexanderplatz) or Friedrichstraße (such as a major international hotel bar). These venues consistently provide confirmed Wi-Fi, modern air conditioning/heating, and late seating suitable for working with a laptop.\n\n```embeds_results_view\ntitle: Mapped results\nsources: maps-search-650161\nhighlight: st-oberholz-lH4, cappuccino-grand-caf-C1g, lap-coffee-PVg\n```"
+      },
+      "message_2_thinking": {
+        "text": "**Locating Berlin Mitte workspaces**\n\nI am narrowing down suitable dining spots in Mitte that offer reliable climate control and connectivity for your brief work session. I am carefully distinguishing between verified amenities and unconfirmed details so you can make an informed choice for tonight.\n\n**Filtering Berlin restaurant amenities**\n\nI am now executing a targeted geospatial query to identify Mitte eateries, applying strict filters for free Wi-Fi and air conditioning. I must evaluate how effectively OpenStreetMap tags these features in Germany, weighing whether to relax certain constraints if initial verified results prove too sparse.\n\n**Investigating missing German amenity data**\n\nI am realizing that the lack of air conditioning and internet access data across Berlin locations stems from regional OSM tagging practices. Since contributors rarely map these specific amenities in Germany, the enrichment pipeline consistently returns unavailable statuses, pointing to a geographical data gap I need to account for.\n\n**Locating Berlin Mitte cafés**\n\nI am mapping out suitable café options in Berlin Mitte for tonight's workspace needs, filtering specifically for reliable Wi-Fi and climate control. I will cross-reference verified amenities against uncertain details to ensure a productive hour-long session in the city center.\n\n**Filtering late evening operating hours**\n\nI realize most mapped options close by late afternoon, rendering them useless for tonight. St. Oberholz remains the sole viable contender despite unknown air conditioning and Wi-Fi metadata, prompting me to weigh its historical laptop-friendly reputation against these persistent data gaps.\n\n**Evaluating hotel lobby alternatives**\n\nRealizing standard cafés close early, I am pivoting toward hotel lobbies and modern chains around Alexanderplatz and Friedrichstraße. These venues offer the crucial late-night access, reliable Wi-Fi, and modern climate control that traditional Berlin establishments simply lack.\n\n**Embedding valid location results**\n\nI am now structuring the final recommendations by integrating verified hotel venues like Motel One into a compact results view, ensuring the user gets precise, late-night workspace options with confirmed amenities despite lingering metadata gaps."
       },
       "follow_up_1": {
-        "text": "ค้นหาโคเวิร์กกิ้งสเปซใกล้เคียงที่มีเครื่องปรับอากาศที่ได้รับการยืนยันแล้ว"
+        "text": "Search for hotel lobbies in Berlin Mitte with Wi-Fi"
       },
       "follow_up_2": {
-        "text": "โคเวิร์กกิ้งสเปซดีๆ ใน Berlin Mitte มีที่ไหนบ้าง"
+        "text": "Explain why air conditioning is rare in Berlin restaurants"
       },
       "follow_up_3": {
-        "text": "ค้นหาโคเวิร์กกิ้งสเปซที่ได้รับการยืนยันแล้วใน Berlin Mitte"
+        "text": "Find quiet hotel bars in Friedrichstrasse for working"
       },
       "follow_up_4": {
-        "text": "มีโคเวิร์กกิ้งสเปซใน Berlin Mitte บ้างไหม"
+        "text": "List laptop friendly hotel lounges in Mitte"
       },
       "follow_up_5": {
-        "text": "แสดงโคเวิร์กกิ้งสเปซที่ได้รับการยืนยันแล้วใน Berlin Mitte"
+        "text": "Search for late night cafes near Alexanderplatz"
       },
       "follow_up_6": {
-        "text": "ช่วยแนะนำโคเวิร์กกิ้งสเปซใน Berlin Mitte หน่อย"
+        "text": "Compare working in cafes versus hotel lobbies"
       }
     },
     "berlin_morning_bike_forecast": {
@@ -9526,25 +10020,25 @@
         "text": "@skill:weather:forecast พยากรณ์อากาศสำหรับเบอร์ลินเช้าวันพรุ่งนี้เป็นอย่างไร และฉันควรปั่นจักรยานไป Tempelhofer Feld ไหม? ขอคำตอบแบบกระชับ"
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"app_skill_use\", \"embed_id\": \"324eba33-3622-409c-b401-183f95d6183e\", \"app_id\": \"weather\", \"skill_id\": \"forecast\", \"query\": \"Berlin weather forecast\", \"provider\": \"Deutscher Wetterdienst (DWD) + Open-Meteo\", \"location\": \"Berlin\"}\n```\n\nเช้าวันพรุ่งนี้ใน [Berlin](wiki:Berlin) (วันศุกร์ที่ 19 มิถุนายน 2026) อากาศจะแห้งและมีเมฆบางส่วน โดยอุณหภูมิจะเริ่มต้นที่ประมาณ 18–20°C และสูงขึ้นอย่างรวดเร็วไปจนถึงจุดสูงสุดที่ 32°C\n\n**คุณควรปั่นจักรยานไป [Tempelhofer Feld](wiki:Tempelhofer_Feld) หรือไม่?**\nใช่ เป็นความคิดที่ดีมาก! สภาพอากาศเหมาะสำหรับการปั่นจักรยาน:\n*   **แห้ง:** ไม่คาดว่าจะมีฝน (ความน่าจะเป็น 4%)\n*   **สงบ:** ความเร็วลมต่ำ (ประมาณ 11 กม./ชม.)\n*   **ช่วงเช้า:** แนะนำให้ปั่นจักรยานในช่วงเช้าเพื่อหลีกเลี่ยงความร้อนสูงสุดในช่วงบ่ายที่ 32°C โดยเฉพาะอย่างยิ่งเนื่องจากบริเวณสนามบินมีร่มเงาน้อยมาก\n\n**แผนสำหรับช่วงที่เหลือของวันคืออะไร?**\n*   คุณต้องการหา [เบียร์การ์เด้น](wiki:Beer_garden) หรือคาเฟ่ใกล้ Tempelhof เพื่อคลายร้อนหลังจากนั้นไหม?\n*   คุณต้องการ [พยากรณ์อากาศรายชั่วโมง](/#settings/apps/weather) ที่ละเอียดกว่านี้เพื่อกำหนดเวลาการปั่นให้สมบูรณ์แบบไหม?"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5856ea76-d41f-4f6a-b07e-b15e96906ccd\",\"app_id\":\"weather\",\"skill_id\":\"forecast\"}\n```\n\nTomorrow (Sunday, December 27) in [Berlin](wiki:Berlin), the weather will be mostly dry but overcast, with morning temperatures hovering around **5°C to 7°C** and maximum daytime highs reaching **8.4°C**. Rain risk is low (around 15% probability and 0 mm expected precipitation).\n\n**Biking to [Tempelhofer Feld](wiki:Tempelhofer_Feld):**\nYou can definitely go, but keep wind and temperature in mind:\n- **Wind & exposure:** Sustained winds will reach around 18–19 km/h with gusts up to **41 km/h**. Because the former airfield is completely open and flat, headwinds and crosswinds will feel noticeable and chillier than on sheltered city streets.\n- **Gear:** Dress in warm, wind-resistant layers, gloves, and ear protection. If you don't mind cold breezes, it will be a crisp, dry morning ride."
       },
       "follow_up_1": {
-        "text": "ค้นหาคาเฟ่ที่เป็นมิตรกับนักปั่นใกล้ Tempelhofer Feld"
+        "text": "Search for rainy day activities in Berlin"
       },
       "follow_up_2": {
-        "text": "จุดที่ต้องไปชมใน Tempelhofer Feld มีที่ไหนบ้าง?"
+        "text": "Compare cycling through parks versus city streets"
       },
       "follow_up_3": {
-        "text": "ค้นหาพยากรณ์อากาศรายชั่วโมงสำหรับเบอร์ลินในวันพรุ่งนี้"
+        "text": "Check the hourly weather forecast for Berlin"
       },
       "follow_up_4": {
-        "text": "ฉันควรเตรียมตัวอย่างไรสำหรับการปั่นจักรยานท่ามกลางความร้อนในฤดูร้อนของเบอร์ลิน?"
+        "text": "List essential winter cycling gear for cold winds"
       },
       "follow_up_5": {
-        "text": "แสดงเส้นทางปั่นจักรยานที่ดีที่สุดไปยัง Tempelhofer Feld"
+        "text": "Find indoor fitness studios near Tempelhofer Feld"
       },
       "follow_up_6": {
-        "text": "มีกิจกรรมอะไรเกิดขึ้นที่ Tempelhofer Feld ในวันพรุ่งนี้บ้างไหม?"
+        "text": "Explain how open flat areas amplify wind gusts"
       }
     },
     "berlin_weather_bike_commute": {
@@ -10040,25 +10534,28 @@
         "text": "ค้นหาไอคอน SVG หน้าแรกและตั้งค่าแบบโอเพนซอร์สจากชุดไอคอน UI สำหรับแถบข้างแดชบอร์ด พร้อมระบุชื่อไอคอน คอลเลกชัน และใบอนุญาต"
       },
       "message_2": {
-        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"d89f7daf-2f5e-4ca9-aa05-3871914d93b8\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"e95be2ea-c388-4bab-adeb-b06a8db98153\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"754b1718-0b62-4236-a605-1d1e1dc6883b\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"c7102976-dc67-48f3-9406-824fb9959068\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\nนี่คือตัวเลือกไอคอน SVG แบบโอเพนซอร์สที่ดูสะอาดตาและเหมาะสำหรับแถบข้างแดชบอร์ด โดยจัดกลุ่มตามคอลเลกชันพร้อมใบอนุญาตและตัวอย่าง:\n\n---\n\n### 1. Tabler Icons (สไตล์เส้นขอบที่ดูสะอาดตา)\n\n**ใบอนุญาต:** MIT  \n**ผู้สร้าง:** Paweł Kuna  \n**คอลเลกชัน:** Tabler Icons  \n\n* **สไตล์เส้นขอบ (แนะนำสำหรับการนำทางแถบข้างมาตรฐาน):**\n  * **หน้าแรก:** `tabler:home`  \n    [!](embed:home-qsF)\n  * **การตั้งค่า:** `tabler:settings`  \n    [!](embed:settings-cwz)\n\n* **สไตล์แบบเติมสี (เหมาะสำหรับสถานะที่กำลังใช้งานหรือถูกเลือก):**\n  * **หน้าแรก:** `tabler:home-filled`  \n    [!](embed:home-filled-DZ8)\n  * **การตั้งค่า:** `tabler:settings-filled`  \n    [!](embed:settings-filled-ZtD)\n\n---\n\n### 2. Material Symbols Light (รูปทรงเรขาคณิตที่ทันสมัยและประณีต)\n\n**ใบอนุญาต:** Apache 2.0  \n**ผู้สร้าง:** Google  \n**คอลเลกชัน:** Material Symbols Light  \n\n* **สไตล์เส้นขอบ:**\n  * **หน้าแรก:** `material-symbols-light:home-outline`  \n    [!](embed:home-outline-yJt)\n  * **การตั้งค่า:** `material-symbols-light:settings-outline`  \n    [!](embed:settings-outline-nOD)\n\n* **สไตล์เส้นขอบแบบมน (มุมที่ดูซอฟต์กว่า):**\n  * **หน้าแรก:** `material-symbols-light:home-outline-rounded`  \n    [!](embed:home-outline-rounded-joT)\n  * **การตั้งค่า:** `material-symbols-light:settings-outline-rounded`  \n    [!](embed:settings-outline-rounded-fX5)\n\n---\n\n### 3. Material Symbols (น้ำหนักมาตรฐาน)\n\n**ใบอนุญาต:** Apache 2.0  \n**ผู้สร้าง:** Google  \n**คอลเลกชัน:** Material Symbols  \n\n* **สไตล์เส้นขอบ:**\n  * **หน้าแรก:** `material-symbols:home-outline`  \n    [!](embed:home-outline-IoS)\n  * **การตั้งค่า:** `material-symbols:settings-outline`  \n    [!](embed:settings-outline-t5y)\n\n* **สไตล์แบบเติมสี:**\n  * **หน้าแรก:** `material-symbols:home`  \n    [!](embed:home-99u)\n  * **การตั้งค่า:** `material-symbols:settings`  \n    [!](embed:settings-2Pu)\n\n---\n\n### ตารางสรุป\n\n```json\n{\"type\": \"sheet\", \"embed_id\": \"a332ffe9-78e3-437b-926d-8c432bb8df51\"}\n```\n\nทั้ง MIT และ Apache 2.0 เป็นใบอนุญาตโอเพนซอร์สแบบอนุโลม ซึ่งอนุญาตให้ใช้ในเชิงพาณิชย์และส่วนบุคคลในแดชบอร์ดและเว็บแอปพลิเคชันได้\n\n[!](embed:home-JeT)\n[!](embed:settings-DM2)"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"9b5b7641-1d24-47b5-970a-499c3c178896\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"1189fd5d-4f73-480b-bd26-da8ae2e0ceab\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"57b2edea-c16d-4684-8149-99b10d43602a\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5df51bad-c100-466e-a127-45db5a32e959\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\nHere are matching pairs of open-source SVG icons from two clean icon collections suitable for a dashboard sidebar:\n\n### 1. Tabler Icons\nA stroke-based, 24×24 grid design that provides uniform line weight across sidebar items.\n\n* **Collection**: Tabler Icons (by Paweł Kuna)\n* **License**: [MIT License](wiki:MIT_License) (`MIT`)\n* **Home**: `tabler:home`\n* **Settings**: `tabler:settings`\n\n[!](embed:home-hwE)\n[!](embed:settings-0z0)\n\n### 2. Material Symbols (Rounded Outline)\nA geometric style with soft rounded corners that fits modern dashboard interfaces.\n\n* **Collection**: Material Symbols (by Google)\n* **License**: [Apache License](wiki:Apache_License) 2.0 (`Apache-2.0`)\n* **Home**: `material-symbols:home-outline-rounded`\n* **Settings**: `material-symbols:settings-outline-rounded`\n\n[!](embed:home-outline-rounded-vqL)\n[!](embed:settings-outline-rounded-BzT)\n\n```json\n{\"type\": \"sheet\", \"embed_id\": \"082b469d-6923-44a2-9f39-baaee0dea179\"}\n```\n\n[!](embed:home-7Ve)\n[!](embed:home-4a8)\n[!](embed:settings-Lwb)"
+      },
+      "message_2_thinking": {
+        "text": "**Searching available icon search tools**\n\nI am now examining the `design-search_icons` tool schema to figure out how to query for open-source home and settings icons. I need to identify the correct parameters to retrieve names, collections, and licenses from clean UI icon sets for your dashboard sidebar.\n\n**Querying permissive icon options**\n\nI have parsed the tool schema and prepared a single batched request targeting permissive home and settings icons. By combining these queries into one payload, I will efficiently retrieve clean UI options to populate your dashboard sidebar with properly licensed visual assets.\n\n**Expanding Icon Library Selection**\n\nI am now broadening my search beyond Google's Material sets to incorporate popular alternatives like Lucide, Heroicons, Tabler, and Feather. This ensures I can curate a diverse and robust selection of UI icons tailored to your specific design preferences.\n\n**Cataloging available icon assets**\n\nI am compiling the primary icon set, focusing on Tabler Icons under the MIT license. I've mapped out specific outline and filled variants for home and settings, recording their exact identifiers and corresponding embed codes to streamline the upcoming UI asset integration process.\n\n**Expanding icon inventory options**\n\nI am now integrating Material Symbols into the asset catalog, capturing various rounded and sharp outline styles for home and settings alongside their specific embed codes. This broadens our stylistic range, ensuring we have flexible alternatives that adhere to the Apache 2.0 license standards for the upcoming interface design phase.\n\n**Formulating final icon presentation**\n\nI am aligning the exact embed references and canonical metadata while ensuring large preview cards render as carousels. I am now structuring the response to cleanly compare the two selected open-source icon styles for the dashboard sidebar, maintaining strict accuracy without exposing raw IDs.\n\n**Formatting final icon recommendations**\n\nI am structuring the final response to present the selected Tabler and Material Symbols icon pairs clearly. I am incorporating the requested markdown formatting rules, inline links, and specific embed references to ensure the dashboard sidebar icons render as functional interactive cards.\n\n**Refining markdown layout compliance**\n\nI am verifying that every large card embed sits strictly on its own line without adjacent text. I am reviewing the license details for Tabler and Material Symbols to guarantee all formatting adheres to our strict structural requirements before final output."
       },
       "follow_up_1": {
-        "text": "ค้นหาไอคอน SVG โปรไฟล์ผู้ใช้และการแจ้งเตือน"
+        "text": "Search for user and profile SVG icons in Lucide"
       },
       "follow_up_2": {
-        "text": "เปรียบเทียบความหนาของเส้นระหว่าง Tabler และ Material Symbols"
+        "text": "Compare the stroke weight and visual style of both icon sets"
       },
       "follow_up_3": {
-        "text": "ค้นหาชุดไอคอน UI การวิเคราะห์และแผนภูมิ"
+        "text": "Search for notification bell SVG icons in Bootstrap Icons"
       },
       "follow_up_4": {
-        "text": "รายการแนวทางปฏิบัติที่ดีที่สุดในการจัดระเบียบไอคอน SVG ในโปรเจกต์ React"
+        "text": "Explain how to integrate these SVG icons into a React project"
       },
       "follow_up_5": {
-        "text": "ค้นหาไอคอนหัวลูกศรและลูกศรสำหรับการนำทาง"
+        "text": "Search for analytics and chart SVG icons in Heroicons"
       },
       "follow_up_6": {
-        "text": "อธิบายวิธีเพิ่มประสิทธิภาพไฟล์ SVG เพื่อประสิทธิภาพของเว็บ"
+        "text": "List best practices for organizing SVG icon components in a frontend app"
       }
     },
     "email_verification_sequence_diagram": {
@@ -10626,25 +11123,28 @@
         "text": "ก๊อกน้ำในห้องครัวของฉันน้ำหยดมาสามวันแล้ว ช่วยร่างอีเมลที่เป็นกันเองถึงช่างประปาเพื่อสอบถามคิวว่างและราคาประเมินในการซ่อมหน่อยได้ไหม? รบกวนใส่อีเมล [EMAIL_1_com] และเบอร์โทรศัพท์ [PHONE_1_123] ของฉันลงไปด้วย เพื่อให้เขาติดต่อกลับได้"
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"mail\", \"embed_id\": \"f5b9420e-f3cb-4457-9385-27edeacc96fb\"}\n```\n\n***\n\n**สิ่งที่ควรทำต่อไป:**\n1. คุณต้องการสร้าง [การแจ้งเตือน](/#settings/apps/reminder) เพื่อตรวจสอบการตอบกลับ หรือปิดวาล์วน้ำหลักชั่วคราวหากน้ำหยดแรงขึ้นไหม?\n2. หากคุณวางแผนจะลองตรวจสอบด้วยตัวเองระหว่างรอ ฉันสามารถแนะนำวิธีตรวจเช็กไส้วาล์วหรือแหวนยางให้ได้นะ"
+        "text": "Here is a draft you can send to your plumber:\n\n```json\n{\"type\": \"mail\", \"embed_id\": \"d5e39434-c161-45d2-964b-bbf75ea3f5fc\"}\n```\n\nBefore sending, be sure to fill in the plumber's name or business name, their email address, and your name. If you know the brand or type of faucet (such as single-handle mixer or traditional dual taps), mentioning it or attaching a clear photo can help them give a more accurate quote up front."
+      },
+      "message_2_thinking": {
+        "text": "**Drafting the plumber inquiry**\n\nI am shaping the outreach by addressing the three-day kitchen tap leak directly. I am focusing on securing their schedule and an upfront cost estimate while keeping the tone warm and approachable for a professional.\n\n**Evaluating the drafting tool protocols**\n\nI am weighing whether the user's request requires the specific Gmail creation tool or simply a standard text-based draft formatted for output. Reviewing the tool constraints carefully, I must ensure I adhere strictly to the directives regarding plain text formatting and explicit authorization before invoking external actions.\n\n**Applying specific output protocols**\n\nI am deciding to present the plumbing email directly within a standard text block rather than an external draft, noting the strict constraints regarding user data privacy and the conditional rules for utilizing external integrations.\n\n**Integrating exact placeholder constraints**\n\nI am finalizing the email draft by ensuring the placeholders are preserved precisely as specified. I am aligning the contact details with the required formatting while maintaining a natural, polite tone for the plumbing service request."
       },
       "follow_up_1": {
-        "text": "ตั้งการแจ้งเตือนเพื่อติดตามผลกับช่างประปา หากไม่ได้รับการติดต่อกลับภายในสองวัน"
+        "text": "Search for local plumbers in my area"
       },
       "follow_up_2": {
-        "text": "ถามช่างประปาเกี่ยวกับระยะเวลาโดยประมาณที่ใช้ในการซ่อม"
+        "text": "Explain what common causes lead to a dripping tap"
       },
       "follow_up_3": {
-        "text": "ตรวจสอบรีวิวช่างประปาในพื้นที่ก่อนตัดสินใจเลือกโทรหาใครสักคน"
+        "text": "Schedule a reminder to follow up with the plumber"
       },
       "follow_up_4": {
-        "text": "ตรวจสอบว่าการปล่อยให้น้ำหยดทิ้งไว้อาจทำให้เกิดความเสียหายจากน้ำได้หรือไม่"
+        "text": "List questions I should ask the plumber before they arrive"
       },
       "follow_up_5": {
-        "text": "เปรียบเทียบราคาค่าบริการช่างประปาฉุกเฉินในพื้นที่ของฉัน"
+        "text": "Search for videos on fixing a dripping tap"
       },
       "follow_up_6": {
-        "text": "จดบันทึกการตอบกลับของช่างประปาไว้เพื่อใช้อ้างอิงในอนาคต"
+        "text": "Compare the cost of repairing versus replacing a kitchen faucet"
       }
     },
     "product_launch_synth_loop": {
@@ -10725,28 +11225,31 @@
         "text": "ดู OpenMates เปลี่ยนภาพหน้าจอการ์ดราคาให้เป็น embed โค้ด HTML แบบ inline ที่ทำงานได้เอง พร้อมข้อมูล QA ด้านภาพ"
       },
       "message_1": {
-        "text": "โปรดเปลี่ยนภาพหน้าจอนี้ให้เป็น embed โค้ด HTML แบบ inline ที่ทำงานได้เอง ให้ใกล้เคียงกับภาพหน้าจอและเก็บทุกอย่างไว้ในตัวเอง\n[!](embed:simple-card-input-png-fcfe81c4-5baa-4580-afa07b)"
+        "text": "Please turn this screenshot into a standalone inline HTML code embed. Match the screenshot closely and keep it self-contained.\n[!](embed:simple-card-input-png-1226a9a7-b812-42b4-fc725c)"
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"app_skill_use\", \"embed_id\": \"9e8e6efb-61e2-4eec-bf44-42f5db72ac09\", \"app_id\": \"code\", \"skill_id\": \"image_to_html\"}\n```\n\nตอนนี้ฉันกำลังสร้าง embed โค้ด HTML แบบทำงานได้เองจากภาพหน้าจอของคุณ\n\n```json\n{\"type\": \"code\", \"embed_id\": \"395f8816-7e0b-4753-8058-f1f5c49d0482\", \"app_id\": \"code\", \"skill_id\": \"image_to_html\", \"language\": \"html\"}\n```\n\nฉันเพิ่ม HTML ที่เสร็จแล้วเป็นตัวอย่างโค้ดด้านล่าง เพื่อให้คุณเปิดแบบเต็มหน้าจอและตรวจสอบการ์ดแบบ self-contained ได้"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"ac0e1863-5a85-414c-8913-4c002d1a63f9\",\"app_id\":\"code\",\"skill_id\":\"image_to_html\"}\n```\n\nHere is the standalone HTML converted from your screenshot:\n\n[!](embed:code-image-to-html-ac0e18)\n\nThis embed contains the self-contained HTML and CSS matching the card layout, input fields, and styling from the provided image."
+      },
+      "message_2_thinking": {
+        "text": "**Integrating generated code output**\n\nI am now processing the returned embed reference to seamlessly integrate the generated HTML code directly into the response, ensuring the visual asset is accurately rendered and properly aligned with the overarching user requirements."
       },
       "follow_up_1": {
-        "text": "รันโค้ด HTML นี้เพื่อดูว่าทำงานอย่างไร"
+        "text": "Run this code in an interactive sandbox to test it"
       },
       "follow_up_2": {
-        "text": "อธิบายวิธีปรับแต่งสีของการ์ดนี้"
+        "text": "Explain how the CSS layout and flexbox were structured"
       },
       "follow_up_3": {
-        "text": "ค้นหาดีไซน์การ์ด HTML ที่คล้ายกันเพื่อเป็นแรงบันดาลใจ"
+        "text": "Search GitHub repositories for similar card layout templates"
       },
       "follow_up_4": {
-        "text": "แสดงวิธีเพิ่มองค์ประกอบแบบโต้ตอบ"
+        "text": "List suggestions for making the HTML code responsive on mobile screens"
       },
       "follow_up_5": {
-        "text": "สร้างเวอร์ชันมือถือที่เข้ากับการ์ดนี้"
+        "text": "Get documentation for modern CSS styling and flexbox properties"
       },
       "follow_up_6": {
-        "text": "สอนหลักการออกแบบ responsive design ให้ฉัน"
+        "text": "Help me customize the color scheme and fonts of this component"
       }
     },
     "svelte_runes_docs": {
@@ -10838,25 +11341,28 @@
         "text": "มีเมนูมังสวิรัติแนะนำไหม? ในตู้เย็นฉันยังมีผักโขม แครอท พริกหวาน และถั่วลูกไก่อยู่เลย"
       },
       "message_2": {
-        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"fc9bde68-0bdb-4f14-bda2-2335c21e792b\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\nด้วย **ผักโขม, แครอท, พริกหวาน และถั่วลูกไก่** คุณมีวัตถุดิบพื้นฐานชั้นยอดสำหรับเมนูมังสวิรัติที่อร่อยและมีกากใยสูง\n\nนี่คือ 3 แนวทางอาหารที่แตกต่างกัน ขึ้นอยู่กับว่าคุณอยากทานสไตล์ไหน:\n\n---\n\n### 1. สดชื่นและกรุบกรอบ: สลัดผักสับสไตล์ไทย\nหากคุณต้องการอะไรที่รวดเร็ว เบา และกรอบ ให้ผสมพริกหวาน แครอท และผักโขมดิบที่สับละเอียด เข้ากับถั่วลูกไก่ในน้ำสลัดมะนาวผสม [ถั่วลิสง](wiki:Peanut) รสเปรี้ยวจี๊ดจ๊าด\n\n[!](embed:thai-chopped-spinach-Gfw)\n\n---\n\n### 2. แผ่นผักทอดรสกลมกล่อม: ทอดมันถั่วลูกไก่และผักแบบกรอบ\nหากคุณชอบอะไรที่อุ่นและพอดีคำ (เหมาะสำหรับใส่ในแรป, ขนมปังพิต้า หรือทานคู่กับดิปโยเกิร์ต) ให้บดถั่วลูกไก่แล้วผสมแครอทสับ พริกหวาน และผักโขมลวกสุกลงไป\n\n[!](embed:chickpea-fritters-with-qY9)\n\n---\n\n### 3. ทางเลือกด่วนสำหรับมื้อเย็น: แกงถั่วลูกไก่และผักในกระทะแบบอุ่น\nหากคุณต้องการอาหารมื้อเดียวที่ใช้ของพื้นฐานในครัว (เช่น กะทิกระป๋อง หรือมะเขือเทศบด):\n1. **ผัดเครื่องเทศ:** อุ่นน้ำมันมะกอกในกระทะ จากนั้นผัดหอมหัวใหญ่หั่นเต๋า กระเทียมสับ และขิงจนมีกลิ่นหอม\n2. **ใส่ผักเนื้อแข็ง:** หั่นแครอทและพริกหวานเป็นชิ้นพอดีคำ ใส่ลงไปพร้อมกับยี่หร่าป่น [ขมิ้น](wiki:Turmeric) และพริกป่นหรือผงกะหรี่เล็กน้อย\n3. **เคี่ยว:** ใส่ถั่วลูกไก่ที่ล้างแล้วลงไปพร้อมกับน้ำสต๊อกผักหรือกะทิหนึ่งถ้วย ปิดฝาแล้วเคี่ยวประมาณ 10–12 นาทีจนแครอทนิ่ม\n4. **ใส่ผักโขม:** ใส่ผักโขมสดลงไปในตอนท้ายสุด ผัดต่อ 1–2 นาทีจนผักยุบตัวและมีสีเขียวสด ปิดท้ายด้วยการบีบน้ำมะนาว\n\n---\n\n```interactive_question\n{\n  \"type\": \"choice\",\n  \"id\": \"recipe_preference\",\n  \"multiple\": false,\n  \"question\": \"วันนี้คุณอยากทำอาหารสไตล์ไหน?\",\n  \"options\": [\n    { \"id\": \"salad\", \"text\": \"สลัดผักสับที่สดชื่นและกรุบกรอบ\", \"embed_ids\": [\"thai-chopped-spinach-Gfw\"] },\n    { \"id\": \"fritters\", \"text\": \"ทอดมันหรือแผ่นผักทอดกรอบ\", \"embed_ids\": [\"chickpea-fritters-with-qY9\"] },\n    { \"id\": \"curry\", \"text\": \"แกงหรือสตูว์ในกระทะแบบอุ่น\" }\n  ]\n}\n```"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"3bd4bb9b-bfdf-4400-b04d-a1a79c9ae70d\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5712d2e1-55a5-4996-a06f-6d360df8d3d9\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\nWith chickpeas, spinach, carrots, and bell peppers, you have the ideal foundation for either a vibrant cold salad or a quick, comforting warm skillet meal. \n\n[!](embed:thai-chopped-spinach-3OA)\n[!](embed:chickpea-salad-recipe-4B1)\n\n### Warm One-Pan Skillet Idea\nIf you prefer a hot dinner rather than a salad, sauté them together into a 15-minute Mediterranean or spiced curry hash:\n\n1. **Stagger the vegetables**: Dice carrots finely and cook them first in olive oil for 3–4 minutes, as dense root vegetables take longest to soften.\n2. **Add the peppers & aromatics**: Toss in chopped bell peppers along with garlic and spices—[cumin](wiki:Cumin), smoked paprika, or curry powder work beautifully.\n3. **Warm the chickpeas**: Add rinsed chickpeas so they absorb the toasted spices and develop slightly crisp edges.\n4. **Wilt the spinach last**: Turn off the heat and fold in fresh spinach, letting the residual skillet steam gently wilt the leaves in under 60 seconds without turning them mushy. Finish with fresh lemon juice or a dollop of yogurt."
+      },
+      "message_2_thinking": {
+        "text": "**Identifying matching vegetarian recipes**\n\nI am currently searching my recipe database, leveraging specific ingredient criteria to curate optimal vegetarian dishes featuring spinach, carrots, bell peppers, and chickpeas, ensuring the suggestions align with the user's culinary preferences.\n\n**Curating optimal chickpea salad recipes**\n\nI am now reviewing our selected chickpea recipe cards, analyzing the pasta salad, classic salad, and Thai chopped spinach variations to ensure we highlight the best culinary options for your request.\n\n**Synthesizing warm vegetarian dish options**\n\nRecognizing the user's fridge staples of spinach, carrots, bell peppers, and chickpeas, I am expanding beyond cold salads to evaluate warm skillet meals and curries, ensuring I properly format the recipe preview cards using the exact embedded references provided.\n\n**Structuring final recipe recommendations**\n\nI am organizing the top matching salad cards into a carousel and drafting a concise warm skillet alternative. By keeping the response focused and adhering to length guidelines, I will present these tailored culinary options clearly for your review.\n\n**Formatting tailored culinary recommendations**\n\nI am finalizing the response by leading with versatile options for the user's ingredients, embedding the precise recipe cards, and outlining a quick warm skillet method with professional cooking tips to ensure tender carrots and perfectly wilted spinach."
       },
       "follow_up_1": {
-        "text": "ค้นหาวิธีทำอย่างละเอียดและปริมาณส่วนผสมทั้งหมดสำหรับเมนูแกงกะหรี่กระทะ"
+        "text": "Search for more chickpea curry recipes"
       },
       "follow_up_2": {
-        "text": "อธิบายวิธีเตรียมและเก็บรักษาทอดมันถั่วลูกไก่ที่เหลือสำหรับเตรียมอาหารล่วงหน้า"
+        "text": "Explain how to season roasted chickpeas"
       },
       "follow_up_3": {
-        "text": "ค้นหาสูตรดิปโยเกิร์ตวีแกนที่เข้ากันได้ดีกับทอดมันถั่วลูกไก่"
+        "text": "Search for Mediterranean salad dressings"
       },
       "follow_up_4": {
-        "text": "แนะนำเครื่องเทศที่ใช้แทนกันได้ง่ายๆ หากไม่มีผงกะหรี่สำหรับเมนูกระทะ"
+        "text": "List alternative spices for this skillet"
       },
       "follow_up_5": {
-        "text": "ค้นหาสูตรน้ำสลัดทางเลือกที่ใช้ทาฮินีสำหรับสลัดผักสับสไตล์ไทย"
+        "text": "Find instructions to roast bell peppers"
       },
       "follow_up_6": {
-        "text": "เปรียบเทียบปริมาณโปรตีนและใยอาหารของเมนูมังสวิรัติทั้ง 3 ตัวเลือกนี้"
+        "text": "Describe healthy dressing options for salads"
       }
     },
     "vital_farms_sec_financials": {
@@ -11513,10 +12019,10 @@
   },
   "guest_onboarding": {
     "landing_intro_headline_line1": {
-      "text": "ทีม AI ของคุณ"
+      "text": "AI ที่แสดงงานของมัน"
     },
     "landing_intro_headline_line2": {
-      "text": "ที่ช่วยให้งานสำเร็จ"
+      "text": "ให้คุณเห็น"
     },
     "landing_intro_request_document": {
       "text": "เขียนเอกสาร"
@@ -12268,6 +12774,14 @@
             "description": {
               "text": "Stripe ดำเนินการซื้อเครดิตแบบครั้งเดียวและสมัครสมาชิกเติมเงินอัตโนมัติรายเดือน เราส่งที่อยู่อีเมลของคุณ วิธีการชำระเงินแบบโทเค็น (เราไม่เคยเห็นหมายเลขบัตรของคุณ) ที่อยู่สำหรับเรียกเก็บเงิน และข้อมูลภาษีมูลค่าเพิ่มเมื่อจำเป็นสำหรับการออกใบแจ้งหนี้ รวมถึงข้อมูลเมตาของรายการให้แก่ Stripe"
             }
+          },
+          "apple": {
+            "heading": {
+              "text": "Apple (การซื้อในแอป)"
+            },
+            "description": {
+              "text": "หากคุณซื้อเครดิตในแอป Apple ทาง Apple จะประมวลผลการชำระเงินตามข้อกำหนดและนโยบายความเป็นส่วนตัวของตนเอง OpenMates ส่งตัวระบุธุรกรรมไปยัง Apple เพื่อยืนยันการซื้อ และได้รับผลิตภัณฑ์ จำนวนเงิน และสถานะกลับมา"
+            }
           }
         },
         "heading": {
@@ -12330,6 +12844,14 @@
             "description": {
               "text": "เราใช้ api.video (บริษัทในสหภาพยุโรป ประเทศฝรั่งเศส) เพื่อโฮสต์และสตรีมวิดีโอสาธิตผลิตภัณฑ์ และคำแนะนำการใช้งานฟีเจอร์ที่แสดงบนเว็บไซต์และเว็บแอปของเรา เมื่อคุณดูวิดีโอ ที่อยู่ IP และข้อมูลการรับชมพื้นฐานของคุณจะถูกประมวลผลโดย api.video ไม่มีการแชร์ตัวระบุบัญชีผู้ใช้"
             }
+          },
+          "hetzner_v2": {
+            "heading": {
+              "text": "Hetzner"
+            },
+            "description": {
+              "text": "เราโฮสต์บริการแบ็กเอนด์ ฐานข้อมูล แคช ที่เก็บออบเจ็กต์ที่เข้ากันได้กับ S3 ข้อมูลสำรอง และแพลตฟอร์ม OpenObserve ที่โฮสต์เองของเราบนโครงสร้างพื้นฐานของ Hetzner ในสหภาพยุโรป Hetzner ประมวลผลทราฟฟิกบริการที่เข้ารหัสด้วย TLS และจัดเก็บข้อความที่เข้ารหัส ไฟล์อัปโหลดและการบันทึกก็ผ่านโครงสร้างพื้นฐานของ Hetzner เช่นกัน ก่อนที่บริการอัปโหลดของเราจะเข้ารหัสสำหรับการจัดเก็บถาวร การเข้ารหัสช่วยลดสิ่งที่ Hetzner อ่านได้เมื่อข้อมูลถูกจัดเก็บ แต่ไม่ได้ขจัดบทบาทของ Hetzner ในฐานะผู้ประมวลผลโครงสร้างพื้นฐาน"
+            }
           }
         },
         "status_page": {
@@ -12365,18 +12887,18 @@
           },
           "aws_bedrock": {
             "heading": {
-              "text": "AWS Bedrock (ภูมิภาค EU, เส้นทางหลักสำหรับ Claude)"
+              "text": "AWS Bedrock (ภูมิภาค EU)"
             },
             "description": {
-              "text": "AWS Bedrock โฮสต์โมเดล Anthropic Claude ในภูมิภาคแฟรงก์เฟิร์ต EU นี่คือเส้นทางหลักสำหรับคำขอของ Claude โดย AWS จะได้รับข้อความแชทของคุณที่แทนที่ตัวสำรอง PII เรียบร้อยแล้วจากฝั่งไคลเอนต์"
+              "text": "AWS Bedrock โฮสต์โมเดล Claude รุ่นเก่าบางรุ่นและโมเดลแบบเปิดบางรุ่น (เช่น GPT-OSS และ GLM) ในภูมิภาคแฟรงก์เฟิร์ต EU โดย AWS จะได้รับข้อความแชทของคุณที่ข้อมูลส่วนบุคคลซึ่งตรวจพบถูกแทนที่ด้วยตัวสำรองบนอุปกรณ์ของคุณเรียบร้อยแล้ว"
             }
           },
           "anthropic": {
             "heading": {
-              "text": "Anthropic (สหรัฐฯ, เส้นทางสำรองสำหรับ Claude)"
+              "text": "Anthropic (US)"
             },
             "description": {
-              "text": "API โดยตรงของ Anthropic ถูกใช้เป็นเส้นทางสำรองสำหรับโมเดล Claude เมื่อไม่สามารถเข้าถึง AWS Bedrock ได้ Anthropic ตั้งอยู่ในสหรัฐฯ และได้รับข้อความแชทของคุณที่แทนที่ตัวสำรอง PII เรียบร้อยแล้วจากฝั่งไคลเอนต์"
+              "text": "API โดยตรงของ Anthropic ประมวลผลคำขอสำหรับโมเดล Claude รุ่นปัจจุบันซึ่งไม่ได้ให้บริการผ่าน AWS Bedrock และเป็นเส้นทางสำรองสำหรับโมเดล Claude รุ่นเก่าเมื่อไม่สามารถเข้าถึง AWS Bedrock ได้ Anthropic ตั้งอยู่ในสหรัฐฯ และได้รับข้อความแชทของคุณที่ข้อมูลส่วนบุคคลซึ่งตรวจพบถูกแทนที่ด้วยตัวสำรองบนอุปกรณ์ของคุณเรียบร้อยแล้ว"
             }
           },
           "openai": {
@@ -12390,14 +12912,28 @@
           "openrouter": {
             "heading": {
               "text": "OpenRouter (สหรัฐฯ, ตัวรวบรวมการกำหนดเส้นทาง)"
+            },
+            "description": {
+              "text": "OpenRouter โฮสต์โมเดลบางรุ่น (เช่น DeepSeek V4 และ GLM 5.2) และเป็นเส้นทางสำรองสุดท้ายสำหรับโมเดลอื่นอีกมาก รวมถึง Claude, Gemini, Mistral และ Kimi เมื่อผู้ให้บริการโดยตรงล้มเหลว โดยจะได้รับข้อความแชทของคุณที่ข้อมูลส่วนบุคคลซึ่งตรวจพบถูกแทนที่ด้วยตัวสำรองบนอุปกรณ์ของคุณเรียบร้อยแล้ว และส่งต่อให้โฮสต์ที่ OpenRouter เลือก ดังนั้นสถานที่ประมวลผลจึงไม่คงที่ หากไม่มีข้อมูลรับรอง TypeSafe โดยตรง หรือเกิดความล้มเหลวของการยืนยันตัวตนโดยตรง การส่งข้อมูล หรือบริการแบบชั่วคราว OpenRouter อาจกำหนดเส้นทางการตัดสินใจ TypeSafe Jev แบบข้อความล้วนโดยใช้ข้อมูลนำเข้าการตัดสินใจที่ลดให้น้อยที่สุดแบบเดียวกับที่อธิบายไว้ด้านล่างด้วย สำหรับการตัดสินใจแบบข้อความ ai.decide ที่ผู้เรียกร้องขอ ข้อมูลนี้รวมถึงสถานะ คำสั่ง และเกณฑ์ที่ส่งมา การตัดสินใจเกี่ยวกับรูปภาพจะไม่ย้อนไปใช้ OpenRouter"
+            }
+          },
+          "typesafe": {
+            "heading": {
+              "text": "TypeSafe Jev (สหรัฐฯ)"
+            },
+            "description": {
+              "text": "OpenMates ส่งคำขอตัดสินใจที่มีขอบเขตจำกัดโดยตรงไปยัง TypeSafe Jev บนบริการที่โฮสต์ในสหรัฐอเมริกาเป็นหลัก Jev ได้รับบริบทแชตล่าสุดในขอบเขตจำกัดและข้อมูลเมทาดาทาของตัวเลือก เพื่อตัดสินใจภายในเรื่องการกำหนดเส้นทาง ระดับโมเดล ทักษะ โหมดโฟกัส ภาษา และความปลอดภัย นอกจากนี้ยังตรวจสอบข้อความภายนอกและข้อความแชตที่นำเข้าที่เลือกไว้เพื่อหาการแทรกพรอมป์ต์ สำหรับการตรวจความปลอดภัย Jev อาจได้รับข้อความที่ขอให้อ่านออกเสียงและการตั้งค่าเสียงมาตรฐาน พรอมป์ต์สำหรับการตรวจสอบสื่อที่ระบุชื่อบุคคล ภาพอ้างอิงที่เตรียมไว้หรือภาพที่สร้างขึ้นพร้อมพรอมป์ต์ หรือลิงก์ที่มีแหล่งอ้างอิงตรงตัวและข้อความตอบกลับที่เกี่ยวข้อง สำหรับการกล่าวเพื่อพิมพ์ในช่องเขียนที่รับเฉพาะข้อความ TypeSafe จะตรวจส่วนสั้น ๆ ของข้อความถอดเสียงเพื่อแก้ไขเท่าที่จำเป็น โดยได้รับข้อความถอดเสียงดิบ ซึ่งอาจมีข้อมูลส่วนบุคคล และภาษาที่ตรวจพบหากมี โดยไม่ได้รับเสียงหรือตัวระบุผู้ใช้ OpenMates การตรวจการกล่าวเพื่อพิมพ์นี้ใช้ TypeSafe โดยตรง สำหรับการจัดอันดับความเกี่ยวข้องของการค้นหาแบบไม่บังคับ จะได้รับเกณฑ์ความเกี่ยวข้องที่ระบุ พารามิเตอร์การค้นหา และข้อมูลผู้สมัครที่ลดให้เหลือน้อยที่สุดจากการค้นหาสาธารณะที่รองรับ สำหรับการจับคู่ภาพการช้อปปิ้งแบบไม่บังคับ เฉพาะเมื่อมีการให้ภาพอ้างอิง TypeSafe จะได้รับภาพอ้างอิงที่ได้รับอนุญาตสูงสุดสามภาพ ซึ่งผู้ใช้อัปโหลดหรือผู้ช่วยสร้างขึ้น และภาพถ่ายสินค้าสาธารณะในจำนวนจำกัด ภาพเหล่านี้ถูกปรับขนาดให้มีมิติสูงสุด 336 พิกเซลและแปลงเป็น JPEG โดยลบเมทาดาทา เนื้อหาภาพที่มองเห็นได้อาจยังมีข้อมูลส่วนบุคคล คำขอตัดสินใจภายในเหล่านี้ไม่มีตัวระบุผู้ใช้ OpenMates Jev ส่งคืนการตัดสินใจที่มีโครงสร้างแทนข้อความแชตที่สร้างขึ้น เมื่อคุณเรียก ai.decide TypeSafe จะได้รับสถานะ คำสั่ง เกณฑ์ และเนื้อหาภาพ PNG/JPEG แบบอินไลน์ที่คุณส่งมา ควรใส่เฉพาะสิ่งที่การตัดสินใจต้องใช้ ข้อมูลนำเข้า API ดิบและไบต์ของภาพไม่ได้รับการคุ้มครองด้วยการแทนที่ด้วยตัวแทนแบบข้อความที่พิมพ์ OpenMates ไม่สร้างแชตที่บันทึก embed หรือการอัปโหลดที่จัดเก็บไว้สำหรับการตัดสินใจแบบอินไลน์เหล่านี้ แต่การประมวลผลชั่วคราวของ OpenMates ไม่รับประกันว่า TypeSafe จะไม่เก็บข้อมูลเลย OpenRouter ใช้เป็นทางสำรองสำหรับคำขอแบบข้อความอย่างเดียวเท่านั้น เมื่อไม่มีข้อมูลรับรองโดยตรง หรือเกิดความล้มเหลวด้านการยืนยันตัวตน การส่งข้อมูล หรือบริการขัดข้องชั่วคราวในเส้นทางโดยตรง โดยจะได้รับข้อมูลนำเข้าสำหรับการตัดสินใจที่ลดให้น้อยที่สุดชุดเดียวกันและส่งต่อไปยัง TypeSafe Jev คำขอที่เกี่ยวกับภาพจะไม่ถูกสำรองไปที่ OpenRouter เลย ระหว่างการโทรด้วยเสียง TypeSafe Jev ยังได้รับคำที่คุณพูดมาจนถึงขณะนั้น และประโยคก่อนหน้าเมื่อมีการพิจารณาการแก้ไข ในรูปข้อความถอดเสียงดิบที่ไม่มีการแทนที่ด้วยตัวแทน ซึ่งอาจมีข้อมูลส่วนบุคคล Jev ใช้ข้อมูลนี้เพื่อตัดสินใจว่าคุณพูดจบแล้วหรือไม่ ต้องการให้ผู้ช่วยรอ หรือขอให้พูดซ้ำ ข้อความเดียวกันอาจถูกส่งแบบขนานผ่าน OpenRouter ซึ่งส่งต่อไปยัง TypeSafe Jev"
+            },
+            "data_handling": {
+              "text": "TypeSafe ระบุว่าไม่ฝึกหรือปรับแต่งโมเดลด้วยข้อมูลนำเข้าที่ส่งมา [เงื่อนไขการประมวลผล]({data_processing_url}) ของ TypeSafe อธิบายการเก็บรักษาตามวัตถุประสงค์ของการประมวลผลและกฎหมายที่เกี่ยวข้อง โดยไม่มีระยะเวลาเก็บรักษาสูงสุดที่แน่นอน [การไม่เก็บรักษาข้อมูลเลย (zero data retention)]({legal_url}) มีให้แยกต่างหากสำหรับลูกค้าองค์กร OpenMates ไม่รับประกัน zero data retention บนเส้นทาง TypeSafe มาตรฐาน คำมั่นว่าจะไม่ฝึกโมเดลไม่ได้หมายความว่าข้อมูลจะถูกลบทันที"
             }
           },
           "cerebras": {
             "heading": {
-              "text": "Cerebras (สหรัฐฯ, ผ่าน OpenRouter)"
+              "text": "Cerebras (US)"
             },
             "description": {
-              "text": "Cerebras โฮสต์โมเดลความเร็วสูงบางรุ่นที่กำหนดเส้นทางผ่าน OpenRouter จะถูกใช้เมื่อคุณเลือกโมเดลที่โฮสต์โดย Cerebras เท่านั้น"
+              "text": "Cerebras โฮสต์โมเดลที่เร็วบางรุ่น (เช่น Qwen และ Gemma) และได้รับข้อความแชทของคุณที่ข้อมูลส่วนบุคคลซึ่งตรวจพบถูกแทนที่ด้วยตัวสำรองบนอุปกรณ์ของคุณเรียบร้อยแล้ว เมื่อคุณเลือกโมเดลใดโมเดลหนึ่งเหล่านั้น นอกจากนี้ยังได้รับข้อความ ภาษา และชื่อของบทความ Wikipedia สาธารณะที่เลือกเพื่อสร้างคำถามเพื่อการเรียนรู้ โดยไม่มีตัวระบุผู้ใช้ OpenMates"
             }
           },
           "google_gemini": {
@@ -12421,39 +12957,98 @@
               "text": "Together AI (สหรัฐฯ)"
             },
             "description": {
-              "text": "Together AI โฮสต์โมเดลจากบุคคลที่สาม เช่น Kimi K2.6 บนเอนด์พอยต์ที่เข้ากันได้กับ OpenAI จะถูกใช้เมื่อคุณเลือกโมเดลที่โฮสต์โดย Together เท่านั้น โดย Together จะได้รับข้อความแชทของคุณที่แทนที่ตัวสำรอง PII เรียบร้อยแล้วจากฝั่งไคลเอนต์"
+              "text": "Together AI โฮสต์โมเดลจากบุคคลที่สาม เช่น Kimi K2.6, K2.7 และ K3 บนเอนด์พอยต์ที่เข้ากันได้กับ OpenAI และเป็นโฮสต์สำรองสำหรับ DeepSeek โดย Together จะได้รับข้อความแชทของคุณที่ข้อมูลส่วนบุคคลซึ่งตรวจพบถูกแทนที่ด้วยตัวสำรองบนอุปกรณ์ของคุณเรียบร้อยแล้ว เมื่อมีการใช้โมเดลเหล่านี้โมเดลใดโมเดลหนึ่ง"
+            }
+          },
+          "groq": {
+            "heading": {
+              "text": "Groq (US)"
+            },
+            "description": {
+              "text": "Groq อาจสร้างคำถามเพื่อการเรียนรู้และหัวข้อที่เกี่ยวข้องสำหรับแผง Wikipedia เมื่อตัวสร้างหลัก (Cerebras) ไม่พร้อมใช้งาน โดยได้รับข้อความ ภาษา และชื่อของบทความสาธารณะที่เลือก โดยไม่มีตัวระบุผู้ใช้ OpenMates"
             }
           },
           "alibaba": {
             "heading": {
-              "text": "Alibaba Cloud (โมเดล Qwen)"
+              "text": "โมเดล Qwen (Alibaba)"
             },
             "description": {
-              "text": "Alibaba Cloud ให้บริการโฮสต์โมเดลตระกูล Qwen โดย Alibaba จะได้รับข้อความแชทของคุณที่ถูกแทนที่ข้อมูลที่ระบุตัวตนบุคคล (PII) ด้วยตัวสำรองที่ฝั่งไคลเอนต์แล้ว เฉพาะเมื่อคุณเลือกใช้โมเดลที่โฮสต์โดย Alibaba เท่านั้น"
+              "text": "Alibaba พัฒนาโมเดล Qwen OpenMates ไม่ส่งข้อมูลไปยัง Alibaba: โมเดลเหล่านี้รันโดย Cerebras ตามที่ระบุไว้ในนโยบายนี้ และมีเพียงโฮสต์นั้นเท่านั้นที่ได้รับข้อความแชทของคุณ"
             }
           },
           "deepseek": {
             "heading": {
-              "text": "DeepSeek (โมเดลการใช้เหตุผล)"
+              "text": "โมเดล DeepSeek"
             },
             "description": {
-              "text": "DeepSeek ให้บริการโมเดลการใช้เหตุผลตระกูล DeepSeek โดย DeepSeek จะได้รับข้อความแชทของคุณที่ถูกแทนที่ข้อมูลที่ระบุตัวตนบุคคล (PII) ด้วยตัวสำรองที่ฝั่งไคลเอนต์แล้ว เฉพาะเมื่อคุณเลือกใช้โมเดลของ DeepSeek เท่านั้น"
+              "text": "DeepSeek พัฒนาโมเดล DeepSeek OpenMates ไม่ส่งข้อมูลไปยัง DeepSeek: โมเดลเหล่านี้รันโดย Mistral, Together AI หรือ OpenRouter ตามที่ระบุไว้ในนโยบายนี้ และมีเพียงโฮสต์นั้นเท่านั้นที่ได้รับข้อความแชทของคุณ"
             }
           },
           "moonshot": {
             "heading": {
-              "text": "Moonshot AI / Kimi (โมเดลภาษา)"
+              "text": "โมเดล Kimi (Moonshot AI)"
             },
             "description": {
-              "text": "Moonshot AI ให้บริการโมเดลตระกูล Kimi โดย Moonshot จะได้รับข้อความแชทของคุณที่ถูกแทนที่ข้อมูลที่ระบุตัวตนบุคคล (PII) ด้วยตัวสำรองที่ฝั่งไคลเอนต์แล้ว เฉพาะเมื่อคุณเลือกใช้โมเดล Kimi ที่โฮสต์โดย Moonshot เท่านั้น"
+              "text": "Moonshot AI พัฒนาโมเดล Kimi OpenMates ไม่ส่งข้อมูลไปยัง Moonshot AI: โมเดลเหล่านี้รันโดย Together AI (โดยมี OpenRouter เป็นตัวสำรอง) ตามที่ระบุไว้ในนโยบายนี้ และมีเพียงโฮสต์นั้นเท่านั้นที่ได้รับข้อความแชทของคุณ"
             }
           },
           "zai": {
             "heading": {
-              "text": "Z.ai (โมเดล GLM)"
+              "text": "โมเดล GLM (Z.ai)"
             },
             "description": {
-              "text": "Z.ai ให้บริการโมเดลตระกูล GLM โดย Z.ai จะได้รับข้อความแชทของคุณที่ถูกแทนที่ข้อมูลที่ระบุตัวตนบุคคล (PII) ด้วยตัวสำรองที่ฝั่งไคลเอนต์แล้ว เฉพาะเมื่อคุณเลือกใช้โมเดลของ Z.ai เท่านั้น"
+              "text": "Z.ai พัฒนาโมเดล GLM OpenMates ไม่ส่งข้อมูลไปยัง Z.ai: โมเดลเหล่านี้ดำเนินการโดย Mistral, Hetzner, AWS Bedrock หรือ OpenRouter ตามที่ระบุไว้ในนโยบายนี้ และมีเฉพาะผู้ให้บริการโฮสต์รายนั้นที่ได้รับข้อความแชตของคุณ"
+            }
+          },
+          "description_v2": {
+            "text": "OpenMates กำหนดเส้นทางคำขอไปยังผู้ให้บริการเหล่านี้ตามโมเดลหรือฟีเจอร์ที่ขับเคลื่อนโดยผู้ให้บริการที่คุณใช้ ข้อความแชทที่พิมพ์และเข้าเงื่อนไขใช้การแทนที่ด้วย placeholder ฝั่งไคลเอนต์ การบันทึกเสียง ข้อความถอดเสียงดิบ ไฟล์ที่อัปโหลด รูปภาพอ้างอิง เนื้อหาของบัญชีที่เชื่อมต่อ และอินพุตแบบมีโครงสร้างของทักษะไม่อยู่ในขอบเขตการคุ้มครอง เว้นแต่ฟีเจอร์ใดระบุไว้เป็นอย่างอื่นอย่างชัดเจน โมเดลที่เลือกได้จะแสดงผู้ให้บริการของตนในการตั้งค่า AI"
+          },
+          "mistral_v2": {
+            "heading": {
+              "text": "Mistral AI"
+            },
+            "description": {
+              "text": "Mistral ได้รับส่วนของข้อความผู้ช่วยปัจจุบันที่พร้อมอ่านออกเสียงและการตั้งค่าเสียงที่คัดสรรแล้ว เมื่อคุณเลือกพูด หรือเปิดการตอบด้วยเสียงนอกการโทรด้วยเสียง Mistral ประมวลผลข้อความแชตที่เข้าเกณฑ์เมื่อการกำหนดเส้นทางปกติเลือกโมเดล Mistral และประมวลผลเสียงแบบเรียลไทม์หรือที่อัปโหลดเพื่อถอดเสียง รวมถึงเสียงจากไมโครโฟนระหว่างการโทรด้วยเสียง เสียงพูดอาจมีข้อมูลส่วนบุคคลหรือข้อมูลอ่อนไหว และไม่มีการแทนที่ด้วยตัวแทนเหมือนข้อความที่พิมพ์ ข้อความถอดเสียงของการโทรที่เสร็จสมบูรณ์จะเข้าสู่ไปป์ไลน์แชตที่เข้ารหัสตามปกติพร้อมการคุ้มครองความเป็นส่วนตัวของข้อความที่ใช้บังคับ ส่วนคำตอบในการโทรใช้การกำหนดเส้นทาง AI และทักษะตามปกติ Mistral ระบุว่าข้อมูลนำเข้าและผลลัพธ์ API ทั่วไปอาจถูกเก็บไว้ 30 วันแบบต่อเนื่องเพื่อเฝ้าระวังการใช้งานในทางที่ผิด เว้นแต่จะเปิดใช้การไม่เก็บข้อมูลเลย OpenMates ไม่รับรองการไม่เก็บข้อมูลเลยสำหรับเส้นทางนี้ Mistral ยังโฮสต์โมเดลเปิดบางรายการจากบริษัทอื่น (เช่น DeepSeek และ GLM) และเมื่อมีการใช้โมเดลใดโมเดลหนึ่ง จะได้รับข้อความแชตของคุณที่ข้อมูลส่วนบุคคลที่ตรวจพบถูกแทนที่ด้วยตัวแทนบนอุปกรณ์ของคุณแล้ว"
+            }
+          },
+          "openai_v2": {
+            "heading": {
+              "text": "OpenAI"
+            },
+            "description": {
+              "text": "OpenAI ประมวลผลข้อความแชทที่เข้าเงื่อนไขเมื่อคุณเลือกโมเดลในตระกูล GPT และยังได้รับพรอมต์รูปภาพ การตั้งค่าการสร้าง และรูปภาพอ้างอิงใดๆ เมื่อคุณเลือก GPT Image เพื่อสร้างหรือแก้ไขรูปภาพ รูปภาพอ้างอิงไม่อยู่ในขอบเขตของการแทนที่ด้วย placeholder สำหรับข้อความที่พิมพ์ OpenAI ตั้งอยู่ในสหรัฐอเมริกา เมื่อเปิดใช้การตอบตรงในสายสำหรับบัญชี OpenAI GPT-6 Luna ซึ่งเป็นโมเดลสายค่าเริ่มต้นจะได้รับข้อมูลการโทรที่อธิบายไว้ในส่วนการโทรด้วยเสียง OpenAI ระบุว่าอินพุตและเอาต์พุตของ API ไม่ถูกนำไปฝึกโมเดลโดยค่าเริ่มต้น และบันทึกการตรวจสอบการละเมิดอาจเก็บไว้ได้นานสูงสุด 30 วัน OpenMates ขอให้ OpenAI ไม่เก็บคำตอบ (ตั้งค่า store เป็น false)"
+            }
+          },
+          "google_gemini_v2": {
+            "heading": {
+              "text": "Google Gemini"
+            },
+            "description": {
+              "text": "Gemini API ของ Google ประมวลผลข้อความแชทที่เข้าเงื่อนไขเมื่อการกำหนดเส้นทางตามปกติเลือกโมเดล Gemini รวมถึงเทิร์นข้อความธรรมดาที่ส่งจากการโทรด้วยเสียง บนเส้นทางแก้ไขของ Gemini สำหรับการบันทึกเสียง Gemini จะแก้ไขข้อความถอดเสียงดิบจาก Mistral และสร้างชื่อเรื่อง และอาจประมวลผลพรอมต์ รูปภาพอ้างอิง ภาพหน้าจอ หรือโค้ดที่สร้างขึ้นสำหรับการสร้างหรือแก้ไขรูปภาพ การสร้างวิดีโอด้วย Gemini Omni และการแปลงภาพหน้าจอเป็น HTML ข้อความถอดเสียงดิบของการบันทึกไม่ได้รับการแทนที่ด้วย placeholder สำหรับข้อความที่พิมพ์ เงื่อนไข Gemini API แบบเสียค่าบริการของ Google ระบุว่าพรอมต์และเอาต์พุตไม่ถูกนำไปใช้ปรับปรุงผลิตภัณฑ์ของ Google ขณะที่เอกสารการตรวจสอบการใช้งานในทางที่ผิดฉบับปัจจุบันระบุว่าพรอมต์ บริบท และเอาต์พุตที่บันทึกในล็อกอาจถูกเก็บไว้ 55 วัน เพื่อความปลอดภัยในการสร้างรูปภาพ Decisions API ของ Google อาจได้รับรูปภาพที่เตรียมไว้และพรอมต์ของรูปภาพเมื่อการตัดสินหลักไม่พร้อมใช้งาน สำหรับเนื้อหา PDF หรือการดึงอภิธานศัพท์ Gemini อาจได้รับข้อความของหน้าที่เลือก"
+            }
+          },
+          "hetzner": {
+            "heading": {
+              "text": "Hetzner Inference (EU)"
+            },
+            "description": {
+              "text": "เฉพาะเมื่อคุณเลือกโมเดล Hetzner EU เท่านั้น Hetzner Online GmbH (เยอรมนี) จะได้รับบริบทแชท คำนิยามเครื่องมือ และผลลัพธ์ของเครื่องมือที่จำเป็นต่อการสร้างคำตอบ Hetzner ระบุว่าโมเดลทำงานบนโครงสร้างพื้นฐานของตนเอง การประมวลผลเกิดขึ้นเฉพาะในสหภาพยุโรปเท่านั้น และเนื้อหาของคำขอและคำตอบจะไม่ถูกจัดเก็บและไม่ถูกนำไปใช้ฝึกโมเดล Hetzner เก็บเมทาดาตาทางเทคนิค เช่น ที่อยู่ IP โมเดล และจำนวนโทเค็น ขั้นตอนการประมวลผลอื่น เช่น การกำหนดเส้นทางคำขอและการตรวจสอบความปลอดภัย ยังคงใช้ผู้ให้บริการที่ระบุไว้ในนโยบายนี้"
+            }
+          },
+          "inception": {
+            "heading": {
+              "text": "Inception Mercury (US)"
+            },
+            "description": {
+              "text": "Inception ได้รับข้อความและบริบทสำหรับคำขอโมเดล Mercury ที่เลือก และข้อความถอดเสียงพูดดิบพร้อมคำใบ้ภาษาเมื่อเปิดใช้เส้นทางการแก้ไขและสร้างชื่อเรื่องของ Inception เสียงจะไม่ถูกส่งไปยัง Inception ข้อความถอดเสียงดิบไม่ได้รับการแทนที่ด้วย placeholder สำหรับข้อความที่พิมพ์ และอาจมีข้อมูลที่ละเอียดอ่อน เงื่อนไขของ Inception อนุญาตให้ฝึกโมเดลจากข้อมูลที่ส่งมา เว้นแต่บัญชี API Platform จะเลือกไม่เข้าร่วม เจ้าของบัญชียืนยันเมื่อ 2026-10-20 ว่าตัวเลือกนี้ปิด (OFF) สำหรับบัญชี API ของ OpenMates การฝึกอาจมีผลหากเปิดใช้อีกครั้ง การเก็บรักษาไม่มีขีดสูงสุดสาธารณะที่แน่นอน และไม่รับประกัน zero retention"
+            }
+          },
+          "baseten": {
+            "heading": {
+              "text": "Baseten"
+            },
+            "description": {
+              "text": "Baseten ได้รับอินพุตของโมเดล บริบทแชทที่ได้รับอนุญาต คำนิยามและผลลัพธ์ของเครื่องมือ และรูปภาพที่รองรับ เมื่อคำขอใช้บริการอนุมาน (inference) ของ Baseten แชทย่อยที่เกี่ยวข้องใช้ตัวระบุ cache-affinity ที่ไม่เปิดเผยความหมาย (opaque) ร่วมกัน เงื่อนไขของ Baseten ห้ามฝึกโมเดลจากเนื้อหาของลูกค้า Model API แบบซิงโครนัสระบุว่าไม่เก็บรักษาอินพุต/เอาต์พุตเลย (zero retention) โดยมีการแคชพรีฟิกซ์ชั่วคราว ภูมิภาคของเอนด์พอยต์ที่ใช้ร่วมกันอาจเปลี่ยนแปลงได้ นี่ไม่ใช่การรับประกันการประมวลผลตามภูมิภาคที่แน่นอน"
             }
           }
         },
@@ -12615,6 +13210,22 @@
             "description": {
               "text": "เพื่อดึงข้อมูลเมตาสาธารณะของวิดีโอและช่อง OpenMates จะส่งตัวระบุวิดีโอและช่องไปยัง YouTube Data API อย่างเป็นทางการ YouTube จะได้รับตัวระบุเหล่านี้และข้อมูลเครือข่ายของเซิร์ฟเวอร์เรา โดยไม่ได้รับตัวระบุผู้ใช้ OpenMates"
             }
+          },
+          "media_ccc": {
+            "heading": {
+              "text": "media.ccc.de (คำบรรยายวิดีโอ)"
+            },
+            "description": {
+              "text": "เมื่อคุณขอข้อความถอดเสียงจาก media.ccc.de OpenMates จะดึงคำบรรยายที่เผยแพร่แล้วจาก media.ccc.de และมิเรอร์ CDN ของคำบรรยาย บริการเหล่านี้ได้รับ slug สาธารณะของการบรรยาย URL ของไฟล์คำบรรยายที่เลือก และข้อมูลเครือข่ายของเซิร์ฟเวอร์เรา โดยไม่มีตัวระบุ OpenMates ของคุณ ข้อความแชท คุกกี้ หรือที่อยู่ IP ของไคลเอนต์"
+            }
+          },
+          "nominatim": {
+            "heading": {
+              "text": "OpenStreetMap (การค้นหาสถานที่และไทล์แผนที่)"
+            },
+            "description": {
+              "text": "เมื่อคุณค้นหาสถานที่หรือใช้ตำแหน่งบนแผนที่ เซิร์ฟเวอร์ของเราจะส่งชื่อสถานที่หรือพิกัดไปยังบริการจีโอโค้ดดิง Nominatim ของ OpenStreetMap Foundation โดยไม่มีตัวระบุผู้ใช้ OpenMates เมื่อคุณดูแผนที่ เบราว์เซอร์ของคุณจะโหลดไทล์แผนที่โดยตรงจากเซิร์ฟเวอร์ของ OpenStreetMap ซึ่งจะเห็นที่อยู่ IP ของคุณและพื้นที่แผนที่ที่คุณดู"
+            }
           }
         },
         "travel": {
@@ -12716,6 +13327,118 @@
             }
           }
         },
+        "model_generation_v2": {
+          "heading": {
+            "text": "การค้นหาและสร้างโมเดล 3D"
+          },
+          "description": {
+            "text": "ผู้ให้บริการเหล่านี้ถูกใช้เฉพาะเมื่อคุณค้นหาในแคตตาล็อกโมเดล 3D สาธารณะหรือเรียกใช้ทักษะสร้างโมเดล 3D"
+          }
+        },
+        "connected_services": {
+          "heading": {
+            "text": "บริการที่เชื่อมต่อ"
+          },
+          "description": {
+            "text": "ผู้ให้บริการเหล่านี้ถูกใช้เฉพาะหลังจากคุณเชื่อมต่อบัญชีภายนอกและอนุญาตการเข้าถึง OpenMates ขอสโคปที่จำเป็นสำหรับการดำเนินการ และจัดเก็บข้อมูลรับรองถาวรในรูปแบบเข้ารหัส"
+          },
+          "google_calendar": {
+            "heading": {
+              "text": "Google Calendar"
+            },
+            "description": {
+              "text": "หลังจากคุณเชื่อมต่อ Google Calendar แล้ว OpenMates จะแลกเปลี่ยนรหัสอนุญาต OAuth และจัดเก็บโทเค็นรีเฟรชหรือโทเค็นเข้าถึงในรูปแบบเข้ารหัส การดำเนินการที่ได้รับอนุญาตอาจเข้าถึงรหัสปฏิทิน ชื่อ เขตเวลา รหัสกิจกรรม ชื่อกิจกรรม รายละเอียด สถานที่ วันที่ และที่อยู่อีเมลของผู้เข้าร่วม OpenMates อ่าน สร้าง อัปเดต หรือลบเฉพาะภายในสโคปและการดำเนินการที่คุณอนุญาตเท่านั้น"
+            }
+          },
+          "figma": {
+            "heading": {
+              "text": "Figma"
+            },
+            "description": {
+              "text": "หลังจากคุณเชื่อมต่อ Figma แล้ว OpenMates จะแลกเปลี่ยนรหัสอนุญาต OAuth และจัดเก็บโทเค็นรีเฟรชในรูปแบบเข้ารหัสบนอุปกรณ์ของคุณ รหัสบัญชี Figma ชื่อผู้ใช้ และที่อยู่อีเมลของคุณถูกใช้เป็นป้ายชื่อบัญชี การดำเนินการที่ได้รับอนุญาตอ่านเฉพาะเนื้อหาไฟล์ Figma ที่คุณร้องขอ ภายในสโคปการอ่านที่คุณอนุญาต OpenMates ไม่เคยแก้ไขไฟล์ Figma ของคุณ"
+            }
+          },
+          "gmail": {
+            "heading": {
+              "text": "Gmail (Google)"
+            },
+            "description": {
+              "text": "หลังจากคุณเชื่อมต่อ Gmail แล้ว OpenMates จะใช้สิทธิ์อ่านอย่างเดียวเพื่อค้นหาและอ่านเธรดอีเมลที่คุณขอ และใช้สิทธิ์เขียนเพื่อสร้างฉบับร่าง Google จะได้รับคำค้นหาของคุณ ตัวระบุของเธรดที่คุณขอ และข้อความของฉบับร่างที่คุณสร้าง OpenMates ไม่มีฟังก์ชันส่งอีเมล เนื้อหาอีเมลที่ทักษะส่งคืนจะกลายเป็นส่วนหนึ่งของแชทของคุณ และไปยังผู้ให้บริการ AI ที่จัดการแชทนั้น โดยไม่มีการแทนที่ด้วยตัวสำรอง"
+            }
+          },
+          "revolut_business": {
+            "heading": {
+              "text": "Revolut Business (การอ่านบัญชี)"
+            },
+            "description": {
+              "text": "หลังจากคุณเชื่อมต่อบัญชี Revolut Business แล้ว OpenMates จะอ่านยอดคงเหลือและธุรกรรมในบัญชีของคุณผ่าน API ของ Revolut ด้วยสิทธิ์อ่านอย่างเดียวและโทเค็นการเข้าถึงอายุสั้นที่คุณอนุญาต Revolut จะได้รับคำขออ่านเหล่านี้ ข้อมูลบัญชีที่ส่งคืนจะกลายเป็นส่วนหนึ่งของแชทของคุณ และไปยังผู้ให้บริการ AI ที่จัดการแชทนั้น โดยไม่มีการแทนที่ด้วยตัวสำรอง"
+            }
+          }
+        },
+        "business_data": {
+          "heading": {
+            "text": "ข้อมูลธุรกิจสาธารณะ"
+          },
+          "description": {
+            "text": "ผู้ให้บริการเหล่านี้ถูกใช้เมื่อคุณขอข้อมูลทางการเงินของบริษัท การค้นหาความเป็นเจ้าของบริษัท หรือการค้นหาเครื่องหมายการค้า"
+          },
+          "sec_edgar": {
+            "heading": {
+              "text": "SEC EDGAR"
+            },
+            "description": {
+              "text": "SEC ได้รับชื่อบริษัท สัญลักษณ์หุ้น หรือ CIK ที่ระบุชัดเจน และฟิลด์การยื่นเอกสารหรือช่วงเวลาที่จำเป็นสำหรับการค้นหาบริษัทมหาชน คำขอถูกส่งจากฝั่งเซิร์ฟเวอร์โดยไม่มีตัวระบุผู้ใช้ของ OpenMates"
+            }
+          },
+          "openregister": {
+            "heading": {
+              "text": "OpenRegister"
+            },
+            "description": {
+              "text": "OpenRegister ได้รับชื่อบริษัท หมายเลขทะเบียน หรือชื่อบุคคลที่คุณขอให้ค้นหาในทะเบียนการค้าของเยอรมนี คำขอถูกส่งจากฝั่งเซิร์ฟเวอร์โดยไม่มีตัวระบุผู้ใช้ของ OpenMates วันเกิดและที่อยู่ส่วนตัวในคำตอบจะถูกทิ้ง"
+            }
+          },
+          "companies_house": {
+            "heading": {
+              "text": "Companies House"
+            },
+            "description": {
+              "text": "Companies House ได้รับชื่อบริษัท หมายเลขบริษัท หรือชื่อเจ้าหน้าที่ที่คุณขอให้ค้นหาในทะเบียนบริษัทของสหราชอาณาจักร คำขอถูกส่งจากฝั่งเซิร์ฟเวอร์โดยไม่มีตัวระบุผู้ใช้ของ OpenMates วันเกิดและที่อยู่ในคำตอบจะถูกทิ้ง"
+            }
+          },
+          "recherche_entreprises": {
+            "heading": {
+              "text": "Annuaire des Entreprises"
+            },
+            "description": {
+              "text": "ไดเรกทอรีบริษัทของรัฐฝรั่งเศส (Annuaire des Entreprises) ได้รับชื่อบริษัท SIREN หรือชื่อบุคคลที่คุณขอให้ค้นหา คำขอถูกส่งจากฝั่งเซิร์ฟเวอร์โดยไม่มีตัวระบุผู้ใช้ของ OpenMates ปีเกิดและสัญชาติในคำตอบจะถูกทิ้ง"
+            }
+          }
+        },
+        "weather": {
+          "heading": {
+            "text": "บริการสภาพอากาศ"
+          },
+          "description": {
+            "text": "ชื่อสถานที่จะถูกแปลงเป็นพิกัด (geocode) โดย Open-Meteo ก่อน จากนั้นการพยากรณ์สำหรับเยอรมนีจะใช้ข้อมูลของ Bright Sky ที่มาจาก DWD ส่วนการพยากรณ์ที่อื่นใช้ Open-Meteo บริการเหล่านี้ได้รับตำแหน่งและพารามิเตอร์การพยากรณ์โดยไม่มีตัวระบุผู้ใช้ของ OpenMates"
+          },
+          "open_meteo": {
+            "heading": {
+              "text": "Open-Meteo"
+            },
+            "description": {
+              "text": "Open-Meteo ได้รับชื่อสถานที่และภาษาสำหรับการแปลงเป็นพิกัด รวมถึงพิกัด ช่วงวันที่ เขตเวลา และฟิลด์สภาพอากาศที่ร้องขอสำหรับการพยากรณ์ทั่วโลกนอกเส้นทางเฉพาะของเยอรมนี คำขอไม่มีตัวระบุผู้ใช้ของ OpenMates Open-Meteo ระบุว่าล็อก API อาจมีพิกัดและจะถูกลบหลังจาก 90 วัน"
+            }
+          },
+          "bright_sky": {
+            "heading": {
+              "text": "Bright Sky"
+            },
+            "description": {
+              "text": "Bright Sky ได้รับพิกัด ช่วงวันที่ เขตเวลา รัศมีเรดาร์ และฟิลด์สภาพอากาศที่ร้องขอ สำหรับการพยากรณ์ในเยอรมนีและเรดาร์ฝน โดยใช้ข้อมูลสาธารณะที่มาจาก DWD คำขอไม่มีตัวระบุผู้ใช้ของ OpenMates Bright Sky ไม่ได้เผยแพร่ประกาศความเป็นส่วนตัวแยกต่างหาก ลิงก์จึงชี้ไปยังเอกสารบริการอย่างเป็นทางการของ Bright Sky"
+            }
+          }
+        },
         "jobs": {
           "heading": {
             "text": "บริการค้นหางาน"
@@ -12729,6 +13452,51 @@
             },
             "description": {
               "text": "JobTech ได้รับคำค้นหางาน สถานที่ที่ระบุ ความต้องการทำงานทางไกล ช่วงวันที่ประกาศ และจำนวนผลลัพธ์เพื่อค้นหางานในสวีเดน"
+            }
+          }
+        },
+        "local_privacy": {
+          "desert_ant_labs": {
+            "heading": {
+              "text": "การคุ้มครองข้อความในเครื่อง — Redact โดย Desert Ant Labs (เนเธอร์แลนด์)"
+            },
+            "description": {
+              "text": "การตรวจจับข้อความขั้นสูงใช้ Redact โดย Desert Ant Labs และเปิดใช้งานโดยค่าเริ่มต้น การอนุมานข้อความทำงานในเครื่องภายในเบราว์เซอร์ของคุณ OpenMates โฮสต์โมเดลที่ได้รับอนุมัติและทรัพยากรรันไทม์ ผู้ใช้เว็บไม่จำเป็นต้องดาวน์โหลดจาก Hugging Face การปิดการตรวจจับขั้นสูงในการตั้งค่าความเป็นส่วนตัวจะหยุดการใช้ Redact และคำขอใบอนุญาตของ Redact ขณะที่ตัวตรวจจับข้อความพื้นฐานแบบสมบูรณ์ยังคงใช้งานได้\n\nRedact ต้องมีคำขอใบอนุญาตและการเปิดใช้งาน SDK ส่งตรงจากเบราว์เซอร์ของคุณไปยัง Desert Ant Labs คำขอเหล่านี้รวมถึง UUID การติดตั้งเบราว์เซอร์ที่ใช้นับใบอนุญาต/อุปกรณ์ เวอร์ชันของโมเดลและ SDK แพลตฟอร์ม ชื่อโฮสต์ของแอปพลิเคชัน และโทเค็นใบอนุญาตที่ลงนามแล้ว OpenMates ควบคุมการจัดเก็บตัวระบุการติดตั้งในเครื่อง และใช้เป็นเมทาดาตาใบอนุญาตเท่านั้น ผู้จำหน่ายยังเห็นที่อยู่ IP ของคุณ เฮดเดอร์คำขอของเบราว์เซอร์ (รวมถึง Origin) และเวลาของคำขอ ข้อความที่กำลังสแกน ผลการตรวจจับ การแมป placeholder และรหัสบัญชี OpenMates ของคุณไม่รวมอยู่ในคำขอเหล่านี้\n\nDesert Ant Labs ทำหน้าที่เป็นผู้ควบคุมข้อมูลอิสระสำหรับเทเลเมทรีด้านใบอนุญาตนี้ภายใต้ใบอนุญาตของตน ฟีเจอร์นี้ไม่ใช่การไม่ระบุตัวตนหรือออฟไลน์โดยสมบูรณ์ และ OpenMates ไม่ได้สัญญาว่าผู้จำหน่ายจะเก็บรักษาข้อมูลตามระยะเวลาใดโดยเฉพาะ การตรวจจับในเครื่องอาจพลาดข้อมูลส่วนบุคคลได้ การคุ้มครองข้อความที่พิมพ์ไม่ครอบคลุมเสียงพูด ข้อความถอดเสียงดิบ ไฟล์ที่อัปโหลด รูปภาพอ้างอิง เนื้อหาปฏิทิน หรืออินพุตเฉพาะผู้ให้บริการ เว้นแต่ฟีเจอร์ใดระบุไว้เป็นอย่างอื่นอย่างชัดเจน\n\nในแอป Apple Voz โดย Desert Ant Labs (อิงจาก NVIDIA Parakeet, CC BY 4.0) แปลงเสียงพูดเป็นข้อความบนอุปกรณ์ของคุณและเปิดใช้งานโดยค่าเริ่มต้นที่นั่น เสียงและข้อความถอดเสียงไม่เคยถูกส่งไปยัง Desert Ant Labs ไฟล์โมเดลของ Voz (ประมาณ 340 MB) ถูกดาวน์โหลดครั้งเดียวจาก Hugging Face ซึ่งมองเห็นที่อยู่ IP ของคุณและไฟล์ที่ร้องขอ การดาวน์โหลดจะรอ Wi-Fi เว้นแต่คุณอนุญาตให้ใช้ข้อมูลมือถือ ประมาณเดือนละครั้ง Voz จะส่งการตรวจสอบใบอนุญาตไปยัง Desert Ant Labs พร้อมรหัสการติดตั้งอุปกรณ์ที่แฮชแล้ว ชื่อและเวอร์ชันของโมเดล เวอร์ชัน SDK แพลตฟอร์ม และ bundle identifier ของแอป การตรวจสอบนี้ไม่เคยบล็อกการถอดเสียงขณะออฟไลน์ การเปิดการถอดเสียงบนคลาวด์ในการตั้งค่าความเป็นส่วนตัวจะหยุดการใช้ Voz"
+            }
+          },
+          "license_link": {
+            "text": "ใบอนุญาตของ Desert Ant Labs (รวมถึงเทเลเมทรีด้านใบอนุญาต)"
+          }
+        },
+        "notifications": {
+          "heading": {
+            "text": "การแจ้งเตือนแบบพุช (เฉพาะเมื่อคุณเปิดใช้)"
+          },
+          "description": {
+            "text": "บริการเหล่านี้จะถูกใช้เฉพาะเมื่อคุณเปิดการแจ้งเตือนแบบพุชเท่านั้น หากคุณไม่เคยเปิดใช้ ข้อมูลของคุณจะไม่ถูกแบ่งปันกับบริการเหล่านี้"
+          },
+          "push": {
+            "heading": {
+              "text": "บริการพุชของเบราว์เซอร์หรืออุปกรณ์ของคุณ"
+            },
+            "description": {
+              "text": "หากคุณเปิดการแจ้งเตือนแบบพุช OpenMates จะส่งการแจ้งเตือนแต่ละรายการ โดยเนื้อหาถูกเข้ารหัสสำหรับอุปกรณ์ของคุณ ผ่านบริการพุชของเบราว์เซอร์หรือผู้ผลิตอุปกรณ์ของคุณ (เช่น Google, Mozilla, Microsoft หรือ Apple Push Notification service) บริการดังกล่าวจะเห็นที่อยู่พุชของอุปกรณ์ของคุณ ที่อยู่ IP ของคุณ ขนาดและเวลาของการแจ้งเตือนแต่ละรายการ แต่จะไม่เห็นข้อความของการแจ้งเตือน"
+            }
+          }
+        },
+        "wellbeing": {
+          "heading": {
+            "text": "การสนับสนุนด้านความเป็นอยู่ที่ดี (เฉพาะในสถานการณ์วิกฤต)"
+          },
+          "description": {
+            "text": "ผู้ให้บริการรายนี้จะถูกใช้เฉพาะเมื่อการตรวจสอบความปลอดภัยของเราพบว่าข้อความอาจชี้ถึงภาวะวิกฤต หากไม่เคยเกิดขึ้น ข้อมูลของคุณจะไม่ถูกแบ่งปันกับผู้ให้บริการรายนี้"
+          },
+          "throughline": {
+            "heading": {
+              "text": "Throughline (การค้นหาสายด่วน)"
+            },
+            "description": {
+              "text": "ในกรณีดังกล่าว OpenMates สามารถขอสายด่วนในพื้นที่จาก Throughline ได้ Throughline จะได้รับประเทศของคุณ (ได้มาจากภาษาของอินเทอร์เฟซ) ภาษา และหัวข้อ \"วิกฤต\" โดยไม่มีข้อความของคุณและไม่มีตัวระบุผู้ใช้ OpenMates"
             }
           }
         }
@@ -12891,6 +13659,12 @@
         }
       },
       "groq": {
+        "heading": {
+          "text": "3.12 Groq"
+        },
+        "description": {
+          "text": "Groq อาจสร้างคำถามเพื่อการเรียนรู้และหัวข้อที่เกี่ยวข้องสำหรับแผง Wikipedia เมื่อตัวสร้างหลักไม่พร้อมใช้งาน โดยจะได้รับข้อความของบทความสาธารณะที่เลือก ภาษา และชื่อบทความ โดยไม่มีตัวระบุผู้ใช้ของ OpenMates"
+        },
         "privacy_policy_link": {
           "text": "นโยบายความเป็นส่วนตัวของ Groq"
         }
@@ -12952,6 +13726,12 @@
         },
         "stability_logs": {
           "text": "บันทึกเสถียรภาพ: เพื่อวินิจฉัยข้อผิดพลาดทางเทคนิค ระบบจะรวบรวมบันทึกคอนโซลเบราว์เซอร์ที่ไม่ระบุตัวตน (ข้อความข้อผิดพลาด สถานะคอมโพเนนต์ เหตุการณ์การเชื่อมต่อ) จากผู้ใช้ที่ผ่านการยืนยันตัวตน และจัดเก็บไว้สูงสุด 48 ชั่วโมง หากเกิดข้อผิดพลาด บริบทโดยรอบจะถูกเก็บรักษาไว้สูงสุด 14 วัน ไม่มีเนื้อหาข้อความ ชื่อแชท ชื่อ ที่อยู่อีเมล หรือข้อมูลที่ระบุตัวบุคคลอื่นๆ รวมอยู่ด้วย ตัวระบุเซสชันแบบสุ่ม (สร้างขึ้นต่อแท็บเบราว์เซอร์ ไม่เชื่อมโยงกับบัญชีของคุณ) ใช้สำหรับการเชื่อมโยงบันทึก คุณสามารถปิดการใช้งานได้ตลอดเวลาที่ การตั้งค่า > ความเป็นส่วนตัว > บันทึกเสถียรภาพ"
+        },
+        "content_v2": {
+          "text": "เนื้อหา: ข้อความแชท พรอมต์ ไฟล์แนบ การเตือนความจำ การบันทึกเสียงและข้อความถอดเสียง เนื้อหาปฏิทิน และรูปภาพหรือวิดีโอที่อัปโหลดซึ่งจำเป็นต่อการให้บริการ โดยทั่วไปแล้วฟิลด์แชทแบบมีโครงสร้างจะถูกเข้ารหัสในเบราว์เซอร์ก่อนซิงก์ ไฟล์อัปโหลดและการบันทึกเดินทางไปยังแบ็กเอนด์ของเราผ่าน TLS และถูกเข้ารหัสก่อนจัดเก็บออบเจ็กต์แบบถาวร โดยไม่จำเป็นต้องถูกเข้ารหัสฝั่งไคลเอนต์ก่อนส่ง แชทแบบใช้งานฟรีที่ไม่ระบุตัวตนจะอยู่บนอุปกรณ์ของผู้ใช้จนกว่าจะลงทะเบียน และจะถูกอัปโหลดเฉพาะเมื่อถูกยกระดับเป็นการซิงก์บัญชี"
+        },
+        "connected_accounts": {
+          "text": "บัญชีที่เชื่อมต่อ: หากคุณเชื่อมต่อบัญชีภายนอก เราจะประมวลผลผู้ให้บริการ สโคปที่ได้รับอนุญาต ข้อมูลรับรองที่เข้ารหัส และข้อมูลที่จำเป็นสำหรับแต่ละการดำเนินการที่ได้รับอนุญาต สำหรับ Google Calendar อาจรวมถึงชื่อปฏิทิน เขตเวลา ชื่อกิจกรรม รายละเอียด สถานที่ วันที่ ที่อยู่อีเมลของผู้เข้าร่วม และรหัสกิจกรรมของผู้ให้บริการ"
         }
       },
       "data_retention": {
@@ -12981,6 +13761,12 @@
         },
         "user_data_backups": {
           "text": "**ข้อมูลสำรองของผู้ใช้:** 60 วันผ่านวงจรชีวิต S3; ข้อมูลสำรองประกอบด้วยเพียงข้อความเข้ารหัสที่เข้ารหัสด้วยคีย์ของคุณเอง"
+        },
+        "content_v2": {
+          "text": "เนื้อหาส่วนบุคคล: เก็บรักษาไว้จนกว่าคุณจะลบหรือปิดบัญชี ยกเว้นไฟล์ที่อัปโหลดหรือสร้างขึ้นซึ่งมีค่าใช้จ่ายและได้รับผลกระทบ อาจถูกลบหลังจากมีการแจ้งเตือนซ้ำๆ เรื่องพื้นที่จัดเก็บที่ยังไม่ชำระเงิน คำตอบของผู้ช่วยที่รอดำเนินการซึ่งถูกปิดผนึกด้วยคีย์สาธารณะของไคลเอนต์เพื่อการกู้คืนแบบออฟไลน์จะยังคงอยู่จนกว่าไคลเอนต์ที่ได้รับอนุญาตจะตรวจสอบและยืนยันการบันทึกตามปกติแบบเข้ารหัสฝั่งไคลเอนต์ หรือจนกว่าแชทหรือบัญชีที่เกี่ยวข้องจะถูกลบ การหมดอายุของ retry lease หรือแคชการทำงานของ AI เพียงอย่างเดียวไม่ได้ลบสำเนาที่ปิดผนึกซึ่งรอดำเนินการนั้น เนื้อหาที่เจ้าของที่ได้รับอนุญาตอีกรายหรือ Team เก็บไว้ยังคงใช้งานได้สำหรับเจ้าของรายนั้น"
+        },
+        "deletion_markers_v1": {
+          "text": "เครื่องหมายการลบ: เพื่อป้องกันไม่ให้การซิงก์ที่ล่าช้ากู้คืนข้อมูลที่ถูกลบ OpenMates เก็บเครื่องหมายที่ไม่มีเนื้อหา ซึ่งมีตัวระบุ การอ้างอิงถึงเจ้าของหรือ Team และเวลาที่ลบ เครื่องหมายเหล่านี้ไม่มีเนื้อหาที่ถูกลบ และปัจจุบันไม่หมดอายุโดยอัตโนมัติ จึงอาจยังคงอยู่หลังจากเนื้อหาแชทหรือบัญชีถูกลบ การลบที่เซิร์ฟเวอร์ของเรายังไม่ได้ยืนยันเมื่อคุณออกจากระบบจะยังคงอยู่บนอุปกรณ์นี้ เฉพาะสำหรับบัญชีของคุณเท่านั้น: เก็บเพียงรหัสสุ่มของแชท ข้อความ และ embed ที่ถูกลบ โดยจัดเก็บภายใต้แฮชของบัญชีคุณ ไม่มีชื่อเรื่อง ข้อความ หรือคีย์ ข้อมูลเหล่านี้จะถูกเก็บไว้นานสุด 30 วัน เพื่อให้ส่งการลบได้เมื่อคุณลงชื่อเข้าใช้บนอุปกรณ์นี้อีกครั้ง และจะไม่มีการส่งอะไรก่อนหน้านั้น เมื่อคุณลบบัญชีหรือล้างข้อมูลของเว็บไซต์นี้ ข้อมูลเหล่านี้จะถูกลบออก"
         },
         "payments_and_invoices_v2": {
           "text": "Payments, invoices and financial audit records: The current storage configuration retains these for up to 10 years. German retention duties depend on the record type: generally eight years for invoices and accounting vouchers, and ten years for accounting books and annual accounts, with the statutory period starting at the end of the relevant calendar year. Legal holds or ongoing tax proceedings can extend required retention."
@@ -13267,6 +14053,40 @@
             "text": "หากคุณมีข้อกำหนดด้านความเป็นส่วนตัวสูงมาก ให้พิจารณาโฮสต์ OpenMates เองและใช้โมเดล AI แบบ local หรือ offline แทนผู้ให้บริการ AI ภายนอก วิธีนี้ให้คุณควบคุมโครงสร้างพื้นฐาน การเลือกโมเดล บันทึก ข้อมูลสำรอง และการเปิดเผยต่อผู้ให้บริการได้มากขึ้น แต่ต้องมีประสบการณ์เทคนิค การบำรุงรักษาต่อเนื่อง การดูแลเซิร์ฟเวอร์อย่างปลอดภัย และฮาร์ดแวร์เพียงพอสำหรับการ inference AI ในเครื่องที่ใช้งานได้ Self-hosting ไม่ได้ทำให้ทุกอย่างเป็นส่วนตัวโดยอัตโนมัติ คุณยังต้องปกป้องเซิร์ฟเวอร์ ข้อมูลสำรอง ความลับ การเข้าถึงเครือข่าย บันทึก และผู้ให้บริการภายนอกที่เปิดใช้งาน"
           }
         },
+        "third_party_providers_v2": {
+          "question": {
+            "text": "ผู้ให้บริการบุคคลที่สามได้รับเนื้อหาของฉันหรือไม่"
+          },
+          "answer": {
+            "text": "ได้รับ เมื่อคุณเลือกโมเดลหรือใช้ฟีเจอร์ที่ขับเคลื่อนโดยผู้ให้บริการ เนื้อหาที่จำเป็นสำหรับคำขอนั้นอาจถูกส่งไปยังผู้ให้บริการ ข้อความแชทที่พิมพ์และเข้าเงื่อนไขจะใช้การแทนที่ด้วย placeholder ฝั่งไคลเอนต์สำหรับรายละเอียดส่วนบุคคลและความลับที่ตรวจพบ สิ่งใดที่ตรวจไม่พบอาจถูกส่งตามที่พิมพ์ และการคุ้มครองนี้ไม่ครอบคลุมการบันทึกเสียงพูด ข้อความถอดเสียงดิบ ไฟล์ที่อัปโหลด รูปภาพอ้างอิง เนื้อหาปฏิทิน หรืออินพุตแบบมีโครงสร้างของทักษะ เว้นแต่ฟีเจอร์ใดระบุไว้เป็นอย่างอื่นอย่างชัดเจน การตรวจจับข้อความขั้นสูงใช้ Redact โดย Desert Ant Labs ในเครื่อง โดยมีข้อมูลเมทาดาตาด้านการออกใบอนุญาตจำนวนจำกัดที่ส่งตรงไปยังผู้จำหน่ายตามที่อธิบายด้านล่าง"
+          }
+        },
+        "voice_recordings": {
+          "question": {
+            "text": "จะเกิดอะไรขึ้นเมื่อฉันบันทึกเสียง"
+          },
+          "answer": {
+            "text": "เสียงเดินทางผ่าน TLS ผ่านแบ็กเอนด์ของ OpenMates ที่โฮสต์บน Hetzner และถูกส่งไปยัง Mistral เพื่อถอดเสียง เสียงแบบเรียลไทม์จะถูกสตรีม ส่วนการบันทึกที่อัปโหลดจะถูกเข้ารหัสโดยบริการอัปโหลดของเราก่อนจัดเก็บถาวร และถูกถอดรหัสเฉพาะในหน่วยความจำของเซิร์ฟเวอร์เพื่อการถอดเสียง จากนั้นข้อความถอดเสียงดิบจะถูกส่งไปยัง Google Gemini หรือ Inception Mercury เมื่อเปิดใช้เส้นทางการแก้ไขนั้น เพื่อแก้ไขข้อผิดพลาดในการถอดเสียงที่เห็นได้ชัดและสร้างชื่อเรื่อง เสียงและข้อความถอดเสียงดิบไม่ได้รับการแทนที่ด้วย placeholder ที่ใช้กับข้อความแชทที่พิมพ์และเข้าเงื่อนไข OpenMates จัดเก็บการบันทึกและข้อความถอดเสียงเป็นเนื้อหาบัญชีที่เข้ารหัส แต่ Mistral, Google หรือ Inception อาจเก็บรักษาข้อมูลคำขอ API ตามนโยบายของตนเอง ในแอป Apple การบอกให้พิมพ์จะถูกถอดเสียงบนอุปกรณ์ของคุณโดยค่าเริ่มต้นด้วย Voz โดย Desert Ant Labs เสียงและข้อความถอดเสียงจะไม่ถูกส่งไปถอดเสียงหรือแก้ไข และไม่มีการหักเครดิต เส้นทางเซิร์ฟเวอร์ข้างต้นจะถูกใช้จนกว่าจะดาวน์โหลดโมเดลเสียงพูดเสร็จ สำหรับภาษาที่โมเดลไม่รองรับ หรือเมื่อคุณเปิดการถอดเสียงบนคลาวด์ในการตั้งค่าความเป็นส่วนตัว"
+          }
+        },
+        "voice_calls": {
+          "question": {
+            "text": "จะเกิดอะไรขึ้นระหว่างการโทรด้วยเสียง"
+          },
+          "answer": {
+            "text": "ระหว่างการโทรด้วยเสียง เสียงจากไมโครโฟนจะเดินทางผ่าน TLS ผ่าน OpenMates ไปยัง Mistral Voxtral เพื่อถอดเสียงแบบเรียลไทม์ เสียงดิบจากไมโครโฟนไม่มีการแทนที่ข้อมูลส่วนบุคคลด้วยตัวสำรอง ข้อความถอดเสียงของผู้ใช้ที่เสร็จสมบูรณ์และข้อความที่ส่งจะเข้าสู่ไปป์ไลน์แชทที่เข้ารหัสตามปกติของ OpenMates รวมถึงการคุ้มครองความเป็นส่วนตัวของข้อความที่เกี่ยวข้อง การกำหนดเส้นทาง AI อัตโนมัติ ทักษะ และสิทธิ์ เมื่อเปิดเสียงเร็ว Inception Mercury หรือ Anthropic Claude Haiku ซึ่งเป็นตัวสำรองอาจได้รับข้อความถอดเสียงชั่วคราวและคำสั่งเพื่อร่างประโยคเปิดสั้น ๆ ฉบับร่างที่อิงจากคำที่เปลี่ยนไปจะถูกทิ้ง ผู้ให้บริการเสียงพูดที่พูดคำตอบ คือ AssemblyAI หรือ ElevenLabs v4 Turbo (เลือกหนึ่งราย อีกรายเป็นตัวสำรอง) ได้รับข้อความตอบกลับของผู้ช่วยที่พูดได้และการตั้งค่าเสียงที่คัดสรรเพื่อสร้างคำตอบด้วยเสียง โดยจะไม่ได้รับเสียงจากไมโครโฟนในเส้นทางนี้ ข้อความของผู้ใช้และข้อความแบบสมบูรณ์ของผู้ช่วยจะถูกเข้ารหัสก่อนการซิงก์หรือจัดเก็บแบบถาวร เสียงของการโทรที่สร้างขึ้นจะถูกสตรีมเพียงชั่วคราวและไม่ถูกบันทึกเป็นสินทรัพย์เสียงของ OpenMates การโทรด้วยเสียงไม่บันทึกเสียงจากไมโครโฟน OpenMates ไม่เก็บเสียงของการโทรหรือข้อความถอดเสียงแบบข้อความธรรมดา (ไม่เข้ารหัส) ไว้อย่างถาวร Mistral, AssemblyAI, ElevenLabs, Inception และผู้ให้บริการ AI ที่เลือกโดยการกำหนดเส้นทางปกติอาจเก็บข้อมูลคำขอ API ตามนโยบายของตนเอง ในแอป Apple ฝั่งของคุณในการโทรจะถูกถอดเสียงบนอุปกรณ์ของคุณตามค่าเริ่มต้นด้วย Voz โดย Desert Ant Labs เสียงจากไมโครโฟนจะไม่ถูกส่งไปยัง OpenMates หรือ Mistral มีเพียงข้อความที่ได้เท่านั้นที่เข้าสู่การโทร และไม่มีการเรียกเก็บเครดิตการถอดเสียง เส้นทางของเซิร์ฟเวอร์จะถูกใช้จนกว่าโมเดลเสียงพูดจะดาวน์โหลดเสร็จ สำหรับภาษาที่โมเดลไม่รองรับ หรือเมื่อคุณเปิดการถอดเสียงบนคลาวด์ในการตั้งค่าความเป็นส่วนตัว ขณะที่คุณพูด คำที่คุณพูดไปแล้ว (และประโยคก่อนหน้า เมื่อมีการพิจารณาการแก้ไข) จะถูกส่งเป็นข้อความดิบ โดยไม่มีการแทนที่ด้วยตัวสำรอง ไปยัง TypeSafe Jev เพื่อตัดสินว่าคุณพูดจบแล้วหรือไม่ ต้องการให้ผู้ช่วยรอ หรือขอให้ผู้ช่วยพูดซ้ำ ข้อความเดียวกันอาจถูกส่งแบบขนานผ่าน OpenRouter ซึ่งจะส่งต่อไปยัง TypeSafe Jev ด้วย เมื่อเปิดใช้การตอบตรงในสายสำหรับบัญชี โมเดลสายที่เลือก (ค่าเริ่มต้นคือ OpenAI GPT-6 Luna หรือ Anthropic Claude Haiku) จะได้รับถอดความชั่วคราวและฉบับสุดท้ายของสิ่งที่พูด ประวัติแชท และคำสั่ง เพื่อตอบคำถามง่าย ๆ เองหรือบอกด้วยประโยคสั้น ๆ ว่ากำลังเริ่มดำเนินการตามคำขอ คำตอบที่เตรียมจากคำที่เปลี่ยนไปจะถูกทิ้ง คำที่มีรูปแบบเหมือนที่อยู่ เบอร์โทรศัพท์ หรือเลขบัญชีจะไม่ถูกส่งล่วงหน้าด้วยวิธีนี้ นอกจากนี้ ถอดความชั่วคราวบนเว็บจะถูกส่งก่อนที่อุปกรณ์จะแทนที่ด้วยตัวแทนข้อมูล"
+          }
+        },
+        "storage_protection_v2": {
+          "answer": {
+            "text": "แชทที่บันทึกไว้ ประวัติอาร์ติแฟกต์ การตั้งค่า และความทรงจำถูกจัดเก็บเป็นข้อความที่เข้ารหัส PostgreSQL เก็บระเบียนของสิ่งเหล่านี้ โดยระเบียนถูกเข้ารหัสสำหรับไคลเอนต์ที่ได้รับอนุญาต ไฟล์และการบันทึกที่อัปโหลดถูกเก็บแยกต่างหากเป็นออบเจ็กต์ที่เข้ารหัสใน S3 แคชบริบท AI อายุสั้นแยกต่างหากถูกเข้ารหัสด้วยคีย์ Vault ฝั่งเซิร์ฟเวอร์ และเซิร์ฟเวอร์ของ OpenMates อ่านได้ขณะประมวลผลคำขอของคุณ คำตอบของผู้ช่วยที่รอดำเนินการซึ่งถูกปิดผนึกด้วยคีย์สาธารณะของไคลเอนต์เพื่อการกู้คืนแบบออฟไลน์จะยังคงอยู่จนกว่าไคลเอนต์ที่ได้รับอนุญาตจะตรวจสอบและยืนยันการบันทึกตามปกติแบบเข้ารหัสฝั่งไคลเอนต์ หรือจนกว่าแชทหรือบัญชีที่เกี่ยวข้องจะถูกลบ คำตอบที่ปิดผนึกขนาดใหญ่อาจถูกจัดเก็บในที่เก็บออบเจ็กต์ S3 ระดับภูมิภาค การหมดอายุของ retry lease หรือแคชการทำงานของ AI เพียงอย่างเดียวไม่ได้ลบสำเนาที่ปิดผนึกซึ่งรอดำเนินการ เซิร์ฟเวอร์ไม่สามารถสร้างบริบท AI ที่อ่านได้ซึ่งขาดหายไปขึ้นใหม่จากประวัติที่เข้ารหัสฝั่งไคลเอนต์ได้หากไม่มีไคลเอนต์ที่ได้รับอนุญาต"
+          }
+        },
+        "deletion_v2": {
+          "answer": {
+            "text": "เมื่อคุณลบแชทหรือบัญชีของคุณ OpenMates จะลบระเบียนภายใต้อำนาจของการลบนั้น และกำหนดเวลาการลบออบเจ็กต์ S3 ที่ไม่ได้แชร์ในภูมิภาคที่กำหนดค่าไว้ สำเนาที่เข้ารหัสระดับภูมิภาคอาจยังคงอยู่ระหว่างที่การลบทางกายภาพที่ผ่านการตรวจสอบยังไม่เสร็จสมบูรณ์ การทำลายคีย์บัญชียังทำให้เนื้อหาที่เหลือซึ่งเข้ารหัสด้วยคีย์บัญชีนั้นอ่านไม่ได้ เนื้อหาที่เจ้าของที่ได้รับอนุญาตอีกรายหรือ Team เก็บไว้จะไม่ถูกลบโดยการลบบัญชีของสมาชิกคนเดียว ใบแจ้งหนี้ บันทึกการชำระเงิน ล็อกการตรวจสอบ และข้อมูลที่ผู้ให้บริการเก็บไว้อาจยังคงอยู่ตามช่วงเวลาที่อธิบายด้านล่าง เครื่องหมายการลบที่ไม่มีเนื้อหาอาจยังคงอยู่เช่นกันตามที่อธิบายในส่วนการเก็บรักษา"
+          }
+        },
         "deletion_v3": {
           "answer": {
             "text": "Deletion of a chat or account removes its current records under that deletion’s authority and schedules removal of unshared regional S3 objects. Encrypted regional copies can remain while verified physical deletion completes. Earlier database revision and activity records can still retain account-profile details or encrypted chat and artifact snapshots after the current records are deleted. Those historical records are separate from content-free deletion markers and currently have no automatic expiry. Account-key destruction makes only content protected solely by that key unreadable. Content retained by another authorized owner or Team, financial records, and provider-held data can also remain as described below."
@@ -13447,6 +14267,22 @@
           "description": {
             "text": "OpenMates เป็นโอเพนซอร์ส ทุกคำสัญญาข้างต้นได้รับการสนับสนุนโดยโค้ดที่คุณสามารถอ่านได้ การทดสอบที่คุณสามารถรันได้ และเอกสารสถาปัตยกรรมที่คุณสามารถตรวจสอบได้ในพื้นที่เก็บข้อมูลสาธารณะของเรา ทะเบียนคำสัญญาด้านความเป็นส่วนตัวของเราจะเชื่อมโยงแต่ละข้อความไปยังไฟล์ที่บังคับใช้จริง"
           }
+        },
+        "client_side_chat_encryption_v2": {
+          "heading": {
+            "text": "ข้อมูลแชทแบบมีโครงสร้างถูกเข้ารหัสก่อนซิงก์"
+          },
+          "description": {
+            "text": "ข้อมูลแชทแบบมีโครงสร้าง การตั้งค่า และความทรงจำจะถูกเข้ารหัสในเบราว์เซอร์ของคุณด้วย AES-256-GCM ก่อนซิงก์ และเซิร์ฟเวอร์จัดเก็บข้อความที่เข้ารหัสบนดิสก์ ในแคช และในข้อมูลสำรอง ส่วนไฟล์และการบันทึกที่อัปโหลดจะเดินทางไปยังแบ็กเอนด์ของเราผ่าน TLS และถูกเข้ารหัสโดยบริการอัปโหลดก่อนจัดเก็บถาวร นี่ไม่ใช่การเข้ารหัสแบบต้นทางถึงปลายทาง งานฝั่งเซิร์ฟเวอร์จะถอดรหัสเนื้อหาที่เกี่ยวข้องชั่วคราวในหน่วยความจำเมื่อจำเป็นเพื่อให้บริการฟีเจอร์ที่ร้องขอ"
+          }
+        },
+        "pii_placeholder_substitution_v2": {
+          "heading": {
+            "text": "ข้อมูลส่วนบุคคลที่ตรวจพบถูกแทนที่ในแชทที่พิมพ์และเข้าเงื่อนไข"
+          },
+          "description": {
+            "text": "ก่อนที่ข้อความแชทที่พิมพ์และเข้าเงื่อนไขจะถูกส่งไปยังผู้ให้บริการ AI เบราว์เซอร์ของคุณจะตรวจจับข้อมูลส่วนบุคคลและความลับตามประเภทที่รองรับ และแทนที่ค่าที่ตรวจพบด้วย placeholder แผนผังการแทนที่ถูกเข้ารหัสด้วยคีย์แชทของคุณ การตรวจจับอาจพลาดข้อมูลได้ และการคุ้มครองนี้ไม่ครอบคลุมเสียงพูด ข้อความถอดเสียงดิบ ไฟล์ที่อัปโหลด รูปภาพอ้างอิง เนื้อหาของบัญชีที่เชื่อมต่อ หรืออินพุตแบบมีโครงสร้างของทักษะ เว้นแต่ฟีเจอร์ใดระบุไว้เป็นอย่างอื่นอย่างชัดเจน"
+          }
         }
       },
       "limitations_of_erasure": {
@@ -13505,6 +14341,14 @@
             "text": "ข้อมูลสำรองในรูปแบบข้อความเข้ารหัส (ciphertext) ของการส่งออกข้อมูลของคุณเองจะอยู่ใน S3 เป็นเวลา 60 วันผ่านกฎวงจรชีวิตข้อมูล เพื่อให้คุณสามารถกู้คืนข้อมูลที่ส่งออกได้หากอุปกรณ์ของคุณสูญหาย เนื่องจากเราได้ทำลายคีย์การเข้ารหัสของคุณไปแล้วเมื่อคุณลบบัญชี เราจึงไม่สามารถถอดรหัสข้อมูลสำรองเหล่านี้ได้เช่นกัน — ข้อมูลเหล่านี้จะเป็นเพียงข้อความเข้ารหัสที่ใช้งานไม่ได้จนกว่าจะหมดอายุ"
           }
         },
+        "third_party_ai_logs_v2": {
+          "heading": {
+            "text": "ล็อกที่ผู้ให้บริการ AI บุคคลที่สามเก็บรักษาไว้"
+          },
+          "description": {
+            "text": "ผู้ให้บริการ AI เก็บรักษาล็อกคำขอตามนโยบายของตนเอง โดยไม่ขึ้นกับ OpenMates และเราไม่สามารถลบข้อมูลออกจากระบบของพวกเขาได้ ระยะเวลาเก็บรักษาขึ้นอยู่กับผู้ให้บริการแต่ละราย เช่น Mistral ระบุ 30 วันแบบหมุนเวียนสำหรับอินพุตและเอาต์พุต API ปกติ เว้นแต่จะเปิดใช้ zero-data retention ขณะที่เอกสารการตรวจสอบการใช้งานในทางที่ผิดของ Google สำหรับ Gemini ฉบับปัจจุบันระบุ 55 วันสำหรับพรอมต์ บริบท และเอาต์พุตที่บันทึกในล็อก แชทที่พิมพ์และเข้าเงื่อนไขใช้การแทนที่ด้วย placeholder ฝั่งไคลเอนต์ ซึ่งช่วยลดการเปิดเผยแต่อาจพลาดข้อมูลได้ และไม่ครอบคลุมเสียงพูด ข้อความถอดเสียงดิบ ไฟล์ที่อัปโหลดหรือไฟล์อ้างอิง เนื้อหาของบัญชีที่เชื่อมต่อ หรืออินพุตแบบมีโครงสร้างของทักษะ เว้นแต่ฟีเจอร์ใดระบุไว้เป็นอย่างอื่นอย่างชัดเจน"
+          }
+        },
         "intro_v2": {
           "text": "When you delete your account, we destroy its account-controlled encryption keys and remove records under that deletion's authority. Shared content retained by another authorized owner or Team can remain. Some records held under separate legal authority or outside our immediate control may also remain:"
         },
@@ -13548,6 +14392,9 @@
         "status_limited_use": {
           "text": "อาจมีการใช้ข้อมูลอนุพันธ์ที่ไม่ระบุตัวตน"
         }
+      },
+      "provider_link_label_v2": {
+        "text": "ข้อมูลความเป็นส่วนตัวหรือข้อมูลทางกฎหมายของผู้ให้บริการ"
       }
     },
     "terms": {
@@ -14190,10 +15037,10 @@
         "text": "OpenMates"
       },
       "description": {
-        "text": "เพื่อนร่วมทีม AI สำหรับงานประจำวันและการเรียนรู้ วางแผนการเดินทาง พูดคุยเรื่องข่าว สร้างโปรเจกต์ - และอื่นๆ อีกมาก โดยให้ความสำคัญกับความสนใจของผู้ใช้และความเป็นส่วนตัวเป็นอันดับแรก"
+        "text": "AI ที่แสดงงานของมันให้คุณเห็น สำหรับงานประจำวัน การเรียนรู้ และการทำงาน ความเป็นส่วนตัวมาก่อน"
       },
       "keywords": {
-        "text": "AI,ปัญญาประดิษฐ์,เพื่อนร่วมทีม,ดิจิทัล,ผู้ช่วยเสมือน,ระบบอัตโนมัติ,ประสิทธิภาพ,ความเป็นส่วนตัว,ความปลอดภัย"
+        "text": "AI,ปัญญาประดิษฐ์,ดิจิทัล,ผู้ช่วยเสมือน,ระบบอัตโนมัติ,ประสิทธิภาพ,ความเป็นส่วนตัว,ความปลอดภัย"
       },
       "author": {
         "text": "ทีม OpenMates"
@@ -14252,7 +15099,7 @@
     },
     "for_all_of_us": {
       "title": {
-        "text": "OpenMates | เพื่อนร่วมทีมดิจิทัลสำหรับเราทุกคน"
+        "text": "OpenMates | AI ที่แสดงงานของมัน ให้คุณเห็น"
       }
     },
     "for_developers": {
@@ -15851,6 +16698,9 @@
             "text": "Default prompt and processing times for IdeaBucket buckets."
           }
         }
+      },
+      "nothing_remembered_yet": {
+        "text": "ยังไม่มีสิ่งที่จดจำไว้"
       }
     },
     "app_store": {
@@ -18181,6 +19031,9 @@
       "untitled_chat": {
         "text": "แชทไม่มีชื่อ"
       },
+      "stop_sharing_failed": {
+        "text": "ไม่สามารถหยุดแชร์ได้ ลิงก์อาจยังใช้งานได้ โปรดลองอีกครั้ง"
+      },
       "unshare": {
         "text": "หยุดแชร์"
       },
@@ -19103,9 +19956,6 @@
       },
       "companies_and_organisations": {
         "text": "บริษัทและองค์กร"
-      },
-      "api_keys_and_secrets": {
-        "text": "คีย์ API และข้อมูลลับอื่น ๆ"
       },
       "never_flagged": {
         "text": "ไม่ทำเครื่องหมายเลย"
@@ -21391,7 +22241,7 @@
       "text": "ทดลองฟรี"
     },
     "version_title": {
-      "text": "v0.36"
+      "text": "v0.37"
     },
     "domain_not_allowed": {
       "text": "ไม่อนุญาตโดเมนอีเมล"
@@ -22167,6 +23017,55 @@
       "text": "เพื่อนร่วมทีม"
     }
   },
+  "timeline_cards": {
+    "more_rows": {
+      "text": "+ {count} แถว"
+    },
+    "more_steps": {
+      "text": "+ {count} ขั้นตอน"
+    }
+  },
+  "timeline_first_screen": {
+    "title": {
+      "text": "ถามฉันได้ทุกเรื่อง"
+    },
+    "line": {
+      "text": "แตะปุ่มแล้วพูด หรือพิมพ์"
+    },
+    "line_visitor": {
+      "text": "พิมพ์คำถามของคุณ หรือแตะคำถามด้านล่าง"
+    },
+    "question_moon": {
+      "text": "ดวงจันทร์ใหญ่แค่ไหน?"
+    },
+    "question_cook": {
+      "text": "เย็นนี้ทำอะไรกินดี?"
+    },
+    "ask": {
+      "text": "ถาม:"
+    },
+    "question_train": {
+      "text": "พรุ่งนี้มีรถไฟไปฮัมบูร์กไหม?"
+    },
+    "question_present": {
+      "text": "ซื้อของขวัญอะไรให้พ่อดี?"
+    },
+    "question_umbrella": {
+      "text": "ต้องพกร่มไหม?"
+    },
+    "terms": {
+      "text": "เมื่อถามคำถาม ถือว่าคุณยอมรับ[ข้อกำหนด]"
+    },
+    "privacy": {
+      "text": "และ[นโยบายความเป็นส่วนตัว]"
+    },
+    "look_around": {
+      "text": "ลองดูก่อน"
+    },
+    "welcome": {
+      "text": "ยินดีต้อนรับสู่ OpenMates"
+    }
+  },
   "video": {
     "playback_progress": {
       "text": "ความคืบหน้าการเล่นวิดีโอ"
@@ -22185,14 +23084,17 @@
     }
   },
   "voicecall": {
+    "provider": {
+      "text": "การถอดเสียงโดย Mistral · เสียงจาก AssemblyAI หรือ ElevenLabs · การกำหนดเส้นทาง AI ตามปกติ"
+    },
     "privacy_description": {
-      "text": "Mistral ถอดเสียงจากไมโครโฟนของคุณ ส่วน ElevenLabs v4 Turbo สร้างเสียงผู้ช่วยจากข้อความตอบกลับและการตั้งค่าเสียง การสนทนาใช้การเลือกเส้นทาง AI และทักษะตามปกติของ OpenMates ผู้ให้บริการอาจเก็บข้อมูลคำขอตามนโยบายของตน"
+      "text": "Mistral ถอดเสียงจากไมโครโฟนของคุณ ส่วน AssemblyAI หรือ ElevenLabs v4 Turbo สร้างเสียงผู้ช่วยจากข้อความตอบกลับและการตั้งค่าเสียง เมื่อเปิดเสียงเร็ว Inception (หรือ Anthropic ในฐานะตัวสำรอง) อาจได้รับข้อความถอดเสียงชั่วคราวของคำพูดของคุณเพื่อร่างประโยคเปิดสั้น ๆ การสนทนาใช้การเลือกเส้นทาง AI และทักษะตามปกติของ OpenMates ผู้ให้บริการอาจเก็บข้อมูลคำขอตามนโยบายของตน"
     },
     "privacy_terms": {
       "text": "นโยบายความเป็นส่วนตัวของ OpenMates"
     },
     "privacy_description_on_device": {
-      "text": "อุปกรณ์นี้ถอดความเสียงจากไมโครโฟนของคุณ และส่งเฉพาะข้อความไปยัง OpenMates (ใช้ Mistral เฉพาะเมื่อคุณเปิดการถอดความบนคลาวด์) ElevenLabs v4 Turbo สร้างเสียงผู้ช่วยจากข้อความตอบกลับและการตั้งค่าเสียง การสนทนาใช้การกำหนดเส้นทาง AI และทักษะตามปกติของ OpenMates ผู้ให้บริการอาจเก็บข้อมูลคำขอตามนโยบายของตน"
+      "text": "อุปกรณ์นี้ถอดความเสียงจากไมโครโฟนของคุณ และส่งเฉพาะข้อความไปยัง OpenMates (ใช้ Mistral เฉพาะเมื่อคุณเปิดการถอดความบนคลาวด์) AssemblyAI หรือ ElevenLabs v4 Turbo สร้างเสียงผู้ช่วยจากข้อความตอบกลับและการตั้งค่าเสียง เมื่อเปิดเสียงเร็ว Inception (หรือ Anthropic ในฐานะตัวสำรอง) อาจได้รับข้อความถอดความชั่วคราวของคำพูดของคุณเพื่อร่างประโยคเปิดสั้น ๆ การสนทนาใช้การกำหนดเส้นทาง AI และทักษะตามปกติของ OpenMates ผู้ให้บริการอาจเก็บข้อมูลคำขอตามนโยบายของตน"
     }
   },
   "waiting_list": {

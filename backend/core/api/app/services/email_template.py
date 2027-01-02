@@ -60,6 +60,10 @@ class HTMLToTextParser(HTMLParser):
         self.current_text = []
         self.skip_tags = {'script', 'style', 'head', 'meta', 'link'}
         self.in_skip_tag = False
+        # Open link: its href and the index where its text starts. Plain-text
+        # readers need the URL after the link text (e.g. "Join the beta").
+        self.link_href: str | None = None
+        self.link_text_start = 0
         
     def handle_starttag(self, tag, attrs):
         """Handle opening HTML tags."""
@@ -73,14 +77,27 @@ class HTMLToTextParser(HTMLParser):
         elif tag.lower() == 'div':
             if self.current_text and not self.current_text[-1].endswith('\n'):
                 self.current_text.append('\n')
+        elif tag.lower() == 'a':
+            href = dict(attrs).get('href') or ''
+            self.link_href = href if href.startswith(('http://', 'https://')) else None
+            self.link_text_start = len(self.current_text)
                 
     def handle_endtag(self, tag):
         """Handle closing HTML tags."""
         if tag.lower() in self.skip_tags:
             self.in_skip_tag = False
-        elif tag.lower() in ('p', 'div', 'section'):
+        elif tag.lower() in ('p', 'div', 'section', 'tr', 'h1', 'h2', 'h3', 'li'):
             if self.current_text and not self.current_text[-1].endswith('\n'):
                 self.current_text.append('\n')
+        elif tag.lower() == 'td':
+            if self.current_text and not self.current_text[-1].endswith((' ', '\n')):
+                self.current_text.append(' ')
+        elif tag.lower() == 'a' and self.link_href:
+            link_text = ''.join(self.current_text[self.link_text_start:]).strip()
+            # The brand name is a link on every mention; repeating its URL is noise.
+            if link_text and link_text != 'OpenMates' and link_text != self.link_href:
+                self.current_text.append(f' ({self.link_href})')
+            self.link_href = None
                 
     def handle_data(self, data):
         """Handle text content."""

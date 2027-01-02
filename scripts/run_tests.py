@@ -362,6 +362,7 @@ REVIEWED_BROAD_CHAT_SPECS = frozenset({
     "reminder-same-chat.spec.ts",
     "seo-demo-chat.spec.ts",
     "share-chat-flow.spec.ts",
+    "share-chat-stop.spec.ts",
     "shared-chat-embed-assets.spec.ts",
     "shared-chat-open.spec.ts",
     "show-more-chats-flow.spec.ts",
@@ -8170,6 +8171,9 @@ class TestOrchestrator:
             SuiteResult with parsed test results from the JSON artifact.
         """
         suite_label = workflow_file.replace(".yml", "")
+        # Owner rule, 23 Dec 2026: GitHub runs only Apple builds and simulator tests.
+        _log(f"  {suite_label}: refused on GitHub Actions; run it on E2B: python3 scripts/ci_dispatch.py --daily")
+        return SuiteResult(status="failed", reason="GitHub runs only Apple jobs; run unit suites on E2B (scripts/ci_dispatch.py)")
         _log(f"  {suite_label}: dispatching to GitHub Actions...")
 
         client = GitHubActionsClient()

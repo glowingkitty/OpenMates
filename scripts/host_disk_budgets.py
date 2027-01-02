@@ -227,6 +227,22 @@ def _remove(path: Path) -> None:
         path.unlink()
 
 
+# Roots under which root-owned budget units may be removed as root; set by enforce() to the
+# checkout and the chat scratch root. Sibling projects are never in it.
+ROOT_OWNED_ROOTS: list[Path] = []
+
+
+def _remove_as_root(path: Path) -> bool:
+    try:
+        from scripts import host_disk_root_leftovers
+    except ModuleNotFoundError:
+        import host_disk_root_leftovers  # scripts/ is on sys.path when run from host_disk_cleanup.main
+
+    if not ROOT_OWNED_ROOTS:
+        return False
+    return str(path) in host_disk_root_leftovers.remove([path], ROOT_OWNED_ROOTS, apply=True)["removed"]
+
+
 def trim(units: list[Unit], total: int, target: int, *, apply: bool, now: float, idle: float,
          protected, report: dict, category: str, size=None) -> int:
     """Remove units least recently used first until total <= target; returns the new total."""
@@ -248,8 +264,11 @@ def trim(units: list[Unit], total: int, target: int, *, apply: bool, now: float,
             try:
                 _remove(unit.path)
             except PermissionError:
-                report["skipped"]["permission"] += 1
-                continue
+                # Root-owned files written by containers: the throwaway-container helper removes
+                # the unit when it lies under ROOT_OWNED_ROOTS (scripts/host_disk_root_leftovers.py).
+                if not _remove_as_root(unit.path):
+                    report["skipped"]["permission"] += 1
+                    continue
             except OSError as error:
                 report["failures"].append({"path": str(unit.path), "error": type(error).__name__})
                 continue
@@ -265,6 +284,7 @@ def enforce(repository: Path, *, apply: bool, in_use: list[str], cargo: list[str
     now = time.time() if now is None else now
     projects = repository.parent
     scratch_root = scratch_root or Path(f"/tmp/claude-{os.getuid()}")
+    ROOT_OWNED_ROOTS[:] = [Path(repository), Path(scratch_root)]
     disk = usage.filesystem(repository)
     pressure = disk["percent"] >= PRESSURE_PERCENT
     emergency = (disk.get("available", resource_budget.CLEANUP_TARGET_FREE) < resource_budget.CLEANUP_TARGET_FREE

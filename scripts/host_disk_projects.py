@@ -210,6 +210,19 @@ def protected(path: Path, repo: Path, never: list[str]) -> bool:
     return False
 
 
+def _holds_protected(root: Path, never: list[str]) -> bool:
+    """True when any entry below ``root`` matches a never_touch name glob.
+
+    An aged state folder that contains, say, a ``previous-release-*`` rollback copy
+    stays whole instead of being deleted with it.
+    """
+    for directory, folders, files in os.walk(root):
+        if any(fnmatch.fnmatch(name, pattern) for name in (*folders, *files) for pattern in never):
+            return True
+        folders[:] = [name for name in folders if not os.path.islink(os.path.join(directory, name))]
+    return False
+
+
 def rebuildable_dirs(wt: dict, others: list[Path], extra: frozenset[str] = frozenset()) -> list[Path]:
     """Rebuildable, untracked directories of a worktree (ignored-only for dist/build)."""
     root: Path = wt["path"]
@@ -365,7 +378,7 @@ def state_rules(repo: Path, override: dict, *, apply: bool, now: float, live: li
                     or any(_within(item, path) for item in live)):
                 continue
             newest = newest_mtime(path) if path.is_dir() else path.lstat().st_mtime
-            if newest >= limit:
+            if newest >= limit or (path.is_dir() and _holds_protected(path, never)):
                 continue
             size = dir_size(path)
             if apply:

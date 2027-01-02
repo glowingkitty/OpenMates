@@ -178,6 +178,9 @@ function getNotificationOutroDuration(): number {
 }
 
 const PENDING_HEADLINE_MS = 30_000;
+/** Texts whose notices make no sound at present, one entry per caller. */
+const mutedTexts = new Set<readonly string[]>();
+
 const pendingHeadlines = new Map<string, { headline: string; expires: number }>();
 
 function takePendingHeadline(chatId: string): string | undefined {
@@ -188,6 +191,16 @@ function takePendingHeadline(chatId: string): string | undefined {
 
 export const notificationStore = {
   subscribe,
+
+  /**
+   * Notices with one of these texts come without sound and vibration until the
+   * returned function is called. For a caller that deals with the reason itself.
+   */
+  muteSoundFor: (texts: readonly string[]): (() => void) => {
+    const entry = [...texts];
+    mutedTexts.add(entry);
+    return () => void mutedTexts.delete(entry);
+  },
 
   /**
    * Add a notification with full options support
@@ -249,7 +262,8 @@ export const notificationStore = {
     if (existingId) return existingId;
 
     const cue = NOTIFICATION_CUES[type];
-    if (cue) playEventCue(cue);
+    const muted = [...mutedTexts].some((texts) => texts.includes(newNotification.message));
+    if (cue && !muted) playEventCue(cue);
 
     if (newNotification.duration) {
       const timer = setTimeout(() => {

@@ -100,6 +100,14 @@ fn regex(pattern: &'static str) -> Regex {
         .or_insert_with(|| Regex::new(pattern).expect("fixed privacy pattern"))
         .clone()
 }
+/// Secret categories can never be disabled, neither per category nor by the
+/// master switch.
+pub(crate) fn is_secret_category(category: &str) -> bool {
+    matches!(
+        category,
+        "api_keys" | "generic_secrets" | "private_keys" | "jwt_tokens"
+    )
+}
 fn category(kind: &str) -> &str {
     match kind {
         "EMAIL" => "email_addresses",
@@ -444,6 +452,43 @@ pub fn prepare(text: &str, memories: &[Value], existing: &[Value]) -> Result<Pre
         &PiiExclusions::default(),
     )
 }
+/// Whether a stored mapping is certainly no secret. Untyped and unknown
+/// secret-like kinds count as secrets.
+fn is_personal_mapping(mapping: &Value) -> bool {
+    match mapping["type"].as_str() {
+        None | Some("") => false,
+        Some(kind) => {
+            !(is_secret_category(category(kind))
+                && patterns().iter().any(|pattern| pattern.kind == kind))
+        }
+    }
+}
+/// Preparation of one message whose sender asked for no detection: the same as
+/// Privacy protection being off. Secrets are still replaced; every other value
+/// stays as typed, known ones included, and existing mappings still restore.
+/// Spec: `pii.secrets.always-hidden`.
+///
+/// # Errors
+/// As [`prepare`].
+pub(crate) fn prepare_secrets_only(
+    text: &str,
+    existing: &[Value],
+    exclusions: &PiiExclusions,
+) -> Result<PreparedPrivacy> {
+    let mut exclusions = exclusions.clone();
+    exclusions.placeholders.extend(
+        existing
+            .iter()
+            .filter(|mapping| is_personal_mapping(mapping))
+            .filter_map(|mapping| mapping["placeholder"].as_str().map(str::to_owned)),
+    );
+    let protection_off = [json!({
+        "app_id": "privacy",
+        "item_type": "pii_detection_settings",
+        "data": { "masterEnabled": false },
+    })];
+    prepare_excluding(text, &protection_off, existing, &exclusions)
+}
 /// [`prepare`] honouring the user's composer exclusions: an excluded original
 /// is never replaced (by a detector, a personal entry or a known mapping) and
 /// an excluded placeholder's mapping is never re-applied. Existing mappings
@@ -511,7 +556,7 @@ fn prepare_internal(
         .and_then(Value::as_object)
         .map(|m| {
             m.iter()
-                .filter(|(_, v)| v.as_bool() == Some(false))
+                .filter(|(k, v)| v.as_bool() == Some(false) && !is_secret_category(k))
                 .map(|(k, _)| k.as_str())
                 .collect()
         })
@@ -567,17 +612,16 @@ fn prepare_internal(
             }
         }
     }
-    if enabled {
-        detect::detect_into(
-            text,
-            memories,
-            &disabled,
-            exclusions,
-            &token_index,
-            &mut accepted,
-            &mut ranges,
-        )?;
-    }
+    detect::detect_into(
+        text,
+        memories,
+        enabled,
+        &disabled,
+        exclusions,
+        &token_index,
+        &mut accepted,
+        &mut ranges,
+    )?;
     ranges.sort_by_key(|r| r.start);
     let mut output = String::with_capacity(text.len());
     let mut cursor = 0;

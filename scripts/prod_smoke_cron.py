@@ -20,6 +20,7 @@ Architecture: docs/architecture/test-orchestration.md
 from __future__ import annotations
 
 import argparse
+import json
 import os
 import subprocess
 import sys
@@ -89,6 +90,61 @@ def run_monitor(root: Path) -> int:
     return next((code for code in codes if code), 0)
 
 
+VISITOR_REFUSAL_PATTERN = "%classified terminal failure: reason=anonymous_usage_limit%"
+VISITOR_REFUSAL_ALERT_GAP_SECONDS = 3 * 3600
+
+
+def count_visitor_refusals(minutes: int = 65) -> int:
+    """Signed-out turns refused for the free allowance in production, from prod logs.
+
+    The hourly guest checks carry the monitor probe token and are never charged
+    or refused, so every counted refusal is a real visitor (TASK-2070). Counts
+    only; no identities leave the admin log API.
+    """
+    query = {
+        "stream": "default", "mode": "count_by", "group_by": ["level"], "since_minutes": minutes, "limit": 5,
+        "filters": [{"field": "message", "op": "like", "value": VISITOR_REFUSAL_PATTERN},
+                    {"field": "message", "op": "not_like", "value": "%ADMIN_LOG_QUERY%"}],
+    }
+    result = subprocess.run(
+        ["docker", "exec", "api", "python", "/app/backend/scripts/debug.py", "logs", "--prod", "--o2",
+         "--json", "--query-json", json.dumps(query)],
+        capture_output=True, text=True, timeout=120, check=False,
+    )
+    if result.returncode != 0:
+        raise RuntimeError(f"prod log query failed (exit {result.returncode})")
+    rows = json.loads(result.stdout)["rows"]
+    return sum(int(row.get("count") or 0) for row in rows)
+
+
+def run_visitor_refusal_watch(root: Path, dry_run: bool) -> int:
+    """Alert once per 3 hours while real signed-out visitors are refused."""
+    state_path = root / "logs" / "visitor-allowance-alert.json"
+    try:
+        refused = count_visitor_refusals()
+    except (OSError, RuntimeError, ValueError, KeyError, subprocess.TimeoutExpired) as exc:
+        # A missing log answer is not a visitor outage; the guest smoke still runs.
+        print(f"[visitor-allowance] check unavailable: {exc}")
+        return 0
+    print(f"[visitor-allowance] refused signed-out turns in the last hour: {refused}")
+    if not refused or dry_run:
+        return 0
+    state = json.loads(state_path.read_text()) if state_path.exists() else {}
+    now = time.time()
+    if now - float(state.get("last_alert", 0)) < VISITOR_REFUSAL_ALERT_GAP_SECONDS:
+        return 1
+    import prod_email_health
+
+    message = (f"Production: {refused} signed-out chat turn(s) in the last hour got the sign-up message instead "
+               "of an answer because the free allowance is used up. Check the anonymous free-usage budget in "
+               "server settings and the guest model provider's credit.")
+    webhook = os.environ.get("DISCORD_WEBHOOK_PROD_SMOKE", "")
+    if webhook and prod_email_health.post_discord(webhook, message):
+        state_path.parent.mkdir(parents=True, exist_ok=True)
+        state_path.write_text(json.dumps({"last_alert": now, "refused": refused}))
+    return 1
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("suite", choices=[*sorted(SUITE_FLAGS), "monitor"])
@@ -112,11 +168,12 @@ def main(argv: list[str] | None = None) -> int:
         import prod_tls_health
 
         tls_rc = prod_tls_health.run(dry_run=args.dry_run)
+    visitor_rc = run_visitor_refusal_watch(root, args.dry_run) if args.suite == "free-hourly" else 0
     import run_tests
 
     sys.argv = run_tests_argv(args.suite, args.dry_run, args.force)
     smoke_rc = run_tests.main()
-    return smoke_rc or email_rc or tls_rc
+    return smoke_rc or email_rc or tls_rc or visitor_rc
 
 
 if __name__ == "__main__":

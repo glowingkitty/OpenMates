@@ -1,6 +1,21 @@
+/* Base of the public website. Colours come from the approved drawing
+   docs/design-concepts/timeline-2026-12/website/site.css; the main button colour from design version 13. */
 @import '@fontsource-variable/lexend-deca/index.css';
-@import '@repo/public-site/tokens/generated/theme.generated.css';
-:root { font-family: 'Lexend Deca Variable', sans-serif; color-scheme: light dark; }
-* { box-sizing: border-box; }
-body { margin: 0; background: var(--color-grey-0); color: var(--color-font-primary); }
-a { color: inherit; }
+:root { color-scheme:light; --bg:#fbfbff; --card:#fff; --ink:#17191e; --mut:#555d6e; --bl:#3a57bd; --btn:#e4eafc; --line:#e2e5ef; --tick:#8b94ab; --bad:#b3261e; --gr:linear-gradient(135deg,#4867cd,#5a85eb); --go:#d2490c; --dusk-1:#e9e4f4; --dusk-2:#a58fb4; }
+/* Without JavaScript the system setting decides; app.html sets data-theme before the first paint. */
+@media (prefers-color-scheme:dark) {
+  :root:not([data-theme=light]) { color-scheme:dark; --bg:#13151b; --card:#1d2028; --ink:#f2f3f7; --mut:#a9b0c0; --bl:#a3b8ff; --btn:#29304a; --line:#2c313d; --tick:#5d667b; --bad:#ff9d94; --dusk-1:#1c1b2c; --dusk-2:#35304f; }
+}
+:root[data-theme=dark] { color-scheme:dark; --bg:#13151b; --card:#1d2028; --ink:#f2f3f7; --mut:#a9b0c0; --bl:#a3b8ff; --btn:#29304a; --line:#2c313d; --tick:#5d667b; --bad:#ff9d94; --dusk-1:#1c1b2c; --dusk-2:#35304f; }
+html { scroll-padding-top:30px; -webkit-text-size-adjust:100%; }
+body { margin:0; background:var(--bg); color:var(--ink); font:17px/1.6 'Lexend Deca Variable',system-ui,sans-serif; overflow-x:clip; }
+
+/* Language switch in the footer: the drawing has none, the website has two languages. */
+.lang { position:relative; font-size:15px; }
+.lang summary { display:flex; align-items:center; gap:8px; min-height:46px; cursor:pointer; list-style:none; opacity:.6; }
+.lang summary::-webkit-details-marker { display:none; }
+.lang summary:hover, .lang[open] summary { opacity:1; }
+.lang summary svg { width:21px; height:21px; }
+.lang .language-options { position:absolute; bottom:calc(100% + 6px); left:-10px; z-index:6; display:grid; gap:2px; width:max-content; padding:8px; border-radius:22px; background:var(--card); color:var(--ink); box-shadow:0 10px 40px rgba(20,25,50,.28); }
+.lang .language-options > * { display:block; width:100%; margin:0; padding:10px 15px !important; border:0; border-radius:15px; background:none; color:var(--ink) !important; font:inherit; text-align:left; text-decoration:none; cursor:pointer; }
+.lang .language-options > :hover, .lang .language-options > [aria-current] { background:var(--btn); }

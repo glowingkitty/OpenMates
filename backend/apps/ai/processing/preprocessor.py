@@ -2572,7 +2572,6 @@ def _reusable_stage_one_project_none(request_data: AskSkillRequest,
             and request_data.admission_context.get("scope_complete") is True)
 
 
-@voice_preprocessing_scope
 def _rejection_reply(rejection: "PreprocessingResult") -> str:
     """The predefined reply the stream consumer would send for this rejection."""
     if rejection.rejection_reason == REQUEST_PURPOSE_REJECTION and rejection.error_message:
@@ -2772,6 +2771,7 @@ def _warm_project_edit_turn(
     )
 
 
+@voice_preprocessing_scope
 async def _handle_preprocessing(
     request_data: AskSkillRequest,
     base_instructions: Dict[str, Any],

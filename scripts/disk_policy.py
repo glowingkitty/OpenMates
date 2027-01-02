@@ -45,7 +45,7 @@ ROOT = Path(__file__).resolve().parents[1]
 POLICY_DIR = ROOT / "config" / "disk-policy"
 SCHEMA = "openmates.disk-policy/1"
 MACHINES = ("dev-host", "build-mac")
-ENGINES = frozenset({"age", "budget_lru", "docker", "project_worktrees", "sessions_expiry"})
+ENGINES = frozenset({"age", "budget_lru", "docker", "project_worktrees", "sessions_expiry", "dev_db", "root_container"})
 PROJECT_POLICY = ".disk-policy.json"
 # state_worktrees: [{"glob": "~/.local/state/<tool>/release-*", "keep_newest": 5}] linked worktrees
 # of the project kept outside ~/projects (newest N by mtime stay; the rest go with the same

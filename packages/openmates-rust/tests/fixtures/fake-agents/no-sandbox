@@ -1,0 +1,6 @@
+#!/bin/sh
+# Stands in for the sandbox launcher where a test only needs the message flow:
+# skips the launcher's own arguments and runs the command. Never used outside tests.
+while [ "$1" != "--" ]; do shift; done
+shift
+exec "$@"

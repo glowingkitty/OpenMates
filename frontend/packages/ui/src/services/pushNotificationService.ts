@@ -136,8 +136,9 @@ class PushNotificationService {
   private async initializeNativeShell(): Promise<void> {
     const registration = await nativePushRegistration(false);
     pushNotificationStore.setPermission(registration.permission);
-    if (registration.permission !== "granted") return;
-    pushNotificationStore.setEnabled(true);
+    // The iOS Live Activities authorization is independent of notification alerts.
+    if (registration.permission !== "granted" && !registration.live_activity_supported) return;
+    if (registration.permission === "granted") pushNotificationStore.setEnabled(true);
     let registeredForSession = false;
     authStore.subscribe((state) => {
       if (!state.isAuthenticated) {

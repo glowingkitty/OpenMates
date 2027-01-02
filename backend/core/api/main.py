@@ -27,7 +27,6 @@ from contextlib import asynccontextmanager  # noqa: E402
 from slowapi.errors import RateLimitExceeded  # noqa: E402
 from prometheus_client import make_asgi_app  # noqa: E402
 from uvicorn.middleware.proxy_headers import ProxyHeadersMiddleware  # noqa: E402
-import httpx  # noqa: E402 # Used for CMS readiness check during lifespan startup
 from typing import Dict, Optional  # noqa: E402 # For type hinting
 from importlib import import_module  # noqa: E402
 
@@ -45,6 +44,7 @@ from backend.core.api.app.routes import apps_workspace  # noqa: E402 # Import af
 from backend.core.api.app.routes import apps  # noqa: E402 # Import apps router
 from backend.core.api.app.routes import share  # noqa: E402 # Import share router
 from backend.core.api.app.routes import admin  # noqa: E402 # Import admin router
+from backend.core.api.app.routes.chat_live_activity import router as chat_live_activity_router  # noqa: E402
 from backend.core.api.app.routes.push import router as push_router, notifications_router  # noqa: E402 # Push notification routes
 from backend.core.api.app.services.push_notification_service import push_notification_service  # noqa: E402
 from backend.core.api.app.routes import admin_debug  # noqa: E402 # Import admin debug router for remote debugging
@@ -112,7 +112,6 @@ from backend.core.api.app.routes import ideabucket  # noqa: E402 # IdeaBucket en
 from backend.core.api.app.routes import notifications as notifications_api  # noqa: E402 # Safe notification list + SSE stream
 from backend.core.api.app.routes import telemetry  # noqa: E402 # Import OTLP proxy for frontend browser traces
 from backend.core.api.app.routers import webhooks as webhooks_router  # noqa: E402 # Webhook CRUD + incoming webhook handler
-from backend.core.api.app.routers import internal_tunnel  # noqa: E402 # Ephemeral tunnel management for CI
 from backend.core.api.app.services.directus import DirectusService  # noqa: E402
 from backend.core.api.app.services.cache import CacheService  # noqa: E402
 from backend.core.api.app.services.metrics import MetricsService  # noqa: E402
@@ -177,10 +176,6 @@ from backend.core.api.app.routes.websockets import (  # noqa: E402
 # load_dotenv() # Moved to the top before logging setup
 
 # Check crucial environment variables
-DIRECTUS_TOKEN = os.getenv("DIRECTUS_TOKEN")
-if not DIRECTUS_TOKEN:
-    logger.warning("DIRECTUS_TOKEN environment variable is not set. Authentication with Directus will fail.")
-
 # Services will be initialized within the lifespan context manager
 # and stored in app.state
 
@@ -483,24 +478,27 @@ async def lifespan(app: FastAPI):
         encryption_service=app.state.encryption_service
     )
 
-    # Verify CMS is reachable before making any data calls.
-    # The startup script (wait-for-vault.sh) already polls CMS, but this is
-    # a belt-and-suspenders check in case CMS went down between script exit
-    # and lifespan init. Prevents caching empty results for up to CACHE_TTL.
-    cms_url = os.environ.get("CMS_URL", "http://cms:8055")
-    for _cms_attempt in range(10):
-        try:
-            async with httpx.AsyncClient() as _cms_client:
-                _cms_resp = await _cms_client.get(f"{cms_url}/server/ping", timeout=3.0)
-                if _cms_resp.status_code == 200:
-                    logger.info("CMS ping check passed — Directus is reachable.")
-                    break
-                logger.warning(f"CMS ping check returned {_cms_resp.status_code}, retrying...")
-        except Exception as _cms_err:
-            logger.warning(f"CMS not reachable ({type(_cms_err).__name__}), retrying in {min(2 ** (_cms_attempt + 1), 16)}s...")
-        await asyncio.sleep(min(2 ** (_cms_attempt + 1), 16))
-    else:
-        logger.error("CMS did not become reachable after 10 attempts. Startup data may be incomplete.")
+    # Directus mode: verify CMS is reachable before making any data calls.
+    # wait-for-vault.sh already polls CMS; this belt-and-suspenders check covers
+    # CMS going down between script exit and lifespan init, which would cache
+    # empty results for up to CACHE_TTL. Skipped on the Rust data layer.
+    if os.getenv("OPENMATES_DATA_ITEMS_BACKEND", "directus") != "rust":
+        import httpx
+
+        cms_url = os.environ.get("CMS_URL", "http://cms:8055")
+        for _cms_attempt in range(10):
+            try:
+                async with httpx.AsyncClient() as _cms_client:
+                    _cms_resp = await _cms_client.get(f"{cms_url}/server/ping", timeout=3.0)
+                    if _cms_resp.status_code == 200:
+                        logger.info("CMS ping check passed — Directus is reachable.")
+                        break
+                    logger.warning(f"CMS ping check returned {_cms_resp.status_code}, retrying...")
+            except httpx.HTTPError as _cms_err:
+                logger.warning(f"CMS not reachable ({type(_cms_err).__name__}), retrying in {min(2 ** (_cms_attempt + 1), 16)}s...")
+            await asyncio.sleep(min(2 ** (_cms_attempt + 1), 16))
+        else:
+            logger.error("CMS did not become reachable after 10 attempts. Startup data may be incomplete.")
 
     from backend.core.api.app.services.app_memory_removal import (
         purge_removed_app_memory_rows,
@@ -1525,11 +1523,11 @@ def create_app() -> FastAPI:
     app.include_router(docs_routes.router, include_in_schema=True)  # Public docs API - serves doc tree, markdown, and search for CLI
     app.include_router(settings_software_update.router, include_in_schema=False)  # Software update settings - admin only, not in public API docs
     app.include_router(push_router, include_in_schema=False)  # Push notification routes - VAPID key + subscription management
+    app.include_router(chat_live_activity_router, include_in_schema=False)
     app.include_router(notifications_router, include_in_schema=False)  # Native APNs device registration
     app.include_router(notifications_api.router, include_in_schema=True)  # Safe notification list + SSE stream
     app.include_router(telemetry.router, include_in_schema=False)  # OTLP proxy for frontend browser traces (JWT auth, rate-limited)
     app.include_router(webhooks_router.router, include_in_schema=True)  # Webhook CRUD + incoming webhook handler (JWT + webhook key auth)
-    app.include_router(internal_tunnel.router, include_in_schema=False)  # Ephemeral tunnel management for CI (HMAC auth)
     from backend.core.api.app.routes import usage_api
     app.include_router(usage_api.router, include_in_schema=True)  # Usage API router - supports both session and API key auth
     

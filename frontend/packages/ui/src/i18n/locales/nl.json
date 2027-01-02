@@ -530,6 +530,9 @@
           "3": {
             "text": "Help me een professionele e-mail te schrijven aan mijn baas over een loonsverhoging"
           }
+        },
+        "start": {
+          "text": "Leg me uit"
         }
       },
       "decide": {
@@ -544,6 +547,9 @@
           "2": {
             "text": "Kies een ondersteuningscategorie voor dit verzoek: facturering, technisch of account."
           }
+        },
+        "start": {
+          "text": "Help me kiezen tussen"
         }
       }
     },
@@ -625,6 +631,9 @@
           "3": {
             "text": "Generate a warm two-second transition whoosh for the app"
           }
+        },
+        "start": {
+          "text": "Maak een kort geluid van"
         }
       },
       "speak": {
@@ -642,6 +651,9 @@
           "3": {
             "text": "Make this product tip a brief friendly voice clip"
           }
+        },
+        "start": {
+          "text": "Lees dit hardop voor:"
         }
       }
     },
@@ -669,6 +681,9 @@
         "text": "Get company financials",
         "description": {
           "text": "Look up revenue, profit, balance-sheet data, and filing sources from SEC EDGAR."
+        },
+        "start": {
+          "text": "Hoeveel verdiende dit bedrijf vorig jaar:"
         }
       },
       "search_trademarks": {
@@ -687,6 +702,9 @@
         "text": "Eigendom van bedrijven",
         "description": {
           "text": "Zoek op wie een bedrijf bezit of leidt, of welke bedrijven een persoon bezit, in de officiële registers van Duitsland, het Verenigd Koninkrijk en Frankrijk."
+        },
+        "start": {
+          "text": "Wie leidt het Franse bedrijf"
         }
       }
     },
@@ -695,30 +713,45 @@
         "text": "Agenda's weergeven",
         "description": {
           "text": "Bekijk agenda's, tijdzones en toegangsrollen van een gekoppeld account."
+        },
+        "start": {
+          "text": "Welke van mijn agenda's"
         }
       },
       "get_events": {
         "text": "Zoeken",
         "description": {
           "text": "Lees afspraken, agenda's, beschikbaarheid en afspraakdetails uit een gekoppelde agenda."
+        },
+        "start": {
+          "text": "Wat staat er in mijn agenda op"
         }
       },
       "create_event": {
         "text": "Afspraak maken",
         "description": {
           "text": "Maak een agenda-afspraak nadat je de voorgestelde details hebt goedgekeurd."
+        },
+        "start": {
+          "text": "Zet dit in mijn agenda:"
         }
       },
       "update_event": {
         "text": "Afspraak bijwerken",
         "description": {
           "text": "Werk een bestaande agenda-afspraak bij na toestemmingscontroles."
+        },
+        "start": {
+          "text": "Verplaats deze afspraak in mijn agenda:"
         }
       },
       "delete_event": {
         "text": "Afspraak verwijderen",
         "description": {
           "text": "Verwijder agenda-afspraken alleen na expliciete toestemming of een toegestane automatiseringsregel."
+        },
+        "start": {
+          "text": "Verwijder deze afspraak uit mijn agenda:"
         }
       }
     },
@@ -738,6 +771,9 @@
           "3": {
             "text": "Wat zijn de best practices voor foutafhandeling in FastAPI?"
           }
+        },
+        "start": {
+          "text": "Kijk in de huidige documentatie hoe je"
         }
       },
       "run": {
@@ -861,6 +897,9 @@
         },
         "cancelling": {
           "text": "Code-run stoppen..."
+        },
+        "start": {
+          "text": "Schrijf een klein programma en voer het uit, dat"
         }
       },
       "run_code": {
@@ -881,6 +920,9 @@
           "3": {
             "text": "Turn this website mockup into clean **HTML and CSS** I can inspect fullscreen."
           }
+        },
+        "start": {
+          "text": "Maak van mijn afbeelding een webpagina met"
         }
       },
       "preview_show": {
@@ -916,6 +958,9 @@
           "3": {
             "text": "Vind populaire Rust web server-repo's."
           }
+        },
+        "start": {
+          "text": "Zoek een opensourceproject voor"
         }
       },
       "clean_repo": {
@@ -954,24 +999,36 @@
         "text": "Iconen zoeken",
         "description": {
           "text": "Vind open-source SVG-iconen uit Iconify-collecties."
+        },
+        "start": {
+          "text": "Zoek iconen voor"
         }
       },
       "embroidery": {
         "text": "Borduren",
         "description": {
           "text": "Zet een vectorafbeelding om in borduurmachinebestanden met steekvoorbeeld."
+        },
+        "start": {
+          "text": "Maak van mijn afbeelding een borduurbestand voor"
         }
       },
       "get_design": {
         "text": "Ontwerp ophalen",
         "description": {
           "text": "Leest een Figma-ontwerp en geeft structuur, stijlen en een code-overdracht."
+        },
+        "start": {
+          "text": "Lees dit Figma-ontwerp:"
         }
       },
       "author": {
         "text": "Ontwerp maken",
         "description": {
           "text": "Maak een bewerkbare flyer, post of mock-up."
+        },
+        "start": {
+          "text": "Ontwerp een flyer voor"
         }
       }
     },
@@ -1013,6 +1070,9 @@
         },
         "pricing_note": {
           "text": "Een gewone zoekopdracht naar evenementen kost ongeveer 15–25 credits: 10 credits voor de webzoekopdracht plus de tokens die Mercury 3 gebruikt om maximaal vijf openbare pagina's te lezen. Een zoekopdracht die alleen een officieel conferentieprogramma beantwoordt, kost 1 credit. Zoekopdrachten die mislukken of niets vinden, zijn gratis."
+        },
+        "start": {
+          "text": "Zoek een lezing over"
         }
       }
     },
@@ -1021,6 +1081,9 @@
         "text": "Check accounts",
         "description": {
           "text": "Read connected accounts and CSV statements to summarize balances, spending, and projections."
+        },
+        "start": {
+          "text": "Hoeveel heb ik deze maand uitgegeven aan"
         }
       }
     },
@@ -1192,6 +1255,9 @@
           "3": {
             "text": "Genereer een gezellig leeshoekje met warme verlichting en boekenplanken"
           }
+        },
+        "start": {
+          "text": "Maak een afbeelding van"
         }
       },
       "generate_draft": {
@@ -1209,6 +1275,9 @@
           "3": {
             "text": "Maak een concept van een eenvoudige illustratie van een boom in vier seizoenen"
           }
+        },
+        "start": {
+          "text": "Schets snel een beeld van"
         }
       },
       "vectorize": {
@@ -1226,6 +1295,9 @@
           "3": {
             "text": "Converteer dit PNG-pictogram naar SVG zodat het scherp is op elke grootte"
           }
+        },
+        "start": {
+          "text": "Maak van mijn afbeelding een vectorbestand voor"
         }
       },
       "modify": {
@@ -1243,12 +1315,18 @@
           "3": {
             "text": "Snijd deze foto bij tot een vierkant rond de vuurtoren en maak de kleuren iets warmer"
           }
+        },
+        "start": {
+          "text": "Verander mijn afbeelding zo:"
         }
       },
       "search": {
         "text": "Zoeken",
         "description": {
           "text": "Zoek afbeeldingen op tekst of vind vergelijkbare afbeeldingen."
+        },
+        "start": {
+          "text": "Zoek afbeeldingen van"
         }
       }
     },
@@ -1260,11 +1338,14 @@
         },
         "how_to_use": {
           "1": {
-            "text": "Find climate policy jobs in Berlin posted this month."
+            "text": "Vind banen in klimaatbeleid in Stockholm die deze maand zijn geplaatst."
           },
           "2": {
             "text": "Find software engineering jobs in Stockholm that work on clean energy."
           }
+        },
+        "start": {
+          "text": "Zoek vacatures in Zweden als"
         }
       }
     },
@@ -1285,6 +1366,16 @@
             "text": "Toon ongelezen e-mails van vandaag"
           }
         }
+      },
+      "read_thread": {
+        "start": {
+          "text": "Zoek de e-mail over"
+        }
+      },
+      "create_draft": {
+        "start": {
+          "text": "Schrijf een concept-e-mail aan"
+        }
       }
     },
     "maps": {
@@ -1303,6 +1394,9 @@
           "3": {
             "text": "Zoek apotheken die nu open zijn in mijn buurt"
           }
+        },
+        "start": {
+          "text": "Zoek plekken bij mij in de buurt voor"
         }
       }
     },
@@ -1322,6 +1416,9 @@
           "3": {
             "text": "Wat is de integraal van 1/(1 + x²)?"
           }
+        },
+        "start": {
+          "text": "Bereken"
         }
       }
     },
@@ -1344,6 +1441,9 @@
         "text": "Generate",
         "description": {
           "text": "Create songs, instrumentals, loops, and background music."
+        },
+        "start": {
+          "text": "Maak een liedje over"
         }
       }
     },
@@ -1363,6 +1463,9 @@
           "3": {
             "text": "Wat is er vandaag gebeurd in de techsector?"
           }
+        },
+        "start": {
+          "text": "Wat is het laatste nieuws over"
         }
       }
     },
@@ -1382,6 +1485,9 @@
           "3": {
             "text": "Laat me glutenvrije dessertideeën zien"
           }
+        },
+        "start": {
+          "text": "Wat kan ik koken met"
         }
       }
     },
@@ -1403,7 +1509,10 @@
       "view": {
         "text": "PDF",
         "skill_name": {
-          "text": "Bekijken"
+          "text": "Bekijken",
+          "start": {
+            "text": "Bekijk mijn pdf en leg de afbeelding uit op pagina"
+          }
         },
         "description": {
           "text": "Geüploade PDF"
@@ -1451,6 +1560,9 @@
           "3": {
             "text": "Lees het inleidingshoofdstuk van de PDF"
           }
+        },
+        "start": {
+          "text": "Lees mijn pdf en vertel me"
         }
       },
       "search": {
@@ -1471,6 +1583,9 @@
           "3": {
             "text": "Zoek naar alle verwijzingen naar \"budget\" in dit rapport"
           }
+        },
+        "start": {
+          "text": "Zoek in mijn pdf waar het gaat over"
         }
       }
     },
@@ -1674,12 +1789,18 @@
         "text": "Berichten ophalen",
         "description": {
           "text": "Haal recente berichten en reacties op van een socialmediapagina."
+        },
+        "start": {
+          "text": "Laat me de nieuwste berichten zien van"
         }
       },
       "search": {
         "text": "Zoeken",
         "description": {
           "text": "Zoek recente socialmediaberichten rond een onderwerp."
+        },
+        "start": {
+          "text": "Wat schrijven mensen online over"
         }
       }
     },
@@ -1760,6 +1881,9 @@
         },
         "pricing_note": {
           "text": "Gegenereerde clips: 35 (360p), 105 (720p), 160 (1080p) of 315 (4K) credits per seconde. Samengestelde video's: de tokens van het schrijvende model plus 10 credits per begonnen minuut renderen. Wijzigingen worden alleen berekend voor wat ze toevoegen. Er worden geen kosten berekend als er geen video wordt geleverd. Geluid in samengestelde video's: 2 credits per seconde voice-over, 15 credits per seconde geluidseffect en 120 credits per muziekstuk; alleen voor een versie nieuw gemaakte clips worden berekend."
+        },
+        "start": {
+          "text": "Maak een korte video van"
         }
       },
       "create": {
@@ -1822,14 +1946,17 @@
         },
         "how_to_use": {
           "1": {
-            "text": "Haal het transcript op van deze YouTube-video: https://youtube.com/watch?v=..."
+            "text": "**Haal het transcript op** van deze lezing op media.ccc.de"
           },
           "2": {
-            "text": "Transcribeer dit college en markeer de belangrijkste punten"
+            "text": "**Vat** deze lezing op media.ccc.de in vijf punten **samen**"
           },
           "3": {
-            "text": "Haal het transcript op en vat samen wat ze zeiden over klimaatverandering"
+            "text": "Haal het transcript van deze lezing op media.ccc.de op en **zoek** wat er over klimaatverandering werd gezegd"
           }
+        },
+        "start": {
+          "text": "Vat deze lezing van media.ccc.de samen:"
         }
       },
       "search": {
@@ -1847,6 +1974,29 @@
           "3": {
             "text": "Zoek kookvideo's voor zelfgemaakte pasta"
           }
+        },
+        "start": {
+          "text": "Zoek een video die laat zien hoe je"
+        }
+      }
+    },
+    "weather": {
+      "forecast": {
+        "text": "Verwachting",
+        "description": {
+          "text": "Krijg dagelijkse en uurlijkse weersverwachtingen."
+        },
+        "start": {
+          "text": "Wat voor weer is het in"
+        }
+      },
+      "rain_radar": {
+        "text": "Rain radar",
+        "description": {
+          "text": "Show nearby rain radar with an interactive timeline."
+        },
+        "start": {
+          "text": "Wanneer regent het in"
         }
       }
     },
@@ -1866,12 +2016,15 @@
           "3": {
             "text": "Zoek gezonde meal prep ideeën voor beginners"
           }
+        },
+        "start": {
+          "text": "Zoek op het web naar"
         }
       },
       "read": {
         "text": "Lezen",
         "description": {
-          "text": "Blader door websites, onderzoek onderwerpen."
+          "text": "Lees een webpagina en antwoord op basis daarvan."
         },
         "how_to_use": {
           "1": {
@@ -1883,6 +2036,9 @@
           "3": {
             "text": "Lees de Wikipedia-pagina over het Romeinse Rijk en geef me de belangrijkste feiten"
           }
+        },
+        "start": {
+          "text": "Lees deze webpagina en vertel wat er staat:"
         }
       },
       "browse": {
@@ -1952,13 +2108,13 @@
     "business": {
       "text": "Business",
       "description": {
-        "text": "Research companies and public business data."
+        "text": "Zoek bedrijven en hun cijfers op."
       }
     },
     "calendar": {
       "text": "Kalender",
       "description": {
-        "text": "Koppel je agenda zodat mates met jouw toestemming afspraken kunnen lezen, maken, bijwerken en verwijderen."
+        "text": "Bekijk en plan je afspraken."
       }
     },
     "social_media": {
@@ -1984,7 +2140,7 @@
     "web": {
       "text": "Internet",
       "description": {
-        "text": "Blader door websites, onderzoek onderwerpen."
+        "text": "Zoek op het web en lees pagina's."
       },
       "skills": {
         "search": {
@@ -2010,7 +2166,7 @@
     "audio": {
       "text": "Audio",
       "description": {
-        "text": "Neem spraaknotities op en ontvang transcripties."
+        "text": "Maak spraak en geluiden van tekst."
       }
     },
     "videos": {
@@ -2064,7 +2220,7 @@
     "images": {
       "text": "Afbeeldingen",
       "description": {
-        "text": "Genereer afbeeldingen uit tekstomschrijvingen."
+        "text": "Zoek, maak en verander afbeeldingen."
       },
       "skills": {
         "generate": {
@@ -2180,7 +2336,7 @@
     "events": {
       "text": "Evenementen",
       "description": {
-        "text": "Bewaar opgeslagen evenementinformatie."
+        "text": "Vind meetups, lezingen en concerten."
       },
       "search": {
         "text": "Zoeken",
@@ -2300,7 +2456,7 @@
     "jobs": {
       "text": "Banen",
       "description": {
-        "text": "Krijg carrière-inzichten en loopbaanadvies."
+        "text": "Vind open vacatures."
       }
     },
     "pdf": {
@@ -3947,6 +4103,17 @@
       "review_chat": {
         "text": "Chat bekijken"
       }
+    },
+    "start_app_card": {
+      "title": {
+        "text": "Haal de app"
+      },
+      "hint": {
+        "text": "Bèta voor Apple"
+      },
+      "dismiss": {
+        "text": "App-tip verbergen"
+      }
     }
   },
   "checks": {},
@@ -4650,6 +4817,212 @@
     }
   },
   "email": {
+    "look": {
+      "legal_notice": {
+        "text": "Impressum"
+      },
+      "terms": {
+        "text": "Algemene voorwaarden"
+      },
+      "confirm_email": {
+        "text": "Bevestig je e-mailadres"
+      },
+      "confirm_email_enter_code": {
+        "text": "Voer deze code in OpenMates in en je kunt beginnen."
+      },
+      "one_time_code": {
+        "text": "Eenmalige code"
+      },
+      "did_not_request": {
+        "text": "Heb je deze e-mail niet aangevraagd? <a href='{block_list_url}'>Blokkeer toekomstige e-mails</a>."
+      },
+      "sent_by": {
+        "text": "Verzonden door OpenMates."
+      },
+      "made_in_eu": {
+        "text": "Gemaakt in de EU."
+      },
+      "new_login": {
+        "text": "Nieuwe login"
+      },
+      "device": {
+        "text": "Apparaat"
+      },
+      "about_here": {
+        "text": "Ongeveer hier"
+      },
+      "time": {
+        "text": "Tijdstip"
+      },
+      "was_this_you": {
+        "text": "Was jij dit? Dan kun je deze e-mail negeren."
+      },
+      "not_you_warning": {
+        "text": "<b>Was jij dit niet?</b> Reageer meteen, zodat niemand anders je account kan gebruiken."
+      },
+      "this_was_not_me": {
+        "text": "Dit was ik niet"
+      },
+      "place_is_estimate": {
+        "text": "De plaats is een schatting op basis van het internetadres. Met een VPN kan die ergens anders zijn."
+      },
+      "thank_you": {
+        "text": "Bedankt"
+      },
+      "purchase_of": {
+        "text": "Je aankoop van {date}, factuur {invoice_id}"
+      },
+      "purchase_of_confirmation": {
+        "text": "Je aankoop van {date}, bevestiging {invoice_id}"
+      },
+      "credits": {
+        "text": "Credits"
+      },
+      "paid": {
+        "text": "Betaald"
+      },
+      "paid_with": {
+        "text": "Met"
+      },
+      "invoice_attached": {
+        "text": "De factuur is bijgevoegd. Je vindt hem ook in OpenMates onder Facturering."
+      },
+      "want_refund": {
+        "text": "Wil je een terugbetaling? <a href='{refund_link}'>Vraag die aan</a> voor ongebruikte credits binnen 14 dagen na aankoop."
+      },
+      "welcome_title": {
+        "text": "Welkom bij OpenMates"
+      },
+      "welcome_intro": {
+        "text": "Je account is klaar. Drie dingen houden het veilig:"
+      },
+      "save_recovery_key": {
+        "text": "Bewaar je herstelsleutel"
+      },
+      "save_recovery_key_why": {
+        "text": "Zo raak je je chats nooit kwijt."
+      },
+      "second_login": {
+        "text": "Voeg een tweede manier van inloggen toe"
+      },
+      "second_login_how": {
+        "text": "<a href='{passkeys_settings_url}'>Een passkey</a>, of <a href='{twofa_settings_url}'>een wachtwoord met een tweede factor</a>."
+      },
+      "export_once": {
+        "text": "Exporteer je gegevens een keer"
+      },
+      "export_once_why": {
+        "text": "Een kopie thuis is altijd een goed idee."
+      },
+      "backup_code_used": {
+        "text": "Back-upcode gebruikt"
+      },
+      "backup_code_intro": {
+        "text": "Iemand heeft ingelogd met je e-mailadres, je wachtwoord en een back-upcode. Deze code werkt niet meer:"
+      },
+      "used_on": {
+        "text": "Gebruikt op {date}, {time}"
+      },
+      "reset_2fa": {
+        "text": "Geen toegang tot je 2FA-app? <a href='{twofa_settings_url}'>Stel hem opnieuw in bij de instellingen</a>."
+      },
+      "answer_ready": {
+        "text": "Je antwoord is klaar"
+      },
+      "from_your_chat": {
+        "text": "Uit je chat ‘{chat_title}’"
+      },
+      "open_chat": {
+        "text": "Chat openen"
+      },
+      "why_notifications": {
+        "text": "Je krijgt dit omdat meldingen per e-mail aanstaan. <a href='{settings_url}'>Wijzigen</a>."
+      },
+      "reminder_for": {
+        "text": "Je herinnering voor {trigger_time}"
+      },
+      "workflows_today": {
+        "text": "Je workflows vandaag"
+      },
+      "workflows_all_worked": {
+        "text": "{run_count} keer uitgevoerd, alles gelukt"
+      },
+      "open_workflows": {
+        "text": "Workflows openen"
+      },
+      "change_emails": {
+        "text": "<a href='{settings_url}'>Deze e-mails wijzigen</a>."
+      },
+      "gift_title": {
+        "text": "Je cadeaukaart"
+      },
+      "gift_credits": {
+        "text": "{gift_card_credits} credits"
+      },
+      "redeem_yourself": {
+        "text": "Zelf inwisselen"
+      },
+      "refund_title": {
+        "text": "Je terugbetaling is onderweg"
+      },
+      "refund": {
+        "text": "Terugbetaling"
+      },
+      "refund_days": {
+        "text": "5 tot 10 werkdagen"
+      },
+      "until_it_arrives": {
+        "text": "Tot het aankomt"
+      },
+      "transfer_title": {
+        "text": "Je bankoverschrijving"
+      },
+      "reference_once": {
+        "text": "Kenmerk, alleen voor deze overschrijving"
+      },
+      "transfer_exact": {
+        "text": "Gebruik precies dit bedrag en dit kenmerk. Voor de volgende aankoop krijg je een nieuw kenmerk."
+      },
+      "storage_title": {
+        "text": "Je opslag is niet betaald"
+      },
+      "storage_notice": {
+        "text": "Melding {number} van 4"
+      },
+      "credits_open": {
+        "text": "Openstaande credits"
+      },
+      "earliest_removal": {
+        "text": "Vroegste verwijderdatum"
+      },
+      "deleted_in_14d": {
+        "text": "Je account wordt over 14 dagen verwijderd"
+      },
+      "deleted_in_7d": {
+        "text": "Je account wordt over 7 dagen verwijderd"
+      },
+      "deleted_in_1d": {
+        "text": "Je account wordt morgen verwijderd"
+      },
+      "backup_title": {
+        "text": "Tijd voor een back-up"
+      },
+      "last_export": {
+        "text": "Laatste export"
+      },
+      "never": {
+        "text": "Nooit"
+      },
+      "backup_text": {
+        "text": "Je chats, instellingen en bestanden zijn versleuteld en veilig opgeslagen. Een kopie thuis blijft een goed idee."
+      },
+      "stop_reminders": {
+        "text": "<a href='{notifications_settings_url}'>Deze herinneringen stoppen</a>."
+      },
+      "newsletter_why": {
+        "text": "Je hebt je op deze nieuwsbrief geabonneerd."
+      }
+    },
     "workflow_completion": {
       "subject": {
         "text": "Je geplande workflow is voltooid"
@@ -5714,6 +6087,33 @@
         "text": "Chat openen"
       }
     },
+    "team_role_changed_notification": {
+      "subject": {
+        "text": "Je rol in het team is gewijzigd"
+      },
+      "header": {
+        "text": "Je rol in het team is gewijzigd"
+      },
+      "description": {
+        "text": "Een beheerder heeft je rol in een team gewijzigd. Open OpenMates om je huidige toegang te bekijken."
+      }
+    },
+    "team_removed_notification": {
+      "subject": {
+        "text": "Je toegang tot het team is beëindigd"
+      },
+      "header": {
+        "text": "Je toegang tot het team is beëindigd"
+      },
+      "description": {
+        "text": "Een beheerder heeft je uit een team verwijderd. Je toegang tot de gedeelde inhoud is beëindigd."
+      }
+    },
+    "team_membership_notification": {
+      "open_button": {
+        "text": "OpenMates openen"
+      }
+    },
     "team_member_mention_notification": {
       "subject": {
         "text": "Je bent genoemd in een teamchat"
@@ -5916,6 +6316,92 @@
     },
     "bank_transfer_reminder_footer": {
       "text": "Vragen? Beantwoord deze e-mail of bezoek onze ondersteuningspagina."
+    },
+    "workflow_digest": {
+      "subject": {
+        "text": "Je dagelijkse Workflow-uitvoeringen"
+      },
+      "period": {
+        "text": "Periode"
+      },
+      "runs": {
+        "text": "Uitvoeringen"
+      },
+      "completed": {
+        "text": "Voltooid"
+      },
+      "failed": {
+        "text": "Mislukt"
+      },
+      "queued": {
+        "text": "In wachtrij"
+      },
+      "running": {
+        "text": "Bezig"
+      },
+      "waiting": {
+        "text": "Wachtend"
+      },
+      "cancellation_requested": {
+        "text": "Annulering aangevraagd"
+      },
+      "cancelled": {
+        "text": "Geannuleerd"
+      },
+      "skipped": {
+        "text": "Overgeslagen"
+      },
+      "planned": {
+        "text": "Gepland"
+      },
+      "unknown": {
+        "text": "Onbekend"
+      },
+      "accepted": {
+        "text": "Geaccepteerd"
+      },
+      "pending": {
+        "text": "Wacht op bezorging op apparaat"
+      },
+      "acknowledged": {
+        "text": "Bezorgd op een apparaat"
+      },
+      "delivery_heading": {
+        "text": "Bezorging van chatberichten"
+      },
+      "expired": {
+        "text": "Verlopen"
+      },
+      "delivery_note": {
+        "text": "De status van uitvoeringen en de bezorging van chatberichten worden apart bijgehouden."
+      },
+      "settings": {
+        "text": "E-mailmeldingen beheren"
+      },
+      "message_preview": {
+        "text": "Berichtvoorbeeld"
+      },
+      "workflows": {
+        "text": "Workflows"
+      },
+      "workflow": {
+        "text": "Workflow"
+      },
+      "view_workflow": {
+        "text": "Workflow bekijken"
+      },
+      "view_latest_run": {
+        "text": "Laatste uitvoering bekijken"
+      },
+      "last_activity": {
+        "text": "Laatste activiteit"
+      },
+      "more_workflows": {
+        "text": "andere Workflows in deze periode"
+      },
+      "attention": {
+        "text": "Vraagt aandacht"
+      }
     },
     "storage_billing_notice_date_policy": {
       "text": "This is the earliest removal date, not a scheduled deletion. Later notices may move it later. We will not remove affected storage before the latest date we notified."
@@ -9278,6 +9764,11 @@
       "microphone_blocked": {
         "text": "Microfoon geblokkeerd - schakel in in browserinstellingen"
       }
+    },
+    "starter": {
+      "finish_sentence": {
+        "text": "Maak de zin af, of tik op de microfoon en zeg hem."
+      }
     }
   },
   "example_chats": {
@@ -9494,25 +9985,28 @@
         "text": "Ik ben vanavond in Berlin Mitte en heb een restaurant nodig waar ik een uurtje kan werken. Kun je plekken in de buurt vinden die echt airconditioning en gratis wifi hebben, en duidelijk aangeven wat geverifieerd is en wat onbekend is?"
       },
       "message_2": {
-        "text": "[!](embed:3f0be98b-77d2-4616-9523-89d1a0277ceb)\n\n[!](embed:e92237bd-e2e8-445a-9adb-cb1a0d595e6a)\n\nHet vinden van een plek in Berlin Mitte die **zowel** airconditioning als gratis wifi garandeert kan lastig zijn, omdat openbare datasets (zoals OpenStreetMap) en standaard kaartplatforms wifi en klimaatbeheersing vaak als **onbekend** vermelden in plaats van officieel geverifieerd. \n\nHier zijn enkele populaire plekken in Mitte waar mensen vaak werken of studeren. Laten we kijken naar wat geverifieerd is en wat onbekend is voor deze locaties:\n\n### 1. [St. Oberholz](embed:st-oberholz-gBh)\n* **Locatie:** Rosenthaler Str. 72A\n* **Geverifieerd:** Openingsstatus, centrale locatie die bekendstaat als een iconische hub voor werken op afstand/café-hub in Berlijn, en laat open (tot 21:00 uur).\n* **Onbekend / Niet geverifieerd:** De status van de airconditioning is niet officieel bevestigd in de metadata van de kaart, en hoewel gratis wifi hier traditioneel wordt verwacht, kunnen individuele netwerkregels of stabiliteit variëren.\n\n### 2. [19grams Alex – Coffee Roastery](embed:19grams-alex-coffee-DAf)\n* **Locatie:** Karl-Liebknecht-Str. 13\n* **Geverifieerd:** Hoogwaardige koffiebranderij vlakbij Alexanderplatz, geopend tot 17:00 / 18:00 uur.\n* **Onbekend / Niet geverifieerd:** Beschikbaarheid van airconditioning en wifi is niet bevestigd door officiële tags van de locatie.\n\n### 3. [Coffee Fellows (Rosa-Luxemburg-Straße)](embed:coffee-fellows-06g)\n* **Locatie:** Rosa-Luxemburg-Straße 2\n* **Geverifieerd:** Keten-caféconcept dat vaak wifi voor klanten en zitplaatsen binnen biedt; open tot 20:30 uur.\n* **Onbekend / Niet geverifieerd:** Aanwezigheid van airco is onbevestigd, en het wifi-beleid van ketens kan soms het gebruik van laptops beperken of tijdslimieten hanteren.\n\n***\n\n### Waar je vervolgens rekening mee moet houden:\nAangezien de realtime status van de airco zelden gegarandeerd is in Berlijnse cafés (veel oudere gebouwen vertrouwen op ventilatoren of open ramen in plaats van centrale airco), wil je misschien kijken naar speciale coworkingruimtes in de buurt die airconditioning en betrouwbaar breedbandinternet garanderen?\n\n```embeds_map_view\ntitle: Resultaten op de kaart\nembeds: st-oberholz-gBh, 19grams-alex-coffee-DAf, coffee-fellows-06g\n```"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"52f201e5-4b65-4881-84a7-70f29b329284\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"d40e77ef-6041-4dde-ac30-f9df5c8b5343\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"650161e3-5abd-4b55-bf5a-6659ce6300c9\",\"app_id\":\"maps\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"fc559720-1c9a-4fe5-a803-3bce13bef550\",\"app_id\":\"web\",\"skill_id\":\"search\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"f7637ca5-9a1f-46f2-a4bd-9b5bfd897cea\",\"app_id\":\"web\",\"skill_id\":\"search\"}\n```\n\nFinding an independent restaurant in [Berlin](wiki:Berlin) [Mitte](wiki:Mitte_(locality)) that combines late evening hours, confirmed air conditioning, and verified free Wi-Fi is challenging, as most local laptop-friendly spots close early and rarely specify AC.\n\nMitte cafes and work spots\n\n### What is verified vs. unknown\n\n* **Opening hours tonight:** Most independent cafés known for remote work—such as [St. Oberholz](embed:st-oberholz-lH4) (closes 8:00 PM), [Cappuccino Grand Café](embed:cappuccino-grand-caf-C1g), and [LAP COFFEE](embed:lap-coffee-PVg)—close between 5:00 PM and 8:00 PM. They are **not open late night**.\n* **Air conditioning:** **Unknown / unverified** across standard independent restaurants in the area. Air conditioning is generally rare in pre-war Mitte buildings.\n* **Wi-Fi:** [St. Oberholz](embed:st-oberholz-lH4) is established as a hybrid coworking café with reliable Wi-Fi, but standard dinner restaurants in Mitte generally do not guarantee public Wi-Fi or laptop-friendly policies during evening dining service.\n\n### Recommended alternative for tonight\n\nIf you need a workspace later in the evening with both climate control and internet access, head to a **hotel lobby lounge or hotel restaurant** around [Alexanderplatz](wiki:Alexanderplatz) or Friedrichstraße (such as a major international hotel bar). These venues consistently provide confirmed Wi-Fi, modern air conditioning/heating, and late seating suitable for working with a laptop.\n\n```embeds_results_view\ntitle: Mapped results\nsources: maps-search-650161\nhighlight: st-oberholz-lH4, cappuccino-grand-caf-C1g, lap-coffee-PVg\n```"
+      },
+      "message_2_thinking": {
+        "text": "**Locating Berlin Mitte workspaces**\n\nI am narrowing down suitable dining spots in Mitte that offer reliable climate control and connectivity for your brief work session. I am carefully distinguishing between verified amenities and unconfirmed details so you can make an informed choice for tonight.\n\n**Filtering Berlin restaurant amenities**\n\nI am now executing a targeted geospatial query to identify Mitte eateries, applying strict filters for free Wi-Fi and air conditioning. I must evaluate how effectively OpenStreetMap tags these features in Germany, weighing whether to relax certain constraints if initial verified results prove too sparse.\n\n**Investigating missing German amenity data**\n\nI am realizing that the lack of air conditioning and internet access data across Berlin locations stems from regional OSM tagging practices. Since contributors rarely map these specific amenities in Germany, the enrichment pipeline consistently returns unavailable statuses, pointing to a geographical data gap I need to account for.\n\n**Locating Berlin Mitte cafés**\n\nI am mapping out suitable café options in Berlin Mitte for tonight's workspace needs, filtering specifically for reliable Wi-Fi and climate control. I will cross-reference verified amenities against uncertain details to ensure a productive hour-long session in the city center.\n\n**Filtering late evening operating hours**\n\nI realize most mapped options close by late afternoon, rendering them useless for tonight. St. Oberholz remains the sole viable contender despite unknown air conditioning and Wi-Fi metadata, prompting me to weigh its historical laptop-friendly reputation against these persistent data gaps.\n\n**Evaluating hotel lobby alternatives**\n\nRealizing standard cafés close early, I am pivoting toward hotel lobbies and modern chains around Alexanderplatz and Friedrichstraße. These venues offer the crucial late-night access, reliable Wi-Fi, and modern climate control that traditional Berlin establishments simply lack.\n\n**Embedding valid location results**\n\nI am now structuring the final recommendations by integrating verified hotel venues like Motel One into a compact results view, ensuring the user gets precise, late-night workspace options with confirmed amenities despite lingering metadata gaps."
       },
       "follow_up_1": {
-        "text": "Zoek naar coworkingplekken in de buurt met geverifieerde airconditioning"
+        "text": "Search for hotel lobbies in Berlin Mitte with Wi-Fi"
       },
       "follow_up_2": {
-        "text": "Wat zijn goede coworkingplekken in Berlin Mitte?"
+        "text": "Explain why air conditioning is rare in Berlin restaurants"
       },
       "follow_up_3": {
-        "text": "Vind geverifieerde coworkingplekken in Berlin Mitte"
+        "text": "Find quiet hotel bars in Friedrichstrasse for working"
       },
       "follow_up_4": {
-        "text": "Ken je coworkingplekken in Berlin Mitte?"
+        "text": "List laptop friendly hotel lounges in Mitte"
       },
       "follow_up_5": {
-        "text": "Toon me geverifieerde coworkingplekken in Berlin Mitte"
+        "text": "Search for late night cafes near Alexanderplatz"
       },
       "follow_up_6": {
-        "text": "Kun je coworkingplekken in Berlin Mitte aanbevelen?"
+        "text": "Compare working in cafes versus hotel lobbies"
       }
     },
     "berlin_morning_bike_forecast": {
@@ -9526,25 +10020,25 @@
         "text": "@skill:weather:forecast Wat is de weersverwachting voor Berlijn morgenochtend, en moet ik naar Tempelhofer Feld fietsen? Houd het antwoord beknopt."
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"app_skill_use\", \"embed_id\": \"324eba33-3622-409c-b401-183f95d6183e\", \"app_id\": \"weather\", \"skill_id\": \"forecast\", \"query\": \"Berlin weather forecast\", \"provider\": \"Deutscher Wetterdienst (DWD) + Open-Meteo\", \"location\": \"Berlin\"}\n```\n\nMorgenochtend in [Berlijn](wiki:Berlin) (vrijdag 19 juni 2026) is het weer droog en halfbewolkt, met temperaturen die beginnen rond de 18–20°C en snel oplopen naar een maximum van 32°C.\n\n**Moet je naar [Tempelhofer Feld](wiki:Tempelhofer_Feld) fietsen?**\nJa, dat is een geweldig idee! De omstandigheden zijn ideaal om te fietsen:\n*   **Droog:** Geen regen verwacht (4% kans).\n*   **Rustig:** De windsnelheden zijn laag (ca. 11 km/u).\n*   **Ochtendmoment:** Fietsen in de ochtend is zeer aan te raden om de hittepiek van 32°C in de middag te vermijden, vooral omdat het vliegveld erg weinig schaduw biedt.\n\n**Wat is je plan voor de rest van de dag?**\n*   Wil je een [biergarten](wiki:Beer_garden) of café in de buurt van Tempelhof zoeken om daarna af te koelen?\n*   Heb je een gedetailleerdere [weersverwachting per uur](/#settings/apps/weather) nodig om je rit perfect te plannen?"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5856ea76-d41f-4f6a-b07e-b15e96906ccd\",\"app_id\":\"weather\",\"skill_id\":\"forecast\"}\n```\n\nTomorrow (Sunday, December 27) in [Berlin](wiki:Berlin), the weather will be mostly dry but overcast, with morning temperatures hovering around **5°C to 7°C** and maximum daytime highs reaching **8.4°C**. Rain risk is low (around 15% probability and 0 mm expected precipitation).\n\n**Biking to [Tempelhofer Feld](wiki:Tempelhofer_Feld):**\nYou can definitely go, but keep wind and temperature in mind:\n- **Wind & exposure:** Sustained winds will reach around 18–19 km/h with gusts up to **41 km/h**. Because the former airfield is completely open and flat, headwinds and crosswinds will feel noticeable and chillier than on sheltered city streets.\n- **Gear:** Dress in warm, wind-resistant layers, gloves, and ear protection. If you don't mind cold breezes, it will be a crisp, dry morning ride."
       },
       "follow_up_1": {
-        "text": "Zoek naar fietsvriendelijke cafés in de buurt van Tempelhofer Feld"
+        "text": "Search for rainy day activities in Berlin"
       },
       "follow_up_2": {
-        "text": "Wat zijn een paar must-see plekken op Tempelhofer Feld?"
+        "text": "Compare cycling through parks versus city streets"
       },
       "follow_up_3": {
-        "text": "Vind de weersverwachting per uur voor Berlijn morgen"
+        "text": "Check the hourly weather forecast for Berlin"
       },
       "follow_up_4": {
-        "text": "Hoe moet ik me voorbereiden op fietsen in de zomerhitte van Berlijn?"
+        "text": "List essential winter cycling gear for cold winds"
       },
       "follow_up_5": {
-        "text": "Toon me de beste fietsroutes naar Tempelhofer Feld"
+        "text": "Find indoor fitness studios near Tempelhofer Feld"
       },
       "follow_up_6": {
-        "text": "Zijn er morgen evenementen op Tempelhofer Feld?"
+        "text": "Explain how open flat areas amplify wind gusts"
       }
     },
     "berlin_weather_bike_commute": {
@@ -10040,25 +10534,28 @@
         "text": "Vind open-source SVG home- en instellingen-iconen uit strakke UI-iconensets voor een dashboard-zijbalk. Vermeld de iconennamen, collecties en licenties."
       },
       "message_2": {
-        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"d89f7daf-2f5e-4ca9-aa05-3871914d93b8\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"e95be2ea-c388-4bab-adeb-b06a8db98153\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"754b1718-0b62-4236-a605-1d1e1dc6883b\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"c7102976-dc67-48f3-9406-824fb9959068\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\nHier zijn strakke, open-source SVG-icoonopties die geschikt zijn voor een dashboard-zijbalk, georganiseerd per collectie met hun licenties en voorbeelden:\n\n---\n\n### 1. Tabler Icons (Strakke omlijning / Stroke-esthetiek)\n\n**Licentie:** MIT  \n**Auteur:** Paweł Kuna  \n**Collectie:** Tabler Icons  \n\n* **Omlijnde stijl (Aanbevolen voor standaard zijbalknavigatie):**\n  * **Home:** `tabler:home`  \n    [!](embed:home-qsF)\n  * **Instellingen:** `tabler:settings`  \n    [!](embed:settings-cwz)\n\n* **Gevulde stijl (Ideaal voor actieve of geselecteerde status):**\n  * **Home:** `tabler:home-filled`  \n    [!](embed:home-filled-DZ8)\n  * **Instellingen:** `tabler:settings-filled`  \n    [!](embed:settings-filled-ZtD)\n\n---\n\n### 2. Material Symbols Light (Verfijnd, modern geometrisch)\n\n**Licentie:** Apache 2.0  \n**Auteur:** Google  \n**Collectie:** Material Symbols Light  \n\n* **Omlijnde stijl:**\n  * **Home:** `material-symbols-light:home-outline`  \n    [!](embed:home-outline-yJt)\n  * **Instellingen:** `material-symbols-light:settings-outline`  \n    [!](embed:settings-outline-nOD)\n\n* **Afgeronde omlijnde stijl (Zachtere hoeken):**\n  * **Home:** `material-symbols-light:home-outline-rounded`  \n    [!](embed:home-outline-rounded-joT)\n  * **Instellingen:** `material-symbols-light:settings-outline-rounded`  \n    [!](embed:settings-outline-rounded-fX5)\n\n---\n\n### 3. Material Symbols (Standaarddikte)\n\n**Licentie:** Apache 2.0  \n**Auteur:** Google  \n**Collectie:** Material Symbols  \n\n* **Omlijnde stijl:**\n  * **Home:** `material-symbols:home-outline`  \n    [!](embed:home-outline-IoS)\n  * **Instellingen:** `material-symbols:settings-outline`  \n    [!](embed:settings-outline-t5y)\n\n* **Gevulde stijl:**\n  * **Home:** `material-symbols:home`  \n    [!](embed:home-99u)\n  * **Instellingen:** `material-symbols:settings`  \n    [!](embed:settings-2Pu)\n\n---\n\n### Samenvattingstabel\n\n```json\n{\"type\": \"sheet\", \"embed_id\": \"a332ffe9-78e3-437b-926d-8c432bb8df51\"}\n```\n\nZowel MIT als Apache 2.0 zijn permissieve open-source licenties die commercieel en persoonlijk gebruik in dashboards en webapplicaties toestaan.\n\n[!](embed:home-JeT)\n[!](embed:settings-DM2)"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"9b5b7641-1d24-47b5-970a-499c3c178896\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"1189fd5d-4f73-480b-bd26-da8ae2e0ceab\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"57b2edea-c16d-4684-8149-99b10d43602a\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5df51bad-c100-466e-a127-45db5a32e959\",\"app_id\":\"design\",\"skill_id\":\"search_icons\"}\n```\n\nHere are matching pairs of open-source SVG icons from two clean icon collections suitable for a dashboard sidebar:\n\n### 1. Tabler Icons\nA stroke-based, 24×24 grid design that provides uniform line weight across sidebar items.\n\n* **Collection**: Tabler Icons (by Paweł Kuna)\n* **License**: [MIT License](wiki:MIT_License) (`MIT`)\n* **Home**: `tabler:home`\n* **Settings**: `tabler:settings`\n\n[!](embed:home-hwE)\n[!](embed:settings-0z0)\n\n### 2. Material Symbols (Rounded Outline)\nA geometric style with soft rounded corners that fits modern dashboard interfaces.\n\n* **Collection**: Material Symbols (by Google)\n* **License**: [Apache License](wiki:Apache_License) 2.0 (`Apache-2.0`)\n* **Home**: `material-symbols:home-outline-rounded`\n* **Settings**: `material-symbols:settings-outline-rounded`\n\n[!](embed:home-outline-rounded-vqL)\n[!](embed:settings-outline-rounded-BzT)\n\n```json\n{\"type\": \"sheet\", \"embed_id\": \"082b469d-6923-44a2-9f39-baaee0dea179\"}\n```\n\n[!](embed:home-7Ve)\n[!](embed:home-4a8)\n[!](embed:settings-Lwb)"
+      },
+      "message_2_thinking": {
+        "text": "**Searching available icon search tools**\n\nI am now examining the `design-search_icons` tool schema to figure out how to query for open-source home and settings icons. I need to identify the correct parameters to retrieve names, collections, and licenses from clean UI icon sets for your dashboard sidebar.\n\n**Querying permissive icon options**\n\nI have parsed the tool schema and prepared a single batched request targeting permissive home and settings icons. By combining these queries into one payload, I will efficiently retrieve clean UI options to populate your dashboard sidebar with properly licensed visual assets.\n\n**Expanding Icon Library Selection**\n\nI am now broadening my search beyond Google's Material sets to incorporate popular alternatives like Lucide, Heroicons, Tabler, and Feather. This ensures I can curate a diverse and robust selection of UI icons tailored to your specific design preferences.\n\n**Cataloging available icon assets**\n\nI am compiling the primary icon set, focusing on Tabler Icons under the MIT license. I've mapped out specific outline and filled variants for home and settings, recording their exact identifiers and corresponding embed codes to streamline the upcoming UI asset integration process.\n\n**Expanding icon inventory options**\n\nI am now integrating Material Symbols into the asset catalog, capturing various rounded and sharp outline styles for home and settings alongside their specific embed codes. This broadens our stylistic range, ensuring we have flexible alternatives that adhere to the Apache 2.0 license standards for the upcoming interface design phase.\n\n**Formulating final icon presentation**\n\nI am aligning the exact embed references and canonical metadata while ensuring large preview cards render as carousels. I am now structuring the response to cleanly compare the two selected open-source icon styles for the dashboard sidebar, maintaining strict accuracy without exposing raw IDs.\n\n**Formatting final icon recommendations**\n\nI am structuring the final response to present the selected Tabler and Material Symbols icon pairs clearly. I am incorporating the requested markdown formatting rules, inline links, and specific embed references to ensure the dashboard sidebar icons render as functional interactive cards.\n\n**Refining markdown layout compliance**\n\nI am verifying that every large card embed sits strictly on its own line without adjacent text. I am reviewing the license details for Tabler and Material Symbols to guarantee all formatting adheres to our strict structural requirements before final output."
       },
       "follow_up_1": {
-        "text": "Zoek naar SVG-iconen voor gebruikersprofielen en meldingen"
+        "text": "Search for user and profile SVG icons in Lucide"
       },
       "follow_up_2": {
-        "text": "Vergelijk de lijndiktes tussen Tabler en Material Symbols"
+        "text": "Compare the stroke weight and visual style of both icon sets"
       },
       "follow_up_3": {
-        "text": "Zoek naar UI-iconensets voor analytics en grafieken"
+        "text": "Search for notification bell SVG icons in Bootstrap Icons"
       },
       "follow_up_4": {
-        "text": "Lijst met best practices voor het organiseren van SVG-iconen in React-projecten"
+        "text": "Explain how to integrate these SVG icons into a React project"
       },
       "follow_up_5": {
-        "text": "Zoek naar navigatie-iconen voor chevrons en pijlen"
+        "text": "Search for analytics and chart SVG icons in Heroicons"
       },
       "follow_up_6": {
-        "text": "Leg uit hoe je SVG-bestanden optimaliseert voor webprestaties"
+        "text": "List best practices for organizing SVG icon components in a frontend app"
       }
     },
     "email_verification_sequence_diagram": {
@@ -10626,25 +11123,28 @@
         "text": "Mijn keukenkraan druppelt al drie dagen. Kun je een vriendelijke e-mail opstellen voor een loodgieter om te vragen naar de beschikbaarheid en een schatting van de reparatiekosten? Vermeld mijn e-mailadres, [EMAIL_1_com], en telefoonnummer, [PHONE_1_123], zodat ze contact met me kunnen opnemen."
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"mail\", \"embed_id\": \"f5b9420e-f3cb-4457-9385-27edeacc96fb\"}\n```\n\n***\n\n**Mogelijke vervolgstappen:**\n1. Wil je een [herinnering](/#settings/apps/reminder) instellen om hun antwoord te controleren of je hoofdkraan tijdelijk dichtdraaien als het druppelen erger wordt?\n2. Als je van plan bent om er zelf naar te kijken terwijl je wacht, kan ik je helpen bij het inspecteren van het binnenwerk of het kraanleertje."
+        "text": "Here is a draft you can send to your plumber:\n\n```json\n{\"type\": \"mail\", \"embed_id\": \"d5e39434-c161-45d2-964b-bbf75ea3f5fc\"}\n```\n\nBefore sending, be sure to fill in the plumber's name or business name, their email address, and your name. If you know the brand or type of faucet (such as single-handle mixer or traditional dual taps), mentioning it or attaching a clear photo can help them give a more accurate quote up front."
+      },
+      "message_2_thinking": {
+        "text": "**Drafting the plumber inquiry**\n\nI am shaping the outreach by addressing the three-day kitchen tap leak directly. I am focusing on securing their schedule and an upfront cost estimate while keeping the tone warm and approachable for a professional.\n\n**Evaluating the drafting tool protocols**\n\nI am weighing whether the user's request requires the specific Gmail creation tool or simply a standard text-based draft formatted for output. Reviewing the tool constraints carefully, I must ensure I adhere strictly to the directives regarding plain text formatting and explicit authorization before invoking external actions.\n\n**Applying specific output protocols**\n\nI am deciding to present the plumbing email directly within a standard text block rather than an external draft, noting the strict constraints regarding user data privacy and the conditional rules for utilizing external integrations.\n\n**Integrating exact placeholder constraints**\n\nI am finalizing the email draft by ensuring the placeholders are preserved precisely as specified. I am aligning the contact details with the required formatting while maintaining a natural, polite tone for the plumbing service request."
       },
       "follow_up_1": {
-        "text": "Stel een herinnering in om contact op te nemen met de loodgieter als ik binnen twee dagen niets hoor"
+        "text": "Search for local plumbers in my area"
       },
       "follow_up_2": {
-        "text": "Vraag de loodgieter om een ruwe tijdsindicatie voor de reparatie"
+        "text": "Explain what common causes lead to a dripping tap"
       },
       "follow_up_3": {
-        "text": "Bekijk beoordelingen van lokale loodgieters voordat je er een kiest om te bellen"
+        "text": "Schedule a reminder to follow up with the plumber"
       },
       "follow_up_4": {
-        "text": "Bevestig of het druppelen waterschade kan veroorzaken als het wordt genegeerd"
+        "text": "List questions I should ask the plumber before they arrive"
       },
       "follow_up_5": {
-        "text": "Vergelijk tarieven voor spoedloodgieters in mijn regio"
+        "text": "Search for videos on fixing a dripping tap"
       },
       "follow_up_6": {
-        "text": "Noteer de reactie van de loodgieter voor toekomstig gebruik"
+        "text": "Compare the cost of repairing versus replacing a kitchen faucet"
       }
     },
     "product_launch_synth_loop": {
@@ -10725,28 +11225,31 @@
         "text": "Bekijk hoe OpenMates een screenshot van een prijskaart omzet in een zelfstandige inline HTML-code-embed met visuele QA-metadata."
       },
       "message_1": {
-        "text": "Zet deze screenshot om in een zelfstandige inline HTML-code-embed. Laat hem nauw aansluiten op de screenshot en houd alles self-contained.\n[!](embed:simple-card-input-png-fcfe81c4-5baa-4580-afa07b)"
+        "text": "Please turn this screenshot into a standalone inline HTML code embed. Match the screenshot closely and keep it self-contained.\n[!](embed:simple-card-input-png-1226a9a7-b812-42b4-fc725c)"
       },
       "message_2": {
-        "text": "```json\n{\"type\": \"app_skill_use\", \"embed_id\": \"9e8e6efb-61e2-4eec-bf44-42f5db72ac09\", \"app_id\": \"code\", \"skill_id\": \"image_to_html\"}\n```\n\nIk genereer nu de zelfstandige HTML-code-embed op basis van je screenshot.\n\n```json\n{\"type\": \"code\", \"embed_id\": \"395f8816-7e0b-4753-8058-f1f5c49d0482\", \"app_id\": \"code\", \"skill_id\": \"image_to_html\", \"language\": \"html\"}\n```\n\nIk heb de afgeronde HTML hieronder als codepreview toegevoegd, zodat je hem fullscreen kunt openen en de zelfstandige kaart kunt controleren."
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"ac0e1863-5a85-414c-8913-4c002d1a63f9\",\"app_id\":\"code\",\"skill_id\":\"image_to_html\"}\n```\n\nHere is the standalone HTML converted from your screenshot:\n\n[!](embed:code-image-to-html-ac0e18)\n\nThis embed contains the self-contained HTML and CSS matching the card layout, input fields, and styling from the provided image."
+      },
+      "message_2_thinking": {
+        "text": "**Integrating generated code output**\n\nI am now processing the returned embed reference to seamlessly integrate the generated HTML code directly into the response, ensuring the visual asset is accurately rendered and properly aligned with the overarching user requirements."
       },
       "follow_up_1": {
-        "text": "Voer deze HTML-code uit om te zien hoe hij werkt"
+        "text": "Run this code in an interactive sandbox to test it"
       },
       "follow_up_2": {
-        "text": "Leg uit hoe ik de kleuren van deze kaart aanpas"
+        "text": "Explain how the CSS layout and flexbox were structured"
       },
       "follow_up_3": {
-        "text": "Zoek vergelijkbare HTML-kaartontwerpen ter inspiratie"
+        "text": "Search GitHub repositories for similar card layout templates"
       },
       "follow_up_4": {
-        "text": "Laat zien hoe ik interactieve elementen toevoeg"
+        "text": "List suggestions for making the HTML code responsive on mobile screens"
       },
       "follow_up_5": {
-        "text": "Genereer een passende mobiele versie van deze kaart"
+        "text": "Get documentation for modern CSS styling and flexbox properties"
       },
       "follow_up_6": {
-        "text": "Leer me de principes van responsive design"
+        "text": "Help me customize the color scheme and fonts of this component"
       }
     },
     "svelte_runes_docs": {
@@ -10838,25 +11341,28 @@
         "text": "Aanbevelingen voor vegetarische recepten? Ik heb nog spinazie, wortels, paprika en kikkererwten in de koelkast liggen."
       },
       "message_2": {
-        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"fc9bde68-0bdb-4f14-bda2-2335c21e792b\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\nMet **spinazie, wortels, paprika en kikkererwten** heb je een uitstekende basis voor heerlijke, vezelrijke vegetarische maaltijden. \n\nHier zijn drie verschillende culinaire richtingen, afhankelijk van waar je trek in hebt:\n\n---\n\n### 1. Fris & Knapperig: Thaise Chopped Salad\nAls je iets snels, lichts en knapperigs wilt, combineer dan fijngehakte rauwe paprika, wortels en spinazie met kikkererwten in een frisse [pindadressing](wiki:Peanut) met limoen.\n\n[!](embed:thai-chopped-spinach-Gfw)\n\n---\n\n### 2. Hartige Koekjes: Krokante Kikkererwten- & Groentefritters\nAls je zin hebt in iets warms en hapklaars (lekker in wraps, pita's of met een yoghurtdip), prak dan de kikkererwten en meng er fijngehakte wortels, paprika en geslonken spinazie doorheen.\n\n[!](embed:chickpea-fritters-with-qY9)\n\n---\n\n### 3. Snel Doordeweeks Alternatief: Warme Kikkererwten- & Groentecurry uit de pan\nAls je een eenpansgerecht wilt maken met basisproducten uit de voorraadkast (zoals kokosmelk uit blik of tomatenblokjes):\n1. **Fruit de smaakmakers:** Verhit olijfolie in een koekenpan en bak gesnipperde ui, fijngehakte knoflook en gember tot het geurt.\n2. **Voeg de stevige groenten toe:** Snijd de wortels en paprika in hapklare stukjes. Voeg ze toe samen met gemalen komijn, [kurkuma](wiki:Turmeric) en een snufje chilipoeder of kerriepoeder.\n3. **Laten sudderen:** Voeg de afgespoelde kikkererwten toe samen met een kopje groentebouillon of kokosmelk. Dek af en laat 10-12 minuten sudderen tot de wortels zacht zijn.\n4. **Laat de spinazie slinken:** Meng de verse spinazie er pas op het laatst doorheen gedurende 1-2 minuten tot deze felgroen en geslonken is. Maak af met een kneepje citroensap.\n\n---\n\n```interactive_question\n{\n  \"type\": \"choice\",\n  \"id\": \"recipe_preference\",\n  \"multiple\": false,\n  \"question\": \"Welke kookstijl heeft vandaag je voorkeur?\",\n  \"options\": [\n    { \"id\": \"salad\", \"text\": \"Frisse & knapperige chopped salad\", \"embed_ids\": [\"thai-chopped-spinach-Gfw\"] },\n    { \"id\": \"fritters\", \"text\": \"Krokante fritters of koekjes uit de pan\", \"embed_ids\": [\"chickpea-fritters-with-qY9\"] },\n    { \"id\": \"curry\", \"text\": \"Warme eenpanscurry of stoofschotel\" }\n  ]\n}\n```"
+        "text": "```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"3bd4bb9b-bfdf-4400-b04d-a1a79c9ae70d\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\n```json\n{\"type\":\"app_skill_use\",\"embed_id\":\"5712d2e1-55a5-4996-a06f-6d360df8d3d9\",\"app_id\":\"nutrition\",\"skill_id\":\"search_recipes\"}\n```\n\nWith chickpeas, spinach, carrots, and bell peppers, you have the ideal foundation for either a vibrant cold salad or a quick, comforting warm skillet meal. \n\n[!](embed:thai-chopped-spinach-3OA)\n[!](embed:chickpea-salad-recipe-4B1)\n\n### Warm One-Pan Skillet Idea\nIf you prefer a hot dinner rather than a salad, sauté them together into a 15-minute Mediterranean or spiced curry hash:\n\n1. **Stagger the vegetables**: Dice carrots finely and cook them first in olive oil for 3–4 minutes, as dense root vegetables take longest to soften.\n2. **Add the peppers & aromatics**: Toss in chopped bell peppers along with garlic and spices—[cumin](wiki:Cumin), smoked paprika, or curry powder work beautifully.\n3. **Warm the chickpeas**: Add rinsed chickpeas so they absorb the toasted spices and develop slightly crisp edges.\n4. **Wilt the spinach last**: Turn off the heat and fold in fresh spinach, letting the residual skillet steam gently wilt the leaves in under 60 seconds without turning them mushy. Finish with fresh lemon juice or a dollop of yogurt."
+      },
+      "message_2_thinking": {
+        "text": "**Identifying matching vegetarian recipes**\n\nI am currently searching my recipe database, leveraging specific ingredient criteria to curate optimal vegetarian dishes featuring spinach, carrots, bell peppers, and chickpeas, ensuring the suggestions align with the user's culinary preferences.\n\n**Curating optimal chickpea salad recipes**\n\nI am now reviewing our selected chickpea recipe cards, analyzing the pasta salad, classic salad, and Thai chopped spinach variations to ensure we highlight the best culinary options for your request.\n\n**Synthesizing warm vegetarian dish options**\n\nRecognizing the user's fridge staples of spinach, carrots, bell peppers, and chickpeas, I am expanding beyond cold salads to evaluate warm skillet meals and curries, ensuring I properly format the recipe preview cards using the exact embedded references provided.\n\n**Structuring final recipe recommendations**\n\nI am organizing the top matching salad cards into a carousel and drafting a concise warm skillet alternative. By keeping the response focused and adhering to length guidelines, I will present these tailored culinary options clearly for your review.\n\n**Formatting tailored culinary recommendations**\n\nI am finalizing the response by leading with versatile options for the user's ingredients, embedding the precise recipe cards, and outlining a quick warm skillet method with professional cooking tips to ensure tender carrots and perfectly wilted spinach."
       },
       "follow_up_1": {
-        "text": "Zoek naar meer gedetailleerde instructies en volledige hoeveelheden ingrediënten voor de curry uit de koekenpan"
+        "text": "Search for more chickpea curry recipes"
       },
       "follow_up_2": {
-        "text": "Leg uit hoe je overgebleven gebakken kikkererwtenkoekjes klaarmaakt en bewaart voor meal prep"
+        "text": "Explain how to season roasted chickpeas"
       },
       "follow_up_3": {
-        "text": "Zoek naar recepten voor veganistische yoghurtdips die goed passen bij kikkererwtenkoekjes"
+        "text": "Search for Mediterranean salad dressings"
       },
       "follow_up_4": {
-        "text": "Lijst met eenvoudige kruidenvervangers als ik geen kerriepoeder heb voor de maaltijd uit de koekenpan"
+        "text": "List alternative spices for this skillet"
       },
       "follow_up_5": {
-        "text": "Zoek naar alternatieve dressingrecepten met tahini voor de Thaise gehakte salade"
+        "text": "Find instructions to roast bell peppers"
       },
       "follow_up_6": {
-        "text": "Vergelijk het eiwit- en vezelgehalte van deze drie vegetarische receptopties"
+        "text": "Describe healthy dressing options for salads"
       }
     },
     "vital_farms_sec_financials": {
@@ -11513,10 +12019,10 @@
   },
   "guest_onboarding": {
     "landing_intro_headline_line1": {
-      "text": "Jouw AI-team"
+      "text": "AI die je"
     },
     "landing_intro_headline_line2": {
-      "text": "om dingen gedaan te krijgen"
+      "text": "zijn werk laat zien"
     },
     "landing_intro_request_document": {
       "text": "Schrijf een document"
@@ -12268,6 +12774,14 @@
             "description": {
               "text": "Stripe verwerkt eenmalige aankopen van credits en maandelijkse abonnementen voor automatisch opwaarderen. We sturen Stripe je e-mailadres, een getokeniseerde betaalmethode (we zien nooit je kaartnummer), factuuradres en btw-informatie wanneer dit vereist is voor facturering, en transactiemetadata."
             }
+          },
+          "apple": {
+            "heading": {
+              "text": "Apple (aankopen in de app)"
+            },
+            "description": {
+              "text": "Als je credits koopt in de Apple-app, verwerkt Apple de betaling volgens zijn eigen voorwaarden en privacybeleid. OpenMates stuurt Apple de transactie-ID om de aankoop te verifiëren en ontvangt het product, het bedrag en de status."
+            }
           }
         },
         "heading": {
@@ -12330,6 +12844,14 @@
             "description": {
               "text": "We gebruiken api.video (EU-bedrijf, Frankrijk) voor het hosten en streamen van productdemovideo's en functierondleidingen op onze website en web-app. Wanneer je een video bekijkt, worden je IP-adres en basisweergavegegevens verwerkt door api.video. Er worden geen gebruikersaccount-ID's gedeeld."
             }
+          },
+          "hetzner_v2": {
+            "heading": {
+              "text": "Hetzner"
+            },
+            "description": {
+              "text": "We hosten backenddiensten, databases, caches, S3-compatibele objectopslag, back-ups en ons zelf gehoste OpenObserve-platform op Hetzner-infrastructuur in de EU. Hetzner verwerkt met TLS versleuteld verkeer van onze diensten en slaat cijfertekst op. Uploads en opnamen lopen ook via zijn infrastructuur voordat onze uploaddienst ze voor duurzame opslag versleutelt. Versleuteling beperkt wat Hetzner in rust kan lezen, maar neemt de rol van Hetzner als verwerker van infrastructuur niet weg."
+            }
           }
         },
         "status_page": {
@@ -12365,18 +12887,18 @@
           },
           "aws_bedrock": {
             "heading": {
-              "text": "AWS Bedrock (EU-regio, primair Claude-pad)"
+              "text": "AWS Bedrock (EU-regio)"
             },
             "description": {
-              "text": "AWS Bedrock host Anthropic Claude-modellen in de EU-regio Frankfurt. Dit is het primaire pad voor Claude-verzoeken. AWS ontvangt je chatberichten waarbij PII-placeholders al aan de clientzijde zijn vervangen."
+              "text": "AWS Bedrock host enkele oudere Claude-modellen en enkele open modellen (zoals GPT-OSS en GLM) in de EU-regio Frankfurt. AWS ontvangt je chatberichten waarin herkende persoonsgegevens op je apparaat al door placeholders zijn vervangen."
             }
           },
           "anthropic": {
             "heading": {
-              "text": "Anthropic (VS, fallback Claude-pad)"
+              "text": "Anthropic (US)"
             },
             "description": {
-              "text": "De directe API van Anthropic wordt gebruikt als fallback-pad voor Claude-modellen wanneer AWS Bedrock onbereikbaar is. Anthropic is gevestigd in de VS en ontvangt je chatberichten waarbij PII-placeholders al aan de clientzijde zijn vervangen."
+              "text": "De directe API van Anthropic verwerkt verzoeken voor de huidige Claude-modellen, die niet via AWS Bedrock worden aangeboden, en is het fallback-pad voor oudere Claude-modellen wanneer AWS Bedrock onbereikbaar is. Anthropic is gevestigd in de VS en ontvangt je chatberichten waarin herkende persoonsgegevens op je apparaat al door placeholders zijn vervangen."
             }
           },
           "openai": {
@@ -12390,14 +12912,28 @@
           "openrouter": {
             "heading": {
               "text": "OpenRouter (VS, routing-aggregator)"
+            },
+            "description": {
+              "text": "OpenRouter host enkele modellen (bijvoorbeeld DeepSeek V4 en GLM 5.2) en is de laatste fallback voor veel andere modellen, waaronder Claude, Gemini, Mistral en Kimi, wanneer de directe provider uitvalt. OpenRouter ontvangt je chatberichten waarin herkende persoonsgegevens op je apparaat al door placeholders zijn vervangen en geeft ze door aan een host die OpenRouter kiest, zodat de verwerkingslocatie niet vaststaat. Als directe TypeSafe-inloggegevens niet beschikbaar zijn, of er directe authenticatie-, transport- of tijdelijke servicefouten optreden, kan OpenRouter ook tekstuele TypeSafe Jev-beslissingen routeren met dezelfde geminimaliseerde beslisinvoer die hieronder wordt beschreven. Bij door de aanroeper aangevraagde ai.decide-tekstbeslissingen omvat dit de aangeleverde status, instructies en criteria. Afbeeldingsbeslissingen vallen niet terug op OpenRouter."
+            }
+          },
+          "typesafe": {
+            "heading": {
+              "text": "TypeSafe Jev (VS)"
+            },
+            "description": {
+              "text": "OpenMates stuurt begrensde beslissingsverzoeken in de eerste plaats rechtstreeks naar TypeSafe Jev op in de VS gehoste diensten. Jev ontvangt begrensde recente chatcontext en kandidaatmetadata om interne beslissingen te nemen over routering, modelniveau, skill, focusmodus, taal en veiligheid. Het controleert ook externe tekst en geselecteerde geïmporteerde chatberichten op prompt injection. Voor veiligheidscontroles kan Jev gevraagde spraaktekst en standaardstem-instellingen ontvangen, prompts voor media-beoordeling van met naam genoemde personen, voorbereide referentie- of gegenereerde afbeeldingen en hun prompts, of exacte bronlinks en relevante antwoordtekst. Voor dicteren in het berichtenveld met alleen tekst controleert TypeSafe korte transcriptdelen op noodzakelijke correcties. Het ontvangt de ruwe transcriptie, die persoonsgegevens kan bevatten, en de gedetecteerde taal indien beschikbaar, zonder de audio of OpenMates-gebruikers-ID's. De dicteercontrole gebruikt rechtstreeks TypeSafe. Voor optionele relevantierangschikking van zoekresultaten ontvangt het de opgegeven relevantiecriteria, zoekparameters en geminimaliseerde kandidaatgegevens uit ondersteunde openbare zoekopdrachten. Voor optionele visuele productmatching bij winkelen, alleen wanneer referentiebeelden worden meegegeven, ontvangt TypeSafe maximaal drie geautoriseerde, door gebruikers geüploade of door de assistent gegenereerde referentiebeelden en een beperkt aantal openbare productfoto's. Deze afbeeldingen worden verkleind tot een maximale afmeting van 336 pixels en omgezet naar JPEG zonder metadata; zichtbare beeldinhoud kan nog steeds persoonsgegevens bevatten. Deze interne beslissingsverzoeken bevatten geen OpenMates-gebruikers-ID's. Jev geeft getypeerde beslissingen terug in plaats van gegenereerde chattekst. Wanneer je ai.decide aanroept, ontvangt TypeSafe de status, instructies, criteria en eventuele inline PNG/JPEG-afbeeldingsinhoud die je meestuurt; neem alleen op wat de beslissing nodig heeft. Ruwe API-invoer en afbeeldingsbytes worden niet beschermd door de vervanging door placeholders van getypte berichten. OpenMates maakt voor deze inline beslissingen geen opgeslagen chat, embed of opgeslagen upload aan, maar tijdelijke verwerking door OpenMates garandeert geen zero retention bij TypeSafe. OpenRouter wordt alleen als terugvaloptie gebruikt voor verzoeken met alleen tekst wanneer directe inloggegevens ontbreken of directe authenticatie-, transport- of tijdelijke storingen optreden; het ontvangt dezelfde geminimaliseerde beslissingsinvoer en stuurt die door naar TypeSafe Jev. Afbeeldingsverzoeken vallen nooit terug op OpenRouter. Tijdens spraakoproepen ontvangt TypeSafe Jev ook de woorden die je tot dan toe hebt gesproken, en de zin daarvoor wanneer een correctie wordt beoordeeld, als ruwe transcripttekst zonder vervanging door placeholders, die persoonsgegevens kan bevatten. Jev gebruikt ze om te beslissen of je klaar bent met spreken, wilt dat de assistent wacht, of vraagt het te herhalen. Dezelfde tekst kan ook parallel via OpenRouter worden verzonden, dat deze doorstuurt naar TypeSafe Jev."
+            },
+            "data_handling": {
+              "text": "TypeSafe verklaart dat het geen modellen traint of fijnafstemt op ingediende invoer. De [verwerkingsvoorwaarden]({data_processing_url}) beschrijven bewaring volgens verwerkingsdoeleinden en toepasselijk recht, zonder vaste maximale bewaartermijn. [Zero data retention]({legal_url}) wordt apart aan enterpriseklanten aangeboden; OpenMates garandeert geen zero data retention op de standaard TypeSafe-route. Een toezegging om niet te trainen betekent niet dat gegevens direct worden verwijderd."
             }
           },
           "cerebras": {
             "heading": {
-              "text": "Cerebras (VS, via OpenRouter)"
+              "text": "Cerebras (US)"
             },
             "description": {
-              "text": "Cerebras host enkele van de hogesnelheidsmodellen die via OpenRouter worden gerouteerd. Wordt alleen gebruikt wanneer je een door Cerebras gehost model selecteert."
+              "text": "Cerebras host enkele snelle modellen (zoals Qwen en Gemma) en ontvangt je chatberichten waarin herkende persoonsgegevens op je apparaat al door placeholders zijn vervangen wanneer je een van deze modellen selecteert. Het ontvangt ook de tekst, taal en titel van het geselecteerde openbare Wikipedia-artikel om leervragen te genereren, zonder OpenMates-gebruikers-ID's."
             }
           },
           "google_gemini": {
@@ -12421,39 +12957,98 @@
               "text": "Together AI (VS)"
             },
             "description": {
-              "text": "Together AI host modellen van derden, zoals Kimi K2.6, op een OpenAI-compatibel eindpunt. Wordt alleen gebruikt wanneer je een door Together gehost model selecteert. Together ontvangt je chatberichten waarbij PII-placeholders al aan de clientzijde zijn vervangen."
+              "text": "Together AI host modellen van derden, zoals Kimi K2.6, K2.7 en K3, op een OpenAI-compatibel eindpunt en is een fallback-host voor DeepSeek. Together ontvangt je chatberichten waarin herkende persoonsgegevens op je apparaat al door placeholders zijn vervangen wanneer een van deze modellen wordt gebruikt."
+            }
+          },
+          "groq": {
+            "heading": {
+              "text": "Groq (US)"
+            },
+            "description": {
+              "text": "Groq kan leervragen en gerelateerde onderwerpen voor het Wikipedia-paneel genereren wanneer de primaire generator (Cerebras) niet beschikbaar is. Het ontvangt de tekst, taal en titel van het geselecteerde openbare artikel zonder OpenMates-gebruikers-ID's."
             }
           },
           "alibaba": {
             "heading": {
-              "text": "Alibaba Cloud (Qwen-modellen)"
+              "text": "Qwen-modellen (Alibaba)"
             },
             "description": {
-              "text": "Alibaba Cloud host modellen uit de Qwen-familie. Alibaba ontvangt je chatberichten met PII-placeholders die al aan de clientzijde zijn vervangen, alleen wanneer je een door Alibaba gehost model selecteert."
+              "text": "Alibaba ontwikkelt de Qwen-modellen. OpenMates stuurt geen gegevens naar Alibaba: deze modellen worden uitgevoerd door Cerebras, zoals vermeld in dit beleid, en alleen die host ontvangt je chatberichten."
             }
           },
           "deepseek": {
             "heading": {
-              "text": "DeepSeek (reasoning-modellen)"
+              "text": "DeepSeek-modellen"
             },
             "description": {
-              "text": "DeepSeek levert reasoning-modellen uit de DeepSeek-familie. DeepSeek ontvangt je chatberichten met PII-placeholders die al aan de clientzijde zijn vervangen, alleen wanneer je een DeepSeek-model selecteert."
+              "text": "DeepSeek ontwikkelt de DeepSeek-modellen. OpenMates stuurt geen gegevens naar DeepSeek: deze modellen worden uitgevoerd door Mistral, Together AI of OpenRouter, zoals vermeld in dit beleid, en alleen die host ontvangt je chatberichten."
             }
           },
           "moonshot": {
             "heading": {
-              "text": "Moonshot AI / Kimi (taalmodellen)"
+              "text": "Kimi-modellen (Moonshot AI)"
             },
             "description": {
-              "text": "Moonshot AI levert modellen uit de Kimi-familie. Moonshot ontvangt je chatberichten met PII-placeholders die al aan de clientzijde zijn vervangen, alleen wanneer je een door Moonshot gehost Kimi-model selecteert."
+              "text": "Moonshot AI ontwikkelt de Kimi-modellen. OpenMates stuurt geen gegevens naar Moonshot AI: deze modellen worden uitgevoerd door Together AI (met OpenRouter als fallback), zoals vermeld in dit beleid, en alleen die host ontvangt je chatberichten."
             }
           },
           "zai": {
             "heading": {
-              "text": "Z.ai (GLM-modellen)"
+              "text": "GLM-modellen (Z.ai)"
             },
             "description": {
-              "text": "Z.ai levert modellen uit de GLM-familie. Z.ai ontvangt je chatberichten met PII-placeholders die al aan de clientzijde zijn vervangen, alleen wanneer je een Z.ai-model selecteert."
+              "text": "Z.ai ontwikkelt de GLM-modellen. OpenMates stuurt geen gegevens naar Z.ai: deze modellen worden uitgevoerd door Mistral, Hetzner, AWS Bedrock of OpenRouter, zoals vermeld in dit beleid, en alleen die host ontvangt je chatberichten."
+            }
+          },
+          "description_v2": {
+            "text": "OpenMates stuurt verzoeken naar deze providers afhankelijk van het model of de door een provider aangedreven functie die je gebruikt. Geschikte getypte chatberichten gebruiken placeholdervervanging aan de clientzijde. Opnamen, ruwe transcripts, geüploade bestanden, referentiebeelden, content van gekoppelde accounts en gestructureerde skill-invoer vallen er niet onder, tenzij een functie dat uitdrukkelijk anders vermeldt. Selecteerbare modellen tonen hun provider in de AI-instellingen."
+          },
+          "mistral_v2": {
+            "heading": {
+              "text": "Mistral AI"
+            },
+            "description": {
+              "text": "Mistral ontvangt het huidige uitspreekbare segment van een assistentbericht en samengestelde spraakinstellingen wanneer je Spreken kiest of gesproken antwoorden inschakelt buiten spraakoproepen. Mistral verwerkt in aanmerking komende chatberichten wanneer de normale routering een Mistral-model kiest, en verwerkt realtime of geüploade spraakaudio voor transcriptie, inclusief microfoonaudio tijdens spraakoproepen. Spraakaudio kan persoonlijke of gevoelige informatie bevatten en krijgt geen vervanging door placeholders zoals getypte berichten. Voltooide gesprekstranscripties komen in de gewone versleutelde chatpijplijn terecht met de toepasselijke privacybescherming voor tekst; antwoorden tijdens gesprekken gebruiken de normale AI-routering en skills. Mistral stelt dat gewone API-invoer en -uitvoer maximaal 30 voortschrijdende dagen kan worden bewaard voor misbruikdetectie, tenzij zero-data-retention is geactiveerd; OpenMates belooft geen zero-data-retention voor dit pad. Mistral host ook enkele open modellen van andere bedrijven (zoals DeepSeek en GLM) en ontvangt je chatberichten, waarin herkende persoonsgegevens al op je apparaat door placeholders zijn vervangen, wanneer een van die modellen wordt gebruikt."
+            }
+          },
+          "openai_v2": {
+            "heading": {
+              "text": "OpenAI"
+            },
+            "description": {
+              "text": "OpenAI verwerkt geschikte chatberichten wanneer je een model uit de GPT-familie selecteert. Het ontvangt ook afbeeldingsprompts, generatie-instellingen en eventuele referentiebeelden wanneer je GPT Image selecteert voor het genereren of bewerken van afbeeldingen. Referentiebeelden vallen niet onder de placeholdervervanging voor getypte berichten. OpenAI is gevestigd in de VS. Als directe antwoorden in gesprekken voor een account zijn ingeschakeld, ontvangt OpenAI GPT-6 Luna, het standaard gespreksmodel, de gespreksgegevens die bij spraakoproepen worden beschreven. OpenAI stelt dat API-invoer en -uitvoer standaard niet worden gebruikt om zijn modellen te trainen en dat logboeken voor misbruikbewaking ze maximaal 30 dagen kunnen bewaren. OpenMates vraagt OpenAI het antwoord niet op te slaan (store op false)."
+            }
+          },
+          "google_gemini_v2": {
+            "heading": {
+              "text": "Google Gemini"
+            },
+            "description": {
+              "text": "De Gemini API van Google verwerkt geschikte chatberichten wanneer de normale routering een Gemini-model kiest, inclusief gewone tekstbeurten die vanuit spraakoproepen worden ingediend. Op de Gemini-correctieroute voor audio-opnamen corrigeert Gemini ruwe spraaktranscripts van Mistral en maakt het titels, en het kan prompts, referentiebeelden, schermafbeeldingen of gegenereerde code verwerken voor het genereren of bewerken van afbeeldingen, Gemini Omni-videogeneratie en conversie van schermafbeeldingen naar HTML. Ruwe transcripts van opnamen krijgen niet de placeholdervervanging voor getypte berichten. De voorwaarden van de betaalde Gemini API van Google zeggen dat prompts en uitvoer niet worden gebruikt om haar producten te verbeteren, terwijl de huidige documentatie over misbruikmonitoring vermeldt dat gelogde prompts, context en uitvoer 55 dagen kunnen worden bewaard. Voor de veiligheid van afbeeldingsgeneratie kan de Decisions API van Google de voorbereide afbeelding en de bijbehorende prompt ontvangen wanneer de primaire beslissing niet beschikbaar is. Voor pdf-inhoud of glossariumextractie kan Gemini de tekst van geselecteerde pagina's ontvangen."
+            }
+          },
+          "hetzner": {
+            "heading": {
+              "text": "Hetzner Inference (EU)"
+            },
+            "description": {
+              "text": "Alleen wanneer je een Hetzner EU-model selecteert, ontvangt Hetzner Online GmbH (Duitsland) de chatcontext, tooldefinities en toolresultaten die nodig zijn om het antwoord te genereren. Hetzner verklaart dat de modellen op zijn eigen infrastructuur draaien, dat de verwerking uitsluitend in de EU plaatsvindt en dat de inhoud van verzoeken en antwoorden niet wordt opgeslagen en niet voor training wordt gebruikt. Het bewaart technische metadata zoals IP-adres, model en tokenaantallen. Andere verwerkingsstappen, zoals verzoekroutering en veiligheidscontroles, gebruiken nog steeds de providers die in dit beleid worden vermeld."
+            }
+          },
+          "inception": {
+            "heading": {
+              "text": "Inception Mercury (US)"
+            },
+            "description": {
+              "text": "Inception ontvangt tekst en context voor geselecteerde Mercury-modelverzoeken, en ruwe spraaktranscripts plus een taalhint wanneer de correctie- en titelgeneratieroute is ingeschakeld. Audio wordt niet naar Inception gestuurd. Ruwe transcripts krijgen niet de placeholdervervanging voor getypte berichten en kunnen gevoelige gegevens bevatten. De voorwaarden staan training op ingediende gegevens toe, tenzij het API Platform-account zich daarvoor afmeldt; de accounteigenaar bevestigde op 2026-10-20 dat dit voor het OpenMates API-account UIT staat. Training kan van toepassing zijn als het opnieuw wordt ingeschakeld. Voor bewaring is geen vast openbaar maximum; zero retention wordt niet gegarandeerd."
+            }
+          },
+          "baseten": {
+            "heading": {
+              "text": "Baseten"
+            },
+            "description": {
+              "text": "Baseten ontvangt modelinvoer, geautoriseerde chatcontext, tooldefinities en -resultaten en ondersteunde afbeeldingen wanneer een verzoek zijn inferentiedienst gebruikt. Gerelateerde subchats delen een ondoorzichtige (opaque) cache-affinity-identificator. De voorwaarden verbieden training op klantcontent. Synchrone Model API's documenteren zero retention van invoer/uitvoer met tijdelijke prefix-caching. Regio's van gedeelde endpoints kunnen veranderen; dit is geen vaste garantie voor regionale verwerking."
             }
           }
         },
@@ -12615,6 +13210,22 @@
             "description": {
               "text": "Om openbare video- en kanaalmetadata op te halen, stuurt OpenMates video- en kanaal-ID’s naar de officiële YouTube Data API. YouTube ontvangt deze ID’s en de netwerkinformatie van onze server, zonder een OpenMates-gebruikers-ID."
             }
+          },
+          "media_ccc": {
+            "heading": {
+              "text": "media.ccc.de (videountertitels)"
+            },
+            "description": {
+              "text": "Wanneer je een media.ccc.de-transcript opvraagt, haalt OpenMates gepubliceerde ondertitels op bij media.ccc.de en de CDN-mirrors voor ondertitels. Deze diensten ontvangen de openbare slug van de talk, de URL van het geselecteerde ondertitelbestand en de netwerkinformatie van onze server, zonder je OpenMates-identificator, chattekst, cookies of client-IP-adres."
+            }
+          },
+          "nominatim": {
+            "heading": {
+              "text": "OpenStreetMap (plaatsen zoeken en kaarttegels)"
+            },
+            "description": {
+              "text": "Wanneer je een plaats zoekt of een kaartlocatie gebruikt, stuurt onze server de plaatsnaam of de coördinaten naar de Nominatim-geocoderingsservice van de OpenStreetMap Foundation, zonder OpenMates-gebruikers-ID. Wanneer je een kaart bekijkt, laadt je browser de kaarttegels rechtstreeks van OpenStreetMap-servers, die je IP-adres en het kaartgebied dat je bekijkt kunnen zien."
+            }
           }
         },
         "travel": {
@@ -12716,6 +13327,118 @@
             }
           }
         },
+        "model_generation_v2": {
+          "heading": {
+            "text": "Zoeken en genereren van 3D-modellen"
+          },
+          "description": {
+            "text": "Deze providers worden alleen gebruikt wanneer je de openbare 3D-modellencatalogus doorzoekt of een skill voor het genereren van 3D-modellen aanroept."
+          }
+        },
+        "connected_services": {
+          "heading": {
+            "text": "Gekoppelde diensten"
+          },
+          "description": {
+            "text": "Deze providers worden alleen gebruikt nadat je een extern account hebt gekoppeld en toegang hebt geautoriseerd. OpenMates vraagt de scopes aan die voor de actie nodig zijn en slaat duurzaam referentiemateriaal versleuteld op."
+          },
+          "google_calendar": {
+            "heading": {
+              "text": "Google Calendar"
+            },
+            "description": {
+              "text": "Nadat je Google Calendar hebt gekoppeld, wisselt OpenMates de OAuth-autorisatiecode in en slaat refresh- of toegangstokens versleuteld op. Geautoriseerde acties kunnen toegang hebben tot agenda-ID's, namen, tijdzones, afspraak-ID's, titels, beschrijvingen, locaties, data en e-mailadressen van deelnemers. OpenMates leest, maakt, wijzigt of verwijdert alleen binnen de scopes en de actie die je autoriseert."
+            }
+          },
+          "figma": {
+            "heading": {
+              "text": "Figma"
+            },
+            "description": {
+              "text": "Nadat je Figma hebt gekoppeld, wisselt OpenMates de OAuth-autorisatiecode in en slaat het refresh-token versleuteld op je apparaten op. Je Figma-account-ID, gebruikersnaam en e-mailadres worden als accountlabel gebruikt. Geautoriseerde acties lezen alleen de Figma-bestandsinhoud waar je om vraagt, binnen de leesscopes die je autoriseert. OpenMates bewerkt je Figma-bestanden nooit."
+            }
+          },
+          "gmail": {
+            "heading": {
+              "text": "Gmail (Google)"
+            },
+            "description": {
+              "text": "Nadat je Gmail hebt gekoppeld, gebruikt OpenMates leestoegang om de mailthreads waar je naar vraagt te zoeken en te lezen, en opstellingstoegang om concepten te maken. Google ontvangt je zoektermen, de identificatiegegevens van de threads waar je naar vraagt en de tekst van concepten die je maakt. OpenMates heeft geen functie om e-mail te verzenden. Mailinhoud die een skill teruggeeft, wordt onderdeel van je chat en gaat zonder vervanging door placeholders naar de AI-provider die die chat verwerkt."
+            }
+          },
+          "revolut_business": {
+            "heading": {
+              "text": "Revolut Business (rekeninggegevens lezen)"
+            },
+            "description": {
+              "text": "Nadat je een Revolut Business-rekening hebt gekoppeld, leest OpenMates je saldi en transacties via de API van Revolut, met alleen leestoegang en een kortlevend toegangstoken dat je hebt goedgekeurd. Revolut ontvangt deze leesverzoeken. De rekeninggegevens die het teruggeeft, worden onderdeel van je chat en gaan zonder vervanging door placeholders naar de AI-provider die die chat verwerkt."
+            }
+          }
+        },
+        "business_data": {
+          "heading": {
+            "text": "Openbare bedrijfsgegevens"
+          },
+          "description": {
+            "text": "Deze providers worden gebruikt wanneer je bedrijfsfinanciële informatie, opzoekingen naar bedrijfseigendom of merkenzoekopdrachten aanvraagt."
+          },
+          "sec_edgar": {
+            "heading": {
+              "text": "SEC EDGAR"
+            },
+            "description": {
+              "text": "De SEC ontvangt de expliciete bedrijfsnaam, ticker of CIK en de filing- of periodevelden die nodig zijn voor een opzoeking van een beursgenoteerd bedrijf. Verzoeken worden server-side verzonden zonder OpenMates-gebruikersidentificator."
+            }
+          },
+          "openregister": {
+            "heading": {
+              "text": "OpenRegister"
+            },
+            "description": {
+              "text": "OpenRegister ontvangt de bedrijfsnaam, het registernummer of de persoonsnaam die je in het Duitse handelsregister laat opzoeken. Verzoeken worden server-side verzonden zonder OpenMates-gebruikersidentificator; geboortedata en privéadressen in het antwoord worden weggegooid."
+            }
+          },
+          "companies_house": {
+            "heading": {
+              "text": "Companies House"
+            },
+            "description": {
+              "text": "Companies House ontvangt de bedrijfsnaam, het bedrijfsnummer of de naam van de bestuurder die je in het Britse bedrijvenregister laat opzoeken. Verzoeken worden server-side verzonden zonder OpenMates-gebruikersidentificator; geboortedata en adressen in het antwoord worden weggegooid."
+            }
+          },
+          "recherche_entreprises": {
+            "heading": {
+              "text": "Annuaire des Entreprises"
+            },
+            "description": {
+              "text": "De Franse staatsbedrijvengids (Annuaire des Entreprises) ontvangt de bedrijfsnaam, het SIREN of de persoonsnaam die je laat opzoeken. Verzoeken worden server-side verzonden zonder OpenMates-gebruikersidentificator; geboortejaren en nationaliteit in het antwoord worden weggegooid."
+            }
+          }
+        },
+        "weather": {
+          "heading": {
+            "text": "Weerdiensten"
+          },
+          "description": {
+            "text": "Een genoemde plaats wordt eerst door Open-Meteo gegeocodeerd. Voorspellingen voor Duitsland gebruiken daarna de van DWD afgeleide gegevens van Bright Sky; voorspellingen elders gebruiken Open-Meteo. Deze diensten ontvangen locatie en voorspellingsparameters zonder OpenMates-gebruikersidentificator."
+          },
+          "open_meteo": {
+            "heading": {
+              "text": "Open-Meteo"
+            },
+            "description": {
+              "text": "Open-Meteo ontvangt een plaatsnaam en taal voor geocodering, en coördinaten, datumbereik, tijdzone en gevraagde weervelden voor wereldwijde voorspellingen buiten het Duitsland-specifieke pad. Verzoeken bevatten geen OpenMates-gebruikersidentificatoren. Open-Meteo verklaart dat API-logs coördinaten kunnen bevatten en na 90 dagen worden verwijderd."
+            }
+          },
+          "bright_sky": {
+            "heading": {
+              "text": "Bright Sky"
+            },
+            "description": {
+              "text": "Bright Sky ontvangt coördinaten, datumbereik, tijdzone, radarstraal en gevraagde weervelden voor voorspellingen voor Duitsland en regenradar met openbare, van DWD afgeleide gegevens. Verzoeken bevatten geen OpenMates-gebruikersidentificatoren. Bright Sky publiceert geen zelfstandige privacyverklaring, dus de link verwijst naar de officiële servicedocumentatie."
+            }
+          }
+        },
         "jobs": {
           "heading": {
             "text": "Diensten voor het zoeken naar werk"
@@ -12729,6 +13452,51 @@
             },
             "description": {
               "text": "JobTech ontvangt gekozen trefwoorden, opgegeven locatie, voorkeur voor thuiswerken, publicatieperiode en aantal resultaten voor het zoeken naar Zweedse vacatures."
+            }
+          }
+        },
+        "local_privacy": {
+          "desert_ant_labs": {
+            "heading": {
+              "text": "Lokale tekstbescherming — Redact van Desert Ant Labs (Nederland)"
+            },
+            "description": {
+              "text": "Verbeterde tekstdetectie gebruikt Redact van Desert Ant Labs en staat standaard aan. Tekstinferentie draait lokaal in je browser. OpenMates host het goedgekeurde model en de runtime-assets; webgebruikers hoeven die niet van Hugging Face te downloaden. Het uitschakelen van verbeterde detectie in de privacy-instellingen stopt het gebruik van Redact en de bijbehorende licentieverzoeken, terwijl de complete basistekstdetector beschikbaar blijft.\n\nRedact vereist SDK-licentie- en activeringsverzoeken die rechtstreeks vanuit je browser naar Desert Ant Labs worden gestuurd. Deze verzoeken bevatten een UUID van de browserinstallatie die wordt gebruikt voor het tellen van licenties/apparaten, model- en SDK-versies, platform, de hostnaam van de applicatie en een ondertekend licentietoken. OpenMates beheert de lokale opslag van de installatie-identificator en gebruikt die uitsluitend als licentiemetadata. De leverancier ziet ook je IP-adres, de requestheaders van je browser (waaronder Origin) en het tijdstip van het verzoek. De gescande tekst, detectieresultaten, placeholdertoewijzingen en je OpenMates-account-ID zijn niet in deze verzoeken opgenomen.\n\nDesert Ant Labs treedt krachtens zijn licentie op als zelfstandig verwerkingsverantwoordelijke voor deze licentietelemetrie. Deze functie is niet anoniem of volledig offline, en OpenMates belooft geen bepaalde bewaartermijn bij de leverancier. Lokale detectie kan persoonsgegevens missen. De bescherming van getypte berichten geldt niet voor spraakaudio, ruwe transcripts, geüploade bestanden, referentiebeelden, agenda-inhoud of providerspecifieke invoer, tenzij een functie dat uitdrukkelijk anders vermeldt.\n\nIn de Apple-app zet Voz van Desert Ant Labs (gebaseerd op NVIDIA Parakeet, CC BY 4.0) spraak op je apparaat om in tekst en staat het daar standaard aan; audio en transcripts gaan nooit naar Desert Ant Labs. De modelbestanden (ongeveer 340 MB) worden eenmalig van Hugging Face gedownload, dat je IP-adres en de opgevraagde bestanden ziet; de download wacht op wifi tenzij je mobiele data toestaat. Ongeveer eens per maand stuurt Voz een licentiecontrole naar Desert Ant Labs met een gehashte installatie-ID van het apparaat, de modelnaam en -versie, de SDK-versie, het platform en de bundle-identificator van de app; dit blokkeert transcriptie offline nooit. Cloudtranscriptie inschakelen in de privacy-instellingen stopt het gebruik van Voz."
+            }
+          },
+          "license_link": {
+            "text": "Licentie van Desert Ant Labs (inclusief licentietelemetrie)"
+          }
+        },
+        "notifications": {
+          "heading": {
+            "text": "Pushmeldingen (alleen als je ze inschakelt)"
+          },
+          "description": {
+            "text": "Deze diensten worden alleen gebruikt wanneer je pushmeldingen inschakelt. Als je ze nooit inschakelt, worden er geen gegevens van jou met hen gedeeld."
+          },
+          "push": {
+            "heading": {
+              "text": "Pushdiensten van je browser of apparaat"
+            },
+            "description": {
+              "text": "Als je pushmeldingen inschakelt, verstuurt OpenMates elke melding, met de inhoud versleuteld voor je apparaat, via de pushdienst van je browser of apparaatfabrikant (bijvoorbeeld Google, Mozilla, Microsoft of de Apple Push Notification service). Die dienst ziet het pushadres van je apparaat, je IP-adres en de grootte en het tijdstip van elke melding, maar niet de tekst ervan."
+            }
+          }
+        },
+        "wellbeing": {
+          "heading": {
+            "text": "Welzijnsondersteuning (alleen in een crisissituatie)"
+          },
+          "description": {
+            "text": "Deze provider wordt alleen gebruikt wanneer onze veiligheidscontrole vaststelt dat een bericht op een crisis kan wijzen. Als dat nooit gebeurt, worden er geen gegevens van jou met deze provider gedeeld."
+          },
+          "throughline": {
+            "heading": {
+              "text": "Throughline (hulplijnen opzoeken)"
+            },
+            "description": {
+              "text": "In dat geval kan OpenMates Throughline vragen naar lokale hulplijnen. Throughline ontvangt je land (afgeleid van je interfacetaal), de taal en het onderwerp \"crisis\", zonder je bericht en zonder OpenMates-gebruikers-ID."
             }
           }
         }
@@ -12891,6 +13659,12 @@
         }
       },
       "groq": {
+        "heading": {
+          "text": "3.12 Groq"
+        },
+        "description": {
+          "text": "Groq kan leervragen en verwante onderwerpen voor het Wikipedia-paneel genereren wanneer de primaire generator niet beschikbaar is. Groq ontvangt de geselecteerde tekst van het openbare artikel, de taal en de titel zonder OpenMates-gebruikersidentificatoren."
+        },
         "privacy_policy_link": {
           "text": "Privacybeleid van Groq"
         }
@@ -12952,6 +13726,12 @@
         },
         "stability_logs": {
           "text": "Stabiliteitslogboeken: Om technische fouten te diagnosticeren, worden geanonimiseerde browserconsolelogboeken (foutmeldingen, componentstatus, verbindingsgebeurtenissen) verzameld van geauthenticeerde gebruikers en tot 48 uur bewaard. Als er een fout optreedt, wordt de omringende context tot 14 dagen bewaard. Er wordt geen berichtinhoud, chattitels, namen, e-mailadressen of andere persoonlijk identificeerbare informatie opgenomen. Een willekeurige sessie-identificator (gegenereerd per browsertabblad, niet gekoppeld aan uw account) wordt gebruikt voor logcorrelatie. U kunt dit op elk moment uitschakelen in Instellingen > Privacy > Stabiliteitslogboeken."
+        },
+        "content_v2": {
+          "text": "Content: chatberichten, prompts, bijlagen, herinneringen, spraakopnamen en transcripts, agenda-inhoud en geüploade afbeeldingen of video's die nodig zijn om de dienst te leveren. Gestructureerde chatvelden worden in het algemeen in de browser versleuteld vóór synchronisatie. Uploads en opnamen reizen via TLS naar onze backend en worden versleuteld vóór duurzame objectopslag; ze zijn niet noodzakelijk aan de clientzijde versleuteld vóór verzending. Anonieme chats met gratis gebruik blijven op het apparaat van de gebruiker tot de aanmelding en worden alleen geüpload als ze worden overgezet naar accountsynchronisatie."
+        },
+        "connected_accounts": {
+          "text": "Gekoppelde accounts: als je een extern account koppelt, verwerken we de provider, de verleende scopes, versleuteld referentiemateriaal en de gegevens die nodig zijn voor elke geautoriseerde actie. Voor Google Calendar kan dit agendanamen, tijdzones, titels van afspraken, beschrijvingen, locaties, data, e-mailadressen van deelnemers en afspraak-ID's van de provider omvatten."
         }
       },
       "data_retention": {
@@ -12981,6 +13761,12 @@
         },
         "user_data_backups": {
           "text": "**Back-ups van gebruikersgegevens:** 60 dagen via S3-lifecycle; back-ups bevatten alleen ciphertext die is versleuteld met je eigen sleutel"
+        },
+        "content_v2": {
+          "text": "Persoonlijke content: bewaard totdat je haar verwijdert of je account sluit, behalve dat getroffen betaalde geüploade of gegenereerde bestanden kunnen worden verwijderd na herhaalde meldingen over onbetaalde opslag. Een in behandeling zijnd assistentantwoord dat is verzegeld met een openbare clientsleutel voor herstel offline blijft beschikbaar totdat een geautoriseerde client de normale, aan de clientzijde versleutelde opslag ervan verifieert en bevestigt, of de bijbehorende chat of het account wordt verwijderd. Het verlopen van een retry-lease of van de AI-werkcache alleen verwijdert die in behandeling zijnde verzegelde kopie niet. Content die door een andere geautoriseerde eigenaar of Team wordt bewaard, blijft beschikbaar voor die eigenaar."
+        },
+        "deletion_markers_v1": {
+          "text": "Verwijdermarkeringen: om te voorkomen dat vertraagde synchronisatie verwijderde gegevens herstelt, bewaart OpenMates contentvrije markeringen met identificatoren, verwijzingen naar eigenaar of Team en verwijdertijdstippen. Deze markeringen bevatten geen verwijderde content en verlopen momenteel niet automatisch, dus ze kunnen blijven bestaan nadat chatcontent of een account is verwijderd. Verwijderingen die onze server nog niet heeft bevestigd wanneer je uitlogt, blijven op dit apparaat staan, alleen voor jouw account: uitsluitend de willekeurige id's van de verwijderde chats, berichten en embeds, opgeslagen onder een hash van jouw account, zonder titel, tekst of sleutel. Ze worden maximaal 30 dagen bewaard, zodat de verwijdering nog kan worden verzonden wanneer je op dit apparaat opnieuw inlogt; daarvoor wordt niets verzonden. Als je je account verwijdert of de gegevens van deze site wist, worden ze verwijderd."
         },
         "payments_and_invoices_v2": {
           "text": "Payments, invoices and financial audit records: The current storage configuration retains these for up to 10 years. German retention duties depend on the record type: generally eight years for invoices and accounting vouchers, and ten years for accounting books and annual accounts, with the statutory period starting at the end of the relevant calendar year. Legal holds or ongoing tax proceedings can extend required retention."
@@ -13267,6 +14053,40 @@
             "text": "Als je zeer hoge privacy-eisen hebt, overweeg dan OpenMates zelf te hosten en lokale of offline AI-modellen te gebruiken in plaats van externe AI-providers. Dit geeft meer controle over infrastructuur, modelkeuze, logs, back-ups en providerblootstelling. Het vereist technische ervaring, doorlopend onderhoud, veilig serverbeheer en voldoende hardware voor bruikbare lokale AI-inferentie. Zelf hosten maakt niet automatisch alles privé: je moet nog steeds server, back-ups, geheimen, netwerktoegang, logs en elke externe provider die je inschakelt beveiligen."
           }
         },
+        "third_party_providers_v2": {
+          "question": {
+            "text": "Ontvangen externe providers mijn content?"
+          },
+          "answer": {
+            "text": "Ja. Wanneer je een model kiest of een functie gebruikt die door een provider wordt aangedreven, kan de content die voor dat verzoek nodig is naar de provider worden gestuurd. Geschikte getypte chatberichten gebruiken placeholdervervanging aan de clientzijde voor herkende persoonsgegevens en geheimen. Alles wat niet wordt gedetecteerd, kan worden verzonden zoals het is getypt, en de bescherming geldt niet voor spraakopnamen, ruwe transcripts, geüploade bestanden, referentiebeelden, agenda-inhoud of gestructureerde skill-invoer, tenzij een functie dat uitdrukkelijk anders vermeldt. Verbeterde tekstdetectie gebruikt lokaal Redact van Desert Ant Labs, waarbij beperkte licentiemetadata rechtstreeks naar de leverancier worden gestuurd zoals hieronder beschreven."
+          }
+        },
+        "voice_recordings": {
+          "question": {
+            "text": "Wat gebeurt er als ik audio opneem?"
+          },
+          "answer": {
+            "text": "Audio reist via TLS door de OpenMates-backend die bij Hetzner wordt gehost en wordt voor transcriptie naar Mistral gestuurd. Realtime audio wordt gestreamd; geüploade opnamen worden door onze uploaddienst versleuteld vóór duurzame opslag en alleen in het servergeheugen ontsleuteld voor transcriptie. Het ruwe transcript wordt daarna naar Google Gemini gestuurd, of naar Inception Mercury wanneer die correctieroute is ingeschakeld, om duidelijke transcriptiefouten te corrigeren en een titel te maken. Audio en ruwe transcripts krijgen niet de placeholdervervanging die voor geschikte getypte chatberichten wordt gebruikt. OpenMates slaat opnamen en transcripts op als versleutelde accountcontent, maar Mistral, Google of Inception kunnen API-verzoekgegevens bewaren volgens hun eigen beleid. In de Apple-app wordt dicteren standaard op je apparaat getranscribeerd met Voz van Desert Ant Labs; audio en transcript worden niet voor transcriptie of correctie verzonden en er worden geen credits in rekening gebracht. Het bovenstaande serverpad wordt gebruikt totdat het spraakmodel is gedownload, voor talen die het niet dekt, of wanneer je cloudtranscriptie in de privacy-instellingen inschakelt."
+          }
+        },
+        "voice_calls": {
+          "question": {
+            "text": "Wat gebeurt er tijdens een spraakoproep?"
+          },
+          "answer": {
+            "text": "Tijdens een spraakoproep gaat microfoonaudio via TLS door OpenMates naar Mistral Voxtral voor realtime transcriptie. Ruwe microfoonaudio krijgt geen vervanging van persoonsgegevens door placeholders. Voltooide transcripties van gebruikers en verzonden tekst komen in de normale versleutelde chatpijplijn van OpenMates terecht, inclusief de toepasselijke privacybescherming voor tekst, automatische AI-routering, skills en machtigingen. Als snelle spraak is ingeschakeld, kunnen Inception Mercury of de fallback Anthropic Claude Haiku een voorlopige transcriptie en instructies ontvangen om een korte opening op te stellen. Een concept dat is gebaseerd op woorden die veranderen, wordt verworpen. De spraakprovider die de antwoorden uitspreekt, AssemblyAI of ElevenLabs v4 Turbo (de ene wordt geselecteerd, de andere is de fallback), ontvangt uitspreekbare antwoordtekst van de assistent en samengestelde steminstellingen om gesproken antwoorden te genereren; op dit pad ontvangt die geen microfoonaudio. Berichten van gebruikers en uitgebreide berichten van de assistent worden versleuteld vóór duurzame synchronisatie of opslag. Gegenereerde gespreksaudio wordt tijdelijk gestreamd en niet opgeslagen als OpenMates-audio-item; spraakoproepen slaan geen microfoonopname op. OpenMates bewaart gespreksaudio en transcripties niet duurzaam als platte tekst. Mistral, AssemblyAI, ElevenLabs, Inception en de AI-providers die door de normale routering worden gekozen, kunnen API-verzoekgegevens bewaren volgens hun eigen beleid. In de Apple-app wordt jouw kant van het gesprek standaard op je apparaat getranscribeerd met Voz van Desert Ant Labs; microfoonaudio wordt niet naar OpenMates of Mistral gestuurd, alleen de resulterende tekst komt in het gesprek, en er worden geen transcriptiecredits in rekening gebracht. Het serverpad wordt gebruikt totdat het spraakmodel is gedownload, voor talen die het niet dekt, of wanneer je in de privacy-instellingen transcriptie in de cloud inschakelt. Terwijl je spreekt, worden de woorden die je tot nu toe hebt gezegd (en de zin ervoor, wanneer een correctie wordt beoordeeld) als ruwe tekst, zonder vervanging door placeholders, naar TypeSafe Jev gestuurd om te beslissen of je klaar bent, of je wilt dat de assistent wacht of dat je hem vraagt te herhalen; dezelfde tekst kan ook parallel via OpenRouter gaan, dat hem doorstuurt naar TypeSafe Jev. Als directe antwoorden in gesprekken voor een account zijn ingeschakeld, ontvangt het gekozen gespreksmodel (standaard OpenAI GPT-6 Luna, of Anthropic Claude Haiku) voorlopige en definitieve transcripties van wat er gezegd wordt, de geschiedenis van de chat en de instructies, om eenvoudige vragen zelf te beantwoorden of in één korte zin te zeggen dat een verzoek wordt gestart. Antwoorden die zijn voorbereid op basis van woorden die veranderen, worden weggegooid. Woorden in de vorm van adressen, telefoon- of rekeningnummers worden op deze manier niet vroegtijdig verzonden; verder wordt een voorlopige transcriptie op het web verzonden voordat de vervanging door plaatshouders op het apparaat is uitgevoerd."
+          }
+        },
+        "storage_protection_v2": {
+          "answer": {
+            "text": "Opgeslagen chats, artefactgeschiedenis, instellingen en herinneringen worden als cijfertekst opgeslagen. PostgreSQL bevat hun records; deze records zijn versleuteld voor geautoriseerde clients. Geüploade bestanden en opnamen worden apart bewaard als versleutelde objecten in S3. Een aparte, kortlevende AI-contextcache is versleuteld met server-side Vault-sleutels en kan door OpenMates-servers worden gelezen terwijl ze je verzoek verwerken. Een in behandeling zijnd assistentantwoord dat is verzegeld met een openbare clientsleutel voor herstel offline blijft beschikbaar totdat een geautoriseerde client de normale, aan de clientzijde versleutelde opslag ervan verifieert en bevestigt, of de bijbehorende chat of het account wordt verwijderd. Grote verzegelde antwoorden kunnen worden opgeslagen in regionale S3-objectopslag. Het verlopen van een retry-lease of van de AI-werkcache alleen verwijdert de in behandeling zijnde verzegelde kopie niet. De server kan ontbrekende leesbare AI-context niet uit aan de clientzijde versleutelde geschiedenis herbouwen zonder een geautoriseerde client."
+          }
+        },
+        "deletion_v2": {
+          "answer": {
+            "text": "Wanneer je een chat of je account verwijdert, verwijdert OpenMates records onder het gezag van die verwijdering en plant het de verwijdering van niet-gedeelde S3-objecten in de geconfigureerde regio's. Versleutelde regionale kopieën kunnen blijven bestaan terwijl de geverifieerde fysieke verwijdering wordt voltooid. Vernietiging van de accountsleutel maakt ook de resterende content die met die accountsleutel is versleuteld onleesbaar. Content die door een andere geautoriseerde eigenaar of Team wordt bewaard, wordt niet gewist door de accountverwijdering van één lid. Facturen, betalingsgegevens, auditlogs en door providers bewaarde gegevens kunnen blijven bestaan gedurende de hieronder beschreven termijnen. Contentvrije verwijdermarkeringen kunnen ook blijven bestaan zoals beschreven in het gedeelte over bewaring."
+          }
+        },
         "deletion_v3": {
           "answer": {
             "text": "Deletion of a chat or account removes its current records under that deletion’s authority and schedules removal of unshared regional S3 objects. Encrypted regional copies can remain while verified physical deletion completes. Earlier database revision and activity records can still retain account-profile details or encrypted chat and artifact snapshots after the current records are deleted. Those historical records are separate from content-free deletion markers and currently have no automatic expiry. Account-key destruction makes only content protected solely by that key unreadable. Content retained by another authorized owner or Team, financial records, and provider-held data can also remain as described below."
@@ -13447,6 +14267,22 @@
           "description": {
             "text": "OpenMates is open source. Elke bovenstaande belofte wordt ondersteund door code die je kunt lezen, tests die je kunt uitvoeren en architectuurdocumenten die je kunt controleren in onze publieke repository. Ons privacy-promises-register koppelt elke claim aan de exacte bestanden die deze afdwingen."
           }
+        },
+        "client_side_chat_encryption_v2": {
+          "heading": {
+            "text": "Gestructureerde chatgegevens worden vóór synchronisatie versleuteld"
+          },
+          "description": {
+            "text": "Gestructureerde chatgegevens, instellingen en herinneringen worden in je browser met AES-256-GCM versleuteld vóór synchronisatie, en de server slaat cijfertekst op op schijf, in caches en in back-ups. Geüploade bestanden en opnamen reizen daarentegen via TLS naar onze backend en worden door de uploaddienst versleuteld vóór duurzame opslag. Dit is geen end-to-end versleuteling; taken aan de serverzijde ontsleutelen relevante content tijdelijk in het geheugen wanneer dat nodig is om een gevraagde functie te leveren."
+          }
+        },
+        "pii_placeholder_substitution_v2": {
+          "heading": {
+            "text": "Herkende persoonsgegevens worden vervangen in geschikte getypte chats"
+          },
+          "description": {
+            "text": "Voordat een geschikt getypt chatbericht naar een AI-provider wordt verzonden, detecteert je browser ondersteunde categorieën persoonsgegevens en geheimen en vervangt herkende waarden door placeholders. De vervangingskaart is versleuteld met je chatsleutel. Detectie kan gegevens missen, en deze bescherming geldt niet voor spraakaudio, ruwe transcripts, geüploade bestanden, referentiebeelden, content van gekoppelde accounts of gestructureerde skill-invoer, tenzij een functie dat uitdrukkelijk anders vermeldt."
+          }
         }
       },
       "limitations_of_erasure": {
@@ -13505,6 +14341,14 @@
             "text": "Ciphertext-back-ups van je eigen gegevensexports blijven via een lifecycle-regel 60 dagen in S3 staan, zodat je een export kunt ophalen als je je apparaat verliest. Omdat we je encryptiesleutel hebben vernietigd toen je je account verwijderde, kunnen wij deze back-ups ook niet ontsleutelen — het is in feite inerte ciphertext totdat ze verlopen."
           }
         },
+        "third_party_ai_logs_v2": {
+          "heading": {
+            "text": "Logs die door externe AI-providers worden bewaard"
+          },
+          "description": {
+            "text": "AI-providers bewaren verzoeklogs volgens hun eigen beleid, onafhankelijk van OpenMates, en wij kunnen geen gegevens uit hun systemen verwijderen. De bewaartermijn verschilt per provider; Mistral vermeldt bijvoorbeeld 30 voortschrijdende dagen voor gewone API-invoer en -uitvoer tenzij zero-data retention actief is, terwijl de huidige documentatie over misbruikmonitoring van Google Gemini 55 dagen vermeldt voor gelogde prompts, context en uitvoer. Geschikte getypte chats gebruiken placeholdervervanging aan de clientzijde, wat de blootstelling verkleint maar gegevens kan missen en niet geldt voor spraakaudio, ruwe transcripts, geüploade of referentiebestanden, content van gekoppelde accounts of gestructureerde skill-invoer, tenzij een functie dat uitdrukkelijk anders vermeldt."
+          }
+        },
         "intro_v2": {
           "text": "When you delete your account, we destroy its account-controlled encryption keys and remove records under that deletion's authority. Shared content retained by another authorized owner or Team can remain. Some records held under separate legal authority or outside our immediate control may also remain:"
         },
@@ -13548,6 +14392,9 @@
         "status_limited_use": {
           "text": "Geanonimiseerde afgeleiden kunnen worden gebruikt"
         }
+      },
+      "provider_link_label_v2": {
+        "text": "Privacy- of juridische informatie van de provider"
       }
     },
     "terms": {
@@ -14190,10 +15037,10 @@
         "text": "OpenMates"
       },
       "description": {
-        "text": "AI-teamgenoten voor dagelijkse taken en leren. Plan reizen, bespreek nieuws, bouw projecten - en meer. Met gebruikersbelangen en privacy boven alles."
+        "text": "AI die je zijn werk laat zien. Voor elke dag, leren en werk. Privacy eerst."
       },
       "keywords": {
-        "text": "AI,kunstmatige intelligentie,teamgenoten,digitaal,virtuele assistent,automatisering,productiviteit,privacy,veiligheid"
+        "text": "AI,kunstmatige intelligentie,digitaal,virtuele assistent,automatisering,productiviteit,privacy,veiligheid"
       },
       "author": {
         "text": "OpenMates Team"
@@ -14252,7 +15099,7 @@
     },
     "for_all_of_us": {
       "title": {
-        "text": "OpenMates | Digitale teamgenoten voor ons allemaal"
+        "text": "OpenMates | AI die je zijn werk laat zien"
       }
     },
     "for_developers": {
@@ -15851,6 +16698,9 @@
             "text": "Default prompt and processing times for IdeaBucket buckets."
           }
         }
+      },
+      "nothing_remembered_yet": {
+        "text": "Nog niets onthouden"
       }
     },
     "app_store": {
@@ -18181,6 +19031,9 @@
       "untitled_chat": {
         "text": "Chat zonder titel"
       },
+      "stop_sharing_failed": {
+        "text": "Delen kon niet worden gestopt. De link werkt mogelijk nog. Probeer het opnieuw."
+      },
       "unshare": {
         "text": "Stoppen met delen"
       },
@@ -19103,9 +19956,6 @@
       },
       "companies_and_organisations": {
         "text": "Bedrijven en organisaties"
-      },
-      "api_keys_and_secrets": {
-        "text": "API-sleutels en andere geheimen"
       },
       "never_flagged": {
         "text": "Nooit gemarkeerd"
@@ -21391,7 +22241,7 @@
       "text": "Gratis testen"
     },
     "version_title": {
-      "text": "v0.36"
+      "text": "v0.37"
     },
     "domain_not_allowed": {
       "text": "E-maildomein niet toegestaan."
@@ -22167,6 +23017,55 @@
       "text": "Teamgenoten"
     }
   },
+  "timeline_cards": {
+    "more_rows": {
+      "text": "+ {count} {count, plural, one {rij} other {rijen}}"
+    },
+    "more_steps": {
+      "text": "+ {count} {count, plural, one {stap} other {stappen}}"
+    }
+  },
+  "timeline_first_screen": {
+    "title": {
+      "text": "Vraag me wat je wilt"
+    },
+    "line": {
+      "text": "Tik op de knop en praat, of typ."
+    },
+    "line_visitor": {
+      "text": "Typ je vraag, of tik op een vraag hieronder."
+    },
+    "question_moon": {
+      "text": "Hoe groot is de maan?"
+    },
+    "question_cook": {
+      "text": "Wat kan ik vanavond koken?"
+    },
+    "ask": {
+      "text": "Vraag:"
+    },
+    "question_train": {
+      "text": "Treinen naar Hamburg morgen?"
+    },
+    "question_present": {
+      "text": "Een cadeau voor mijn vader?"
+    },
+    "question_umbrella": {
+      "text": "Heb ik een paraplu nodig?"
+    },
+    "terms": {
+      "text": "Door iets te vragen ga je akkoord met de [voorwaarden]"
+    },
+    "privacy": {
+      "text": "en het [privacybeleid]."
+    },
+    "look_around": {
+      "text": "Eerst rondkijken"
+    },
+    "welcome": {
+      "text": "Welkom bij OpenMates"
+    }
+  },
   "video": {
     "playback_progress": {
       "text": "Voortgang video-afspelen"
@@ -22185,14 +23084,17 @@
     }
   },
   "voicecall": {
+    "provider": {
+      "text": "Mistral-transcriptie · AssemblyAI- of ElevenLabs-stem · normale AI-routering"
+    },
     "privacy_description": {
-      "text": "Mistral transcribeert je microfoonaudio; ElevenLabs v4 Turbo maakt de assistentstem op basis van antwoordtekst en steminstellingen. Het gesprek gebruikt de normale AI-routering en vaardigheden van OpenMates. Aanbieders kunnen aanvraaggegevens bewaren volgens hun eigen beleid."
+      "text": "Mistral transcribeert je microfoonaudio. AssemblyAI of ElevenLabs v4 Turbo maakt de assistentstem op basis van antwoordtekst en steminstellingen. Met snelle spraak aan kunnen Inception (of Anthropic als fallback) een voorlopige transcriptie van je woorden ontvangen om een korte opening op te stellen. Het gesprek gebruikt de normale AI-routering en skills van OpenMates. Providers kunnen aanvraaggegevens bewaren volgens hun eigen beleid."
     },
     "privacy_terms": {
       "text": "Privacybeleid van OpenMates"
     },
     "privacy_description_on_device": {
-      "text": "Dit apparaat transcribeert je microfoongeluid; alleen de tekst gaat naar OpenMates (Mistral alleen als je transcriptie in de cloud aanzet). ElevenLabs v4 Turbo maakt de assistentstem uit antwoordtekst en steminstellingen. Je gesprek gebruikt de normale AI-routering en skills van OpenMates. Providers kunnen verzoekgegevens bewaren volgens hun beleid."
+      "text": "Dit apparaat transcribeert je microfoongeluid; alleen de tekst gaat naar OpenMates (Mistral alleen als je transcriptie in de cloud aanzet). AssemblyAI of ElevenLabs v4 Turbo maakt de assistentstem uit antwoordtekst en steminstellingen. Met snelle spraak aan kunnen Inception (of Anthropic als fallback) een voorlopige transcriptie van je woorden ontvangen om een korte opening op te stellen. Je gesprek gebruikt de normale AI-routering en skills van OpenMates. Providers kunnen verzoekgegevens bewaren volgens hun beleid."
     }
   },
   "waiting_list": {

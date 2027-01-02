@@ -97,6 +97,8 @@ class SidebarChatMetadataRequest(BaseModel):
     chat_ids: list[str] = Field(min_length=1, max_length=100)
     # Opt-in read projection only; existing sidebar/default wire fields stay exact.
     include_read_details: StrictBool = False
+    # Opt-in as well: clients that never asked for it keep their exact answer.
+    include_share_state: StrictBool = False
 
 
 @router.post("/chats/metadata/batch")
@@ -128,6 +130,10 @@ async def sidebar_chat_metadata(body: SidebarChatMetadataRequest, request: Reque
                 # carries the server unread count (feature.chat-unread@1).
                 "unread_count": chat.get("unread_count"),
             }
+        if body.include_share_state and not team_id:
+            # The database row's own value, for the chat's owner only. A row
+            # without a value answers null: only an exact false means "not shared".
+            record["is_shared"] = chat.get("is_shared")
         for field in ("encrypted_category", "encrypted_icon", "title_v", "metadata_v", "is_hidden", "is_hidden_candidate",
                       "last_edited_overall_timestamp"):
             if field in chat:

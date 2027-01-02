@@ -206,8 +206,11 @@ afterEach(() => { vi.useRealTimers(); });
 describe("atomic voice call chat bootstrap", () => {
   // contract-test: direct surface=gui.web assertions=video-call.chat.launch-and-provider,video-call.privacy
   it("requires an already connected socket before selecting or creating any chat key", async () => {
+    vi.useFakeTimers();
     mocks.connection.current = null;
-    await expect(prepareVoiceCallChat(mocks.chat.chat_id, true)).rejects.toThrow("connected authenticated socket");
+    const refused = expect(prepareVoiceCallChat(mocks.chat.chat_id, true)).rejects.toThrow("connected authenticated socket");
+    await vi.advanceTimersByTimeAsync(10_001);
+    await refused;
     expect(mocks.sent).toHaveLength(0);
     expect(chatKeyManager.getKey).not.toHaveBeenCalled();
     expect(chatKeyManager.createAndPersistKeyLocked).not.toHaveBeenCalled();
@@ -328,20 +331,87 @@ describe("atomic voice call chat bootstrap", () => {
 
   // contract-test: direct surface=gui.web assertions=video-call.privacy,video-call.lifecycle.recovery-and-billing
   it.each(["account", "local-deletion", "disconnect", "timeout"])("fails closed if %s changes before its durable receipt", async (change) => {
-    if (change === "timeout") vi.useFakeTimers();
+    if (change === "timeout" || change === "disconnect") vi.useFakeTimers();
     mocks.bootstrap.autoReceipt = false;
     const prepared = prepareVoiceCallChat(mocks.chat.chat_id, true);
     const rejection = expect(prepared).rejects.toThrow();
     await vi.waitFor(() => expect(mocks.sent).toHaveLength(1));
     if (change === "account") mocks.scope.identity = "another-owner";
     if (change === "local-deletion") mocks.pendingDeletes.add(mocks.chat.chat_id);
-    if (change === "disconnect") websocketStatus.setStatus("disconnected");
+    if (change === "disconnect") {
+      websocketStatus.setStatus("disconnected");
+      await vi.advanceTimersByTimeAsync(10_001);
+    }
     else if (change === "timeout") await vi.advanceTimersByTimeAsync(15_001);
     else mocks.emit("encrypted_metadata_stored", { chat_id: mocks.chat.chat_id, voice_call_bootstrap: true });
     await rejection;
     expect(mocks.sent).toHaveLength(1);
     expect(mocks.handlers.get("encrypted_metadata_stored")?.size).toBe(0);
     expect(mocks.handlers.get("error")?.size).toBe(0);
+  });
+});
+
+describe("a connection replaced while a call starts", () => {
+  const replace = async () => {
+    mocks.connection.current = null;
+    websocketStatus.setStatus("reconnecting");
+    await Promise.resolve();
+    mocks.connection.current = {};
+    websocketStatus.setStatus("connected");
+  };
+
+  // contract-test: direct surface=gui.web assertions=video-call.chat.launch-and-provider,video-call.lifecycle.recovery-and-billing
+  it("sends the same request again on each new connection and prepares one chat", async () => {
+    mocks.bootstrap.autoReceipt = false;
+    const prepared = prepareVoiceCallChat(undefined, true);
+    for (const sends of [1, 2, 3]) {
+      await vi.waitFor(() => expect(mocks.sent).toHaveLength(sends));
+      if (sends === 3) mocks.bootstrap.autoReceipt = true;
+      await replace();
+    }
+    const { chatId } = await prepared;
+    expect(mocks.sent).toHaveLength(4);
+    for (const { payload } of mocks.sent) expect(payload).toEqual(mocks.sent[0].payload);
+    expect(mocks.sent[0].payload.chat_id).toBe(chatId);
+    expect(mocks.db.addChat).toHaveBeenCalledOnce();
+    expect(chatKeyManager.createAndPersistKeyLocked).toHaveBeenCalledOnce();
+    expect(mocks.socket.sendMessage).toHaveBeenLastCalledWith("voice_call_chat_prepare", mocks.sent[0].payload,
+      { expectedConnection: mocks.connection.current });
+    expect(mocks.handlers.get("encrypted_metadata_stored")?.size).toBe(0);
+    expect(mocks.handlers.get("error")?.size).toBe(0);
+  });
+
+  // contract-test: direct surface=gui.web assertions=video-call.chat.launch-and-provider
+  it("goes on when the connection was replaced before the request was sent", async () => {
+    mocks.socket.sendMessage.mockImplementationOnce(async () => {
+      mocks.connection.current = {};
+      throw Object.assign(new Error("changed"), { code: "websocket_receipt_connection_changed" });
+    });
+    await expect(prepareVoiceCallChat(mocks.chat.chat_id, true)).resolves.toMatchObject({ chatId: mocks.chat.chat_id });
+    expect(mocks.sent).toHaveLength(1);
+  });
+
+  // contract-test: direct surface=gui.web assertions=video-call.chat.launch-and-provider
+  it("waits for a connection that is not open yet", async () => {
+    mocks.connection.current = null;
+    websocketStatus.setStatus("reconnecting");
+    const prepared = prepareVoiceCallChat(mocks.chat.chat_id, true);
+    await Promise.resolve();
+    expect(mocks.sent).toHaveLength(0);
+    await replace();
+    await expect(prepared).resolves.toMatchObject({ chatId: mocks.chat.chat_id });
+    expect(mocks.sent).toHaveLength(1);
+  });
+
+  // contract-test: direct surface=gui.web assertions=video-call.privacy
+  it("does not send again for another account", async () => {
+    mocks.bootstrap.autoReceipt = false;
+    const refused = expect(prepareVoiceCallChat(mocks.chat.chat_id, true)).rejects.toThrow("account changed");
+    await vi.waitFor(() => expect(mocks.sent).toHaveLength(1));
+    mocks.scope.identity = "another-owner";
+    await replace();
+    await refused;
+    expect(mocks.sent).toHaveLength(1);
   });
 });
 

@@ -16,6 +16,12 @@ vi.mock('../rustCore/embeds/messageEmbedVersion', () => ({
 
 import { EmbedStore, embedAvailabilityVersion } from '../embedStore';
 
+// Opening the database reads the sign-in state. The real store loads the whole interface, which takes longer than a test may.
+vi.mock('../../stores/authStore', async () => {
+	const { readable } = await import('svelte/store');
+	return { authStore: readable({ isAuthenticated: true, isInitialized: true }) };
+});
+
 const row = (version: number, content: string) => ({
 	embed_id: 'image-1', parent_embed_id: 'parent-1', encrypted_type: 'image-type', encrypted_content: content,
 	status: 'finished', hashed_chat_id: 'chat-hash', hashed_message_id: 'message-hash', hashed_user_id: 'owner',

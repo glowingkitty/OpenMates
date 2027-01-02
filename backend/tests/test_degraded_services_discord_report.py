@@ -164,7 +164,9 @@ def test_select_degraded_report_webhook_falls_back_by_environment(monkeypatch):
     monkeypatch.setenv("DISCORD_WEBHOOK_DEV_SMOKE", "https://example.test/dev")
 
     assert report.select_degraded_report_webhook_url("production") == "https://example.test/prod"
-    assert report.select_degraded_report_webhook_url("development") == "https://example.test/dev"
+    assert report.select_degraded_report_webhook_url("development") is None
+    monkeypatch.setenv("DISCORD_WEBHOOK_OPERATIONAL_MONITORING_DEVELOPMENT", "https://example.test/dev-own")
+    assert report.select_degraded_report_webhook_url("development") == "https://example.test/dev-own"
 
 
 @pytest.mark.parametrize("boundary", ["reversed", "overlap", "unordered", "missing_timestamp"])

@@ -1,0 +1,55 @@
+schema_version: 1
+specification: feature.incognito-chats@1
+storage:
+- id: reload-and-second-device
+  assertion_ids:
+  - incognito-chats.storage.tab-only
+  given: Alice asked a question with Incognito switched on and got an answer.
+  when: She reloads the tab and then opens OpenMates on her laptop.
+  then: The card is still in the tab; the laptop does not show it, and the browser's saved data holds none of its words.
+actions:
+- id: delete-in-the-tab
+  assertion_ids:
+  - incognito-chats.actions.nothing-kept
+  given: Alice opens the menu of an Incognito card.
+  when: She chooses Delete and confirms.
+  then: The card is gone, also after a reload, and no delete message with its id went to the server.
+send:
+- id: refused-once
+  assertion_ids:
+  - incognito-chats.send.refused-session
+  given: Another connection of the same page took the place of Alice's connection for a moment.
+  when: She asks a second question in her Incognito chat and the server refuses it.
+  then: The app opens a new connection and asks the same question again; the chat shows it once, with its answer.
+- id: asked-offline
+  assertion_ids:
+  - incognito-chats.send.waiting-connection
+  given: Alice's train enters a tunnel while an Incognito chat is open.
+  when: She asks a question and the connection comes back a minute later.
+  then: The question leaves by itself, once, and its answer appears in the same chat.
+- id: dead-line
+  assertion_ids:
+  - incognito-chats.send.no-sign
+  given: Alice's connection has died, and neither she nor the app has noticed.
+  when: She asks an Incognito question, and a moment later the app connects anew.
+  then: The question says that it was not sent. She taps it, and it is answered once.
+answer:
+- id: tab-in-the-background
+  assertion_ids:
+  - incognito-chats.answer.no-notice
+  given: Alice asked an Incognito question and switched to another browser tab; push and email notices are on.
+  when: The answer is finished.
+  then: It stands in the chat when she returns. Neither her phone nor her inbox got a notice with its words.
+- id: second-device
+  assertion_ids:
+  - incognito-chats.answer.asking-connection
+  given: Alice is signed in on her phone and has OpenMates open on her laptop.
+  when: She asks an Incognito question on the phone and the answer arrives.
+  then: It goes to the phone. Nothing about the question or the answer is sent to the laptop.
+mode:
+- id: switch-and-call
+  assertion_ids:
+  - incognito-chats.mode.promise-kept
+  given: Alice never used Incognito. She taps its switch in Settings, reads the page and chooses Got it.
+  when: She taps the microphone, and later turns Incognito off again.
+  then: No call starts and she reads that calls are saved. After she turned it off, her Incognito chats are gone.

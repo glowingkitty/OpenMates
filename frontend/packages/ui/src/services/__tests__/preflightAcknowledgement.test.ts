@@ -47,6 +47,21 @@ describe("durable preflight acknowledgement", () => {
 		expect(handlers.size).toBe(0);
 	});
 
+	// contract-test: supporting surface=gui.web assertions=chats.send.immediate-admission
+	it("ends at once when its own chat is gone, and not for another request's missing chat", async () => {
+		const { source, emit, handlers } = eventSource();
+		const pending = waitForPreflightAcknowledgement("turn-current", source, vi.fn());
+		const ended = vi.fn();
+		void pending.catch(ended);
+		emit("error", { code: "chat_not_found" });
+		emit("error", { code: "chat_not_found", turn_id: "turn-other" });
+		await Promise.resolve();
+		expect(ended).not.toHaveBeenCalled();
+		emit("error", { code: "chat_not_found", turn_id: "turn-current" });
+		await expect(pending).rejects.toHaveProperty("code", "chat_not_found");
+		expect(handlers.size).toBe(0);
+	});
+
 	// contract-test: supporting surface=gui.web assertions=message-input.send.ownership
 	it("cancels a waiter when the admission frame could not be sent", async () => {
 		const { source, handlers } = eventSource();

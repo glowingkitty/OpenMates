@@ -115,7 +115,7 @@ assertions:
     depends_on: [examples.native_distribution]
   - id: cli.distribution.prebuilt-installer
     type: behavior
-    must: "Users without Rust install the same native CLI with `curl -fsSL https://openmates.org/install.sh | sh` (owner decision 2026-12-04). Each CLI release tag builds macOS arm64/x86_64 and Linux x86_64/arm64 binaries in GitHub Actions and attaches them with SHA-256 checksums to a non-latest GitHub Release (a prerelease while the version has a suffix). The script, served statically from the website, verifies the checksum before writing anything, installs only the binary into the user's bin directory (default ~/.local/bin) plus at most one PATH line in the shell profile, needs no sudo and never installs Docker; a mismatch, unsupported OS or unsupported architecture fails with one sentence and installs nothing. cargo install from crates.io remains the documented fallback."
+    must: "Users without Rust install the same native CLI with `curl -fsSL https://openmates.org/install.sh | sh` (owner decision 2026-12-04). Each CLI release tag builds macOS arm64/x86_64 and Linux x86_64/arm64 binaries in GitHub Actions and attaches them with SHA-256 checksums to a non-latest GitHub Release (a prerelease while the version has a suffix). The script, served statically from the website, verifies the checksum before writing anything, installs only the binary into the user's bin directory (default ~/.local/bin) plus at most one PATH line in the shell profile and one link in a directory that is already on the PATH, so that the next command works in the same terminal. It never replaces an existing program of that name, uses sudo only after a yes in the terminal, works without sudo and never installs Docker. Its last line is the server install command as it must be typed in that terminal, with the full path when needed; a mismatch, unsupported OS or unsupported architecture fails with one sentence and installs nothing. cargo install from crates.io remains the documented fallback."
     depends_on: [examples.native_distribution]
   - id: cli.validation.linux-mac-windows-waiver
     type: parity
@@ -143,7 +143,7 @@ assertions:
     depends_on: [models.CliHumanOutput, examples.human_output]
   - id: cli.surface.semantic-parity
     type: parity
-    must: CLI slug generation, lookup-hash privacy, local resolution, ambiguity errors, id transport, destructive confirmations, and JSON/human output boundaries preserve the object contracts for Workflows, Projects, Plans, Tasks, and Chats without weakening encrypted-content or owner/team scoping semantics.
+    must: CLI slug generation, lookup-hash privacy, local resolution, ambiguity errors, id transport, destructive confirmations, and JSON/human output boundaries preserve the object contracts for Workflows, Projects, Plans, Tasks, and Chats without weakening encrypted-content or owner/team scoping semantics. In human output a skill used by an answer is one readable line with the command that opens its result, never the raw reference block; other code and JSON of the answer stay unchanged. After signup on a self-hosted server the CLI suggests a first question instead of buying credits.
     depends_on: [models, examples, applies_to]
   - id: cli.work-structure.complete
     type: parity
@@ -163,7 +163,7 @@ assertions:
     depends_on: [models.CliCredentialStorage, examples.credential_storage]
   - id: cli.pairing.expiry-upgrade
     type: security
-    must: The CLI stops using paired credentials at the server-enforced absolute session deadline and removes their local session material. Legacy pairing cannot continue through the old protocol; a CLI version that cannot perform the safe pairing flow gives a minimum safe upgrade path and requires fresh login rather than falling back to legacy pairing. Sibling sessions are unaffected.
+    must: The CLI stops using paired credentials at the server-enforced absolute session deadline and removes their local session material. Legacy pairing cannot continue through the old protocol; a CLI version that cannot perform the safe pairing flow gives a minimum safe upgrade path and requires fresh login rather than falling back to legacy pairing. A PIN typed with the space the browser shows, a dash or lower case is accepted. Sibling sessions are unaffected.
     depends_on: [examples.pairing_session]
 
   - id: cli.generated-files.cwd-default

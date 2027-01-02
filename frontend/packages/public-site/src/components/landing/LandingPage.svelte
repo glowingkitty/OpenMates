@@ -6,6 +6,8 @@
   import { landingAppExamples, landingSectionExamples, type LandingPublication } from './landingPageContent';
   import DeviceScreenshots from '../DeviceScreenshots.svelte';
   import NewsletterSignup from '../NewsletterSignup.svelte';
+  import GetTheAppSection from './GetTheAppSection.svelte';
+  import { appleAppBetaEnabled } from '../../appleBeta';
   import PublicSiteHeader from './PublicSiteHeader.svelte';
   import { publicApps } from '../../data/publicApps';
   import { socialLinks } from '../../data/siteMetadata';
@@ -51,6 +53,9 @@
   let heroEntranceComplete = $state(false);
   let reducedMotion = $state(false);
   let chosenLanguage = $state(untrack(() => initialLanguage));
+  // Apple app beta (TASK-8596): one switch in appleBeta.ts, read after mount so the
+  // prerendered page stays the same for everyone until the launch.
+  let appBetaLive = $state(false);
   let languageMode = $state(untrack(() => initialLanguageMode));
   let freeUsageAvailable = $state<boolean | null>(null);
   let copy = $derived(landingCopy[chosenLanguage === 'de' ? 'de' : 'en']);
@@ -167,6 +172,7 @@
   });
 
   onMount(() => {
+    appBetaLive = appleAppBetaEnabled(window.location.search);
     document.documentElement.lang = chosenLanguage;
     document.documentElement.dir = 'ltr';
 
@@ -201,13 +207,15 @@
       moveTo(sections[Math.min(sections.length - 1, Math.max(0, sectionIndex + direction))]);
     };
     scrollToSection = id => {
-      const section = sectionTargets().find(section => section.id === id || (id === 'newsletter' && section.id === 'testflight-signup'));
+      // Old "testflight-signup" links lead to the Get the app section once the beta is live.
+      const target = id === 'newsletter' ? (appBetaLive ? 'newsletter-signup' : 'testflight-signup') : id === 'testflight-signup' && appBetaLive ? 'get-the-app' : id;
+      const section = sectionTargets().find(section => section.id === target);
       if (section) moveTo(section);
     };
     const initialFrame = requestAnimationFrame(() => {
       // Explicit newsletter entry links work on first arrival, then disappear
       // from the URL. Reloading this page always starts at the hero.
-      if (!isReload && ['newsletter', 'testflight-signup'].includes(incomingSection)) scrollToSection(incomingSection);
+      if (!isReload && ['newsletter', 'testflight-signup', 'get-the-app'].includes(incomingSection)) scrollToSection(incomingSection);
       else scrollContainer.scrollTop = 0;
       updateSectionState();
     });
@@ -549,7 +557,7 @@
                 {:else if feature.id === 'workflows'}
                   <a class="text-link" href={appUrl('/#workflows')} target="_blank" rel="noopener noreferrer" data-testid="landing-explore-workflows">{copy.exploreWorkflows}</a>
                 {:else if feature.id === 'devices'}
-                  <div class="feature-links"><a class="text-link" href={appUrl('/')}>{copy.startWebApp}</a><a class="text-link" href="#testflight-signup" onclick={(event) => { event.preventDefault(); scrollToSection('testflight-signup'); }}>{copy.testflight}</a><a class="text-link" href={siteUrl('/blog')}>{copy.developers}</a></div>
+                  <div class="feature-links"><a class="text-link" href={appUrl('/')}>{copy.startWebApp}</a>{#if appBetaLive}<a class="text-link" href="#get-the-app" data-testid="landing-devices-get-the-app" onclick={(event) => { event.preventDefault(); scrollToSection('get-the-app'); }}>{copy.testflightLive}</a>{:else}<a class="text-link" href="#testflight-signup" onclick={(event) => { event.preventDefault(); scrollToSection('testflight-signup'); }}>{copy.testflight}</a>{/if}<a class="text-link" href={siteUrl('/blog')}>{copy.developers}</a></div>
                 {:else}
                   <div class="feature-links"><a class="text-link" href={siteUrl('/blog')}>{copy.ethics}</a><a class="text-link" href={siteUrl('/blog')}>{copy.selfHosting}</a></div>
                 {/if}
@@ -581,12 +589,16 @@
         </section>
       {/each}
 
-      <div id="testflight-signup" class="newsletter-reveal" data-testid="landing-newsletter-reveal" data-reveal><NewsletterSignup {apiBaseUrl} {websiteBaseUrl} language={chosenLanguage === 'de' ? 'de' : 'en'} /></div>
+      {#if appBetaLive}
+        <div id="get-the-app" class="newsletter-reveal"><GetTheAppSection language={chosenLanguage === 'de' ? 'de' : 'en'} /></div>
+      {/if}
+      <div id={appBetaLive ? 'newsletter-signup' : 'testflight-signup'} class="newsletter-reveal" data-testid="landing-newsletter-reveal" data-reveal><NewsletterSignup {apiBaseUrl} {websiteBaseUrl} language={chosenLanguage === 'de' ? 'de' : 'en'} showAppleBeta={!appBetaLive} /></div>
 
       <div class="publication-area">
+        <!-- Owner, 22 Dec: no upcoming events means no events row at all, not an empty-state line. -->
+        {#if events.length}
         <section class="publication-row" aria-labelledby="events-title" data-testid="landing-events" data-reveal>
           <div class="publication-intro"><h2 id="events-title">{copy.eventsTitle}</h2><p>{copy.eventsBody}</p></div>
-          {#if events.length}
             <div class="event-cards" data-testid="landing-event-cards">
               {#each events as item (item.id)}
                 <a class="publication-card" href={item.href} target="_blank" rel="noopener noreferrer" data-testid="landing-event-card">
@@ -595,8 +607,8 @@
                 </a>
               {/each}
             </div>
-          {:else}<p class="empty-publication">{copy.eventsEmpty}</p>{/if}
         </section>
+        {/if}
         <section class="publication-row" aria-labelledby="news-title" data-testid="landing-news" data-reveal>
           <div class="publication-intro"><h2 id="news-title">{copy.newsTitle}</h2><p>{copy.newsBody}</p><a class="text-link" href={siteUrl('/news')}>{copy.newsBrowse}</a></div>
           {#if news.length}<div class="publication-cards">{#each news.slice(0, 2) as item (item.id)}<a class="publication-card" href={item.href}>{#if item.image}<img src={proxyImage(item.image, 640)} alt="" loading="lazy" />{/if}<div class="card-copy">{#if item.label}<span class="card-label">{item.label}</span>{/if}<h3>{item.title}</h3>{#if item.description}<p>{item.description}</p>{/if}</div></a>{/each}</div>{:else}<a class="empty-publication" href={siteUrl('/news')}>{copy.newsEmpty} ↗</a>{/if}

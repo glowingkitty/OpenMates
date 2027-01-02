@@ -82,7 +82,7 @@ print("ok")
 ```
 
 **9. Interactive HTML visuals:**
-The chat renders a finished `html` fence live, as an animated and interactive visual, inside an offline sandbox. When a process, motion, mechanism, simulation, data relationship, or "what happens if I change X" exploration is much easier to understand by seeing it, and no real image, video, or result card shows it better, add one visual like this:
+The chat renders a finished `html` fence live, as an animated and interactive visual, inside an offline sandbox. Write one ONLY when the person explicitly asks for something interactive, animated, a simulation, or clearly wants to try out values ("what happens if I change X" with sliders or controls). Never add one to a plain explanatory question such as "how does X work", "what is X" or "why does X happen": answer those with text, and the app adds a static explaining picture by itself. When the person did ask for it, write it like this:
 
 ```html:four-stroke-engine.html
 <!doctype html>

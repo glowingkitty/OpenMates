@@ -49,6 +49,14 @@ def iso(ts: float) -> str:
     return datetime.fromtimestamp(ts, timezone.utc).isoformat().replace("+00:00", "Z")
 
 
+def test_a_working_terminal_is_the_chat_not_the_idle_copy_of_the_app():
+    terminal, app = chat(pid=10, status="busy"), chat(pid=20, kind="rc_worker")
+    assert lc._copy_rank(terminal) > lc._copy_rank(app)
+    assert lc._copy_rank(chat(pid=10)) > lc._copy_rank(app)  # both idle: the terminal
+    assert lc._copy_rank(chat(pid=20, kind="rc_worker", status="busy")) > lc._copy_rank(chat(pid=10))
+    assert lc._copy_rank(chat(pid=30)) > lc._copy_rank(chat(pid=10))  # two terminals: the newer
+
+
 def test_a_finished_turn_releases_its_slot_within_minutes_only_when_done_asked_or_waiting():
     """Owner, 2026-11-20: idle chats held 13 of 20 slots. Owner, 2026-11-21 (TASK-7707): a chat is
     closed only when it reported done, asked or registered a waiter; any other turn end is woken."""
@@ -103,6 +111,10 @@ def test_a_chat_waiting_on_the_owner_frees_its_slot_but_keeps_its_question(text)
     registry: dict = {}
     lc.record_stop(registry, asking, "stopped", decision.reason)
     assert registry["chat-a"]["open_question"]
+    # Guessed from the wording only: nothing reached the owner, and the record says so.
+    assert registry["chat-a"]["question_sent"] is False
+    lc.record_stop(registry, chat(pushed_question="Deploy it?", last_text=text), "stopped", decision.reason)
+    assert registry["chat-a"]["question_sent"] is True
 
 
 def test_urls_and_code_spans_with_question_marks_are_not_questions():
@@ -334,10 +346,13 @@ def undelivered_item() -> dict:
     return pending.notifications(NOTIFICATION)[0]
 
 
-def test_chat_with_running_ci_job_is_kept_until_the_waiter_times_out():
+def test_chat_with_running_ci_job_is_kept_only_during_the_grace_time():
+    """Owner, 23 Dec: a chat that only waits keeps no process; the waiter reopens it when the job ends."""
     job = waiters.Waiter("chat-a", "ci", "ci:abcd1234", "CI e2e job abcd1234 (running)", NOW - HOUR, NOW + HOUR)
-    decision = lc.decide(chat(last_activity=NOW - 72 * HOUR, waiters=[job]), NOW, CONFIG, "other")
+    decision = lc.decide(chat(last_activity=NOW - 10 * 60, waiters=[job]), NOW, CONFIG, "other")
     assert decision.action == "keep" and decision.hard and "waits on ci: CI e2e job abcd1234" in decision.reason
+    decision = lc.decide(chat(last_activity=NOW - 72 * HOUR, waiters=[job]), NOW, CONFIG, "other")
+    assert decision.action == "stop" and not decision.hard
 
 
 def test_chat_with_undelivered_notification_is_kept_even_after_days():
@@ -1170,9 +1185,23 @@ def test_active_slot_policy_stops_only_quiet_chats_and_never_uses_cap_victims():
     busy = chat(session_id="chat-b", status="busy")
     pending = lc.claude_chat_waiters.Waiter("chat-c", "background", "build", "external build",
                                          NOW - 60, NOW + 7200)
-    waiting = chat(session_id="chat-c", waiters=[pending])
+    waiting = chat(session_id="chat-c", waiters=[pending], last_activity=NOW - 60)
     assert lc.admission_limit(config) == 20
     assert lc.decide(idle, NOW, config, "other").action == "stop"
     assert not lc.decide(busy, NOW, config, "other").close
     assert not lc.decide(waiting, NOW, config, "other").close
     assert lc.cap_victims([idle, busy, waiting] * 10, NOW, config, "other", room=1) == []
+
+
+def test_every_registered_project_session_is_managed(tmp_path, monkeypatch):
+    """Owner, 23 Dec: chats of all projects close when idle, not only those of listed sessions."""
+    registry = tmp_path / "projects.d"
+    registry.mkdir()
+    (registry / "onesie-patterns.json").write_text("{}")
+    monkeypatch.setattr(lc, "PROJECT_REGISTRY", registry)
+    config = tmp_path / "config.json"
+    config.write_text('{"zellij_sessions": ["claude"]}')
+    sessions = lc.load_config(config)["zellij_sessions"]
+    assert sessions == ["claude", "onesie-patterns"]
+    env = {"ZELLIJ_PANE_ID": "3", "ZELLIJ_SESSION_NAME": "onesie-patterns"}
+    assert lc.classify(["claude", "--session-id", "x"], env, sessions) == "pane"

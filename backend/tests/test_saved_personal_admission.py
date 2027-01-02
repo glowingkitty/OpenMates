@@ -13,6 +13,7 @@ from types import ModuleType, SimpleNamespace
 from unittest.mock import AsyncMock
 
 import pytest
+from starlette.websockets import WebSocketDisconnect
 
 from backend.core.api.app.routes.handlers.websocket_handlers import chat_turn_admit_handler as admit_handler
 from backend.core.api.app.routes.handlers.websocket_handlers import chat_turn_preflight_handler as preflight
@@ -111,6 +112,27 @@ async def test_saved_personal_turn_is_admitted_and_enqueued_in_one_recovery_call
     assert ack["type"] == "chat_turn_preflight_ack" and ack["payload"]["state"] == "ENQUEUED"
     assert "admission_commitment" not in ack["payload"]
     assert result["admission_commitment"] == data["inference_commitment"]
+
+
+# contract-test: supporting surface=rest_api assertions=chats.send.immediate-admission,chats.message.identity-idempotent
+@pytest.mark.asyncio
+@pytest.mark.parametrize("failure", [
+    RuntimeError("Unexpected ASGI message 'websocket.send', after sending 'websocket.close' or response already completed."),
+    WebSocketDisconnect(1001),
+])
+async def test_a_stored_turn_goes_on_when_the_page_is_gone_before_its_receipt(monkeypatch, failure):
+    monkeypatch.setattr(Socket, "send_json", AsyncMock(side_effect=failure))
+    result, calls, _socket = await _admit(monkeypatch, _payload(), {"admit_saved_personal": ENQUEUED})
+    assert [operation for operation, _ in calls] == ["admit_saved_personal"]
+    assert result["state"] == "ENQUEUED" and result["turn_id"] == TURN
+
+
+# contract-test: supporting surface=rest_api assertions=chats.send.immediate-admission
+@pytest.mark.asyncio
+async def test_another_failure_of_the_receipt_is_not_taken_for_a_closed_page(monkeypatch):
+    monkeypatch.setattr(Socket, "send_json", AsyncMock(side_effect=RuntimeError("something else")))
+    with pytest.raises(RuntimeError, match="something else"):
+        await _admit(monkeypatch, _payload(), {"admit_saved_personal": ENQUEUED})
 
 
 # contract-test: supporting surface=rest_api assertions=projects.agentic.warm-edit-pipeline

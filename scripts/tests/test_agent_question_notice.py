@@ -14,6 +14,12 @@ import agent_question as aq  # noqa: E402
 from test_agent_question import args, no_model  # noqa: E402,F401
 
 
+@pytest.fixture(autouse=True)
+def _gate_off(monkeypatch):
+    monkeypatch.setattr(aq, "_gate", lambda payload: {"action": "send", "message": ""})
+    monkeypatch.setattr(aq, "_gate_open", lambda: 0.0)
+
+
 @pytest.fixture
 def root(tmp_path, monkeypatch):
     for key in aq.WEBHOOK_KEYS:
@@ -57,3 +63,11 @@ def test_chat_cannot_bypass_the_push_policy_with_an_automated_notice(root, monke
     monkeypatch.setattr(aq, "send_notice", lambda *_: pytest.fail("posted"))
     assert aq.main(["notice", "--text", "Step two is complete."]) == 1
     assert "Use the Task or chat for progress" in capsys.readouterr().err
+
+
+def test_a_dropped_notice_posts_and_logs_nothing(root, monkeypatch):
+    monkeypatch.setattr(aq, "webhook", lambda _root: "https://example.org/hook")
+    monkeypatch.setattr(aq, "_gate", lambda payload: {"action": "drop", "reason": "quiet hours"})
+    message = aq.send_notice(root, "Auto-answered 1 question.", 5.0, post=lambda **_: pytest.fail("posted"),
+                             sleep=lambda _: None)
+    assert message.startswith(aq.NOTICE) and not (root / aq.PUSH_LOG).exists()

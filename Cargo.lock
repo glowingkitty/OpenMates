@@ -3074,7 +3074,7 @@ dependencies = [
 
 [[package]]
 name = "openmates"
-version = "0.1.0-alpha.2"
+version = "0.1.0-alpha.3"
 dependencies = [
  "aes",
  "aes-gcm",
@@ -3126,6 +3126,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "openmates-answer-picture"
+version = "0.1.0"
+dependencies = [
+ "serde_json",
+]
+
+[[package]]
 name = "openmates-apple-bindings"
 version = "0.1.0"
 dependencies = [
@@ -3152,6 +3159,7 @@ dependencies = [
  "futures-util",
  "js-sys",
  "openmates-sdk",
+ "serde",
  "serde_json",
  "sha2 0.10.9",
  "tokio",
@@ -3191,6 +3199,7 @@ dependencies = [
  "js-sys",
  "libcrux-ml-kem",
  "opaque-ke",
+ "openmates-answer-picture",
  "pbkdf2",
  "rand 0.10.3",
  "rand 0.8.8",

@@ -510,6 +510,15 @@ pub(super) fn inherit(program: &str, args: &[String], cwd: &Path, timeout: Durat
     drive(cmd, None, false, timeout)?;
     Ok(())
 }
+/// Like [`inherit`], with the program's stdout sent to stderr as well. For
+/// progress of commands whose own result is printed on stdout.
+pub(super) fn visible(program: &str, args: &[String], cwd: &Path, timeout: Duration) -> Result<()> {
+    let mut cmd = command(program, args, cwd, None);
+    cmd.stdout(Stdio::from(std::io::stderr()))
+        .stderr(Stdio::inherit());
+    drive(cmd, None, false, timeout)?;
+    Ok(())
+}
 /// Foreground editors must retain the terminal's foreground process group.
 /// They inherit I/O directly, so no descendant can retain an application pipe;
 /// cancellation terminates the owned editor process without signalling the CLI.

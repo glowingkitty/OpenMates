@@ -13,6 +13,7 @@ use serde_json::Value;
 
 pub mod inbound;
 pub mod merge;
+pub mod message_deletions;
 pub mod message_keys;
 pub mod message_prep;
 pub mod phased;

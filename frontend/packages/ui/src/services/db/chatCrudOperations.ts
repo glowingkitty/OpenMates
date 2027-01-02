@@ -9,6 +9,7 @@
 // - Batch chat operations
 
 import { invalidateOpenedHistory } from "./openedHistoryStorage";
+import { isDeletedChat } from "../deletedMessages";
 import type { Chat, Message, TiptapJSON } from "../../types/chat";
 import { isDraftOnlyChatSurface } from "../../utils/chatDraftState";
 import {
@@ -131,12 +132,18 @@ export async function deleteEmptyVoiceCallChat(
       if (!row.encrypted_content || !expected.includes(row.message_id) || ciphertexts.has(row.message_id))
         return { deleted: false, deletedEmbedIds: [] };
       const event = parseVoiceCallHistoryEvent(await decryptWithChatKey(row.encrypted_content, key) ?? '');
-      if (!event || event.call_id !== guard.callId || voiceCallLifecycleMessageId(event.call_id, event.action) !== row.message_id)
+      if (!event || event.call_id !== guard.callId || (event.action !== 'started' && event.action !== 'ended') || voiceCallLifecycleMessageId(event.call_id, event.action) !== row.message_id)
         return { deleted: false, deletedEmbedIds: [] };
       ciphertexts.set(row.message_id, row.encrypted_content);
     }
   }
   return deleteChatConditionally(dbInstance, chatId, true, { ...guard, ciphertexts, expectedChat });
+}
+
+/** The same rows the resend after a reconnect picks up; call rows have their own outbox. */
+function waitsToBeSent(row: Message & { call_persistence_v1?: unknown }): boolean {
+  return row.role === "user" && !row.call_persistence_v1 &&
+    (row.status === "sending" || row.status === "waiting_for_internet");
 }
 
 const EMPTY_CALL_ARTIFACT_STORES = ['chat_compression_checkpoints', 'message_highlights', 'code_run_outputs', 'notebook_run_outputs', 'pending_og_metadata_updates'];
@@ -202,7 +209,7 @@ async function deleteChatConditionally(
       const cursor = pending.result;
       if (!cursor) {
         if (requireDraftOnly) verifyDraftShell();
-        else verifyHeads();
+        else verifyNothingWaits();
         return;
       }
       const row = cursor.value as Message & Record<string, unknown>;
@@ -212,6 +219,21 @@ async function deleteChatConditionally(
       if (++scanned >= MAX_INFERRED_DELETE_PENDING_PROBE) return;
       cursor.continue();
     };
+
+    // The sealed journal is written some time after the person's message. A reload
+    // in between leaves only the message, and the resend still has to send it.
+    // Sending ends in every case with another status, and a chat that was deleted
+    // on another device is reported as deleted and never comes through here.
+    function verifyNothingWaits(): void {
+      const request = messages.index("chat_id").openCursor(IDBKeyRange.only(chatId));
+      request.onerror = () => tx.abort();
+      request.onsuccess = () => {
+        const cursor = request.result;
+        if (!cursor) { verifyHeads(); return; }
+        if (waitsToBeSent(cursor.value as Message)) return;
+        cursor.continue();
+      };
+    }
 
     function verifyDraftShell(): void {
       const request = chats.get(chatId);
@@ -1009,6 +1031,7 @@ export async function addChat(
       const store = replacement.objectStore(dbInstance.CHATS_STORE_NAME);
       const put = () => {
         assertCurrentWrite();
+        if (isDeletedChat(chatToSave.chat_id)) return resolveOnce();
         const request = store.put(chatToSave);
         publishRotationOnCommit(replacement);
         request.onerror = () => rejectOnce(request.error);
@@ -1180,6 +1203,7 @@ export async function addChat(
           dbInstance.CHATS_STORE_NAME,
         );
         assertCurrentWrite();
+        if (isDeletedChat(chatToSave.chat_id)) return resolveOnce();
         const request = store.put(chatToSave);
         publishRotationOnCommit(currentTransaction);
 
@@ -1691,6 +1715,7 @@ export async function upsertRawChat(
         const store = currentTransaction.objectStore(
           dbInstance.CHATS_STORE_NAME,
         );
+        if (isDeletedChat(chatToSave.chat_id)) return resolve();
         const request = store.put(chatToSave);
 
         request.onsuccess = () => {
@@ -2236,6 +2261,7 @@ export async function batchSaveMetadataChats(
           const getRequest = store.get(chat.chat_id);
           getRequest.onsuccess = () => {
             const existing = getRequest.result;
+            if (isDeletedChat(chat.chat_id)) return;
             if (existing && !existing.is_metadata_only) {
               // Already a full chat — don't overwrite with metadata-only
               return;

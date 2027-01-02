@@ -13,18 +13,7 @@
 name: "Vitest: Unit Tests"
 
 on:
-  push:
-    branches: [dev]
-    paths:
-      - "frontend/**"
-      - "!frontend/apps/web_app/tests/**"
-      - ".github/workflows/vitest.yml"
-  pull_request:
-    branches: [dev]
-    paths:
-      - "frontend/**"
-      - "!frontend/apps/web_app/tests/**"
-      - ".github/workflows/vitest.yml"
+  # Owner rule, 23 Dec 2026: Linux tests run on E2B (ci_coordinator / ci_dispatch --daily); no push or PR runs here.
   workflow_dispatch:
     inputs:
       checkout_ref:

@@ -18,7 +18,7 @@
 //
 // Design: docs/architecture/apple/web-interface-shell.md
 // Specification: specifications/features/apple-web-interface/specification.yml
-// Assertions: apple-web-interface.shell.launch-cover
+// Assertions: apple-web-interface.shell.launch-cover, apple-web-interface.shell.never-blank-start
 
 #if os(iOS)
 import UIKit
@@ -27,18 +27,29 @@ import WebKit
 @MainActor
 final class WebShellLaunchCover {
     nonisolated static let maximumAge: TimeInterval = 7 * 24 * 3600
-    /// The cover never stays longer than this, even if the page never reports.
-    nonisolated static let longestShown: Duration = .seconds(4)
+    /// The picture is of this app build's page only: an older build's picture may
+    /// show a layout that build got wrong (iPhone builds 126 and 127 showed the
+    /// start screen shifted sideways).
+    nonisolated static var fileName: String {
+        let build = (Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0")
+            .filter { $0.isLetter || $0.isNumber || $0 == "." }
+        return "start-screen-\(build).jpg"
+    }
 
     private let folder: URL
-    private weak var shown: UIView?
+    private weak var shown: UIImageView?
 
     init(folder: URL = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
             .appendingPathComponent("web-shell-cover", isDirectory: true)) {
         self.folder = folder
     }
 
-    private var file: URL { folder.appendingPathComponent("start-screen.jpg") }
+    private var file: URL { folder.appendingPathComponent(Self.fileName) }
+
+    /// Only a page at its place is kept: never one moved sideways or zoomed.
+    nonisolated static func isKeepable(contentOffset: CGPoint, zoomScale: CGFloat, minimumZoomScale: CGFloat) -> Bool {
+        abs(contentOffset.x) < 1 && abs(zoomScale - max(minimumZoomScale, 1)) < 0.01
+    }
 
     /// The kept picture, if it is fresh and taken at this screen size.
     nonisolated static func isUsable(pictureSize: CGSize, screenSize: CGSize, age: TimeInterval) -> Bool {
@@ -47,6 +58,18 @@ final class WebShellLaunchCover {
     }
 
     func keptPicture(for screenSize: CGSize, scale: CGFloat) -> UIImage? {
+        #if DEBUG
+        // UI test only: a red-left, blue-right picture shows a shifted cover at once.
+        if ProcessInfo.processInfo.environment["OPENMATES_UI_TEST_LAUNCH_COVER"] == "1" {
+            return UIGraphicsImageRenderer(size: screenSize).image { context in
+                let halfWidth = screenSize.width / 2
+                context.cgContext.setFillColor(UIColor.red.cgColor)
+                context.fill(CGRect(x: 0, y: 0, width: halfWidth, height: screenSize.height))
+                context.cgContext.setFillColor(UIColor.blue.cgColor)
+                context.fill(CGRect(x: halfWidth, y: 0, width: halfWidth, height: screenSize.height))
+            }
+        }
+        #endif
         guard let attributes = try? FileManager.default.attributesOfItem(atPath: file.path),
               let modified = attributes[.modificationDate] as? Date,
               let data = try? Data(contentsOf: file),
@@ -62,29 +85,37 @@ final class WebShellLaunchCover {
     /// Puts the kept picture over `container` until `hide()`; returns whether it did.
     @discardableResult
     func show(over container: UIView) -> Bool {
-        // Not in a window yet at launch: the web view itself is sized to the screen.
-        let screen = container.window?.screen ?? UIScreen.main
-        guard shown == nil, let image = keptPicture(for: screen.bounds.size, scale: screen.scale)
+        // Only at the container's real size: sized from the screen before layout
+        // the picture sat shifted sideways (owner, iPhone, 22 Dec).
+        guard let screen = container.window?.screen, !container.bounds.isEmpty, shown == nil,
+              let image = keptPicture(for: container.bounds.size, scale: screen.scale)
         else { return false }
         let view = UIImageView(image: image)
-        view.frame = container.bounds.isEmpty ? screen.bounds : container.bounds
-        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        view.contentMode = .top
+        view.frame = container.bounds
+        view.contentMode = .scaleToFill
+        view.clipsToBounds = true
         view.isUserInteractionEnabled = true
         view.accessibilityIdentifier = "web-interface-launch-cover"
         container.addSubview(view)
         shown = view
+        // It stays until the page really drew (WebShellStartGuard.swift), never on a
+        // timer: a timer uncovered a blank page on iPhone builds 126 and 127.
         NativeDiagnostics.event("web_shell_cover_shown", category: "app_interface", flags: [:])
-        Task { @MainActor [weak self, weak view] in
-            try? await Task.sleep(for: Self.longestShown)
-            guard let self, let view, self.shown === view else { return }
-            NativeDiagnostics.event("web_shell_cover_timeout", category: "app_interface", flags: [:])
-            self.hide()
-        }
         return true
     }
 
     var isShown: Bool { shown != nil }
+
+    /// Follows the container's size; a picture that no longer fits it goes.
+    func layout(in container: UIView) {
+        guard let view = shown, view.superview === container, let image = view.image else { return }
+        guard Self.isUsable(pictureSize: image.size, screenSize: container.bounds.size, age: 0) else {
+            shown = nil
+            view.removeFromSuperview()
+            return
+        }
+        view.frame = container.bounds
+    }
 
     func hide() {
         guard let view = shown else { return }
@@ -95,6 +126,12 @@ final class WebShellLaunchCover {
     /// Keeps a picture of what the web view shows now (a signed-in start screen).
     func keep(from webView: WKWebView) {
         guard WebShellController.isTouchDevice, webView.window != nil, webView.bounds.width > 0 else { return }
+        let scroll = webView.scrollView
+        guard Self.isKeepable(contentOffset: scroll.contentOffset, zoomScale: scroll.zoomScale,
+                              minimumZoomScale: scroll.minimumZoomScale) else {
+            NativeDiagnostics.event("web_shell_cover_not_kept_moved", category: "app_interface", flags: [:])
+            return
+        }
         let configuration = WKSnapshotConfiguration()
         configuration.afterScreenUpdates = true
         webView.takeSnapshot(with: configuration) { [folder, file] image, _ in
@@ -108,8 +145,12 @@ final class WebShellLaunchCover {
         }
     }
 
+    /// Deletes every kept picture of this server, of any build.
     func forget() {
-        try? FileManager.default.removeItem(at: file)
+        let names = (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? []
+        for name in names where name.hasPrefix("start-screen") {
+            try? FileManager.default.removeItem(at: folder.appendingPathComponent(name))
+        }
     }
 }
 #endif

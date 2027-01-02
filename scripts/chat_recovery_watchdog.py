@@ -87,7 +87,10 @@ def protected_chats(directory: Path, registered: dict, live: dict, now: float) -
             pending.setdefault(entry["chat_id"], []).append(entry["on"])
     protected.update(chat for chat, reasons in pending.items() if any(OWNER_WAIT.search(reason) for reason in reasons))
     for chat_id, entry in lifecycle.load_registry(directory).items():
-        if entry.get("open_question") or "waits on your answer" in entry.get("reason", ""):
+        # A question that was only guessed from the reply's wording reached nobody: no protection,
+        # the chat is woken to send it properly or to continue (entries without the flag: as before).
+        asks = entry.get("open_question") or "waits on your answer" in entry.get("reason", "")
+        if asks and entry.get("question_sent", True):
             protected.add(chat_id)
     for path in lifecycle.questions_dir().glob("*.json"):
         marker = handoff._load(path)

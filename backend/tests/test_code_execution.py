@@ -692,6 +692,15 @@ def test_run_code_execution_stores_artifacts_without_provider_internals(monkeypa
     monkeypatch.setattr(code_run_task, "_persist_code_run_artifacts", fake_persist_code_run_artifacts)
     monkeypatch.setattr(code_run_task, "_dispatch_code_run_async_continuation", fake_dispatch_code_run_async_continuation)
     monkeypatch.setattr(terminal_output_safety, "classify_text_units", safe_classifier)
+    run_cards: list[tuple[str, dict]] = []
+
+    async def fake_finalize_command_parent_embed(parent, final_status, _cache, *, guarded_output=None):
+        from backend.apps.code.tasks.command_parent_embed import build_command_parent_content
+
+        run_cards.append(build_command_parent_content(parent, final_status, guarded_output=guarded_output))
+        return True
+
+    monkeypatch.setattr(code_run_task, "finalize_command_parent_embed", fake_finalize_command_parent_embed)
 
     code_run_task._run_code_execution(
         "execution-1",
@@ -710,9 +719,18 @@ def test_run_code_execution_stores_artifacts_without_provider_internals(monkeypa
             "provider_active_run_key": "provider-runs",
             "provider_active_run_owner": "execution-1",
             "assistant_async_task": True,
+            "parent_embed_id": "run-card-1",
         },
     )
 
+    # The chat's "Run" card closes with the run and shows the checked output (TASK-4933:
+    # a plain run's card stayed "Processing…" forever).
+    assert len(run_cards) == 1
+    card_status, card = run_cards[0]
+    assert card_status == "finished"
+    assert card["command"] == "$ python main.py"
+    assert card["exit_code"] == 0 and card["duration_seconds"] == 1.2
+    assert card["output_tail"] == "hello from run"
     stored = json.loads(fake_cache.client_instance.values["code_run_execution:execution-1"].decode("utf-8"))
     assert stored["status"] == "finished"
     assert stored["artifacts"] == [persisted_artifact]

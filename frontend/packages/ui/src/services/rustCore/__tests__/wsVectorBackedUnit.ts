@@ -45,6 +45,7 @@ export const wsVectorBinding: WsBinding = {
 	ws_pong_timeout: (input) => answer('pong', input),
 	ws_lifecycle: (input) => answer('lifecycle', input),
 	ws_periodic_retry: (input) => answer('periodic', input),
+	ws_incognito_refusal: (input) => answer('incognitoRefusal', input),
 };
 
 function fakeWorker(): SharedWorkerEndpoint {

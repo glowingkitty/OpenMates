@@ -1,3 +1,4 @@
+// figma-visual-proof: not-required (stores account data, nothing visual)
 import type { User } from "../types/user";
 // Import UserProfile type which will include the new consent fields
 import type { UserProfile } from "../stores/userProfile";
@@ -603,6 +604,9 @@ class UserDatabaseService {
         if ("default_ai_model_simple" in userData) {
           store.put(userData.default_ai_model_simple ?? null, "default_ai_model_simple");
         }
+        if ("default_ai_model_voice_call" in userData) {
+          store.put(userData.default_ai_model_voice_call ?? null, "default_ai_model_voice_call");
+        }
         if ("default_ai_model_complex" in userData) {
           store.put(userData.default_ai_model_complex ?? null, "default_ai_model_complex");
         }
@@ -771,6 +775,9 @@ class UserDatabaseService {
         }
         if ("default_ai_model_simple" in userData) {
           store.put(userData.default_ai_model_simple ?? null, "default_ai_model_simple");
+        }
+        if ("default_ai_model_voice_call" in userData) {
+          store.put(userData.default_ai_model_voice_call ?? null, "default_ai_model_voice_call");
         }
         if ("default_ai_model_complex" in userData) {
           store.put(userData.default_ai_model_complex ?? null, "default_ai_model_complex");
@@ -1563,6 +1570,12 @@ class UserDatabaseService {
         store.put(
           partialData.default_ai_model_simple,
           "default_ai_model_simple",
+        );
+      }
+      if (partialData.default_ai_model_voice_call !== undefined) {
+        store.put(
+          partialData.default_ai_model_voice_call,
+          "default_ai_model_voice_call",
         );
       }
       if (partialData.default_ai_model_complex !== undefined) {

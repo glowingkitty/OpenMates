@@ -1,0 +1,838 @@
+/*
+ * Timeline view: day headings, card grids, small/past/large cards, the line on the left,
+ * its list, jump buttons and the date pill. Values, structure and timings from
+ * docs/design-concepts/timeline-2026-12/source/src.html with its later rules folded in.
+ * Scoped under .tl-root; colours via tokens.css variables or custom properties.
+ */
+.tl-root {
+	--tl-pic-edge: inset 0 0 0 1px rgba(20, 25, 50, 0.08);
+	--tl-qm: #c84a12;
+	--tl-on-dark: #fff;
+	--tl-pill-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+	--tl-rp-shadow: 0 18px 60px rgba(20, 28, 60, 0.36);
+	--tl-pop-shadow: 0 14px 34px rgba(38, 52, 110, 0.32);
+	--tl-pb-a: #4867cd;
+	--tl-pb-b: #7ea3ff;
+	--tl-when-shadow: 0 2px 8px rgba(0, 0, 0, 0.14);
+	--tl-idea: #fff3c9;
+	--tl-on-idea: #5e4700;
+}
+
+/* days too: large and bold (owner's change to the drawing) */
+.tl-root .tlv h2 {
+	font-size: 20px;
+	font-weight: 700;
+	color: var(--ink);
+	padding: 26px 2px 12px;
+}
+.tl-root .tlv h2.bare {
+	padding: 0;
+	line-height: 0;
+	/* Not read aloud as a heading without a name. */
+	visibility: hidden;
+}
+.tl-root .tlv h2 .hi {
+	opacity: 0.85;
+	vertical-align: -2px;
+}
+.tl-root.lap .tlv h2.nowh.withhero {
+	width: min(640px, 100%);
+	margin: 0 auto;
+}
+.tl-root .tlv h3 {
+	font-size: 15px;
+	font-weight: 600;
+	/* a word longer than the card breaks; it never widens the page */
+	overflow-wrap: anywhere;
+}
+.tl-root .tlv .empty {
+	color: var(--mut);
+}
+/* below the soft edge of the scroll area */
+.tl-root .in > .empty {
+	padding-top: 24px;
+	color: var(--mut);
+}
+
+/* day groups are skipped by layout and paint while off screen (200+ chats stay smooth) */
+.tl-root .tlv .dg {
+	content-visibility: auto;
+	/* exact height: heading, card rows and rows with a title of two lines (titleLines.ts), so jumps
+	   and the scroll position are right */
+	--two: calc(var(--long, 0) * 20px);
+	--row: calc((100vw - 58px) / 3.2 + 32px);
+	contain-intrinsic-size: auto calc(65px + var(--two) + var(--rows, 1) * var(--row) + (var(--rows, 1) - 1) * 18px);
+}
+.tl-root.lap .tlv .dg {
+	--row: calc((min(860px, 100vw - 2 * var(--tl-gutter)) - 24px) / 3.2 + 32px);
+	contain-intrinsic-size: auto calc(65px + var(--two) + var(--rows, 1) * var(--row) + (var(--rows, 1) - 1) * 26px);
+}
+
+.tl-root .tlv .g {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: 18px 12px;
+	/* a stretched button centres its content: the pictures of a row would not be level */
+	align-items: start;
+}
+.tl-root.lap .tlv .g {
+	gap: 26px 24px;
+}
+.tl-root .tlv .run {
+	gap: 20px 14px;
+}
+.tl-root.lap .tlv .run {
+	gap: 26px 24px;
+}
+
+/* Next comes forward while it scrolls into view; For you closes the page */
+.tl-root .tlv .nx {
+	transform-origin: 50% 0;
+	transform: scale(calc(0.86 + 0.14 * var(--n, 0)));
+	opacity: calc(0.35 + 0.65 * var(--n, 0));
+}
+@media (prefers-reduced-motion: reduce) {
+	.tl-root .tlv .nx {
+		transform: none;
+		opacity: 1;
+	}
+}
+.tl-root .tlv .fy {
+	padding-bottom: 20px;
+}
+.tl-root.lap .tlv .fy {
+	grid-template-columns: repeat(4, 1fr);
+}
+.tl-root .tlv .chipped {
+	position: relative;
+	display: block;
+}
+.tl-root .tlv .when {
+	position: absolute;
+	left: 8px;
+	bottom: 8px;
+	display: inline-flex;
+	gap: 5px;
+	align-items: center;
+	background: var(--card);
+	color: var(--ink);
+	border-radius: 12px;
+	padding: 5px 10px;
+	font-size: 14px;
+	font-weight: 600;
+	box-shadow: var(--tl-when-shadow);
+}
+.tl-root .tlv .when.id {
+	background: var(--tl-idea);
+	color: var(--tl-on-idea);
+}
+.tl-root .tlv .fy .when svg {
+	margin-left: -2px;
+}
+.tl-root .tlv .c p {
+	font-size: 14px;
+	color: var(--mut);
+}
+.tl-root .tlv .why {
+	display: inline-flex;
+	gap: 5px;
+	align-items: flex-start;
+	max-width: 100%;
+	margin-top: 7px;
+	font-size: 13px;
+	font-weight: 500;
+	line-height: 1.3;
+	color: var(--bi);
+	background: var(--btn);
+	border-radius: 10px;
+	padding: 4px 9px 4px 7px;
+}
+/* The icon keeps its size; a long line wraps and is never cut. */
+.tl-root .tlv .why svg {
+	flex: none;
+	margin-top: 1px;
+}
+.tl-root .tlv .why .wt {
+	min-width: 0;
+	overflow-wrap: anywhere;
+}
+
+/* picture */
+.tl-root .pic {
+	display: block;
+	width: 100%;
+	aspect-ratio: 1.6;
+	background-size: cover;
+	background-position: center;
+	border-radius: 16px;
+	position: relative;
+	box-shadow: var(--tl-pic-edge);
+	flex: none;
+	overflow: hidden;
+}
+.tl-root .pic.none {
+	background: var(--btn);
+	color: var(--bi);
+	display: grid;
+	place-items: center;
+	align-content: center;
+	gap: 10px;
+	padding: 12px 16px;
+	text-align: center;
+}
+.tl-root .pic.none .ic {
+	width: 44px;
+	height: 44px;
+	border-radius: 13px;
+}
+.tl-root .pic.none .gl {
+	opacity: 0.7;
+}
+/* phone: a small picture; the icon stands above the chip with the time, not under it */
+.tl-root.phone .chipped .pic.none {
+	padding: 8px 16px 38px;
+	min-height: 0;
+}
+
+/* card text row; a card's size is its own and never the app's button style */
+.tl-root .tlv .c,
+.tl-root .hero .rg {
+	height: auto;
+	min-height: 0;
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border-radius: 0;
+	background: none;
+	filter: none;
+	scale: none;
+	text-align: left;
+}
+.tl-root .tlv .c {
+	display: block;
+	width: 100%;
+	transition: opacity 0.3s;
+}
+.tl-root .tlv .t {
+	display: flex;
+	gap: 8px;
+	align-items: center;
+	margin-top: 8px;
+}
+.tl-root .tlv .t > div {
+	flex: 1;
+}
+/* the same height with and without a project icon: titles of a row stand level */
+.tl-root .tlv .g .c .t {
+	min-height: 24px;
+}
+.tl-root .tlv .ic {
+	width: 24px;
+	height: 24px;
+	border-radius: 7px;
+}
+.tl-root .tlv .g .c .t h3 {
+	font-size: 14.5px;
+	/* the second line starts below the project icon */
+	line-height: 22px;
+	font-weight: 500;
+	/* a long title takes a second line */
+	display: -webkit-box;
+	-webkit-box-orient: vertical;
+	-webkit-line-clamp: 2;
+	line-clamp: 2;
+	overflow: hidden;
+	overflow-wrap: anywhere;
+}
+/* the project icon beside the first line; the second line has the full width */
+.tl-root .tlv .g .c .t > div {
+	position: relative;
+}
+.tl-root .tlv .g .c .t > div > .ic {
+	position: absolute;
+	left: 0;
+	top: -1px;
+}
+.tl-root .tlv .g .c .t > div > .ic + h3 {
+	text-indent: 32px;
+}
+/* long words, as German has them, break with a hyphen where the browser knows the language */
+.tl-root .tlv h3 {
+	hyphens: auto;
+	hyphenate-limit-chars: 12 4 4;
+	-webkit-hyphenate-limit-before: 4;
+	-webkit-hyphenate-limit-after: 4;
+}
+/* the narrowest screens: smaller marks, so that long words still fit (titleLines.ts knows it) */
+@media (max-width: 359px) {
+	.tl-root .tlv .g .c .t {
+		gap: 6px;
+	}
+	.tl-root .tlv .g .c .t h3 {
+		font-size: 13.5px;
+	}
+	.tl-root .tlv .g .c .t > div > .ic {
+		width: 20px;
+		height: 20px;
+		top: 1px;
+	}
+	.tl-root .tlv .g .c .t > div > .ic + h3 {
+		text-indent: 26px;
+	}
+	.tl-root .tlv .g .c .t :is(.tick, .unmarked, .qm) {
+		width: 18px;
+		height: 18px;
+	}
+}
+/* renamed while someone reads further up: the title keeps its lines (titleLines.ts) */
+.tl-root .tlv .g .c .t h3.held {
+	-webkit-line-clamp: var(--lines);
+	line-clamp: var(--lines);
+	min-height: calc(var(--lines) * 1lh);
+}
+/* Inside the gliding box, not on it or on the card: a fade of the card would be missing from the
+   picture that leaves it, and a fade of the box would let the other cards show through it. */
+.tl-root .tlv .past > .pw > *,
+.tl-root .tlv .past > .t {
+	opacity: var(--past, 0.5);
+	transition: opacity 0.2s;
+}
+.tl-root .tick {
+	width: 20px;
+	height: 20px;
+	border-radius: 50%;
+	background: var(--okb);
+	color: var(--ok);
+	display: grid;
+	place-items: center;
+	flex: none;
+}
+.tl-root .unmarked {
+	width: 20px;
+	flex: none;
+}
+.tl-root .dots {
+	display: inline-flex;
+	gap: 3px;
+}
+.tl-root .dots i {
+	width: 5px;
+	height: 5px;
+	border-radius: 50%;
+	background: var(--dot);
+	animation: tl-b 1.2s infinite;
+}
+.tl-root .dots i:nth-child(2) {
+	animation-delay: 0.18s;
+}
+.tl-root .dots i:nth-child(3) {
+	animation-delay: 0.36s;
+}
+@keyframes tl-b {
+	0%,
+	60%,
+	100% {
+		transform: none;
+		opacity: 0.45;
+	}
+	30% {
+		transform: translateY(-4px);
+		opacity: 1;
+	}
+}
+.tl-root .tlv .c .t .dots {
+	width: 26px;
+	justify-content: center;
+	flex: none;
+}
+.tl-root .qm {
+	width: 22px;
+	height: 22px;
+	border-radius: 50%;
+	background: var(--tl-qm);
+	color: var(--tl-on-dark);
+	font-weight: 700;
+	font-size: 14px;
+	display: grid;
+	place-items: center;
+	flex: none;
+	font-style: normal;
+}
+.tl-root .tlv .qn .pic {
+	box-shadow: 0 0 0 3px var(--askb);
+}
+
+/* the large card under Now */
+.tl-root .hero {
+	background: var(--card);
+	border-radius: 28px;
+	box-shadow: var(--sh);
+	padding: 10px;
+	width: 100%;
+}
+.tl-root .hero .rg {
+	position: relative;
+	display: block;
+	width: 100%;
+}
+.tl-root .hero .rg .pic {
+	border-radius: 20px;
+}
+.tl-root .hero .t {
+	padding: 4px 4px 2px 8px;
+	gap: 12px;
+	margin: 14px 2px;
+}
+.tl-root.lap .hero .t {
+	margin-top: 19px;
+}
+.tl-root .hero .t .ic {
+	width: 36px;
+	height: 36px;
+	border-radius: 11px;
+}
+.tl-root .hero h3 {
+	font-size: 18px;
+}
+.tl-root .hero .t > div {
+	min-width: 0;
+}
+/* Until the chat has its name: one line of the question, so the large card keeps its height. */
+.tl-root .hero h3.unnamed {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+/* No words can be read yet: the line stays. */
+.tl-root .tlv h3:empty {
+	min-height: 1lh;
+}
+.tl-root .hero p {
+	font-size: 15px;
+	color: var(--mut);
+}
+.tl-root .hero .w {
+	display: flex;
+	align-items: center;
+	gap: 7px;
+	/* the dots keep their own line, also without a status text */
+	min-height: 22px;
+}
+.tl-root .hero .w .tick {
+	width: 18px;
+	height: 18px;
+}
+.tl-root .hero .ni {
+	display: flex;
+	gap: 7px;
+	align-items: center;
+	color: var(--askt);
+	font-weight: 600;
+}
+.tl-root .hero .ni .qm {
+	width: 20px;
+	height: 20px;
+	font-size: 13px;
+}
+.tl-root .chatb {
+	width: 44px;
+	height: 44px;
+	border-radius: 50%;
+	background: var(--btn);
+	color: var(--bi);
+	display: grid;
+	place-items: center;
+	flex: none;
+}
+.tl-root .pb {
+	height: 6px;
+	border-radius: 3px;
+	background: var(--line);
+	margin: 11px 8px 4px;
+	overflow: hidden;
+}
+.tl-root .hero .t:has(+ .pb) {
+	margin-bottom: 0;
+}
+.tl-root .hero .pb {
+	margin: 11px 10px 14px;
+}
+.tl-root .pb i {
+	display: block;
+	height: 100%;
+	border-radius: 3px;
+	background: linear-gradient(90deg, var(--tl-pb-a), var(--tl-pb-b));
+}
+.tl-root.lap .hero {
+	display: block;
+	padding: 12px;
+	width: min(640px, 100%);
+	margin: 0 auto;
+}
+.tl-root.lap .hero .t {
+	margin-top: 9px;
+	padding: 3px 4px 2px 8px;
+}
+.tl-root.lap .pb {
+	margin: 10px 8px 3px;
+}
+.tl-root.lap .hero .pic {
+	aspect-ratio: 1.78;
+}
+
+/* chosen on the line: pops, the others fade */
+.tl-root .look .c:not(.pop) {
+	opacity: 0.35;
+}
+.tl-root .look .past > .pw > *,
+.tl-root .look .past > .t {
+	opacity: 1 !important;
+}
+.tl-root .pop {
+	animation: tl-pp 1.2s cubic-bezier(0.3, 1.5, 0.5, 1);
+	position: relative;
+	z-index: 3;
+}
+.tl-root .pop .pic {
+	box-shadow: var(--tl-pop-shadow);
+}
+@keyframes tl-pp {
+	0%,
+	100% {
+		transform: none;
+	}
+	25%,
+	70% {
+		transform: scale(1.09);
+	}
+}
+
+/* few chats: the content rests at the bottom, close to the big button, instead of high up */
+.tl-root .pages > .sc > .in:has(> .tlv) {
+	min-height: 100%;
+	display: flex;
+	flex-direction: column;
+	justify-content: flex-end;
+}
+
+/* older chats */
+.tl-root .tlv .older {
+	display: flex;
+	justify-content: center;
+	padding: 18px 0 4px;
+	color: var(--mut);
+	font-size: 14px;
+	min-height: 44px;
+}
+/* every chat is here: nothing to say, no empty stripe above the first heading */
+.tl-root .tlv .older.all {
+	min-height: 0;
+	padding: 0;
+}
+.tl-root .tlv .older button {
+	height: 44px;
+	border-radius: 22px;
+	padding: 0 18px;
+	background: var(--btn);
+	color: var(--bi);
+	font-weight: 600;
+	font-size: 15px;
+}
+
+/* jump buttons */
+.tl-root .jp {
+	position: relative;
+	height: 0;
+	z-index: 6;
+	display: flex;
+	justify-content: center;
+	flex: none;
+}
+.tl-root .pill2 {
+	position: absolute;
+	bottom: 10px;
+	height: 44px;
+	border-radius: 22px;
+	background: var(--ink);
+	color: var(--bg);
+	padding: 0 18px 0 14px;
+	display: flex;
+	gap: 7px;
+	align-items: center;
+	font-weight: 600;
+	font-size: 15px;
+	box-shadow: var(--tl-pill-shadow);
+	opacity: 0;
+	transform: translateY(10px) scale(0.94);
+	pointer-events: none;
+	transition: 0.25s;
+	white-space: nowrap;
+}
+/* not white in the dark (owner's change to the drawing) */
+.tl-root.dark .pill2 {
+	background: var(--card);
+	color: var(--ink);
+}
+.tl-root .pill2.on {
+	opacity: 1;
+	transform: none;
+	pointer-events: auto;
+}
+.tl-root .tp .pill2 {
+	bottom: auto;
+	top: 10px;
+	transform: translateY(-10px) scale(0.94);
+}
+.tl-root .tp .pill2.on {
+	transform: none;
+}
+.tl-root .pill2.u svg {
+	transform: rotate(180deg);
+}
+
+/* date pill while moving through the past */
+.tl-root .date {
+	position: absolute;
+	left: 50%;
+	top: 76px;
+	transform: translate(-50%, -8px);
+	background: var(--ink);
+	color: var(--bg);
+	border-radius: 16px;
+	padding: 7px 15px;
+	font-size: 14px;
+	font-weight: 600;
+	opacity: 0;
+	transition: 0.25s;
+	z-index: 7;
+	pointer-events: none;
+	white-space: nowrap;
+}
+.tl-root .date.on {
+	opacity: 1;
+	transform: translate(-50%, 0);
+}
+
+/* the line on the left */
+.tl-root .rail {
+	position: absolute;
+	left: 0;
+	top: 0;
+	bottom: var(--tl-bottom, 196px);
+	width: 26px;
+	padding: 78px 0 6px 6px;
+	display: flex;
+	flex-direction: column;
+	justify-content: space-between;
+	z-index: 8;
+	touch-action: none;
+	cursor: pointer;
+	/* Not its place: a turned tablet would show the line gliding across the cards. */
+	transition: opacity 0.2s;
+}
+.tl-root .rail::before {
+	content: '';
+	position: absolute;
+	left: 4px;
+	top: 0;
+	bottom: 0;
+	width: 2px;
+	background: linear-gradient(transparent, var(--tl-rail-tick) 70px);
+}
+.tl-root .rail.end::before {
+	top: 76px;
+	background: var(--tl-rail-tick);
+}
+.tl-root .rail i {
+	flex: none;
+	width: 7px;
+	height: 2px;
+	background: var(--tl-rail-tick);
+	border-radius: 0 2px 2px 0;
+	transition: 0.2s;
+}
+.tl-root .rail i.i {
+	width: 9px;
+}
+.tl-root .rail i.d,
+.tl-root .rail i.m {
+	width: 14px;
+	background: var(--tl-rail-strong);
+}
+.tl-root .rail i.on1.d {
+	width: 15px;
+	background: var(--tl-rail-on);
+	height: 4px;
+}
+.tl-root.lap .rail {
+	left: 14px;
+	bottom: var(--tl-bottom, 150px);
+	padding-top: 84px;
+	width: 44px;
+}
+.tl-root.lap .rail i {
+	width: 11px;
+}
+.tl-root.lap .rail i.d,
+.tl-root.lap .rail i.m {
+	width: 22px;
+}
+.tl-root.lap .rail i.on1.d {
+	width: 28px;
+}
+
+/* The room the list may take; measured by Rail.svelte. */
+.tl-root .rp-room {
+	position: absolute;
+	width: 0;
+	visibility: hidden;
+	pointer-events: none;
+}
+.tl-root .rp {
+	position: absolute;
+	left: 28px;
+	top: 70px;
+	bottom: var(--tl-bottom, 196px);
+	width: 262px;
+	background: var(--card);
+	border-radius: 24px;
+	padding: 10px;
+	box-shadow: var(--tl-rp-shadow);
+	z-index: 9;
+	opacity: 0;
+	pointer-events: none;
+	/* Not its place: while the window changes its size the list would slide over the line. */
+	transition:
+		opacity 0.18s,
+		transform 0.18s;
+	touch-action: none;
+	transform: translateX(-14px);
+	display: flex;
+	flex-direction: column;
+}
+.tl-root .rp.on {
+	opacity: 1;
+	transform: none;
+	pointer-events: auto;
+}
+.tl-root.lap .rp {
+	left: 52px;
+	width: 300px;
+	bottom: var(--tl-bottom, 150px);
+}
+.tl-root .rp button {
+	display: flex;
+	gap: 11px;
+	align-items: center;
+	width: 100%;
+	flex: 1;
+	min-height: 0;
+	max-height: 64px;
+	border-radius: 13px;
+	padding: 0 9px 0 5px;
+	font-size: 14.5px;
+	font-weight: 500;
+}
+/* Few chats: as high as its rows, in the design's row heights. */
+.tl-root .rp.few button {
+	flex: none;
+	height: 40px;
+}
+.tl-root .rp.few .h {
+	height: 34px;
+}
+.tl-root .rp button > span:not(.pic) {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+.tl-root .rp .h {
+	color: var(--mut);
+	font-size: 14px;
+	padding-left: 9px;
+	font-weight: 600;
+	white-space: nowrap;
+}
+.tl-root .rp .pic {
+	width: 50px;
+	border-radius: 7px;
+}
+.tl-root .rp .pic.none {
+	padding: 0;
+}
+.tl-root .rp .pic.none .ic {
+	width: 22px;
+	height: 22px;
+	border-radius: 7px;
+}
+.tl-root .rp em {
+	flex: none;
+	margin-left: auto;
+	white-space: nowrap;
+	font-style: normal;
+	color: var(--mut);
+	font-size: 13px;
+	font-weight: 400;
+}
+.tl-root .rp button:hover,
+.tl-root .rp .sel {
+	background: var(--btn);
+	color: var(--bi);
+}
+.tl-root .rp .rmo {
+	border-bottom: 1.5px solid var(--line);
+	border-radius: 0;
+	margin-bottom: 5px;
+	justify-content: space-between;
+}
+
+/* the strip with the next plan above the input */
+.tl-root {
+	--tl-strip: var(--card);
+	--tl-strip-sh: 0 -4px 22px rgba(38, 52, 110, 0.12);
+}
+.tl-root.eve {
+	--tl-strip: #2f3763;
+}
+/* inside the timeline view wrapper (below the top bar, above the bottom area) */
+.tl-root .tlwrap {
+	flex: 1;
+	min-height: 0;
+	position: relative;
+	display: flex;
+	flex-direction: column;
+}
+.tl-root .tlwrap .rail {
+	bottom: max(0px, calc(196px - var(--below, 0px)));
+	padding-top: 10px;
+}
+.tl-root.lap .tlwrap .rail {
+	bottom: max(0px, calc(150px - var(--below, 0px)));
+	padding-top: 14px;
+}
+/* Up to this width the next plan above the input reaches to the line, which then ends above it. */
+@media (max-width: 944px) {
+	.tl-root.lap .tlwrap.peek .rail {
+		bottom: max(70px, calc(150px - var(--below, 0px)));
+	}
+}
+.tl-root .tlwrap .rail.end::before {
+	top: 12px;
+}
+.tl-root .tlwrap .rp,
+.tl-root .tlwrap .rp-room {
+	top: 6px;
+	bottom: 6px;
+}
+.tl-root .tlwrap .rp.few {
+	bottom: auto;
+}
+.tl-root .tlwrap .date {
+	top: 12px;
+}
+.tl-root .pages > .sc {
+	will-change: transform;
+}
+.tl-root .tlv .tail {
+	height: 30px;
+}

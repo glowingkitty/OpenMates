@@ -36,6 +36,15 @@ export function composerTextPresence(hasText: boolean): void {
 }
 
 /**
+ * Send was pressed: request this send's receipt now, beside the local preparation. One
+ * that was requested earlier is dropped, so the settings are never older than the press.
+ */
+export function requestReceiptAtSend(): void {
+  discardReceipt();
+  composerTextPresence(true);
+}
+
+/**
  * Hand the receipt requested while the user typed to the focused Project send that
  * starts now. The sender still checks it like any early receipt and requests a
  * fresh one when it is no longer valid.

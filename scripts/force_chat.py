@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Emergency chat start for the owner: starts a chat whatever the running-chat slot limit says.
 
-  python3 scripts/force_chat.py start --title "Fix the login bug" --prompt "..." [--model claude-opus-5-5]
+  python3 scripts/force_chat.py start --title "Fix the login bug" --prompt "..." [--model claude-opus-5-6]
   python3 scripts/force_chat.py pending     # start every queued chat (logs/claude-dispatch/pending) now
 
 The normal paths queue a start when 20 chats run. This one skips that check (the launch

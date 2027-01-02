@@ -40,13 +40,25 @@ class _Encryption:
     async def initialize(self) -> None:
         return None
 
+    async def encrypt_with_user_key(self, plaintext: str, key_id: str) -> tuple[str, str]:
+        return f"vault[{key_id}]:{plaintext}", key_id
+
+
+class _Directus:
+    def __init__(self, **_kwargs) -> None:
+        pass
+
+    async def get_user_fields_direct(self, user_id: str, fields: list[str]) -> dict:
+        assert fields == ["vault_key_id"]
+        return {"vault_key_id": f"vault-{user_id}"}
+
 
 @pytest.fixture
 def recorded(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
     _RecordingEmbedService.calls = []
     for name, attrs in {
         "backend.core.api.app.services.embed_service": {"EmbedService": _RecordingEmbedService},
-        "backend.core.api.app.services.directus": {"DirectusService": lambda **_kwargs: object()},
+        "backend.core.api.app.services.directus": {"DirectusService": _Directus},
         "backend.core.api.app.utils.encryption": {"EncryptionService": _Encryption},
     }.items():
         module = ModuleType(name)
@@ -83,6 +95,12 @@ async def test_run_end_finishes_the_parent_card_with_the_terminal_card_as_result
     assert call["embed_id"] == "parent-1" and call["embed_type"] == "app_skill_use"
     assert call["status"] == "finished" and call["embed_ids"] == ["term-1"]
     assert toon_decode(call["content_toon"])["argv"] == ["npm", "install"]
+    # The next turn reads the model's history from the server's vault-encrypted cache:
+    # it must hold the finished card, not the "processing" placeholder.
+    cached = call["finished_cache_data"]
+    assert cached["status"] == "finished" and cached["embed_id"] == "parent-1"
+    assert cached["encrypted_content"] == f"vault[vault-user-1]:{call['content_toon']}"
+    assert call["finished_cache_vault_key_id"] == "vault-user-1"
 
 
 # contract-test: supporting surface=rest_api assertions=code-run.cloud.commands
@@ -92,6 +110,7 @@ async def test_failed_run_sets_the_parent_card_to_error(recorded: list[dict]) ->
         _payload(), {"status": "failed", "exit_code": 1, "error": "exit 1"}, cache_service=object(),
     )
     assert recorded[0]["status"] == "error"
+    assert recorded[0]["finished_cache_data"]["status"] == "error"
     assert toon_decode(recorded[0]["content_toon"])["exit_code"] == 1
 
 
@@ -112,3 +131,4 @@ async def test_running_card_shows_the_command_before_the_run_ends(recorded: list
     assert call["status"] == "processing" and call["embed_ids"] == ["term-1"]
     assert content["command"] == "$ cd web-app && npm install"
     assert "exit_code" not in content
+    assert call["finished_cache_data"] is None

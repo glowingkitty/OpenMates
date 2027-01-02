@@ -191,6 +191,10 @@ assertions:
     type: behavior
     must: The public anonymous free-usage status for an identified guest reports a whole-number daily_remaining_percent from 0 to 100, calculated from the smaller of that guest's remaining local-identity allowance, IP-identity allowance, and the server's remaining shared daily allowance, divided by the configured per-identity daily cap and rounded down. An absent guest identity yields no per-user percentage. The response exposes no credit counts, identity hashes, or other guests' usage.
     depends_on: [models.AnonymousDailyAllowanceStatus, examples.anonymous_remaining_percentage]
+  - id: billing.anonymous.status-covers-a-turn
+    type: behavior
+    must: The public anonymous free-usage status reports can_send_text false with reason budget_exhausted when the shared daily, weekly or monthly remaining allowance cannot fund one ordinary signed-out text turn (50 credits, or the configured per-identity daily cap when that is smaller), so the composer shows the sign-up hint instead of a Send that is then refused. A refused turn returns the plain message "Free messages without an account are used up for now. Create a free account to keep chatting." with signup_required true.
+    depends_on: [models.AnonymousDailyAllowanceStatus, examples.anonymous_remaining_percentage]
   - id: billing.anonymous.local-only-content
     type: privacy
     must: Before signup, anonymous chat and eligible app-skill content and result embeds remain transient on the server and may be stored only in the client's anonymous scope. File-generating skills require authentication. Directus receives no permanent chat, message, embed, or upload-file records for anonymous requests. Anonymous budget counters and operation reservations may be stored without content.
@@ -199,6 +203,10 @@ assertions:
     type: behavior
     must: Credit purchases route to the configured Stripe card, Stripe managed payment, bank transfer, gift-card, or free-testing-credit path and only completed payment evidence grants credits.
     depends_on: [models.CreditPurchase, examples.credit_purchases]
+  - id: billing.purchase.apple-in-app-gate
+    type: invariant
+    must: Apple in-app credit purchases are credited only while the server switch APPLE_IAP_ENABLED is on (off by default; owner decision 23 Dec 2026, credits are sold only on the web until the app is in the App Store). A production server never credits an Apple sandbox transaction (TestFlight or Xcode) except for accounts in APPLE_IAP_SANDBOX_ALLOWED_USER_IDS, which stays empty unless the owner explicitly approves an entry; any other server credits only sandbox transactions. A transaction is never retried against the other Apple environment, and Apple's signed record must name the same environment.
+    depends_on: [examples.apple_in_app_gate]
   - id: billing.documents.visible-downloadable
     type: behavior
     must: Completed purchases and supported refunds create visible billing history rows, and generated PDF documents become downloadable only after encrypted document storage is ready.
@@ -325,4 +333,4 @@ applies_to:
 
 examples:
   file: examples.yml
-  required_groups: [credit_charges, settlement_concurrency, settlement_recovery, credit_purchases, billing_documents, storage_failures, bank_transfers, usage_receipts, usage_landing, self_host_guards, storage_usage, storage_weekly, storage_settlement, storage_warning, storage_disclosures, storage_team, storage_cutover, storage_expiry_selection, storage_expiry_closure, scheduled_model_prices, undated_model_prices, frozen_model_prices, current_model_prices, verified_model_prices]
+  required_groups: [credit_charges, settlement_concurrency, settlement_recovery, credit_purchases, apple_in_app_gate, billing_documents, storage_failures, bank_transfers, usage_receipts, usage_landing, self_host_guards, storage_usage, storage_weekly, storage_settlement, storage_warning, storage_disclosures, storage_team, storage_cutover, storage_expiry_selection, storage_expiry_closure, scheduled_model_prices, undated_model_prices, frozen_model_prices, current_model_prices, verified_model_prices]

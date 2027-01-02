@@ -1,15 +1,77 @@
 import os
 import logging
 import re
+from datetime import date, datetime
 from typing import Dict, Any
+from babel.core import Locale
+from babel.dates import format_skeleton
+from babel.numbers import format_currency, format_decimal, get_currency_precision
 from mjml import mjml2html
-from jinja2 import Template
+from jinja2 import Environment
 from premailer import transform
 
 from backend.core.api.app.services.email.mjml_processor import process_includes, embed_images
-from backend.core.api.app.services.email.html_processor import process_brand_name, process_mark_tags, process_link_tags
+from backend.core.api.app.services.email.html_processor import (
+    process_brand_name, process_design_links, process_mark_tags, process_link_tags,
+)
+from backend.shared.python_utils.frontend_url import get_frontend_base_url
 
 logger = logging.getLogger(__name__)
+
+# Class on the outer table of emails built from components/blocks.mjml.
+DESIGN_MARKER = "om-mail"
+
+
+def _locale(lang: str) -> Locale:
+    """English emails write dates as "24 December"."""
+    return Locale.parse("en_GB" if lang == "en" else lang)
+
+
+def mail_date(value: Any, lang: str = "en", short: bool = False) -> str:
+    """Day and month in the person's language, e.g. "24 December" or "24 Dec"."""
+    day = value if isinstance(value, (date, datetime)) else date.fromisoformat(str(value)[:10])
+    return format_skeleton("MMMd" if short else "MMMMd", day, locale=_locale(lang))
+
+
+def mail_number(value: Any, lang: str = "en") -> str:
+    """Grouped number, or an empty string when the caller has none."""
+    return "" if value is None or value == "" else format_decimal(value, locale=_locale(lang))
+
+
+def mail_money(minor_units: Any, currency: str | None, lang: str = "en") -> str:
+    """Amount given in the smallest unit, or an empty string when the caller has none."""
+    if minor_units is None or minor_units == "" or not currency:
+        return ""
+    code = currency.upper()
+    value = float(minor_units) / 10 ** get_currency_precision(code)
+    pattern = "#,##0.00\u00a0¤" if lang == "en" and code == "EUR" else None
+    return format_currency(value, code, format=pattern, locale=_locale(lang))
+
+
+def spaced_code(code: Any) -> str:
+    """Show six digits in two groups; copying the code still gives six digits."""
+    text = str(code)
+    if not re.fullmatch(r"\d{6}", text):
+        return text
+    return f'{text[:3]}<span style="margin-left:5px;padding-left:.32em">{text[3:]}</span>'
+
+
+JINJA = Environment()
+JINJA.filters.update(
+    mail_date=mail_date, mail_number=mail_number, mail_money=mail_money, spaced_code=spaced_code,
+)
+
+
+def with_asset_urls(context: Dict[Any, Any]) -> Dict[Any, Any]:
+    """Pictures and the font come from the web app, like the reminder picture."""
+    base = get_frontend_base_url()
+    return {"email_assets_url": f"{base}/images/email", "email_fonts_url": f"{base}/fonts", "app_url": base, "lang": "en", **context}
+
+def with_document_language(html: str, lang: str) -> str:
+    """Restore the doctype premailer drops, and name language and reading direction."""
+    direction = "rtl" if lang in ("ar", "he") else "ltr"
+    return "<!DOCTYPE html>\n" + re.sub(r"<html\b", f'<html lang="{lang}" dir="{direction}"', html, count=1)
+
 
 def render_mjml_template(
     templates_dir: str,
@@ -37,7 +99,8 @@ def render_mjml_template(
         processed_mjml = process_includes(templates_dir, mjml_template)
         
         # Render with Jinja to handle template variables
-        jinja_template = Template(processed_mjml)
+        context = with_asset_urls(context)
+        jinja_template = JINJA.from_string(processed_mjml)
         rendered_mjml = jinja_template.render(**context)
         
         # Get dark mode setting from context
@@ -54,16 +117,19 @@ def render_mjml_template(
 
         # Brand-name and mark-tag processing runs on final HTML, not on MJML
         # source — injecting <a>/<mark> into MJML breaks the parser.
-        html_output = process_brand_name(html_output, dark_mode)
-        html_output = process_mark_tags(html_output)
-
-        # Process links to style them
-        html_output = process_link_tags(html_output)
+        if DESIGN_MARKER in html_output:
+            html_output = process_design_links(html_output, dark_mode)
+        else:
+            html_output = process_brand_name(html_output, dark_mode)
+            html_output = process_mark_tags(html_output)
+            html_output = process_link_tags(html_output)
 
         # Convert CSS classes to inline styles for email compatibility
         # All template styles are bundled. Optional font stylesheets must not
         # make email dispatch depend on an external HTTP service.
         inlined_html = transform(html_output, allow_network=False)
+        if DESIGN_MARKER in inlined_html:
+            inlined_html = with_document_language(inlined_html, context["lang"])
 
         # Optional base-URL rewrite (used by send_newsletter.py --test-to so
         # test emails link to app.dev.openmates.org instead of prod). The
@@ -124,7 +190,7 @@ def convert_mjml_to_html(
         logger.info("Falling back to original image links...")
         try:
             # Use a different approach - instead of embedding, use HTTP URLs
-            jinja_template = Template(original_mjml)
+            jinja_template = JINJA.from_string(original_mjml)
             original_rendered = jinja_template.render(**context)
             html_output = mjml2html(original_rendered)
             logger.info("Fallback to original image links successful!")

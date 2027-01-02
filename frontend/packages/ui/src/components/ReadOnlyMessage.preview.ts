@@ -76,9 +76,73 @@ if (typeof document !== 'undefined') {
   document.addEventListener('preview:svg-to-html', () => seedSvgCode(`<html><body>${svgSource}</body></html>`));
 }
 
+const repairEmailId = 'c0d897df-d8af-41cb-9f22-9312716df81c';
+embedStore.registerStaticEmbed({
+  embedId: repairEmailId, type: 'mail', appId: 'mail', skillId: 'email',
+  content: encode({
+    type: 'mail', app_id: 'mail', skill_id: 'email',
+    receiver: 'repairs@example.test', subject: 'Kitchen tap repair',
+    content: 'Hello, could you let me know when you are available to repair a leaking kitchen tap? I would also appreciate a rough estimate for the visit.',
+  }),
+});
+function referenceFence(type: string, id: string) {
+  return ['```json', JSON.stringify({ type, embed_id: id }), '```'];
+}
+const repairEmailFence = referenceFence('mail', repairEmailId);
+const listDiffId = 'c0d897df-d8af-41cb-9f22-9312716df81d';
+embedStore.registerStaticEmbed({
+  embedId: listDiffId, type: 'code', appId: 'code', skillId: 'code',
+  content: encode({
+    type: 'code', app_id: 'code', skill_id: 'code', language: 'diff', filename: 'valve.ts',
+    code: '@@ -1 +1 @@\n-const open = true;\n+const open = false;',
+  }),
+});
+const listEventRef = 'repair-workshop-6c2ab1';
+const listMapEventId = 'c0d897df-d8af-41cb-9f22-9312716df81e';
+embedStore.registerStaticEmbed({
+  embedId: listMapEventId, type: 'event', appId: 'events',
+  content: encode({
+    app_id: 'events', title: 'Repair workshop', url: 'https://events.example.test/repair-workshop',
+    date_start: '2027-01-30T09:00:00Z',
+    venue: { name: 'Community centre', city: 'Berlin', lat: 52.52, lon: 13.405 },
+  }),
+});
+embedStore.registerEmbedRef(listEventRef, listMapEventId, 'events');
+
+function stepWithEmbed(number: number, before: string, fence: string[], after: string) {
+  return [`${number}. **${before}**`, '',
+    ...fence.map(line => `   ${line}`), '', `   **${after}**`].join('\n');
+}
+const reminderLine = 'Set a [reminder](/#settings/apps/reminder) to follow up.';
+const secondRepairStep = 'Check whether the tap needs a new washer.';
+
 export default defaultProps;
 
 export const variants = {
+  emailBeforeList: {
+    ...defaultProps, role: 'assistant' as const,
+    content: [...repairEmailFence, '', '***', '', '**Next steps**', `1. ${reminderLine}`, `2. ${secondRepairStep}`].join('\n'),
+  },
+  emailInsideList: {
+    ...defaultProps, role: 'assistant' as const,
+    content: [
+      `1. **Draft the email.** ${reminderLine} Ask @project:6b0c2f4e-3a91-4d2b-9c57-1f8e2a7d4c10:read before sending.`,
+      '',
+      ...repairEmailFence.map(line => `   ${line}`),
+      '',
+      '   **Review it before sending.**',
+      `2. ${secondRepairStep}`,
+    ].join('\n'),
+  },
+  otherEmbedsInsideList: {
+    ...defaultProps, role: 'assistant' as const,
+    content: [
+      stepWithEmbed(3, 'Read the code.', ['```ts', 'const tap = "closed";', '```'], 'Then run the check.'),
+      stepWithEmbed(4, 'Read the diff.', referenceFence('code', listDiffId), 'Then review the change.'),
+      stepWithEmbed(5, 'Check the event.', referenceFence('calendar_event', calendarEventId), 'Then make time for it.'),
+      stepWithEmbed(6, 'Open the map.', ['```embeds_map_view', 'title: Repair workshop map', `embeds: ${listEventRef}`, '```'], 'Then plan your route.'),
+    ].join('\n'),
+  },
   compactPIIHidden: {
     ...defaultProps,
     chatId: 'preview-compact-pii',

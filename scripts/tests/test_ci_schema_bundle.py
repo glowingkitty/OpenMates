@@ -36,8 +36,16 @@ def test_schema_bundle_profile_keeps_one_directus_process_without_redis(monkeypa
 def test_schema_bundle_rejects_non_github_hosted_runners(monkeypatch):
     monkeypatch.setenv("GITHUB_ACTIONS", "true")
     monkeypatch.setenv("RUNNER_ENVIRONMENT", "self-hosted")
+    monkeypatch.setenv("RUNNER_NAME", "someone-elses-runner")
     with pytest.raises(RuntimeError, match="GitHub-hosted"):
         bundle.require_runner()
+
+
+def test_schema_bundle_admits_single_use_e2b_runners(monkeypatch):
+    monkeypatch.setenv("GITHUB_ACTIONS", "true")
+    monkeypatch.setenv("RUNNER_ENVIRONMENT", "self-hosted")
+    monkeypatch.setenv("RUNNER_NAME", "openmates-e2b-1234")
+    bundle.require_runner()
 
 
 def test_schema_bundle_uses_candidate_root_not_tooling_checkout(tmp_path, monkeypatch):

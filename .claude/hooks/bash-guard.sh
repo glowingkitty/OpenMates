@@ -15,6 +15,13 @@ PROJECT_ROOT=${OPENMATES_PROJECT_ROOT:-$(cd "$HOOK_DIR/../.." && pwd)}
 
 [ -z "$COMMAND" ] && exit 0
 
+# --- Never any tunnel/relay service or Cloudflare (owner, 22 Dec): read-only searches pass. ---
+if ! echo "$COMMAND" | grep -qE '^[[:space:]]*(rtk[[:space:]]+)?(grep|rg|egrep|git([[:space:]]+-C[[:space:]]+[^[:space:]]+)?[[:space:]]+grep)\b' \
+   && echo "$COMMAND" | grep -qiE 'trycloudflare|(^|[[:space:];&|(`/])(cloudflared|ngrok|localtunnel|serveo|pinggy)([[:space:];|]|$)|tailscale[[:space:]]+funnel|loca\.lt|localhost\.run'; then
+  echo '{"decision":"block","reason":"BLOCKED (owner rule): never use Cloudflare, tunnels or relay services (cloudflared, trycloudflare, ngrok, localtunnel) or send traffic to an external service without Marco'"'"'s explicit consent. Ask him for a DNS subdomain routed through Caddy."}' >&2
+  exit 2
+fi
+
 # --- Public GitHub text (commits, PRs, issues, comments, releases) never carries chat or session links
 # (owner, 23 Nov): deterministic pattern check, scripts/public_link_guard.py. ---
 if echo "$COMMAND" | grep -qE '\bgh[[:space:]]+(pr|issue|release|api)\b|\bgit\b.*\b(commit|branch|switch|checkout|push)\b'; then

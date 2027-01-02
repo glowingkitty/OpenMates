@@ -10,9 +10,9 @@ vi.mock('../../stores/userProfile', async () => {
 vi.mock('../chatSyncService', () => ({chatSyncService:{
   get webSocketConnected_FOR_SENDERS_ONLY() { return mocks.connected; }, sendNewMessage:mocks.send, dispatchEvent:mocks.event, sendSetActiveChat:mocks.setActive,
 }}));
-import { createVoiceCallSendDiagnostics, reportVoiceCallTurnDelivery, sendVoiceCallTurn } from '../voiceCallTurns';
+import { createVoiceCallSendDiagnostics, reportVoiceCallTurnDelivery, sendVoiceCallTurn, setVoiceTurnPlacer } from '../voiceCallTurns';
 const turn = {callId:'call-1',chatId:'chat-1',turnId:'turn-1',text:'Explain this image',createdAt:1700000000};
-beforeEach(()=>{mocks.identity='owner-1';mocks.epoch=1;mocks.connected=true;mocks.save.mockReset().mockResolvedValue(undefined);mocks.event.mockClear();mocks.setActive.mockReset().mockResolvedValue(undefined);mocks.updateChat.mockReset().mockResolvedValue(undefined);mocks.send.mockReset().mockResolvedValue(undefined);mocks.row.mockReset().mockResolvedValue({status:'sending'});});
+beforeEach(()=>{setVoiceTurnPlacer(null);mocks.identity='owner-1';mocks.epoch=1;mocks.connected=true;mocks.save.mockReset().mockResolvedValue(undefined);mocks.event.mockClear();mocks.setActive.mockReset().mockResolvedValue(undefined);mocks.updateChat.mockReset().mockResolvedValue(undefined);mocks.send.mockReset().mockResolvedValue(undefined);mocks.row.mockReset().mockResolvedValue({status:'sending'});});
 
 // contract-test: supporting surface=gui.web assertions=video-call.audio.complete-turn-admission,video-call.privacy
 it.each(['predecessor_wait', 'journal_read', 'reply_discovery'] as const)('identifies the fixed predecessor substage %s', stage => {
@@ -116,14 +116,14 @@ it('reports the exact failed admission phase without disclosing transcript or ex
   mocks.send.mockRejectedValueOnce(new Error('The previous encrypted reply has not been saved. Retry this message after recovery.'));
   try {
     await expect(sendVoiceCallTurn({ ...turn, text: privateText })).rejects.toThrow('previous encrypted reply');
-    expect(events.at(-1)).toEqual({callId:'call-1',chatId:'chat-1',turnId:'turn-1',phase:'failed',reason:'canonical_sending:predecessor_not_saved',failure:{errorClass:'Error'}});
+    expect(events[events.length - 1]).toEqual({callId:'call-1',chatId:'chat-1',turnId:'turn-1',phase:'failed',reason:'canonical_sending:predecessor_not_saved',failure:{errorClass:'Error'}});
     expect(events.length).toBeLessThanOrEqual(12);
     expect(JSON.stringify(events)).not.toContain(privateText);
     expect(events.every(event => Object.keys(event).every(key => ['callId','chatId','turnId','phase','reason','failure'].includes(key)))).toBe(true);
     events.length = 0;
     mocks.send.mockRejectedValueOnce(new Error('PRIVATE provider error and credentials'));
     await expect(sendVoiceCallTurn(turn)).rejects.toThrow('PRIVATE');
-    expect(events.at(-1)?.reason).toBe('canonical_sending:operation_failed');
+    expect(events[events.length - 1]?.reason).toBe('canonical_sending:operation_failed');
     expect(JSON.stringify(events)).not.toContain('PRIVATE');
   } finally {
     window.removeEventListener('voiceCallTurnDelivery', observe);
@@ -138,7 +138,7 @@ it('identifies a disconnected or changed call scope before optimistic persistenc
   try {
     mocks.connected = false;
     expect(await sendVoiceCallTurn(turn)).toBe(false);
-    expect(events.at(-1)?.reason).toBe('disconnected');
+    expect(events[events.length - 1]?.reason).toBe('disconnected');
     expect(mocks.save).not.toHaveBeenCalled();
   } finally {
     window.removeEventListener('voiceCallTurnDelivery', observe);
@@ -159,7 +159,7 @@ it('reports only allowlisted error categories and static source locations from s
   try {
     mocks.send.mockRejectedValueOnce(error);
     await expect(sendVoiceCallTurn(turn)).rejects.toBe(error);
-    expect(events.at(-1)).toMatchObject({reason:'canonical_sending:websocket_receipt_connection_changed',failure:{
+    expect(events[events.length - 1]).toMatchObject({reason:'canonical_sending:websocket_receipt_connection_changed',failure:{
       errorClass:'PendingAdmissionCompatibilityError',errorCode:'websocket_receipt_connection_changed',httpStatus:409,
       module:'services/sendersChatMessages.ts',line:1503,
     }});
@@ -168,7 +168,7 @@ it('reports only allowlisted error categories and static source locations from s
     const unknown = { name:'PRIVATE',code:'PRIVATE',status:418,stack:'PRIVATE header\n at private (/src/services/private.ts:33:7)' };
     mocks.send.mockRejectedValueOnce(unknown);
     await expect(sendVoiceCallTurn(turn)).rejects.toBe(unknown);
-    expect(events.at(-1)).toMatchObject({reason:'canonical_sending:operation_failed',failure:{}});
+    expect(events[events.length - 1]).toMatchObject({reason:'canonical_sending:operation_failed',failure:{}});
     expect(JSON.stringify(events)).not.toMatch(/PRIVATE|private\.ts|418/);
     events.length = 0;
     const exception = Object.assign(new TypeError('PRIVATE'), {
@@ -176,7 +176,7 @@ it('reports only allowlisted error categories and static source locations from s
     });
     mocks.send.mockRejectedValueOnce(exception);
     await expect(sendVoiceCallTurn(turn)).rejects.toBe(exception);
-    expect(events.at(-1)?.failure).toEqual({errorClass:'TypeError',httpStatus:503,module:'services/preparedPrivacyForSend.ts',line:178});
+    expect(events[events.length - 1]?.failure).toEqual({errorClass:'TypeError',httpStatus:503,module:'services/preparedPrivacyForSend.ts',line:178});
   } finally { window.removeEventListener('voiceCallTurnDelivery', observe); }
 });
 
@@ -197,15 +197,15 @@ it.each([
     const error = new Error(message);
     mocks.send.mockRejectedValueOnce(error);
     await expect(sendVoiceCallTurn(turn)).rejects.toBe(error);
-    expect(events.at(-1)).toMatchObject({ reason: `canonical_sending:${code}`,
+    expect(events[events.length - 1]).toMatchObject({ reason: `canonical_sending:${code}`,
       failure: { errorClass: 'Error', errorCode: code } });
     expect(JSON.stringify(events)).not.toContain(message);
     events.length = 0;
     const privateError = new Error(`${message}: PRIVATE data`);
     mocks.send.mockRejectedValueOnce(privateError);
     await expect(sendVoiceCallTurn(turn)).rejects.toBe(privateError);
-    expect(events.at(-1)).toMatchObject({ reason: 'canonical_sending:operation_failed' });
-    expect((events.at(-1)?.failure as Record<string, unknown>).errorCode).toBeUndefined();
+    expect(events[events.length - 1]).toMatchObject({ reason: 'canonical_sending:operation_failed' });
+    expect((events[events.length - 1]?.failure as Record<string, unknown>).errorCode).toBeUndefined();
     expect(JSON.stringify(events)).not.toMatch(/PRIVATE|Personal privacy/);
   } finally { window.removeEventListener('voiceCallTurnDelivery', observe); }
 });
@@ -222,4 +222,29 @@ it('logs only the fixed reason of a refused or failed turn so issue reports carr
       ['[VoiceCall] Turn delivery failed:', 'message_saving:version_conflict'],
     ]);
   } finally { warn.mockRestore(); }
+});
+
+describe('a page that places sentences into other chats itself', () => {
+  // contract-test: supporting surface=gui.web assertions=video-call.audio.complete-turn-admission
+  it('settles a placed sentence without writing it into the chat of the call', async () => {
+    const place = vi.fn(async () => true), onVisible = vi.fn();
+    setVoiceTurnPlacer(place);
+    expect(await sendVoiceCallTurn({ ...turn, text: ' Another topic ', onVisible })).toBe(true);
+    expect(place).toHaveBeenCalledExactlyOnceWith({ callId: 'call-1', chatId: 'chat-1', turnId: 'turn-1', text: 'Another topic' });
+    expect(onVisible).toHaveBeenCalledOnce();
+    expect(mocks.save).not.toHaveBeenCalled(); expect(mocks.send).not.toHaveBeenCalled();
+  });
+  // contract-test: supporting surface=gui.web assertions=video-call.audio.complete-turn-admission
+  it('sends every other sentence as before, and never one whose placing failed', async () => {
+    const place = vi.fn(async () => false);
+    setVoiceTurnPlacer(place);
+    expect(await sendVoiceCallTurn(turn)).toBe(true);
+    expect(mocks.send).toHaveBeenCalledOnce();
+    expect(await sendVoiceCallTurn({ ...turn, embedReferences: [{ type: 'image', embed_id: 'source-1' }] })).toBe(true);
+    expect(place, 'a picture of the camera stays in the call').toHaveBeenCalledOnce();
+    mocks.send.mockClear();
+    place.mockRejectedValueOnce(new Error('account changed'));
+    await expect(sendVoiceCallTurn(turn)).rejects.toThrow('account changed');
+    expect(mocks.send).not.toHaveBeenCalled();
+  });
 });

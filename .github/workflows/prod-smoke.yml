@@ -115,6 +115,9 @@ jobs:
           fi
           echo "status=passed" >> "$GITHUB_OUTPUT"
         env:
+          # Status-monitor probe token: production never charges these guest
+          # turns against the visitors' free allowance (TASK-2070).
+          OPENMATES_MONITOR_PROBE_TOKEN: ${{ secrets.OPENMATES_MONITOR_PROBE_TOKEN }}
           # The web app's public URL. openmates.org now serves the marketing
           # site, which has no app header or composer, so every web smoke failed there.
           PLAYWRIGHT_TEST_BASE_URL: https://app.openmates.org
@@ -134,6 +137,10 @@ jobs:
             exit 0
           fi
           echo "status=passed" >> "$GITHUB_OUTPUT"
+        env:
+          # Status-monitor probe token: production never charges these guest
+          # turns against the visitors' free allowance (TASK-2070).
+          OPENMATES_MONITOR_PROBE_TOKEN: ${{ secrets.OPENMATES_MONITOR_PROBE_TOKEN }}
 
       - name: Run paid CLI chat smoke
         if: ${{ inputs.suite == 'paid-chat' }}
