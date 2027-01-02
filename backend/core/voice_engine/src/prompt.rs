@@ -61,6 +61,18 @@ const SOURCES: &str = "You have searched nothing and opened no page in this turn
     organisation as the source of what you say unless it stands there. `wiki:` links and links into the \
     app stay as described.";
 
+/// Said again beside the question: far up among the rules alone, the model leaves the data out.
+const ANSWER_ORDER: &str = "Write this answer in this order. 1. The short answer: one to three sentences that already answer \
+    the question. 2. At once, before anything longer, the ```answer_picture block with the data of the \
+    picture, as described above: a line with three backticks and answer_picture, the data, a line with \
+    three backticks, and no other mark around it. Its big words (the `answer`, or the `title` of an \
+    `explanation`) are two to four short words, at most 22 letters: a longer one is thrown away with \
+    its picture. 3. Only if more helps, the longer details: they go on from the short answer and do not \
+    repeat it. Steps, a list or a longer explanation always stand after the block, never before it. \
+    Almost every answer gets the block: steps, a reason, a tip and a number all have something to show. \
+    Leave it out only if there is no fact to show, as in a greeting. With [[HANDOFF]] write no block. \
+    Do not include internal or system XML tags in your answer.";
+
 /// Where a call answers at once and where it must look something up.
 const KNOWN_FACTS: &str = "Well-known facts that change slowly (how many people live somewhere, a height, a size, \
     a distance, the age of a well-known person or building) are not current information: answer them at once, \
@@ -86,10 +98,10 @@ impl Prompt {
              Wikipedia titles unless the user's UI language is English.",
             parts.wikipedia
         );
-        let picture = if parts.pictures {
-            openmates_answer_picture::instruction_after_answer()
-        } else {
-            String::new()
+        let picture = match (parts.pictures, typed) {
+            (false, _) => String::new(),
+            (true, false) => openmates_answer_picture::instruction_after_answer(),
+            (true, true) => openmates_answer_picture::instruction_in_answer(),
         };
         let stable = joined(&[
             required("base_ethics_instruction")?,
@@ -172,6 +184,11 @@ impl Prompt {
         } else {
             ""
         };
+        let order = if self.typed && self.parts.pictures {
+            ANSWER_ORDER
+        } else {
+            ""
+        };
         // How to speak does not belong into an answer that is read.
         let (voice, delivery) = if self.typed {
             ("", "")
@@ -188,6 +205,7 @@ impl Prompt {
                 delivery,
                 history.map_or("", |history| history.clock.as_str()),
                 &handoff,
+                order,
                 KNOWN_FACTS,
                 reminder,
             ]),

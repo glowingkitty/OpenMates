@@ -76,6 +76,19 @@ async fn model_server() -> (String, Asked) {
                 } else if words.contains("news") {
                     let parts = ["[[HAND", "OFF]] I am looking", " it up now. And", " more"];
                     parts.map(str::to_owned).to_vec()
+                } else if words.contains("details") {
+                    let data = if words.contains("broken") {
+                        "{\"template\":"
+                    } else {
+                        "{\"template\":\"fact\",\"answer\":\"Moist\"}"
+                    };
+                    vec![
+                        "Keep it moist.\n```answer_picture\n".to_owned(),
+                        format!("{data}\n"),
+                        "```\nWater it at the".to_owned(),
+                        " root.\n<<suggested_followup_message>>How often?<</suggested_followup_message>>"
+                            .to_owned(),
+                    ]
                 } else if words.contains("picture") {
                     let parts = [
                         "Keep it moist. ",
@@ -97,7 +110,13 @@ async fn model_server() -> (String, Asked) {
                     ]
                 };
                 for piece in pieces {
-                    sleep(Duration::from_millis(40)).await;
+                    let data = piece.contains("\"Moist\"");
+                    let wait = if data && words.contains("late") {
+                        10_000
+                    } else {
+                        40
+                    };
+                    sleep(Duration::from_millis(wait)).await;
                     let event = json!({"id": "r1", "choices": [{"delta": {"content": piece}}]});
                     let _ = socket
                         .write_all(format!("data: {event}\n\n").as_bytes())
@@ -773,6 +792,41 @@ async fn the_picture_follows_the_last_words_and_is_never_spoken_or_shown() {
     }
 }
 
+/// Everything that was spoken for one question, and the final copy.
+async fn spoken(words: &str, drawn: &Value) -> (Vec<Value>, Value) {
+    let mut call = start().await;
+    call.answers.insert("picture", drawn.clone());
+    call.say(TURN, words).await;
+    call.admit(TURN, admission(words)).await;
+    let whole = |event: &Value| {
+        event["name"] == "speak" && event["args"]["text"].to_string().contains("Enjoy.")
+    };
+    call.serve(whole)
+        .await
+        .expect("the last words, long before the picture");
+    assert!(call.called("picture").is_empty(), "the voice did not wait");
+    let mut last = None;
+    for _quiet_second in 0..15 {
+        last = call.serve(is_final).await;
+        if last.is_some() {
+            break;
+        }
+    }
+    let heard = call.called("speak").into_iter().cloned().collect();
+    let last = last.expect("a final copy");
+    assert_eq!(last["args"]["answer"]["state"], "done");
+    (heard, last["args"]["text"].clone())
+}
+
+/// Hard rule: a picture that is late or refused changes nothing of what is heard.
+#[tokio::test]
+async fn a_late_or_refused_picture_leaves_the_voice_unchanged() {
+    let usual = spoken("Mint in a picture", &json!(true)).await;
+    assert!(usual.0.len() > 1);
+    assert_eq!(spoken("Mint in a picture", &json!(false)).await, usual);
+    assert_eq!(spoken("Mint in a late picture", &json!(true)).await, usual);
+}
+
 /// A typed question: the words come once, finished.
 async fn typed(words: &str) -> Call {
     let mut call = open(&["answers"], true).await;
@@ -800,6 +854,52 @@ async fn a_typed_answer_is_written_once_for_the_decided_mate_and_never_voiced() 
     assert_eq!(call.called("decide").len(), 1);
     let asked = call.asked.lock().expect("no test panicked").clone();
     assert_eq!(asked, [("Gardener".to_owned(), WORDS.to_owned())]);
+}
+
+/// Short answer, data of the picture, longer details: the reader gets the words in this order and no data.
+#[tokio::test]
+async fn a_typed_answer_goes_on_after_the_data_of_its_picture() {
+    let words = "Mint with details";
+    let mut call = typed(words).await;
+    call.admit(TURN, admission(words)).await;
+    let last = call.serve(is_final).await.expect("a final copy");
+    assert_eq!(last["args"]["answer"]["state"], "done");
+    assert_eq!(last["args"]["answer"]["suggestion"], "How often?");
+    assert_eq!(
+        last["args"]["text"],
+        "Keep it moist.\n\nWater it at the root.\n"
+    );
+    assert_eq!(
+        *call.called("picture")[0],
+        json!({"data": {"template": "fact", "answer": "Moist"}})
+    );
+    assert!(call.called("speak").is_empty());
+    let copies = call.called("record");
+    assert!(
+        copies
+            .iter()
+            .all(|args| !args.to_string().contains("template"))
+    );
+    assert_eq!(
+        copies[0]["text"], "Keep it moist.\n",
+        "shown before the data is there"
+    );
+}
+
+#[tokio::test]
+async fn broken_data_or_a_refused_picture_costs_a_typed_answer_no_word() {
+    for (words, drawn) in [("Mint, broken details", true), ("Mint with details", false)] {
+        let mut call = typed(words).await;
+        call.answers.insert("picture", json!(drawn));
+        call.admit(TURN, admission(words)).await;
+        let last = call.serve(is_final).await.expect("a final copy");
+        assert_eq!(last["args"]["answer"]["state"], "done");
+        assert_eq!(
+            last["args"]["text"],
+            "Keep it moist.\n\nWater it at the root.\n"
+        );
+        assert_eq!(call.called("picture").len(), usize::from(!drawn));
+    }
 }
 
 #[tokio::test]

@@ -514,6 +514,11 @@ immediate_admission:
   given: An answer is being prepared for Alice's question.
   when: The question cannot be saved, a check refuses it, or the worker selects another model, Mate, language or a tool.
   then: Alice sees and pays nothing of the prepared words. An accepted question gets its ordinary answer.
+- id: picture-data-stands-inside-the-typed-answer
+  assertion_ids: [chats.send.typed-answer-picture]
+  given: Alice's account gets pictures, and her server lets the model of an early answer write their data.
+  when: She asks how to descale a kettle.
+  then: She reads the short answer first, then the steps, and never the data between them. When the answer has ended, its picture is there without a second request to a model. Had the data been broken, every word would be the same and the picture would be made separately.
 - id: timeline-question-leaves-in-one-frame
   assertion_ids: [chats.send.immediate-admission]
   given: Alice types a question on the timeline, and the server offers the single admission that keeps a draft.

@@ -203,7 +203,7 @@ async def leave_typed_answer(cache: Any, user_id: str, turn_id: str) -> None:
 
 async def record_typed_answer(
     *, cache: Any, encryption: Any, user_id: str, turn_id: str, scope: dict[str, str], utterance: str,
-    opening: VoiceOpening, first: bool,
+    opening: VoiceOpening, first: bool, picture: dict[str, Any] | None = None,
 ) -> bool:
     """Keep the approved part of a prepared answer for the worker, sealed with the owner's key.
 
@@ -212,6 +212,7 @@ async def record_typed_answer(
     data = await seal(cache, encryption, user_id, {
         **scope, "digest": sha256(utterance.encode()).hexdigest(),
         "text": opening.text, "alone": opening.alone, "model": opening.model, "answer": opening.answer,
+        "picture": picture,
     })
     client = await redis_client(cache)
     return bool(await client.set(
@@ -272,6 +273,7 @@ class TypedAnswerFollower:
         self._cache, self._encryption, self._request = cache, encryption, request
         self._key = _typed_key(request.user_id, request.recovery_turn_id)
         self._raw: Any = None
+        self._picture: dict[str, Any] | None = None
         self.opening: VoiceOpening | None = None
 
     async def _read(self) -> dict[str, Any] | None:
@@ -285,6 +287,7 @@ class TypedAnswerFollower:
             return None
         body = await unseal(self._cache, self._encryption, self._request.user_id, data)
         self.opening = VoiceOpening(body["text"], body["alone"], body["model"], body["answer"])
+        self._picture = body.get("picture")
         return body
 
     async def claim(self, preprocessing: Any) -> bool:
@@ -306,8 +309,12 @@ class TypedAnswerFollower:
         turn_timeline.mark(f"typed_answer_differs_{difference}" if difference else "typed_answer_used")
         return difference is None
 
-    async def follow(self, ordinary: AsyncIterator[Any], report: Any) -> AsyncIterator[Any]:
-        """Show the answer while it grows. One that breaks off is completed by the ordinary answer."""
+    async def follow(self, ordinary: AsyncIterator[Any], report: Any, *, answer_id: str) -> AsyncIterator[Any]:
+        """Show the answer while it grows. One that breaks off is completed by the ordinary answer.
+
+        The data of a picture that came with it waits in the timeline service for the end of the answer, when the
+        device asks for its picture. Without it, or when it is refused there, the service makes the picture itself.
+        """
         shown, moved = "", monotonic()
         while True:
             opening = self.opening
@@ -322,6 +329,11 @@ class TypedAnswerFollower:
             except (TypeError, ValueError, KeyError, RuntimeError, OSError, OrchestrationError, RedisError) as error:
                 logger.info("Prepared answer copy unavailable category=%s", type(error).__name__)
         if opening.answer["state"] == "done":
+            if self._picture is not None:
+                from backend.core.api.app.services.chat_timeline import written_picture
+
+                if await written_picture(self._request.user_id, answer_id=answer_id, picture=self._picture):
+                    turn_timeline.mark("typed_answer_picture_written")
             usage = opening.answer["usage"] or {}
             logger.info("Prepared typed answer used host=%s model=%s", usage.get("server"), usage.get("server_model"))
             for item in report(opening):

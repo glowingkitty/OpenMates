@@ -47,6 +47,9 @@ const FIRST_TYPED_WORDS: Duration = Duration::from_millis(2500);
 /// A sentence sorted into another chat is never admitted here; its prepared
 /// answer is thrown away after this time.
 const ADMISSION: Duration = Duration::from_secs(10);
+/// The data of a picture may take this long. Then the answer ends without it,
+/// before the worker takes its silence for an answer that broke off.
+const PICTURE_DATA: Duration = Duration::from_secs(8);
 /// Early guesses of the Mate and language per turn, and the words they need.
 const MAX_GUESSES: usize = 4;
 const MIN_GUESS_WORDS: usize = 3;
@@ -76,6 +79,8 @@ pub(crate) enum Step {
     Finished(String),
     Admitted(Box<Admission>),
     Saved(bool),
+    /// The data of this answer's picture took too long.
+    Undrawn(String),
     /// Forget the turn unless it is already being spoken.
     Drop,
     /// Event of the model session.
@@ -163,6 +168,7 @@ impl Turn {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone();
+        let typed = shared.typed;
         let mut turn = Self {
             answer_id: id.clone(),
             id,
@@ -183,7 +189,7 @@ impl Turn {
             asked: false,
             filter: Suggestion::default(),
             suggestion: None,
-            picture: Picture::default(),
+            picture: Picture::new(typed),
             progress: watch::Sender::default(),
             first: First::Waiting,
             admission: None,
@@ -259,6 +265,7 @@ impl Turn {
             Step::Model(event) => self.model(event),
             Step::Saved(false) => self.unsaved(),
             Step::Begun(begun) => self.begun(begun),
+            Step::Undrawn(answer) => self.undrawn(&answer),
             _ if self.stage != Stage::Preparing => {}
             Step::Heard(text, quiet) => self.heard(text, quiet),
             Step::Finished(text) => self.finish(text),
@@ -452,7 +459,7 @@ impl Turn {
             self.asked = false;
             self.first = First::Waiting;
             self.filter = Suggestion::default();
-            (self.suggestion, self.picture) = (None, Picture::default());
+            (self.suggestion, self.picture) = (None, Picture::new(self.shared.typed));
             self.progress = watch::Sender::default();
             (self.wanted, self.handed) = (false, false);
             (self.ready_made, self.silent) = (false, false);
@@ -653,7 +660,8 @@ impl Turn {
             }
             Event::Delta { turn, text } if turn == self.answer_id => {
                 self.write(&text);
-                if self.picture.begun() {
+                // Longer details may follow the picture of an answer that is only read.
+                if !self.shared.typed && self.picture.begun() {
                     self.complete_text();
                 }
                 if self.stage == Stage::Preparing && self.wanted {
@@ -672,6 +680,13 @@ impl Turn {
             Event::Handoff { turn } if turn == self.answer_id => return self.model_hands_over(),
             Event::Done { turn, route, usage } if turn == self.answer_id => {
                 let (rest, picture) = self.picture.finish();
+                if picture.is_none() && self.shared.prompt.picture_tokens > 0 {
+                    self.mark(if self.picture.begun() {
+                        "voice_direct_picture_broken"
+                    } else {
+                        "voice_direct_picture_left_out"
+                    });
+                }
                 let visible = self.filter.push(&rest);
                 self.progress.send_modify(|now| now.text.push_str(&visible));
                 self.complete_text();
@@ -685,10 +700,15 @@ impl Turn {
                     None => End::Broken,
                 }
             }
-            Event::Failed { turn, .. } if turn == self.answer_id => End::Broken,
+            Event::Failed { turn, .. } if turn == self.answer_id => self.broken(),
             // A replaced answer of this turn.
             _ => return,
         };
+        self.end(end);
+    }
+
+    /// The model wrote everything that it is going to write.
+    fn end(&mut self, end: End) {
         if self.stage == Stage::Preparing && self.wanted {
             return self.take_sentence(true);
         }
@@ -702,6 +722,54 @@ impl Turn {
             Stage::Speaking => self.stage = Stage::Over,
             Stage::Beginning | Stage::Over => {}
         }
+    }
+
+    /// The data of the picture may not hold up the end of its answer.
+    fn limit_picture(&self) {
+        let answer = self.answer_id.clone();
+        self.beside(async move {
+            sleep(PICTURE_DATA).await;
+            Step::Undrawn(answer)
+        });
+    }
+
+    fn undrawn(&mut self, answer: &str) {
+        if answer != self.answer_id || self.progress.borrow().end.is_some() {
+            return;
+        }
+        self.mark("voice_direct_picture_late");
+        let end = self.broken();
+        self.stop_model();
+        self.end(end);
+    }
+
+    /// How an answer ends whose model broke off. A spoken one that only lacks its picture is whole. The provider
+    /// gave no report for it, so the person does not pay.
+    fn broken(&self) -> End {
+        let whole = !self.shared.typed && self.progress.borrow().complete;
+        match self.model_in_use().filter(|_| whole) {
+            Some(model) => End::Done {
+                usage: report(model, &Usage::default()),
+                model: model.id.clone(),
+                suggestion: self.suggestion.clone(),
+                picture: None,
+            },
+            None => End::Broken,
+        }
+    }
+
+    /// The first model that answered its warm-up request.
+    fn model_in_use(&self) -> Option<&Model> {
+        let usable = self
+            .shared
+            .usable
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
+        let models = &self.shared.models;
+        models
+            .iter()
+            .find(|model| usable.contains(&model.id))
+            .or(models.first())
     }
 
     fn paid(&self, model: &Model, usage: Usage) -> Usage {
@@ -718,9 +786,26 @@ impl Turn {
 
     /// Add model text to the answer, without the data of its picture.
     fn write(&mut self, text: &str) {
-        let text = self.picture.push(text);
-        let visible = self.filter.push(&text);
-        self.progress.send_modify(|now| now.text.push_str(&visible));
+        if self.picture.sizes().1 == 0 {
+            self.mark("voice_direct_model_began");
+        }
+        // The lines around the data stay apart, so each part of the answer has a filter of its own.
+        for line in text.split_inclusive('\n') {
+            let begun = self.picture.begun();
+            let line = self.picture.push(line);
+            let mut visible = self.filter.push(&line);
+            if !begun && self.picture.begun() {
+                self.mark("voice_direct_picture_begun");
+                self.limit_picture();
+            }
+            if self.shared.typed && !begun && self.picture.begun() {
+                let (rest, suggestion) = self.filter.finish();
+                visible.push_str(&rest);
+                self.suggestion = suggestion;
+                self.filter = Suggestion::default();
+            }
+            self.progress.send_modify(|now| now.text.push_str(&visible));
+        }
     }
 
     /// Nothing that is spoken or shown follows any more; the voice need not wait for the rest.
@@ -729,7 +814,7 @@ impl Turn {
             return;
         }
         let (rest, suggestion) = self.filter.finish();
-        self.suggestion = suggestion;
+        self.suggestion = suggestion.or(self.suggestion.take());
         self.progress.send_modify(|now| {
             now.text.push_str(&rest);
             now.complete = true;
@@ -811,19 +896,9 @@ impl Turn {
         if !(self.handed || self.may_answer()) {
             return;
         }
-        let usable = self
-            .shared
-            .usable
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
         let model = self
-            .shared
-            .models
-            .iter()
-            .find(|model| usable.contains(&model.id))
-            .or(self.shared.models.first())
+            .model_in_use()
             .map_or_else(String::new, |model| model.id.clone());
-        drop(usable);
         let speech = Speech {
             host: self.shared.host.clone(),
             turn: self.id.clone(),

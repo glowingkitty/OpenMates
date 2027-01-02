@@ -154,7 +154,7 @@ class WarmCallSpeech:
         self._selected_focus = selected_context.get("active_focus")
         self._memory_categories = tuple(selected_context.get("app_settings_memories_metadata", [])[:8])
         self._project_focus: dict[str, Any] | None = None
-        self._final: dict[str, tuple[str, asyncio.Task[VoiceOpening | None] | None]] = {}
+        self._final: dict[str, tuple[str, asyncio.Task[VoiceOpening | None]]] = {}
         self._pending_opening: dict[str, asyncio.Task[None]] = {}
         self._admission_receipts: dict[str, asyncio.Future[int | None]] = {}
         self._openings: set[asyncio.Task[None]] = set()
@@ -572,8 +572,8 @@ class WarmCallSpeech:
         task.add_done_callback(self._openings.discard)
         task.add_done_callback(lambda completed: completed.cancelled() or completed.exception())
 
-    def final_transcript(self, turn_id: str, utterance: str, draft: asyncio.Task[VoiceOpening | None] | None) -> None:
-        """Take exact finished words; only the authenticated STT loop may call this. No draft: they interrupted an answer."""
+    def final_transcript(self, turn_id: str, utterance: str, draft: asyncio.Task[VoiceOpening | None]) -> None:
+        # Only the authenticated STT loop can add exact finished words here.
         if len(self._final) >= 8:
             self._final.pop(next(iter(self._final)))
         self._final[turn_id] = (utterance, draft)
@@ -621,14 +621,8 @@ class WarmCallSpeech:
         turn_timeline.mark("voice_call_scope_admitted")
         early = early_call_opening_enabled()
         receipt = self._admission_receipt(turn_id)
-        if final[1] is None:
-            # The answer before this turn was only partly heard, also when the browser does not say so.
-            fields = {**fields, "has_heard_boundary": True}
         if (self._engine is not None and not self._engine_silent
                 and await self._engine_answers(turn_id, fields, expected_version)):
-            return
-        if final[1] is None:
-            turn_timeline.mark("voice_call_opening_draft_unavailable")
             return
         try:
             turn_timeline.mark("voice_call_opening_jev_start")
@@ -1020,6 +1014,7 @@ class TypedAnswer(WarmCallSpeech):
         self._words = ""
         self._announced = False
         self._scope: dict[str, str] = {}
+        self._picture: dict[str, Any] | None = None
         self._complete = asyncio.Event()
         self._admission: asyncio.Future[bool] = asyncio.get_running_loop().create_future()
 
@@ -1038,6 +1033,9 @@ class TypedAnswer(WarmCallSpeech):
         return not is_payment_enabled() or await BillingService(
             self._cache, self._directus, self._encryption,
         ).get_authoritative_personal_balance(user_id=self.identity.user_id, user_id_hash=self._user_id_hash) > 0
+
+    async def _pictures_wanted(self, switched_on: bool) -> bool:
+        return switched_on and await written_picture(self.identity.user_id)
 
     async def _prepare(self, program: str) -> bool:
         """Start the engine with the question, or return false when an ordinary answer is needed."""
@@ -1060,14 +1058,17 @@ class TypedAnswer(WarmCallSpeech):
             return False
         self._words, model = found
         self._language = str(self._request.get("ui_language") or user.get("language") or "en")
-        mates, focus, funded, setup = await asyncio.gather(
+        flags = self._config.get_backend_config().get("feature_flags") or {}
+        mates, focus, funded, setup, pictures = await asyncio.gather(
             asyncio.to_thread(load_mates_config),
             ProjectWriteAuthorizationService(self._directus, self._cache).get_active_focus(
                 user_id=user_id, chat_id=chat_id),
             self._funded(),
             call_engine_setup(chat_id=chat_id, category=None, language=self._language, preferences=preferences,
                               cache=self._cache, secrets=self._secrets, config=self._config, typed_model=model),
+            self._pictures_wanted(flags.get("typed_answer_picture") is True),
         )
+        setup["prompt"]["pictures"] = pictures
         self._mates = {mate.category: mate.id for mate in mates}
         # Without a key of the provider itself only the ordinary way can reach the model.
         if (focus or not funded or not any(model["key"] for model in setup["models"])
@@ -1136,11 +1137,16 @@ class TypedAnswer(WarmCallSpeech):
             self._scope.update(category=decision["category"], language=decision["language"])
         return decision
 
+    async def _engine_picture(self, turn_id: str, *, data: dict[str, Any]) -> bool:
+        """Seal the picture with the last copy; only the worker that uses the answer hands it over."""
+        self._picture = data
+        return True
+
     async def _keep_answer(self, turn_id: str, utterance: str, opening: VoiceOpening, *, first: bool) -> bool:
         kept = await record_typed_answer(
             cache=self._cache, encryption=self._encryption, user_id=self.identity.user_id, turn_id=self._turn_id,
             scope={**self._scope, "chat": self.identity.chat_id, "message": turn_id},
-            utterance=utterance, opening=opening, first=first,
+            utterance=utterance, opening=opening, first=first, picture=self._picture,
         )
         if kept and opening.answer["state"] != "pending":
             self._complete.set()

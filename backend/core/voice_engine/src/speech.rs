@@ -228,7 +228,8 @@ impl Speech {
     }
 
     /// Hand the picture's data over before the final copy, which makes the device ask for it. What it shows
-    /// passes the same check as the answer. Without it the picture is made in a call of its own.
+    /// passes the same check as the answer. Without it the picture is made in a call of its own. Every word
+    /// was released before this.
     async fn hand_picture(&self, text: &str, data: &Value) {
         if self.safe(&format!("{text}\n\n{data}")).await
             && self

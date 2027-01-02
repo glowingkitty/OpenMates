@@ -3248,7 +3248,7 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 44
+  assertions: 45
   surfaces:
     web:
       status: failing
@@ -3257,9 +3257,9 @@ features:
       assertions:
         passing: 14
         failing: 15
-        not_run: 12
+        not_run: 13
         missing: 4
-        counted: 45
+        counted: 46
       failing_tests:
       - frontend/apps/web_app/tests/apple-chat-history-contracts.spec.ts › captures ${dimension.id} stable history manifest
       - frontend/apps/web_app/tests/apple-chat-ui-contracts.spec.ts › captures ${dimension.id} chat UI umbrella contract
@@ -3496,8 +3496,8 @@ features:
         passing: 14
         failing: 4
         not_run: 1
-        missing: 25
-        counted: 44
+        missing: 26
+        counted: 45
       failing_tests:
       - apple/OpenMatesTests/ChatCompletionRecoveryTests.swift › testLegacyPreflightAcknowledgementPreservesSendWithoutRecoveryClaim
       - apple/OpenMatesTests/ChatCompletionRecoveryTests.swift › testSavedChatCommitsTheExactPreflightInferencePayload
@@ -3591,8 +3591,8 @@ features:
         passing: 1
         failing: 5
         not_run: 10
-        missing: 28
-        counted: 44
+        missing: 29
+        counted: 45
       failing_tests:
       - frontend/apps/web_app/tests/cli-rust-core-essential.spec.ts › pair login, whoami, chats list, send/stream, cancel,
         follow-up, show, restart, TUI and logout
@@ -3649,9 +3649,9 @@ features:
       assertions:
         passing: 11
         failing: 1
-        not_run: 7
+        not_run: 8
         missing: 0
-        counted: 19
+        counted: 20
       failing_tests:
       - backend/tests/test_native_chats_api.py › test_list_chats_returns_bounded_encrypted_metadata
       key_tests: []
@@ -3707,6 +3707,7 @@ features:
     - chats.offline-outbox.ordered-replay
     - chats.send.early-typed-answer
     - chats.send.immediate-admission
+    - chats.send.typed-answer-picture
     - chats.send.warm-personal-worker
     surfaces:
       web:
@@ -3716,9 +3717,9 @@ features:
         assertions:
           passing: 2
           failing: 1
-          not_run: 1
+          not_run: 2
           missing: 2
-          counted: 6
+          counted: 7
         failing_tests:
         - frontend/apps/web_app/tests/connection-resilience.spec.ts › secondary client recovers exactly one saved assistant
           message after origin disconnect and cold boot
@@ -3732,8 +3733,8 @@ features:
           passing: 3
           failing: 0
           not_run: 0
-          missing: 3
-          counted: 6
+          missing: 4
+          counted: 7
       watchos:
         status: tested
         source: tests
@@ -3752,8 +3753,8 @@ features:
           passing: 0
           failing: 2
           not_run: 0
-          missing: 4
-          counted: 6
+          missing: 5
+          counted: 7
         failing_tests:
         - frontend/apps/web_app/tests/cli-rust-core-essential.spec.ts › pair login, whoami, chats list, send/stream, cancel,
           follow-up, show, restart, TUI and logout
@@ -3774,9 +3775,9 @@ features:
         assertions:
           passing: 2
           failing: 0
-          not_run: 1
+          not_run: 2
           missing: 0
-          counted: 3
+          counted: 4
       sdk_npm:
         status: unverified
         source: intent

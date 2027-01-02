@@ -276,24 +276,6 @@ async def test_without_an_engine_answer_the_present_way_speaks(monkeypatch, earl
 
 
 # contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff
-async def test_words_over_an_answer_reach_the_engine_as_partly_heard(monkeypatch, early, tmp_path):
-    harness = Harness(monkeypatch)
-    await with_engine(harness, monkeypatch, tmp_path)
-    told = []
-    tell = harness.speech.tell_engine
-    monkeypatch.setattr(harness.speech, "tell_engine", lambda operation, **fields: (
-        told.append((operation, fields)), tell(operation, **fields)))
-    harness.commit(5)
-    harness.speech.final_transcript(TURN, UTTERANCE, None)
-    await asyncio.wait_for(harness.speech._speak_opening(TURN, {
-        "utterance": UTTERANCE, "chat_key": KEY, "expected_version": 4, "history": [], "source_version": 5,
-    }), 3)
-    assert [fields["admission"]["special"] for operation, fields in told if operation == "admitted"] == [True]
-    # The engine gave it back, and no opening exists: only the worker answers.
-    assert harness.events == []
-
-
-# contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff
 async def test_an_unsaved_question_stops_the_engine_answer(monkeypatch, early, tmp_path):
     harness = Harness(monkeypatch)
     harness.start_turn.return_value.cancel = AsyncMock(side_effect=lambda: harness.events.append("cancelled"))
@@ -470,6 +452,12 @@ async def test_a_spoken_answer_is_billed_once_with_its_own_route():
     _, _, usage = voice_opening_handoff.answer_report(
         VoiceOpening("Blue it is.", True, "openai/gpt-6-luna", luna), config_manager, cache_pricing_enabled=True)
     assert usage._normalized_llm_usage.model_id == "openai/gpt-6-luna"
+    # The picture after the last word never came, and with it no report: the person pays nothing.
+    unknown = {**ANSWER, "usage": {**ANSWER["usage"], "fields": {
+        name: 0 if isinstance(value, int) else value for name, value in ANSWER["usage"]["fields"].items()}}}
+    _, _, usage = voice_opening_handoff.answer_report(
+        VoiceOpening("Blue it is.", True, "anthropic/claude-haiku-5-5", unknown), config_manager, cache_pricing_enabled=True)
+    assert (usage.input_tokens, usage.output_tokens, usage.total_tokens) == (0, 0, 0)
 
 
 # contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff,ai-model-routing.preferences.voice-call-model
@@ -668,6 +656,8 @@ async def test_the_present_way_gets_a_fresh_voice_when_the_engine_gives_the_turn
 
 
 TYPED_TURN = "22222222-2222-4222-8222-222222222222"
+ANSWER_ID = "33333333-3333-4333-8333-333333333333"
+DRAWN = {"template": "fact", "answer": "Blue"}
 HAIKU = "anthropic/claude-haiku-5-5"
 
 
@@ -720,9 +710,9 @@ def typed_store(store):
     return TypedStore()
 
 
-async def keep(store, state="done", first=True, text="Blue it is. Done."):
+async def keep(store, state="done", first=True, text="Blue it is. Done.", picture=None):
     return await voice_opening_handoff.record_typed_answer(
-        cache=store, encryption=None, user_id="owner", turn_id=TYPED_TURN, utterance=UTTERANCE, first=first,
+        cache=store, encryption=None, user_id="owner", turn_id=TYPED_TURN, utterance=UTTERANCE, first=first, picture=picture,
         scope={"chat": "chat", "message": TURN, "category": "general_knowledge", "language": "en",
                "conversation": voice_opening_handoff.conversation_digest([("assistant", "Hello.")])},
         opening=VoiceOpening(text, state == "done", HAIKU, {**ANSWER, "state": state}))
@@ -739,7 +729,8 @@ async def test_the_worker_shows_a_prepared_answer_while_it_grows_and_reports_it_
     assert await keep(typed_store, "pending", text="Blue it is.")
     follower = await voice_opening_handoff.take_typed_answer(typed_store, None, typed_request(), typed_checks())
     shown, reported = [], []
-    stream = follower.follow(ordinary(), lambda opening: reported.append(opening.text) or ("usage",))
+    stream = follower.follow(ordinary(), lambda opening: reported.append(opening.text) or ("usage",),
+                             answer_id=ANSWER_ID)
     shown.append(await anext(stream))
     assert await keep(typed_store, first=False)
     shown += [item async for item in stream]
@@ -791,8 +782,30 @@ async def test_a_prepared_answer_that_breaks_off_is_completed_without_a_report(t
     await voice_opening_handoff.announce_typed_answer(typed_store, "owner", TYPED_TURN)
     await keep(typed_store, state, text="Blue it is.")
     follower = await voice_opening_handoff.take_typed_answer(typed_store, None, typed_request(), typed_checks())
-    assert [item async for item in follower.follow(ordinary(), lambda _: pytest.fail("billed"))] == [
+    assert [item async for item in follower.follow(
+            ordinary(), lambda _: pytest.fail("billed"), answer_id=ANSWER_ID)] == [
         "Blue it is.", "\n\n", "the ordinary answer"]
+
+
+# contract-test: supporting surface=rest_api assertions=chats.send.early-typed-answer,chats.send.typed-answer-picture
+@pytest.mark.parametrize("taken", [True, False])
+async def test_the_picture_of_a_prepared_answer_waits_for_the_device_when_the_answer_ends(
+    typed_store, monkeypatch, taken,
+):
+    from backend.core.api.app.services import chat_timeline
+
+    handed = AsyncMock(return_value=taken)
+    monkeypatch.setattr(chat_timeline, "written_picture", handed)
+    await voice_opening_handoff.announce_typed_answer(typed_store, "owner", TYPED_TURN)
+    await keep(typed_store, "pending", text="Blue it is.")
+    follower = await voice_opening_handoff.take_typed_answer(typed_store, None, typed_request(), typed_checks())
+    stream = follower.follow(ordinary(), lambda _: ("usage",), answer_id=ANSWER_ID)
+    shown = [await anext(stream)]
+    handed.assert_not_awaited()
+    await keep(typed_store, first=False, picture=DRAWN)
+    shown += [item async for item in stream]
+    assert shown == ["Blue it is.", " Done.", "usage"]
+    handed.assert_awaited_once_with("owner", answer_id=ANSWER_ID, picture=DRAWN)
 
 
 def typed_frame(**changed):
@@ -830,9 +843,10 @@ def test_the_prepared_model_is_the_one_the_person_chose(monkeypatch):
 
 
 # contract-test: supporting surface=rest_api assertions=chats.send.early-typed-answer
-@pytest.mark.parametrize("case", ["saved", "not saved", "unsafe", "no credit", "project"])
+@pytest.mark.parametrize("case,drawn", [
+    ("saved", True), ("saved", False), ("not saved", True), ("unsafe", True), ("no credit", True), ("project", True)])
 async def test_a_typed_answer_is_kept_only_for_a_saved_harmless_question_with_credit(
-    monkeypatch, typed_store, tmp_path, case,
+    monkeypatch, typed_store, tmp_path, case, drawn,
 ):
     from backend.core.api.app.routes.handlers.websocket_handlers import message_received_handler
     from backend.core.api.app.services import billing_service
@@ -854,7 +868,9 @@ async def test_a_typed_answer_is_kept_only_for_a_saved_harmless_question_with_cr
     monkeypatch.setattr(warm_call, "call_engine_setup", setup)
     monkeypatch.setattr(warm_call, "evaluate_safety_decision", AsyncMock(return_value=case != "unsafe"))
     monkeypatch.setattr(warm_call.TypedAnswer, "_engine_track", AsyncMock(return_value=True))
-    flags = {"typed_answer_early_start": False}
+    wanted = AsyncMock(return_value=True)
+    monkeypatch.setattr(warm_call, "written_picture", wanted)
+    flags = {"typed_answer_early_start": False, "typed_answer_picture": drawn}
     state = SimpleNamespace(secrets_manager=object(), config_manager=SimpleNamespace(
         get_backend_config=lambda: {"feature_flags": flags}))
 
@@ -878,6 +894,10 @@ async def test_a_typed_answer_is_kept_only_for_a_saved_harmless_question_with_cr
         while "owner" in warm_call._typed_users:
             await asyncio.sleep(0.01)
     assert setup.await_args.kwargs["typed_model"] == HAIKU
+    assert setup.return_value["prompt"]["pictures"] is drawn
+    assert await answer._engine_picture(TURN, data=DRAWN)
+    # Only the worker knows the answer's name and whether it is used: nothing is handed over from here.
+    assert [call.kwargs for call in wanted.await_args_list] == ([{}] if drawn else [])
     if case in ("not saved", "no credit", "project"):
         # Known before the model was asked: nothing is announced, so the worker does not wait either.
         assert typed_store.values == {}

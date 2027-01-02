@@ -63,7 +63,7 @@ fn asks_for_a_typed_answer_with_the_ordinary_low_effort() {
     assert_eq!(spoken["thinking"], json!({"type": "disabled"}));
     assert_eq!(spoken.get("output_config"), None);
     let claude = options("anthropic", "claude-haiku-5-5", true);
-    assert_eq!(claude["thinking"], json!({"type": "adaptive"}));
+    assert_eq!(claude["thinking"], json!({"type": "disabled"}));
     assert_eq!(claude["output_config"], json!({"effort": "low"}));
     let gemini = options("google_ai_studio", "gemini-3.8-flash", true);
     assert_eq!(

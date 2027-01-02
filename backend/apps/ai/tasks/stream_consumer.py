@@ -7954,7 +7954,7 @@ async def _consume_main_processing_stream(
                 main_processing_stream = prepared.follow(main_processing_stream, lambda opening: answer_report(
                     opening, celery_config.config_manager,
                     cache_pricing_enabled=_customer_cache_pricing_scope(request_data),
-                ))
+                ), answer_id=task_id)
     elif cache_service is not None and realtime_speech_turn is not None:
         from backend.apps.ai.processing.voice_opening_handoff import call_answers
 

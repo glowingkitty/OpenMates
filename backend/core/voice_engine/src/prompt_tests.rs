@@ -90,6 +90,17 @@ fn asks_for_a_picture_only_where_one_is_shown() {
     assert!(!stable(&plain).contains("```answer_picture"));
     let drawn = stable(&drawn.expect("complete instructions"));
     assert!(drawn.contains("```answer_picture") && drawn.starts_with("Ethics"));
+    assert!(drawn.contains("It is the very last thing you write"));
+    let typed = Prompt::new(parts(|value| value["pictures"] = json!(true)), true);
+    let typed = typed.expect("complete instructions");
+    let tail = |prompt: &Prompt| {
+        let context = prompt.context("cooking", "en", None);
+        context.expect("a known Mate").tail
+    };
+    assert!(tail(&typed).contains("in this order") && !tail(&plain).contains("in this order"));
+    let typed = stable(&typed);
+    assert!(typed.contains("It stands right after the short answer"));
+    assert!(!typed.contains("the very last thing"));
 }
 
 #[test]

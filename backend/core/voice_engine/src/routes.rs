@@ -59,11 +59,11 @@ fn shape(model: &Model) -> Option<(Kind, String, Value)> {
 }
 
 /// A typed answer is asked for with the ordinary path's low effort instead of a call's lowest one,
-/// and its output limit also holds the thinking.
+/// and its output limit also holds the thinking. Claude does not think first: with the order of the parts of an
+/// answer to follow, it did so for seconds, and no prepared answer was ready when it was needed.
 fn with_typed_effort(server: &str, options: &mut Map<String, Value>) {
     match server {
         "anthropic" => {
-            options.insert("thinking".into(), json!({"type": "adaptive"}));
             options.insert("output_config".into(), json!({"effort": "low"}));
             options.insert("max_tokens".into(), json!(MAX_TYPED_OUTPUT_TOKENS));
         }
