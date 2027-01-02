@@ -777,7 +777,7 @@ async function tenSpokenQuestions({ page: first }: { page: Page }, testInfo: Tes
       if (once) charged += 1;
       // 1: the expected words are in question and answer. 2: stored encrypted, once. 4: charged once.
       // A turn that was not stored in time still fails. Tens: what was there instead (storedState). 100: it is complete by now.
-      const late = state && await storedState(page, api, chatId, turn) === 0 ? 100 : 0;
+      const late = state && await storedState(account, api, chatId, turn) === 0 ? 100 : 0;
       record(name + 'ok', ok + (once ? 4 : 0) + state * 10 + late);
     }
     await context.close();
