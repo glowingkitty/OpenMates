@@ -64,7 +64,8 @@ const SOURCES: &str = "You have searched nothing and opened no page in this turn
 /// Where a call answers at once and where it must look something up.
 const KNOWN_FACTS: &str = "Well-known facts that change slowly (how many people live somewhere, a height, a size, \
     a distance, the age of a well-known person or building) are not current information: answer them at once, \
-    rounded and said as what they are, for example \"about 550,000\". If you are not sure of such a fact, do not \
+    rounded and said as what they are, for example \"about 550,000\", also when the question names its subject only by \"there\" or \"it\" and \
+    this conversation says what is meant. Do not hand over such a question to check the number. If you are not sure of such a fact, do not \
     guess. Weather, prices, news, results, opening hours, who holds an office, title or record now and the \
     user's own data are current or personal: never say them from memory.";
 

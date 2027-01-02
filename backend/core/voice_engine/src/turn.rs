@@ -420,7 +420,7 @@ impl Turn {
         if self.permitted.is_some() {
             return;
         }
-        let Some(decision) = decision.filter(Decision::permits) else {
+        let Some(decision) = decision.filter(|decision| decision.permits(true)) else {
             return self.leave("voice_direct_not_permitted");
         };
         self.voice = (decision.category.clone(), decision.language.clone());
@@ -512,7 +512,7 @@ impl Turn {
             .lock()
             .unwrap_or_else(PoisonError::into_inner) = self.voice.clone();
         // Only the names of the questions, never what was asked.
-        for name in decision.refusals() {
+        for name in decision.refusals(self.shared.typed) {
             self.mark(&format!("voice_direct_refused_by_{name}"));
         }
         if self.admission.as_ref().is_some_and(|turn| turn.special) {
@@ -540,7 +540,10 @@ impl Turn {
     /// The call itself may answer this question, not only hand it over.
     fn may_answer(&self) -> bool {
         self.admission.as_ref().is_some_and(|turn| !turn.special)
-            && self.decision.as_ref().is_some_and(Decision::permits)
+            && self
+                .decision
+                .as_ref()
+                .is_some_and(|decision| decision.permits(self.shared.typed))
     }
 
     fn blank(&self) -> bool {

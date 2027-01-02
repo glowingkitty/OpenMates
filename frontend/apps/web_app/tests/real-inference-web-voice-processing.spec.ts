@@ -831,7 +831,8 @@ async function safariCalls({ page }: { page: Page }, testInfo: TestInfo) {
   phase('runtime_verified');
   await page.close();
   wantPictures(ROOT);
-  await runSafariCalls(testInfo, { saveModel: target => saveModel(target, api) });
+  await runSafariCalls(testInfo, { saveModel: target => saveModel(target, api),
+    step: phase, record: limitedMarks((name, value) => phase.question(name, value)) });
   phase('timing_written');
   phase('passed');
 }

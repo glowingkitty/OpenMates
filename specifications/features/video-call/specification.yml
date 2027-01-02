@@ -423,7 +423,8 @@ assertions:
     is not guessed. Weather, prices, news, results, opening hours, who holds an office, title or record now and
     the person's own data always go to a look-up. The place of a question in the call makes no difference, so one
     that names its subject only by "there" or "it" takes the same way as the full question when the call itself
-    says what is meant. A question of medium difficulty counts as simple only when a
+    says what is meant. In a call a wish of the routing for a picture or result card beside such a fact does not
+    delay the spoken answer, as long as nothing has to be looked up or made. A question of medium difficulty counts as simple only when a
     second question finds that it needs no reasoning in steps, such as which of two well-known cities is bigger. When it is not simple, or the call carries a Focus, a
     Project, Memories, an explicit model choice or a partly heard answer, the call never answers it itself. It
     hands the question to the chat's worker and its normal model, and says so at once. When the decision

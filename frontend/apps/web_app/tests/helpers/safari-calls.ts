@@ -23,19 +23,44 @@ const QUESTIONS = [
 
 const ms = (seconds: number | null): number => (seconds === null ? -1 : Math.round(seconds * 1000));
 
-export async function runSafariCalls(testInfo: TestInfo, env: { saveModel: (page: Page) => Promise<void> }): Promise<void> {
-	const { browser, context, page } = await openPhone('webkit', ECHO, testInfo.outputPath('calls'));
+/** What kind of error stopped a step, from a closed list, never its text. */
+function kindOf(error: unknown): string {
+	const text = String(error);
+	if (/Executable doesn't exist|missing dependencies|launch/i.test(text)) return 'launch';
+	if (/has been closed|crash/i.test(text)) return 'closed';
+	if (/call (ended|did not|is not)|data-status/i.test(text)) return 'not_live';
+	if (/left a chat card/i.test(text)) return 'no_card';
+	if (/Timeout|timed out/i.test(text)) return 'timeout';
+	return 'other';
+}
+
+export async function runSafariCalls(testInfo: TestInfo, env: {
+	saveModel: (page: Page) => Promise<void>;
+	/** Names and numbers only: a failed run releases nothing else. */
+	step: (name: 'sign_in_started' | 'signed_in' | 'model_saved' | 'chat_ready' | 'microphone_adapter_ready') => void;
+	record: (name: string, value: number | null) => void;
+}): Promise<void> {
+	env.step('sign_in_started');
+	const { browser, context, page } = await openPhone('webkit', ECHO, testInfo.outputPath('calls')).catch((error) => {
+		env.record(`voice_s00_start_${kindOf(error)}`, 1);
+		throw error;
+	});
+	env.step('signed_in');
 	const turns: object[] = [];
 	const failures: string[] = [];
 	const seen = new Set<string>();
 	const save = () => writeFileSync(testInfo.outputPath('voice-conversations.json'), JSON.stringify({ schemaVersion: 1, turns, failures: failures.slice(0, 16) }));
 	try {
 		await env.saveModel(page);
+		env.step('model_saved');
 		await openCallPage(page);
+		env.step('chat_ready');
 		for (const { clip } of QUESTIONS) await loadClip(page, clip, readFileSync(path.join(ROOT, `scripts/fixtures/${clip}.flac`)));
+		env.step('microphone_adapter_ready');
 		for (let index = 0; index < CALLS; index++) {
 			const question = QUESTIONS[index % QUESTIONS.length];
 			const label = `call ${index + 1}`;
+			const mark = `voice_s${String(index + 1).padStart(2, '0')}_`;
 			try {
 				const result = await oneCall(page, label, question.clip);
 				const why = [...result.why];
@@ -46,8 +71,15 @@ export async function runSafariCalls(testInfo: TestInfo, env: { saveModel: (page
 					stored: -1, charges: -1, ok: why.length ? 0 : 1, path: '', left: '', answerMs: null,
 					marks: { heard: ms(result.heardSeconds), longest_gap: ms(result.longestGapSeconds), letters: result.spokenLetters,
 						picture: result.pictureThere ? 1 : 0, detector_ready: result.detectorReady, detector_failed: result.detectorFailed } });
+				env.record(`${mark}heard`, ms(result.heardSeconds));
+				env.record(`${mark}longest_gap`, ms(result.longestGapSeconds));
+				env.record(`${mark}first_sound`, ms(result.firstSoundSeconds));
+				env.record(`${mark}letters`, result.spokenLetters);
+				env.record(`${mark}picture`, result.pictureThere ? 1 : 0);
+				env.record(`${mark}ok`, why.length ? 0 : 1);
 				if (why.length) failures.push(`${label}: ${why.join(', ')}`.slice(0, 600));
 			} catch (error) {
+				env.record(`${mark}broke_${kindOf(error)}`, 1);
 				failures.push(`${label}: ${String(error).split('\n')[0]}`.slice(0, 300));
 				save();
 				// The state after a broken call is unknown: start the next one on a fresh page.

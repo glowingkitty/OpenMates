@@ -83841,7 +83841,7 @@ assertions:
       surface: rest_api
     - &id10361
       path: frontend/apps/web_app/tests/real-inference-web-voice-processing.spec.ts
-      line: 909
+      line: 910
       name: a real signed-in web voice turn plays audible speech and keeps its encrypted
         chat for the typed follow-up
       surface: gui.web
@@ -217074,7 +217074,7 @@ assertions:
       surface: gui.web
     - &id27224
       path: frontend/apps/web_app/tests/real-inference-web-voice-processing.spec.ts
-      line: 909
+      line: 910
       name: a real signed-in web voice turn plays audible speech and keeps its encrypted
         chat for the typed follow-up
       surface: gui.web
@@ -218458,7 +218458,7 @@ assertions:
       surface: gui.web
     - &id27391
       path: frontend/apps/web_app/tests/real-inference-web-voice-processing.spec.ts
-      line: 909
+      line: 910
       name: a real signed-in web voice turn plays audible speech and keeps its encrypted
         chat for the typed follow-up
       surface: gui.web
@@ -218485,7 +218485,7 @@ assertions:
     current_direct_proof: false
   video-call.chat.fast-voice-handoff:
     specification: feature.video-call@35
-    fingerprint: 2ec9cd82dc0e2c4ca221dd7cf2b40db3ee761649a8d306e0f9d6a7157cd0a966
+    fingerprint: b76be6ec6ba2122c70c92bbbee2de4979c64293972f4871e112ad6ee9d05854f
     direct_tests: []
     supporting_tests:
     - &id27392
@@ -223201,7 +223201,7 @@ assertions:
       surface: gui.web
     - &id28002
       path: frontend/apps/web_app/tests/real-inference-web-voice-processing.spec.ts
-      line: 909
+      line: 910
       name: a real signed-in web voice turn plays audible speech and keeps its encrypted
         chat for the typed follow-up
       surface: gui.web
@@ -224651,7 +224651,7 @@ assertions:
       surface: gui.web
     - &id28194
       path: frontend/apps/web_app/tests/real-inference-web-voice-processing.spec.ts
-      line: 909
+      line: 910
       name: a real signed-in web voice turn plays audible speech and keeps its encrypted
         chat for the typed follow-up
       surface: gui.web
