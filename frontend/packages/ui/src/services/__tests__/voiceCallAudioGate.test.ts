@@ -355,4 +355,31 @@ describe('VoiceCallAudioGate', () => {
     expect(next.audio).toEqual([pcm(42)]);
     next.gate.stop(); expect(next.detector.stop).toHaveBeenCalledOnce();
   });
+
+  // contract-test: supporting surface=gui.web assertions=video-call.audio.intentional-interruption
+  it('is not opened by the voice of the call itself, but by somebody speaking over it', async () => {
+    const h = harness();
+    await h.ready();
+    for (let i = 0; i < 25; i++) h.frame(0.01);
+    expect(h.states.at(-1)).toEqual({ inputIdle: true, userSpeaking: false });
+    const sent = h.audio.length;
+    for (let i = 0; i < 30; i++) { h.gate.push(pcm(900), true); h.callbacks().onResult(0.99, 512); }
+    expect(h.audio.length).toBe(sent);
+    expect(h.states.at(-1)).toEqual({ inputIdle: true, userSpeaking: false });
+    h.gate.push(pcm(5000), false); h.callbacks().onResult(0.99, 512);
+    expect(h.states.at(-1)).toEqual({ inputIdle: false, userSpeaking: true });
+    // The moments before are sent too, so no first syllable is lost.
+    expect(values(h.audio.slice(sent)).length).toBeGreaterThanOrEqual(0.4 * 16_000);
+    h.gate.stop();
+  });
+
+  // contract-test: supporting surface=gui.web assertions=video-call.audio.intentional-interruption
+  it('ends a question on time although the answer already sounds', async () => {
+    const h = harness();
+    await h.ready();
+    for (let i = 0; i < 10; i++) h.frame(0.99, 5000);
+    for (let i = 0; i < 25; i++) { h.gate.push(pcm(900), true); h.callbacks().onResult(0.99, 512); }
+    expect(h.events.at(-1)).toBe('end');
+    h.gate.stop();
+  });
 });

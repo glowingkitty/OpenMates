@@ -117,6 +117,9 @@ export const initialVoiceCallState: VoiceCallState = {
   cameraAvailable: false, cameraEnabled: false, cameraPending: false, cameraStream: null,
   cameraFacing: 'environment', cameraError: null, screenSharing: false, mediaExpanded: false, mediaItems: [], mediaIndex: 0, displayedMedia: null,
   liveTranscript: null,
+  // Everything a call can set: what is missing here would be carried over from the call before.
+  assistantMessageId: null, assistantGenerating: false, connection: null, waiting: false, waitingLine: null,
+  mateCategory: undefined, mateName: undefined, modelName: undefined,
 };
 
 const NUMBER_FIELDS: (keyof VoiceCallUsage)[] = [
@@ -528,7 +531,7 @@ export class VoiceCallController implements VoiceCallControllerLike {
         if (!current()) return;
         this.micLevels = { at: performance.now(), levels: voicePcmEnvelope(data) };
         this.animateWaveform();
-        gate.push(data);
+        gate.push(data, audio.hearsOnlyItself);
       },
       () => {}, // Shared assistant speech is the sole playback owner. Capture never changes it.
     );

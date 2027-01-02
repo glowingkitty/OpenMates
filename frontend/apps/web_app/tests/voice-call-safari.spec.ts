@@ -49,6 +49,13 @@ for (const { engine, echo } of variants) {
 			await testInfo.attach('call-result', { body: JSON.stringify(result, null, 2), contentType: 'application/json' });
 			await testInfo.attach('phone-after-call', { body: await page.screenshot(), contentType: 'image/png' });
 
+			expect(result.questions, 'one question was asked').toBe(1);
+			if (echo) {
+				// The next call on the same page starts empty and works as well.
+				const second = await oneCall(page, `${name}, second call`, 'ramen', { from: 0.75, seconds: 2 });
+				expect(second.pictureChatId).not.toBe(result.pictureChatId);
+				expect(second.questions, 'one question was asked').toBe(1);
+			}
 			expect(consoleLines.filter((line) => line.includes('Local speech detection unavailable')), 'the speech detector loaded').toEqual([]);
 			expect(result.detectorReady, 'the speech detector worker said ready').toBeGreaterThan(0);
 			expect(result.detectorFailed).toBe(0);

@@ -76,6 +76,8 @@ export async function runSafariCalls(testInfo: TestInfo, env: {
 				env.record(`${mark}first_sound`, ms(result.firstSoundSeconds));
 				env.record(`${mark}letters`, result.spokenLetters);
 				env.record(`${mark}picture`, result.pictureThere ? 1 : 0);
+				env.record(`${mark}questions`, result.questions);
+				env.record(`${mark}answers`, result.answers);
 				env.record(`${mark}ok`, why.length ? 0 : 1);
 				if (why.length) failures.push(`${label}: ${why.join(', ')}`.slice(0, 600));
 			} catch (error) {

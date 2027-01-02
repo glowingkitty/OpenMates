@@ -4,6 +4,8 @@
  * PCM16 input is sent at 16 kHz and model PCM16 is scheduled at 24 kHz.
  * Every track, node, context and queued source is released on stop.
  */
+import { VoiceCallOwnVoice } from '../../services/voiceCallOwnVoice';
+
 export function pcm16Base64(samples: Float32Array): string {
   const bytes = new Uint8Array(samples.length * 2);
   const view = new DataView(bytes.buffer);
@@ -74,6 +76,8 @@ export class CallAudio {
   private interrupted = false;
   private interruptionListener: ((interrupted: boolean) => void) | null = null;
   private trackCleanup: (() => void) | null = null;
+  private readonly ownVoice = new VoiceCallOwnVoice();
+  private onlyOwnVoice = false;
 
   constructor(private onMicAudio: (data: string) => void, private onSpeaking: (user: boolean, model: boolean) => void) {}
 
@@ -87,6 +91,9 @@ export class CallAudio {
   setInterruptionListener(listener: ((interrupted: boolean) => void) | null): void {
     this.interruptionListener = listener;
   }
+
+  /** The latest piece of the microphone held nothing but what this call plays itself. */
+  get hearsOnlyItself(): boolean { return this.onlyOwnVoice; }
 
   get captureInterrupted(): boolean { return this.interrupted; }
 
@@ -223,6 +230,7 @@ export class CallAudio {
       const input = event.inputBuffer.getChannelData(0);
       const rms = Math.sqrt(input.reduce((sum, value) => sum + value * value, 0) / input.length);
       this.onSpeaking(this.micEnabled && rms > 0.045, this.playback.size > 0);
+      this.onlyOwnVoice = this.ownVoice.isOwn(input, event.inputBuffer.sampleRate, context.currentTime);
       if (this.micEnabled) this.onMicAudio(pcm16Base64(downsample(input, event.inputBuffer.sampleRate)));
     };
     const track = stream.getAudioTracks()[0];
@@ -338,6 +346,7 @@ export class CallAudio {
       played?.();
     };
     source.start(start);
+    this.ownVoice.play(samples, sampleRate, start);
     return { startTime: start, duration: buffer.duration, sampleRate };
   }
 
@@ -349,6 +358,7 @@ export class CallAudio {
       source.disconnect();
     });
     this.playback.clear();
+    if (this.context) this.ownVoice.cut(this.context.currentTime);
     this.onSpeaking(false, false);
   }
 

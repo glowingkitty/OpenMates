@@ -81,7 +81,7 @@ export async function hangUp(page: Page, timeout: number): Promise<void> {
 
 /**
  * What the server holds of one turn. 0: exactly this encrypted question and its one answer.
- * 1: the request failed. 2: no question. 3: no answer. 4: more than these two messages.
+ * 1: the request failed. 2: no question. 3: no answer. 4: a further answer. 7: a further question.
  * 5: another message in the answer's place. 6: text that is not encrypted. The chat may hold earlier turns.
  */
 export async function storedState(page: Page, api: string, chatId: string, turn: string[]): Promise<number> {
@@ -96,7 +96,7 @@ export async function storedState(page: Page, api: string, chatId: string, turn:
     const last = newestFirst ? rows.slice(0, asked + 1).reverse() : rows.slice(asked);
     if (asked < 0) return 2;
     if (last.length < 2) return 3;
-    if (last.length > 2) return 4;
+    if (last.length > 2) return last.slice(2).some(row => row.role === 'user') ? 7 : 4;
     if (last[1].message_id !== turn[1] || last[1].role !== 'assistant') return 5;
     return last.every(row => typeof row.encrypted_content === 'string' && row.encrypted_content.length > 24
       && typeof row.content !== 'string') ? 0 : 6;

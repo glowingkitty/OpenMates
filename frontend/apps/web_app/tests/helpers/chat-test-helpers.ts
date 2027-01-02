@@ -1821,6 +1821,8 @@ async function openSignupInterface(page: any, timeout = 15000): Promise<void> {
 		const headerBtn = page.getByTestId('header-login-signup-btn');
 		const authDialogOpen = page.getByTestId('tab-login');
 		const welcome = page.getByTestId('tl-welcome-login');
+		// Where free questions are offered a visitor sees the first screen; the profile picture leads to the login.
+		const visiting = page.locator('[data-testid="tl-ready"][data-phase="visiting"]');
 		try {
 			// A reload keeps an already opened login dialog on top of the header,
 			// so the header button is covered; the dialog itself is the goal.
@@ -1830,7 +1832,11 @@ async function openSignupInterface(page: any, timeout = 15000): Promise<void> {
 				return;
 			}
 			// On the timeline the welcome card or the login stands on the page itself, without a button before it.
-			await headerBtn.or(authDialogOpen).or(welcome).first().waitFor({ state: 'visible', timeout });
+			await headerBtn.or(authDialogOpen).or(welcome).or(visiting).first().waitFor({ state: 'visible', timeout });
+			if (await visiting.isVisible()) {
+				await page.getByTestId('tl-profile').click({ timeout });
+				return await passWelcomeCard(page, timeout);
+			}
 			if (await authDialogOpen.or(welcome).first().isVisible()) return await passWelcomeCard(page, timeout);
 			await headerBtn.click({ timeout });
 			return;

@@ -6,6 +6,7 @@ import pytest
 from backend.shared.python_utils.voice_call_intent import (
     classify_voice_interruption, is_explicit_voice_stop, is_immediate_barge_in, is_listener_acknowledgement,
     is_microphone_recapture,
+    is_own_speech,
 )
 from backend.shared.providers.typesafe.models import ChoiceAnswer, DecisionResponse
 
@@ -164,6 +165,20 @@ def test_a_cue_followed_by_content_still_takes_the_floor(text):
 
 
 # contract-test: direct surface=rest_api assertions=video-call.audio.intentional-interruption
+def test_own_words_alone_are_no_request_however_few_but_answers_and_stops_are():
+    spoken = "Sunlight looks white, but it's actually composed of all colors. Each tiny droplet bends it once more."
+    for echo in ("It's actually composed of all", "Each tiny", "droplet", "And it", "Sunlight looks white, but"):
+        assert is_own_speech(echo, spoken) is (echo != "And it")
+    assert not is_own_speech("What is a droplet?", spoken)
+    assert not is_own_speech("stop", spoken + " Then stop.")
+    assert not is_own_speech("okay", spoken + " Okay.")
+    asked = "I can tell it in two ways. Do you want the short version or the long version of it?"
+    assert not is_own_speech("the long version", asked)
+    assert is_own_speech("do you want the short version or the", asked)
+    assert is_own_speech("in two ways", asked)
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.audio.intentional-interruption
 def test_short_verbatim_slice_of_assistant_speech_is_microphone_recapture():
     spoken = "Tell me what you would like to watch, and I will start the chat for you."
     assert is_microphone_recapture("Start the chat.", spoken)

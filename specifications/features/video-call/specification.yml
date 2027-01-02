@@ -698,9 +698,14 @@ assertions:
     such as hmm, hmmmm, mhm, mhmm, mm-hmm, uh-huh, okay, yeahhh or right, leave speech and generation uninterrupted
     and do not become a new request or unrelated consent; a cue that answers a pending assistant question is an answer.
     Reject stale audio after interruption. Resolve a correction against the active artifact.
-    Stop an execution only after an explicit request identifies its authorized target. An utterance heard during playback that is only a verbatim run of three or more words of
-    the assistant's own speech is microphone recapture; it never interrupts and never becomes a message, unless intent
-    classification judges it a deliberate quote or answer. Keep listening after an initial acknowledgement so okay but show Berlin instead becomes a
+    Stop an execution only after an explicit request identifies its authorized target. An utterance heard during playback that is only a verbatim run of
+    the assistant's own words, also one or two of them, is microphone recapture; it never interrupts and never becomes a
+    message, whatever intent classification says. Excepted are stop words, listener cues, and up to four words taken from
+    the question the assistant asks at its end, which may be the answer to it. Repeated
+    words count as a request when the person adds a word of their own or says them after the speech has ended. Before any recognition, the client compares the loudness
+    of its microphone with what it plays itself; while nothing louder than that echo comes in, the microphone stays closed, so
+    the call never recognises or answers its own voice, and a person who speaks over it is let in with their first syllable.
+    A new call starts with nothing of the call before. Keep listening after an initial acknowledgement so okay but show Berlin instead becomes a
     correction. Use bounded intent classification and preserve substantive finalized requests on classifier failure;
     never discard them silently. Already committed actions are neither undone nor automatically repeated.
 - id: video-call.audio.spoken-rich-response

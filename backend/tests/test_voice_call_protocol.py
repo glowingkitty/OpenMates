@@ -1226,6 +1226,25 @@ async def test_short_recapture_of_current_playback_is_discarded_without_an_echo_
 
 
 # contract-test: supporting surface=gui.web assertions=video-call.audio.intentional-interruption
+@pytest.mark.parametrize("echo", ["what you would like to watch", "Start the chat.", "the chat"])
+async def test_own_words_stay_an_echo_when_a_model_takes_them_for_a_request(runtime, monkeypatch, echo):
+    # Phone calls of 2 January 2027: the call answered its own voice, sentence after sentence.
+    async def interrupt(*args):
+        return "interrupt"
+
+    monkeypatch.setattr(route, "_classify", interrupt)
+    socket, provider, _ = await runtime.start()
+    assistant(socket, text="Tell me what you would like to watch, and I will start the chat for you.")
+    await socket.until(lambda events: any(event.get("processing") for event in events))
+    provider.push("turn.start")
+    provider.push("transcription.text.delta", text=echo)
+    provider.push("turn.end")
+    assert (await socket.event("transcript.discarded"))["reason"] == "echo"
+    assert not socket.finals() and not runtime.issued
+    assert not any(event["type"] == "audio.interrupted" for event in socket.sent)
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.audio.intentional-interruption
 async def test_echo_of_a_playing_prerecorded_clip_is_discarded(runtime, monkeypatch):
     # EYHC5 as reported: the "Starting your chat…" clip played before the answer
     # had any text, and its echo was saved as the caller's message.
@@ -1321,10 +1340,13 @@ async def test_first_reply_echo_after_generation_started_does_not_create_turn(ru
 
 
 # contract-test: supporting surface=gui.web assertions=video-call.audio.intentional-interruption
-@pytest.mark.parametrize("case", ["deliberate", "after_playback"])
-async def test_repeated_assistant_words_stay_a_turn_when_deliberate_or_after_playback(runtime, monkeypatch, case):
+@pytest.mark.parametrize("case", ["with_an_own_word", "after_playback"])
+async def test_repeated_assistant_words_stay_a_turn_with_an_own_word_or_after_playback(runtime, monkeypatch, case):
+    # Exactly the assistant's words during its speech cannot be told from an echo, whatever a model says.
+    words = "Yes, start the chat." if case == "with_an_own_word" else "Start the chat."
+
     async def verdict(*args):
-        return "interrupt" if case == "deliberate" else "uncertain"
+        return "interrupt" if case == "with_an_own_word" else "uncertain"
 
     monkeypatch.setattr(route, "_classify", verdict)
     socket, provider, _ = await runtime.start()
@@ -1338,10 +1360,10 @@ async def test_repeated_assistant_words_stay_a_turn_when_deliberate_or_after_pla
         await socket.until(lambda events: [event["processing"] for event in events
                                              if event["type"] == "billing_activity"][-1] is False)
     provider.push("turn.start")
-    provider.push("transcription.text.delta", text="Start the chat.")
+    provider.push("transcription.text.delta", text=words)
     provider.push("turn.end")
     await socket.until(lambda _: socket.finals())
-    assert socket.finals()[0]["text"] == "Start the chat."
+    assert socket.finals()[0]["text"] == words
     assert not any(event.get("reason") == "echo" for event in socket.sent)
 
 

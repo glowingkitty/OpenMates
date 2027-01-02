@@ -94,6 +94,22 @@ def is_microphone_recapture(text: str, assistant_text: str, *, minimum_words: in
     return any(spoken[index:index + size] == words for index in range(len(spoken) - size + 1))
 
 
+def is_own_speech(text: str, assistant_text: str) -> bool:
+    """Nothing but words the assistant says itself, heard while it says them: also one or two words.
+
+    Repeating the assistant word for word and adding nothing asks for nothing, so no verdict of a model
+    is needed. Excepted are words of the question it asks at the end: they may be the answer to it.
+    """
+    if is_explicit_voice_stop(text) or is_listener_acknowledgement(text):
+        return False
+    if not is_microphone_recapture(text, assistant_text, minimum_words=1):
+        return False
+    if not assistant_question_pending(assistant_text):
+        return True
+    question = re.split(r"(?<=[.!:;\n])\s+", assistant_text.strip())[-1]
+    return len(_words(text).split()) >= 5 or not is_microphone_recapture(text, question, minimum_words=1)
+
+
 def is_probable_recapture(text: str, assistant_text: str) -> bool:
     """Most words, in their order, stand close together in the assistant's speech.
 

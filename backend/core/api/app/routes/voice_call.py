@@ -1170,14 +1170,17 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
         nonlocal current, closed_local_turn, last_finished
         from backend.shared.python_utils.voice_call_intent import (
             assistant_question_pending, is_explicit_voice_stop, is_listener_acknowledgement, is_microphone_recapture,
-            is_probable_recapture)
+            is_own_speech, is_probable_recapture)
         for turn in list(turns.values()):
             if turn.classifier is not None:
                 if not turn.classifier.done():
                     continue
                 turn.verdict = turn.classifier.result()
                 turn.classifier = None
-                if turn.verdict == "interrupt":
+                if turn.verdict == "interrupt" and turn.assistant_speaking and is_own_speech(turn.text, turn.assistant_text):
+                    turn.verdict = "uncertain"  # Only the assistant's own words so far: no request in them.
+                    await release(turn, "echo")
+                elif turn.verdict == "interrupt":
                     await interrupt(turn, "intent")
                 elif turn.verdict in {"echo", "backchannel"}:
                     await release(turn, turn.verdict)
@@ -1200,6 +1203,10 @@ async def voice_call(websocket: WebSocket, auth_data: dict[str, Any] | None = De
                     and turn.assistant_task_id == assistant["assistant_task_id"]):
                 # A model-supported echo verdict is tied to playback of this
                 # exact answer. Never let late results suppress real new speech.
+                reason = "echo"
+            elif turn.assistant_speaking and is_own_speech(text, turn.assistant_text + "\n" + (
+                    assistant["text"] if turn.assistant_id == assistant["assistant_message_id"] else "")):
+                # The assistant's own words and nothing else: also when a model took them for a request.
                 reason = "echo"
             elif turn.verdict != "interrupt" and turn.assistant_speaking and (
                     is_microphone_recapture(text, turn.assistant_text) or (

@@ -91,6 +91,7 @@ vi.mock('../../components/videocall/callAudio', () => ({ CallAudio: class {
   stop = capture.stop;
   setMicEnabled = capture.mic;
   setInterruptionListener = capture.interruption;
+  hearsOnlyItself = false;
   recover = capture.recover;
   captureInterrupted = false;
   private nextStart = 0;
@@ -787,7 +788,7 @@ describe('integrated voice call typed turns', () => {
     const gate = gates.instances[0];
     expect(capture.mic).toHaveBeenCalledWith(true);
     capture.frames[0](btoa('\0\0'.repeat(682)));
-    expect(gate.push).toHaveBeenCalledWith(btoa('\0\0'.repeat(682)));
+    expect(gate.push).toHaveBeenCalledWith(btoa('\0\0'.repeat(682)), false);
     expect(sockets[0].send).not.toHaveBeenCalled();
     expect(gate.start).not.toHaveBeenCalled();
     sockets[0].onopen!();

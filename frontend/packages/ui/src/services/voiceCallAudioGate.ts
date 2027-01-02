@@ -69,6 +69,8 @@ export class VoiceCallAudioGate {
   private fastEndpoint = false;
   private heardClearSpeech = false;
   private pendingSamples = 0;
+  /** Pieces the detector has not answered yet: how long, and whether they are the call's own voice. */
+  private origins: { samples: number; own: boolean }[] = [];
   private lastResultAt = 0;
   private silenceSamples = 0;
   private quietSpeakingSamples = 0;
@@ -108,7 +110,8 @@ export class VoiceCallAudioGate {
     this.loadDetector();
   }
 
-  push(data: string): void {
+  /** `own`: nothing but the call's own voice in the microphone. It never opens it or keeps it open. */
+  push(data: string, own = false): void {
     if (this.stopped || this.muted) return;
     // Bound malformed/oversized input before allocating a decoded PCM array.
     if (data.length > Math.ceil(STARTUP_SAMPLES * 2 / 3) * 4) {
@@ -133,7 +136,7 @@ export class VoiceCallAudioGate {
     if (this.detector && samples > MAX_PENDING_SAMPLES) this.detectorFailed('oversized_chunk');
     else if (this.detector && this.pendingSamples + samples > MAX_PENDING_SAMPLES) this.resync();
     if (this.disabled) {
-      this.pushWithoutDetector(chunk);
+      this.pushWithoutDetector(chunk, own);
       return;
     }
     if (this.idle) this.remember(chunk);
@@ -141,6 +144,7 @@ export class VoiceCallAudioGate {
     if (this.detector) {
       if (!this.pendingSamples) this.lastResultAt = Date.now();
       this.pendingSamples += samples;
+      this.origins.push({ samples, own });
       try { this.detector.push(pcm); }
       catch (error) { this.detectorFailed(`push_failed:${errorName(error)}`); }
     }
@@ -217,7 +221,22 @@ export class VoiceCallAudioGate {
     return this.energy;
   }
 
-  private pushWithoutDetector(chunk: Chunk): void {
+  /** Whether the next `samples` that the detector answers were the call's own voice throughout. */
+  private takeOrigin(samples: number): boolean {
+    let own = true;
+    for (let left = samples; left > 0 && this.origins.length;) {
+      const first = this.origins[0];
+      own &&= first.own;
+      const used = Math.min(left, first.samples);
+      first.samples -= used;
+      left -= used;
+      if (!first.samples) this.origins.shift();
+    }
+    return own;
+  }
+
+  private pushWithoutDetector(chunk: Chunk, own: boolean): void {
+    if (own && this.idle) { this.remember(chunk); return; }
     const { decision, endTurn } = this.energyEndpoint().push(this.lastPcm ?? new Float32Array(0));
     if (decision === 'speech') {
       // Announce speech before replaying the prefix, as the model path does,
@@ -240,20 +259,22 @@ export class VoiceCallAudioGate {
       console.info(`[VoiceCall] Speech detection resynchronized after a stall count=${this.resyncs}`);
     }
     this.pendingSamples = 0;
+    this.origins = [];
     this.lastResultAt = Date.now();
     try { this.detector?.reset(); }
     catch (error) { this.detectorFailed(`reset_failed:${errorName(error)}`); }
   }
 
-  private result(probability: number, samples: number): void {
+  private result(heard: number, samples: number): void {
     if (!this.detector || !this.live || this.muted) return;
-    if (!Number.isFinite(probability) || probability < 0 || probability > 1 || samples !== 512) {
+    if (!Number.isFinite(heard) || heard < 0 || heard > 1 || samples !== 512) {
       this.detectorFailed('invalid_result');
       return;
     }
     // A result for audio dropped by a resync can still arrive; ignore it.
     if (samples > this.pendingSamples) return;
     this.pendingSamples -= samples;
+    const probability = this.takeOrigin(samples) ? 0 : heard;
     this.lastResultAt = Date.now();
     // Ambiguous frames never count as verified silence. No minimum utterance duration:
     // a single positive 32 ms frame resumes uploads, including very short "yes"/"stop".
@@ -316,6 +337,7 @@ export class VoiceCallAudioGate {
   private resetDetection(): void {
     this.heardClearSpeech = false;
     this.pendingSamples = 0;
+    this.origins = [];
     this.silenceSamples = 0;
     this.quietSpeakingSamples = 0;
     this.lastResultAt = Date.now();
