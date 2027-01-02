@@ -88,7 +88,9 @@ class Call {
    * n2 waiting for its sound, n3 reading the words, n4 waiting for silence, n5 reading the storage.
    */
   step = 0;
-  constructor(readonly page: Page, readonly api: string, readonly scene: string, readonly rows: TurnRow[], readonly save: () => void) {}
+  constructor(readonly page: Page, readonly api: string, readonly scene: string, readonly rows: TurnRow[], readonly save: () => void,
+    /** Names the scene in the measurements. */
+    readonly tag = scene.slice(0, 1)) {}
 
   /** Speaks a clip into the call. Resolves to the audio clock frame at which it starts. */
   async say(clip: Clip): Promise<number> {
@@ -201,21 +203,21 @@ async function askTurn(call: Call, n: number, clip: Clip, want: { heard: RegExp;
   await expect.poll(async () => soundAfter(fresh = await snapshot(call.page), inputEnd) !== null, { timeout: 30_000, intervals: [250] }).toBe(true).catch(() => {});
   row.firstSoundMs = soundAfter(fresh, inputEnd);
   row.substantiveMs = qualifiedVoiceTiming(fresh, owner)?.substantiveMs ?? null;
-  record(`voice_c${call.scene.slice(0, 1)}t${n}_sound`, row.firstSoundMs);
+  record(`voice_c${call.tag}t${n}_sound`, row.firstSoundMs);
   call.save();
   if (row.firstSoundMs === null) problems.push(`${call.scene} turn ${n}: no answer sound was heard`);
   call.step = n * 10 + 3;
   row.heard = await call.stableText('tl-conversation-user', n - 1, 30_000).catch(() => '');
   // One word of a longer question means that it was cut in two.
-  record(`voice_c${call.scene.slice(0, 1)}t${n}_words`, row.heard.split(/\s+/).filter(Boolean).length);
+  record(`voice_c${call.tag}t${n}_words`, row.heard.split(/\s+/).filter(Boolean).length);
   let real = '';
   await expect.poll(async () => {
     row.answer = await call.stableText('tl-conversation-answer', n - 1);
     real = await call.explain(row, owner, await env.marks(call.page, owner.userMessageId) ?? {});
     return real.length;
   }, { timeout: 90_000, intervals: [2_000] }).toBeGreaterThan(0).catch(() => {});
-  record(`voice_c${call.scene.slice(0, 1)}t${n}_answer`, row.answerMs ?? null);
-  record(`voice_c${call.scene.slice(0, 1)}t${n}_why`, whyLeft(row));
+  record(`voice_c${call.tag}t${n}_answer`, row.answerMs ?? null);
+  record(`voice_c${call.tag}t${n}_why`, whyLeft(row));
   call.step = n * 10 + 4;
   await call.answerFinished();
   call.step = n * 10 + 5;
@@ -264,8 +266,23 @@ const LISBON = /lisbon|lissabon|lisboa/i;
 const PEOPLE = /\b5\d\d[.,\s\u202f]?\d{3}|\b5\d\d[ -]?(thousand|tausend)|half a million|halbe Million|\b[23]([.,]\d+)?[ -]?(million|mio)/i;
 const BIGGER = /larger|bigger|more|yes|times|größer|groesser|mehr|ja\b|mal\b|einwohner|population/i;
 
+/** Name of a scene in the record. */
+const LABELS: Record<string, string> = { english: 'english follow-ups', german: 'german follow-ups', over: 'talking over the answer', mute: 'mute',
+  cut: 'connection cut', slow: 'slow connection' };
+type Group = readonly [tag: string, viewport: { width: number; height: number }, mobile: boolean, scenes: readonly string[]];
+const SCENES: readonly Group[] = [
+  ['l', { width: 1280, height: 800 }, false, ['english', 'german']],
+  ['p', { width: 390, height: 844 }, true, ['over', 'mute', 'cut', 'slow']],
+];
+/** "How many people live in Lisbon?" as the first question of a call, and the same after Lisbon as the third one. */
+export const PAIRS: readonly Group[] = [
+  ['l', { width: 1280, height: 800 }, false, ['ef1', 'et1', 'gf1', 'gt1']],
+  ['p', { width: 390, height: 844 }, true, ['ef2', 'et2', 'gf2', 'gt2']],
+];
+const pairLabel = (name: string) => `${name[0] === 'e' ? 'english' : 'german'} pair ${name[2]}, ${name[1] === 'f' ? 'first' : 'third'} question`;
+
 /** Runs every scene; throws at the end with all failed scenes. */
-export async function runConversations(env: ConversationEnv): Promise<void> {
+export async function runConversations(env: ConversationEnv, groups: readonly Group[] = SCENES): Promise<void> {
   const { testInfo } = env;
   const rows: TurnRow[] = [];
   const failures: string[] = [];
@@ -276,10 +293,7 @@ export async function runConversations(env: ConversationEnv): Promise<void> {
   let sample: ReturnType<typeof qualifiedVoiceTiming> = null;
   save();
   try {
-    for (const [tag, viewport, mobile, scenes] of [
-      ['l', { width: 1280, height: 800 }, false, ['english', 'german']],
-      ['p', { width: 390, height: 844 }, true, ['over', 'mute', 'cut', 'slow']],
-    ] as const) {
+    for (const [tag, viewport, mobile, scenes] of groups) {
       const context: BrowserContext = await createIsolatedBrowserContext(env.browser, env.state, {
         viewport, isMobile: mobile, hasTouch: mobile, permissions: ['microphone'],
         recordVideo: { dir: testInfo.outputPath(`calls-${tag}`), size: viewport },
@@ -296,13 +310,12 @@ export async function runConversations(env: ConversationEnv): Promise<void> {
         continue;
       }
       for (const name of scenes) {
-        const label = { english: 'english follow-ups', german: 'german follow-ups', over: 'talking over the answer', mute: 'mute',
-          cut: 'connection cut', slow: 'slow connection' }[name];
-        const first = { english: turnClip('en_capital'), german: turnClip('de_capital'), over: qualityClip('en_longer_job'), mute: qualityClip('en_fact'),
-          cut: turnClip('en_capital'), slow: qualityClip('en_fact') }[name];
+        const label = LABELS[name] ?? pairLabel(name);
+        const first = ({ english: turnClip('en_capital'), german: turnClip('de_capital'), over: qualityClip('en_longer_job'), mute: qualityClip('en_fact'),
+          cut: turnClip('en_capital'), slow: qualityClip('en_fact') } as Record<string, Clip>)[name] ?? pairClips(name)[0];
         const page = await context.newPage();
         const recording = await installProofAudio(page, testInfo.outputPath(`sound-${name}`));
-        const call = new Call(page, env.api, label, rows, save);
+        const call = new Call(page, env.api, label, rows, save, LABELS[name] ? undefined : name);
         const problems: string[] = [];
         const mark = (step: string, value: number) => env.record(`voice_${name}_${step}`, value);
         try {
@@ -351,6 +364,13 @@ export async function runConversations(env: ConversationEnv): Promise<void> {
   joinVideos(videos, testInfo.outputPath('signed-in-voice-with-audio.webm'));
 }
 
+/** The questions of one call of a pair. The measured one is the last. */
+function pairClips(name: string): Clip[] {
+  const language = name[0] === 'e' ? 'en' : 'de';
+  return name[1] === 'f' ? [turnClip(`${language}_lisbon_people`)]
+    : [qualityClip(`${language}_fact`), turnClip(`${language}_capital`), turnClip(`${language}_people`)];
+}
+
 async function recordScreens(page: Page, testInfo: TestInfo, name: string): Promise<void> {
   await testInfo.attach(`failed-${name}`, { body: await page.screenshot().catch(() => Buffer.alloc(0)), contentType: 'image/png' });
 }
@@ -375,6 +395,14 @@ async function scene(name: string, call: Call, env: ConversationEnv, problems: s
     problems.push(...await askTurn(call, 1, c('capital'), { heard: /portugal/i, answer: [LISBON] }, env));
     problems.push(...await askTurn(call, 2, c('people'), { heard: en ? /people|live/i : /menschen|leben|wohnen/i, answer: [PEOPLE] }, env));
     problems.push(...await askTurn(call, 3, c('porto'), { heard: /porto/i, answer: [/lisbon|lissabon|porto/i, BIGGER] }, env));
+  } else if (!LABELS[name]) {
+    const clips = pairClips(name);
+    const en = name[0] === 'e';
+    const people = { heard: en ? /people|live/i : /menschen|leben|wohnen/i, answer: [PEOPLE] };
+    const before = [{ heard: en ? /einstein/i : /zugspitze/i, answer: [en ? /1955/ : /29\d\d|2[.,\s\u202f]?9\d\d/] }, { heard: /portugal/i, answer: [LISBON] }];
+    for (const [index, clip] of clips.entries()) {
+      problems.push(...await askTurn(call, index + 1, clip, index === clips.length - 1 ? people : before[index], env));
+    }
   } else if (name === 'over') {
     // A long answer is playing; a second question starts while it is audibly playing.
     const longJob = qualityClip('en_longer_job');

@@ -232,7 +232,7 @@ async def runtime(monkeypatch):
 
     async def start(*, context=None, startup_ms=0, auth=None, wait_ready=True, transport=route.SPEECH_OUTPUT_TRANSPORT,
                     likely_end_hints=None, chat_id=None, instant_feedback=False, playback_only=False,
-                    playback_on_call_socket=False):
+                    playback_on_call_socket=False, resumable=False):
         socket, provider = Socket(), Provider()
         sockets.append(socket)
         providers.append(provider)
@@ -255,6 +255,8 @@ async def runtime(monkeypatch):
             start_event["likely_end_hints"] = likely_end_hints
         if playback_only:
             start_event["playback_only_barge_in"] = True
+        if resumable:
+            start_event["resumable_interruption"] = True
         if playback_on_call_socket:
             start_event["playback_on_call_socket"] = True
         if instant_feedback:
@@ -1906,6 +1908,99 @@ async def test_first_words_interrupt_assistant_before_endpoint_and_resumed_speec
     provider.push("transcription.text.delta", text=" I meant Paris")
     await socket.until(lambda events: any(event.get("text") == "Actually wait I meant Paris" for event in events))
     assert len([event for event in socket.sent if event["type"] == "audio.interrupted"]) == 1
+
+
+def _kinds(socket):
+    return [event["type"] for event in socket.sent if event["type"].startswith("audio.")]
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.audio.intentional-interruption
+async def test_words_without_a_request_over_an_answer_let_it_go_on(runtime, monkeypatch):
+    """A call on a phone stayed silent: its own sound, heard wrongly, ended the answer for good."""
+    monkeypatch.setattr(route, "_classify", AsyncMock(return_value="uncertain"))
+    monkeypatch.setattr(route, "_complete", AsyncMock(return_value=PauseDecision("unsure", "none", 6)))
+    socket, provider, _ = await runtime.start(playback_only=True, resumable=True)
+    assistant(socket, text="One moment, I am looking up the best places for you.")
+    await socket.until(lambda events: any(event.get("processing") for event in events))
+    await _say(provider, "moment I looking the best plates")
+    await socket.event("audio.released")
+    assert _kinds(socket) == ["audio.held", "audio.released"]
+    assert not socket.finals() and not runtime.issued
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.audio.intentional-interruption
+async def test_a_misheard_echo_never_becomes_a_message(runtime, monkeypatch):
+    monkeypatch.setattr(route, "UNCERTAIN_SILENCE_FALLBACK_SECONDS", 0.1)
+    monkeypatch.setattr(route, "_classify", AsyncMock(return_value="uncertain"))
+    monkeypatch.setattr(route, "_complete", AsyncMock(return_value=PauseDecision("unsure", "none", 6)))
+    socket, provider, _ = await runtime.start(playback_only=True, resumable=True)
+    assistant(socket, text="One moment, I am looking up the best places for you.")
+    await socket.until(lambda events: any(event.get("processing") for event in events))
+    await _say(provider, "moment I am looking up the best plates")
+    assert (await socket.event("transcript.discarded"))["reason"] == "echo"
+    assert "audio.interrupted" not in _kinds(socket) and not runtime.issued
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.audio.intentional-interruption
+async def test_unclear_words_wait_for_the_end_of_the_answer_and_are_kept(runtime, monkeypatch):
+    monkeypatch.setattr(route, "UNCERTAIN_SILENCE_FALLBACK_SECONDS", 0.1)
+    monkeypatch.setattr(route, "STILL_THINKING_SILENCE_SECONDS", 0.1)
+    monkeypatch.setattr(route, "_classify", AsyncMock(return_value="uncertain"))
+    monkeypatch.setattr(route, "_complete", AsyncMock(return_value=PauseDecision("unsure", "none", 6)))
+    socket, provider, _ = await runtime.start(playback_only=True, resumable=True)
+    assistant(socket, text="One moment, I am looking up the best places for you.")
+    await socket.until(lambda events: any(event.get("processing") for event in events))
+    await _say(provider, "something else entirely maybe")
+    await socket.event("audio.released")
+    await asyncio.sleep(0.5)
+    assert not socket.finals()
+    socket.push({"type": "assistant_state", "speaking": False, "text": "", "assistant_message_id": "canonical-assistant"})
+    await socket.until(lambda _: socket.finals())
+    assert [event["text"] for event in socket.finals()] == ["something else entirely maybe"]
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.audio.intentional-interruption
+async def test_a_request_over_an_answer_silences_it_at_once_and_ends_it(runtime, monkeypatch):
+    decided = asyncio.Event()
+
+    async def interrupt(*args):
+        await decided.wait()
+        return "interrupt"
+    monkeypatch.setattr(route, "_classify", interrupt)
+    monkeypatch.setattr(route, "_complete", AsyncMock(return_value="complete"))
+    socket, provider, _ = await runtime.start(playback_only=True, resumable=True)
+    assistant(socket, text="Here is a long explanation of the answer.")
+    await socket.until(lambda events: any(event.get("processing") for event in events))
+    provider.push("turn.start")
+    provider.push("transcription.text.delta", text="Show me Paris")
+    await socket.event("audio.held")
+    assert "audio.interrupted" not in _kinds(socket)
+    provider.push("transcription.text.delta", text=" instead")
+    await socket.until(lambda events: any(event.get("text") == "Show me Paris instead" for event in events))
+    decided.set()
+    provider.push("turn.end")
+    interrupted = await socket.event("audio.interrupted")
+    assert interrupted["assistant_message_id"] == "canonical-assistant"
+    await socket.until(lambda _: socket.finals())
+    assert [event["text"] for event in socket.finals()] == ["Show me Paris instead"]
+    assert "audio.released" not in _kinds(socket)
+
+
+# contract-test: supporting surface=gui.web assertions=video-call.audio.intentional-interruption
+async def test_silence_after_the_first_words_lets_the_answer_go_on_and_repeated_alarms_stop(runtime, monkeypatch):
+    monkeypatch.setattr(route, "HELD_SPEECH_SECONDS", 0.1)
+    monkeypatch.setattr(route, "TRANSCRIPT_STALL_ENDPOINT_SECONDS", 60)
+    monkeypatch.setattr(route, "_classify", AsyncMock(return_value="uncertain"))
+    socket, provider, _ = await runtime.start(playback_only=True, resumable=True)
+    assistant(socket, text="Here is a long explanation of the answer.")
+    await socket.until(lambda events: any(event.get("processing") for event in events))
+    provider.push("turn.start")
+    for count, word in enumerate(("mumble", " grumble"), 1):
+        provider.push("transcription.text.delta", text=word)
+        await socket.until(lambda _: _kinds(socket).count("audio.released") == count)
+    provider.push("transcription.text.delta", text=" rumble")
+    await asyncio.sleep(0.3)
+    assert _kinds(socket) == ["audio.held", "audio.released"] * 2
 
 
 # contract-test: supporting surface=gui.web assertions=video-call.audio.intentional-interruption

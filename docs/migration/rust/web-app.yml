@@ -112,7 +112,7 @@ units:
   unit_tests: [embedTransientWorker.test.ts, childRevision.test.ts, embedContentEdit.test.ts, embedEditSession.test.ts,
     embedEditUnit.test.ts, embedKeyResolution.test.ts, embedNoticeReconcileSchedule.test.ts, embedUnits.test.ts,
     embedWriteBinding.test.ts, messageEmbedVersion.test.ts, messageParentIds.test.ts, readOps.test.ts, rustRecoveredChildRevision.test.ts,
-    rustStreamedEmbedWriteGuest.test.ts]
+    rustStreamedEmbedWriteGuest.test.ts, rustStreamedEmbedWriteLocalFirst.test.ts]
   e2e_specs: [web-rust-core-embeds.spec.ts]
   vectors: [packages/openmates-rust/src/toon_decode_ts_vectors.json]
   open_gaps: [Embed RSS +1..+77 MB vs TypeScript in the embeds bench (noisy); see performance-history.yml.]

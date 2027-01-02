@@ -8449,6 +8449,10 @@ async def handle_main_processing(
         iteration_native_output: Optional[NativeCacheProviderOutput] = None
         native_terminal_ready = False
         turn_timeline.mark("worker_pre_model_stream")
+        # Where a turn with a look-up spends its time: each of its first model steps on its own.
+        timed_step = f"worker_model_{iteration + 1}" if iteration < 3 else None
+        if timed_step:
+            turn_timeline.mark(f"{timed_step}_start")
         project_inference_started = time.monotonic() if active_project_focus else None
         project_model_timing = ProjectModelTiming() if active_project_focus else None
         if warm_optimistic and warm_held is None and llm_stream is not None:
@@ -8491,6 +8495,10 @@ async def handle_main_processing(
                 # neither a product stream event nor a debug/usage payload.
                 iteration_native_output = chunk
                 continue
+            if timed_step and isinstance(chunk, (str, ParsedMistralToolCall, ParsedGoogleToolCall, ParsedAnthropicToolCall,
+                                                 ParsedBedrockToolCall, ParsedOpenAIToolCall)) and chunk:
+                turn_timeline.mark(f"{timed_step}_first_{'text' if isinstance(chunk, str) else 'tool'}")
+                timed_step = None
             if isinstance(chunk, GoogleStreamFinishMetadata):
                 provider_output_limit_reached = chunk.finish_reason == "MAX_TOKENS"
                 continue

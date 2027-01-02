@@ -658,6 +658,7 @@ export class VoiceCallController implements VoiceCallControllerLike {
       this.send({ type: 'start', chat_id: chatId, startup_audio_allowance_ms: 10_000,
         instant_feedback: true,
         playback_on_call_socket: true,
+        resumable_interruption: true,
         ...(this.audio?.playbackAudioTime != null ? { voice_playback_pcm24: true } : {}),
         ...openingRouting,
         ...(cleanupAttemptId ? { cleanup_attempt_id: cleanupAttemptId } : {}),
@@ -974,6 +975,16 @@ export class VoiceCallController implements VoiceCallControllerLike {
         this.update({ cameraError: 'camera_failed' });
         if (message.enabled === false) void this.setCameraEnabled(false);
         return;
+      case 'audio.held':
+        if (this.state.status !== 'live' || message.call_id !== this.state.callId) return;
+        if (typeof message.clip_audio_url === 'string') {
+          assistantSpeechController.interruptCallClip(message.clip_audio_url);
+        }
+        assistantSpeechController.holdCallSpeech();
+        return;
+      case 'audio.released':
+        if (message.call_id === this.state.callId) assistantSpeechController.releaseCallSpeech();
+        return;
       case 'audio.interrupted': {
         if (this.state.status !== 'live' || message.call_id !== this.state.callId) return;
         const chatId = this.state.chatId;
@@ -985,7 +996,7 @@ export class VoiceCallController implements VoiceCallControllerLike {
         if (typeof message.clip_audio_url === 'string') {
           assistantSpeechController.interruptCallClip(message.clip_audio_url);
         }
-        if (!sameMessage && !sameTask) return;
+        if (!sameMessage && !sameTask) { assistantSpeechController.releaseCallSpeech(); return; }
         const boundary = assistantSpeechController.playbackBoundary;
         if (boundary && boundary.assistant_message_id === this.assistantMessageId) this.pendingHeardBoundary = boundary;
         if (message.scope === 'playback' && chatId) {
@@ -994,9 +1005,11 @@ export class VoiceCallController implements VoiceCallControllerLike {
           if (sameTask && taskId) this.interruptedSpeechTasks.add(taskId);
           const replyId = sameMessage ? this.assistantMessageId : taskId;
           if (replyId) assistantSpeechController.interruptCallReply(chatId, replyId);
+          assistantSpeechController.releaseCallSpeech();
           return;
         }
         void assistantSpeechController.stop();
+        assistantSpeechController.releaseCallSpeech();
         if (sameTask && taskId && chatId) void this.canonicalService?.sendCancelAiTask(taskId, chatId).catch(() => {});
         return;
       }

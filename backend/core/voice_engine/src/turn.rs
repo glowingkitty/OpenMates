@@ -529,7 +529,8 @@ impl Turn {
             Step::Late(true)
         });
         self.compare_history();
-        if self.silent || !(self.may_answer() || self.wanted || self.blank()) {
+        if self.silent || !(self.may_answer() || self.wanted) {
+            // The worker answers this one. Waiting for the model's own sentence would only be silence.
             return self.say_ready_made();
         }
         self.voice_ahead();

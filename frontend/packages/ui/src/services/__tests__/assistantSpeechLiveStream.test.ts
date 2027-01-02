@@ -84,6 +84,66 @@ it("plays direct PCM in order and resumes only the unsounded part of a paused pa
   expect(ended).toHaveBeenCalledOnce();
 });
 
+// contract-test: direct surface=gui.web assertions=video-call.audio.intentional-interruption
+it("goes on with the same answer after a false alarm, also with speech that arrived meanwhile", async () => {
+  let time = 0;
+  const output = {
+    get playbackAudioTime() { return time; },
+    playPcmSamples: vi.fn((samples: Float32Array, sampleRate: number) => (
+      { startTime: time, sampleRate, duration: samples.length / sampleRate })),
+    interrupt: vi.fn(),
+  };
+  const { assistantSpeechController: controller } = await import("../assistantSpeechController");
+  controller.setCallOwner("chat", "call");
+  controller.setCallPcmOutput(output as unknown as Parameters<typeof controller.setCallPcmOutput>[0]);
+  controller.registerCallSource("chat", "message", "One moment. Here is the answer.");
+  const track = { kind: "voice_prose_turn" as const, segment_id: "a".repeat(64), sequence: 0, mime_type: "audio/pcm" as const };
+  const chunk = (chunk_index: number, bytes: number[]) => audio({ ...track, phase: "chunk", chunk_index,
+    audio_data: btoa(String.fromCharCode(...bytes)) });
+  const heard = () => output.playPcmSamples.mock.calls.map(([samples]) => samples.length);
+  await status(track);
+  audio(track);
+  chunk(0, [0, 0, 0, 64, 0, 128, 0, 192]);
+  await flushSpeechPromises();
+  expect(heard()).toEqual([4]);
+  time = 2.5 / 24_000;
+  controller.holdCallSpeech();
+  expect(output.interrupt).toHaveBeenCalledOnce();
+  expect(get(controller.activity).speaking).toBe(true);
+  chunk(1, [0, 64, 0, 64, 0, 64]);
+  await flushSpeechPromises();
+  expect(heard()).toEqual([4]);
+  controller.releaseCallSpeech();
+  await flushSpeechPromises();
+  expect(heard()).toEqual([4, 2, 3]);
+  expect(mocks.send).not.toHaveBeenCalledWith("assistant_speech", expect.objectContaining({ action: "cancel" }));
+  controller.setCallOwner(null);
+  await controller.close();
+});
+
+// contract-test: direct surface=gui.web assertions=video-call.audio.intentional-interruption
+it("stays silent when the whole answer arrives during a hold, and speaks it afterwards", async () => {
+  const output = { playbackAudioTime: 0, interrupt: vi.fn(),
+    playPcmSamples: vi.fn((samples: Float32Array, sampleRate: number) => (
+      { startTime: 0, sampleRate, duration: samples.length / sampleRate })) };
+  const { assistantSpeechController: controller } = await import("../assistantSpeechController");
+  controller.setCallOwner("chat", "call");
+  controller.setCallPcmOutput(output as unknown as Parameters<typeof controller.setCallPcmOutput>[0]);
+  controller.registerCallSource("chat", "message", "Here is the answer.");
+  controller.holdCallSpeech();
+  const track = { kind: "voice_prose_turn" as const, segment_id: "a".repeat(64), sequence: 0, mime_type: "audio/pcm" as const };
+  await status(track);
+  audio(track);
+  audio({ ...track, phase: "chunk", audio_data: btoa(String.fromCharCode(0, 0, 0, 64)) });
+  await flushSpeechPromises();
+  expect(output.playPcmSamples).not.toHaveBeenCalled();
+  controller.releaseCallSpeech();
+  await flushSpeechPromises();
+  expect(output.playPcmSamples).toHaveBeenCalledOnce();
+  controller.setCallOwner(null);
+  await controller.close();
+});
+
 // contract-test: supporting surface=gui.web assertions=video-call.audio.intentional-interruption,video-call.privacy
 it("reports the first reply's projected prose from the start of live playback", async () => {
   const { assistantSpeechController: controller } = await import("../assistantSpeechController");

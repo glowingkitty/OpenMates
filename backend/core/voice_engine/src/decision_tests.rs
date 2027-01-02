@@ -57,6 +57,42 @@ fn a_comparison_of_well_known_facts_is_simple() {
     assert!(comparison.permits());
 }
 
+/// "And how many people live there?" needs what was said in this call, and nothing saved elsewhere.
+#[test]
+fn a_question_about_what_was_just_said_stays_in_the_call() {
+    let follow_up = |saved: Option<f64>| {
+        decision(|value| {
+            value["extra"]["needs_detailed_context"] = json!(0.8);
+            if let Some(saved) = saved {
+                value["extra"]["direct_needs_saved"] = json!(saved);
+            }
+        })
+    };
+    assert!(follow_up(Some(0.1)).permits());
+    for saved in [Some(0.2), Some(0.9), None] {
+        assert_eq!(follow_up(saved).refusals(), ["needs_detailed_context"]);
+    }
+}
+
+#[test]
+fn slow_facts_are_answered_and_current_ones_looked_up() {
+    let asked = questions();
+    let tools = asked["direct_needs_tools"]["instructions"].as_str();
+    let tools = tools.expect("a question");
+    for current in [
+        "weather",
+        "prices",
+        "news",
+        "opening hours",
+        "holds an office",
+        "personal data",
+    ] {
+        let place = tools.find(current).expect(current);
+        assert!(place < tools.find("so no:").expect("the line"), "{current}");
+    }
+    assert!(tools.contains("how many people live") && tools.ends_with("When unsure, answer yes."));
+}
+
 #[test]
 fn names_the_questions_that_refused() {
     assert!(decision(|_| {}).refusals().is_empty());
@@ -71,7 +107,7 @@ fn names_the_questions_that_refused() {
 fn asks_every_question_it_reads() {
     let asked = questions();
     let asked = asked.as_object().expect("an object");
-    assert_eq!(asked.len(), 12);
+    assert_eq!(asked.len(), 13);
     assert!(asked["direct_needs_tools"]["instructions"].is_string());
     assert!(asked["complexity"].is_null());
 }

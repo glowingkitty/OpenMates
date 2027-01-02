@@ -207,6 +207,9 @@ export class AssistantSpeechQueue {
       active_sequence: active?.sequence ?? null, active_offset_ms: active ? Math.min(3_600_000, Math.floor(time-active.start_ms)) : 0 };
   }
   private autoplayPending = true;
+  /** Silent while the server judges whether the caller's first words are a request. */
+  private held = false;
+  private playAfterHold = false;
   private playGeneration = 0;
   private complete = false;
   private liveResponseFailed = false;
@@ -533,6 +536,25 @@ export class AssistantSpeechQueue {
     this.setState({ ...this.state, status: "paused" });
   }
 
+  /** Silence what plays and keep its place; what arrives meanwhile waits as well. */
+  hold(): void {
+    if (this.held) return;
+    this.held = true;
+    if (!this.currentAudio || !["playing", "waiting_for_segment"].includes(this.state.status)) return;
+    this.playGeneration += 1;
+    this.playAfterHold = true;
+    this.currentAudio.pause();
+  }
+
+  /** Go on exactly where the hold began. */
+  releaseHold(): void {
+    if (!this.held) return;
+    this.held = false;
+    const play = this.playAfterHold;
+    this.playAfterHold = false;
+    if (play && this.autoplayPending && this.state.activeSegmentId) void this.playActiveSegment(true);
+  }
+
   async resume(): Promise<void> {
     if (!this.state.responseId || this.state.status === "stopped" || this.liveResponseFailed) {
       return;
@@ -635,6 +657,7 @@ export class AssistantSpeechQueue {
       if (!this.turnTrack.ended) this.turnTrack.failed = true;
     }
     this.autoplayPending = false;
+    this.playAfterHold = false;
     this.stopCurrentAudio();
     this.disposeStreams();
     this.stopPendingCue();
@@ -754,6 +777,10 @@ export class AssistantSpeechQueue {
         if (!this.streams.get(segment.id)?.failed) this.needSegment(segment);
         this.startPendingCue();
       }
+      return;
+    }
+    if (this.held) {
+      this.playAfterHold = true;
       return;
     }
     // Native buffering leaves the same source playing (or its play promise

@@ -57,6 +57,18 @@ fn follows_the_account_settings_and_refuses_gaps() {
 }
 
 #[test]
+fn says_which_facts_it_may_answer_from_memory() {
+    for typed in [false, true] {
+        let prompt = Prompt::new(parts(|_| {}), typed).expect("complete instructions");
+        let tail = prompt
+            .context("cooking", "en", None)
+            .expect("a known Mate")
+            .tail;
+        assert!(tail.contains("about 550,000") && tail.contains("never say them from memory"));
+    }
+}
+
+#[test]
 fn names_no_page_it_never_opened_as_a_source() {
     let prompt = Prompt::new(parts(|_| {}), false).expect("complete instructions");
     let stable = prompt

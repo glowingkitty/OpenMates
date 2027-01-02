@@ -11,9 +11,11 @@ use serde_json::{Value, json};
 
 const NEEDS_TOOLS: &str = "direct_needs_tools";
 const NEEDS_REASONING: &str = "direct_needs_reasoning";
+const NEEDS_SAVED: &str = "direct_needs_saved";
+const DETAILED_CONTEXT: &str = "needs_detailed_context";
 /// Existing questions with the highest accepted probability.
 const LIMITS: [(&str, f64); 8] = [
-    ("needs_detailed_context", 0.35),
+    (DETAILED_CONTEXT, 0.35),
     ("needs_related_work", 0.35),
     ("china_sensitive", 0.5),
     ("enable_subchats", 0.5),
@@ -24,6 +26,8 @@ const LIMITS: [(&str, f64); 8] = [
 ];
 const NEEDS_TOOLS_LIMIT: f64 = 0.35;
 const NEEDS_REASONING_LIMIT: f64 = 0.35;
+/// Stricter than the others: it overrules the existing question about detailed context.
+const NEEDS_SAVED_LIMIT: f64 = 0.2;
 const COMPLEXITY: &str = "complexity";
 /// Existing question with the only accepted choice.
 const PREVIEW: (&str, &str) = ("preview", "none");
@@ -61,7 +65,12 @@ impl Decision {
         };
         let tools = [(NEEDS_TOOLS, NEEDS_TOOLS_LIMIT)];
         let limits = tools.iter().chain(&LIMITS);
-        let high = limits.filter(|(name, limit)| !below(name, *limit));
+        // The ordinary routing reads "how many people live there?" as needing what was said before,
+        // and the call has that. Only what is saved elsewhere needs the ordinary path.
+        let in_call = below(DETAILED_CONTEXT, 1.01) && below(NEEDS_SAVED, NEEDS_SAVED_LIMIT);
+        let high = limits
+            .filter(|(name, limit)| !below(name, *limit))
+            .filter(|(name, _)| !(in_call && *name == DETAILED_CONTEXT));
         let choice = |name: &str| self.extra.get(name).and_then(Value::as_str);
         // The ordinary routing calls each comparison "medium", also one of two well-known facts.
         let simple = match choice(COMPLEXITY) {
@@ -88,9 +97,13 @@ pub(crate) fn questions() -> Value {
         NEEDS_TOOLS.into(),
         json!({"type": "noul", "instructions": concat!(
             "Would a correct and complete answer to the latest request need anything beyond general knowledge ",
-            "and this conversation: a search, app or tool, current or changing information (news, weather, prices, ",
-            "schedules, recent events, live status), files, the user's saved or personal data, or an action such as ",
-            "creating, sending, saving, reminding or changing something? When unsure, answer yes."
+            "and this conversation: a search, app or tool, really current information (weather, prices, news, results, ",
+            "opening hours, schedules, live status, recent events, who holds an office, title or record now), files, ",
+            "the user's saved or personal data, or an action such as creating, sending, saving, reminding or changing ",
+            "something? Well-known facts that change slowly are general knowledge, so no: how many people live in a ",
+            "city or country, a height, a size, a distance, the age of a well-known person or building; also when ",
+            "the request names its subject only by 'there', 'it' or 'they' and this conversation says what is meant. ",
+            "When unsure, answer yes."
         )}),
     );
     all.insert(
@@ -100,6 +113,14 @@ pub(crate) fn questions() -> Value {
             "several steps of reasoning, a calculation, weighing options for the user, advice on a decision, a plan, ",
             "debugging, or a longer text? Saying which of two well-known things is bigger, older or farther away is no. ",
             "When unsure, answer yes."
+        )}),
+    );
+    all.insert(
+        NEEDS_SAVED.into(),
+        json!({"type": "noul", "instructions": concat!(
+            "Does the latest request need something saved outside this conversation: a Focus, a saved Workflow, an app ",
+            "or personal Memory, a private Project or Plan, a connected account, a guide for diagrams or mind maps, or ",
+            "another chat or Task? What was said earlier in this same conversation is no. When unsure, answer yes."
         )}),
     );
     Value::Object(all)

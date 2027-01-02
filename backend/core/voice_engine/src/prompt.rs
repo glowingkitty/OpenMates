@@ -61,6 +61,13 @@ const SOURCES: &str = "You have searched nothing and opened no page in this turn
     organisation as the source of what you say unless it stands there. `wiki:` links and links into the \
     app stay as described.";
 
+/// Where a call answers at once and where it must look something up.
+const KNOWN_FACTS: &str = "Well-known facts that change slowly (how many people live somewhere, a height, a size, \
+    a distance, the age of a well-known person or building) are not current information: answer them at once, \
+    rounded and said as what they are, for example \"about 550,000\". If you are not sure of such a fact, do not \
+    guess. Weather, prices, news, results, opening hours, who holds an office, title or record now and the \
+    user's own data are current or personal: never say them from memory.";
+
 impl Prompt {
     /// Prepare the shared part; `None` when a required instruction is missing.
     pub(crate) fn new(parts: PromptParts, typed: bool) -> Option<Self> {
@@ -180,6 +187,7 @@ impl Prompt {
                 delivery,
                 history.map_or("", |history| history.clock.as_str()),
                 &handoff,
+                KNOWN_FACTS,
                 reminder,
             ]),
             history: history.map_or_else(Vec::new, |history| history.messages.clone()),

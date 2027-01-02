@@ -3064,8 +3064,9 @@ def scoped_proof_paths(source: Path, spec: str, source_commit: str) -> list[Path
     title = os.environ.get("CI_CASE_TITLE", "")
     if spec == CODEX_WEB_VOICE_SPEC and title in benchmark.QUALITY_CASES:
         proof_files = (QUALITY_ANSWERS,) if title == benchmark.QUALITY_TYPED_CASE else (*proof_files, QUALITY_ANSWERS)
-    if spec == CODEX_WEB_VOICE_SPEC and title == benchmark.CONVERSATIONS_CASE:
-        proof_files = (*proof_files, CONVERSATIONS_RECORD)
+    if spec == CODEX_WEB_VOICE_SPEC and title in benchmark.CONVERSATION_CASES:
+        # Safari's engine is measured at the loudspeaker in the page; its recording has no sound track.
+        proof_files = (("safari-calls.webm",) if title == benchmark.SAFARI_CASE else proof_files) + (CONVERSATIONS_RECORD,)
     for name in proof_files:
         case, path = _scoped_proof_file(cases, name)
         if name == "worker-text-timing.json":

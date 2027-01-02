@@ -1248,7 +1248,7 @@ specifications:
     version: 35
     status: draft
     path: features/video-call
-    fingerprint: ff5039dcd3885490bcd830b069fc936341266a545771f38d5f54b62f6f731de4
+    fingerprint: ae7ee6e615142482cde55ee74ffdbce8d4593182901e79f1bae8ba556ca8440b
     required_applies_to:
     - gui.web
     - gui.apple
@@ -18262,7 +18262,7 @@ assertions:
     specification: feature.video-call@35
     specification_id: feature.video-call
     type: behavior
-    fingerprint: 83c9d5e37ca11916e1b4124842ea3a94c074f86d39e5656e2725722b178adccf
+    fingerprint: 2ec9cd82dc0e2c4ca221dd7cf2b40db3ee761649a8d306e0f9d6a7157cd0a966
     required_applies_to:
     - gui.web
     - gui.apple
@@ -18406,7 +18406,7 @@ assertions:
     specification: feature.video-call@35
     specification_id: feature.video-call
     type: invariant
-    fingerprint: 7ea98c7f1cc2f6c98ba175e47b1903038fcd21d6a792fa6ed248d3167473af3d
+    fingerprint: 24f1ad015f7d619329c1d9b0af01064e13f8cb050a16f469bd264f0311b37007
     required_applies_to:
     - gui.web
     - gui.apple

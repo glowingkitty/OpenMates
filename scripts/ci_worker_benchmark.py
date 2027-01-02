@@ -18,10 +18,16 @@ QUALITY_TYPED_CASE = "quality questions typed"
 QUALITY_CASES = frozenset({QUALITY_ORDINARY_CASE, QUALITY_ENGINE_CASE, QUALITY_TYPED_CASE})
 # Whole conversations inside one call (follow-ups, talking over the answer, mute, a bad connection).
 CONVERSATIONS_CASE = "conversations with the voice engine"
-VOICE_ENGINE_CASES = frozenset({VOICE_ENGINE_CASE, QUALITY_ENGINE_CASE, CONVERSATIONS_CASE})
+# The same question as the first and as the third one of a call.
+PAIRS_CASE = "question pairs with the voice engine"
+# Calls in a row on a phone in Safari's engine, with the loudspeaker's echo in the microphone.
+SAFARI_CASE = "ten calls in the engine of Safari"
+# These cases hand out the record of their turns.
+CONVERSATION_CASES = frozenset({CONVERSATIONS_CASE, PAIRS_CASE, SAFARI_CASE})
+VOICE_ENGINE_CASES = frozenset({VOICE_ENGINE_CASE, QUALITY_ENGINE_CASE, *CONVERSATION_CASES})
 PRODUCTION_PATH_CASES = frozenset({PRODUCTION_PATH_CASE, SPOKEN_QUESTIONS_CASE, VOICE_ENGINE_CASE,
                                    QUALITY_ORDINARY_CASE, QUALITY_ENGINE_CASE, QUALITY_TYPED_CASE,
-                                   CONVERSATIONS_CASE})
+                                   *CONVERSATION_CASES})
 BENCHMARK_CASES = frozenset(
     (VOICE_SPEC, title) for title in CASES.keys() | TEXT_CASES.keys() | PRODUCTION_PATH_CASES
 )

@@ -14,7 +14,8 @@ import {
   acceptVoiceNotice, answerCharges, conversationShows, ENGINE_STEPS, HANDOVER_STEPS, hangUp, mainAnswerMs, openStartPage, ORDINARY_STEPS,
   SPOKEN_QUESTIONS, startSpokenCall, STEPPED_ASIDE, storedState,
 } from './helpers/spoken-questions';
-import { runConversations } from './helpers/voice-conversations';
+import { PAIRS, runConversations } from './helpers/voice-conversations';
+import { runSafariCalls } from './helpers/safari-calls';
 import { wantPictures } from './helpers/written-pictures';
 
 const { test, expect } = require('./helpers/cookie-audit');
@@ -52,7 +53,11 @@ const QUALITY_TYPED_CASE = 'quality questions typed';
 const QUALITY_VOICE_CASES = new Set([QUALITY_ORDINARY_CASE, QUALITY_ENGINE_CASE]);
 // Whole conversations in one call (helpers/voice-conversations.ts).
 const CONVERSATIONS_CASE = 'conversations with the voice engine';
-const ENGINE_CASES = new Set([VOICE_ENGINE_CASE, QUALITY_ENGINE_CASE, CONVERSATIONS_CASE]);
+// The same question as the first and as the third one of a call.
+const PAIRS_CASE = 'question pairs with the voice engine';
+// Calls in a row on a phone in Safari's engine, with an echo (helpers/safari-calls.ts).
+const SAFARI_CASE = 'ten calls in the engine of Safari';
+const ENGINE_CASES = new Set([VOICE_ENGINE_CASE, QUALITY_ENGINE_CASE, CONVERSATIONS_CASE, PAIRS_CASE, SAFARI_CASE]);
 const TEXT_ONLY = CASE_TITLE.startsWith('worker benchmark text ');
 const BENCHMARK = CASES.get(CASE_TITLE.replace('worker benchmark text ', 'worker benchmark '));
 const concurrentAccountState = declareTestState({
@@ -812,9 +817,22 @@ async function conversations({ page: first }: { page: Page }, testInfo: TestInfo
   wantPictures(ROOT);
   await runConversations({ browser, testInfo, app, api, commit, state: callState, saveModel: page => saveModel(page, api),
     marks: (page, id) => readServerMarks(page, api, id),
-    record: limitedMarks((name, value) => phase.question(name, value)) });
+    record: limitedMarks((name, value) => phase.question(name, value)) }, CASE_TITLE === PAIRS_CASE ? PAIRS : undefined);
   phase('timing_written');
   phase('mux_finished');
+  phase('passed');
+}
+
+/** Ten calls in a row, each heard to its end and with its picture; a single silent one fails the case. */
+async function safariCalls({ page }: { page: Page }, testInfo: TestInfo) {
+  test.setTimeout(40 * 60_000);
+  const phase = recordVoiceProgress(testInfo.outputPath('real-web-voice-progress.json'));
+  const { api } = exactVoiceProofRuntime();
+  phase('runtime_verified');
+  await page.close();
+  wantPictures(ROOT);
+  await runSafariCalls(testInfo, { saveModel: target => saveModel(target, api) });
+  phase('timing_written');
   phase('passed');
 }
 
@@ -877,6 +895,12 @@ if (TEXT_ONLY && BENCHMARK === 'baseline') {
 } else if (CASE_TITLE === CONVERSATIONS_CASE) {
   // contract-test: supporting surface=gui.web assertions=video-call.chat.transcripts,video-call.audio.spoken-rich-response
   test(CONVERSATIONS_CASE, conversations);
+} else if (CASE_TITLE === PAIRS_CASE) {
+  // contract-test: supporting surface=gui.web assertions=video-call.chat.fast-voice-handoff,video-call.audio.spoken-rich-response
+  test(PAIRS_CASE, conversations);
+} else if (CASE_TITLE === SAFARI_CASE) {
+  // contract-test: supporting surface=gui.web assertions=video-call.audio.spoken-rich-response,video-call.audio.intentional-interruption
+  test(SAFARI_CASE, safariCalls);
 } else if (CASE_TITLE === VOICE_ENGINE_CASE) {
   // contract-test: supporting surface=gui.web assertions=video-call.chat.transcripts,video-call.audio.spoken-rich-response,assistant-speech.safety.provider-after-approval
   test(VOICE_ENGINE_CASE, tenSpokenQuestions);

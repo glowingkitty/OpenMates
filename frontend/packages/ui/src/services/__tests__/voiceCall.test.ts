@@ -145,7 +145,7 @@ vi.mock('../../utils/cookies', () => ({ getWebSocketToken: () => 'test-token' })
 vi.mock('../../utils/sessionId', () => ({ getSessionId: () => 'test-session' }));
 vi.mock('../assistantSpeechController', async () => { const { writable } = await import('svelte/store'); return { assistantSpeechController: {
   get playbackBoundary() { return heard.value; },
-  setCallerSpeaking: vi.fn(), interruptCallReply: vi.fn(), stop: vi.fn(async () => {}), setCallOwner: vi.fn(), setCallPcmOutput: vi.fn(), primeForAutoplay: vi.fn(), registerCallSource: vi.fn(),
+  setCallerSpeaking: vi.fn(), interruptCallReply: vi.fn(), holdCallSpeech: vi.fn(), releaseCallSpeech: vi.fn(), stop: vi.fn(async () => {}), setCallOwner: vi.fn(), setCallPcmOutput: vi.fn(), primeForAutoplay: vi.fn(), registerCallSource: vi.fn(),
   activity: writable({ chatId:null as string|null, messageId:null as string|null,text:'',speaking:false,language:'en', clipAudioUrl:null as string|null }),
 } }; });
 import { assistantSpeechController } from '../assistantSpeechController';
@@ -1342,6 +1342,20 @@ describe('integrated voice call typed turns', () => {
     const stopped=vi.mocked(assistantSpeechController.stop).mock.calls.length;
     harness.handleMessage({type:'audio.interrupted',call_id:'call-1',assistant_message_id:null,assistant_task_id:'task-early'});
     expect(canonical.cancel).toHaveBeenCalledTimes(1);expect(vi.mocked(assistantSpeechController.stop).mock.calls.length).toBe(stopped);
+    controller.hangup();
+  });
+
+  // contract-test: direct surface=gui.web assertions=video-call.audio.intentional-interruption
+  it('holds the answer at the first words and lets it go on when they were no request', async () => {
+    const { controller, harness } = liveController();
+    vi.mocked(assistantSpeechController.releaseCallSpeech).mockClear();
+    harness.handleMessage({ type: 'audio.held', call_id: 'other', user_message_id: 'user-1' });
+    expect(assistantSpeechController.holdCallSpeech).not.toHaveBeenCalled();
+    harness.handleMessage({ type: 'audio.held', call_id: 'call-1', user_message_id: 'user-1' });
+    expect(assistantSpeechController.holdCallSpeech).toHaveBeenCalledOnce();
+    expect(assistantSpeechController.interruptCallReply).not.toHaveBeenCalled();
+    harness.handleMessage({ type: 'audio.released', call_id: 'call-1', user_message_id: 'user-1' });
+    expect(assistantSpeechController.releaseCallSpeech).toHaveBeenCalledOnce();
     controller.hangup();
   });
 

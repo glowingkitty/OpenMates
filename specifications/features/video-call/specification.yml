@@ -417,13 +417,20 @@ assertions:
     for the new words immediately, within its one time limit; the outdated check decides nothing. Words shaped like an address, phone or account number are never sent
     to it early; such a turn takes the ordinary path, where the device replaces private details first.
     Jev decides on the exact final text whether the question is simple and needs no tools, current facts,
-    personal data, Focus, preview or stronger model. A question of medium difficulty counts as simple only when a
+    personal data, Focus, preview or stronger model. Well-known facts that change slowly (how many people live
+    somewhere, a height, a size, a distance, the age of a well-known person or building) count as known and are
+    answered at once, rounded and said as what they are, such as "about 550,000"; a fact the model is not sure of
+    is not guessed. Weather, prices, news, results, opening hours, who holds an office, title or record now and
+    the person's own data always go to a look-up. The place of a question in the call makes no difference, so one
+    that names its subject only by "there" or "it" takes the same way as the full question when the call itself
+    says what is meant. A question of medium difficulty counts as simple only when a
     second question finds that it needs no reasoning in steps, such as which of two well-known cities is bigger. When it is not simple, or the call carries a Focus, a
     Project, Memories, an explicit model choice or a partly heard answer, the call never answers it itself. It
-    hands the question to the chat's worker and its normal model, and says so at once. The call model writes one
-    short, honest sentence about what is being started, never a result. If the model has no such sentence, starts
-    an answer of its own, fails or has nothing ready 900 ms after the decision, the call says one ready-made
-    sentence in the language of the turn. An unsupported language gets no ready-made sentence and takes the
+    hands the question to the chat's worker and its normal model, and says so at once. When the decision
+    hands over, it says one ready-made sentence at once, without waiting for the model. When the call model itself
+    hands a question over, it writes one short, honest sentence about what is being started, never a result. If it
+    then has no such sentence, fails or has nothing ready 900 ms after the decision, the call also says the
+    ready-made sentence in the language of the turn. An unsupported language gets no ready-made sentence and takes the
     ordinary opening. This also holds for a question spoken over an answer. The engine hears of it only when its
     words are finished and they really interrupted the answer, never for an echo or a listener cue. Either sentence passes the same admission, safety check, credit check and sealed copy as
     an answer. It stays the first paragraph of the one assistant message, the worker's answer follows it, and it
@@ -678,6 +685,13 @@ assertions:
   must: The first recognized words of real user speech over the assistant stop playback immediately.
     In a call using shared active-work routing, record what the caller heard and leave running work available
     for the submitted follow-up to address. Speaking over an answer grants no execution cancellation.
+    A client that can hold its playback (`resumable_interruption`) is told to hold it at those first words, keeping
+    what was not heard yet. The answer is ended only when the words are judged a request, a stop or a hold, or are
+    submitted. When they turn out to be an echo, a listener cue or no recognisable request, or when nothing follows
+    them for 2.5 seconds, the answer goes on where it stopped, so a sound picked up by the microphone never leaves a
+    call silent. After two such false alarms in one utterance only a judged request silences the answer. Words kept
+    without a recognisable request are submitted after the answer, never into it, and are dropped when most of them
+    repeat in order what was being said.
     A pause in playback requires no resume button. Brief listener cues, including stretched or hyphenated variants
     such as hmm, hmmmm, mhm, mhmm, mm-hmm, uh-huh, okay, yeahhh or right, leave speech and generation uninterrupted
     and do not become a new request or unrelated consent; a cue that answers a pending assistant question is an answer.

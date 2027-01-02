@@ -1,5 +1,7 @@
 /// <reference lib="webworker" />
 /** Silero v5 runs entirely on this worker. No audio, probabilities or state are persisted. */
+// Must stay first: imports run in order, and this caps the memory before onnxruntime can create it.
+import './voiceCallDetectorMemory';
 import * as ort from 'onnxruntime-web/wasm';
 import modelUrl from '@ricky0123/vad-web/dist/silero_vad_v5.onnx?url';
 import wasmUrl from 'onnxruntime-web/ort-wasm-simd-threaded.wasm?url';
