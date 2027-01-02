@@ -2996,6 +2996,36 @@ def verify_quality_answers(path: Path, source: Path) -> None:
                 raise ValueError("Quality answer has an invalid field")
 
 
+CONVERSATIONS_RECORD = "voice-conversations.json"
+CONVERSATION_TURN_FIELDS = {"scene": 80, "turn": 2, "question": 300, "heard": 600, "answer": 6000,
+                            "firstSoundMs": None, "substantiveMs": None, "stored": None, "charges": None, "ok": None}
+
+
+def verify_voice_conversations(path: Path) -> None:
+    """Admit the synthetic questions, what was heard and the answers of the conversation scenes: bounded, nothing shaped like a key."""
+    values = _bounded_scoped_receipt(path, 262_144)
+    turns, failures = values.get("turns"), values.get("failures")
+    if values.keys() != {"schemaVersion", "turns", "failures"} or values["schemaVersion"] != 1 \
+            or not isinstance(turns, list) or not 0 < len(turns) <= 64 or not isinstance(failures, list) or len(failures) > 16:
+        raise ValueError("Voice conversations have an invalid shape")
+    for text in failures:
+        if not isinstance(text, str) or len(text) > 600 or CREDENTIAL_SHAPE.search(text):
+            raise ValueError("Voice conversations have an invalid failure text")
+    for row in turns:
+        if not isinstance(row, dict) or row.keys() != CONVERSATION_TURN_FIELDS.keys():
+            raise ValueError("Voice conversation turn has an invalid shape")
+        for field, limit in CONVERSATION_TURN_FIELDS.items():
+            value = row[field]
+            if limit is None:
+                if value is not None and (type(value) is not int or not -1 <= value <= 3_600_000):
+                    raise ValueError("Voice conversation turn has an invalid number")
+            elif field == "turn":
+                if type(value) is not int or not 1 <= value <= 12:
+                    raise ValueError("Voice conversation turn has an invalid number")
+            elif not isinstance(value, str) or len(value) > limit or CREDENTIAL_SHAPE.search(value):
+                raise ValueError("Voice conversation turn has an invalid field")
+
+
 def scoped_proof_paths(source: Path, spec: str, source_commit: str) -> list[Path]:
     """Find the exact approved files in the sole successful Playwright case."""
     cases = _scoped_playwright_cases(source)
@@ -3006,12 +3036,16 @@ def scoped_proof_paths(source: Path, spec: str, source_commit: str) -> list[Path
     title = os.environ.get("CI_CASE_TITLE", "")
     if spec == CODEX_WEB_VOICE_SPEC and title in benchmark.QUALITY_CASES:
         proof_files = (QUALITY_ANSWERS,) if title == benchmark.QUALITY_TYPED_CASE else (*proof_files, QUALITY_ANSWERS)
+    if spec == CODEX_WEB_VOICE_SPEC and title == benchmark.CONVERSATIONS_CASE:
+        proof_files = (*proof_files, CONVERSATIONS_RECORD)
     for name in proof_files:
         case, path = _scoped_proof_file(cases, name)
         if name == "worker-text-timing.json":
             benchmark.verify_text_measurements(_bounded_scoped_receipt(path), source_commit, text_mode)
         elif name == QUALITY_ANSWERS:
             verify_quality_answers(path, source)
+        elif name == CONVERSATIONS_RECORD:
+            verify_voice_conversations(path)
         elif path.suffix == ".json":
             verify_scoped_timing(path, source_commit, selected_worker_benchmark(os.environ))
         paths.append(path.relative_to(source))

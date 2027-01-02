@@ -16,9 +16,12 @@ QUALITY_ORDINARY_CASE = "quality questions on the ordinary path"
 QUALITY_ENGINE_CASE = "quality questions with the voice engine"
 QUALITY_TYPED_CASE = "quality questions typed"
 QUALITY_CASES = frozenset({QUALITY_ORDINARY_CASE, QUALITY_ENGINE_CASE, QUALITY_TYPED_CASE})
-VOICE_ENGINE_CASES = frozenset({VOICE_ENGINE_CASE, QUALITY_ENGINE_CASE})
+# Whole conversations inside one call (follow-ups, talking over the answer, mute, a bad connection).
+CONVERSATIONS_CASE = "conversations with the voice engine"
+VOICE_ENGINE_CASES = frozenset({VOICE_ENGINE_CASE, QUALITY_ENGINE_CASE, CONVERSATIONS_CASE})
 PRODUCTION_PATH_CASES = frozenset({PRODUCTION_PATH_CASE, SPOKEN_QUESTIONS_CASE, VOICE_ENGINE_CASE,
-                                   QUALITY_ORDINARY_CASE, QUALITY_ENGINE_CASE, QUALITY_TYPED_CASE})
+                                   QUALITY_ORDINARY_CASE, QUALITY_ENGINE_CASE, QUALITY_TYPED_CASE,
+                                   CONVERSATIONS_CASE})
 BENCHMARK_CASES = frozenset(
     (VOICE_SPEC, title) for title in CASES.keys() | TEXT_CASES.keys() | PRODUCTION_PATH_CASES
 )

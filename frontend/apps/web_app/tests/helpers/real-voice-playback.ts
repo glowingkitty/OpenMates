@@ -38,7 +38,13 @@ type VoiceMilestones = {
 export interface RealVoicePlayback {
   playQuestion(): Promise<void>;
   playInterruption?(): Promise<void>;
+  /** Another utterance in the same call (a follow-up or a question over the answer). Resolves to the audio clock frame it starts at. */
+  playClip?(encoded: string): Promise<number>;
   snapshot(): {
+    /** The audio clock frame now. */
+    frame?: number;
+    /** Stretches of answer sound heard, gaps under a quarter second joined (frames on the same clock as the input). */
+    bursts?: { first: number; last: number }[];
     sampleRate: number; input: Signal | null; output: OutputSignal[];
     inputEndEpochMs?: number;
     turns: { callId: string; messageId: string }[];
@@ -97,6 +103,14 @@ export async function installRealVoicePlayback(
     let observerErrorCount = 0;
     let input: Signal | null = null;
     const output = new Map<string, OutputSignal>();
+    const bursts: { first: number; last: number }[] = [];
+    const nativeOutputSet = output.set.bind(output);
+    output.set = (key, value) => {
+      const open = bursts[bursts.length - 1];
+      if (open && value.last - open.last <= audio.sampleRate / 4) open.last = Math.max(open.last, value.last);
+      else if (bursts.length < 256) bursts.push({ first: value.last, last: value.last });
+      return nativeOutputSet(key, value);
+    };
     const cueSources: ReturnType<RealVoicePlayback['snapshot']>['cueSources'] = [];
     const turns: ReturnType<RealVoicePlayback['snapshot']>['turns'] = [];
     const stt: ReturnType<RealVoicePlayback['snapshot']>['stt'] = [];
@@ -460,7 +474,20 @@ export async function installRealVoicePlayback(
         clip.start();
     }
 
+    async function playFollowUp(fixture: string) {
+      if (!microphone || audio.state !== 'running') throw new Error('Microphone is not ready for this utterance');
+      const clip = audio.createBufferSource();
+      clip.buffer = await audio.decodeAudioData(decode(fixture).buffer);
+      clip.connect(microphone);
+      clip.connect(audio.destination);
+      played = true;
+      interrupted = false;
+      clip.start();
+      return clockFrame();
+    }
+
     const probe: RealVoicePlayback = {
+      playClip: playFollowUp,
       playQuestion: () => playSyntheticSpeech(encodedFixture, false),
       ...(interruptionFixture ? { playInterruption: () => playSyntheticSpeech(interruptionFixture, true) } : {}),
       snapshot() {
@@ -483,7 +510,7 @@ export async function installRealVoicePlayback(
           - (clockFrame() - input.last) * 1000 / audio.sampleRate);
         const observedOutput = [...output.values()].map(segment => pcmPlaybackStillOpen.has(segment.source)
           ? { ...segment, ended: undefined } : segment);
-        return { sampleRate: audio.sampleRate, input, inputEndEpochMs, output: observedOutput, turns, cueSources,
+        return { frame: clockFrame(), bursts: bursts.map(burst => ({ ...burst })), sampleRate: audio.sampleRate, input, inputEndEpochMs, output: observedOutput, turns, cueSources,
           proseSources, proseWire: [...proseWire.values()], transcriptFrames, admissionFrames, deliveryFrames, verifiedSilenceFrames,
           stt, observerErrorCount };
       },

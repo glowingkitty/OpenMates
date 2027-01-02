@@ -14,6 +14,7 @@ import {
   acceptVoiceNotice, answerCharges, conversationShows, ENGINE_STEPS, HANDOVER_STEPS, hangUp, mainAnswerMs, openStartPage, ORDINARY_STEPS,
   SPOKEN_QUESTIONS, startSpokenCall, STEPPED_ASIDE, storedState,
 } from './helpers/spoken-questions';
+import { runConversations } from './helpers/voice-conversations';
 import { wantPictures } from './helpers/written-pictures';
 
 const { test, expect } = require('./helpers/cookie-audit');
@@ -49,7 +50,9 @@ const QUALITY_ORDINARY_CASE = 'quality questions on the ordinary path';
 const QUALITY_ENGINE_CASE = 'quality questions with the voice engine';
 const QUALITY_TYPED_CASE = 'quality questions typed';
 const QUALITY_VOICE_CASES = new Set([QUALITY_ORDINARY_CASE, QUALITY_ENGINE_CASE]);
-const ENGINE_CASES = new Set([VOICE_ENGINE_CASE, QUALITY_ENGINE_CASE]);
+// Whole conversations in one call (helpers/voice-conversations.ts).
+const CONVERSATIONS_CASE = 'conversations with the voice engine';
+const ENGINE_CASES = new Set([VOICE_ENGINE_CASE, QUALITY_ENGINE_CASE, CONVERSATIONS_CASE]);
 const TEXT_ONLY = CASE_TITLE.startsWith('worker benchmark text ');
 const BENCHMARK = CASES.get(CASE_TITLE.replace('worker benchmark text ', 'worker benchmark '));
 const concurrentAccountState = declareTestState({
@@ -798,6 +801,22 @@ async function tenSpokenQuestions({ page: first }: { page: Page }, testInfo: Tes
   phase('passed');
 }
 
+/** Follow-ups, talking over the answer, mute and a bad connection, one call per scene; every failed scene is reported at the end. */
+async function conversations({ page: first }: { page: Page }, testInfo: TestInfo) {
+  test.setTimeout(40 * 60_000);
+  const phase = recordVoiceProgress(testInfo.outputPath('real-web-voice-progress.json'));
+  const { app, api, commit } = exactVoiceProofRuntime();
+  phase('runtime_verified');
+  const browser = first.context().browser();
+  if (!browser) throw new Error('The conversations need their own browser contexts');
+  wantPictures(ROOT);
+  await runConversations({ browser, testInfo, app, api, commit, state: callState, saveModel: page => saveModel(page, api),
+    record: limitedMarks((name, value) => phase.question(name, value)) });
+  phase('timing_written');
+  phase('mux_finished');
+  phase('passed');
+}
+
 /** The same questions typed into a new chat each, saved the same way so the judge sees no path. */
 async function typedQualityQuestions({ page }: { page: Page }, testInfo: TestInfo) {
   test.setTimeout(25 * 60_000);
@@ -854,6 +873,9 @@ if (TEXT_ONLY && BENCHMARK === 'baseline') {
 } else if (CASE_TITLE === QUALITY_TYPED_CASE) {
   // contract-test: supporting surface=gui.web assertions=video-call.chat.transcripts
   test(QUALITY_TYPED_CASE, typedQualityQuestions);
+} else if (CASE_TITLE === CONVERSATIONS_CASE) {
+  // contract-test: supporting surface=gui.web assertions=video-call.chat.transcripts,video-call.audio.spoken-rich-response
+  test(CONVERSATIONS_CASE, conversations);
 } else if (CASE_TITLE === VOICE_ENGINE_CASE) {
   // contract-test: supporting surface=gui.web assertions=video-call.chat.transcripts,video-call.audio.spoken-rich-response,assistant-speech.safety.provider-after-approval
   test(VOICE_ENGINE_CASE, tenSpokenQuestions);

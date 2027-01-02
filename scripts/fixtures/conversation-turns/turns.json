@@ -1,0 +1,9 @@
+{"_format": "Spoken follow-up turns of the conversation scenes (real-inference-web-voice-processing.spec.ts, case 'conversations with the voice engine'). Clips are made like scripts/generate_quality_questions.sh: the api container's speaker script, English voice 21m00Tcm4TlvDq8ikWAM, German voice pNInz6obpgDQGcFmaJgB, 0.4 s lead and tail, 16 kHz mono flac. Synthetic voices only.",
+ "turns": [
+  {"id": "en_capital", "language": "en", "text": "What is the capital of Portugal?"},
+  {"id": "en_people", "language": "en", "text": "And how many people live there?"},
+  {"id": "en_porto", "language": "en", "text": "Thanks. Is it bigger than Porto?"},
+  {"id": "de_capital", "language": "de", "text": "Was ist die Hauptstadt von Portugal?"},
+  {"id": "de_people", "language": "de", "text": "Und wie viele Menschen leben dort?"},
+  {"id": "de_porto", "language": "de", "text": "Danke. Ist sie größer als Porto?"}
+ ]}
