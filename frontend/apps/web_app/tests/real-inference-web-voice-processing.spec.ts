@@ -633,6 +633,18 @@ const callState = declareTestState({
   notifications: 'Fresh account defaults', securityReminders: 'Handled by the shared sign-in helper',
 });
 
+/** Why a call stayed silent: how much sound reached the browser, and the last steps the server took. */
+async function recordLostCall(page: Page, api: string, record: (mark: string, value: number) => void) {
+  const snapshot = await probeSnapshot(page).catch(() => null);
+  const turn = snapshot?.turns[0];
+  if (!snapshot || !turn) return;
+  record('lost_sounds', snapshot.output.length);
+  record('lost_wire', snapshot.proseWire?.length ?? 0);
+  const marks = await readServerMarks(page, api, turn.messageId).catch(() => null);
+  const steps = Object.entries(marks ?? {}).sort(([, a], [, b]) => b - a).slice(0, 7);
+  for (const [mark, at] of steps) record(mark.replace(/^voice_/, ''), at - (snapshot.inputEndEpochMs ?? at));
+}
+
 async function tenSpokenQuestions({ page: first }: { page: Page }, testInfo: TestInfo) {
   test.setTimeout(25 * 60_000);
   const phase = recordVoiceProgress(testInfo.outputPath('real-web-voice-progress.json'));
@@ -745,6 +757,7 @@ async function tenSpokenQuestions({ page: first }: { page: Page }, testInfo: Tes
         answered.push({ name, ok: (right ? 1 : 0) + (stored ? 2 : 0), chatId: owner.chatId, turn });
       } catch {
         record(name + 'stopped_at', step);
+        await recordLostCall(page, api, (mark, value) => record(name + mark, value));
       }
       await hangUp(page, 1_000).catch(() => {});
       videos.push(...await recording.finish());

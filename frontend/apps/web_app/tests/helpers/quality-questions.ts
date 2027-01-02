@@ -29,7 +29,8 @@ export function limitedMarks(record: (name: string, value: number | null) => voi
   return (name: string, value: number | null) => {
     const call = name.split('_').slice(0, 2).join('_');
     const used = perCall.get(call) ?? 0;
-    if (used >= MARKS_PER_CALL || total >= MARKS_PER_RUN) return;
+    // The last place of a call is kept for its result: stored encrypted once, charged once.
+    if (used >= MARKS_PER_CALL - (name.endsWith('_ok') ? 0 : 1) || total >= MARKS_PER_RUN) return;
     perCall.set(call, used + 1);
     total += 1;
     record(name, value);
