@@ -8,7 +8,7 @@ import { expect } from './cookie-audit';
 import { openConversation, sendAsNewCard, writeQuestion } from './timeline-chat';
 
 /** The page follows the system's light or dark look; a test account may have a fixed one. Before the page is opened. */
-export const followSystemLook = (page: Page): Promise<void> => {
+export const followSystemLook = async (page: Page): Promise<void> => {
 	await page.addInitScript(() => localStorage.setItem('theme_mode', 'auto'));
 };
 
