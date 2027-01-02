@@ -68278,7 +68278,7 @@ assertions:
     current_direct_proof: false
   apple-on-device-speech.default-on-device:
     specification: feature.apple-on-device-speech@1
-    fingerprint: 3cac2a4acdb030f0e901ddc9425943dde208bf0c3f3905b2fe3e127924d89059
+    fingerprint: 9784d68863c06bdd13440a6d31210c7ddf132fd4088f3c95305173fb43c4e55c
     direct_tests:
     - &id8434
       path: frontend/apps/web_app/tests/audio-recording.spec.ts
