@@ -12,7 +12,7 @@ import { openConversation, readAnswer, sendAsNewCard, writeQuestion } from './he
 import { installProofAudio, proofAudioLaunchArgs } from './helpers/proof-audio';
 import {
   acceptVoiceNotice, answerCharges, conversationShows, ENGINE_STEPS, HANDOVER_STEPS, hangUp, mainAnswerMs, openStartPage, ORDINARY_STEPS,
-  SPOKEN_QUESTIONS, startSpokenCall, STEPPED_ASIDE, storedOnce,
+  SPOKEN_QUESTIONS, startSpokenCall, STEPPED_ASIDE, storedState,
 } from './helpers/spoken-questions';
 import { wantPictures } from './helpers/written-pictures';
 
@@ -676,7 +676,7 @@ async function tenSpokenQuestions({ page: first }: { page: Page }, testInfo: Tes
     phase('signed_in');
     await saveModel(account, api);
     await acceptVoiceNotice(account, api);
-    const answered: { name: string; ok: number; chatId: string; turn: string[] }[] = [];
+    const answered: { name: string; ok: number; state: number; chatId: string; turn: string[] }[] = [];
     for (const [index, question] of items.entries()) {
       const name = `voice_q${String(index + 1).padStart(2, '0')}${tag}_`;
       // The step a call stopped at, so a failed call is counted and never hidden.
@@ -751,10 +751,11 @@ async function tenSpokenQuestions({ page: first }: { page: Page }, testInfo: Tes
         }
         await hangUp(page, 4_000);
         const turn = [owner.userMessageId, owner.messageId];
-        const stored = await expect.poll(() => storedOnce(page, api, owner.chatId, turn), { timeout: 20_000 }).toBe(true)
+        let state = 1;
+        const stored = await expect.poll(async () => (state = await storedState(page, api, owner.chatId, turn)), { timeout: 20_000 }).toBe(0)
           .then(() => true, () => false);
         if (stored) saved += 1;
-        answered.push({ name, ok: (right ? 1 : 0) + (stored ? 2 : 0), chatId: owner.chatId, turn });
+        answered.push({ name, ok: (right ? 1 : 0) + (stored ? 2 : 0), state: stored ? 0 : state, chatId: owner.chatId, turn });
       } catch {
         record(name + 'stopped_at', step);
         await recordLostCall(page, api, (mark, value) => record(name + mark, value));
@@ -763,11 +764,13 @@ async function tenSpokenQuestions({ page: first }: { page: Page }, testInfo: Tes
       videos.push(...await recording.finish());
     }
     // Read after all calls of this device, so a late second charge is seen too.
-    for (const { name, ok, chatId, turn } of answered) {
+    for (const { name, ok, state, chatId, turn } of answered) {
       const once = await expect.poll(() => answerCharges(account, api, chatId, turn), { timeout: 24_000, intervals: [1_000, 6_000] }).toBe(1).then(() => true, () => false);
       if (once) charged += 1;
       // 1: the expected words are in question and answer. 2: stored encrypted, once. 4: charged once.
-      record(name + 'ok', ok + (once ? 4 : 0));
+      // A turn that was not stored in time still fails. Tens: what was there instead (storedState). 100: it is complete by now.
+      const late = state && await storedState(page, api, chatId, turn) === 0 ? 100 : 0;
+      record(name + 'ok', ok + (once ? 4 : 0) + state * 10 + late);
     }
     await context.close();
   }

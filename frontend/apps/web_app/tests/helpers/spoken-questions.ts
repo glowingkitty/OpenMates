@@ -80,22 +80,26 @@ export async function hangUp(page: Page, timeout: number): Promise<void> {
 }
 
 /**
- * Whether the chat ends with exactly this encrypted question and its one answer. A second answer, a
- * missing one or readable text on the server all fail. The chat may hold earlier turns.
+ * What the server holds of one turn. 0: exactly this encrypted question and its one answer.
+ * 1: the request failed. 2: no question. 3: no answer. 4: more than these two messages.
+ * 5: another message in the answer's place. 6: text that is not encrypted. The chat may hold earlier turns.
  */
-export async function storedOnce(page: Page, api: string, chatId: string, turn: string[]): Promise<boolean> {
+export async function storedState(page: Page, api: string, chatId: string, turn: string[]): Promise<number> {
   return page.evaluate(async ({ api, chatId, turn }) => {
     const query = new URLSearchParams({ direction: 'latest', limit: '20', respect_compression_boundary: 'false' });
     const response = await fetch(api + '/v1/chats/' + encodeURIComponent(chatId) + '/messages/window?' + query,
       { credentials: 'include', cache: 'no-store' });
-    if (!response.ok) return false;
+    if (!response.ok) return 1;
     const rows = ((await response.json()).messages as Record<string, unknown>[]).filter(row => row.role === 'user' || row.role === 'assistant');
     const asked = rows.findIndex(row => row.message_id === turn[0]);
     const newestFirst = asked >= 0 && rows[asked - 1]?.message_id === turn[1];
     const last = newestFirst ? rows.slice(0, asked + 1).reverse() : rows.slice(asked);
-    return asked >= 0 && last.length === 2 && last[1].message_id === turn[1] && last[1].role === 'assistant'
-      && last.every(row => typeof row.encrypted_content === 'string' && row.encrypted_content.length > 24
-        && typeof row.content !== 'string');
+    if (asked < 0) return 2;
+    if (last.length < 2) return 3;
+    if (last.length > 2) return 4;
+    if (last[1].message_id !== turn[1] || last[1].role !== 'assistant') return 5;
+    return last.every(row => typeof row.encrypted_content === 'string' && row.encrypted_content.length > 24
+      && typeof row.content !== 'string') ? 0 : 6;
   }, { api, chatId, turn });
 }
 
