@@ -66,6 +66,17 @@ DIRECT_CHAT_SPECS = frozenset(
 )
 
 
+def configure_written_pictures(profile: dict, selected: list[str]) -> None:
+    """Name the address where the spec's stand-in for the timeline service will listen."""
+    if not selected or not WRITTEN_PICTURE_SPECS.issuperset(selected):
+        return
+    token = secrets.token_hex(32)
+    for name in ("api", "ai-worker"):
+        profile["services"][name]["environment"].update(
+            OPENMATES_TIMELINE_SERVICE_URL="http://api:8095", OPENMATES_TIMELINE_SERVICE_TOKEN=token,
+        )
+
+
 def configure_formula_sheet_worker(profile: dict, selected: list[str]) -> None:
     """Run the real restricted evaluator for the exact signed-authoring proof."""
     if selected != ["formula-sheet-editing.spec.ts"]:
@@ -457,6 +468,12 @@ BILLING_LIVE_INFERENCE_SPECS = frozenset({"real-inference-release-usage-token-br
 REAL_INFERENCE_AI_QUEUES = "app_ai,app_ai_routing"
 # Image skills and Code Run sandbox jobs: both are awaited by a paused AI turn.
 REAL_INFERENCE_IMAGE_QUEUES = "app_images,app_code"
+# Typed questions whose model also writes the data of its picture. The spec starts a stand-in for the
+# timeline service inside the API's container, so no picture is ever made or paid here.
+WRITTEN_PICTURE_SPECS = frozenset({
+    "real-inference-timeline-answer-visuals.spec.ts",
+    "real-inference-timeline-typed-answer.spec.ts",
+})
 CATALOG_SOURCE_SPEC = "real-inference-release-catalog-sources.spec.ts"
 STACK_START_RETRY_DELAYS = (5, 15)
 
@@ -3342,6 +3359,7 @@ def run_action(action: str):
             ),
         )
         configure_formula_sheet_worker(data, selected)
+        configure_written_pictures(data, selected)
         if os.environ.get("GITHUB_OUTPUT"):
             with Path(os.environ["GITHUB_OUTPUT"]).open("a") as output:
                 output.write(f"uploads={'true' if needs_uploads else 'false'}\n")

@@ -88,6 +88,17 @@ def test_image_skills_get_their_own_keyed_worker() -> None:
     assert "app_images" not in services["ai-worker"]["environment"]["CELERY_QUEUES"]
 
 
+def test_only_the_typed_question_specs_get_the_address_of_a_picture_service() -> None:
+    typed = ["real-inference-timeline-typed-answer.spec.ts"]
+    for selected, named in ((typed, True), ([], False), ([*typed, "another.spec.ts"], False)):
+        profile = compose_profile("a" * 40, real_inference=True)
+        ci.configure_written_pictures(profile, selected)
+        environments = [profile["services"][name]["environment"] for name in ("api", "ai-worker")]
+        for environment in environments:
+            assert (environment.get("OPENMATES_TIMELINE_SERVICE_URL") == "http://api:8095") is named
+        assert len({environment.get("OPENMATES_TIMELINE_SERVICE_TOKEN") for environment in environments}) == 1
+
+
 def test_catalog_video_runs_on_the_media_worker_with_disposable_storage() -> None:
     with pytest.raises(ValueError, match="requires protected inference and disposable object storage"):
         compose_profile("a" * 40, real_inference=True, catalog_video=True)
