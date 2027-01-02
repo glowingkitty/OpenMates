@@ -73,7 +73,7 @@ test('an agent on the own computer answers a regular chat on the web page', asyn
 		const projectId: string = store.sources.find((source: { rootPath: string }) => source.rootPath === folder).projectId;
 		await page.setViewportSize({ width: 390, height: 844 });
 		await followSystemLook(page);
-		await page.goto('/dev/timeline');
+		await page.goto('/dev/timeline?day=day');
 		await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
 
 		const id = await startAgentChat(page, 'claude', 'hi there', shoot);

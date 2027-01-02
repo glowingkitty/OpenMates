@@ -56,7 +56,7 @@ test('OpenMates takes over a chat when the own plan is used up', async ({ page }
 	try {
 		await expect.poll(() => /"state":\s*"connected"/.test(output) || host.exitCode !== null, { timeout: 90_000 }).toBe(true);
 		await page.setViewportSize({ width: 390, height: 844 });
-		await page.goto('/dev/timeline');
+		await page.goto('/dev/timeline?day=day');
 		await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
 		const id = await startAgentChat(page, 'claude', QUESTION);
 		await expect(page.getByTestId('tl-agent-limit')).toBeVisible({ timeout: 120_000 });
@@ -69,10 +69,12 @@ test('OpenMates takes over a chat when the own plan is used up', async ({ page }
 		await expect(page.getByTestId('tl-msg-model').last()).toContainText(MODEL.displayName);
 		await expect(page.getByTestId('tl-msg-model').last()).not.toContainText('via');
 		await expect(page.getByTestId('tl-msg-user'), 'the question stands there once').toHaveCount(1);
+		await expect(page.locator('[data-testid="tl-chat-picture"][data-made], [data-testid="tl-chat-picture"] [data-picture]').first(), 'its picture is there, not an empty place').toBeVisible({ timeout: 90_000 });
 		await shoot('handed-over');
 		await reloadAgentChat(page, id);
 		await expect(page.getByTestId('tl-msg-assistant').last()).toContainText('50', { timeout: 60_000 });
 		await expect(page.getByTestId('tl-msg-user')).toHaveCount(1);
+		await expect(page.locator('[data-testid="tl-chat-picture"][data-made], [data-testid="tl-chat-picture"] [data-picture]').first(), 'its picture is there, not an empty place').toBeVisible({ timeout: 90_000 });
 		await shoot('after-reload');
 	} finally {
 		await stopFixtureProcess(host as never);

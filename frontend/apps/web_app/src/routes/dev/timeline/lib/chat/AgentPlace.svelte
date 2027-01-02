@@ -115,6 +115,9 @@
 		margin-bottom: 5px;
 	}
 	.ways button {
+		display: flex;
+		align-items: center;
+		justify-content: center;
 		flex: 1;
 		height: 50px;
 		border-radius: 19px;
@@ -122,7 +125,6 @@
 		color: var(--bi);
 		font-size: 16.5px;
 		font-weight: 600;
-		text-align: center;
 	}
 	.ways .yes {
 		background: #c84a12;

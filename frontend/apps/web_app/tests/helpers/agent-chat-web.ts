@@ -55,6 +55,14 @@ const question = (page: Page): Locator => page.getByTestId('tl-agent-question');
 /** Waits until the agent asks; what it asks for is shown in full. */
 export async function agentAsks(page: Page, timeout = 120_000): Promise<string> {
 	await expect(question(page)).toBeVisible({ timeout });
+	for (const id of ['tl-agent-allow', 'tl-agent-decline']) {
+		expect(await page.getByTestId(id).evaluate((button) => {
+			const words = document.createRange();
+			words.selectNodeContents(button);
+			const [inner, outer] = [words.getBoundingClientRect(), button.getBoundingClientRect()];
+			return Math.abs(inner.x + inner.width / 2 - outer.x - outer.width / 2);
+		}), 'the words stand in the middle of the button').toBeLessThan(2);
+	}
 	return (await question(page).innerText()).trim();
 }
 

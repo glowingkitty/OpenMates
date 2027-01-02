@@ -89,7 +89,7 @@ test('the real Claude Code builds a to-do app in a regular chat on the web page'
 		const store = JSON.parse(readFileSync(join(env.OPENMATES_STATE_DIR, 'remote-sources.json'), 'utf8'));
 		const projectId: string = store.sources.find((source: { rootPath: string }) => source.rootPath === folder).projectId;
 		await page.setViewportSize({ width: 1280, height: 860 });
-		await page.goto('/dev/timeline');
+		await page.goto('/dev/timeline?day=day');
 		await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
 
 		const began = Date.now();
