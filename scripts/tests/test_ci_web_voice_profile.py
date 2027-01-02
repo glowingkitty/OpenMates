@@ -180,7 +180,10 @@ def test_conversation_record_is_handed_out_only_in_its_fixed_shape(tmp_path):
     receipt = tmp_path / "voice-conversations.json"
     receipt.write_text(json.dumps(_conversation_record()))
     ci.verify_voice_conversations(receipt)
-    for change in ({"answer": "x" * 6001}, {"answer": None}, {"turn": 0}, {"firstSoundMs": "fast"}, {"heard": "A1b2" * 12},
+    full = {f"mark_{place}": place for place in range(ci.TURN_MARKS)}
+    receipt.write_text(json.dumps(_conversation_record(marks=full)))
+    ci.verify_voice_conversations(receipt)
+    for change in ({"marks": {**full, "one_more": 1}}, {"answer": "x" * 6001}, {"answer": None}, {"turn": 0}, {"firstSoundMs": "fast"}, {"heard": "A1b2" * 12},
                    {"answer": "the key is sk-ant-example"}, {"extra": 1}, {"path": "somewhere else"}, {"marks": []},
                    {"marks": {"Any text": 1}}, {"marks": {"voice_stt_final_ready": "words"}}):
         receipt.write_text(json.dumps(_conversation_record(**change)))

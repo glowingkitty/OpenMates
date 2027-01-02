@@ -3001,6 +3001,8 @@ CONVERSATION_TURN_FIELDS = {"scene": 80, "turn": 2, "question": 300, "heard": 60
                             "firstSoundMs": None, "substantiveMs": None, "stored": None, "charges": None, "ok": None,
                             "path": 11, "left": 60, "answerMs": None}
 TURN_MARK = re.compile(r"[a-z][a-z0-9_]{0,79}")
+# The server keeps at most this many of one turn (MAX_MARKS in turn_timeline.py, and the one that exceeds it).
+TURN_MARKS = 193
 
 
 def verify_voice_conversations(path: Path) -> None:
@@ -3017,7 +3019,7 @@ def verify_voice_conversations(path: Path) -> None:
         if not isinstance(row, dict) or row.keys() != {*CONVERSATION_TURN_FIELDS, "marks"}:
             raise ValueError("Voice conversation turn has an invalid shape")
         marks = row["marks"]
-        if not isinstance(marks, dict) or len(marks) > 160:
+        if not isinstance(marks, dict) or len(marks) > TURN_MARKS:
             raise ValueError("Voice conversation turn has too many server marks")
         if not all(TURN_MARK.fullmatch(mark) for mark in marks):
             raise ValueError("Voice conversation turn has an invalid name of a server mark")
