@@ -46,20 +46,23 @@ pub(crate) struct History {
 }
 
 impl History {
-    /// Check the API's answer; `None` when anything is missing or unusual.
-    pub(crate) fn accept(value: Value) -> Option<Self> {
-        let loaded: Loaded = serde_json::from_value(value).ok()?;
+    /// Check the API's answer. The error names what is missing or unusual, as a mark of the turn.
+    pub(crate) fn accept(value: Value) -> Result<Self, &'static str> {
+        const UNUSUAL: &str = "voice_direct_history_unusual";
+        let loaded: Loaded =
+            serde_json::from_value(value).map_err(|_| "voice_direct_history_unreadable")?;
         let rows = loaded.rows;
         let messages: Vec<Message> = loaded
             .messages
             .into_iter()
             .map(serde_json::from_value)
             .collect::<Result<_, _>>()
-            .ok()?;
+            .map_err(|_| UNUSUAL)?;
         let ids: Vec<String> = rows
             .iter()
             .map(|row| row.id.clone().filter(|id| !id.is_empty()))
-            .collect::<Option<_>>()?;
+            .collect::<Option<_>>()
+            .ok_or(UNUSUAL)?;
         let plain = rows.iter().all(|row| {
             matches!(row.role.as_str(), "user" | "assistant")
                 && row
@@ -67,23 +70,37 @@ impl History {
                     .as_str()
                     .is_some_and(|text| !text.trim().is_empty())
         });
-        let complete = loaded.failures == 0
-            && loaded.archived == 0
-            && rows.len() == loaded.cached
-            && rows.len() == messages.len()
-            && loaded.stored <= rows.len()
-            // The previous answer must already be part of the conversation.
-            && rows.last().is_none_or(|row| row.role == "assistant");
         let size: usize = messages
             .iter()
             .map(|message| message.content.chars().count())
             .sum();
-        (plain && complete && size <= MAX_CHARACTERS).then(|| Self {
-            category: rows.last().and_then(|row| row.category.clone()),
-            messages,
-            ids,
-            clock: loaded.clock,
-        })
+        let problem = if !plain {
+            Some(UNUSUAL)
+        } else if loaded.failures != 0 {
+            Some("voice_direct_history_undecrypted")
+        } else if loaded.archived != 0 {
+            Some("voice_direct_history_archived")
+        } else if rows.len() != loaded.cached || rows.len() != messages.len() {
+            Some("voice_direct_history_unmatched")
+        } else if loaded.stored > rows.len() {
+            Some("voice_direct_history_not_cached")
+        } else if rows.last().is_some_and(|row| row.role != "assistant") {
+            // The previous answer must already be part of the conversation.
+            Some("voice_direct_history_unanswered")
+        } else if size > MAX_CHARACTERS {
+            Some("voice_direct_history_long")
+        } else {
+            None
+        };
+        match problem {
+            Some(problem) => Err(problem),
+            None => Ok(Self {
+                category: rows.last().and_then(|row| row.category.clone()),
+                messages,
+                ids,
+                clock: loaded.clock,
+            }),
+        }
     }
 
     /// The rows the browser will send for the decision about `words`.

@@ -64,6 +64,19 @@ const qualityClip = (id: string): Clip => {
 const snapshot = (page: Page): Promise<Snap> =>
   page.evaluate(() => (window as unknown as { __omRealVoicePlayback: RealVoicePlayback }).__omRealVoicePlayback.snapshot());
 
+/**
+ * Why the engine left a question, handed out as its place in this list, because a failed run exports no text.
+ * 0: the engine answered. 90: it gave no verdict in time and the call goes on without it. 99: no reason was noted.
+ */
+const LEFT = ['history_unreadable', 'history_undecrypted', 'history_archived', 'history_unmatched', 'history_not_cached', 'history_unanswered',
+  'history_unusual', 'history_long', 'history_changed', 'too_late', 'dropped', 'never_admitted', 'private_shape', 'unknown_mate', 'other_chat',
+  'not_eligible', 'not_permitted', 'handed_over', 'not_allowed', 'not_begun', 'unsaved'];
+function whyLeft(row: TurnRow): number {
+  if (row.path !== 'ordinary') return 0;
+  const place = LEFT.findIndex(name => row.marks?.[`voice_direct_${name}`] !== undefined);
+  return place >= 0 ? place + 1 : row.marks?.voice_engine_silent !== undefined ? 90 : 99;
+}
+
 /** One running call, with the turns spoken into it so far. */
 class Call {
   readonly owners: { callId: string; chatId: string; userMessageId: string; messageId: string }[] = [];
@@ -198,6 +211,7 @@ async function askTurn(call: Call, n: number, clip: Clip, want: { heard: RegExp;
     return real.length;
   }, { timeout: 90_000, intervals: [2_000] }).toBeGreaterThan(0).catch(() => {});
   record(`voice_c${call.scene.slice(0, 1)}t${n}_answer`, row.answerMs ?? null);
+  record(`voice_c${call.scene.slice(0, 1)}t${n}_why`, whyLeft(row));
   call.step = n * 10 + 4;
   await call.answerFinished();
   call.step = n * 10 + 5;
@@ -403,6 +417,7 @@ async function scene(name: string, call: Call, env: ConversationEnv, problems: s
     row.heard = await call.stableText('tl-conversation-user', 1, 30_000).catch(() => '');
     row.answer = await call.stableText('tl-conversation-answer', 1);
     const real = await call.explain(row, owner, await env.marks(page, owner.userMessageId) ?? {});
+    record('voice_c3t2_why', whyLeft(row));
     await call.explain(one, first, await env.marks(page, first.userMessageId) ?? {});
     // Its times would count from the second question.
     one.answerMs = null;

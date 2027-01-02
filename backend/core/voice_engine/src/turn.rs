@@ -70,7 +70,7 @@ pub(crate) enum Step {
     Drop,
     /// Event of the model session.
     Model(Event),
-    History(Option<History>),
+    History(Result<History, &'static str>),
     Guessed(Option<Decision>),
     Decided(Option<Decision>),
     /// The conversation is still the one the answer was written for.
@@ -305,8 +305,9 @@ impl Turn {
         }
     }
 
-    fn loaded(&mut self, history: Option<History>) {
-        self.history = history;
+    fn loaded(&mut self, history: Result<History, &'static str>) {
+        let problem = history.as_ref().err().copied();
+        self.history = history.ok();
         if self.history.is_some() {
             self.prepare();
             if self.decision.is_some() {
@@ -315,7 +316,7 @@ impl Turn {
                 self.decide_early();
             }
         } else if self.reloaded {
-            self.leave("voice_direct_history_incomplete");
+            self.leave(problem.unwrap_or("voice_direct_history_unreadable"));
         } else {
             // The previous answer may be saved only while the user speaks.
             self.reloaded = true;

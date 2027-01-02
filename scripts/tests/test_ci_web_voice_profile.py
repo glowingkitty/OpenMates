@@ -171,7 +171,7 @@ def test_quality_answers_are_handed_out_only_for_the_fixed_questions(tmp_path):
 def _conversation_record(**change):
     turn = {"scene": "english follow-ups", "turn": 1, "question": "What is the capital of Portugal?", "heard": "What is the capital of Portugal?",
             "answer": "Lisbon.", "firstSoundMs": 1800, "substantiveMs": None, "stored": 0, "charges": 1, "ok": 7,
-            "path": "ordinary", "left": "voice_direct_history_incomplete", "answerMs": None, "marks": {"voice_stt_final_ready": -12}}
+            "path": "ordinary", "left": "voice_direct_history_unanswered", "answerMs": None, "marks": {"voice_stt_final_ready": -12}}
     return {"schemaVersion": 1, "turns": [{**turn, **change}], "failures": []}
 
 

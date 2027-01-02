@@ -29,23 +29,30 @@ fn accepts_the_whole_dialogue_and_notices_changes() {
 
 #[test]
 fn refuses_everything_that_may_be_incomplete() {
-    let cases: [fn(&mut Value); 8] = [
-        |value| value["failures"] = json!(1),
-        |value| value["cached"] = json!(3),
-        |value| value["stored"] = json!(3),
-        |value| value["archived"] = json!(5),
-        |value| value["rows"][1]["role"] = json!("system"),
-        |value| value["rows"][0]["content"] = json!(" "),
-        |value| value["messages"][1]["tool_calls"] = json!([]),
-        |value| value["rows"][0]["id"] = Value::Null,
+    type Change = fn(&mut Value);
+    let cases: [(&str, Change); 8] = [
+        ("undecrypted", |value| value["failures"] = json!(1)),
+        ("unmatched", |value| value["cached"] = json!(3)),
+        ("not_cached", |value| value["stored"] = json!(3)),
+        ("archived", |value| value["archived"] = json!(5)),
+        ("unusual", |value| {
+            value["rows"][1]["role"] = json!("system")
+        }),
+        ("unusual", |value| value["rows"][0]["content"] = json!(" ")),
+        ("unusual", |value| {
+            value["messages"][1]["tool_calls"] = json!([])
+        }),
+        ("unusual", |value| value["rows"][0]["id"] = Value::Null),
     ];
-    for (index, change) in cases.into_iter().enumerate() {
-        assert!(History::accept(loaded(change)).is_none(), "case {index}");
+    let problem = |value| History::accept(value).err().unwrap_or("accepted");
+    for (index, (name, change)) in cases.into_iter().enumerate() {
+        let expected = format!("voice_direct_history_{name}");
+        assert_eq!(problem(loaded(change)), expected, "case {index}");
     }
     let unanswered = loaded(|value| {
         value["rows"][1]["role"] = json!("user");
         value["messages"][1]["role"] = json!("user");
     });
-    assert!(History::accept(unanswered).is_none());
-    assert!(History::accept(Value::Null).is_none());
+    assert_eq!(problem(unanswered), "voice_direct_history_unanswered");
+    assert_eq!(problem(Value::Null), "voice_direct_history_unreadable");
 }
