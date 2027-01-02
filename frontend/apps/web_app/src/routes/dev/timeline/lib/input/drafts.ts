@@ -61,6 +61,14 @@ export function fieldOpened(opened: OpenField): () => void {
 	};
 }
 
+/** What the open field holds for this place; undefined when no field is open for it. */
+export const readOpen = (place: string): string | undefined => (field?.place() === place ? field.read() : undefined);
+
+/** Replaces the words of the open field of this place; nothing when it is not open. */
+export function writeOpen(place: string, html: string): void {
+	if (field?.place() === place) field.write(html);
+}
+
 /** True while the text field shows the words of this place. */
 export const inField = (place: string): boolean => field?.place() === place;
 

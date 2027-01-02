@@ -12,6 +12,7 @@ import { ink } from '../draw/ink.svelte';
 import { NeedsAccountError, visitor } from '../shell/visitor.svelte';
 import { CannotAddError, sendParts, type Part } from './composerSend';
 import { draftPlace, inField, takeSent, type Taken } from './drafts';
+import { clearStoredDraft } from './storedDraft';
 import { input, showToast } from './inputState.svelte';
 import { routeText } from './modelChoice';
 import { sendingWords } from './privateDetails.svelte';
@@ -66,6 +67,8 @@ export async function submit(content: Part[], taken: Taken): Promise<boolean> {
 			} else await startNewChat(parts);
 		}
 		went = true;
+		// A draft that this chat had stored was sent with it: the app's own service deletes it.
+		if (open) clearStoredDraft(open.id).catch((err: unknown) => console.error('[timeline/input] the stored draft was not deleted', err));
 		const empty = takeSent(place, taken);
 		if (place === draftPlace()) {
 			// Strokes on a result under the conversation are not part of what was said in it.

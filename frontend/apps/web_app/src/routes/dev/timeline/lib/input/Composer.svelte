@@ -24,6 +24,7 @@
 	import { dictation } from './dictation.svelte';
 	import { draftPlace, fieldOpened, goesAlong, inField, keepWords, moveFiles, wordsOf } from './drafts';
 	import { submit } from './send';
+	import { restoreStoredDraft } from './storedDraft';
 	import { linkDraft, stillFromLink, takeLink } from './linkDraft.svelte';
 	import { startCall } from '../call/api.svelte';
 	import { closesAfterSending } from './closesAfterSending';
@@ -206,6 +207,7 @@
 			input.notSent = null;
 		}
 		place = next;
+		void restoreStoredDraft(next).catch((err: unknown) => console.error('[timeline/input] the stored draft was not read', err));
 		// The button that led here is gone and took the focus along. On a phone this would raise the keyboard.
 		if (nav.device === 'laptop') ed.focus({ preventScroll: true });
 		caretToEnd();
@@ -214,6 +216,7 @@
 
 	onMount(() => {
 		ed.innerHTML = wordsOf(place);
+		void restoreStoredDraft(place).catch((err: unknown) => console.error('[timeline/input] the stored draft was not read', err));
 		dropGoneFiles();
 		if (!dictation.active) dictation.settle(ed);
 		ed.focus({ preventScroll: true });
