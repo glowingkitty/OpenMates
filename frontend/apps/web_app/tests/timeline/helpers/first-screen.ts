@@ -13,6 +13,7 @@ const { installE2EServerContentOverrideGate, withMockMarker } = require('../../s
 const { loginToTestAccount } = require('../../helpers/chat-test-helpers');
 const { settled } = require('./settled');
 const { expectLook } = require('./first-look');
+const { refuseSending } = require('./refuse-sending');
 
 const ANSWERED = 'What is the capital of Germany?';
 
@@ -55,22 +56,6 @@ async function noteMoments(page: Page): Promise<void> {
 	});
 }
 const moments = (page: Page): Promise<Moment[]> => page.evaluate(() => (window as Marked).firstMoments ?? []);
-
-/** Settings that keep arriving let no check for personal data finish, so a message is refused in the end. */
-async function refuseSending(page: Page, on: boolean): Promise<void> {
-	await page.evaluate((arriving: boolean) => {
-		let last: { step?: string } | undefined;
-		Object.defineProperty(window, '__openmatesLastSendDebug', {
-			configurable: true,
-			get: () => last,
-			set: (value: { step?: string }) => {
-				last = value;
-				if (!arriving || value.step !== 'pii_detection_started') return;
-				window.dispatchEvent(new CustomEvent('appSettingsMemoriesSyncReady', { detail: {} }));
-			}
-		});
-	}, on);
-}
 
 async function openFirstScreen(page: Page): Promise<void> {
 	await page.goto('/dev/timeline?day=day&theme=light');

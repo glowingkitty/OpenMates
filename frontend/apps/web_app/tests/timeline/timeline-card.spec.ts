@@ -19,6 +19,7 @@ const { skipWithoutCredentials } = require('../helpers/env-guard');
 const { createIsolatedBrowserContext, declareTestState, loginToTestAccount } = require('../helpers/chat-test-helpers');
 const { settled } = require('./helpers/settled');
 const { storeFinishedChats } = require('./helpers/store-finished-chats');
+const { refuseSending } = require('./helpers/refuse-sending');
 
 const { email, password, otpKey } = getTestAccount();
 const PHONE = { width: 390, height: 844 };
@@ -144,25 +145,6 @@ async function sendAsNewChat(page: Page): Promise<string> {
 	await page.locator(`[data-testid="tl-card"][data-card-id="${id}"]`).first().click();
 	await expect(page.getByTestId('tl-card-screen')).toBeVisible();
 	return id;
-}
-
-/**
- * Lets the settings sync that follows every page load land exactly while a message is checked
- * for personal data, for the next `times` checks: the moment at which the send path refuses.
- */
-async function syncSettingsDuringChecks(page: Page, on: boolean): Promise<void> {
-	await page.evaluate((arriving: boolean) => {
-		let last: { step?: string } | undefined;
-		Object.defineProperty(window, '__openmatesLastSendDebug', {
-			configurable: true,
-			get: () => last,
-			set: (value: { step?: string }) => {
-				last = value;
-				if (!arriving || value.step !== 'pii_detection_started') return;
-				window.dispatchEvent(new CustomEvent('appSettingsMemoriesSyncReady', { detail: {} }));
-			}
-		});
-	}, on);
 }
 
 /** Starts a chat from the timeline and opens its card. */
@@ -366,14 +348,14 @@ test('timeline card: open, read, follow up, attach, answer a question', async (
 		await page.goto('/dev/timeline?day=day');
 		await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
 		// Settings that keep arriving let no check finish, so the message is refused in the end.
-		await syncSettingsDuringChecks(page, true);
+		await refuseSending(page, true);
 		// This prepared answer waits 15 seconds before its first word.
 		await type(page, withMockMarker('Plan a quiet weekend by the sea', 'chat_interrupt_followup'));
 		await page.getByTestId('tl-send').click();
 		await expect(page.getByTestId('tl-not-sent'), 'a message that did not go out says so').toHaveText('Not sent yet. Tap to try again.', { timeout: 60_000 });
 		await expect(page.getByTestId('tl-field')).toContainText('Plan a quiet weekend by the sea');
 		await capture(page, testInfo, 'not-sent');
-		await syncSettingsDuringChecks(page, false);
+		await refuseSending(page, false);
 		const id = (weekend = await sendAsNewChat(page));
 		const working = page.getByTestId('tl-chat-working');
 		await expect(working).toBeVisible({ timeout: 10_000 });
