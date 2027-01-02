@@ -3,6 +3,8 @@
   switches and the picture cards (`cards/list.ts`). A search shows the pages that fit.
 -->
 <script lang="ts">
+	import { onMount, untrack } from 'svelte';
+	import { initializeFeatureAvailability, featureAvailabilityStore } from '@openmates/ui/src/stores/appSkillsStore';
 	import { text } from '@openmates/ui/src/i18n/translations';
 	import { silentMode, setSilentMode } from '@openmates/ui/src/services/eventSounds';
 	import { authStore, logout } from '@openmates/ui/src/stores/authStore';
@@ -13,6 +15,7 @@
 	import { getSettingsSearchCatalog } from '@openmates/ui/src/services/searchSettingsCatalog';
 	import { userProfile } from '@openmates/ui/src/stores/userProfile';
 	import Glyph from '../core/Glyph.svelte';
+	import { agentsOn } from '../input/localAgents.svelte';
 	import OwnRow from '../own/OwnRow.svelte';
 	import HomeFooter from './HomeFooter.svelte';
 	import IncognitoSwitch from './IncognitoSwitch.svelte';
@@ -22,8 +25,9 @@
 	import SettingGroup from './SettingGroup.svelte';
 	import SettingRow from './SettingRow.svelte';
 	import TogetherGroup from './TogetherGroup.svelte';
+	import { callChoice, loadCallChoice } from './callChoice.svelte';
 	import { CARDS } from './cards/list';
-	import { findOwnPage, findPage } from './pageList';
+	import { findOwnPage, findPage, type SettingsPage } from './pageList';
 	import { leafAllowed } from './leaf/leafRoutes';
 	import { PAGES } from './pages/list';
 	import { openPage } from './place.svelte';
@@ -38,8 +42,13 @@
 			.filter((entry) => entry.access !== 'admin' || $userProfile.is_admin === true)
 			.map((entry) => ({ path: entry.path, keywords: entry.keywords, title: $text(entry.translationKey) }))
 	);
+	const agents = $derived(agentsOn($featureAvailabilityStore));
+	const here = (page: SettingsPage): boolean => !page.needs || (agents && (page.needs === 'agents' || callChoice.counts));
+	$effect(() => {
+		if (agents && query && !untrack(() => callChoice.known)) void loadCallChoice();
+	});
 	const hits = $derived(
-		searchPages(PAGES, query, catalog, (path) => (leafAllowed(path, person) ? findPage(PAGES, path) : undefined))
+		searchPages(PAGES.filter(here), query, catalog, (path) => (leafAllowed(path, person) ? findPage(PAGES, path) : undefined))
 	);
 	const person = $derived({
 		signedIn: $authStore.isAuthenticated,
@@ -60,6 +69,7 @@
 			isLoggingOut.set(false);
 		}
 	}
+	onMount(() => void initializeFeatureAvailability());
 	const username = $derived(($userProfile.username ?? '').trim());
 </script>
 

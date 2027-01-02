@@ -60,8 +60,10 @@ const END_TYPE = 'local_agent_end';
 const WAITING_TYPE = 'local_agent_waiting';
 const SENT_TYPE = 'local_agent_sent';
 const RUNNING_KEY = 'openmates.localAgents.running';
-/** Between two reads of a working agent; the relay allows 150 reads a minute. */
+/** Between two reads of a working agent; the server allows 180 result checks a minute, one read needs about two. */
 const READ_PAUSE_MS = 250;
+/** While the agent waits for the person: a press here wakes the reading at once. */
+const ASKED_PAUSE_MS = 1_500;
 /** While nothing happens before an appointment of the agent. */
 const LATER_PAUSE_MS = 20_000;
 const RETRY_MS = [1_000, 3_000, 8_000, 15_000];
@@ -69,6 +71,8 @@ const RECEIPT_TIMEOUT_MS = 15_000;
 const TITLE_LENGTH = 60;
 /** The host no longer knows the run; asking again changes nothing. */
 const GONE = new Set(['agent_run_not_found', 'not_supported', 'source_capability_denied', 'source_not_found', 'forbidden']);
+/** One try already waits ten seconds for the client. */
+const BUSY_TRIES = 3;
 const BUSY = new Set(['core_busy', 'not_admitted', 'local_agents_not_bound']);
 /** The computer or the way to it is away; the message can wait for it. */
 const AWAY = new Set(['source_offline', 'offline', 'protocol_timeout', 'source_session_changed']);
@@ -221,8 +225,17 @@ async function chatOf(chatId: string): Promise<LocalAgentChat> {
 }
 
 async function command(chatId: string, action: LocalAgentCommand): Promise<void> {
-	await sendLocalAgentCommand(await chatOf(chatId), chatId, crypto.randomUUID(), action);
-	goOn(chatId);
+	const chat = await chatOf(chatId);
+	const commandId = crypto.randomUUID();
+	// A press of the person is not lost because the shared client was needed elsewhere.
+	for (let tried = 1; ; tried++) {
+		try {
+			await sendLocalAgentCommand(chat, chatId, commandId, action);
+			return goOn(chatId);
+		} catch (error) {
+			if (codeOf(error) !== 'core_busy' || tried === BUSY_TRIES) throw error;
+		}
+	}
 }
 
 /** The next message of the same session. */
@@ -336,7 +349,7 @@ export async function followLocalAgent(chatId: string): Promise<void> {
 					continue;
 				}
 				if (!run.working && !run.later && !woken) return rememberRunning(chatId, false);
-				await pause(run.working || !run.later ? READ_PAUSE_MS : LATER_PAUSE_MS);
+				await pause(!run.working && run.later ? LATER_PAUSE_MS : get(state).question ? ASKED_PAUSE_MS : READ_PAUSE_MS);
 			} catch (error) {
 				const code = codeOf(error);
 				console.warn('[localAgents] following the agent failed', code);

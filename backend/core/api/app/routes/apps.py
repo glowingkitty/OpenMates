@@ -30,6 +30,7 @@ from backend.core.api.app.routes.auth_routes.auth_dependencies import (
 from backend.core.api.app.services.app_discovery_visibility import (
     EXCLUDED_DISCOVERY_APPS, app_is_discoverable, enabled_discovery_components,
 )
+from backend.shared.python_utils.fast_voice_settings import call_engine_program
 from backend.shared.python_utils.provider_health import map_provider_name_to_id, is_provider_healthy
 from backend.shared.python_utils.anonymous_skill_policy import is_anonymous_inline_skill
 from backend.core.api.app.services.apps_workspace_metadata import (
@@ -442,6 +443,8 @@ class AppMetadataResponse(BaseModel):
     """Response model for app metadata endpoint."""
     apps: Dict[str, AppMetadataItem]
     assistant_speech_available: bool = False
+    # Whether calls of this account use its chosen call model; clients offer the choice only then.
+    call_model_choice: bool = False
 
 
 class ProviderMetadataItem(BaseModel):
@@ -967,9 +970,11 @@ async def get_apps_metadata(
             logger.debug(f"Skipping app '{app_id}' - no available components after provider and permission checks")
     
     logger.info(f"Returning metadata for {len(apps_metadata)} apps")
-    return AppMetadataResponse(apps=apps_metadata, assistant_speech_available=(
-        await check_provider_api_key_available("mistral_ai", secrets_manager)
-    ))
+    return AppMetadataResponse(
+        apps=apps_metadata,
+        assistant_speech_available=await check_provider_api_key_available("mistral_ai", secrets_manager),
+        call_model_choice=current_user is not None and call_engine_program(current_user.id) is not None,
+    )
 
 
 @router.get("/{app_id}/skills/{skill_id}/details", response_model=SkillDetailsResponse)

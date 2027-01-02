@@ -1023,6 +1023,13 @@ project_local_agents:
     and the result goes back to the agent. On a computer without a sandbox no command is offered, and the agent says so.
     The run names the model that Claude Code reports. The data it wrote for the chat's picture is not part of the shown
     text.
+- id: agent-settings-and-disconnect
+  assertion_ids:
+  - projects.local-agents.settings
+  given: Alice's Studio laptop is connected with the folder garden-website. Claude Code says that someone is signed in there.
+  when: She opens Claude Code on the AI page of Settings and presses "Disconnect this computer".
+  then: Before, she saw the laptop as connected, "Signed in there", the folder, and no account name. Afterwards remote access
+    on the laptop ends, the page shows how to connect again, and the model menu no longer offers Claude Code.
 - id: agent-clear-states
   assertion_ids:
   - projects.local-agents.limits

@@ -1381,6 +1381,7 @@
         "cli-native-project-create-request.spec.ts",
         "cli-native-remote-access-host.spec.ts",
         "cli-native-local-agents.spec.ts",
+        "local-agent-settings.spec.ts",
         "local-agent-web-chat.spec.ts",
         "cli-native-embed-user-edits.spec.ts",
         "start-screens-layout.spec.ts"

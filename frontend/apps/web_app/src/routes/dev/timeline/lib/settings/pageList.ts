@@ -21,6 +21,8 @@ export interface SettingsPage {
 	parent?: string;
 	/** Other addresses that open the same page (old links). */
 	also?: readonly string[];
+	/** Found by the search only while the server has local agents switched on, or the choice of the model for calls also counts. */
+	needs?: 'agents' | 'calls';
 	load: () => Promise<{ default: Component }>;
 	/** A page of the current app drawn in the new frame (`leaf/LeafHost.svelte`). */
 	leaf?: boolean;

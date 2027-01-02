@@ -19,6 +19,7 @@ mod process;
 mod program;
 mod relay;
 mod runtime;
+mod sign_in;
 
 #[cfg(test)]
 mod claude_tests;
@@ -30,6 +31,8 @@ mod commands_tests;
 mod guard_tests;
 #[cfg(test)]
 mod runtime_tests;
+#[cfg(test)]
+mod sign_in_tests;
 
 pub(crate) use relay::{AgentHost, AgentSourceAdapter, SealedReply, response};
 pub(crate) use runtime::{Reply, RunScope};

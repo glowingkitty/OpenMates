@@ -78,6 +78,11 @@ export function localAgentOffer(projectId: string, sourceId: string): Promise<Lo
 	return call('offer', { projectId, sourceId }, READ_TIMEOUT_MS);
 }
 
+/** Ends what runs in this folder and removes its connection to OpenMates; the files stay. */
+export async function disconnectLocalAgent(projectId: string, sourceId: string): Promise<void> {
+	await call('disconnect', { projectId, sourceId }, READ_TIMEOUT_MS);
+}
+
 /** Sends an explicit action of the person to the agent; the same `commandId` is carried out once. */
 export function sendLocalAgentCommand(place: LocalAgentPlace, chatId: string | null, commandId: string,
 	command: LocalAgentCommand): Promise<LocalAgentProtocol['command']['response']> {

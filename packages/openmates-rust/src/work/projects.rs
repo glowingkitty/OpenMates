@@ -161,6 +161,7 @@ mod remote_file_jobs;
 #[cfg(feature = "workflow-yaml")]
 pub(crate) use remote_file_jobs::REMOTE_OPERATION_UNSUPPORTED;
 mod local_agent_requests;
+pub(crate) use local_agent_requests::AgentPlace;
 mod remote_ops;
 pub use remote_ops::{
     GitChangedFile, GitCommitResult, GitLandOutcome, GitStatusResult, RemoteCommand,

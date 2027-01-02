@@ -12,7 +12,8 @@ use crate::client::{
     SourceHostSession,
 };
 use crate::error::Result;
-use crate::local_agents::AgentOffer;
+use super::sign_in::SignInCheck;
+use crate::local_agents::{AgentKind, AgentOffer};
 use crate::source_host::reads::{HostRoot, serialize_success};
 use crate::source_host::runner::local_machine_name;
 use crate::source_host::{FilesystemSourceAdapter, HostError, HostResult};
@@ -84,6 +85,7 @@ struct OpenRead {
 pub(crate) struct AgentHost {
     enabled: bool,
     runtime: AgentRuntime,
+    sign_in: SignInCheck,
     open: VecDeque<OpenRead>,
 }
 
@@ -94,6 +96,7 @@ impl AgentHost {
         Self {
             enabled,
             runtime: AgentRuntime::new(state_dir),
+            sign_in: SignInCheck::default(),
             open: VecDeque::new(),
         }
     }
@@ -113,8 +116,10 @@ impl AgentHost {
         }
     }
 
-    /// Run one `agent_command` in `root`. `offer` only tells the computer's name
-    /// and the installed programs, so that a client can offer them.
+    /// Run one `agent_command` in `root`. `offer` only tells the computer's name,
+    /// the installed programs and whether they report a sign-in, so that a client
+    /// can offer them. `disconnect` ends every run of this folder; the client
+    /// removes the connection itself afterwards.
     ///
     /// # Errors
     /// `agents_not_enabled` and the codes of [`AgentRuntime::command`].
@@ -127,10 +132,23 @@ impl AgentHost {
     ) -> HostResult<Value> {
         self.check(team)?;
         if arguments["action"] == "offer" {
+            let reported = self
+                .runtime
+                .program(AgentKind::Claude)
+                .ok()
+                .and_then(|program| self.sign_in.signed_in(&program));
             return Ok(json!(AgentOffer {
                 computer: local_machine_name(),
                 agents: self.runtime.installed(),
+                signed_in: reported
+                    .map(|signed_in| (AgentKind::Claude, signed_in))
+                    .into_iter()
+                    .collect(),
             }));
+        }
+        if arguments["action"] == "disconnect" {
+            self.runtime.leave(scope);
+            return Ok(json!({"disconnected": true}));
         }
         self.runtime.command(scope, root, arguments)
     }

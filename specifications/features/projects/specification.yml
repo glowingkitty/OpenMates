@@ -882,7 +882,8 @@ assertions:
   type: privacy
   must: The person signs in with the official program itself. OpenMates never asks for, reads, stores or
     forwards that sign-in, starts the installed unmodified program, and does not pass API keys or tokens of the shell to
-    it. A program that is not signed in is shown as such. Work done by the person's own subscription uses no OpenMates
+    it. Whether someone is signed in there is shown only as the yes or no that the program itself reports, never with
+    account details; without such a report nothing is said. A program that is not signed in is shown as such. Work done by the person's own subscription uses no OpenMates
     credits.
   depends_on:
   - examples.project_local_agents
@@ -891,7 +892,9 @@ assertions:
   must: The answer streams as text pieces, tool steps with their state, questions and an end. The computer keeps
     the events of a run in memory, and every client reads them by position, so a reconnect or a second device shows the
     same run without loss or repetition. Messages, answers, paths and file contents cross the server only end to end
-    encrypted, and it keeps nothing of a run besides the encrypted messages and step lines of its chat. Sending the same command twice acts once.
+    encrypted, and it keeps nothing of a run besides the encrypted messages and step lines of its chat. Sending the same command
+    twice acts once. Following a run stays below the server's request limits, and a press on a question is not lost while
+    the client is busy. It is sent again with the same id.
   depends_on:
   - examples.project_local_agents
 - id: projects.local-agents.resume
@@ -949,13 +952,27 @@ assertions:
   type: behavior
   must: A chat answered by an agent is an ordinary encrypted chat with the same bubbles, title, card, step lines and model
     name under the answer, which reads "<reported model> via Claude Code" or "via Codex". The model menu offers, for a new
-    chat, only programs that a connected computer says are installed, under the computer's own name; one line above the
+    chat, only programs that a connected computer says are installed and that passed a test with a real subscription (Claude
+    Code; Codex is not offered yet), under the computer's own name; one line above the
     words names computer and folder, and a tap changes the folder. The closed step line reads "Worked on 3 steps". Questions and finished
     answers are stored once under lasting ids, encrypted with the chat key, also after a reload or from a second device. The
     server accepts such a message only from the owner of a personal chat, with the switch on and after the question it
     answers, and asks no OpenMates model for it. Besides the messages the chat shows only the open permission question as an
     ordinary answer bubble with the computer, the folder, the whole command or paths, one yes and "No", a stop while the
     agent works, no place for a picture before there is one, messages that wait, and why it cannot go on. There is no yes to everything. Files and results cannot be sent along to an agent.
+  depends_on:
+  - examples.project_local_agents
+- id: projects.local-agents.settings
+  type: security
+  must: While the server switch is on, the AI page of Settings shows the model for calls and the person's own
+    subscription; while it is off or unknown, neither the groups nor their pages are shown or found. Claude Code is shown with
+    the computer's own name, that it is connected, the sign-in only as the program reports it, each connected folder, that it
+    asks before each command and uses the person's own plan. "Disconnect this computer" ends everything that runs in those
+    folders, removes their connections so that the server refuses every further request, and leaves the files alone; when that
+    fails it says so and the computer stays listed. With no computer connected the page shows the steps with the command to
+    copy. Codex is announced as "Coming" with nothing to press. The model for calls is one of those that passed the call
+    tests, and the choice is stored once for all devices; it is shown only to an account whose calls really use it, as the
+    server says.
   depends_on:
   - examples.project_local_agents
 - id: projects.local-agents.limits

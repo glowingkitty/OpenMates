@@ -14,7 +14,7 @@ import { isLocalAgentUnitClose, type LocalAgentPlace, type LocalAgentProtocol } 
 
 const BORROW_TIMEOUT_MS = 10_000;
 /** How long one read may keep the shared client while the agent has nothing new. */
-export const LOCAL_AGENT_READ_WAIT_MS = 500;
+export const LOCAL_AGENT_READ_WAIT_MS = 400;
 /** Runs kept folded at once; an older one is read again from its beginning. */
 const MAX_RUNS = 8;
 
@@ -31,6 +31,7 @@ export interface LocalAgentFold {
 export interface LocalAgentClient {
 	local_agent_run(): LocalAgentFold;
 	local_agent_offer(handle: string, generation: number, project: string, source: string | undefined): Promise<string>;
+	local_agent_disconnect(handle: string, generation: number, project: string, source: string): Promise<void>;
 	local_agent_command(handle: string, generation: number, project: string, source: string | undefined,
 		chat: string | undefined, run: string, commandId: string, command: string): Promise<string>;
 	local_agent_events(handle: string, generation: number, project: string, source: string | undefined,
@@ -108,6 +109,14 @@ export function createLocalAgentHandlers(principal: string, deps: LocalAgentDeps
 				if (!given(projectId)) throw new UnitRefusal('invalid_request');
 				return withClient(async (client, handle, generation) =>
 					JSON.parse(await client.local_agent_offer(handle, generation, projectId, given(sourceId) ? sourceId : undefined)));
+			},
+			async disconnect(payload) {
+				const { projectId, sourceId } = (payload ?? {}) as { projectId?: unknown; sourceId?: unknown };
+				if (!given(projectId) || !given(sourceId)) throw new UnitRefusal('invalid_request');
+				return withClient(async (client, handle, generation) => {
+					await client.local_agent_disconnect(handle, generation, projectId, sourceId);
+					return null;
+				});
 			},
 			async command(payload) {
 				const place = placeOf(payload);

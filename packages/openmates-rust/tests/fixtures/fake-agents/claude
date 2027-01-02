@@ -3,6 +3,7 @@
 # 2.1.348 without any model, network or sign-in. The user's words pick the
 # scenario: command, unasked, swapped, write, outside, hook, limit, short-limit, slow, crash, signed-out, picture, else an answer.
 say() { printf '%s\n' "$1"; }
+[ "$1 $2" = 'auth status' ] && { say '{"loggedIn":true}'; exit 0; }
 session=fake-claude-session; resumed=no; tool=; server=
 while [ $# -gt 0 ]; do
   case "$1" in --resume) session=$2; resumed=yes; shift;; --mcp-config) tool=',"mcp__openmates__run_command"'; server='{"name":"openmates","status":"connected","source":"sdk"}'; shift;; --dangerously-skip-permissions|bypassPermissions|acceptEdits) exit 9;; esac

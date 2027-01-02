@@ -320,6 +320,29 @@ fn another_source_cannot_read_or_control_a_run() {
     assert_eq!(error.code, "agent_run_not_found");
 }
 
+// contract-test: supporting surface=sdks.rust assertions=projects.local-agents.settings
+#[test]
+fn disconnecting_ends_what_runs_in_this_folder_and_nothing_else() {
+    let mut bench = Bench::new(AgentKind::Claude);
+    bench.start(AgentKind::Claude, "write a file");
+    bench.until(|e| e["kind"] == "question");
+    let own = bench.scope.clone();
+    bench.runtime.leave(&RunScope {
+        project: "p".into(),
+        source: "other".into(),
+    });
+    bench.runtime.tick();
+    assert_eq!(
+        bench.command(json!({"action": "send", "text": "more"})).unwrap_err(),
+        "agent_busy",
+        "another folder goes on"
+    );
+    bench.runtime.leave(&own);
+    let events = bench.ended();
+    assert_eq!(last(&events)["outcome"], "stopped");
+    assert!(!bench.host.root.join("hello.txt").exists());
+}
+
 #[test]
 fn a_read_without_news_waits_and_a_lost_answer_can_be_read_again() {
     let mut bench = Bench::new(AgentKind::Codex);

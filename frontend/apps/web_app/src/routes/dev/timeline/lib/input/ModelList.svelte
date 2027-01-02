@@ -5,6 +5,7 @@
   rates (tokens per credit); the strength bars and the flag of the country where the text is
   processed are the ones of that picker. Picking one routes the next messages to it (modelChoice.ts).
   Styled like the prototype's model menu (`.mm`); the prototype has no picture of the list.
+  figma-visual-proof: not-required (built from the design approved by the owner; compared with the pictures of the browser test)
 -->
 <script lang="ts">
 	import { modelsMetadata, type AIModelMetadata } from '@openmates/ui/src/data/modelsMetadata';
@@ -18,11 +19,11 @@
 		isEligibleLegacyAiModel
 	} from '@openmates/ui/src/utils/aiModelDisplay';
 	import { aiModelSelectionValue } from '@openmates/ui/src/utils/aiModelSelection';
-	import { formatTokensPerCredit } from '@openmates/ui/src/utils/tokenRateFormat';
 	import Glyph from '../core/Glyph.svelte';
 	import ModelSign from './ModelSign.svelte';
 	import { input } from './inputState.svelte';
 	import { chooseModel } from './modelChoice';
+	import { modelPrice } from './modelPrice';
 	import { S } from './strings';
 
 	const models = $derived(
@@ -48,13 +49,6 @@
 
 	const servers = $derived($userProfile.server_region_preference === 'global' ? 'global' : 'eu');
 
-	function price(m: AIModelMetadata): string {
-		const i = m.pricing?.input_tokens_per_credit;
-		const o = m.pricing?.output_tokens_per_credit;
-		if (!i || !o) return '';
-		return `1 credit per ${formatTokensPerCredit(i)} tokens in · ${formatTokensPerCredit(o)} out`;
-	}
-
 	function pick(m: AIModelMetadata): void {
 		chooseModel(aiModelSelectionValue(m), m.name);
 		input.modelListOpen = false;
@@ -76,7 +70,7 @@
 					{@const sel = input.model === 'chosen' && input.chosenModelId === aiModelSelectionValue(m)}
 					<button data-testid="tl-model-item" aria-pressed={sel} onclick={() => pick(m)}>
 						<ModelSign model={m} />
-						<span><b>{m.name} <i data-testid="tl-model-flag">{getModelServerFlag(m, servers)}</i></b><small>{price(m)}</small></span>
+						<span><b>{m.name} <i data-testid="tl-model-flag">{getModelServerFlag(m, servers)}</i></b><small>{modelPrice(m)}</small></span>
 						{#if sel}<Glyph name="ck" size={20} width={2.8} />{/if}
 					</button>
 				{/each}

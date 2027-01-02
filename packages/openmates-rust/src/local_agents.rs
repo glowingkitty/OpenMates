@@ -7,12 +7,13 @@
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+use std::collections::BTreeMap;
 
 mod turns;
 pub use turns::{AgentTurn, StepKind, TurnStep};
 
 /// Agent program on the user's computer.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AgentKind {
     /// The installed Claude Code program.
@@ -186,6 +187,10 @@ pub struct AgentOffer {
     pub computer: String,
     /// Installed agent programs.
     pub agents: Vec<AgentKind>,
+    /// Whether a program itself reports that someone is signed in there. A
+    /// program that reports nothing is missing here. Never account details.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub signed_in: BTreeMap<AgentKind, bool>,
 }
 
 /// One page of events after a position.

@@ -19,12 +19,74 @@ const LONGEST_WAIT: Duration = Duration::from_secs(15);
 /// Time the way through the relay may take on top of the waiting.
 const EVENTS_TIMEOUT: Duration = Duration::from_secs(15);
 
+/// How long a followed agent's place is taken as known. Reading the Project
+/// and its sources for every look at the agent would exceed the server's limit
+/// of 60 a minute for each. The server still checks every single read.
+const PLACE_KNOWN_FOR: Duration = Duration::from_secs(30);
+
+/// Project key and source a followed agent was last read from. Memory only.
+pub(crate) struct AgentPlace {
+    selector: String,
+    requested_source: Option<String>,
+    pub(super) project_id: String,
+    pub(super) key: Key,
+    pub(super) record: Value,
+    looked_up: crate::platform::time::Instant,
+}
+
+impl AgentPlace {
+    pub(super) fn new(
+        selector: &str,
+        requested_source: Option<&str>,
+        project_id: String,
+        key: Key,
+        record: Value,
+    ) -> Self {
+        Self {
+            selector: selector.to_owned(),
+            requested_source: requested_source.map(str::to_owned),
+            project_id,
+            key,
+            record,
+            looked_up: crate::platform::time::Instant::now(),
+        }
+    }
+
+    fn answers(&self, selector: &str, source: Option<&str>) -> bool {
+        self.selector == selector
+            && self.requested_source.as_deref() == source
+            && self.looked_up.elapsed() < PLACE_KNOWN_FOR
+    }
+}
+
 /// Relay operations an explicit user action must accompany.
 pub(super) fn user_operation(operation: &str) -> bool {
     matches!(operation, "agent_command" | "agent_events")
 }
 
 impl Projects<'_> {
+    /// The remembered place, when it is still good for this read.
+    pub(super) fn take_agent_place(
+        &mut self,
+        selector: &str,
+        source: Option<&str>,
+    ) -> Option<AgentPlace> {
+        match &mut self.backend {
+            Backend::Cookie(client) => client
+                .agent_place
+                .take()
+                .filter(|place| place.answers(selector, source)),
+            Backend::ApiKey(_) => None,
+        }
+    }
+
+    /// Remember where a read has just succeeded.
+    pub(super) fn keep_agent_place(&mut self, place: AgentPlace) {
+        if let Backend::Cookie(client) = &mut self.backend {
+            client.agent_place = Some(place);
+        }
+    }
+
     /// The computer's name and the agent programs installed on it.
     ///
     /// # Errors
@@ -37,6 +99,27 @@ impl Projects<'_> {
         let call = ("agent_command", json!({"action": "offer"}));
         self.agent_call(selector, source, call, None, OFFER_TIMEOUT)
             .await
+    }
+
+    /// Disconnect an agent's folder for good: everything that runs there is
+    /// ended, then the connection is removed, so that the server refuses every
+    /// further request for it. Files on the computer stay as they are.
+    ///
+    /// # Errors
+    /// [`RemoteOpError::Core`] when the connection could not be removed.
+    pub async fn agent_disconnect(
+        &mut self,
+        selector: &str,
+        source: &str,
+    ) -> std::result::Result<(), RemoteOpError> {
+        let call = ("agent_command", json!({"action": "disconnect"}));
+        // A computer that is away cannot be told. Without the connection its
+        // remote access ends by itself, and its programs with it.
+        let _told: std::result::Result<Value, RemoteOpError> = self
+            .agent_call(selector, Some(source), call, None, OFFER_TIMEOUT)
+            .await;
+        self.delete_source(selector, source, source).await?;
+        Ok(())
     }
 
     /// Start, continue, answer or stop the run `run_id` on the Project's
@@ -116,3 +199,7 @@ impl Projects<'_> {
         serde_json::from_value(result).map_err(|_| RemoteOpError::Core(Error::Protocol))
     }
 }
+
+#[cfg(test)]
+#[path = "local_agent_requests_tests.rs"]
+mod tests;

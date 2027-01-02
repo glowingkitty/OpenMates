@@ -32,7 +32,8 @@ const { email, password, otpKey } = getTestAccount();
 const MODEL = realInferenceModel('simple');
 const FAKE_AGENTS = resolve(__dirname, '../../../../packages/openmates-rust/tests/fixtures/fake-agents');
 // "limit" makes the fake agent report a used-up plan; the mention names the test model for the hand-over.
-const QUESTION = `What is the speed limit in German towns, in km/h? Answer in one short sentence. @ai-model:${MODEL.query}:${MODEL.provider}`;
+// The picture of the answer is the one of a web page here, so the question asks for a search.
+const QUESTION = `Search the web: what is the speed limit in German towns, in km/h? Answer in one short sentence. @ai-model:${MODEL.query}:${MODEL.provider}`;
 
 // contract-test: direct surface=gui.web assertions=projects.local-agents.limits,projects.local-agents.regular-chat
 test('OpenMates takes over a chat when the own plan is used up', async ({ page }: { page: Page }, testInfo: TestInfo) => {

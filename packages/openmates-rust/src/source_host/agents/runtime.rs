@@ -181,7 +181,7 @@ impl AgentRuntime {
             .unwrap_or_else(|| command_sandbox::detect().ok())
     }
 
-    fn program(&self, kind: AgentKind) -> HostResult<Program> {
+    pub(super) fn program(&self, kind: AgentKind) -> HostResult<Program> {
         self.programs
             .iter()
             .find(|(k, _)| *k == kind)
@@ -407,6 +407,16 @@ impl AgentRuntime {
                 });
             }
         }
+    }
+
+    /// End everything that runs for `scope`, also what was to go on later: the
+    /// person disconnects this folder.
+    pub(super) fn leave(&mut self, scope: &RunScope) {
+        for run in self.runs.values_mut().filter(|run| run.scope == *scope) {
+            run.stop();
+            run.end_process(TurnOutcome::Stopped, None);
+        }
+        self.remember();
     }
 
     fn message(arguments: &Value) -> HostResult<String> {

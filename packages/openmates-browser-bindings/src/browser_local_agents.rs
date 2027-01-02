@@ -58,6 +58,24 @@ impl BrowserCoreClient {
         json(&offer)
     }
 
+    /// End what runs in this folder and remove its connection. Only for an
+    /// explicit action of the signed-in person.
+    pub async fn local_agent_disconnect(
+        &mut self,
+        handle: &str,
+        generation: f64,
+        project: &str,
+        source: &str,
+    ) -> Result<(), JsValue> {
+        self.status(handle, generation)?;
+        self.client
+            .projects()
+            .agent_disconnect(project, source)
+            .await
+            .map_err(code)?;
+        self.status(handle, generation).map(|_| ())
+    }
+
     /// Start, continue, answer or stop a run (`AgentCommand` as JSON). Only for
     /// an explicit action of the signed-in person. Returns the run's status.
     // Each argument is one field of the request; wasm-bindgen exports no structs by value here.

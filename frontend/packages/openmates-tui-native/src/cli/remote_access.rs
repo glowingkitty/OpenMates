@@ -367,8 +367,12 @@ pub(super) async fn execute(
         let cwd = std::env::current_dir().map_err(|_| CliError::Client(Error::Io))?;
         resolve_roots(&paths, &cwd, &state_dir).map_err(|e| CliError::Invalid(e.message))?
     };
-    let discovery =
+    let mut discovery =
         hosting_candidates(&roots, !paths.is_empty()).map_err(|e| CliError::Invalid(e.message))?;
+    if i.boolean("enable-agents") && discovery.roots.is_empty() {
+        // An agent works in any folder: without a repository it is the one this was started in.
+        discovery.roots = roots;
+    }
     let context = AttachContext {
         team_id,
         state_dir: state_dir.clone(),

@@ -793,6 +793,8 @@ pub struct Client {
     /// (for example `project_create_requests`); cleared after connecting.
     extra_socket_capabilities: Vec<&'static str>,
     parallel_chat_turns: bool,
+    /// Where the agent this client is following runs; short-lived, never stored.
+    pub(crate) agent_place: Option<crate::work::AgentPlace>,
     /// Last successful native session validation (see auth.rs reuse rules).
     recent_validation: Option<auth::RecentValidation>,
     /// Verification the last native session check asked for (session_verification.rs).
@@ -961,6 +963,7 @@ impl Client {
             metadata_recovery_jobs: BTreeMap::new(),
             extra_socket_capabilities: Vec::new(),
             parallel_chat_turns: false,
+            agent_place: None,
         })
     }
     pub fn reset(&mut self, api: &str, session: Option<Session>) -> Result<()> {
@@ -1443,6 +1446,7 @@ impl Client {
         self.consent = Some(receiver)
     }
     pub(super) fn clear_account_cache(&mut self) {
+        self.agent_place = None;
         self.owned_operations.invalidate();
         self.fresh_auth.advance_operation();
         self.chat_list_freshness.invalidate();

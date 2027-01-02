@@ -55,6 +55,8 @@ export interface LocalAgentRun {
 export interface LocalAgentOffer {
 	computer: string;
 	agents: LocalAgentKind[];
+	/** Whether a program itself reports a sign-in there; one that reports nothing is missing. */
+	signed_in?: Partial<Record<LocalAgentKind, boolean>>;
 }
 
 /** Which folder on which computer a run works in. */
@@ -75,6 +77,8 @@ export type LocalAgentCommand =
 export type LocalAgentProtocol = {
 	/** Name of the connected computer and the programs installed on it. */
 	offer: { request: Omit<LocalAgentPlace, 'runId'>; response: LocalAgentOffer };
+	/** Ends what runs in the folder and removes its connection; an explicit action of the person. */
+	disconnect: { request: { projectId: string; sourceId: string }; response: null };
 	/** An explicit action of the person; `commandId` makes a repeated send harmless. */
 	command: {
 		request: LocalAgentPlace & { chatId: string | null; commandId: string; command: LocalAgentCommand };

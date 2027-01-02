@@ -5290,6 +5290,7 @@
             "local_agents.AgentOffer",
             "local_agents.AgentOffer.agents",
             "local_agents.AgentOffer.computer",
+            "local_agents.AgentOffer.signed_in",
             "local_agents.AgentPart",
             "local_agents.AgentPart.Notice",
             "local_agents.AgentPart.Question",
@@ -5644,6 +5645,7 @@
             "work.projects.items.Projects.link_item",
             "work.projects.items.Projects.unlink_item",
             "work.projects.local_agent_requests.Projects.agent_command",
+            "work.projects.local_agent_requests.Projects.agent_disconnect",
             "work.projects.local_agent_requests.Projects.agent_events",
             "work.projects.local_agent_requests.Projects.agent_offer",
             "work.projects.presentation.PRESENTATION_CATEGORIES",
@@ -5982,7 +5984,7 @@
             "Hosted Project file rename/delete and embed adoption into a Project (Projects.rename_hosted_file, delete_hosted_file, adopt_embed; automatic turn-end adoption reported as SendOutcome.project_embed_adoptions) are Rust-only with in-memory unit coverage; live backend routes and npm/Python exposure remain unverified.",
             "Project tile presentation (description, icon, category; Projects.apply_presentation, suggest_presentation, refresh_after_specification_approval and the presentation write rules) is Rust and web only, with crate unit tests and web E2E; npm and Python expose no presentation API yet.",
             "Rust work.projects.sandbox_key (device-to-sandbox sealed Project key grant) and the feature-gated work.projects.sandbox_host (the openmates-sandbox-host daemon inside the E2B Project sandbox) are core-only, Rust-native surfaces with no npm/Python equivalent; proven by the core's sandbox_key and sandbox_host tests.",
-            "Rust local_agents, Projects.agent_command/agent_events/agent_offer and the host's agent switch (Claude Code or Codex on the user's own computer) are session-only, off by default and used by the native CLI; npm/Python and API keys do not offer them."
+            "Rust local_agents, Projects.agent_command/agent_disconnect/agent_events/agent_offer and the host's agent switch (Claude Code or Codex on the user's own computer) are session-only, off by default and used by the native CLI; npm/Python and API keys do not offer them."
           ],
           "status": "partial"
         }

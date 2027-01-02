@@ -28,10 +28,13 @@ contracts:
   - projects.local-agents.model
   - projects.local-agents.picture
   - projects.local-agents.limits
+  - projects.local-agents.settings
 verification:
   required:
     - Rust tests with fake agents cover streaming, resume, approval, folder limits, stop, limits and sign-in state.
     - Rust tests in a real sandbox cover folder, private files, Git data, network, lifetime and output of a command.
     - Server tests refuse the switch off, a Team Project, a missing user action and a missing host capability.
     - Real-stack isolated CI runs both fake agents through host, relay and second client, including off and offline.
-    - One real signed-in run per agent stays open until the owner provides a proper place for it.
+    - Isolated CI shows the settings of the AI page with a connected, a disconnected and no computer.
+    - A real signed-in run of Claude Code passed on the dev server. Codex stays "Coming" and out of the model menu until it
+      passed one as well.

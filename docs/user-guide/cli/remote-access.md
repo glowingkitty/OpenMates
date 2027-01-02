@@ -44,12 +44,14 @@ chat's commits onto it, push them without force and fast-forward your clean
 local branch. Without the flag, an approved apply lands the commits on the
 local branch only. Pushing uses your existing Git credentials on this machine.
 
-Pass `--enable-agents` to use Claude Code or Codex on this computer from
-OpenMates. This is an early test that is switched off on OpenMates servers
+Pass `--enable-agents` to use Claude Code on this computer from OpenMates.
+Codex is coming: the command line can start it already, but it has not been tested
+with a real subscription, so the web app does not offer it yet. This is an early test that is switched off on OpenMates servers
 unless the operator enables it. Install the official program and sign in with it
 yourself first; OpenMates never sees that sign-in, and the work uses your own
 subscription, not OpenMates credits. It works in your personal Projects only. The
-agent stays inside the connected folder and asks you before it writes:
+agent stays inside the connected folder and asks you before it writes. Without
+`--path` and without a Git repository below it, the folder you started in is connected:
 
 ```bash
 openmates projects agent start <project> --agent claude --message "Add a watering plan" --personal
@@ -70,13 +72,19 @@ program yourself. Programs installed in your home folder are not visible there. 
 the sandbox is missing, the agent gets no commands at all: on Linux, install
 `bubblewrap`. Codex uses its own sandbox.
 
-In the web app you choose Claude Code or Codex in the model menu, below the name of
+In the web app you choose Claude Code in the model menu, below the name of
 the connected computer; the line above your words shows the folder, and a tap
 changes it. Such a chat looks like every other chat. If the computer is not
 reachable, your message waits encrypted in the chat and is sent when the computer
 is back and OpenMates is open on one of your devices. If your own plan is used up,
 you can let the computer go on by itself once it resets, or let OpenMates do it in
 the same chat. Only the second costs credits.
+
+Settings, AI, "Claude Code" shows the connected computer, its folders and whether
+Claude Code says that someone is signed in there; it never shows which account.
+"Disconnect this computer" ends what Claude Code is doing in these folders and removes
+their connection. Your files stay as they are. To connect again, start
+`remote-access` again.
 
 The messages and step
 lines of the chat are kept end-to-end encrypted, like those of your other chats. The agent

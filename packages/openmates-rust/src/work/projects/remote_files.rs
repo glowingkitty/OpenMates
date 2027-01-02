@@ -300,10 +300,23 @@ impl Projects<'_> {
         timeout: std::time::Duration,
     ) -> std::result::Result<(String, String, Value), ProjectRequesterError> {
         self.scope()?;
-        let project = self.resolve(selector).await?;
-        let project_id = string(&project.raw, "project_id")?.to_owned();
-        let sources = self.list_sources_raw(&project_id).await?;
-        let source = select_source(&sources, requested_source)?;
+        // Only reading an agent's news comes often enough to remember the place.
+        let follows = call.name == "agent_events";
+        let known = follows
+            .then(|| self.take_agent_place(selector, requested_source))
+            .flatten();
+        let place = match known {
+            Some(place) => place,
+            None => {
+                let project = self.resolve(selector).await?;
+                let project_id = string(&project.raw, "project_id")?.to_owned();
+                let sources = self.list_sources_raw(&project_id).await?;
+                let source = select_source(&sources, requested_source)?;
+                super::AgentPlace::new(selector, requested_source, project_id, project.key, source)
+            }
+        };
+        let (project, project_id, source) =
+            (&place, place.project_id.clone(), place.record.clone());
         let source_id = string(&source, "source_id")?.to_owned();
         // A placeholder awaiting folder creation is routable for exactly the
         // creation operation (the backend rejects every other operation on it).
@@ -442,6 +455,10 @@ impl Projects<'_> {
                 "The Project source session changed. Retry the request.",
             ));
         }
+        if follows {
+            // The computer is never that quick; asking at once is a wasted check.
+            crate::platform::time::sleep(POLL_INTERVAL).await;
+        }
         let result = self
             .poll_result(&project_id, &source_id, &request_id, &client_id, timeout)
             .await?;
@@ -489,6 +506,10 @@ impl Projects<'_> {
                 code: code.into(),
                 message: remote_error_message(code),
             });
+        }
+        // Any refusal above forgets the place, so the next read looks it up again.
+        if follows {
+            self.keep_agent_place(place);
         }
         Ok((project_id, source_id, response["result"].clone()))
     }

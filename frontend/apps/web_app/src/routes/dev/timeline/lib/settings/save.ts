@@ -47,6 +47,18 @@ export async function saveAiSwitch(field: AiSwitch, on: boolean): Promise<void> 
 	}
 }
 
+/** The model that talks in calls; it counts on every device. */
+export async function saveCallModel(model: string): Promise<void> {
+	const before = get(userProfile).default_ai_model_voice_call;
+	updateProfile({ default_ai_model_voice_call: model });
+	try {
+		await post(apiEndpoints.settings.aiModelDefaults, { default_ai_model_voice_call: model });
+	} catch (error) {
+		updateProfile({ default_ai_model_voice_call: before });
+		throw error;
+	}
+}
+
 /** Kept on this device, as today. */
 export function saveEuServers(on: boolean): void {
 	updateProfile({ server_region_preference: on ? 'eu' : 'global' });

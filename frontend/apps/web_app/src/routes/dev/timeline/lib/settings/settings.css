@@ -107,6 +107,21 @@
 	color: var(--mut);
 	opacity: 0.7;
 }
+/* a sentence below a group */
+.tl-set .tx {
+	margin: 0;
+	padding: 10px 4px 0;
+	color: var(--mut);
+	font-size: 14.5px;
+	font-weight: 400;
+	line-height: 1.45;
+}
+.tl-set .tx.bad {
+	color: var(--bad, #b3261e);
+}
+.dark .tl-set .tx.bad {
+	color: var(--bad, #ff9d94);
+}
 .tl-set [role='switch'] {
 	appearance: none;
 	flex: none;
