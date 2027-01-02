@@ -24,12 +24,4 @@
 		color: var(--ink);
 		overflow-wrap: anywhere;
 	}
-	mark {
-		background: var(--used);
-		color: var(--on-used);
-		border-radius: 5px;
-		padding: 1px 3px;
-		box-decoration-break: clone;
-		-webkit-box-decoration-break: clone;
-	}
 </style>

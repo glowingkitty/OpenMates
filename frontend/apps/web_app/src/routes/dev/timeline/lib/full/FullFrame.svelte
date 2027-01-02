@@ -88,6 +88,7 @@
 	let host: HTMLDivElement | undefined = $state();
 	let view = $state.raw<ViewState>({ title: '', save: null, nested: false });
 	let viewGo = $state.raw<ViewButton | null>(null);
+	let viewEdit = $state.raw<ViewButton | null>(null);
 	let steps = $state.raw<Steps>({ previous: false, next: false });
 	let actions = $state.raw<ViewAction[] | null>(null);
 
@@ -110,6 +111,8 @@
 			if (page?.goShowsView) pressButton(el, CLOSES_RUN);
 			const go = page?.goInView ? readButton(el, page.goInView) : null;
 			if (JSON.stringify(go) !== JSON.stringify(viewGo)) viewGo = go;
+			const edit = page?.edit ? readButton(el, page.edit) : null;
+			if (JSON.stringify(edit) !== JSON.stringify(viewEdit)) viewEdit = edit;
 		};
 		const seen = new MutationObserver(() => {
 			frame ||= requestAnimationFrame(read);
@@ -133,7 +136,7 @@
 		if (actions) actions = null;
 		else if (pageView?.closePen()) return;
 		else if (host && closeNested(host)) return;
-		else if (aside && own === aside) comeBack();
+		else if (aside?.goShowsView && own === aside) comeBack();
 		else onClose();
 	}
 
@@ -142,6 +145,13 @@
 		if (!host || !page?.goInView) return;
 		pressButton(host, page.goInView);
 		if (page.goShowsView) aside = page;
+	}
+
+	/** The view edits, in the same place; its Save stands in the header. What is changed there makes the page out of date, so Back closes both. */
+	function editInView(): void {
+		if (!host || !page?.edit) return;
+		pressButton(host, page.edit);
+		aside = page;
 	}
 
 	/** Closes what was started, so that its button is there again, and shows the page. */
@@ -158,6 +168,12 @@
 		actions = null;
 		if (host && !runAction(host, action.key, flushSync, !!page)) {
 			console.error('[timeline/full] the view no longer offers this action', action.key);
+		}
+	}
+
+	function download(): void {
+		if (host && page?.download && !runAction(host, page.download, flushSync, true)) {
+			console.error('[timeline/full] the view offers no download', page.app);
 		}
 	}
 
@@ -182,12 +198,16 @@
 		<div class="ti">
 			{#if page}<AppDot app={page.app} size={26} />
 			{:else if icon}<ProjectIcon icon={icon.icon} category={icon.category} />{/if}
-			<b data-testid="tl-full-title">{name}</b>
+			{#if page?.paper}<span><b data-testid="tl-full-title">{name}</b><small data-testid="tl-page-source">{page.source}</small></span>
+			{:else}<b data-testid="tl-full-title">{name}</b>{/if}
 		</div>
 		{#if view.save && !page}
 			<button class="save" disabled={view.save === 'busy'} data-testid="tl-full-save" onclick={() => host && pressSave(host)}
 				>{S.save}</button
 			>
+		{/if}
+		{#if page?.download}
+			<button class="rb" aria-label={S.download} data-testid="tl-page-download" onclick={download}><Glyph name="dn" size={23} /></button>
 		{/if}
 		<button
 			class="rb"
@@ -201,7 +221,7 @@
 	</header>
 
 	<div class="view" class:behind={!!page} inert={!!page} bind:this={host} data-testid="tl-full-view">{@render children()}</div>
-	{#if page}{#key page.id}<PageView bind:this={pageView} {page} {viewGo} onViewGo={goInView} {onTalk} />{/key}{/if}
+	{#if page}{#key page.id}<PageView bind:this={pageView} {page} {viewGo} onViewGo={goInView} onEdit={viewEdit && !viewEdit.busy ? editInView : undefined} {onTalk} />{/key}{/if}
 
 	{#if steps.previous && !page}
 		<button class="chv l" aria-label={S.previous} data-testid="tl-full-previous" onclick={() => host && pressStep(host, 'previous', flushSync)}
@@ -271,6 +291,7 @@
 	}
 	.ti {
 		flex: 1;
+		min-width: 0;
 		display: flex;
 		align-items: center;
 		justify-content: center;
@@ -282,6 +303,16 @@
 		white-space: nowrap;
 		overflow: hidden;
 		text-overflow: ellipsis;
+	}
+	.ti span {
+		min-width: 0;
+		display: grid;
+		line-height: 1.2;
+	}
+	.ti small {
+		font-size: 13.5px;
+		font-weight: 400;
+		color: var(--mut);
 	}
 	.save {
 		flex: none;

@@ -22,12 +22,15 @@
 		page,
 		viewGo = null,
 		onViewGo,
+		onEdit,
 		onTalk
 	}: {
 		page: ResultPage;
 		/** The button of the current app's view that stands for the main button. */
 		viewGo?: ViewButton | null;
 		onViewGo?: () => void;
+		/** Changes the text itself; left out while the view does not offer it. */
+		onEdit?: () => void;
 		/** Ask about exactly this result. */
 		onTalk?: () => void;
 	} = $props();
@@ -144,13 +147,15 @@
 	<div class="sc" class:still={!!marks.tool} data-testid="tl-page-scroll" bind:this={scroller} onscroll={(e) => (page.top = e.currentTarget.scrollTop)}>
 		<!-- Marking is a way to show something; everything can be said in words as well. -->
 		<!-- svelte-ignore a11y_no_static_element_interactions -->
-		<div class="in" class:list={page.list} bind:this={sheet} bind:clientWidth={width} bind:clientHeight={height} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
+		<div class="in" class:list={page.list} class:paper={page.paper} bind:this={sheet} bind:clientWidth={width} bind:clientHeight={height} onpointerdown={down} onpointermove={move} onpointerup={up} onpointercancel={up}>
 			<svg class="words" aria-hidden="true">
 				{#each words as b, i (i)}<rect x={b.x - 1} y={b.y} width={b.width + 2} height={b.height} rx="4" data-testid="tl-page-marked" />{/each}
 			</svg>
 			{#if page.pins?.length}<PageMap pins={page.pins} lines={page.lines} chatId={(page.content.found as { chatId?: string } | undefined)?.chatId} />{:else if !page.list && !page.plain}<PagePicture picture={page.picture} app={page.app} />{/if}
-			<h1 data-testid="tl-page-title">{page.title}</h1>
-			<p class="line" data-testid="tl-page-source">{page.source}</p>
+			{#if !page.paper}
+				<h1 data-testid="tl-page-title">{page.title}</h1>
+				<p class="line" data-testid="tl-page-source">{page.source}</p>
+			{/if}
 			{#if page.facts.length}
 				<div class="facts" data-testid="tl-page-facts">
 					{#each page.facts.slice(0, 3) as [value, name] (name)}<span><b>{value}</b><small>{name}</small></span>{/each}
@@ -164,6 +169,9 @@
 	</div>
 	{#if !nav.typing}
 		<div class="ga" data-testid="tl-page-buttons">
+			{#if onEdit && !marks.tool}<button class="edit" aria-label={S.edit} data-testid="tl-page-edit" onclick={onEdit}
+					><svg width="23" height="23" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4.500L19.500 9a2.100 2.100 0 00-3-3L5.500 17zM14 7.500l3 3M13 20h7" /></svg></button
+				>{/if}
 			{#if page.pen}<PenRow {marks} words={page.pen === 'text'} />{/if}
 			{#if !marks.tool}
 				{#if page.go}
@@ -220,6 +228,34 @@
 	}
 	:global(.lap) .in.list {
 		max-width: 908px;
+	}
+	/* The ground of the sheet lies below the marker, so marked words stay readable. */
+	.in.paper {
+		--bg: #fff;
+		--ink: #1b1d22;
+		--marker-ink: #ffd84d;
+		width: calc(100% - 20px);
+		min-height: calc(100% - 14px);
+		margin: 4px auto 10px;
+		padding: 26px 24px 90px;
+		border-radius: 14px;
+		background: var(--bg);
+		color: var(--ink);
+		box-shadow: 0 1px 10px rgba(30, 40, 80, 0.14);
+	}
+	:global(.lap) .in.paper {
+		max-width: 760px;
+		padding: 56px 64px 90px;
+	}
+	/* What the answer refers to. The app draws the letters of every mark as a see-through gradient; here they are ink. */
+	.in :global(mark[data-testid='tl-page-used']) {
+		background: var(--used);
+		color: var(--on-used);
+		-webkit-text-fill-color: currentcolor;
+		border-radius: 5px;
+		padding: 1px 3px;
+		box-decoration-break: clone;
+		-webkit-box-decoration-break: clone;
 	}
 	.still .in {
 		touch-action: none;
@@ -287,7 +323,21 @@
 		font-size: 13.5px;
 		color: var(--mut);
 	}
+	.edit {
+		position: absolute;
+		right: max(16px, calc(50% - 360px));
+		bottom: calc(100% + 10px);
+		width: 50px;
+		height: 50px;
+		border-radius: 50%;
+		background: var(--card);
+		color: var(--bi);
+		display: grid;
+		place-items: center;
+		box-shadow: 0 3px 14px rgba(20, 28, 60, 0.24);
+	}
 	.ga {
+		position: relative;
 		flex: none;
 		display: flex;
 		align-items: center;
