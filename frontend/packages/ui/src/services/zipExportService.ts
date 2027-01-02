@@ -1789,8 +1789,7 @@ export async function downloadCodeFile(
     URL.revokeObjectURL(url);
 
     console.warn(
-      "[ZipExportService] Code file download completed:",
-      downloadFilename,
+      "[ZipExportService] Code file download completed",
     );
   } catch (error) {
     console.error("[ZipExportService] Error downloading code file:", error);

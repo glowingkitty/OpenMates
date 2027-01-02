@@ -1697,7 +1697,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
         const verb = action === 'stopped' ? 'Stopped' : 'Rejected';
         const messageText = `${verb} ${displayName} focus mode.`;
         
-        console.debug('[ActiveChat] Adding focus mode system message:', messageText);
+        console.debug('[ActiveChat] Adding focus mode system message, characters:', messageText.length);
         
         try {
             const { encryptWithChatKey } = await import('../services/cryptoService');
@@ -1820,7 +1820,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
             && !currentChat.is_shared_by_others ? currentChat.chat_id : null;
         wikiFullscreenHasChatContext = !!wikiOriginChatId;
         showWikiFullscreen = true;
-        console.debug('[ActiveChat] Opening Wikipedia fullscreen for:', detail.wikiTitle);
+        console.debug('[ActiveChat] Opening Wikipedia fullscreen');
     }
 
     async function sendWikiQuestion(question: string, article: WikipediaArticleIdentity): Promise<boolean> {
@@ -2621,7 +2621,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
     // Handler for suggestion click - copies suggestion to message input.
     // App skill routing is handled by preprocessing from natural-language text.
     function handleSuggestionClick(suggestion: string) {
-        console.debug('[ActiveChat] Suggestion clicked:', suggestion);
+        console.debug('[ActiveChat] Suggestion clicked, characters:', suggestion.length);
         if (messageInputFieldRef) {
             messageInputFieldRef.setSuggestionText(suggestion);
             messageInputFieldRef.focus();
@@ -2629,7 +2629,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
     }
 
     async function handleFollowUpSuggestionClick(suggestion: string, testMockMarker?: string) {
-        console.debug('[ActiveChat] Follow-up suggestion quick-send:', suggestion);
+        console.debug('[ActiveChat] Follow-up suggestion quick-send, characters:', suggestion.length);
         dismissedFollowUpSuggestionsKey = followUpSuggestionsKey;
 
         if (!$authStore.isAuthenticated && currentChat?.chat_id && isPublicChat(currentChat.chat_id)) {
@@ -4194,7 +4194,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
             resumeChatImageBubbles = imageBubbles;
             resumeChatIsCreditsError = false;
             resumeChatUserMessagePreview = null;
-            console.info(`[ActiveChat] Resume chat loaded: "${displayTitle}" (${chat.chat_id}), category: ${displayCategory}, icon: ${displayIcon}`);
+            console.info(`[ActiveChat] Resume chat loaded: ${chat.chat_id}, category: ${displayCategory}, icon: ${displayIcon}`);
             return true;
         } catch (error) {
             console.warn('[ActiveChat] Error loading resume chat from IndexedDB:', error);
@@ -4323,7 +4323,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
             resumeChatImageBubbles = null;
             resumeChatIsCreditsError = false;
             resumeChatUserMessagePreview = null;
-            console.info(`[ActiveChat] Resume chat synced from phasedSyncState: "${syncState.resumeChatTitle}" (${syncState.resumeChatData.chat_id})`);
+            console.info(`[ActiveChat] Resume chat synced from phasedSyncState: ${syncState.resumeChatData.chat_id}`);
         }
     });
 
@@ -9105,7 +9105,7 @@ import { buildAppsWorkspaceHash } from '../utils/appsWorkspaceRoute';
                             || metadataTurnKey !== getChatMetadataTurnKey(incomingChatId)) return;
                         if (decryptedTitle) {
                             activeChatDecryptedTitle = decryptedTitle;
-                            console.debug('[ActiveChat] Chat header title updated from post-processing:', decryptedTitle);
+                            console.debug('[ActiveChat] Chat header title updated from post-processing, characters:', decryptedTitle.length);
                         }
                     }
                 }

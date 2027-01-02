@@ -765,7 +765,7 @@ async function addEntry(
   await encryptAndSaveEntry(newEntry, 1);
 
   console.info(
-    `[PersonalDataStore] Added ${newEntry.type} entry "${newEntry.title}"`,
+    `[PersonalDataStore] Added ${newEntry.type} entry`,
   );
   return newEntry;
 }
@@ -1210,7 +1210,6 @@ export const personalDataStore = {
   /** Derived list of active never-flag words for detection options. */
   activeNeverFlagWords,
   isCategoryEnabled,
-  hasPendingPrivacyMutations,
   waitForPrivacyMutations,
   /** True while a privacy choice of the current account is still being saved. */
   hasPendingPrivacyMutations,

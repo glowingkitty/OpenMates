@@ -81,7 +81,7 @@
       }
   
       // Log the final markdown.
-      console.debug("Final markdown:", markdown.trim());
+      console.debug("Final markdown, characters:", markdown.trim().length);
       return markdown.trim();
     }
   

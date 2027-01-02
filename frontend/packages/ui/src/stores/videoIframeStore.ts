@@ -82,7 +82,7 @@ export const videoIframeStore = {
       width: number;
     };
   }) => {
-    console.debug("[VideoIframeStore] Playing video:", data.url);
+    console.debug("[VideoIframeStore] Playing video");
     set({
       isActive: true,
       isPipMode: false, // Start in fullscreen mode (centered, large)
@@ -112,8 +112,7 @@ export const videoIframeStore = {
     // Keep store open but don't auto-play - the iframe will show thumbnail
     // This is called when VideoEmbedFullscreen opens
     console.debug(
-      "[VideoIframeStore] Opening (preparing video data):",
-      data.url,
+      "[VideoIframeStore] Opening (preparing video data)",
     );
     update((state) => ({
       ...state,

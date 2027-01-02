@@ -1371,7 +1371,7 @@ function setLastActiveChatIdForDisplay(chatId: string | null): void {
 				} else {
 					// Store in resume state for the UI (ActiveChat subscribes to this store)
 					phasedSyncState.setResumeChatData(chat, displayTitle, displayCategory, displayIcon);
-					console.info(`[Chats] Phase 1 chat stored in resume state: "${displayTitle}" (${targetChatId}), category: ${displayCategory}, icon: ${displayIcon}`);
+					console.info(`[Chats] Phase 1 chat stored in resume state: ${targetChatId}, category: ${displayCategory}, icon: ${displayIcon}`);
 				}
 			} else {
 				console.warn(`[Chats] Phase 1 chat ${targetChatId} not found in IndexedDB after sync`);

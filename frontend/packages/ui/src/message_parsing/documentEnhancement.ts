@@ -1024,8 +1024,7 @@ function splitTextByJsonEmbedBlocks(
           );
         } else {
           console.warn(
-            "[splitTextByJsonEmbedBlocks] No matching embed node found for URL:",
-            parsed.url,
+            "[splitTextByJsonEmbedBlocks] No matching embed node found for a URL",
           );
         }
       }

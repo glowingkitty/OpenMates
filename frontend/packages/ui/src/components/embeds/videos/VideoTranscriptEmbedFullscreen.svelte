@@ -395,7 +395,7 @@
         }
       });
 
-      console.debug('[VideoTranscriptEmbedFullscreen] Dispatched video embed fullscreen event with URL:', videoUrl);
+      console.debug('[VideoTranscriptEmbedFullscreen] Dispatched video embed fullscreen event');
     } catch (error) {
       console.error('[VideoTranscriptEmbedFullscreen] Error opening video embed fullscreen:', error);
       // Final fallback: open video URL in new tab

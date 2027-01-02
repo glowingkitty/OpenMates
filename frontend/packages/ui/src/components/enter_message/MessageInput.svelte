@@ -1914,7 +1914,7 @@
             // This fetches metadata and stores embeds in EmbedStore
             const embedPromises = closedUrls.map(async (urlInfo) => {
                 try {
-                    console.info('[MessageInput] Creating embed for URL:', urlInfo.url);
+                    console.info('[MessageInput] Creating embed for a URL');
                     const embedResult = await createEmbedFromUrl(urlInfo.url);
                     return { urlInfo, embedResult };
                 } catch (error) {
@@ -1939,7 +1939,7 @@
             
             for (const { urlInfo, embedResult } of sortedResults) {
                 if (!embedResult) {
-                    console.warn('[MessageInput] Skipping URL - embed creation failed:', urlInfo.url);
+                    console.warn('[MessageInput] Skipping URL - embed creation failed');
                     continue;
                 }
                 
@@ -2115,7 +2115,7 @@
         const { state, view } = editor;
         const { doc } = state;
         const text = editor.getText();
-        // console.debug('[MessageInput] applyHighlightingColors called with unclosedBlocks:', unclosedBlocks, 'editor text:', text);
+        // console.debug('[MessageInput] applyHighlightingColors called with unclosedBlocks:', unclosedBlocks, 'editor characters:', text.length);
 
         // console.debug('[MessageInput] Editor state:', {
         //     docSize: doc.content.size,
@@ -5025,7 +5025,7 @@
                         // Update editor to reflect the change
                         updateEditorFromMarkdown(editor, originalMarkdown);
                         
-                        console.info('[MessageInput] Reverted json_embed code block to URL:', parsed.url);
+                        console.info('[MessageInput] Reverted json_embed code block to its URL');
                     }
                     return;
                 }

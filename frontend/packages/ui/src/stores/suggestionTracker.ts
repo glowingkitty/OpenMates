@@ -23,7 +23,7 @@ export const clickedNewChatSuggestion = writable<ClickedSuggestion | null>(null)
  * Set the clicked suggestion with both decrypted and encrypted text
  */
 export function setClickedSuggestion(suggestionText: string, encryptedSuggestion: string) {
-    console.debug('[SuggestionTracker] Tracked clicked suggestion:', suggestionText);
+    console.debug('[SuggestionTracker] Tracked clicked suggestion, characters:', suggestionText.length);
     console.log('[SuggestionTracker] STORE DEBUG 1: setClickedSuggestion called with:', {
         text: `${suggestionText.substring(0, 50)}...`,
         encrypted: `${encryptedSuggestion.substring(0, 20)}...`

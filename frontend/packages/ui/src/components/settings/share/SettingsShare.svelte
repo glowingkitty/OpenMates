@@ -1524,7 +1524,7 @@
                 isShortLinkGenerated = true;
                 shortLinkExpiresAt = data.expires_at;
                 startShortLinkCountdown();
-                console.debug('[SettingsShare] Short link generated:', shortLinkUrl);
+                console.debug('[SettingsShare] Short link generated');
             } else {
                 shortLinkError = 'Failed to create short link';
             }

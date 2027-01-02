@@ -108,7 +108,7 @@ export async function processFiles(
     } else if (isMindMapUploadFile(file.name)) {
       if (!isAuthenticated) {
         console.warn(
-          `[FileHandlers] Skipping anonymous mind map upload: ${file.name}`,
+          `[FileHandlers] Skipping anonymous mind map upload`,
         );
         continue;
       }
@@ -152,7 +152,7 @@ export async function processFiles(
       if (node) pendingLocalEmbeds.push(node);
     } else {
       console.warn(
-        `[FileHandlers] Skipping unsupported file type: ${file.type || "unknown"} (${file.name})`,
+        `[FileHandlers] Skipping unsupported file type: ${file.type || "unknown"}`,
       );
       warnAboutFile('enter_message.file_unsupported_type', file.name);
     }

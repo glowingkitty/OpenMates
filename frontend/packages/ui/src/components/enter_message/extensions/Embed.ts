@@ -1626,8 +1626,8 @@ export const Embed = Node.create<EmbedOptions>({
               // For video embeds, restore the original URL
               markdown = attrs.url || "";
               console.debug(
-                "[Embed] Converting videos-video to URL:",
-                markdown,
+                "[Embed] Converting videos-video to URL, characters:",
+                markdown.length,
               );
               break;
             case "code-code": {

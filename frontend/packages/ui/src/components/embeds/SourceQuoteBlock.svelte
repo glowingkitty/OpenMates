@@ -166,7 +166,7 @@
     console.debug(
       `[SourceQuoteBlock] Opening fullscreen for embed_ref "${embedRef}" → ${targetEmbedId}` +
         (focusChildEmbedId ? ` (focus child: ${focusChildEmbedId})` : '') +
-        `, highlight: "${quoteText.substring(0, 50)}..."`,
+        `, highlighted characters: ${quoteText.length}`,
     );
 
     dispatchEmbedFullscreen({

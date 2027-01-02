@@ -940,7 +940,7 @@
 			const targetUrl = messageId
 				? `/#chat-id=${chatId}&messageid=${messageId}`
 				: `/#chat-id=${chatId}`;
-			console.debug('[ShareChat] Navigating to:', targetUrl);
+			console.debug('[ShareChat] Navigating to the chat');
 			await goto(targetUrl);
 
 			isLoading = false;

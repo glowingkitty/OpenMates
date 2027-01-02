@@ -93,7 +93,7 @@ export function updateChatUrl(chatId: string | null): void {
 			// Use SvelteKit's replaceState to avoid creating browser history entry
 			replaceState(newUrl, {});
 			
-			console.debug(`[ChatUrlService] Updated URL to: ${newUrl} (no history entry)`);
+			console.debug(`[ChatUrlService] Updated URL (no history entry)`);
 		} else {
 			// Clear chat ID from URL
 			replaceState(baseUrl, {});

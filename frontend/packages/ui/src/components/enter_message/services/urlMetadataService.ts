@@ -153,7 +153,7 @@ export async function fetchUrlMetadata(
   url: string,
 ): Promise<UrlMetadata | null> {
   try {
-    console.debug("[urlMetadataService] Fetching metadata for URL:", url);
+    console.debug("[urlMetadataService] Fetching metadata for a URL");
 
     // Use GET endpoint to avoid CORS preflight (POST with JSON requires OPTIONS preflight)
     const response = await fetch(
@@ -206,7 +206,7 @@ export async function fetchGitHubRepoMetadata(
   url: string,
 ): Promise<GitHubRepoMetadata | null> {
   try {
-    console.debug("[urlMetadataService] Fetching GitHub repo metadata:", url);
+    console.debug("[urlMetadataService] Fetching GitHub repo metadata");
     const response = await fetch(getGitHubRepoMetadataUrl(url));
     if (!response.ok) {
       console.warn(
@@ -244,8 +244,7 @@ export async function fetchYouTubeMetadata(
 ): Promise<YouTubeMetadata | null> {
   try {
     console.debug(
-      "[urlMetadataService] Fetching YouTube metadata for URL:",
-      url,
+      "[urlMetadataService] Fetching YouTube metadata",
     );
 
     // Use GET endpoint for YouTube metadata
@@ -780,8 +779,7 @@ export async function createEmbedFromUrl(
 
   // If all metadata fetching failed, create a minimal embed with just the URL
   console.warn(
-    "[urlMetadataService] All metadata fetching failed, creating minimal embed for:",
-    url,
+    "[urlMetadataService] All metadata fetching failed, creating minimal embed",
   );
   return await createWebsiteEmbed({
     type: "website",
