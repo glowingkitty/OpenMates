@@ -4,11 +4,12 @@
 // handlers. These tests guard the tiny replay buffer used for recovery jobs so
 // encrypted completion recovery does not lose an availability announcement.
 
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { isWebSocketConnectionChanged, WEBSOCKET_CONNECTION_CHANGED, webSocketService } from "../websocketService";
 import * as wsTracing from "../tracing/wsSpans";
 import { authStore } from "../../stores/authState";
 import { notificationStore } from "../../stores/notificationStore";
+import { registerVectorBackedWsUnit } from "../rustCore/__tests__/wsVectorBackedUnit";
 
 afterEach(() => {
   vi.restoreAllMocks();
@@ -756,5 +757,44 @@ describe("webSocketService console lines about a sent frame", () => {
     const said = JSON.stringify(lines);
     expect(said).toContain("chat_message_added");
     expect(said).not.toContain("my very own words");
+  });
+});
+
+describe("webSocketService refused Incognito question", () => {
+  let unregister: () => void;
+  beforeAll(() => { unregister = registerVectorBackedWsUnit(); });
+  afterAll(() => unregister());
+
+  // contract-test: supporting surface=gui.web assertions=incognito-chats.send.refused-session
+  it("leaves again, the same one, on a new connection and without a notice", async () => {
+    for (const level of ["debug", "info", "log", "warn", "error"] as const)
+      vi.spyOn(console, level).mockImplementation(() => undefined);
+    vi.spyOn(wsTracing, "withActiveWsSpan").mockImplementation(async (_name, callback) => callback());
+    const notice = vi.spyOn(notificationStore, "error");
+    const service = webSocketService as unknown as {
+      ws: unknown;
+      messageHandlers: Map<string, Array<(payload: unknown) => void>>;
+    };
+    const before = service.ws;
+    const first = { readyState: WebSocket.OPEN, send: vi.fn() };
+    const second = { readyState: WebSocket.OPEN, send: vi.fn() };
+    const renew = vi.spyOn(webSocketService, "forceReconnect").mockImplementation(() => void (service.ws = second));
+    service.ws = first;
+    try {
+      await webSocketService.sendMessage("chat_message_added", {
+        chat_id: "chat-1", is_incognito: true, message: { message_id: "m1", content: "words" },
+      });
+      expect(first.send).toHaveBeenCalledTimes(1);
+      service.messageHandlers.get("error")?.[0]?.({
+        code: "volatile_live_session_required", message_id: "m1", message: "refused",
+      });
+      await vi.waitFor(() => expect(second.send).toHaveBeenCalledTimes(1));
+      expect(JSON.parse(second.send.mock.calls[0][0]).payload.message.message_id).toBe("m1");
+      expect(renew).toHaveBeenCalledTimes(1);
+      expect(notice).not.toHaveBeenCalled();
+    } finally {
+      webSocketService["incognitoRetry"].drop();
+      service.ws = before;
+    }
   });
 });

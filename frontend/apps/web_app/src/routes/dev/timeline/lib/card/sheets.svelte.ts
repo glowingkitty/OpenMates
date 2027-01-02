@@ -30,7 +30,7 @@ export function openSheet(kind: SheetKind, chat: Chat, answerId?: string): void 
 
 /** Opens the app's report form, with a first line already written when one is given. */
 export function openReport(chat: Chat, title?: string): void {
-	reportIssueStore.set(title ? { title, shareChat: true } : null);
+	reportIssueStore.set(title ? { title, shareChat: !chat.is_incognito } : null);
 	openSheet('report', chat);
 }
 

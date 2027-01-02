@@ -3127,5 +3127,186 @@
     "kind": "authError"
    }
   }
+ ],
+ "incognitoRefusal": [
+  {
+   "in": {
+    "messageId": "m1",
+    "held": [
+     {
+      "id": "m1",
+      "resends": 0
+     }
+    ],
+    "renewing": false
+   },
+   "out": {
+    "kind": "resend",
+    "id": "m1",
+    "resends": 1,
+    "renew": true
+   }
+  },
+  {
+   "in": {
+    "messageId": "m1",
+    "held": [
+     {
+      "id": "m1",
+      "resends": 0
+     },
+     {
+      "id": "m2",
+      "resends": 0
+     }
+    ],
+    "renewing": false
+   },
+   "out": {
+    "kind": "resend",
+    "id": "m1",
+    "resends": 1,
+    "renew": true
+   }
+  },
+  {
+   "in": {
+    "messageId": "m2",
+    "held": [
+     {
+      "id": "m1",
+      "resends": 1
+     },
+     {
+      "id": "m2",
+      "resends": 0
+     }
+    ],
+    "renewing": true
+   },
+   "out": {
+    "kind": "resend",
+    "id": "m2",
+    "resends": 1,
+    "renew": false
+   }
+  },
+  {
+   "in": {
+    "messageId": "m1",
+    "held": [
+     {
+      "id": "m1",
+      "resends": 1
+     }
+    ],
+    "renewing": false
+   },
+   "out": {
+    "kind": "resend",
+    "id": "m1",
+    "resends": 2,
+    "renew": true
+   }
+  },
+  {
+   "in": {
+    "messageId": "m1",
+    "held": [
+     {
+      "id": "m1",
+      "resends": 2
+     }
+    ],
+    "renewing": false
+   },
+   "out": {
+    "kind": "resend",
+    "id": "m1",
+    "resends": 3,
+    "renew": true
+   }
+  },
+  {
+   "in": {
+    "messageId": "m1",
+    "held": [
+     {
+      "id": "m1",
+      "resends": 3
+     }
+    ],
+    "renewing": false
+   },
+   "out": {
+    "kind": "tell",
+    "id": "m1"
+   }
+  },
+  {
+   "in": {
+    "messageId": null,
+    "held": [
+     {
+      "id": "m1",
+      "resends": 0
+     }
+    ],
+    "renewing": false
+   },
+   "out": {
+    "kind": "resend",
+    "id": "m1",
+    "resends": 1,
+    "renew": true
+   }
+  },
+  {
+   "in": {
+    "messageId": null,
+    "held": [
+     {
+      "id": "m1",
+      "resends": 0
+     },
+     {
+      "id": "m2",
+      "resends": 0
+     }
+    ],
+    "renewing": false
+   },
+   "out": {
+    "kind": "tell",
+    "id": null
+   }
+  },
+  {
+   "in": {
+    "messageId": "m9",
+    "held": [
+     {
+      "id": "m1",
+      "resends": 0
+     }
+    ],
+    "renewing": false
+   },
+   "out": {
+    "kind": "tell",
+    "id": null
+   }
+  },
+  {
+   "in": {
+    "messageId": "m1",
+    "held": [],
+    "renewing": false
+   },
+   "out": {
+    "kind": "tell",
+    "id": null
+   }
+  }
  ]
 }

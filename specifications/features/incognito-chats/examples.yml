@@ -1,0 +1,23 @@
+schema_version: 1
+specification: feature.incognito-chats@1
+storage:
+- id: reload-and-second-device
+  assertion_ids:
+  - incognito-chats.storage.tab-only
+  given: Alice asked a question with Incognito switched on and got an answer.
+  when: She reloads the tab and then opens OpenMates on her laptop.
+  then: The card is still in the tab; the laptop does not show it, and the browser's saved data holds none of its words.
+actions:
+- id: delete-in-the-tab
+  assertion_ids:
+  - incognito-chats.actions.nothing-kept
+  given: Alice opens the menu of an Incognito card.
+  when: She chooses Delete and confirms.
+  then: The card is gone, also after a reload, and no delete message with its id went to the server.
+send:
+- id: refused-once
+  assertion_ids:
+  - incognito-chats.send.refused-session
+  given: Another connection of the same page took the place of Alice's connection for a moment.
+  when: She asks a second question in her Incognito chat and the server refuses it.
+  then: The app opens a new connection and asks the same question again; the chat shows it once, with its answer.

@@ -18,7 +18,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 
 | Surface | live | tested | partial | FAIL | not run | impl | wip | planned | ? | — |
 |---|---|---|---|---|---|---|---|---|---|---|
-| Web | 4 | 0 | 24 | 54 | 21 | 18 | 0 | 0 | 0 | 19 |
+| Web | 4 | 0 | 25 | 54 | 20 | 18 | 0 | 0 | 0 | 19 |
 | Apple | 0 | 11 | 39 | 5 | 5 | 39 | 7 | 5 | 0 | 29 |
 | Watch | 0 | 7 | 3 | 1 | 2 | 0 | 0 | 0 | 0 | 2 |
 | CLI | 0 | 0 | 20 | 8 | 29 | 38 | 3 | 2 | 1 | 39 |
@@ -64,7 +64,7 @@ Parity gaps per surface: `python3 scripts/feature_overview.py gaps --surface app
 | [Daily Inspiration](#daily-inspiration) | partial 9/19 | partial 9/19 |  | impl | — | not run 0/19 | impl | impl | on (no flag) | on (no flag) | v0.7.0-alpha |
 | [Embed User Edits and Image Enhance](#embed-user-edits) | partial 8/13 | partial 6/13 |  | partial 5/13 | — | partial 8/13 | — | — | on (no flag) | on (no flag) | untagged-main |
 | [Focus Modes — Shared Operation and Display](#focus-modes) | **FAIL** 13/31 | partial 9/31 |  | partial 4/31 | wip | **FAIL** 18/31 | impl | impl | on (no flag) | on (no flag) | v0.9.0-alpha |
-| [Incognito mode](#incognito-mode) | not run 0/1 | impl |  | impl | — | impl | impl | impl | on (no flag) | on (no flag) | v0.5.0-alpha |
+| [Incognito mode](#incognito-mode) | partial 1/5 | impl |  | impl | — | impl | impl | impl | on (no flag) | on (no flag) | v0.5.0-alpha |
 | [Instance App Packages](#instance-app-packages) | partial 2/8 | — |  | impl | — | **live** 8/8 | — | — | on (no flag) | on (no flag) | untagged-main |
 | [Interactive HTML Visuals in Code Embeds](#interactive-html-visuals) | partial 3/4 | tested 2/2 |  | — | — | **live** 1/1 | — | — | on (no flag) | on (no flag) | untagged-main |
 | [Issue Reporting](#issue-reporting) | **FAIL** 3/12 | partial 6/12 |  | impl | — | **FAIL** 2/12 | — | — | on (no flag) | on (no flag) | v0.8.0-alpha |
@@ -1798,14 +1798,14 @@ Generate images from text descriptions.
 
 Chats that are never saved to the account and leave no history on the server.
 
-- Specifications: none, so no cell can be derived from assertions
+- Specifications: [feature.incognito-chats](../../specifications/features/incognito-chats/specification.yml) (draft) · 3 assertion(s)
 - Flags: none · dev on (no flag) · prod on (no flag) · release v0.5.0-alpha
 
 <details><summary>Tests per surface</summary>
 
 | Surface | Status | Assertions | Proof |
 |---|---|---|---|
-| Web | not run 0/1 | 0 pass · 0 fail · 1 not run · 0 no test | [incognito-mode.spec.ts](../../frontend/apps/web_app/tests/incognito-mode.spec.ts) |
+| Web | partial 1/5 | 1 pass · 0 fail · 4 not run · 0 no test | [incognito-mode.spec.ts](../../frontend/apps/web_app/tests/incognito-mode.spec.ts)<br>[timeline-incognito.spec.ts](../../frontend/apps/web_app/tests/timeline/timeline-incognito.spec.ts)<br>[timeline-incognito.spec.ts](../../frontend/apps/web_app/tests/timeline/timeline-incognito.spec.ts)<br>4 unit test file(s), e.g. [incognitoActions.test.ts](../../frontend/apps/web_app/src/routes/dev/timeline/lib/card/incognitoActions.test.ts), [routing.svelte.test.ts](../../frontend/apps/web_app/src/routes/dev/timeline/lib/data/routing.svelte.test.ts) |
 | Apple | impl | — | — |
 | CLI | impl | — | — |
 | TUI | — | — | — |

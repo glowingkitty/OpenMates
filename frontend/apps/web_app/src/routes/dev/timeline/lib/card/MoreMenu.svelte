@@ -14,6 +14,7 @@
 	import Glyph from '../core/Glyph.svelte';
 	import { leaveCards } from '../core/nav.svelte';
 	import { showToast } from '../input/inputState.svelte';
+	import { deleteIncognito, downloadIncognito } from './incognitoActions';
 	import { mayMove, mayShare, openReport, openSheet, type SheetKind } from './sheets.svelte';
 	import { S } from './strings';
 
@@ -45,12 +46,31 @@
 
 	async function download(): Promise<void> {
 		onClose();
-		await runChatMenuAction('download', chat);
+		if (!chat.is_incognito) return void (await runChatMenuAction('download', chat));
+		try {
+			await downloadIncognito(chat);
+		} catch (error) {
+			console.error('[timeline/card] download failed', error);
+			showToast(S.actionFailed, true);
+		}
 	}
 
 	async function remove(): Promise<void> {
 		if (!confirm(S.deleteConfirm)) return;
 		busy = true;
+		if (chat.is_incognito) {
+			try {
+				await deleteIncognito(chat);
+				leaveCards([chat.chat_id]);
+			} catch (error) {
+				console.error('[timeline/card] deleting failed', error);
+				showToast(S.actionFailed, true);
+			} finally {
+				busy = false;
+				onClose();
+			}
+			return;
+		}
 		const r = await runChatMenuAction('delete', chat);
 		busy = false;
 		onClose();
@@ -95,7 +115,10 @@
 			<button role="menuitem" data-testid="tl-menu-share" onclick={() => show('share')}><Glyph name="up2" size={22} />{S.share}</button>
 		{/if}
 		{#if mode === 'chat'}
-			<button role="menuitem" data-testid="tl-menu-rename" onclick={startRename}><Glyph name="sk" size={22} />{S.rename}</button>
+			<!-- A new name is saved with the chat, and an Incognito chat is never saved. -->
+			{#if !chat.is_incognito}
+				<button role="menuitem" data-testid="tl-menu-rename" onclick={startRename}><Glyph name="sk" size={22} />{S.rename}</button>
+			{/if}
 			{#if mayMove(chat)}
 				<button role="menuitem" data-testid="tl-menu-move" onclick={() => show('move')}><Glyph name="al" size={22} />{S.move}</button>
 			{/if}

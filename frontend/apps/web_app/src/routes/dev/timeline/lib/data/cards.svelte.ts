@@ -12,7 +12,7 @@
  * (`cardMetaState.ts`) or the server did not take its question (`unsent.svelte.ts`), else "done".
  * Chats without card details show only what the chat itself has. Nothing is invented. A visitor's
  * chats are the ones the app keeps on this device for this tab (`anonymousChatStorage`); there is
- * no server list behind them.
+ * no server list behind them. Incognito chats of this tab stand beside the saved ones (`incognitoCards.ts`).
  */
 import { get } from 'svelte/store';
 import { locale } from 'svelte-i18n';
@@ -33,6 +33,7 @@ import { forgetProjects, projectOfChat, loadProjects } from './projectList.svelt
 import { hashId } from './projectListLinks';
 import { dayKeyOf, dayLabel } from './days';
 import { inSteps, stillGood } from './cardsKept';
+import { INCOGNITO_EVENTS, incognitoChats, incognitoLook } from './incognitoCards';
 import { isSilent } from './cardsSilent';
 import { hasStandIn, withHiddenWords } from './cardName';
 import { sentName, titleParts } from './titleWords';
@@ -213,6 +214,7 @@ async function bubbleOf(chat: Chat): Promise<string | undefined> {
 }
 
 async function rowOf(chat: Chat): Promise<Row> {
+	if (chat.is_incognito) return { chat, emptyName: false, empty: false, ...(await incognitoLook(chat)) };
 	// The project of a chat is looked up by this hash (projectListLinks.ts).
 	await hashId(chat.chat_id);
 	const meta = await lookOf(chat);
@@ -267,6 +269,7 @@ function toCard(row: Row): TimelineCard {
 		title: row.title ?? row.firstWords ?? (nameless(row) || isRunning ? '' : 'New chat'),
 		project,
 		chatId: chat.chat_id,
+		...(chat.is_incognito ? { incognito: true } : {}),
 		time: timeOf(chat),
 		line: refused ?? details?.line,
 		refused: refused !== undefined,
@@ -435,7 +438,7 @@ function readDb(): Promise<void> {
 				const stale = () => mine !== run || team !== (get(activeTeamId) ?? null);
 				const chats = visitor.here
 					? await anonymousChatStorage.getAllChats()
-					: await chatDB.getAllChats(undefined, { teamId: team, rootsOnly: true });
+					: [...(await chatDB.getAllChats(undefined, { teamId: team, rootsOnly: true })), ...(await incognitoChats(team))];
 				const kept = chats.filter(keep).sort((a, b) => timeOf(b) - timeOf(a));
 				if (fromDb.size === 0 && kept.length > FIRST_CARDS) {
 					const newest = await Promise.all(kept.slice(0, FIRST_CARDS).map(rowOf));
@@ -464,7 +467,7 @@ function readDb(): Promise<void> {
 				rebuild();
 				retryWords(rows);
 				const known = [...new Map([...fromServer, ...fromDb]).values()];
-				const without = known.filter((row) => !row.title);
+				const without = known.filter((row) => !row.title && !row.chat.is_incognito);
 				void reportNameless(
 					without.map((row) => ({ chat: row.chat, hasFirstWords: !!row.firstWords })),
 					known.length
@@ -575,7 +578,7 @@ const SYNC_EVENTS = [
 	'phasedSyncComplete',
 	'cachePrimed'
 ];
-const WINDOW_EVENTS = ['localChatListChanged', 'anonymousChatsUpdated', 'chatHidden', 'chatUnhidden', 'hiddenChatsLocked', CHAT_METADATA_KEY_READY_EVENT];
+const WINDOW_EVENTS = ['localChatListChanged', 'anonymousChatsUpdated', ...INCOGNITO_EVENTS, 'chatHidden', 'chatUnhidden', 'hiddenChatsLocked', CHAT_METADATA_KEY_READY_EVENT];
 
 let debounce: ReturnType<typeof setTimeout> | null = null;
 function soon(): void {

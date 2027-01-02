@@ -95,6 +95,8 @@ const momentCard = (card: TimelineCard): MomentCard => ({
 
 const openCardId = (): string | null => (nav.open?.kind === 'card' ? nav.open.id : null);
 
+const inIncognito = (): boolean => cardById(openCardId() ?? '')?.incognito === true;
+
 /** The card a call talked about last, and which card was open on the screen at that moment. */
 let talkedAbout: { card: MomentCard; openThen: string | null } | null = null;
 
@@ -110,7 +112,8 @@ function cardInNow(now: NowModule | null, spoken: boolean): MomentCard | null {
 	}
 	const id = openCardId() ?? (now ? now.nowCard()?.id : nav.freshCardId);
 	const card = id ? cardById(id) : undefined;
-	return card ? momentCard(card) : null;
+	// An Incognito card is never part of a question about where words belong.
+	return card && !card.incognito ? momentCard(card) : null;
 }
 
 /** At most eight cards that fit the words, chosen on this device. */
@@ -316,7 +319,8 @@ async function place(said: Said): Promise<Placed> {
 	const { text, files, sameSender, turnId } = said;
 	if (saidBySame && !saidBySame()) forget();
 	stopIfChanged(sameSender);
-	if (!routing.consent) {
+	// What is said in an open Incognito chat stays there: no question is asked and no other card gets it.
+	if (!routing.consent || inIncognito()) {
 		forget();
 		return { kind: 'unknown' };
 	}
@@ -456,7 +460,7 @@ export function routeSpoken(
  */
 export async function namesAnotherCard(text: string, openId: string): Promise<boolean> {
 	if (!routing.consent || !text) return false;
-	const cards = timeline.all.filter((card) => card.source === 'chat').map(momentCard);
+	const cards = timeline.all.filter((card) => card.source === 'chat' && !card.incognito).map(momentCard);
 	const open = cardById(openId)?.chatId ?? openId;
 	return orchestratorNamesAnotherCard(splitModel(text).words, open, cards);
 }

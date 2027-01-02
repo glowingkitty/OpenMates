@@ -357,7 +357,7 @@ features:
     name: "Incognito mode"
     kind: core
     description: "Chats that are never saved to the account and leave no history on the server."
-    specifications: []
+    specifications: [feature.incognito-chats]
     product_features: [incognito-mode]
     release: v0.5.0-alpha
     surfaces: {web: implemented, apple: implemented, cli: implemented, tui: not_planned, rest_api: implemented, sdk_npm: implemented, sdk_pypi: implemented}
@@ -369,7 +369,7 @@ features:
       sdk_npm: "sdk.ts incognito(); sdk.py incognito()"
       sdk_pypi: "sdk.ts incognito(); sdk.py incognito()"
     key_tests:
-      web: [frontend/apps/web_app/tests/incognito-mode.spec.ts]
+      web: [frontend/apps/web_app/tests/incognito-mode.spec.ts, frontend/apps/web_app/tests/timeline/timeline-incognito.spec.ts]
   - id: instance-app-packages
     name: "Instance App Packages"
     kind: core

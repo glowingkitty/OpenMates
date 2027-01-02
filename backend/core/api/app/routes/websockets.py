@@ -4442,6 +4442,8 @@ async def websocket_endpoint(
                         "type": "error",
                         "payload": {
                             "code": "volatile_live_session_required",
+                            # Nothing was done with it: the client may send it again on a new connection.
+                            "message_id": (payload.get("message") or {}).get("message_id"),
                             "message": "Incognito AI requires a live authenticated session.",
                         },
                     })

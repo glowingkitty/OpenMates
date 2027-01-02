@@ -31,7 +31,7 @@
 	});
 
 	$effect(() => {
-		if (!chatId) return;
+		if (!chatId || thread.chat?.is_incognito) return;
 		loadMessageBookmarks(chatId, 'account').catch((error: unknown) => {
 			console.error('[timeline/chat] loading bookmarks failed', error);
 		});
@@ -59,14 +59,17 @@
 
 <div class="mact">
 	<button aria-label={S.copy} data-testid="tl-msg-copy" onclick={copy}><Glyph name="cp" size={20} /></button>
-	<button
-		aria-label={marked ? S.removeBookmark : S.bookmark}
-		aria-pressed={marked}
-		class:on={marked}
-		disabled={busy}
-		onclick={bookmark}
-		data-testid="tl-msg-bookmark"><Glyph name="bm" size={20} /></button
-	>
+	<!-- A bookmark is kept in the account, with the id of its chat: nothing for an Incognito chat. -->
+	{#if !thread.chat?.is_incognito}
+		<button
+			aria-label={marked ? S.removeBookmark : S.bookmark}
+			aria-pressed={marked}
+			class:on={marked}
+			disabled={busy}
+			onclick={bookmark}
+			data-testid="tl-msg-bookmark"><Glyph name="bm" size={20} /></button
+		>
+	{/if}
 	{#if mayShare(thread.chat)}
 		<button aria-label={S.share} data-testid="tl-msg-share" onclick={() => thread.chat && openSheet('share', thread.chat, message.id)}
 			><Glyph name="up2" size={20} /></button

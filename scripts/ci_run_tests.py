@@ -200,6 +200,7 @@ MARKER_CHAT_EPOCH_SPECS = frozenset(
         "timeline/timeline-known-people.spec.ts",
         "timeline/timeline-settings.spec.ts",
         "timeline/timeline-settings-leaf.spec.ts",
+        "timeline/timeline-incognito.spec.ts",
         "timeline/timeline-projects-calm.spec.ts",
         # Sending, refusals and reloads must be proven the way dev and production admit a turn.
         "timeline/timeline-one-frame.spec.ts",

@@ -48,7 +48,7 @@ vi.mock('../card/api', () => ({ sendPartsToCard: h.sendPartsToCard }));
 vi.mock('../input/composerSend', () => ({ sendParts: h.sendParts }));
 vi.mock('./cards.svelte', () => ({
 	timeline: { all: [] },
-	cardById: (id: string) => ({ id, title: id, source: 'chat', state: 'done', time: 0 })
+	cardById: (id: string) => ({ id, title: id, source: 'chat', state: 'done', time: 0, ...(id === 'secret' ? { incognito: true } : {}) })
 }));
 vi.mock('./consent.svelte', () => ({ readConsent: h.consent }));
 vi.mock('./nowCard.svelte.ts', () => ({ nowCard: () => null, pickedProject: () => null }));
@@ -102,6 +102,25 @@ describe('routeSaid', () => {
 		expect(await routeSaid('Back to Einstein', [], 'talk')).toBe(false);
 		expect(h.question).not.toHaveBeenCalled();
 		expect(h.ask).not.toHaveBeenCalled();
+	});
+
+	// contract-test: supporting surface=gui.web assertions=incognito-chats.storage.tab-only
+	it('words in an open Incognito chat stay there, and nothing is asked about them', async () => {
+		nav.open = { kind: 'card', id: 'secret' } as typeof nav.open;
+		expect(await routeSaid('Back to Einstein', [], 'talk')).toBe(true);
+		expect(h.sendPartsToCard).toHaveBeenCalledExactlyOnceWith('secret', ['Back to Einstein'], expect.any(Function));
+		for (const leaves of [h.safe, h.question, h.ask, h.route, h.sendParts]) expect(leaves).not.toHaveBeenCalled();
+	});
+
+	// contract-test: supporting surface=gui.web assertions=incognito-chats.storage.tab-only
+	it('an Incognito chat that only stands in Now is no part of a question', async () => {
+		h.route.mockResolvedValue({ kind: 'parts', parts: [part('Back to Einstein', { target: 'conversation', card_id: null })] });
+		for (const id of ['moon', 'secret']) {
+			nav.freshCardId = id;
+			await routeSaid('Back to Einstein', [], 'talk');
+		}
+		const asked = h.question.mock.calls.map(([moment]) => (moment as unknown as { open_card: { title: string } | null }).open_card);
+		expect(asked).toMatchObject([{ title: 'moon' }, null]);
 	});
 
 	// contract-test: supporting surface=gui.web assertions=conversation-routing.privacy.question

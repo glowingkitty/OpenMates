@@ -148,6 +148,8 @@ export interface TimelineCard {
 	project?: ProjectRef;
 	/** Chat behind the card, when there is one. */
 	chatId?: string;
+	/** The chat exists only in this browser tab: its words go nowhere but into its own chat. */
+	incognito?: true;
 	/** Sorting time in ms: finished / last activity for past and running, start time for next. */
 	time: number;
 	line?: string;

@@ -10793,6 +10793,8 @@
             "web_ws.close.reconnect_plan",
             "web_ws.close.reconnect_plan_json",
             "web_ws.close.session_result_json",
+            "web_ws.incognito.MAX_RESENDS",
+            "web_ws.incognito.refusal_json",
             "web_ws.liveness.lifecycle_json",
             "web_ws.liveness.periodic_retry_json",
             "web_ws.liveness.pong_timeout_json",

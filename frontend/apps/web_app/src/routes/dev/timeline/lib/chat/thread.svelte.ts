@@ -7,6 +7,7 @@
  * The start-up sync does not bring the messages of every chat, so messages this device lacks
  * are asked from the server the way the current app does (data/chatContent.ts), earlier ones on
  * scrolling up. A chat of which only some messages are stored counts as incomplete until then.
+ * An Incognito chat comes from this browser tab alone (`incognitoChatService`).
  * One thread at a time: opening another card replaces it. Failures land in `thread.error`
  * and are shown, never swallowed.
  */
@@ -15,6 +16,7 @@ import { chatMetadataCache } from '@openmates/ui/src/services/chatMetadataCache'
 import { chatKeyManager } from '@openmates/ui/src/services/encryption/ChatKeyManager';
 import { decryptArrayWithChatKey } from '@openmates/ui/src/services/cryptoService';
 import { fetchAuthenticatedChatMessageWindow } from '@openmates/ui/src/services/authenticatedChatMessageWindow';
+import { incognitoChatService } from '@openmates/ui/src/services/incognitoChatService';
 import { runningChatIds } from '@openmates/ui/src/stores/chatActivityStore';
 import { isBeingCreated, newestMessages, startOf, type PagePlace } from '../data/chatContent';
 import { isRefusal } from '../data/refusal';
@@ -149,6 +151,8 @@ async function readFollowUps(chat: Chat): Promise<string[]> {
 async function reload(chatId: string, gen: number): Promise<void> {
 	if (isPublicChat(chatId)) return showPublic(chatId);
 	try {
+		const secret = await incognitoChatService.getChat(chatId);
+		if (secret) return await showIncognito(secret, gen);
 		const chat = (await chatDB.getChat(chatId)) ?? null;
 		const rows = await chatDB.getMessagesForChat(chatId);
 		if (gen !== generation) return;
@@ -203,6 +207,23 @@ function showPublic(chatId: string): void {
 	thread.hasOlder = false;
 	thread.fetching = false;
 	thread.error = found ? null : 'no such public chat';
+	thread.loaded = true;
+}
+
+/** An Incognito chat is all in this browser tab: no saved chat, key or server is asked about it. */
+async function showIncognito(chat: Chat, gen: number): Promise<void> {
+	const stored = (await incognitoChatService.getMessagesForChat(chat.chat_id)).map(toThread).filter((m): m is ThreadMessage => m !== null);
+	if (gen !== generation) return;
+	for (const m of stored) unsaved.delete(m.id);
+	thread.messages = [...inOrder(stored), ...thread.messages.filter((m) => unsaved.has(m.id))];
+	thread.chat = chat;
+	thread.title = chat.title?.trim() || null;
+	thread.icon = chat.icon ?? null;
+	thread.category = chat.category ?? null;
+	thread.followUps = [];
+	thread.hasOlder = false;
+	thread.fetching = false;
+	thread.error = null;
 	thread.loaded = true;
 }
 

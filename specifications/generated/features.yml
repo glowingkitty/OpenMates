@@ -10,9 +10,9 @@ summary:
   status_by_surface:
     web:
       live: 4
-      partial: 24
+      partial: 25
       failing: 54
-      not_run: 21
+      not_run: 20
       implemented: 18
       not_planned: 19
     apple:
@@ -5388,7 +5388,10 @@ features:
   name: Incognito mode
   kind: core
   description: Chats that are never saved to the account and leave no history on the server.
-  specifications: []
+  specifications:
+  - id: feature.incognito-chats
+    status: draft
+    path: specifications/features/incognito-chats
   apps: []
   product_features:
   - incognito-mode
@@ -5397,24 +5400,30 @@ features:
     ids: []
     dev: no_flag
     prod: no_flag
-  assertions: 0
+  assertions: 3
   surfaces:
     web:
-      status: not_run
+      status: partial
       source: tests
       intent: implemented
       assertions:
-        passing: 0
+        passing: 1
         failing: 0
-        not_run: 1
+        not_run: 4
         missing: 0
-        counted: 1
+        counted: 5
       key_tests:
       - frontend/apps/web_app/tests/incognito-mode.spec.ts
+      - frontend/apps/web_app/tests/timeline/timeline-incognito.spec.ts
       evidence: The incognito flow waits for a completed assistant reply before reloading its session history.
-      e2e_tests: []
-      key_unit_tests: []
-      unit_test_files: 0
+      e2e_tests:
+      - frontend/apps/web_app/tests/timeline/timeline-incognito.spec.ts
+      key_unit_tests:
+      - frontend/apps/web_app/src/routes/dev/timeline/lib/card/incognitoActions.test.ts
+      - frontend/apps/web_app/src/routes/dev/timeline/lib/data/routing.svelte.test.ts
+      - frontend/packages/ui/src/services/__tests__/incognitoSessionRetry.test.ts
+      - frontend/packages/ui/src/services/__tests__/websocketService.test.ts
+      unit_test_files: 4
     apple:
       status: implemented
       source: intent

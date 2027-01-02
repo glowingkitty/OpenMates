@@ -1,0 +1,79 @@
+schema_version: 1
+id: feature.incognito-chats
+version: 1
+status: draft
+title: Incognito Chats
+summary: An Incognito chat exists only in the browser tab it was started in. It is answered like any other chat and is
+  saved neither on the device nor in the account.
+scope:
+  includes:
+  - Incognito chats in the web timeline, from the first question to deletion.
+  - A question the server refuses because the connection lost its live session.
+  excludes:
+  - Calls, which are saved as chats of their own.
+  - The command line and developer API forms of Incognito.
+relationships:
+  related_specifications:
+  - feature.chats
+  - architecture.drafts
+actors:
+- id: person
+  role: Signed-in user with Incognito switched on in this tab.
+- id: server
+  role: Answers a question only on a connection with a confirmed live session and saves nothing of the chat.
+models:
+  IncognitoChat:
+    place:
+      type: literal
+      constraints:
+        value: session storage of one browser tab
+    resend:
+      type: object
+      constraints:
+        held_in: memory, 30 seconds
+        maximum: 3
+assertions:
+- id: incognito-chats.storage.tab-only
+  type: privacy
+  must: Name, words and answers of an Incognito chat are kept only in the session storage of its tab. They are in no
+    local storage, no IndexedDB and no console line, another device of the account does not know the chat, and a team
+    never shows it.
+  depends_on:
+  - models.IncognitoChat.place
+  - examples.storage
+- id: incognito-chats.actions.nothing-kept
+  type: privacy
+  must: The card offers only what leaves nothing behind. Deleting removes the chat from the tab without telling the
+    server, a download is made from the messages in the tab, and sharing, moving, renaming and bookmarks are not
+    offered. A report of a bad answer does not preselect sharing the chat.
+  depends_on:
+  - examples.actions
+- id: incognito-chats.send.refused-session
+  type: behavior
+  must: When the server refuses a question for want of a live session, the same question with the same message id leaves
+    again on a new connection, at most three times, and appears once in the chat. After that the person is told. The
+    server check stays as it is, and after a logout nothing is sent again.
+  depends_on:
+  - models.IncognitoChat.resend
+  - examples.send
+applies_to:
+  rest_api:
+    required: false
+  cli:
+    required: false
+  sdks:
+    required: false
+    implementations:
+      npm: {required: false}
+      pip: {required: false}
+  gui:
+    required: true
+    implementations:
+      web: {required: true}
+      apple: {required: false}
+examples:
+  file: examples.yml
+  required_groups:
+  - storage
+  - actions
+  - send

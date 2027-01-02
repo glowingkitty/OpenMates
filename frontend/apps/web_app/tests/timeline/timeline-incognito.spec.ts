@@ -1,0 +1,222 @@
+/* eslint-disable @typescript-eslint/no-require-imports -- Playwright specs share CommonJS helpers. */
+// proof-audio: not_required reason=typed messages only, no sound is played or recorded
+/**
+ * An Incognito chat on the timeline exists only in its browser tab. A question is asked with Incognito
+ * on: its card stands on the timeline, opens, shows the answer and takes a second question. Nothing of
+ * it is found in the saved data of the browser, and the same account sees no such chat on another device.
+ */
+export {};
+import type { Browser, Page } from '@playwright/test';
+
+const { test, expect } = require('../helpers/cookie-audit');
+const { getTestAccount, withMockMarker } = require('../signup-flow-helpers');
+const { skipWithoutCredentials } = require('../helpers/env-guard');
+const { loginToTestAccount } = require('../helpers/chat-test-helpers');
+const { createIsolatedBrowserContext, declareTestState } = require('../helpers/chat-test-helpers');
+const { attachShot } = require('./helpers/shoot-state');
+
+const { email, password, otpKey } = getTestAccount();
+const WORDS = 'Hello from incognito';
+const SECOND = 'Second quiet question';
+
+async function openTimeline(page: Page): Promise<void> {
+	await page.goto('/dev/timeline?day=day&theme=light');
+	await expect(page.getByTestId('tl-ready')).toBeVisible({ timeout: 60_000 });
+}
+
+const cardIds = (page: Page): Promise<string[]> =>
+	page.getByTestId('tl-card').evaluateAll((cards) => cards.map((card) => card.getAttribute('data-card-id') ?? ''));
+
+async function say(page: Page, words: string): Promise<void> {
+	const field = page.getByTestId('tl-field');
+	if (!(await field.isVisible())) await page.getByTestId('tl-type').click({ timeout: 60_000 });
+	await expect(field).toBeFocused();
+	await page.keyboard.insertText(words);
+	await page.getByTestId('tl-send').click();
+}
+
+/** Every console line, of any time, that holds the words of the chat: where it says them, with the words themselves left in. */
+async function watchConsole(page: Page): Promise<string[]> {
+	const lines: string[] = [];
+	await page.exposeFunction('noteConsoleLine', (line: string) => void lines.push(line));
+	await page.addInitScript(
+		(words) => {
+			for (const level of ['log', 'info', 'warn', 'error', 'debug'] as const) {
+				const print = window.console[level].bind(console);
+				window.console[level] = (...args: unknown[]) => {
+					print(...args);
+					const text = args
+						.map((arg) => {
+							if (typeof arg === 'string') return arg;
+							if (arg instanceof Error) return `${arg.name}: ${arg.message}`;
+							try {
+								return JSON.stringify(arg) ?? '';
+							} catch {
+								return '';
+							}
+						})
+						.join(' ');
+					const at = words.map((one) => text.indexOf(one)).find((place) => place >= 0);
+					if (at === undefined) return;
+					const note = (window as unknown as { noteConsoleLine: (line: string) => void }).noteConsoleLine;
+					note(`${level}: ${text.slice(0, 90)} ... ${text.slice(Math.max(0, at - 60), at + 24)}`);
+				};
+			}
+		},
+		[WORDS, SECOND]
+	);
+	return lines;
+}
+
+/** Where anything of the chat stands in what this browser keeps beyond the tab: its id, the hash of it, or its words. */
+async function savedTraces(page: Page, chatId: string): Promise<string[]> {
+	return page.evaluate(
+		async ({ id, words }) => {
+			const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(id));
+			const hash = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+			const marks: [string, string][] = [['id', id], ['hash', hash], ...words.map((one) => ['words', one] as [string, string])];
+			const found: string[] = [];
+			const look = (place: string, value: unknown): void => {
+				const text = JSON.stringify(value) ?? '';
+				for (const [name, mark] of marks) if (text.includes(mark)) found.push(`${place}: ${name}`);
+			};
+			for (const key of Object.keys(localStorage)) look(`localStorage ${key}`, [key, localStorage.getItem(key)]);
+			const answer = <T>(request: IDBRequest<T>): Promise<T> =>
+				new Promise((resolve, reject) => {
+					request.onsuccess = () => resolve(request.result);
+					request.onerror = () => reject(request.error);
+				});
+			for (const { name } of await indexedDB.databases()) {
+				if (!name) continue;
+				const db = await answer(indexedDB.open(name));
+				for (const store of db.objectStoreNames) {
+					const at = db.transaction(store).objectStore(store);
+					const [keys, rows] = await Promise.all([answer(at.getAllKeys()), answer(at.getAll())]);
+					look(`${name}/${store}`, [keys, rows]);
+				}
+				db.close();
+			}
+			return [...new Set(found)];
+		},
+		{ id: chatId, words: [WORDS, SECOND] }
+	);
+}
+
+test.describe.configure({ retries: 0 });
+
+// contract-test: supporting surface=gui.web assertions=incognito-chats.storage.tab-only,incognito-chats.actions.nothing-kept,incognito-chats.send.refused-session
+test('timeline: an Incognito chat stands, opens and answers, and is saved nowhere', async ({ page, browser }: { page: Page; browser: Browser }) => {
+	test.setTimeout(420_000);
+	skipWithoutCredentials(test, email, password, otpKey);
+	await page.setViewportSize({ width: 390, height: 844 });
+	await loginToTestAccount(page);
+	/** Kinds of messages that carry the chat's id to the server, never their content. */
+	const sent = new Set<string>();
+	let chatId = '';
+	const frames: string[] = [];
+	let address = '';
+	page.on('websocket', (socket) => {
+		if (socket.url().includes('/v1/ws')) address = socket.url();
+		socket.on('framesent', ({ payload }) => frames.push(payload.toString()));
+	});
+	const spoken = await watchConsole(page);
+	await openTimeline(page);
+	const before = await cardIds(page);
+	// The switch is not in Settings yet; this is the store's own mark, read when the page loads.
+	await page.evaluate(() => sessionStorage.setItem('incognito_mode_enabled', 'true'));
+	await openTimeline(page);
+
+	await test.step('the card stands on the timeline and opens with the answer', async () => {
+		await say(page, withMockMarker(WORDS, 'incognito_mode'));
+		await expect.poll(async () => (await cardIds(page)).filter((id) => !before.includes(id)).length, { timeout: 60_000 }).toBe(1);
+		chatId = (await cardIds(page)).find((id) => !before.includes(id)) ?? '';
+		const stored = await page.evaluate(() => sessionStorage.getItem('incognito_chats') ?? '');
+		expect(stored, 'the chat is kept in the tab').toContain(chatId);
+		await attachShot(page, 'incognito-card');
+		if (!(await page.getByTestId('tl-chat-thread').isVisible())) await page.locator(`[data-testid="tl-card"][data-card-id="${chatId}"]`).first().click();
+		await expect(page.getByTestId('tl-chat-thread')).toContainText(WORDS, { timeout: 30_000 });
+		await expect(page.getByTestId('tl-chat-thread').getByTestId('tl-msg-assistant').first()).toBeVisible({ timeout: 90_000 });
+		await attachShot(page, 'incognito-open');
+	});
+
+	await test.step('a second question stays in the same chat, also when its connection lost the live session', async () => {
+		// Another connection of the same page takes the place for a moment. The first one works on, but the
+		// server no longer answers Incognito questions on it: the app opens a new one and asks again.
+		await page.evaluate(
+			(url) =>
+				new Promise<void>((resolve, reject) => {
+					const other = new WebSocket(url);
+					other.onerror = () => reject(new Error('the second connection was refused'));
+					other.onopen = () => setTimeout(() => other.close(1000), 1_000);
+					other.onclose = () => setTimeout(resolve, 1_000);
+				}),
+			address
+		);
+		await say(page, withMockMarker(SECOND, 'incognito_mode'));
+		await expect(page.getByTestId('tl-chat-thread')).toContainText(SECOND, { timeout: 30_000 });
+		await expect(page.getByTestId('tl-chat-thread').getByTestId('tl-msg-assistant')).toHaveCount(2, { timeout: 60_000 });
+		await expect(page.getByTestId('tl-chat-thread').getByTestId('tl-msg-user')).toHaveCount(2);
+		const asked = frames.filter((frame) => frame.includes('"chat_message_added"') && frame.includes(`"content":"${SECOND}`));
+		console.log(`[incognito] the second question left ${asked.length} time(s)`);
+		await expect.poll(() => page.evaluate(() => JSON.parse(sessionStorage.getItem('incognito_chats') ?? '[]').length)).toBe(1);
+	});
+
+	await test.step('it is still there after a reload of the tab, and saved nowhere', async () => {
+		await openTimeline(page);
+		await expect.poll(async () => (await cardIds(page)).includes(chatId), { timeout: 60_000 }).toBe(true);
+		for (const frame of frames) if (frame.includes(chatId)) sent.add(String((JSON.parse(frame) as { type?: string }).type));
+		console.log(`[incognito] messages that carry the chat to the server: ${[...sent].join(', ')}`);
+		// The queue of console lines exists for admins and on development servers only. A line may name an id;
+		// whether one holds words is judged at the end for all lines, not only for those that wait here now.
+		const traces = await savedTraces(page, chatId);
+		expect(traces.filter((one) => !one.startsWith('openmates_admin_client_log_queue/pending_entries:'))).toEqual([]);
+	});
+
+	await test.step('another device of the same account does not know it', async () => {
+		const context = await createIsolatedBrowserContext(
+			browser,
+			declareTestState({
+				auth: 'fresh login with the same test account',
+				browserStorage: 'fresh',
+				account: 'disposable isolated test account',
+				chat: 'none',
+				notifications: 'none',
+				securityReminders: 'none'
+			}),
+			{ viewport: { width: 390, height: 844 } }
+		);
+		const other: Page = await context.newPage();
+		await loginToTestAccount(other);
+		await openTimeline(other);
+		await expect(other.getByTestId('tl-timeline')).toHaveAttribute('data-ready', 'true', { timeout: 60_000 });
+		expect(await cardIds(other)).not.toContain(chatId);
+		expect(await savedTraces(other, chatId)).toEqual([]);
+		await context.close();
+	});
+
+	await test.step('its menu offers only what works for it, and deleting removes it from the tab alone', async () => {
+		if (!(await page.getByTestId('tl-chat-thread').isVisible())) await page.locator(`[data-testid="tl-card"][data-card-id="${chatId}"]`).first().click();
+		await expect(page.getByTestId('tl-msg-copy').first()).toBeVisible({ timeout: 30_000 });
+		await expect(page.getByTestId('tl-msg-bookmark')).toHaveCount(0);
+		await expect(page.getByTestId('tl-msg-share')).toHaveCount(0);
+		await page.getByTestId('tl-more').click();
+		await expect(page.getByTestId('tl-card-menu')).toBeVisible();
+		for (const entry of ['rename', 'share', 'move']) await expect(page.getByTestId(`tl-menu-${entry}`)).toHaveCount(0);
+		await attachShot(page, 'incognito-menu');
+		const already = frames.length;
+		page.once('dialog', (dialog) => void dialog.accept());
+		await page.getByTestId('tl-menu-delete').click();
+		await expect.poll(async () => (await cardIds(page)).includes(chatId), { timeout: 30_000 }).toBe(false);
+		await openTimeline(page);
+		await expect(page.getByTestId('tl-timeline')).toHaveAttribute('data-ready', 'true', { timeout: 60_000 });
+		expect(await cardIds(page)).not.toContain(chatId);
+		expect(await page.evaluate(() => JSON.stringify({ ...sessionStorage }))).not.toContain(chatId);
+		const told = frames.slice(already).filter((frame) => frame.includes(chatId)).map((frame) => String((JSON.parse(frame) as { type?: string }).type));
+		expect(told.filter((type) => type.includes('delete')), 'the server is not asked to delete it').toEqual([]);
+	});
+
+	await test.step('no console line ever held its words', async () => {
+		for (const line of new Set(spoken)) console.log(`[incognito] a console line holds words: ${line}`);
+		expect([...new Set(spoken)]).toEqual([]);
+	});
+});

@@ -7,6 +7,7 @@
  * WebSocket events like 'open', 'close', 'error', and 'message'.
  */
 import { forwardSocketFrame } from "./rustCore/socketFrameForwarder";
+import { createIncognitoSessionRetry, INCOGNITO_SESSION_REFUSED } from "./incognitoSessionRetry";
 import { getWebSocketUrl } from "../config/api";
 import { getWebSocketRoutingId } from "../utils/websocketRoutingId";
 import { getWebSocketToken } from "../utils/cookies"; // Use getWebSocketToken instead of getAuthRefreshToken
@@ -233,6 +234,11 @@ class WebSocketService extends EventTarget {
   private readonly ownedEmbedProtocolRequests = new Map<string, MessageHandler>();
   /** Turn ids whose caller reports the outcome itself (see ownTurnErrors). */
   private readonly ownedTurnErrors = new Map<string, number>();
+  private readonly incognitoRetry = createIncognitoSessionRetry({
+    renewConnection: () => this.forceReconnect("incognito_session_refused"),
+    send: (payload) => this.sendMessage("chat_message_added", payload),
+    tell: () => notificationStore.error("Your message could not be sent. Please try again."),
+  });
   private earlyMessagesByType: Map<string, unknown[]> = new Map();
   private phasedSyncHandlerQueue: Promise<void> = Promise.resolve();
   private connectionPromise: Promise<void> | null = null;
@@ -512,6 +518,11 @@ class WebSocketService extends EventTarget {
       // instead of a "Server error: Embed not found" notice (issue JP9NV).
       if (isRecord(payload) && payload.code === "embed_not_found") {
         console.warn("[WebSocketService] Embed read refused as not found:", payload.embed_id);
+        return;
+      }
+      if (isRecord(payload) && payload.code === INCOGNITO_SESSION_REFUSED) {
+        console.warn("[WebSocketService] Incognito question refused for want of a live session");
+        void this.incognitoRetry.refused(payload);
         return;
       }
       if (isRetryableRecoveryProtocolError(payload)) {
@@ -1052,6 +1063,7 @@ class WebSocketService extends EventTarget {
 
   public disconnect(): void {
     this.connectionGeneration++;
+    this.incognitoRetry.drop();
     this.preparationPromise = null;
     if (this.ws) {
       console.info("[WebSocketService] Disconnecting...");
@@ -1346,6 +1358,7 @@ class WebSocketService extends EventTarget {
               }
               assertExpectedConnection();
               this.ws.send(JSON.stringify(message));
+              this.incognitoRetry.sent(type, payload);
             });
             return;
           }
@@ -1356,6 +1369,7 @@ class WebSocketService extends EventTarget {
         }
         assertExpectedConnection();
         this.ws.send(JSON.stringify(message));
+        this.incognitoRetry.sent(type, payload);
       } catch (error) {
         if (type !== "ping") {
           // A replaced socket is an expected reconnect race, not a failure of this client.
