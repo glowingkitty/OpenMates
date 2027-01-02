@@ -14,8 +14,8 @@ const CLOSE = '.close-action-row > .button-wrapper:last-child > .header-action';
 const ELSEWHERE = new Set(['embed-share-button', 'embed-report-issue-button', 'embed-show-chat-button']);
 /** Shown as their own buttons by the frame. */
 const STEPS = new Set(['embed-previous', 'embed-next']);
-/** A search offers this above its results, so behind a page of our own it belongs into the menu. */
-const ABOVE_RESULTS = '[data-testid="search-template-save-search"], .maps-search-actions button:first-child';
+/** A view offers these outside its bar, so behind a page of our own they belong into the menu. */
+const OUTSIDE_BAR = '[data-testid="save-embed-cta"], [data-testid="search-template-save-search"], .maps-search-actions button:first-child';
 /** Opens a panel inside the view, which nobody sees behind a page. */
 const INSIDE = new Set(['search-template-filter-button']);
 
@@ -49,7 +49,7 @@ const GLYPH: [RegExp, string][] = [
 	[/icon_preview|icon_visible|icon_hidden/, 'eye'],
 	[/edit-icon/, 'sk'],
 	[/save-icon/, 'ck'],
-	[/search-heart/, 'bm'],
+	[/search-heart|cta-icon/, 'bm'],
 	[/icon_project/, 'fo'],
 	[/icon_enhance/, 'sp'],
 	[/import-icon/, 'up2']
@@ -90,8 +90,8 @@ function buttons(bar: HTMLElement, behind: boolean): HTMLElement[] {
 		(b) => b !== close && !b.matches(`${TRIGGER}, .page-arrow`) && !ELSEWHERE.has(idOf(b)) && !STEPS.has(idOf(b))
 	);
 	if (!behind) return found;
-	const above = bar.parentElement?.querySelectorAll<HTMLElement>(ABOVE_RESULTS) ?? [];
-	return [...found.filter((b) => !INSIDE.has(idOf(b))), ...above];
+	const outside = bar.parentElement?.querySelectorAll<HTMLElement>(OUTSIDE_BAR) ?? [];
+	return [...found.filter((b) => !INSIDE.has(idOf(b))), ...outside];
 }
 
 /** Runs `use` while the view's own menu is drawn, because its entries exist only then. */

@@ -11,6 +11,7 @@
 	import { addAttachment, input, showToast } from '../input/inputState.svelte';
 	import { letterAt, linePath, PageMarks, wholeWords, wordBoxes, type Box, type Mark } from './marks.svelte';
 	import { markedPicture } from './markedPicture';
+	import PageMap from './PageMap.svelte';
 	import PagePicture from './PagePicture.svelte';
 	import PenRow from './PenRow.svelte';
 	import type { ResultPage } from './resultPages';
@@ -134,7 +135,7 @@
 			<svg class="words" aria-hidden="true">
 				{#each words as b, i (i)}<rect x={b.x - 1} y={b.y} width={b.width + 2} height={b.height} rx="4" data-testid="tl-page-marked" />{/each}
 			</svg>
-			{#if !page.list}<PagePicture picture={page.picture} app={page.app} />{/if}
+			{#if page.pins?.length}<PageMap pins={page.pins} chatId={(page.content.found as { chatId?: string } | undefined)?.chatId} />{:else if !page.list}<PagePicture picture={page.picture} app={page.app} />{/if}
 			<h1 data-testid="tl-page-title">{page.title}</h1>
 			<p class="line" data-testid="tl-page-source">{page.source}</p>
 			{#if page.facts.length}

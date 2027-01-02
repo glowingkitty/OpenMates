@@ -132,7 +132,7 @@ test('a search for events opens in the page frame, and an event leads back to it
 			await shot(page, testInfo, `event-${name}`);
 			const map = full.getByTestId('tl-event-map');
 			await map.scrollIntoViewIfNeeded();
-			await expect(map.getByTestId('tl-event-pin')).toBeVisible({ timeout: 20_000 });
+			await expect(map.getByTestId('tl-page-map-pin')).toBeVisible({ timeout: 20_000 });
 			await shot(page, testInfo, `event-map-${name}`);
 			await full.getByTestId('tl-full-back').click();
 			await expect(title, 'one step back leads to the list').toHaveText(QUERY);
@@ -142,6 +142,18 @@ test('a search for events opens in the page frame, and an event leads back to it
 			await expect(full).toHaveCount(0);
 		});
 	}
+
+	await test.step('the heart of the current view stands in the menu as Save', async () => {
+		await page.setViewportSize(DEVICES[0].size);
+		await page.goto(`/dev/timeline?day=day&theme=light&card=${chat.id}&mode=chat`);
+		await openSearch();
+		await rows.first().click();
+		await expect(title).toHaveText(EVENTS[0][0]);
+		const action = full.getByTestId('tl-full-menu').getByTestId('tl-full-action');
+		await full.getByTestId('tl-full-more').click();
+		await expect(action.filter({ hasText: /^Save$/ })).toBeVisible();
+		await shot(page, testInfo, 'event-menu');
+	});
 
 	await test.step('dark, and a mark on the map goes along', async () => {
 		await page.setViewportSize(DEVICES[0].size);

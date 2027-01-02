@@ -10,6 +10,7 @@ import { text, type Content } from '../pictures/results/fields';
 import { connectionsPage } from './connections.svelte';
 import { eventPage, eventsPage } from './events.svelte';
 import { searchPage } from './foundPages.svelte';
+import { placePage, placesPage, type Pin } from './places.svelte';
 import { S } from './strings';
 import WebsiteText from './WebsiteText.svelte';
 
@@ -30,6 +31,8 @@ export interface ResultPage {
 	list?: boolean;
 	/** Own picture, or the icon it falls back to; a list shows it only where it stands small above the chat. */
 	readonly picture: Omit<StepFound, 'embedId' | 'type'>;
+	/** A map in place of the picture. */
+	readonly pins?: Pin[];
 	title: string;
 	readonly source: string;
 	facts: [value: string, name: string][];
@@ -95,6 +98,8 @@ const PAGES: Record<string, (content: Content, used: string, chatId: string, loc
 	'app:web:search': (content, _used, chatId, locale) => searchPage('web', content, chatId, locale),
 	'events-event': (content, _used, _chatId, locale) => eventPage(content, locale),
 	'app:events:search': (content, _used, chatId, locale) => eventsPage(content, chatId, locale),
+	'maps-place': (content, _used, _chatId, locale) => placePage(content, locale),
+	'app:maps:search': (content, _used, chatId, locale) => placesPage(content, chatId, locale),
 	'app:travel:search_connections': (content, _used, chatId, locale) => connectionsPage(content, chatId, locale),
 	'app:images:search': (content, _used, chatId, locale) => searchPage('images', content, chatId, locale)
 };

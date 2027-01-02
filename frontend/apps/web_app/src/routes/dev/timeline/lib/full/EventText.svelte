@@ -3,22 +3,17 @@
   organises it, and where it is, with the map of the current app.
 -->
 <script lang="ts">
-	import EmbedLeafletMap from '@openmates/ui/src/components/embeds/EmbedLeafletMap.svelte';
 	import { eventDescriptionMarkdown } from '@openmates/ui/src/components/embeds/events/eventDescription';
 	import MarkdownContent from '@openmates/ui/src/components/embeds/MarkdownContent.svelte';
 	import type { Content } from '../pictures/results/fields';
 	import type { EventLook } from './event';
+	import PageMap from './PageMap.svelte';
 	import { S } from './strings';
 
 	let { content }: { content: Content; used: string } = $props();
 
 	const event = $derived(content.event as EventLook);
 	const people = $derived(content.people as string);
-
-	/** With a finger the page scrolls over the map; two fingers move the map. */
-	function ready(map: unknown): void {
-		if (matchMedia('(pointer: coarse)').matches) (map as { dragging: { disable: () => void } }).dragging.disable();
-	}
 </script>
 
 {#await eventDescriptionMarkdown(event.description) then words}
@@ -29,9 +24,7 @@
 	<h2>{S.whereItIs}</h2>
 	{#if event.address}<p class="by" data-testid="tl-event-address">{event.address}</p>{/if}
 	{#if event.at}
-		<div class="map" data-testid="tl-event-map">
-			<EmbedLeafletMap center={event.at} zoom={13} markers={[{ ...event.at, label: event.venue || event.title, testId: 'tl-event-pin' }]} controlStyle="compact" scrollWheelZoom={false} onMapReady={ready} />
-		</div>
+		<PageMap pins={[{ ...event.at, label: event.venue || event.title }]} testId="tl-event-map" />
 	{/if}
 {/if}
 
@@ -53,16 +46,5 @@
 		font-size: 15px;
 		line-height: 1.4;
 		color: var(--mut);
-	}
-	.map {
-		/* The map layers its own parts; they stay below the marks and the buttons. */
-		isolation: isolate;
-		height: 220px;
-		border-radius: 26px;
-		overflow: hidden;
-	}
-	/* While something is marked, the finger draws and does not move the map. */
-	:global(.still) .map {
-		pointer-events: none;
 	}
 </style>
