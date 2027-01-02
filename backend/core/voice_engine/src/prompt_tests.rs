@@ -10,6 +10,8 @@ fn parts(change: impl FnOnce(&mut Value)) -> PromptParts {
         "base": {"base_ethics_instruction": "Ethics", "base_privacy_instruction": "Privacy",
                  "follow_up_instruction": "Follow", "base_capabilities_instruction": "Apps: {AVAILABLE_APPS}",
                  "base_app_deep_linking_instruction": "Deep",
+                 "base_link_encouragement_instruction": "Add links",
+                 "base_url_sourcing_instruction": "No invented addresses",
                  "creator_and_used_model_instruction": "You are {MODEL_NAME} ({MODEL_ID})"},
         "mates": {"cooking": "Cook"}, "voice": "Voice", "delivery": "Short", "questions": "Ask",
         "no_suggestions": "None", "suggestion_reminder": "Remind", "apps": ["web"],
@@ -49,6 +51,17 @@ fn follows_the_account_settings_and_refuses_gaps() {
     assert!(prompt.context("unknown", "en", None).is_none());
     let missing = parts(|value| value["base"]["base_ethics_instruction"] = json!(""));
     assert!(Prompt::new(missing).is_none());
+}
+
+#[test]
+fn names_no_page_it_never_opened_as_a_source() {
+    let prompt = Prompt::new(parts(|_| {})).expect("complete instructions");
+    let stable = prompt
+        .context("cooking", "en", None)
+        .expect("a known Mate")
+        .stable;
+    assert!(stable.contains("opened no page in this turn") && !stable.contains("Add links"));
+    assert!(stable.contains("No invented addresses"));
 }
 
 #[test]

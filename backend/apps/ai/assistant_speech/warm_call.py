@@ -363,7 +363,28 @@ class WarmCallSpeech:
         if track is None or track.has_queued_speech():
             return False
         self._engine_speech[turn_id] = track, self._tracker(track, turn_id, mate_id, language, source_version)
+        if self._verdicts[turn_id].done():
+            await self._leave_track(turn_id)
+            return False
         return True
+
+    async def _leave_track(self, turn_id: str) -> None:
+        """Free a turn the engine gave back of the voice it had taken.
+
+        That voice may already hold the engine's first clause. It accepts no other words, so the
+        ordinary path of the same turn would stay silent with it and needs a fresh one.
+        """
+        taken = self._engine_speech.pop(turn_id, None)
+        if taken is None:
+            return
+        # Nothing may come between these steps: the ordinary path can take the turn at the next await.
+        if self._active is not None and self._active[2] is taken[0]:
+            self._active = None
+        grant = self._credits.pop(turn_id, None)
+        turn_timeline.mark("voice_engine_track_left")
+        await taken[0].cancel()
+        if grant is not None:
+            await self._release_unused_grant(grant)
 
     async def _engine_record(self, turn_id: str, *, utterance: str, text: str, model: str, first: bool,
                              answer: dict[str, Any]) -> bool:
@@ -422,6 +443,8 @@ class WarmCallSpeech:
             raise
         if spoken:
             self._engine_task(self._stop_unsaved(turn_id, expected_version))
+        else:
+            await self._leave_track(turn_id)
         return spoken
 
     async def _stop_unsaved(self, turn_id: str, expected_version: int) -> None:

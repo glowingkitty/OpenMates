@@ -44,7 +44,7 @@ class Harness:
         async def enqueue(_segment):
             self.events.append("enqueued")
 
-        track = SimpleNamespace(enqueue=enqueue, has_queued_speech=lambda: "enqueued" in self.events)
+        track = SimpleNamespace(enqueue=enqueue, has_queued_speech=lambda: "enqueued" in self.events, cancel=AsyncMock())
         self.start_turn = AsyncMock(return_value=track)
         monkeypatch.setattr(self.speech, "start_turn", self.start_turn)
         self.record = AsyncMock(side_effect=lambda **_: self.events.append("recorded"))
@@ -588,3 +588,62 @@ async def test_nothing_is_voiced_ahead_without_credit(monkeypatch, funding):
         speech._funding.set_result(None)
     assert await speech._engine_voice_ahead(TURN, **CLAUSE) is False
     assert voice.ahead == []
+
+
+# contract-test: supporting surface=rest_api assertions=video-call.chat.fast-voice-handoff
+@pytest.mark.parametrize("case", ["worker was first", "time limit while the voice is taken"])
+async def test_the_present_way_gets_a_fresh_voice_when_the_engine_gives_the_turn_back(monkeypatch, case):
+    """A voice that already holds the engine's clause accepts no other words, so the turn would stay silent."""
+    harness = Harness(monkeypatch)
+    speech, voice = with_voice(harness, monkeypatch)
+    tracks, late = [], case != "worker was first"
+
+    class Track:
+        def __init__(self, *, prepared_provider, **_):
+            self.provider, self.cancelled = prepared_provider, False
+            tracks.append(self)
+
+        def prewarm(self):
+            pass
+
+        def uses(self, session):
+            return self.provider is session
+
+        async def enqueue(self, _segment):
+            raise AssertionError("nothing is spoken here")
+
+        def has_queued_speech(self):
+            return False
+
+        async def cancel(self):
+            self.cancelled = True
+            await self.provider.cancel()
+
+    async def active(*_, **__):
+        if late and not tracks:
+            await asyncio.sleep(0.1)
+        return SimpleNamespace(state="active", spoken=True)
+
+    async def engine():
+        assert await speech._engine_voice_ahead(TURN, **CLAUSE)
+        taken = await speech._engine_track(TURN, source_version=5, **CLAUSE)
+        assert taken is not late
+        speech._settle(TURN, False)
+
+    work = []
+    monkeypatch.setattr(speech, "start_turn", warm_call.WarmCallSpeech.start_turn.__get__(speech))
+    monkeypatch.setattr(warm_call, "require_active_call", active)
+    monkeypatch.setattr(warm_call, "create_realtime_speech_turn", Track)
+    monkeypatch.setattr(warm_call, "_ENGINE_VERDICT_WAIT", 0.05 if late else 1)
+    monkeypatch.setattr(speech, "_prepare_provider", lambda profile, language: speech._prepared_providers.update({
+        (profile, language): warm_call._PreparedProvider(Voice(), voice_ready, warm_call.monotonic())}))
+    voice_ready = asyncio.get_running_loop().create_future()
+    voice_ready.set_result(None)
+    monkeypatch.setattr(speech, "tell_engine", lambda operation, **_: (
+        work.append(asyncio.create_task(engine())) if operation == "admitted" else None))
+
+    assert not await speech._engine_answers(TURN, {"utterance": UTTERANCE, "history": [], "source_version": 5}, 4)
+    await asyncio.gather(*work)
+    track = await speech.start_turn(TURN, assistant_id=warm_call.call_speech_task_id(TURN), mate_id="mate",
+                                    language="en", source_version=5)
+    assert voice.cancelled and not track.uses(voice) and not track.cancelled

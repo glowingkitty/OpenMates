@@ -52,6 +52,13 @@ fn joined(parts: &[&str]) -> String {
     filled.join("\n\n")
 }
 
+/// Takes the place of the general request to add links: nothing was looked up, so a page named from
+/// memory would pass for a source. The rule against invented addresses stays beside it.
+const SOURCES: &str = "You have searched nothing and opened no page in this turn. Add a link to a website \
+    only if its exact address already stands in this conversation, and never name a website, page or \
+    organisation as the source of what you say unless it stands there. `wiki:` links and links into the \
+    app stay as described.";
+
 impl Prompt {
     /// Prepare the shared part; `None` when a required instruction is missing.
     pub(crate) fn new(parts: PromptParts) -> Option<Self> {
@@ -79,7 +86,7 @@ impl Prompt {
             required("base_privacy_instruction")?,
             when(parts.suggestions, "follow_up_instruction"),
             base("base_answer_composition_instruction"),
-            base("base_link_encouragement_instruction"),
+            SOURCES,
             base("base_wikipedia_linking_instruction"),
             base("base_url_sourcing_instruction"),
             base("base_code_block_instruction"),

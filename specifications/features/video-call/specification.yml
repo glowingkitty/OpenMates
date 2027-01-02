@@ -429,7 +429,10 @@ assertions:
     this way. The call uses the account's call model, GPT-6 Luna by default, within the account's provider limits,
     and the other call model when the first one cannot answer. The first clause is spoken only after the admission of
     exactly this message in this chat, that decision, the safety check of its exact text, the call's
-    permission and the funded credit check, and after its sealed copy has claimed the turn. Once the admission,
+    permission and the funded credit check, and after its sealed copy has claimed the turn. When the call
+    gives a turn back before it was heard, its voice and its credit hold for that turn are released, and the
+    ordinary path speaks the turn with a fresh voice. An answer of the call's own looked nothing up, so it
+    links or names a website as its source only when that address already stands in the conversation. Once the admission,
     the decision and the credit for the answer are there, the server may have this clause voiced while its
     safety check still runs. That sound stays on the server and is not billed. It is used only when every check has passed for
     exactly the same words, Mate and language, and is thrown away unheard otherwise. The clause may precede the
