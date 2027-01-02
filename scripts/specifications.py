@@ -480,13 +480,13 @@ def _test_name(source: str, path: Path) -> str | None:
     return None
 
 
-def _could_start_test(line: str, path: Path) -> bool:
+def _could_start_test(line: str, file_name: str) -> bool:
     stripped = line.lstrip()
-    if path.name.endswith(".py"):
+    if file_name.endswith(".py"):
         return stripped.startswith(("def test_", "async def test_"))
-    if path.name.endswith(".swift"):
+    if file_name.endswith(".swift"):
         return stripped.startswith(("func test", "@Test"))
-    if path.name.endswith(".rs"):
+    if file_name.endswith(".rs"):
         return _RUST_TEST_START.match(line) is not None
     return stripped.startswith(("test(", "test.", "it(", "it."))
 
@@ -507,7 +507,10 @@ def _parse_marker(line: str) -> tuple[str, str | None, tuple[str, ...]] | None:
 
 def parse_test_metadata(path: Path) -> list[TestSpecificationRecord]:
     """Parse framework-neutral contract-test comments attached to test cases."""
-    lines = Path(path).read_text(encoding="utf-8").splitlines()
+    test_path = Path(path)
+    # Asked once per line of every test file of the repository, so the name is worked out only here.
+    file_name = test_path.name
+    lines = test_path.read_text(encoding="utf-8").splitlines()
     records: list[TestSpecificationRecord] = []
     pending: tuple[int, tuple[str, str | None, tuple[str, ...]]] | None = None
     file_classification = next(
@@ -519,10 +522,9 @@ def parse_test_metadata(path: Path) -> list[TestSpecificationRecord]:
         if marker:
             pending = (line_number, marker)
             continue
-        test_path = Path(path)
         name = (
             _test_name("\n".join(lines[line_number - 1 :]), test_path)
-            if _could_start_test(line, test_path)
+            if _could_start_test(line, file_name)
             else None
         )
         if not name:
@@ -537,7 +539,7 @@ def parse_test_metadata(path: Path) -> list[TestSpecificationRecord]:
             classification, surface, assertions = "unmapped", None, ()
         records.append(
             TestSpecificationRecord(
-                path=Path(path),
+                path=test_path,
                 line=line_number,
                 name=name,
                 classification=classification,
@@ -603,14 +605,17 @@ def build_test_index(
             "current_direct_proof": False,
         }
     for path in sorted(Path(item) for item in paths):
+        display_path: str | None = None
         for record in parse_test_metadata(path):
             if record.classification not in {"direct", "supporting"}:
                 continue
             for assertion_id in record.assertions:
                 if assertion_id not in index["assertions"]:
                     raise SpecificationError(f"unknown assertion {assertion_id} in {record.path}:{record.line}")
+                if display_path is None:
+                    display_path = _repository_display_path(path, repo_root=repo_root)
                 reference = {
-                    "path": _repository_display_path(record.path, repo_root=repo_root),
+                    "path": display_path,
                     "line": record.line,
                     "name": record.name,
                     "surface": record.surface,
